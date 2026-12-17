@@ -8,6 +8,8 @@ export function usePages(requested: number, count: number | undefined, size: num
   const wanted = count === undefined ? undefined : Math.max(1, Math.ceil(count / size));
   if (wanted !== undefined && pages.pages !== wanted) send({ type: "resize", count: wanted });
   const move = (event: PageEvent) => {
+    if (event.type === "forward" && pages.page >= pages.pages) return;
+    if (event.type === "back" && pages.page <= 1) return;
     send(event);
     if (event.type === "forward") onPage?.(pages.page + 1);
     if (event.type === "back") onPage?.(pages.page - 1);
