@@ -40,7 +40,8 @@ const Bounty = Schema.Struct({
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
-});
+  scope: Schema.optional(Schema.Struct({ excludedDependencies: Schema.Array(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("left-pad") })) })),
+}).check(Schema.makeFilter((bounty) => bounty.scope === undefined || bounty.scope.excludedDependencies.every((entry) => entry.length >= 2 && entry.length <= 200 && entry.trim() === entry), { expected: "the security bounty scope excluded dependency entry is unpadded text within its bound still still still still" }));
 
 const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }),
