@@ -1019,13 +1019,35 @@ function findBalancedEnd(code: readonly RustToken[], openIdx: number, openChar: 
   return code.length - 1;
 }
 
-function parseRustLetBinding(code: readonly RustToken[], letIdx: number, limit: number): { varName: string; eqIdx: number } | undefined {
-  let varName: string | undefined;
+export function parseRustLetBinding(
+  code: readonly RustToken[],
+  letIdx: number,
+  limit: number,
+): { varNames: string[]; eqIdx: number } | undefined {
+  const varNames: string[] = [];
+  let depth = 0;
+  let angleDepth = 0;
+  let inType = false;
   for (let k = letIdx + 1; k < limit; k += 1) {
     const t = code[k]!;
-    if (t.text === "=") return varName ? { varName, eqIdx: k } : undefined;
-    if (t.text === ";") return undefined;
-    if (!varName && t.kind === "ident" && t.text !== "mut") varName = t.text;
+    if (depth === 0 && !inType && t.text === ":") { inType = true; continue; }
+    if (inType) {
+      if (t.text === "<") angleDepth += 1;
+      else if (t.text === ">") angleDepth = Math.max(0, angleDepth - 1);
+      else if (depth === 0 && angleDepth === 0 && t.text === "=") return varNames.length ? { varNames, eqIdx: k } : undefined;
+      else if (depth === 0 && angleDepth === 0 && t.text === ";") return undefined;
+      continue;
+    }
+    if (depth === 0 && t.text === "=") return varNames.length ? { varNames, eqIdx: k } : undefined;
+    if (depth === 0 && t.text === ";") return undefined;
+    if (t.text === "(" || t.text === "{" || t.text === "[") { depth += 1; continue; }
+    if (t.text === ")" || t.text === "}" || t.text === "]") { depth -= 1; continue; }
+    if (t.kind !== "ident" || t.text === "mut" || t.text === "ref" || t.text === "_") continue;
+    const prev = code[k - 1]?.text;
+    const next = code[k + 1]?.text;
+    if (prev === "." || prev === "::") continue;
+    if (next === "(" || next === "{" || next === "::" || (depth > 0 && next === ":")) continue;
+    if (!varNames.includes(t.text)) varNames.push(t.text);
   }
   return undefined;
 }
@@ -1158,7 +1180,7 @@ function checkRustEgressFnBody(
       const binding = parseRustLetBinding(code, i, bodyEnd);
       if (binding) {
         const semi = findRustStatementEnd(code, binding.eqIdx + 1, bodyEnd);
-        if (sliceUsesReleased(binding.eqIdx + 1, semi - 1)) releasedVars.add(binding.varName);
+        if (sliceUsesReleased(binding.eqIdx + 1, semi - 1)) for (const name of binding.varNames) releasedVars.add(name);
       }
     }
 
@@ -1247,7 +1269,7 @@ function checkRustRequests(code: readonly RustToken[], rel: string, issues: Poly
         for (let k = binding.eqIdx + 1; k < semi; k += 1) {
           const id = code[k]!.text;
           if (RUST_REQ_EXTRACTORS.has(id) || RUST_REQ_IDENTS.has(id) || tainted.has(id)) {
-            tainted.add(binding.varName);
+            for (const name of binding.varNames) tainted.add(name);
             break;
           }
         }
