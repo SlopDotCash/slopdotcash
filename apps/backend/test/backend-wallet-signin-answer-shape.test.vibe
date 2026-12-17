@@ -1,0 +1,15 @@
+// spec/backend/accounts.md, "Active memberships are public and a hide request is refused"
+import { assert, describe, it } from "@effect/vitest"
+import { WalletChallengeIssued, WalletSignedIn, WalletSignInTurnedOff } from "../src/client/accounts.vibe"
+
+describe("wallet sign-in answer shape", () => {
+  it("names its challenge, login and switch state", () => {
+    const challenge = { challengeId: "0123456789abcdef0123456789abcdef", message: "Sign in", expiresAt: "2026-12-17T00:00:00.000Z" }
+    assert.strictEqual(Schema.is(WalletChallengeIssued)(challenge), true)
+    assert.strictEqual(Schema.is(WalletChallengeIssued)({ ...challenge, challengeId: "x", message: "", expiresAt: "soon" }), false)
+    assert.strictEqual(Schema.is(WalletSignedIn)({ signedIn: true, githubLogin: "gondal-1" }), true)
+    assert.strictEqual(Schema.is(WalletSignedIn)({ signedIn: false, githubLogin: "-bad-" }), false)
+    assert.strictEqual(Schema.is(WalletSignInTurnedOff)({ enabled: false, githubId: "123", login: "gondal-1" }), true)
+    assert.strictEqual(Schema.is(WalletSignInTurnedOff)({ enabled: true, githubId: "0", login: "-bad-" }), false)
+  })
+})
