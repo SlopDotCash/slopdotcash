@@ -26,4 +26,5 @@ it(`refuses a project where the legal capacity names bounded entity jurisdiction
   expect(projectOf(projectOfFields({ terms: { copyright: { legalCapacity: { entityId: "", jurisdiction: "ID", legalName: "Demo Labs" } } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { legalCapacity: { entityId: "demo-1", jurisdiction: "D".repeat(241), legalName: "Demo Labs" } } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { legalCapacity: { entityId: "demo-1", jurisdiction: "ID", legalName: "" } } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { legalCapacity: { entityId: "   ", jurisdiction: "ID", legalName: "Demo Labs" } } } }))).toBeUndefined();
 });
