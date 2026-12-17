@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
+import { assert, describe, it } from "@effect/vitest"
+import { MemberRow } from "../src/accounts/store/codec.vibe"
+
+describe("member row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { actor_id: "a1", github_id: "123", login: "octo", joined_at: "2026-01-01", public: 1, closed_at: null }
+    assert.strictEqual(Schema.is(MemberRow)(good), true)
+    assert.strictEqual(Schema.is(MemberRow)({ actor_id: "a1", github_id: "123", login: "", joined_at: "2026-01-01", public: 1, closed_at: null }), false)
+  })
+})
