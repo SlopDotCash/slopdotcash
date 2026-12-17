@@ -273,11 +273,30 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The paths TypeDoc writes: the locations `--out`, `--html` and `--json` name, the last of each winning; nothing for a run that only prints help, the version or the resolved configuration, or that emits nothing. */
+function typedocWrites(args: string[], dir: string): string[] {
+  const outputs = new Map<string, string>();
+  let emit: string | undefined;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    if (/^--(?:help|version|showConfig)$/.test(word)) return [];
+    const attached = /^--(out|html|json|emit)=(.+)$/.exec(word);
+    const named = /^--(out|html|json|emit)$/.exec(word);
+    if (attached) { if (attached[1] === "emit") emit = attached[2]; else outputs.set(attached[1]!, attached[2]!); }
+    else if (named && args[at + 1] && !args[at + 1]!.startsWith("-")) { const value = args[++at]!; if (named[1] === "emit") emit = value; else outputs.set(named[1]!, value); }
+    else if (/^--(?:options|tsconfig|entryPoints|name|theme|plugin|readme|basePath|logLevel|lang)$/.test(word) && args[at + 1] && !args[at + 1]!.startsWith("-")) at++;
+  }
+  return emit === "none" ? [] : [...new Set([...outputs.values()].map((target) => path.resolve(dir, target)))];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the paths TypeDoc writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return verb === "typedoc" ? [...targets, ...typedocWrites(rest, dir)] : targets;
   });
 }
 
