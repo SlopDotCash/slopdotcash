@@ -18,6 +18,7 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 it(`reads a project where the project repositories list runs from one to twenty entries still holds once more (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other" }] }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ repositories: Array.from({ length: 20 }, (_, index) => ({ id: `demo/repo-${index}` })) }))).toBeDefined();
 });
 
 it(`refuses a project where the project repositories list runs from one to twenty entries still holds once more does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
