@@ -51,3 +51,31 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites madge", () => {
+  it("counts the graph image a madge run writes", () => {
+    expect(shellWrites("madge --image gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
+    expect(shellWrites("madge --image=spec/lock.json src", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("madge --circular --image test/traces/graph.svg src", "/repo")).toEqual(["/repo/test/traces/graph.svg"]);
+    expect(shellWrites("pnpm exec madge --image gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
+    expect(shellWrites("npx madge --extensions ts,tsx --image=test/traces/graph.svg src", "/repo")).toEqual(["/repo/test/traces/graph.svg"]);
+    expect(shellWrites("cd apps/app && madge --image ../../gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
+    expect(shellWrites("madge --image old.svg --image gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
+    expect(shellWrites("madge --exclude '^(foo|bar)\\.js$' --image gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
+    expect(shellWrites("madge --depends wheels.js --image gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
+    expect(shellWrites("madge --image /repo/gen/graph.svg src", "/elsewhere")).toEqual(["/repo/gen/graph.svg"]);
+  });
+  it("does not count madge runs that write no graph image", () => {
+    expect(shellWrites("madge --circular src", "/repo")).toEqual([]);
+    expect(shellWrites("madge --help --image gen/graph.svg", "/repo")).toEqual([]);
+    expect(shellWrites("madge -h --image gen/graph.svg", "/repo")).toEqual([]);
+    expect(shellWrites("madge --version --image gen/graph.svg", "/repo")).toEqual([]);
+    expect(shellWrites("madge --dot src", "/repo")).toEqual([]);
+    expect(shellWrites("madge --json src", "/repo")).toEqual([]);
+    expect(shellWrites("madge -- --image gen/graph.svg", "/repo")).toEqual([]);
+    expect(shellWrites("madge --image", "/repo")).toEqual([]);
+    expect(shellWrites("madge --image --circular src", "/repo")).toEqual([]);
+    expect(shellWrites("madge --exclude=--image src", "/repo")).toEqual([]);
+    expect(shellWrites("madge --image= src", "/repo")).toEqual([]);
+  });
+});
