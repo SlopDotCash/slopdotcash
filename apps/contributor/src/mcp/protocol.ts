@@ -235,7 +235,7 @@ interface EarningsReport {
 /** @throws {never} */
 export function formatEarningsReport(account: PaymentsAccount): EarningsReport {
   const authorizedChains = new Set(
-    account.wallets.filter((wallet) => wallet.authorized).map((wallet) => wallet.chain),
+    account.wallets.filter((wallet) => wallet.authorized && wallet.publicReuse === true).map((wallet) => wallet.chain),
   );
   const paymentAwards: ReadonlyArray<AwardSummary> = account.payments.map((payment) => {
     const claimStatus = mcpClaimStatus(
@@ -300,3 +300,4 @@ export const jsonRpcErrors = {
   internalError: -32603,
   unauthenticated: -32001,
 } as const;
+
