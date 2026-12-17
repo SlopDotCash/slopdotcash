@@ -1,0 +1,60 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { ScoreEvent } from "../src/client/snapshot/schema.vibe"
+import { compareLegacyMergedOrder, comparePaymentLedgerOrder } from "../src/client/snapshot/validate.vibe"
+import { mergedPullRequestCredit } from "../src/kernels/scoring/legacyV2.ts"
+import { type Timed, outcomeOrder } from "../src/score/merges.vibe"
+import { comparePublishedOrder } from "../src/score/snapshot.vibe"
+
+const mergedEvent = (pullId: string, occurredAt: string, number: number, points: number) => ({
+  id: `${pullId}:merged`,
+  occurredAt,
+  points,
+  source: { id: pullId, kind: "pull-request", number, title: "t", url: "https://github.com/SlopDotCash/slop/pull/1" },
+}) as unknown as ScoreEvent
+
+const timed = (pullId: string, at: number, number: number) => ({ pull: { id: pullId, number }, at }) as unknown as Timed
+
+const rawEvent = (id: string, points: number, number: number) => ({ id, points, source: { number } })
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Legacy merged ordinals follow the acceptance instant, not its spelling: a fractional-second merge keeps the ordinal the producer gave it (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const earlier = mergedEvent("PR_kwDOearly", "2026-11-01T10:00:00Z", 5, mergedPullRequestCredit(2))
+    const later = mergedEvent("PR_kwDOlate1", "2026-11-01T10:00:00.500Z", 5, mergedPullRequestCredit(1))
+    assert.isTrue(compareLegacyMergedOrder(later, earlier) < 0)
+    assert.isTrue(compareLegacyMergedOrder(earlier, later) > 0)
+    assert.strictEqual(Math.sign(compareLegacyMergedOrder(earlier, later)), Math.sign(outcomeOrder(timed("PR_kwDOearly", Date.parse("2026-11-01T10:00:00Z"), 5), timed("PR_kwDOlate1", Date.parse("2026-11-01T10:00:00.500Z"), 5))))
+    const ordered = [earlier, later].sort(compareLegacyMergedOrder)
+    assert.deepStrictEqual(ordered.map((event) => event.id), [later.id, earlier.id])
+    assert.isTrue(ordered.every((event, index) => event.points === mergedPullRequestCredit(index + 1)))
+  })
+
+  it.effect('Legacy merged ties break by source id in code units, the same on every runtime (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const lower = mergedEvent("PR_kwDOa1", "2026-11-01T10:00:00.000Z", 7, mergedPullRequestCredit(2))
+    const upper = mergedEvent("PR_kwDOB2", "2026-11-01T10:00:00.000Z", 7, mergedPullRequestCredit(1))
+    assert.isTrue(compareLegacyMergedOrder(upper, lower) < 0)
+    assert.isTrue(compareLegacyMergedOrder(lower, upper) > 0)
+    assert.strictEqual(Math.sign(compareLegacyMergedOrder(lower, upper)), Math.sign(outcomeOrder(timed("PR_kwDOa1", Date.parse("2026-11-01T10:00:00.000Z"), 7), timed("PR_kwDOB2", Date.parse("2026-11-01T10:00:00.000Z"), 7))))
+    const prefix = mergedEvent("PR_x", "2026-11-01T10:00:00.000Z", 9, mergedPullRequestCredit(1))
+    const extended = mergedEvent("PR_x1", "2026-11-01T10:00:00.000Z", 9, mergedPullRequestCredit(2))
+    assert.isTrue(compareLegacyMergedOrder(prefix, extended) < 0)
+    assert.strictEqual(Math.sign(compareLegacyMergedOrder(prefix, extended)), Math.sign(outcomeOrder(timed("PR_x", Date.parse("2026-11-01T10:00:00.000Z"), 9), timed("PR_x1", Date.parse("2026-11-01T10:00:00.000Z"), 9))))
+  })
+
+  it.effect('The published ledger and its payment view order tied ids by code units, not by the runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const lower = mergedEvent("PR_kwDOa1", "2026-11-01T10:00:00.000Z", 3, 10)
+    const upper = mergedEvent("PR_kwDOB2", "2026-11-01T10:00:00.000Z", 3, 10)
+    assert.isTrue(comparePublishedOrder(upper, lower) < 0)
+    assert.isTrue(comparePublishedOrder(lower, upper) > 0)
+    assert.strictEqual(comparePublishedOrder(upper, upper), 0)
+    assert.deepStrictEqual([lower, upper].sort(comparePublishedOrder).map((event) => event.id), [upper.id, lower.id])
+    assert.strictEqual(Math.sign(comparePaymentLedgerOrder(rawEvent(lower.id, 10, 3), rawEvent(upper.id, 10, 3))), Math.sign(comparePublishedOrder(lower, upper)))
+    assert.strictEqual(Math.sign(comparePaymentLedgerOrder(rawEvent(upper.id, 10, 3), rawEvent(lower.id, 10, 3))), Math.sign(comparePublishedOrder(upper, lower)))
+    const richer = mergedEvent("PR_kwDOzzz", "2026-11-01T10:00:00.000Z", 8, 30)
+    assert.isTrue(comparePublishedOrder(richer, lower) < 0)
+    assert.strictEqual(Math.sign(comparePaymentLedgerOrder(rawEvent(richer.id, 30, 8), rawEvent(lower.id, 10, 3))), Math.sign(comparePublishedOrder(richer, lower)))
+    const lowNumber = mergedEvent("PR_kwDOmmm", "2026-11-01T10:00:00.000Z", 2, 10)
+    assert.isTrue(comparePublishedOrder(lowNumber, lower) < 0)
+    assert.strictEqual(Math.sign(comparePaymentLedgerOrder(rawEvent(lowNumber.id, 10, 2), rawEvent(lower.id, 10, 3))), Math.sign(comparePublishedOrder(lowNumber, lower)))
+  })
+})
