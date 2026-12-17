@@ -62,7 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
-  slopbot: Schema.optional(Schema.Unknown.check(Schema.makeFilter((slopbot) => typeof slopbot === "object" && slopbot !== null && !Array.isArray(slopbot) && (slopbot.closureScope === undefined || slopbot.closureScope === "slop_only" || (slopbot.closureScope === "all_prs" && slopbot.automaticClosure === true)), { expected: "the project slopbot all prs closure scope requires automatic closure still holds" }))),
+  slopbot: Schema.optional(Schema.Unknown.check(Schema.makeFilter((slopbot) => typeof slopbot === "object" && slopbot !== null && !Array.isArray(slopbot) && (slopbot.automaticClosure === undefined || typeof slopbot.automaticClosure === "boolean") && (slopbot.closureScope === undefined || slopbot.closureScope === "slop_only" || (slopbot.closureScope === "all_prs" && slopbot.automaticClosure === true)), { expected: "the project slopbot all prs closure scope requires automatic closure still holds" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
