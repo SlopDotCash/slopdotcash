@@ -1,6 +1,6 @@
 import { Result, Schema } from "effect";
 import { expect, it } from "vitest";
-import { ProjectRunReceipt } from "../src/client/receipts/receipt.schema.ts";
+import { ProjectRunReceipt } from "../../../../apps/contributor/src/client/receipts/receipt.schema.ts";
 
 const decodeReceipt = Schema.decodeUnknownResult(ProjectRunReceipt);
 
