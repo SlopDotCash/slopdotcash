@@ -1,4 +1,4 @@
-// spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
+// spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"
 import { assert, describe, it } from "@effect/vitest"
 import { Graphql } from "../src/ingestion/graphql.vibe"
 import { auditVerdicts } from "../src/collect/delta/audit.vibe"
@@ -50,7 +50,7 @@ describe(`Scored sections are compared item by item (${rule})`, () => {
   })
 })
 
-const checkRule = 'spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"'
+const checkRule = 'spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"'
 
 function valued(decision: unknown) {
   return { value: { valueDecisions: [{ sourceId: "PR_one", decision }], jointValueDecisions: [], retainedCommitCredits: [], attributionHolds: [] } } as unknown as Collection
