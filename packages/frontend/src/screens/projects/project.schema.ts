@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  scope: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String.check(Schema.makeFilter((value) => value.length >= 2 && value.length <= 40 && value.trim() === value && /^[a-z0-9-]+$/u.test(value), { expected: "the security bounty scope lists at most fifty deployments on lowercase slug networks still holds" })), address: Schema.optional(Schema.String), codeIdentity: Schema.optional(Schema.NullOr(Schema.String)) })).check(Schema.makeFilter((entries) => entries.length <= 50, { expected: "the security bounty scope lists at most fifty deployments on lowercase slug networks still holds" })) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
