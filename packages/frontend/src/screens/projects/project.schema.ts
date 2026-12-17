@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(Schema.Struct({ addresses: Schema.Array(Schema.Struct({ network: Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("base") }), asset: Schema.optional(Schema.String), address: Schema.optional(Schema.String), effectiveAt: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("2026-01-01T00:00:00.000Z") })), replacedAt: Schema.optional(Schema.NullOr(Schema.String).annotate({ toArbitrary: () => (fc) => fc.constant(null) })) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.funding === undefined || project.funding.addresses.every((route) => route.replacedAt === undefined || route.replacedAt === null || route.effectiveAt === undefined || Date.parse(route.replacedAt) > Date.parse(route.effectiveAt)), { expected: "the funding route replacement time follows its effective time" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
