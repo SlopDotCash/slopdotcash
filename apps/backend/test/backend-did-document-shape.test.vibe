@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "A sign-in asks the account's own authorization server for permission to create posts and nothing else"
+import { assert, describe, it } from "@effect/vitest"
+import { DidDocument } from "../src/bluesky/oauth.vibe"
+
+describe("did document shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "did:plc:example" }
+    assert.strictEqual(Schema.is(DidDocument)(good), true)
+    assert.strictEqual(Schema.is(DidDocument)({ id: "" }), false)
+  })
+})

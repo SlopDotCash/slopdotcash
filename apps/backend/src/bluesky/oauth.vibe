@@ -61,7 +61,8 @@ schema DataService { readonly id: string; readonly type: string; readonly servic
 const ProtectedResource = Schema.Struct({ authorization_servers: Schema.Array(Schema.Unknown) })
 schema TokenAnswer { readonly access_token: string; readonly token_type: string; readonly refresh_token: string; readonly expires_in: number; readonly sub: string; readonly scope: string }
 schema CreatedRecord { readonly uri: string }
-const DidDocument = Schema.Struct({ id: Schema.String, alsoKnownAs: Schema.optionalKey(Schema.Array(Schema.Unknown)), service: Schema.optionalKey(Schema.Array(Schema.Unknown)) })
+const DidDocumentNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export const DidDocument = Schema.Struct({ id: DidDocumentNonemptyText, alsoKnownAs: Schema.optionalKey(Schema.Array(Schema.Unknown)), service: Schema.optionalKey(Schema.Array(Schema.Unknown)) })
 
 const directory = "https://plc.directory"
 const dnsOverHttps = "https://cloudflare-dns.com/dns-query"
