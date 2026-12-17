@@ -423,7 +423,8 @@ export function canonicalEvent(log: ChainLog, receipt: ChainReceipt | undefined,
 
 /** @throws {never} */
 export function addressResult(value: unknown): string | undefined {
-  return typeof value === "string" && /^0x[0-9a-fA-F]{40}$/u.test(value) ? value.toLowerCase() : undefined;
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return /^0x[0-9a-fA-F]{40}$/u.test(trimmed) ? trimmed.toLowerCase() : undefined;
 }
 
 /** @throws {never} */
