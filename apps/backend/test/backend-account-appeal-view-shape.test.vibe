@@ -1,0 +1,11 @@
+// spec/backend/access.md, "A banned account keeps its appeal and an independent moderator decides it"
+import { assert, describe, it } from "@effect/vitest"
+import { AccountAppealView } from "../src/client/admin.vibe"
+
+describe("account appeal view shape", () => {
+  it("names its project, state and appeal", () => {
+    const good = { projectId: "p1", state: "banned", appeal: "requested" }
+    assert.strictEqual(Schema.is(AccountAppealView)(good), true)
+    assert.strictEqual(Schema.is(AccountAppealView)({ projectId: "", state: "", appeal: "" }), false)
+  })
+})

@@ -111,7 +111,8 @@ export schema Decided { preview: EnforcementPreview; record: EnforcementRecordVi
 
 export const AppealRequest = Schema.Struct({ projectId: Schema.Unknown, reason: Schema.Unknown, evidenceReference: Schema.Unknown, appealScope: Schema.optionalKey(Schema.Unknown) })
 
-export schema AccountAppealView { projectId: string; state: string; appeal: string }
+const AccountAppealNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema AccountAppealView { projectId: AccountAppealNonemptyText; state: AccountAppealNonemptyText; appeal: AccountAppealNonemptyText }
 
 export schema AccountAppeals { appeals: ReadonlyArray<AccountAppealView> }
 
