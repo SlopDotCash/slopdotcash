@@ -691,8 +691,8 @@ function compareExclusions(left: ReviewExclusion, right: ReviewExclusion): numbe
   return left.pullRequestId.localeCompare(right.pullRequestId, "en") || left.reviewId.localeCompare(right.reviewId, "en")
 }
 
-function compareOpportunities(left: ScoreOpportunity, right: ScoreOpportunity): number {
-  return millis(right.occurredAt) - millis(left.occurredAt) || left.source.number - right.source.number || left.id.localeCompare(right.id)
+export function compareOpportunities(left: ScoreOpportunity, right: ScoreOpportunity): number {
+  return millis(right.occurredAt) - millis(left.occurredAt) || left.source.number - right.source.number || compareCodeUnits(left.id, right.id)
 }
 
 const actionabilityRank: Readonly<Record<string, number>> = { actionable: 0, blocked: 1, draft: 2 }

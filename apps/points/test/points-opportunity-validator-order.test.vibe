@@ -1,0 +1,52 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { ScoreOpportunity } from "../src/client/snapshot/schema.vibe"
+import { compareOpportunities as validatorCompareOpportunities } from "../src/client/snapshot/validate.vibe"
+import { compareOpportunities as producerCompareOpportunities } from "../src/score/assemble/assemble.vibe"
+
+const opportunity = (id: string, occurredAt: string, number: number) => ({
+  id,
+  actor: { id: "U_1", login: "someone", url: "https://github.com/someone" },
+  kind: "expand-review",
+  category: "review",
+  potentialPoints: null,
+  occurredAt,
+  repository: "SlopDotCash/slop",
+  source: { id: "PR_1", kind: "pull-request", number, title: "t", url: "https://github.com/SlopDotCash/slop/pull/1" },
+  reason: "r",
+  hint: "h",
+}) as unknown as ScoreOpportunity
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('The snapshot validator accepts the producer opportunity order: tied ids break by code units, not by the runtime collation', () => effect {
+    // Reviewer node ids are mixed-case, so an expand-review tie on one
+    // pull request reaches this comparator: code units put U_Bcd first
+    // (B < a), while locale collation puts U_aBc first. The validator
+    // must order the tie the same way the producer emits it, or a
+    // snapshot the producer published is refused as unordered.
+    const upper = opportunity("PR_1:opportunity:expand-review:U_Bcd", "2026-12-01T00:00:00.000Z", 1)
+    const lower = opportunity("PR_1:opportunity:expand-review:U_aBc", "2026-12-01T00:00:00.000Z", 1)
+    assert.isTrue(validatorCompareOpportunities(upper, lower) < 0)
+    assert.isTrue(validatorCompareOpportunities(lower, upper) > 0)
+    assert.strictEqual(validatorCompareOpportunities(upper, upper), 0)
+    assert.deepStrictEqual([lower, upper].sort(validatorCompareOpportunities).map((item) => item.id), [upper.id, lower.id])
+    assert.deepStrictEqual([upper, lower].sort(validatorCompareOpportunities).map((item) => item.id), [upper.id, lower.id])
+    assert.strictEqual(Math.sign(validatorCompareOpportunities(upper, lower)), Math.sign(producerCompareOpportunities(upper, lower)))
+    assert.strictEqual(Math.sign(validatorCompareOpportunities(lower, upper)), Math.sign(producerCompareOpportunities(lower, upper)))
+  })
+
+  it.effect('Validator and producer opportunity orders agree on time, source number and same-case id ties', () => effect {
+    const newer = opportunity("PR_9:opportunity:x", "2026-12-02T00:00:00.000Z", 9)
+    const older = opportunity("PR_1:opportunity:x", "2026-12-01T00:00:00.000Z", 1)
+    assert.isTrue(validatorCompareOpportunities(newer, older) < 0)
+    assert.strictEqual(Math.sign(validatorCompareOpportunities(newer, older)), Math.sign(producerCompareOpportunities(newer, older)))
+    const lowNumber = opportunity("PR_2:opportunity:x", "2026-12-01T00:00:00.000Z", 2)
+    const highNumber = opportunity("PR_3:opportunity:x", "2026-12-01T00:00:00.000Z", 3)
+    assert.isTrue(validatorCompareOpportunities(lowNumber, highNumber) < 0)
+    assert.strictEqual(Math.sign(validatorCompareOpportunities(lowNumber, highNumber)), Math.sign(producerCompareOpportunities(lowNumber, highNumber)))
+    const first = opportunity("PR_1:opportunity:expand-review:U_abc", "2026-12-01T00:00:00.000Z", 1)
+    const second = opportunity("PR_1:opportunity:expand-review:U_abd", "2026-12-01T00:00:00.000Z", 1)
+    assert.isTrue(validatorCompareOpportunities(first, second) < 0)
+    assert.strictEqual(Math.sign(validatorCompareOpportunities(first, second)), Math.sign(producerCompareOpportunities(first, second)))
+  })
+})
