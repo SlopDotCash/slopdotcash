@@ -13,7 +13,6 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
   repositories: [{ id: "demo/demo" }],
   reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" },
   ...fields,
-  expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, reviewBudget: { committedMinor: "500000", fundingState: "committed", monthlyCapDisplay: "$1,000", monthlyCapMinor: "1000000000" } } }))).toBeDefined();
 });
 
 it(`reads a project where the review budget cap display names its monthly cap still (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
@@ -21,6 +20,7 @@ it(`reads a project where the review budget cap display names its monthly cap st
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, reviewBudget: { committedMinor: "500000", fundingState: "committed", monthlyCapDisplay: "$500", monthlyCapMinor: "500000000" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, reviewBudget: { committedMinor: "500000", fundingState: "committed", monthlyCapDisplay: "$0.50" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, reviewBudget: { committedMinor: "500000", fundingState: "committed", monthlyCapDisplay: "$1,000", monthlyCapMinor: "1000000000" } } }))).toBeDefined();
 });
 
 it(`refuses a project where the review budget cap display names its monthly cap still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
