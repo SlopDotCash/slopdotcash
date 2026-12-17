@@ -27,7 +27,8 @@ const solanaChains: Readonly<Record<string, string>> = { "solana-mainnet": "sola
 
 /** @throws {never} */
 export function solanaChainOf(network: string): string | undefined {
-  return Object.hasOwn(solanaChains, network) ? solanaChains[network] : undefined;
+  const key = network.trim().toLowerCase();
+  return Object.hasOwn(solanaChains, key) ? solanaChains[key] : undefined;
 }
 
 export interface PreparedWire {
