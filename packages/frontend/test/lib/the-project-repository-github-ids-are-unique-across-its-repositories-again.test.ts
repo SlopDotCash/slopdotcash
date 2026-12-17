@@ -25,4 +25,6 @@ it('refuses a project where the project repository github ids are unique across 
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123", nodeId: "R_1", countsFrom: "2026-12-01T00:00:00.000Z" }, { id: "demo/third", githubId: "123", nodeId: "R_2", countsFrom: "2026-12-01T00:00:00.000Z" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123", nodeId: "R_1", countsFrom: "2026-12-01T00:00:00.000Z" }, { id: "demo/third", githubId: "0123", nodeId: "R_2", countsFrom: "2026-12-01T00:00:00.000Z" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123", nodeId: "R_1", countsFrom: "2026-12-01T00:00:00.000Z" }, { id: "demo/third", githubId: "123 ", nodeId: "R_2", countsFrom: "2026-12-01T00:00:00.000Z" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123" }, { id: "demo/third", githubId: "+123" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123" }, { id: "demo/third", githubId: "+0123" }] }))).toBeUndefined();
 });
