@@ -1,4 +1,5 @@
 // spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
+import { compareCodeUnits } from "@repo/points/client";
 import { parsePeriod } from "@repo/settlement/kernels/calendar";
 import type { StandingEntry } from "../../../gen/frontend__projections.ts";
 import { publicStandings, standingsFor } from "../../projections/standings.ts";
@@ -136,6 +137,15 @@ function boundedDebit(credit: number, requested: number): number {
 }
 
 /** @throws {RangeError} */
+export function compareDatedAwards(left: DatedAward, right: DatedAward): number {
+  const delta = Date.parse(right.occurredAt) - Date.parse(left.occurredAt);
+  return Number.isFinite(delta) && delta !== 0 ? delta : compareCodeUnits(left.occurredAt, right.occurredAt);
+}
+
+export function compareStandingRows(left: { readonly points: number; readonly actor: JournalActor }, right: { readonly points: number; readonly actor: JournalActor }): number {
+  return right.points - left.points || compareCodeUnits(left.actor.id, right.actor.id);
+}
+
 export function standingHistory(journal: JournalRows, projectId?: string): StandingHistory {
   const latest = new Map<string, JournalRow>();
   for (const row of journal.revisions) latest.set(row.award.key, row);
@@ -179,7 +189,7 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
   const members = [...numbers.keys()].map((id) => ({
     actor: named.get(id)?.award.actor ?? rows.find((row) => row.award.actor.id === id)?.award.actor ?? { id, login: "" },
     logins: [...(logins.get(id) ?? [])],
-    awards: [...(awards.get(id) ?? [])].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)),
+    awards: [...(awards.get(id) ?? [])].sort(compareDatedAwards),
   }));
   return { members, entries: [...entries.values()], collectedThrough: journal.collectedThrough ?? null };
 }
@@ -196,7 +206,7 @@ export function standingRows(history: StandingHistory, period: Period, nowMs: nu
       const member = history.members[standing.actor];
       return member === undefined ? [] : [{ rank: standing.rank, actor: member.actor, logins: member.logins, points: standing.points }];
     })
-    .sort((left, right) => right.points - left.points || left.actor.id.localeCompare(right.actor.id));
+    .sort(compareStandingRows);
   return publicStandings(rows, (row) => row.logins);
 }
 
