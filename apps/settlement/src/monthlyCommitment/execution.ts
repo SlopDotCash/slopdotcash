@@ -7,6 +7,8 @@ import type { ObligationState } from "../../gen/settlement__monthly.ts";
 export function positiveSum(grosses: bigint[], count: number): bigint {
   //@ requires 0 <= count && count <= grosses.length
   //@ decreases count
+  const whole = Number.isFinite(count) ? Math.min(grosses.length, Math.max(0, Math.floor(count))) : 0;
+  if (whole !== count) return positiveSum(grosses, whole);
   if (count === 0) {
     return 0n;
   }
