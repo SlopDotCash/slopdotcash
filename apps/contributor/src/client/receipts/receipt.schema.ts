@@ -118,7 +118,7 @@ export const RunMarker = Schema.Struct({
     device_public_key: DevicePublicKey,
     device_key_id: Sha256,
     device_signature: DeviceSignature,
-  }),
+  }).check(Schema.makeFilter((run) => Date.parse(run.completed_at) >= Date.parse(run.started_at), { expected: "the run marker completes no earlier than it starts still holds" })),
 });
 
 export type RunMarker = typeof RunMarker.Type;
