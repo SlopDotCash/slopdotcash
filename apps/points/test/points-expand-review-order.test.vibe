@@ -1,0 +1,69 @@
+import { assert, it } from "@effect/vitest"
+import type { Review as WireReview } from "../src/collect/merged/wire.vibe"
+import type { ScoreEvent } from "../src/score/facts.vibe"
+import { compareInvalidMarkers, compareReviews, publishedOrder } from "../src/score/assemble/assemble.vibe"
+
+const review = (id: string, submittedAt: string | null) => ({ id, submittedAt }) as unknown as WireReview
+const event = (id: string, points: number, number: number) => ({ id, points, source: { number } }) as unknown as ScoreEvent
+
+it('Reviews order by submission instant, not timestamp spelling, so the earliest expandable review is picked first (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const earlier = review("PRR_earlier", "2026-12-01T10:00:00Z")
+  const later = review("PRR_later", "2026-12-01T10:00:00.500Z")
+  assert.isTrue(compareReviews(earlier, later) < 0)
+  assert.isTrue(compareReviews(later, earlier) > 0)
+  assert.deepStrictEqual([later, earlier].sort(compareReviews).map((item) => item.id), ["PRR_earlier", "PRR_later"])
+})
+
+it('Spellings of one instant tie-break by review id in code units, and a missing submission time stays first (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const dotted = review("PRR_b", "2026-12-01T10:00:00.000Z")
+  const dotless = review("PRR_a", "2026-12-01T10:00:00Z")
+  assert.deepStrictEqual([dotted, dotless].sort(compareReviews).map((item) => item.id), ["PRR_a", "PRR_b"])
+  assert.strictEqual(compareReviews(dotless, dotless), 0)
+  const missing = review("PRR_missing", null)
+  assert.isTrue(compareReviews(missing, dotless) < 0)
+  assert.isTrue(compareReviews(dotless, missing) > 0)
+})
+
+it('Two missing submission times order by review id in code units (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const lower = review("PRR_a", null)
+  const upper = review("PRR_Z", null)
+  assert.isTrue(compareReviews(upper, lower) < 0)
+  assert.isTrue(compareReviews(lower, upper) > 0)
+  assert.strictEqual(compareReviews(lower, review("PRR_a", null)), 0)
+  assert.deepStrictEqual([lower, upper].sort(compareReviews).map((item) => item.id), ["PRR_Z", "PRR_a"])
+})
+
+it('An unparseable submission time counts as undated, so the review order stays one total order instead of interleaving by id (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const undated = review("m", "not-a-date")
+  const laterDated = review("a", "2026-01-02T00:00:00Z")
+  const earlierDated = review("z", "2026-01-01T00:00:00Z")
+  assert.isTrue(compareReviews(undated, earlierDated) < 0)
+  assert.isTrue(compareReviews(undated, laterDated) < 0)
+  assert.isTrue(compareReviews(earlierDated, laterDated) < 0)
+  assert.deepStrictEqual([laterDated, earlierDated, undated].sort(compareReviews).map((item) => item.id), ["m", "z", "a"])
+  const missing = review("n", null)
+  assert.isTrue(compareReviews(undated, missing) < 0)
+  assert.isTrue(compareReviews(missing, undated) > 0)
+  assert.strictEqual(compareReviews(review("x", ""), review("x", "not-a-date")), 0)
+})
+
+it('Invalid attribution markers order by source and reason code units, so the published marker order does not depend on the assembling runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const lower = { sourceId: "PR_ix9AAA", reason: "unbound" }
+  const upper = { sourceId: "PR_Ix9AAA", reason: "unbound" }
+  const other = { sourceId: "PR_Ix9AAA", reason: "duplicate" }
+  assert.deepStrictEqual([lower, upper].sort(compareInvalidMarkers).map(({ sourceId }) => sourceId), ["PR_Ix9AAA", "PR_ix9AAA"])
+  assert.isTrue(compareInvalidMarkers(upper, lower) < 0)
+  assert.isTrue(compareInvalidMarkers(other, upper) < 0)
+  assert.strictEqual(compareInvalidMarkers(lower, { ...lower }), 0)
+})
+
+it('Published events tied on points and source number order by event id code units, not the runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const lower = event("PR_aBc:review", 10, 7)
+  const upper = event("PR_Bcd:review", 10, 7)
+  assert.isTrue(publishedOrder(upper, lower) < 0)
+  assert.isTrue(publishedOrder(lower, upper) > 0)
+  assert.strictEqual(publishedOrder(lower, event("PR_aBc:review", 10, 7)), 0)
+  assert.deepStrictEqual([lower, upper].sort(publishedOrder).map((item) => item.id), ["PR_Bcd:review", "PR_aBc:review"])
+  assert.isTrue(publishedOrder(event("PR_9:x", 20, 9), event("PR_1:x", 10, 1)) < 0)
+  assert.isTrue(publishedOrder(event("PR_2:x", 10, 2), event("PR_3:x", 10, 3)) < 0)
+})
