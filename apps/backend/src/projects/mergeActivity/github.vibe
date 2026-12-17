@@ -69,7 +69,8 @@ schema Actor { __typename?: string }
 schema Associated { authorAssociation?: string; author?: Actor | null }
 schema PageInfo { hasNextPage: boolean; endCursor: string | null }
 schema Responses { pageInfo: PageInfo; nodes: ReadonlyArray<Associated> }
-schema OpenNode { number: number; createdAt: string; isDraft: boolean; authorAssociation?: string; author?: Actor | null; reviews: Responses; comments: Responses }
+const OpenNodeNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema OpenNode { number: number; createdAt: OpenNodeNonemptyText; isDraft: boolean; authorAssociation?: string; author?: Actor | null; reviews: Responses; comments: Responses }
 schema OpenConnection { pageInfo: PageInfo; nodes: ReadonlyArray<OpenNode> }
 schema MergedNode { createdAt?: string; mergedAt?: string | null; authorAssociation?: string; author?: Actor | null }
 schema Latest { nodes: ReadonlyArray<MergedNode> }

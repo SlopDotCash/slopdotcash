@@ -1,0 +1,11 @@
+// spec/backend/intakeCap.md, "The count takes every open outside pull request that is not a draft, answered or not"
+import { assert, describe, it } from "@effect/vitest"
+import { OpenNode } from "../src/projects/mergeActivity/github.vibe"
+
+describe("open node shape", () => {
+  it("names its shaped fields", () => {
+    const good = { number: 1, createdAt: "2026-12-18T00:00:00Z", isDraft: false, reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }
+    assert.strictEqual(Schema.is(OpenNode)(good), true)
+    assert.strictEqual(Schema.is(OpenNode)({ number: 1, createdAt: "", isDraft: false, reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }), false)
+  })
+})
