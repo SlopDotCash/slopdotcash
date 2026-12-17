@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ receiptPolicy: Schema.optional(Schema.Struct({ state: Schema.optional(Schema.String) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.receiptPolicy === undefined || ["pending-authority-activation", "active"].includes(project.terms.receiptPolicy.state), { expected: "the receipt policy state is a known receipt state still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
