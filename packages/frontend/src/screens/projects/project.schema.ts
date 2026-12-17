@@ -40,6 +40,7 @@ const Bounty = Schema.Struct({
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
+  settlement: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, programId: Schema.optional(Schema.String) })) })),
 });
 
 const Participation = Schema.Union([
@@ -63,7 +64,11 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => {
+  const privateVaults = project.securityBounty?.settlement?.deployments ?? [];
+  const ordinary = project.escrow?.deployments ?? [];
+  return privateVaults.every((privateVault) => ordinary.every((deployment) => deployment.network.toLowerCase() !== privateVault.network.toLowerCase() || (privateVault.programId !== undefined ? deployment.vault !== privateVault.vault : deployment.vault.toLowerCase() !== privateVault.vault.toLowerCase())));
+}, { expected: "the private security bounty settles through a vault separate from the project escrow still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
