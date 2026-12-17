@@ -77,7 +77,8 @@ export function lanAddresses(): readonly string[] {
     )
     .filter((entry) => entry.family === "IPv4" && !entry.internal)
     .sort((a, b) => Number(a.virtual) - Number(b.virtual) || Number(b.wifi) - Number(a.wifi))
-    .map((entry) => entry.address);
+    .map((entry) => entry.address)
+    .filter((address, index, addresses) => addresses.indexOf(address) === index);
 }
 
 function acceptsTcp(host: string, port: number): Promise<boolean> {
@@ -443,7 +444,7 @@ export async function runDeviceWith(
   }
 
   const protocol: "http" | "https" = flags.https ? "https" : "http";
-  const addresses = ops.lanAddresses();
+  const addresses = [...new Set(ops.lanAddresses())];
   const requestedHost = flags.host ?? (flags.ios || flags.android || addresses.length === 0 ? "127.0.0.1" : "0.0.0.0");
   const bindHost = unbracketHost(requestedHost);
   const isLoopback = isLoopbackHost(bindHost);
