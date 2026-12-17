@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  authority: Schema.optional(Schema.Struct({ reason: Schema.optional(Schema.NullOr(Schema.String)) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.authority?.reason === undefined || project.authority.reason === null || project.authority.reason === "missing-repository-proof", { expected: "the authority reason is missing repository proof or null" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
