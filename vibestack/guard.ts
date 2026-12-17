@@ -273,11 +273,40 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const OPENAPI_GENERATOR_VALUES = new Set(["-a", "--auth", "--api-name-suffix", "--api-package", "--artifact-id", "--artifact-version", "-c",
+  "--config", "-e", "--engine", "-f", "--format", "-g", "--generator-name", "--git-host", "--git-repo-id", "--git-user-id", "--global-property",
+  "--group-id", "--http-user-agent", "-i", "--input-spec", "--ignore-file-override", "--import-mappings", "--instantiation-types",
+  "--invoker-package", "--language-specific-primitives", "-l", "--language", "--library", "--model-name-prefix", "--model-name-suffix",
+  "--model-package", "-n", "--name", "--openapi-normalizer", "-p", "--additional-properties", "--package", "--package-name", "--release-note",
+  "--reserved-words-mappings", "--server-variables", "--strict-spec", "-t", "--template-dir", "--type", "--type-mappings"]);
+
+function openapiGeneratorWrites(words: string[], dir: string): string[] {
+  if (!["openapi-generator-cli", "openapi-generator", "@openapitools/openapi-generator-cli"].includes(words[0] ?? "")) return [];
+  const author = words[1] === "author" && words[2] === "template";
+  if (!author && !["generate", "meta", "config-help"].includes(words[1] ?? "")) return [];
+  let output: string | undefined;
+  const args = words.slice(author ? 3 : 2);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    const inline = eq === -1 ? undefined : word.slice(eq + 1);
+    const value = () => inline !== undefined ? inline || undefined : (args[at + 1] !== undefined && !args[at + 1]!.startsWith("-") ? args[++at] : undefined);
+    if ((name === "--help" || name === "-h" || name === "--version" || name === "--dry-run") && inline !== "false") return [];
+    else if (name === "--output" || name === "-o") output = value();
+    else if (/^-o./.test(word)) output = word.slice(2).replace(/^=/, "") || undefined;
+    else if (inline === undefined && OPENAPI_GENERATOR_VALUES.has(name)) value();
+  }
+  return output ? [path.resolve(dir, output)] : [];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)).concat(openapiGeneratorWrites(command(words), dir));
   });
 }
 
