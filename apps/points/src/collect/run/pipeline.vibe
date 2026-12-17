@@ -38,7 +38,7 @@ import { type ChangedSet, type ChangedSources, changedSince } from "../delta/cha
 import { type DeltaAudit, auditSampleOf, auditVerdicts, implementationVerdicts, readingOnly } from "../delta/audit.vibe"
 import { type DirtyList, type Rereads, churnList, dirtyList, rereadsOf } from "../delta/dirty.vibe"
 import { deltaWindowOf, deltaWork } from "../delta/merge.vibe"
-import { type DeltaReuse, baseItemIds, deltaReuse } from "../delta/unchanged.vibe"
+import { type DeltaReuse, deltaReuse } from "../delta/unchanged.vibe"
 import { ActorNode, type MergedOutcome, actorFragment, actorOf, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
 import { valueContextPullRequests } from "./contexts.vibe"
 import { type OpenRecords, openHydration, openRecords } from "./openFacts.vibe"
@@ -640,8 +640,7 @@ effect function auditPass(request: CollectRequest, implementationRequest: Implem
   const sample = try auditSampleOf(first, reuse.unchanged, bounds.to)
   if (sample.size === 0) return { sampled: 0, mismatches: [], excused: 0 } satisfies DeltaAudit
   if (request.onPhase !== undefined) try request.onPhase(`reading ${sample.size} sampled unchanged pull requests live`)
-  const known = baseItemIds(first)
-  const unchanged = (id: string) => known.has(id) && !sample.has(id)
+  const unchanged = (id: string) => !sample.has(id)
   const liveRequest = implementationRequest === undefined ? undefined : { ...implementationRequest, memo: readingOnly(implementationRequest.memo, sample), onAuditMismatch: () => Effect.void } satisfies ImplementationRequest
   const acceptance = first.implementation?.acceptanceNodes
   const implementation = liveRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: liveRequest, reuseLineProofs: true, ...(acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged } }) })

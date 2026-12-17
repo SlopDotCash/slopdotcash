@@ -1,5 +1,8 @@
-// spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"
+// spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
 import { assert, describe, it } from "@effect/vitest"
+import { Graphql } from "../src/ingestion/graphql.vibe"
+import { auditVerdicts } from "../src/collect/delta/audit.vibe"
+import type { Collection } from "../src/collect/run/pipeline.vibe"
 import { compareScored, scoredComparison } from "../src/collect/delta/compare.vibe"
 
 const rule = 'spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"'
@@ -44,5 +47,23 @@ describe(`Scored sections are compared item by item (${rule})`, () => {
       excused: [{ section: "ledger", nodeId: "PR_one" }, { section: "valueAssessmentCoverage", nodeId: "PR_one" }],
     })
     assert.deepStrictEqual(compareScored(left, snapshot(3, { attributionCoverage: { status: "partial", eligibleSourceCount: 2 } }), new Set()), [{ section: "attributionCoverage", nodeId: "attributionCoverage" }])
+  })
+})
+
+const checkRule = 'spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"'
+
+function valued(decision: unknown) {
+  return { value: { valueDecisions: [{ sourceId: "PR_one", decision }], jointValueDecisions: [], retainedCommitCredits: [], attributionHolds: [] } } as unknown as Collection
+}
+
+describe(`A sampled item that scores differently is a mismatch unless something was recorded in between (${checkRule})`, () => {
+  it.effect("a value recorded between the two passes is excused, and a different answer over the same history is a mismatch", () => effect {
+    const refuses = { execute: () => Effect.fail(new Error("no update times")) } as unknown as Graphql.Shape
+    const missing = { status: "missing", history: [] }
+    const assessed = { status: "assessed", history: [{ sequence: 1, record_digest: "a" }] }
+    const stale = { status: "stale", history: [{ sequence: 1, record_digest: "a" }] }
+    const verdict = (first: unknown, live: unknown) => provideService(auditVerdicts(snapshot(3), snapshot(4), valued(first), valued(live), new Set(["PR_one"]), 0, new Set()), Graphql, Graphql.of(refuses))
+    assert.deepStrictEqual(try verdict(missing, assessed), { sampled: 1, mismatches: [], excused: 1 })
+    assert.deepStrictEqual(try verdict(stale, assessed), { sampled: 1, mismatches: [{ nodeId: "PR_one", paths: ["single value decision"] }], excused: 0 })
   })
 })
