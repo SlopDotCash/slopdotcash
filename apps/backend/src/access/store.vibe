@@ -12,7 +12,8 @@ import { signedIn } from "../sender.auth.vibe"
 schema ProjectNumber { row: number; id: string }
 schema BanRow { enforcement_id: string; github_id: string; github_login: string }
 schema ReleaseRow { enforcement_id: string; ban_enforcement_id: string; github_id: string }
-schema TablesRow { tables: string }
+const TablesRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema TablesRow { tables: TablesRowNonemptyText }
 
 export interface GithubActor {
   readonly githubId: string

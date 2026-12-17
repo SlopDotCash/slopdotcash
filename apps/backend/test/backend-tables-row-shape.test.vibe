@@ -1,0 +1,11 @@
+// spec/backend/access.md, "A project ban becomes confirmed malice only through the vetting service's ban and a moderator decision"
+import { assert, describe, it } from "@effect/vitest"
+import { TablesRow } from "../src/access/store.vibe"
+
+describe("tables row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { tables: "[]" }
+    assert.strictEqual(Schema.is(TablesRow)(good), true)
+    assert.strictEqual(Schema.is(TablesRow)({ tables: "" }), false)
+  })
+})
