@@ -1,0 +1,11 @@
+// spec/backend/revisionReceipts.md, "A revision receipt serves manifest text whose SHA-256 equals the approved revision digest"
+import { assert, describe, it } from "@effect/vitest"
+import { RevisionListRow } from "../src/projects/public/reads.vibe"
+
+describe("revision list row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { project_id: "p1", revision: 1, manifest: "{}", manifest_sha256: "s1", reason: "listed", created_at: "2026-12-18T00:00:00Z" }
+    assert.strictEqual(Schema.is(RevisionListRow)(good), true)
+    assert.strictEqual(Schema.is(RevisionListRow)({ project_id: "p1", revision: 1, manifest: "{}", manifest_sha256: "s1", reason: "", created_at: "2026-12-18T00:00:00Z" }), false)
+  })
+})

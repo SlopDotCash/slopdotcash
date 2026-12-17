@@ -3,7 +3,8 @@ import { RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import type { ProjectFacts } from "../../listing/view.vibe"
 
 schema ListedRow { id: string; revision: number; manifest: string }
-schema RevisionListRow { project_id: string; revision: number; manifest: string; manifest_sha256: string; reason: string; created_at: string }
+const RevisionListRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema RevisionListRow { project_id: string; revision: number; manifest: string; manifest_sha256: string; reason: RevisionListRowNonemptyText; created_at: string }
 schema ProjectReadRow { id: string; revision: number; manifest: string; manifest_sha256: string; updated_at: string; listing_tier: string | null; skill_source: string | null; contribution: string | null }
 schema ReceiptRow { manifest: string; manifest_sha256: string }
 
