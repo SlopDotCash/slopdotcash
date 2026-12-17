@@ -64,7 +64,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   terms: Schema.optional(Schema.Struct({ receiptPolicy: Schema.optional(Schema.Struct({ bindings: Schema.optional(Schema.Array(Schema.Struct({ inboundTermsSha256: Schema.optional(Schema.NullOr(Schema.String)), prizeRulesSha256: Schema.optional(Schema.NullOr(Schema.String)) }))) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.terms?.receiptPolicy?.bindings === undefined || project.terms.receiptPolicy.bindings.every((binding) => (binding.inboundTermsSha256 === undefined || binding.inboundTermsSha256 === null || /^[0-9a-f]{64}$/u.test(binding.inboundTermsSha256)) && (binding.prizeRulesSha256 === undefined || binding.prizeRulesSha256 === null || /^[0-9a-f]{64}$/u.test(binding.prizeRulesSha256))), { expected: "the receipt policy binding terms digests are lowercase sixty four hex or null still still still" }));
+}).check(Schema.makeFilter((project) => project.terms?.receiptPolicy?.bindings === undefined || project.terms.receiptPolicy.bindings.every((binding) => (binding.inboundTermsSha256 === null || (typeof binding.inboundTermsSha256 === "string" && /^[0-9a-f]{64}$/u.test(binding.inboundTermsSha256))) && (binding.prizeRulesSha256 === null || (typeof binding.prizeRulesSha256 === "string" && /^[0-9a-f]{64}$/u.test(binding.prizeRulesSha256)))), { expected: "the receipt policy binding terms digests are lowercase sixty four hex or null still still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 

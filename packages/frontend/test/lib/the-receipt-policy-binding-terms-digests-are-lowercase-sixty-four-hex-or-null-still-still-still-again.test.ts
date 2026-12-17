@@ -26,4 +26,6 @@ it(`refuses a project where the receipt policy binding terms digests are lowerca
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ inboundTermsSha256: "A".repeat(64), prizeRulesSha256: null }] } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ inboundTermsSha256: null, prizeRulesSha256: "a".repeat(63) }] } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ inboundTermsSha256: "z".repeat(64), prizeRulesSha256: null }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{}] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ inboundTermsSha256: null }] } } }))).toBeUndefined();
 });
