@@ -27,7 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+}).check(Schema.makeFilter((reward) => reward.kind !== "external-prize-share" || (reward.externalOpportunity !== undefined && [reward.externalOpportunity.name, reward.externalOpportunity.advertisedAmountDisplay, reward.externalOpportunity.deadlineAt].some((field) => field !== undefined && field.trim() !== "") || reward.externalOpportunity?.founderPledge !== undefined), { expected: "the external prize share carries its external opportunity" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
