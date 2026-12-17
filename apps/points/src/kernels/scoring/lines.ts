@@ -120,14 +120,18 @@ export function survivingCommitLines(commits: CommitLineCount[]): number {
 /** @throws {never} */
 //@ pure
 export function commitActorKind(actor: CommitActor): ActorKind {
-  return actor.kind === "Bot" ? "Bot" : isAgentAccount(actor.id) ? "VendorAgent" : "User";
+  // Only a User account is an eligible recipient (spec
+  // eligibleKind): collection kinds outside User and Bot
+  // (Mannequin, Organization, Unknown) and the vendor agent
+  // accounts all observe as non-User kinds, never as User.
+  return actor.kind === "Bot" ? "Bot" : actor.kind === "User" && !isAgentAccount(actor.id) ? "User" : "VendorAgent";
 }
 
 /** @throws {never} */
 //@ pure
 export function isCreditEligibleCommitAuthor(actor: CommitActor | null): boolean {
   if (actor === null) return false;
-  return actor.kind !== "Bot" && !isAgentAccount(actor.id);
+  return commitActorKind(actor) === "User";
 }
 
 /** @throws {never} */

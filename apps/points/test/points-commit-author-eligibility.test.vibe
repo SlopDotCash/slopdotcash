@@ -1,0 +1,28 @@
+import { assert, layer } from "@effect/vitest"
+import { commitActorKind, implementationCreditActors, isCreditEligibleCommitAuthor } from "../src/kernels/scoring/lines.ts"
+
+const user = { id: "U_kgDOAA", kind: "User" }
+const agent = { id: "U_kgDOD-0LXg", kind: "User" }
+const bot = { id: "U_kgDOBB", kind: "Bot" }
+const mannequin = { id: "U_kgDOMM", kind: "Mannequin" }
+const organization = { id: "O_kgDOOO", kind: "Organization" }
+const unknown = { id: "U_kgDOUU", kind: "Unknown" }
+
+layer(Layer.empty, { excludeTestServices: true })((it) => {
+  it.effect('Only User commit authors are credit eligible (spec/points/authorship.md, "A commit without an eligible linked author falls back to the source PR author")', () => effect {
+    // eligibleKind admits User alone: Mannequin, Organization and
+    // Unknown collection kinds observe as non-User kinds and fall
+    // back to the source PR author like bots and vendor agents do.
+    assert.deepStrictEqual(
+      [user, agent, bot, mannequin, organization, unknown].map((actor) => commitActorKind(actor)),
+      ["User", "VendorAgent", "Bot", "VendorAgent", "VendorAgent", "VendorAgent"],
+    )
+    assert.deepStrictEqual(
+      [user, agent, bot, mannequin, organization, unknown, null].map((actor) => isCreditEligibleCommitAuthor(actor)),
+      [true, false, false, false, false, false, false],
+    )
+    assert.deepStrictEqual(implementationCreditActors(user, [mannequin, organization]), [user])
+    assert.deepStrictEqual(implementationCreditActors(null, [mannequin]), [])
+    assert.deepStrictEqual(implementationCreditActors(user, [bot]), [user])
+  })
+})
