@@ -27,4 +27,7 @@ it('refuses a project where the project issues link is an allowed HTTPS URL stil
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: "https://user@example.com/issues" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: "https://example.com/" + "x".repeat(490) } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: "" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: "https://github.com/demo/demo/issues#" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: "https://git\thub.com/demo/demo/issues" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: "https://github.com/demo/demo/iss\nues" } }))).toBeUndefined();
 });
