@@ -236,7 +236,18 @@ function installsPackages(command: string): boolean {
   return (tool === "npm" && ["ci", "install", "i"].includes(args[0] ?? "")) || (tool === "yarn" && (args.length === 0 || args[0] === "install"));
 }
 
-const isInstall = (argv: readonly string[]) => /^(?:pnpm|npm|yarn)$/.test(argv[0] ?? "") && ["install", "i", "add", "remove", "rm", "update", "up"].includes(argv[1] ?? "");
+export const isInstall = (argv: readonly string[]): boolean => {
+  const [tool, ...args] = argv;
+  const verbs = ["install", "i", "add", "remove", "rm", "update", "up"];
+  if (tool === "pnpm") return verbs.includes(pnpmSubcommand(args).name ?? "");
+  if (tool !== "npm" && tool !== "yarn" && tool !== "bun") return false;
+  let at = 0;
+  while (args[at]?.startsWith("-")) {
+    const flag = args[at++]!;
+    if (!flag.includes("=") && ["--prefix", "--cwd", "--dir", "-C"].includes(flag)) at++;
+  }
+  return verbs.includes(args[at] ?? "") || (tool === "yarn" && at === args.length);
+};
 
 export type PreparePhase = "setup" | "provision" | "start";
 /** The command list that stopped a run before its command, and its exit code. */
