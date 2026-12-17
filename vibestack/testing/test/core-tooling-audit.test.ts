@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts openHAB and Windmill and Codemagic Patch and NetBox credentials and flags them in findSecrets", () => {
+    const tokens = [
+      "oh.home.Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8",
+      "oh.ohwstest.Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf4",
+      "jwt_ext_eyJhbGciOiJSUzI1NiJ9.eyJ1c2VybmFtZSI6ImFkbWluIn0.Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8",
+      "jwt_guest_eyJhbGciOiJSUzI1NiJ9.eyJ3b3Jrc3BhY2UiOiJkZW1vIn0.Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2",
+      "cm_pat_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8",
+      "cm_pat_Zy9Xw8Vu7Ts6-Rq5Po4_Nm3Lk2Jh",
+      "nbt_Ab1Cd2Ef3Gh4.Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf4Ds5Aq6We7Rt8",
+      "nbt_Zx8Yw7Vu6Ts5.Mn3Lk2Jh1Gf4Ds5Aq6We7Rt8Yu9Io0Pa1Sd2Fg3",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "oh.short oh.YOUR_TOKEN oh.status.YOURTOKEN jwt_ext_short jwt_guest_short cm_pat_short cm_pat_personal_access_token nbt_short nbt_key.token";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
