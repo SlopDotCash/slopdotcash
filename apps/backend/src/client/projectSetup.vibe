@@ -103,7 +103,8 @@ export schema Created { readonly project: ProjectRecord; readonly setup: SetupSt
 export schema Revised { readonly project: ProjectRecord; readonly changes: RevisionChanges; readonly setup: SetupStatus }
 export schema Removed { readonly project: ProjectRecord }
 export schema SetupList { readonly projects: ReadonlyArray<OwnedProject>; readonly applications: ReadonlyArray<SetupApplication> }
-export schema SetupViewer { readonly viewer: { readonly githubId: string }; readonly canManageBounty: boolean }
+const SetupViewerIdText = Schema.String.check(Schema.makeFilter((value: string) => /^[1-9][0-9]{0,19}$/u.test(value)))
+export schema SetupViewer { readonly viewer: { readonly githubId: SetupViewerIdText }; readonly canManageBounty: boolean }
 export schema Checked { readonly setup: SetupStatus }
 export schema MyApplications { readonly applications: ReadonlyArray<PublicApplication> }
 export schema Cancelled { readonly application: PublicApplication }

@@ -1,0 +1,11 @@
+// spec/backend/projectComposition.md, "The setup status names one next state from the same checks"
+import { assert, describe, it } from "@effect/vitest"
+import { SetupViewer } from "../src/client/projectSetup.vibe"
+
+describe("setup viewer shape", () => {
+  it("names its shaped fields", () => {
+    const good = { viewer: { githubId: "123" }, canManageBounty: true }
+    assert.strictEqual(Schema.is(SetupViewer)(good), true)
+    assert.strictEqual(Schema.is(SetupViewer)({ viewer: { githubId: "0" }, canManageBounty: true }), false)
+  })
+})
