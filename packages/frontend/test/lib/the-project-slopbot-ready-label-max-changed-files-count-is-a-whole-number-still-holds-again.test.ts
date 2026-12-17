@@ -26,4 +26,6 @@ it(`refuses a project where the project slopbot ready label max changed files co
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: "2" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: null } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: true } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: 0 } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: -1 } } }))).toBeUndefined();
 });
