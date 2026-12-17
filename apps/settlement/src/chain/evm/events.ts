@@ -217,6 +217,6 @@ export function decodeEscrowLogs(source: EvmAddress, logs: ReadonlyArray<EscrowL
 
 /** @throws {never} */
 export function eventAt(decoded: ReadonlyArray<DecodedLog>, transaction: Bytes32, index: number): DecodedLog | undefined {
-  const matches = decoded.filter((entry) => entry.at.transaction === transaction && entry.at.index === index);
+  const matches = decoded.filter((entry) => entry.at.transaction.toLowerCase() === transaction.toLowerCase() && entry.at.index === index);
   return matches.length === 1 ? matches[0] : undefined;
 }
