@@ -58,7 +58,7 @@ export function githubFixture(actors: ReadonlyArray<FixtureActor>, token: string
 /** @throws {never} */
 export function templateAssets(templateSha256: string): Fetcher {
   return {
-    fetch: (request) => Promise.resolve(new URL(request.url).pathname === "/skill-templates/index.json"
+    fetch: (request) => Promise.resolve(request.method === "GET" && new URL(request.url).pathname === "/skill-templates/index.json"
       ? Response.json({ templateSha256 })
       : Response.json({ error: "not_found" }, { status: 404 })),
   };
