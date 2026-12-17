@@ -1,0 +1,12 @@
+// spec/backend/accounts.md, "Email requests, verification and consent changes need a live session of the same account, and the outbox sees each change"
+import { assert, describe, it } from "@effect/vitest"
+import { PreferenceRow } from "../src/accounts/store/codec.vibe"
+
+describe("preference row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { github_id: "1", enabled: 1, security_enabled: null, destination_version: "v1", revision: 1 }
+    assert.strictEqual(Schema.is(PreferenceRow)(good), true)
+    assert.strictEqual(Schema.is(PreferenceRow)({ github_id: "1", enabled: 1, security_enabled: null, destination_version: "", revision: 1 }), false)
+    assert.strictEqual(Schema.is(PreferenceRow)({ github_id: "1", enabled: 1, security_enabled: null, destination_version: null, revision: 1 }), true)
+  })
+})

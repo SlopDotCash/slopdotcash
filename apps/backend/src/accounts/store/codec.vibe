@@ -16,7 +16,8 @@ schema XClaimRow { x_id: string; actor_id: string; claimed_at: string }
 schema XAwardRow { actor_id: string; awarded_at: string; points: number }
 schema TelegramClaimRow { telegram_id: string; actor_id: string }
 schema TelegramLinkRow { actor_id: string }
-export schema PreferenceRow { github_id: string; enabled: number; security_enabled: number | null; destination_version: string | null; revision: number }
+const PreferenceRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema PreferenceRow { github_id: string; enabled: number; security_enabled: number | null; destination_version: PreferenceRowNonemptyText | null; revision: number }
 export schema DestinationRow { github_id: string; email: string; destination_version: string; verified_at: string }
 export schema VerificationRow {
   id: string; github_id: string; request_key: string; email: string; address_key: string; token_hash: string
