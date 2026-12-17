@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Wompi, Khalti, Wave and dpay credentials", () => {
+    const tokens = [
+      "prv_prod_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "test_integrity_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "live_secret_key_a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
+      "test_secret_key_0123456789abcdef0123456789abcdef",
+      "wave_sn_prod_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "wave_sn_AKS_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "dp_live_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "dp_test_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "prv_prod_short test_integrity_short prv_prod_abcdefghijklmnopqrst prod_events_12345678901234567890 pub_prod_A1b2C3d4E5f6G7h8I9j0K1L2 live_secret_key_short live_public_key_a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6 live_secret_key_abcdefabcdefabcdefabcdefabcdefab live_secret_key_01234567890123456789012345678901 test_secret_key_a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5 test_secret_key_a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6g wave_sn_prod_short wave_sn_prod_abcdefghijklmnopqrst wave_sn_AKS_12345678901234567890 wave_prod_A1b2C3d4E5f6G7h8I9j0K1L2 dp_live_short dp_test_abcdefghijklmnopqrst dp_live_12345678901234567890";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
