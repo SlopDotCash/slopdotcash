@@ -382,7 +382,7 @@ function shellArg(value: string): string {
 }
 
 function buildCommands(appRel: string, port: number, platform: NodeJS.Platform): readonly string[] {
-  const appFlag = appRel === DEFAULT_APP ? "" : ` --app ${shellArg(appRel)}`;
+  const appFlag = appRel === DEFAULT_APP ? "" : appRel.startsWith("-") ? ` --app=${shellArg(appRel)}` : ` --app ${shellArg(appRel)}`;
   return [
     ...(platform === "darwin" ? [`pnpm cli device --ios${appFlag} --port ${String(port)}`] : []),
     `pnpm cli device --android${appFlag} --port ${String(port)}`,
