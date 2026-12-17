@@ -46,8 +46,9 @@ const deltaNodeStatesQuery = `
   query LeaderboardDeltaNodeStates($ids: [ID!]!) {
     nodes(ids: $ids) {
       __typename
-      ... on PullRequest { id state mergedAt closedAt repository { id } }
-      ... on Issue { id state closedAt repository { id } }
+      id
+      ... on PullRequest { state mergedAt closedAt repository { id } }
+      ... on Issue { state closedAt repository { id } }
     }
     rateLimit { cost limit remaining resetAt }
   }
