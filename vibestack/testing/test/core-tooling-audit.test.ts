@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts NeverBounce and JumpCloud and Trello and Intercom credentials and flags them in findSecrets", () => {
+    const tokens = [
+      "secret_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv",
+      "secret_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0Ds",
+      "jca_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx",
+      "jca_Zy9Xw8Vu7Ts6Rq5Po4Nm3_Lk2Jh1Gf0Ds9Aa",
+      "ATTA0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefABCDEF12",
+      "ATTAfedcba9876543210fedcba9876543210fedcba9876543210fedcba987654321012ABCDEF",
+      "dG9rOjBiAb1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2Yz3",
+      "dG9rOi1aZy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0Ds9Aa8Bb7==",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "secret_short secret_abcdefghijklmnopqrstuvwxyzABCDE jca_short jca_abcdefghijklmnopqrst ATTAshort ATTA0123456789abcdef0123456789abcdef dG9rshort dG9rabcdefghijklmnopqrst";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
