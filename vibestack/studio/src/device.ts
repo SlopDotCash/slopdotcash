@@ -77,14 +77,15 @@ async function servedAt(root: string, port: number, addresses: readonly string[]
   return undefined;
 }
 
-function portOfUrl(raw: string): number | undefined {
+export function portOfUrl(raw: string): number | undefined {
   try {
     const parsed = new URL(raw);
     if (parsed.port) {
       const port = Number(parsed.port);
       return Number.isInteger(port) && port > 0 && port < 65536 ? port : undefined;
     }
-    return parsed.protocol === "https:" ? 443 : parsed.protocol === "http:" ? 80 : undefined;
+    return parsed.protocol === "https:" || parsed.protocol === "wss:" ? 443
+      : parsed.protocol === "http:" || parsed.protocol === "ws:" ? 80 : undefined;
   } catch {
     return undefined;
   }
