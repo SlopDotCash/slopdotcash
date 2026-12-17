@@ -1,0 +1,12 @@
+// spec/backend/email.md, "Verification is account-bound, single-use, unexpired and applies the consent requested with it"
+import { assert, describe, it } from "@effect/vitest"
+import { UnsubscribeRequest, VerifyRequest } from "../src/client/email.vibe"
+
+describe("email token requests shape", () => {
+  it("names its shaped fields", () => {
+    assert.strictEqual(Schema.is(VerifyRequest)({ token: "token-1" }), true)
+    assert.strictEqual(Schema.is(VerifyRequest)({ token: "" }), false)
+    assert.strictEqual(Schema.is(UnsubscribeRequest)({ token: "token-1" }), true)
+    assert.strictEqual(Schema.is(UnsubscribeRequest)({ token: "" }), false)
+  })
+})
