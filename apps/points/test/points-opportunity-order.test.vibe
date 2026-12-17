@@ -15,7 +15,7 @@ const opportunity = (id: string, occurredAt: string, number: number) => ({
   hint: "h",
 }) as unknown as ScoreOpportunity
 
-it('Opportunities tied on time and source number are ordered by their ids in code units, the same on every runtime', () => {
+it('Opportunities tied on time and source number are ordered by their ids in code units, the same on every runtime (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
   const upper = opportunity("PR_1:opportunity:expand-review:U_Bcd", "2026-12-01T00:00:00.000Z", 1)
   const lower = opportunity("PR_1:opportunity:expand-review:U_aBc", "2026-12-01T00:00:00.000Z", 1)
   assert.isTrue(compareOpportunities(upper, lower) < 0)
@@ -25,7 +25,7 @@ it('Opportunities tied on time and source number are ordered by their ids in cod
   assert.deepStrictEqual([upper, lower].sort(compareOpportunities).map((item) => item.id), [upper.id, lower.id])
 })
 
-it('A newer opportunity comes first, then the lower source number', () => {
+it('A newer opportunity comes first, then the lower source number (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
   const newer = opportunity("PR_9:opportunity:x", "2026-12-02T00:00:00.000Z", 9)
   const older = opportunity("PR_1:opportunity:x", "2026-12-01T00:00:00.000Z", 1)
   assert.isTrue(compareOpportunities(newer, older) < 0)
