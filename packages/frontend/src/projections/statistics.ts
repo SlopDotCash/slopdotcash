@@ -144,14 +144,15 @@ export function mergeActivityCardLine(rows: ReadonlyArray<MergeActivityRow> | un
   return parts.join(" · ");
 }
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
 const Cohort = Schema.Struct({ name: Schema.String, size: Schema.Number, classifiable: Schema.Number, aiPrimary: Schema.Number, aiExternalPr: Schema.Number });
 const Focus = Schema.Struct({ area: Schema.String, repos: Schema.Number, prs: Schema.Number, contributors: Schema.Number, primaryContributors: Schema.Number });
 const Repository = Schema.Struct({ repo: Schema.String, prs: Schema.Number, contributors: Schema.Number, stars: Schema.Number });
 const WhoBuilds = Schema.Struct({
   generatedAt: Schema.String,
   leaderboardGeneratedAt: Schema.String,
-  window: Schema.Struct({ days: Schema.Number, from: Schema.String, to: Schema.String }),
-  ruleVersion: Schema.String,
+  window: Schema.Struct({ days: Schema.Number, from: named, to: named }),
+  ruleVersion: named,
   contributors: Schema.Number,
   noFootprint: Schema.Number,
   unclassifiable: Schema.Number,
