@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"
+import { assert, describe, it } from "@effect/vitest"
+import { GitHubAssertion } from "../src/accounts/store/store.vibe"
+
+describe("github assertion shape", () => {
+  it("names its shaped fields", () => {
+    const good = { githubId: "1", login: "octo", nodeId: "n1" }
+    assert.strictEqual(Schema.is(GitHubAssertion)(good), true)
+    assert.strictEqual(Schema.is(GitHubAssertion)({ githubId: "1", login: "", nodeId: "n1" }), false)
+  })
+})

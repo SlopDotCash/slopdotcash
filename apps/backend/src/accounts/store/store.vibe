@@ -7,7 +7,8 @@ import { type VerificationDelivery, type Enrollment, type SecurityChoice, needsV
 import { type Facts, type Loaded, type Names, accountReads, accountVersion, decodeAccounts, issued, known, named, noFacts, requestKeyOf } from "./codec.vibe"
 import { signedIn } from "../../sender.auth.vibe"
 
-export schema GitHubAssertion { githubId: string; login: string; nodeId: string }
+const GitHubAssertionNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema GitHubAssertion { githubId: string; login: GitHubAssertionNonemptyText; nodeId: string }
 
 export schema Intent =
   | { kind: "signIn"; assertion: GitHubAssertion; reopen: boolean; sessionHash: string }
