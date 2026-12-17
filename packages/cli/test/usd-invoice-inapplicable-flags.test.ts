@@ -65,16 +65,24 @@ describe("usd-invoice flags that do not apply to the action", () => {
     }
   });
 
-  test("still lists, inspects, and reads attributions with only their own flags", async () => {
+  test("accepts every action's own flags, including the mutating actions", async () => {
+    const hits: string[] = [];
     const server: Server = createServer((req, res) => {
       req.resume();
+      const pathname = (req.url ?? "").split("?")[0] ?? "";
+      hits.push(`${req.method ?? ""} ${pathname}`);
       const routes: Readonly<Record<string, unknown>> = {
         "/api/v1/operator/usd-invoices": { invoices: [] },
         "/api/v1/operator/usd-invoices/7": { invoice: { id: 7, invoiceNumber: "INV-7", projectId: "demo", funderName: "Demo", amountCents: 100, status: "issued" }, events: [] },
+        "/api/v1/operator/usd-invoices/7/payment": { fundingDeadlineAt: "2027-01-01T00:00:00.000Z" },
+        "/api/v1/operator/usd-invoices/7/vault-funding": {},
+        "/api/v1/operator/usd-invoices/7/refund-request": {},
+        "/api/v1/operator/usd-invoices/7/refund-complete": {},
+        "/api/v1/operator/usd-invoices/7/void": {},
         "/api/v1/payments/projects/demo/invoice-attributions": { attributions: [] },
         "/api/v1/payments/projects/demo/deposits": { deposits: [] },
       };
-      const payload = routes[req.url ?? ""];
+      const payload = routes[pathname];
       res.writeHead(payload === undefined ? 404 : 200, { "content-type": "application/json" });
       res.end(JSON.stringify(payload ?? {}));
     });
@@ -88,9 +96,21 @@ describe("usd-invoice flags that do not apply to the action", () => {
       return runCli({ argv: [...argv], commands, rootDir: os.tmpdir(), cwd: os.tmpdir(), io: rec.io });
     };
     try {
-      expect(await run(["usd-invoice", "list", "--url", origin, ...cookie, "--json"])).toBe(0);
+      expect(await run(["usd-invoice", "list", "--url", origin, ...cookie, "--project", "demo", "--status", "issued", "--json"])).toBe(0);
       expect(await run(["usd-invoice", "inspect", "--url", origin, ...cookie, "--id", "7", "--json"])).toBe(0);
       expect(await run(["usd-invoice", "attributions", "--url", origin, "--project", "demo", "--json"])).toBe(0);
+      expect(await run(["usd-invoice", "issue", "--url", origin, ...cookie, "--id", "7", "--invoice-number", "INV-7", "--project", "demo", "--programme", "sponsor-programme", "--funder-name", "Demo", "--funder-url", "https://example.com", "--amount-cents", "100", "--gap-limit-seconds", "3600", "--json"])).toBe(0);
+      expect(await run(["usd-invoice", "record-payment", "--url", origin, ...cookie, "--id", "7", "--payment-ref", "test-payment-ref", "--json"])).toBe(0);
+      expect(await run(["usd-invoice", "link-funding", "--url", origin, ...cookie, "--id", "7", "--network", "base-mainnet", "--vault", "vault-address", "--tx-id", "tx-1", "--event-index", "0", "--json"])).toBe(0);
+      expect(await run(["usd-invoice", "request-refund", "--url", origin, ...cookie, "--id", "7", "--json"])).toBe(0);
+      expect(await run(["usd-invoice", "complete-refund", "--url", origin, ...cookie, "--id", "7", "--refund-ref", "test-refund-ref", "--json"])).toBe(0);
+      expect(await run(["usd-invoice", "void", "--url", origin, ...cookie, "--id", "7", "--json"])).toBe(0);
+      expect(hits).toContain("POST /api/v1/operator/usd-invoices");
+      expect(hits).toContain("POST /api/v1/operator/usd-invoices/7/payment");
+      expect(hits).toContain("POST /api/v1/operator/usd-invoices/7/vault-funding");
+      expect(hits).toContain("POST /api/v1/operator/usd-invoices/7/refund-request");
+      expect(hits).toContain("POST /api/v1/operator/usd-invoices/7/refund-complete");
+      expect(hits).toContain("POST /api/v1/operator/usd-invoices/7/void");
     } finally {
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
