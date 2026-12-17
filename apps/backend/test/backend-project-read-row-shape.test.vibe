@@ -1,0 +1,12 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { ProjectReadRow } from "../src/projects/public/reads.vibe"
+
+describe("project read row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "p1", revision: 1, manifest: "{}", manifest_sha256: "s1", updated_at: "2026-12-18T00:00:00Z", listing_tier: "community", skill_source: null, contribution: null }
+    assert.strictEqual(Schema.is(ProjectReadRow)(good), true)
+    assert.strictEqual(Schema.is(ProjectReadRow)({ id: "p1", revision: 1, manifest: "{}", manifest_sha256: "s1", updated_at: "2026-12-18T00:00:00Z", listing_tier: "", skill_source: null, contribution: null }), false)
+    assert.strictEqual(Schema.is(ProjectReadRow)({ id: "p1", revision: 1, manifest: "{}", manifest_sha256: "s1", updated_at: "2026-12-18T00:00:00Z", listing_tier: null, skill_source: null, contribution: null }), true)
+  })
+})
