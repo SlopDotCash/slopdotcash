@@ -5,8 +5,9 @@ const maxMinorAmount = (1n << 128n) - 1n;
 
 /** @throws {never} */
 export function parsePositiveMinor(raw: string): bigint | undefined {
-  if (!positiveMinorPattern.test(raw)) return undefined;
-  const value = BigInt(raw);
+  const trimmed = raw.trim();
+  if (!positiveMinorPattern.test(trimmed)) return undefined;
+  const value = BigInt(trimmed);
   return value > 0n && value <= maxMinorAmount ? value : undefined;
 }
 
