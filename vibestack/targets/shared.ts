@@ -444,7 +444,8 @@ export function resolveCargoTargetExecutable(
     : path.join(targetDir, profileDir, `${parsed.binName}${ext}`);
 }
 
-function shellQuoteArg(arg: string): string {
+export function shellQuoteArg(arg: string): string {
+  if (arg === "") return process.platform === "win32" ? '""' : "''";
   if (process.platform === "win32") {
     return /[\s"]/.test(arg) ? `"${arg.replaceAll('"', '\\"')}"` : arg;
   }
