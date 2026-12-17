@@ -28,7 +28,8 @@ export schema MemberView {
 
 schema ItemsRow { items: string }
 schema LookupRow { member: string | null }
-schema ClosedRow { closed_at: string | null }
+const ClosedRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ClosedRow { closed_at: ClosedRowNonemptyText | null }
 schema SessionsRow { sessions: string }
 
 export error IdentityUnavailable

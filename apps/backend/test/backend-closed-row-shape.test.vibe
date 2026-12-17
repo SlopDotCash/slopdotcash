@@ -1,0 +1,12 @@
+// spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"
+import { assert, describe, it } from "@effect/vitest"
+import { ClosedRow } from "../src/accounts/routes/membership.vibe"
+
+describe("closed row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { closed_at: "2026-12-18T00:00:00Z" }
+    assert.strictEqual(Schema.is(ClosedRow)(good), true)
+    assert.strictEqual(Schema.is(ClosedRow)({ closed_at: "" }), false)
+    assert.strictEqual(Schema.is(ClosedRow)({ closed_at: null }), true)
+  })
+})
