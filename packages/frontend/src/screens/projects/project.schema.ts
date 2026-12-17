@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String), githubId: Schema.optional(Schema.String) });
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => { const identities = project.repositories.flatMap((repository) => repository.githubId === undefined ? [] : [repository.githubId.trim().replace(/^\+/u, "").replace(/^0+(?=\d)/u, "")]); return new Set(identities).size === identities.length; }, { expected: "the project repository github ids are unique across its repositories still still still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
