@@ -35,7 +35,7 @@ export function routineReason(facts: ReasonFacts): string {
     case "duplicate":
       return `Slop's screening closed this report as a duplicate of an earlier report to the same program. Only the first report of a finding is considered. ${appealSentence}`;
     case "does-not-qualify":
-      return `Slop's screening closed this report because it matches the program's published "Does not qualify" list: "${facts.exclusionLine ?? ""}". ${appealSentence}`;
+      return `Slop's screening closed this report because it matches the program's published "Does not qualify" list: "${(facts.exclusionLine ?? "").replace(/\s+/gu, " ").trim()}". ${appealSentence}`;
     case "needs-proof":
       return `Slop's screening did not find ${missingText(facts.missing)} in this report. Add this to your saved report by ${facts.proofDueAt?.slice(0, 10)} (UTC). If no new version arrives by then, the report closes as no proof received.`;
     case "no-proof-received":
