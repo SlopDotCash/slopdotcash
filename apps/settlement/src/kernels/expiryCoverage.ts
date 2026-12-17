@@ -53,12 +53,14 @@ export function matchingExpiryCoverage(a: RetainedExpiryCoverage, b: RetainedExp
 
 export function containsExpirySignature(signatures: readonly string[], txId: string): boolean {
   //@ ensures \result <==> exists(i, 0 <= i && i < signatures.length && signatures[i] == txId)
+  const wanted = txId.trim();
+  if (wanted === "") return false;
   let index = 0;
   while (index < signatures.length) {
     //@ invariant 0 <= index && index <= signatures.length
     //@ invariant forall(i, 0 <= i && i < index ==> signatures[i] != txId)
     //@ decreases signatures.length - index
-    if (signatures[index] === txId) return true;
+    if (signatures[index].trim() === wanted) return true;
     index++;
   }
   return false;
