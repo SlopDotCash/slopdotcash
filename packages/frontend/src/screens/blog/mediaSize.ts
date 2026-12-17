@@ -9,6 +9,7 @@ export async function mediaSizeOf(file: File, video: boolean): Promise<MediaSize
     const bitmap = await createImageBitmap(file);
     const size = { width: bitmap.width, height: bitmap.height };
     bitmap.close();
+    if (size.width <= 0 || size.height <= 0) throw new Error("The image could not be read.");
     return size;
   }
   const source = URL.createObjectURL(file);
@@ -16,7 +17,15 @@ export async function mediaSizeOf(file: File, video: boolean): Promise<MediaSize
     return await new Promise<MediaSize>((resolve, reject) => {
       const element = document.createElement("video");
       element.preload = "metadata";
-      element.onloadedmetadata = () => resolve({ width: element.videoWidth, height: element.videoHeight });
+      element.onloadedmetadata = () => {
+        // An audio-only MP4/WebM still fires loadedmetadata, with a 0x0
+        // video track; that is not a usable blog video size.
+        if (element.videoWidth <= 0 || element.videoHeight <= 0) {
+          reject(new Error("The video could not be read."));
+          return;
+        }
+        resolve({ width: element.videoWidth, height: element.videoHeight });
+      };
       element.onerror = () => reject(new Error("The video could not be read."));
       element.src = source;
     });
