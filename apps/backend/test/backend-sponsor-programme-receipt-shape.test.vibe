@@ -1,0 +1,11 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { SponsorProgrammeReceipt } from "../src/client/sponsors.vibe"
+
+describe("sponsor programme receipt shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "r1", programmeId: "p1", kind: "deposit", month: "2026-12", amountMinor: "100", targetProjectId: null, txHash: null, note: "", recordedAt: "2026-12-17T00:00:00Z" }
+    assert.strictEqual(Schema.is(SponsorProgrammeReceipt)(good), true)
+    assert.strictEqual(Schema.is(SponsorProgrammeReceipt)({ id: "", programmeId: "", kind: "deposit", month: "2026-13", amountMinor: "-1.5", targetProjectId: "", txHash: "0xzz", note: "", recordedAt: "soon" }), false)
+  })
+})
