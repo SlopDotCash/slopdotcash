@@ -62,7 +62,22 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
-  escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
+  escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) }).check(Schema.makeFilter((deployment) => {
+    const network = deployment.network.toLowerCase();
+    if (network.startsWith("solana")) {
+      const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+      if (deployment.vault.length < 32 || deployment.vault.length > 44 || ![...deployment.vault].every((character) => alphabet.includes(character))) return false;
+      let number = 0n;
+      for (const character of deployment.vault) number = number * 58n + BigInt(alphabet.indexOf(character));
+      let bytes = 0;
+      for (; number > 0n; number >>= 8n) bytes += 1;
+      let zeros = 0;
+      while (deployment.vault[zeros] === "1") zeros += 1;
+      return zeros + bytes === 32 && deployment.vault !== "11111111111111111111111111111111";
+    }
+    if (["base", "ethereum", "robinhood"].some((chain) => network.startsWith(chain))) return /^0x[0-9a-fA-F]{40}$/u.test(deployment.vault) && !/^0x0{40}$/u.test(deployment.vault);
+    return true;
+  }, { expected: "the escrow deployment vault is shaped for its network still holds" }))) })),
 });
 
 export type ProjectRecord = typeof ProjectRecord.Type;
