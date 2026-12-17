@@ -265,6 +265,8 @@ export function buildPythonEnv(ownerDir: string, extra?: Record<string, string>,
     ...extra,
   };
   delete env.PYTHONDONTWRITEBYTECODE;
+  if (!extra || !("PYTHONHOME" in extra)) delete env.PYTHONHOME;
+  if (!extra || !("VIRTUAL_ENV" in extra)) delete env.VIRTUAL_ENV;
   return env;
 }
 
