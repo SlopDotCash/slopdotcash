@@ -8,7 +8,8 @@ import { identityOf, restrictionFor } from "../projectRegistry/claims.vibe"
 import { tierOf } from "../projects/store/codec.vibe"
 import { PublicSecurity, type Restriction, type RestrictionFacts, type VettingClearance } from "@repo/ports/security"
 
-schema ClaimedAuthority { repositoryId: string | number }
+const ClaimedAuthorityNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ClaimedAuthority { repositoryId: ClaimedAuthorityNonemptyText | number }
 schema ClaimedRepository { id: string; aliases?: ReadonlyArray<string>; githubId?: string }
 schema IdentityFields { authority: ClaimedAuthority; repositories: ReadonlyArray<ClaimedRepository> }
 

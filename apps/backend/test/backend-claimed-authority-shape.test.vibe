@@ -1,0 +1,12 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { ClaimedAuthority } from "../src/listing/view.vibe"
+
+describe("claimed authority shape", () => {
+  it("names its shaped fields", () => {
+    const good = { repositoryId: "123" }
+    assert.strictEqual(Schema.is(ClaimedAuthority)(good), true)
+    assert.strictEqual(Schema.is(ClaimedAuthority)({ repositoryId: "" }), false)
+    assert.strictEqual(Schema.is(ClaimedAuthority)({ repositoryId: 123 }), true)
+  })
+})
