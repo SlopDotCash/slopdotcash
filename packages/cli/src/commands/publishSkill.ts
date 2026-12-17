@@ -420,8 +420,9 @@ function resolveRegistry(
   tokenEnvOverride: string | undefined,
 ): { readonly ok: true; readonly registry: ResolvedRegistry } | { readonly ok: false; readonly message: string } {
   const selected = (rawRegistry ?? "clawhub").trim();
-  if (tokenEnvOverride !== undefined && !ENV_NAME_PATTERN.test(tokenEnvOverride)) {
-    return { ok: false, message: `Invalid --token-env "${tokenEnvOverride}". Expected an uppercase environment variable name.` };
+  const tokenEnv = tokenEnvOverride?.trim();
+  if (tokenEnv !== undefined && !ENV_NAME_PATTERN.test(tokenEnv)) {
+    return { ok: false, message: `Invalid --token-env "${tokenEnv}". Expected an uppercase environment variable name.` };
   }
   if (isRegistryAlias(selected)) {
     const preset = REGISTRY_PRESETS[selected];
@@ -452,7 +453,7 @@ function resolveRegistry(
       registry: {
         id: preset.id,
         endpoint,
-        tokenEnv: tokenEnvOverride ?? preset.defaultTokenEnv,
+        tokenEnv: tokenEnv ?? preset.defaultTokenEnv,
         installCommand: preset.installCommand,
       },
     };
@@ -484,7 +485,7 @@ function resolveRegistry(
     registry: {
       id: parsed.origin,
       endpoint: parsed.toString(),
-      tokenEnv: tokenEnvOverride ?? "SKILL_REGISTRY_TOKEN",
+      tokenEnv: tokenEnv ?? "SKILL_REGISTRY_TOKEN",
       installCommand: (name) => `skills install --registry ${parsed.origin} ${name}`,
     },
   };
