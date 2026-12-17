@@ -36,6 +36,7 @@ const pages = new WeakMap<PageRuntime, Opened>();
 export function wizardStore(initial: string | null, search: string, saver: DraftSaver): WizardStore {
   let view: WizardView = { wizard: withPriorStep(restoredWizard(initial, search), { state: "idle" }), saving: false, saveFailed: false };
   let saved = initial;
+  let saveSequence = 0;
   const listeners = new Set<() => void>();
   const publish = (next: WizardView) => {
     view = next;
@@ -43,8 +44,9 @@ export function wizardStore(initial: string | null, search: string, saver: Draft
   };
   const save = (payload: string | null) => {
     saved = payload;
+    const sequence = ++saveSequence;
     publish({ ...view, saving: true, saveFailed: false });
-    void Effect.runPromise(saver.save(payload)).then((shown: SaveView) => publish({ ...view, saving: shown.saving, saveFailed: shown.failed }));
+    void Effect.runPromise(saver.save(payload)).then((shown: SaveView) => { if (sequence === saveSequence) publish({ ...view, saving: shown.saving, saveFailed: shown.failed }); });
   };
   const opened = draftPayload(view.wizard);
   if (opened !== initial) save(opened);
