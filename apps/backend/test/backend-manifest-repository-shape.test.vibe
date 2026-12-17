@@ -1,0 +1,12 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { ManifestRepository } from "../src/projects/store/rows.vibe"
+
+describe("manifest repository shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "r1", integrationBranch: "main" }
+    assert.strictEqual(Schema.is(ManifestRepository)(good), true)
+    assert.strictEqual(Schema.is(ManifestRepository)({ id: "r1", integrationBranch: "" }), false)
+    assert.strictEqual(Schema.is(ManifestRepository)({ id: "r1" }), true)
+  })
+})

@@ -42,11 +42,12 @@ export schema ApplicationRow {
   referrer_github_login: string | null
 }
 
+const ManifestRepositoryNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema ManifestRepository {
   id: string
   githubUrl?: string
   aliases?: ReadonlyArray<string>
-  integrationBranch?: string
+  integrationBranch?: ManifestRepositoryNonemptyText
   githubId?: string
   nodeId?: string
   countsFrom?: string
