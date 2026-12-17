@@ -87,7 +87,7 @@ export function appManifestFor(webhookUrl: string, homepageUrl: string): GitHubA
 
 /** @throws {never} */
 export function accountKindOf(accountType: string): AccountKind {
-  return accountType === "Organization" ? "OrgAccount" : "UserAccount";
+  return accountType.trim().toLowerCase() === "organization" ? "OrgAccount" : "UserAccount";
 }
 
 /** @throws {never} */
