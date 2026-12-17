@@ -133,7 +133,7 @@ const SIGNATURE = /^0x[0-9a-fA-F]{130}$/u;
 /** @throws {RangeError} */
 export function bindCalldata(input: BindingInput & { readonly walletSignature: Hex; readonly authorizationMessage?: string }): Hex {
   bindingStruct(input);
-  if (!SIGNATURE.test(input.walletSignature)) throw new RangeError("Invalid wallet signature encoding");
+  if (!SIGNATURE.test(input.walletSignature) || !["1b", "1c"].includes(input.walletSignature.slice(-2).toLowerCase())) throw new RangeError("Invalid wallet signature encoding");
   const signature = input.walletSignature.toLowerCase() as Hex;
   const proof: Hex = input.authorizationMessage === undefined ? signature : `0x01${signature.slice(2)}${stringToHex(input.authorizationMessage).slice(2)}`;
   return encodeFunctionData({
