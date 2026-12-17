@@ -626,7 +626,7 @@ export const publishSkillCommand = defineCommand({
       };
     }
 
-    const rawSkill = flags.skill ?? "slop-contributor";
+    const rawSkill = flags.skill?.trim() ?? "slop-contributor";
     if (!isSkillSelection(rawSkill)) {
       return {
         ok: false,
