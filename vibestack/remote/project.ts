@@ -119,7 +119,8 @@ function strings(value: unknown, field: string, source: string, check?: (item: s
   return value as string[];
 }
 
-const relativeGlob = (item: string) => !item.startsWith("/") && !item.split("/").includes("..");
+const relativeGlob = (item: string) =>
+  !item.startsWith("/") && !/^[A-Za-z]:\//.test(item) && !item.split("/").includes("..");
 
 /**
  * "strict" rejects unknown keys (the repo's own config check); "lenient"
@@ -136,7 +137,13 @@ export function parseRemoteProject(raw: unknown, source: string, mode: "strict" 
     switch (key) {
       case "memoryGb": case "cpus": case "timeoutMinutes": case "stallMinutes": out[key] = positive(value, key, source, LIMITS[key]); break;
       case "detachHours": out.detachHours = positive(value, key, source, 7 * 24); break;
-      case "include": case "outputs": case "lazyOutputs": case "setupInputs": case "provisionInputs": out[key] = strings(value, key, source, relativeGlob); break;
+      case "include": case "outputs": case "lazyOutputs": case "setupInputs": case "provisionInputs":
+        out[key] = strings(value, key, source).map((item) => {
+          const normalized = item.replaceAll("\\", "/");
+          if (!relativeGlob(normalized)) throw new Error(`${source}.${key} must be a list of valid non-empty strings`);
+          return normalized;
+        });
+        break;
       case "env": out.env = strings(value, key, source, (entry) => ENV_ENTRY.test(entry)); break;
       case "setup": case "provision": case "start": out[key] = strings(value, key, source); break;
       case "node":
