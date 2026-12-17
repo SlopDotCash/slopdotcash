@@ -25,6 +25,10 @@ export function siteMonth(period: number): string {
 
 /** @throws {never} */
 export function monthName(period: number): string {
+  // A period that is not a chain month (202613, 202600, NaN) has no
+  // month to name: formatting its invalid date throws RangeError,
+  // breaking the never-throws contract, so it reads as a dash.
+  if (!isChainMonth(period)) return "—";
   return monthFormat.format(new Date(`${siteMonth(period)}-01T00:00:00Z`));
 }
 
