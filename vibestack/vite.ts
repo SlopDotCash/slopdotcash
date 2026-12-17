@@ -152,7 +152,7 @@ function vibeCacheKey(idOrFile: string): string {
   return slash(path.resolve(source));
 }
 
-function isNativeVibeDecl(filePath: string, specifier: string): boolean {
+export function isNativeVibeDecl(filePath: string, specifier: string): boolean {
   let text: string;
   try {
     text = fs.readFileSync(filePath, "utf8");
@@ -160,9 +160,10 @@ function isNativeVibeDecl(filePath: string, specifier: string): boolean {
     return false;
   }
   const quoted = `"${specifier}"`;
-  return text === `export * from ${quoted};\n`
-    || text === `export * from ${quoted};\nexport { default } from ${quoted};\n`
-    || text === `import vibe = require(${quoted});\nexport = vibe;\n`;
+  const normalized = text.replace(/\r\n/g, "\n").replace(/\n$/, "");
+  return normalized === `export * from ${quoted};`
+    || normalized === `export * from ${quoted};\nexport { default } from ${quoted};`
+    || normalized === `import vibe = require(${quoted});\nexport = vibe;`;
 }
 
 function isGeneratedVibeDecl(filePath: string): boolean {
