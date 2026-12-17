@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts MaxMind, InstantDB, FireHydrant and Fullstory credentials", () => {
+    const tokens = [
+      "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",
+      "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",
+      "per_A1b2C3d4E5f6G7h8I9j0K1L2M3",
+      "prt_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "fhb-A1b2C3d4E5f6G7h8I9j0K1L2",
+      "fhb-Z9y8X7w6V5u4T3s2R1q0P9O8",
+      "na1.A1b2C3d4E5f6G7h8I9j0K1L2",
+      "eu1.Z9y8X7w6V5u4T3s2R1q0P9O8",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "Ab1Cd2_short_mmk AbcDef_GhIjKlMnOpQrStUvWxYzAbCdEfGhI_mmk Ab1Cd2_Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx_xyz per_short prt_abcdefghijklmnopqrst per_12345678901234567890 fhb-short fhb-abcdefghijklmnopqrst fhb-123example na1.short eu1.abcdefghijklmnopqrst ap1.A1b2C3d4E5f6G7h8I9j0K1L2";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
