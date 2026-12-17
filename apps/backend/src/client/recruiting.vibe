@@ -10,13 +10,22 @@ import {
 
 export { maxLanguages, maxMessageLength, maxProjects, minMessageLength, recruitingDisclosure }
 
+const RecruitingLanguageText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9][A-Za-z0-9 .+#/-]{0,31}$/u.test(value)))
+const RecruitingProjectText = Schema.String.check(Schema.makeFilter((value: string) => /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u.test(value)))
+const RecruitingLanguages = Schema.Array(RecruitingLanguageText).check(Schema.isMaxLength(maxLanguages))
+const RecruitingProjects = Schema.Array(RecruitingProjectText).check(Schema.isMaxLength(maxProjects))
+const RecruitingNoteText = Schema.String.check(Schema.makeFilter((value: string) => [...value].length <= 160))
+const RecruitingDisclosureText = Schema.String.check(Schema.makeFilter((value: string) => value === recruitingDisclosure))
+const RecruitingInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const RecruitingLoginText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(value)))
+
 export schema RecruitingOptInState {
   readonly optedIn: boolean
-  readonly disclosure: string
-  readonly languages: ReadonlyArray<string>
-  readonly projects: ReadonlyArray<string>
-  readonly note: string
-  readonly updatedAt: string | null
+  readonly disclosure: RecruitingDisclosureText
+  readonly languages: RecruitingLanguages
+  readonly projects: RecruitingProjects
+  readonly note: RecruitingNoteText
+  readonly updatedAt: RecruitingInstantText | null
 }
 
 export schema UpdateRecruitingOptInBody {
@@ -42,11 +51,11 @@ export schema RecruitingDirectoryAnswer {
 }
 
 export schema RecruitingProfileStatus {
-  readonly login: string
+  readonly login: RecruitingLoginText
   readonly optedIn: boolean
-  readonly languages: ReadonlyArray<string>
-  readonly projects: ReadonlyArray<string>
-  readonly note: string
+  readonly languages: RecruitingLanguages
+  readonly projects: RecruitingProjects
+  readonly note: RecruitingNoteText
 }
 
 export schema RecruitingIntroBody {

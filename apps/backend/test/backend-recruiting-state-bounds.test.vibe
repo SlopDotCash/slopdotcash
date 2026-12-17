@@ -1,0 +1,13 @@
+// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"
+import { assert, describe, it } from "@effect/vitest"
+import { RecruitingOptInState, RecruitingProfileStatus, maxLanguages, maxProjects, recruitingDisclosure } from "../src/client/recruiting.vibe"
+
+describe("recruiting state bounds", () => {
+  it("holds bounded shaped tokens and a bounded note", () => {
+    const good = { optedIn: true, disclosure: recruitingDisclosure, languages: ["TypeScript"], projects: ["slop"], note: "hi", updatedAt: "2026-12-17T00:00:00.000Z" }
+    assert.strictEqual(Schema.is(RecruitingOptInState)(good), true)
+    assert.strictEqual(Schema.is(RecruitingOptInState)({ ...good, languages: Array.from({ length: maxLanguages + 1 }, () => "Go") }), false)
+    assert.strictEqual(Schema.is(RecruitingOptInState)({ ...good, projects: Array.from({ length: maxProjects + 1 }, () => "slop") }), false)
+    assert.strictEqual(Schema.is(RecruitingProfileStatus)({ login: "gondal", optedIn: true, languages: [], projects: [], note: "x".repeat(161) }), false)
+  })
+})
