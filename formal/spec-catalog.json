@@ -2421,7 +2421,7 @@
     },
     {
       "path": "spec/backend/listing.md",
-      "sha256": "2c1e810fe620dfd66d85339cdabf2c8f212c73642d82a4b999ddefe0f55fd791",
+      "sha256": "6bd529a08c5077e5e0745bc59a5887f96c2f24341cc55494542fc6c4c45ad667",
       "module": "backend__listing",
       "stories": [
         {
