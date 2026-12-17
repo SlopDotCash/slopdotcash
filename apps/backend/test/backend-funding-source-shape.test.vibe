@@ -1,0 +1,11 @@
+// spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"
+import { assert, describe, it } from "@effect/vitest"
+import { FundingSource } from "../src/client/projects.vibe"
+
+describe("funding source shape", () => {
+  it("names its shaped fields", () => {
+    const good = { note: "n1", legacyFields: [], poolFunding: "pledged", vault: "v1" }
+    assert.strictEqual(Schema.is(FundingSource)(good), true)
+    assert.strictEqual(Schema.is(FundingSource)({ note: "n1", legacyFields: [], poolFunding: "", vault: "v1" }), false)
+  })
+})

@@ -42,10 +42,11 @@ export const RevisionList = Schema.Struct({
   })),
 })
 
+const FundingSourceNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema FundingSource {
   readonly note: string
   readonly legacyFields: ReadonlyArray<string>
-  readonly poolFunding: string
+  readonly poolFunding: FundingSourceNonemptyText
   readonly vault: string
 }
 
