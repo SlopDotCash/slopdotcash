@@ -59,7 +59,7 @@ export const maximumWireAccounts = 256;
 
 //@ pure
 export function spanWithin(span: WireSpan, length: number): boolean {
-  return 0 <= span.start && span.start <= span.end && span.end <= length;
+  return Number.isInteger(span.start) && Number.isInteger(span.end) && Number.isInteger(length) && 0 <= span.start && span.start <= span.end && span.end <= length;
 }
 
 //@ pure
