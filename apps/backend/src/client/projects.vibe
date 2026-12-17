@@ -6,12 +6,15 @@ import { feedCacheSeconds } from "../../gen/backend__projectFeed.effect.vibe"
 export schema RestrictionState = "quarantined" | "banned"
 export { AppealState }
 
+const PublicRestrictionNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const PublicRestrictionInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+
 export schema PublicRestriction {
-  readonly projectId: string
-  readonly sourceProjectId: string
+  readonly projectId: PublicRestrictionNonemptyText
+  readonly sourceProjectId: PublicRestrictionNonemptyText
   readonly state: RestrictionState
   readonly appeal: AppealState
-  readonly since: string
+  readonly since: PublicRestrictionInstantText
 }
 
 export schema RevisionReceipt {

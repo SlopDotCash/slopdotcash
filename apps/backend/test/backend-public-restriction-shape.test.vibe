@@ -1,0 +1,11 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { PublicRestriction } from "../src/client/projects.vibe"
+
+describe("public restriction shape", () => {
+  it("names its projects and restriction instant", () => {
+    const good = { projectId: "p1", sourceProjectId: "p1", state: "banned", appeal: "none", since: "2026-12-17T00:00:00.000Z" }
+    assert.strictEqual(Schema.is(PublicRestriction)(good), true)
+    assert.strictEqual(Schema.is(PublicRestriction)({ ...good, projectId: "", sourceProjectId: "", since: "soon" }), false)
+  })
+})
