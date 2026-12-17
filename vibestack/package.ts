@@ -52,7 +52,7 @@ const PACKAGE_USAGE = "usage: vibestack package [<dir>] [--owner <name>] [--targ
 const isFile = (filePath: string): boolean => Boolean(fs.statSync(filePath, { throwIfNoEntry: false })?.isFile());
 const isDir = (dirPath: string): boolean => Boolean(fs.statSync(dirPath, { throwIfNoEntry: false })?.isDirectory());
 
-function findBosAppManifests(dir: string): string[] {
+export function findBosAppManifests(dir: string): string[] {
   const found: string[] = [];
   for (const rel of ["bos.app.ts", path.join("apps", "app", "bos.app.ts")]) {
     const candidate = path.join(dir, rel);
@@ -61,7 +61,7 @@ function findBosAppManifests(dir: string): string[] {
   const pluginsDir = path.join(dir, "plugins");
   if (isDir(pluginsDir)) {
     for (const entry of fs.readdirSync(pluginsDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
       const candidate = path.join(pluginsDir, entry.name, "src", "bos.app.ts");
       if (isFile(candidate)) found.push(candidate);
     }
