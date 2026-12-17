@@ -2390,7 +2390,8 @@ export function parseCheckArgs(args: readonly string[]): ParsedCheckArgs {
   const only: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--json") json = true;
+    if (arg === "") throw new CliUsageError("check: unexpected empty argument");
+    else if (arg === "--json") json = true;
     else if (arg === "--nightly") nightly = true;
     else if (arg === "--frozen") frozen = true;
     else if (arg === "--timings") timings = true;
