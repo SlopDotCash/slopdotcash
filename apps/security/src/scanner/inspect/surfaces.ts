@@ -75,6 +75,9 @@ const PACKAGE_MANAGER_CONFIGS = new Set([
 ]);
 const INSTALL_FILES = new Set([
   "setup.py",
+  "conftest.py",
+  "sitecustomize.py",
+  "usercustomize.py",
   "setup.hs",
   "setup.lhs",
   "build.rs",
