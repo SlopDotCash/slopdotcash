@@ -6,7 +6,7 @@ import { GitHubApp } from "@repo/platform/github/app"
 import { type Redelivery, acceptedDeliveryStatus, failedDeliveryStatus, noRedelivery, redeliveriesPerRun, redeliveryAttemptsPerGuid, redeliveryPagesPerRun, redeliverySettleSeconds, redeliveryWindowSeconds, redelivers } from "../../gen/slopbot__webhookDelivery.effect.vibe"
 import { GitHubAuthority } from "../access/facts.vibe"
 
-schema DeliveryEntry { readonly id: number; readonly guid: string; readonly delivered_at: string; readonly redelivery: boolean; readonly status_code: number }
+schema DeliveryEntry { readonly id: string; readonly guid: string; readonly delivered_at: string; readonly redelivery: boolean; readonly status_code: number }
 
 schema ScanRow { readonly examined: number; readonly walk_top: number | null; readonly walk_cursor: string | null }
 
@@ -17,6 +17,8 @@ schema ChangedRow { readonly claimed: number }
 const DeliveryPage = Schema.Array(DeliveryEntry)
 const firstPage = "/app/hook/deliveries?per_page=100"
 const pageLimitBytes = 1024 * 1024
+const exactIds = /"id"\s*:\s*(\d+)/gu
+const deliveryIdText = /^\d{1,20}$/u
 const cursorPath = /^\/app\/hook\/deliveries\?[!-~]{1,1980}$/u
 
 export interface RedeliverySummary {
@@ -39,6 +41,15 @@ function nextCursor(link: string | undefined, authority: string) {
   if (next === null || next.origin !== URL.parse(authority)?.origin) return undefined
   const path = `${next.pathname}${next.search}`
   return cursorPath.test(path) ? path : undefined
+}
+
+function withExactIds(bytes: Uint8Array) {
+  return new TextEncoder().encode(new TextDecoder().decode(bytes).replace(exactIds, (_match, digits: string) => `"id":"${digits}"`))
+}
+
+function orderOf(deliveredAt: string) {
+  const at = Date.parse(deliveredAt)
+  return Number.isSafeInteger(at) && at > 0 ? at : undefined
 }
 
 function ageSecondsOf(deliveredAt: string, nowMillis: number) {
@@ -105,17 +116,22 @@ effect function walkDeliveries(summary: RedeliverySummary) {
       throw error
     }
     summary.pages += 1
-    const entries = try decoded(DeliveryPage, try parsed(answer.bytes, "/app/hook/deliveries"), "/app/hook/deliveries")
+    const entries = try decoded(DeliveryPage, try parsed(withExactIds(answer.bytes), "/app/hook/deliveries"), "/app/hook/deliveries")
     const records = try recordsOf([...new Set(entries.filter((entry) => failedDeliveryStatus(entry.status_code) || (entry.redelivery && acceptedDeliveryStatus(entry.status_code))).map((entry) => entry.guid))])
     let ended = false
     let full = false
     for (const entry of entries) {
       const age = ageSecondsOf(entry.delivered_at, nowMillis)
+      const order = orderOf(entry.delivered_at)
+      if (order === undefined || !deliveryIdText.test(entry.id)) {
+        summary.skipped += 1
+        continue
+      }
       if (walk.top === null) {
         if (age < redeliverySettleSeconds) continue
-        walk = { ...walk, top: entry.id }
+        walk = { ...walk, top: order }
       }
-      if (entry.id <= scan.examined || age > redeliveryWindowSeconds) {
+      if (order <= scan.examined || age > redeliveryWindowSeconds) {
         ended = true
         break
       }
@@ -132,7 +148,7 @@ effect function walkDeliveries(summary: RedeliverySummary) {
         break
       }
       const record = recordOf(records.get(entry.guid))
-      if (!redelivers(entry.status_code, entry.id, age, record, acceptedLater.has(entry.guid), summary.redelivered) || !(try claimRedelivery(entry.guid, entry.id, at))) {
+      if (!redelivers(entry.status_code, order, age, record, acceptedLater.has(entry.guid), summary.redelivered) || !(try claimRedelivery(entry.guid, order, at))) {
         summary.skipped += 1
         continue
       }

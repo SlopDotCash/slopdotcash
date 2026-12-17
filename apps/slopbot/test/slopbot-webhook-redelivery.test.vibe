@@ -21,7 +21,7 @@ module host {
   import { Response as WorkerResponse } from "miniflare"
   import type { Handler } from "@repo/platform/testing"
   export interface Entry {
-    readonly id: number
+    readonly id: string
     readonly guid: string
     readonly redelivery: boolean
     readonly status_code: number
@@ -30,8 +30,12 @@ module host {
   export interface Wire {
     entries: Entry[]
     pageSize: number
-    readonly posts: number[]
+    readonly posts: string[]
     readonly reads: string[]
+  }
+  /** @throws {never} */
+  export function big(n: number) {
+    return (3860033260914491000n + BigInt(n)).toString()
   }
   /** @throws {never} */
   export function handlerOf(wire: Wire): Handler {
@@ -40,23 +44,23 @@ module host {
       if (url.origin !== "https://api.github.test" || request.headers.get("authorization") !== "Bearer app-jwt") return new WorkerResponse("{\"message\":\"Bad credentials\"}", { status: 401 })
       const posted = /^\/app\/hook\/deliveries\/(\d+)\/attempts$/u.exec(url.pathname)
       if (request.method === "POST" && posted !== null) {
-        wire.posts.push(Number(posted[1]))
+        wire.posts.push(posted[1] ?? "")
         return new WorkerResponse("{}", { status: 202, headers: { "content-type": "application/json" } })
       }
       if (request.method !== "GET" || url.pathname !== "/app/hook/deliveries") return new WorkerResponse("{\"message\":\"Not Found\"}", { status: 404 })
       wire.reads.push(`${url.pathname}${url.search}`)
       const size = Math.min(wire.pageSize, Number(url.searchParams.get("per_page") ?? "30"))
-      const ordered = [...wire.entries].sort((a, b) => b.id - a.id)
+      const ordered = [...wire.entries].sort((a, b) => (BigInt(b.id) > BigInt(a.id) ? 1 : BigInt(b.id) < BigInt(a.id) ? -1 : 0))
       const cursor = url.searchParams.get("cursor")
       const start = cursor === null ? 0 : Number(cursor.replace("v1_", ""))
       const page = ordered.slice(start, start + size)
       const headers: Record<string, string> = { "content-type": "application/json" }
       if (start + size < ordered.length) headers.link = `<https://api.github.test/app/hook/deliveries?per_page=100&cursor=v1_${start + size}>; rel="next"`
-      return new WorkerResponse(JSON.stringify(page.map((entry) => ({ ...entry, event: "pull_request", action: "opened", status: entry.status_code >= 500 ? "Invalid HTTP Response: 503" : "OK" }))), { status: 200, headers })
+      return new WorkerResponse(JSON.stringify(page.map((entry) => ({ ...entry, event: "pull_request", action: "opened", status: entry.status_code >= 500 ? "Invalid HTTP Response: 503" : "OK" }))).replace(/"id":"(\d+)"/gu, "\"id\":$1"), { status: 200, headers })
     }
   }
 }
-import { type Entry, type Wire, handlerOf } from host
+import { type Entry, type Wire, big, handlerOf } from host
 
 interface Redeliveries extends Wire {
   readonly db: D1Database
@@ -75,7 +79,7 @@ function iso(millis: number) {
 }
 
 function entry(id: number, guid: string, status: number, deliveredAt: number, redelivery: boolean = false): Entry {
-  return { id, guid, redelivery, status_code: status, delivered_at: iso(deliveredAt) }
+  return { id: big(id), guid, redelivery, status_code: status, delivered_at: iso(deliveredAt) }
 }
 
 function servicesOf(world: Redeliveries) {
@@ -133,26 +137,26 @@ layer(World, { timeout: "120 seconds" })((it) => {
       entry(4, "f", 503, t0 - 71 * hour),
     ]
     const first = try run(t0)
-    try same({ posts: first.posts, seen: first.seen, failed: first.failed, redelivered: first.redelivered, skipped: first.skipped }, { posts: [9, 8], seen: 6, failed: 3, redelivered: 2, skipped: 1 })
+    try same({ posts: first.posts, seen: first.seen, failed: first.failed, redelivered: first.redelivered, skipped: first.skipped }, { posts: [big(9), big(8)], seen: 6, failed: 3, redelivered: 2, skipped: 1 })
     try same(try records(), [
       { guid: "a", attempts: 0, last_redelivered: 0, accepted: 1 },
-      { guid: "b", attempts: 1, last_redelivered: 8, accepted: 0 },
-      { guid: "c", attempts: 1, last_redelivered: 9, accepted: 0 },
+      { guid: "b", attempts: 1, last_redelivered: t0 - 40 * minute, accepted: 0 },
+      { guid: "c", attempts: 1, last_redelivered: t0 - 30 * minute, accepted: 0 },
     ])
     world.entries = [...world.entries, entry(12, "c", 503, t0 + minute, true)]
     const second = try run(t0 + 10 * minute)
-    try same(second.posts, [12, 11])
+    try same(second.posts, [big(12), big(11)])
     world.entries = [...world.entries, entry(13, "b", 200, t0 + 11 * minute, true), entry(14, "c", 503, t0 + 12 * minute, true)]
     const third = try run(t0 + 20 * minute)
-    try same(third.posts, [14])
+    try same(third.posts, [big(14)])
     world.entries = [...world.entries, entry(15, "c", 503, t0 + 21 * minute, true)]
     const fourth = try run(t0 + 30 * minute)
     try same({ posts: fourth.posts, skipped: fourth.skipped }, { posts: [], skipped: 1 })
     const again = try run(t0 + 40 * minute)
     try same(again.posts, [])
     try same((try records()).filter((row) => row.guid === "b" || row.guid === "c"), [
-      { guid: "b", attempts: 1, last_redelivered: 8, accepted: 1 },
-      { guid: "c", attempts: 3, last_redelivered: 14, accepted: 0 },
+      { guid: "b", attempts: 1, last_redelivered: t0 - 40 * minute, accepted: 1 },
+      { guid: "c", attempts: 3, last_redelivered: t0 + 12 * minute, accepted: 0 },
     ])
 
     try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan")]))
@@ -161,6 +165,6 @@ layer(World, { timeout: "120 seconds" })((it) => {
     const capped = try run(t0 + 60 * minute)
     const rest = try run(t0 + 65 * minute)
     const after = try run(t0 + 70 * minute)
-    try same({ capped: capped.posts.length, cappedNewest: capped.posts[0], rest: rest.posts, after: after.posts }, { capped: 100, cappedNewest: 1104, rest: [1004, 1003, 1002, 1001, 1000], after: [] })
+    try same({ capped: capped.posts.length, cappedNewest: capped.posts[0], rest: rest.posts, after: after.posts }, { capped: 100, cappedNewest: big(1104), rest: [big(1004), big(1003), big(1002), big(1001), big(1000)], after: [] })
   })
 })
