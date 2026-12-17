@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  intake: Schema.optional(Schema.Struct({ kind: Schema.Literal("github-private-vulnerability-reporting"), repository: Schema.String })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
@@ -123,6 +124,7 @@ export function projectOf(record: unknown): ShownProject | undefined {
   const amounts = minors([reward.monthlyCapMinor, reward.reviewBudget?.committedMinor ?? "0", bounty?.amount.grossMinor ?? "0", ...caps.map((cap) => cap.monthlyCapMinor)]);
   if (amounts === undefined) return undefined;
   const [monthlyCapMinor = 0n, committedMinor = 0n, grossMinor = 0n, ...capMinors] = amounts;
+  if (bounty?.intake !== undefined && !project.repositories.some((repository) => repository.id.toLowerCase() === bounty.intake.repository.toLowerCase())) return undefined;
   return {
     id: project.id,
     slug: project.slug,
