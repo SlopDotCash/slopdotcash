@@ -845,7 +845,10 @@ from the base. A joint decision is taken from the base only while its own
 journal rows, the latest record of every member's value history and the
 availability of every member outside the window are what the base saw, and
 no member and no pull request a member's evidence relates to was read again;
-one member read again recomputes the decision for every member. A saved
+one member read again recomputes the decision for every member. The newest
+sequence of the whole joint journal is not part of that comparison, because any
+record for any other group advances it; a reused joint decision carries the
+current one (operator decision, 17 December 2026). A saved
 attribution answer is reused without checking its fences again only when its
 pull request, every pull request it read and every reference it resolved in a
 registered repository are unchanged and it recorded no other read; any other
