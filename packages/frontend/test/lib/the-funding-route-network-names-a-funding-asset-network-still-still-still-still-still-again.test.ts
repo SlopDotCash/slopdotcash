@@ -32,4 +32,5 @@ it(`refuses a project where the funding route network names a funding asset netw
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "constructor" }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "toString" }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "__proto__" }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "constructor", asset: "USDC" }] } }))).toBeUndefined();
 });
