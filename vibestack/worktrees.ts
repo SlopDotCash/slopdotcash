@@ -524,14 +524,16 @@ function agentOfPath(worktree: string): Agent {
 const madeIn = (agent: Agent, session: string | undefined): Entry["createdBy"] => ({ agent, ...(session ? { session } : {}) });
 
 /** The agent running this command, as its environment says; Grok first, since it also runs Claude Code's and Cursor's hooks. */
-function agentOfEnvironment(env = process.env): Entry["createdBy"] | undefined {
+export function agentOfEnvironment(env: NodeJS.ProcessEnv = process.env): Entry["createdBy"] | undefined {
+  const present = (value: string | undefined): boolean =>
+    value !== undefined && !/^(?:|0|false|no|off)$/i.test(value.trim());
   const named = (env.AI_AGENT ?? "").toLowerCase();
-  if (env.GROK_SESSION_ID || named.includes("grok")) return madeIn("grok", env.GROK_SESSION_ID);
-  if (env.CLAUDECODE || named.includes("claude")) return madeIn("claude", env.CLAUDE_CODE_SESSION_ID);
-  if (env.CURSOR_PROJECT_DIR || named.includes("cursor")) return madeIn("cursor", undefined);
-  if (env.FACTORY_PROJECT_DIR || env.DROID_PROJECT_DIR || named.includes("droid")) return madeIn("droid", undefined);
-  if (Object.keys(env).some((name) => name.startsWith("CODEX_") && name !== "CODEX_HOME") || named.includes("codex")) return madeIn("codex", env.CODEX_THREAD_ID);
-  if (env.GEMINI_CLI || named.includes("gemini")) return madeIn("gemini", env.GEMINI_SESSION_ID);
+  if (present(env.GROK_SESSION_ID) || named.includes("grok")) return madeIn("grok", env.GROK_SESSION_ID);
+  if (present(env.CLAUDECODE) || named.includes("claude")) return madeIn("claude", env.CLAUDE_CODE_SESSION_ID);
+  if (present(env.CURSOR_PROJECT_DIR) || named.includes("cursor")) return madeIn("cursor", undefined);
+  if (present(env.FACTORY_PROJECT_DIR) || present(env.DROID_PROJECT_DIR) || named.includes("droid")) return madeIn("droid", undefined);
+  if (Object.keys(env).some((name) => name.startsWith("CODEX_") && name !== "CODEX_HOME" && present(env[name])) || named.includes("codex")) return madeIn("codex", env.CODEX_THREAD_ID);
+  if (present(env.GEMINI_CLI) || named.includes("gemini")) return madeIn("gemini", env.GEMINI_SESSION_ID);
   return undefined;
 }
 
