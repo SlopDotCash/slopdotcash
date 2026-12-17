@@ -78,7 +78,7 @@ export async function runEmulate(
       ["--manifest", flags.manifest],
       ["--service", flags.service],
       ["--url", flags.url],
-      ["--method", flags.method],
+      ["--method", flags.method?.trim()],
       ["--body", flags.body],
       ["--out", flags.out],
       ["--capture", flags.capture],
