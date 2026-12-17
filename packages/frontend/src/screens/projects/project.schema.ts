@@ -40,7 +40,8 @@ const Bounty = Schema.Struct({
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
-});
+  settlement: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, asset: Schema.String })) })),
+}).check(Schema.makeFilter((bounty) => (bounty.settlement?.deployments ?? []).every((deployment) => { const usdc = ({ "base-sepolia": "0x036cbd53842c5426634e7929541ec2318f3dcf7e", "base-mainnet": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", "solana-devnet": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU", "solana-mainnet": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", ethereum: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", "ethereum-sepolia": "0x1c7d4b196cb0c7b01d743fbc6116a902379c7238" } as Record<string, string | undefined>)[deployment.network]; return usdc !== undefined && bounty.amount.decimals === 6 && (deployment.network.startsWith("solana-") ? deployment.asset === usdc : deployment.asset.toLowerCase() === usdc); }), { expected: "the security bounty settlement deployment names the reviewed usdc asset" }));
 
 const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }),
