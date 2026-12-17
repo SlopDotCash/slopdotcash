@@ -318,7 +318,6 @@ function gitCliffWrites(rest: string[], base = ""): string[] {
   return targets.map((target) => (base && !path.isAbsolute(target) ? path.join(base, target) : target));
 }
 
-
 /** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the changelog or configuration file git-cliff writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words, dir, writes }) => {
