@@ -38,6 +38,7 @@ interface FeedRow {
 interface Feed {
   readonly joint: Map<number, ReadonlyArray<FeedRow>>
   readonly single: Map<number, ReadonlyArray<FeedRow>>
+  through?: number
 }
 
 type Loaded = { readonly kind: "loaded"; readonly inputs: ValueInputsRead } | { readonly kind: string; readonly message: string }
@@ -62,7 +63,7 @@ function feedHandler(feed: Feed): Handler {
         ...historyIdentity(url),
         records: url.searchParams.get("after") === "0" ? rows : [],
         nextAfter: null,
-        throughSequence: Number(url.searchParams.get("through") ?? rows[rows.length - 1]?.sequence ?? 0),
+        throughSequence: Number(url.searchParams.get("through") ?? feed.through ?? rows[rows.length - 1]?.sequence ?? 0),
         totalRecords: rows.length,
       })
     }
@@ -74,7 +75,7 @@ function feedHandler(feed: Feed): Handler {
       pullRequestNumber: pull,
       records: url.searchParams.get("after") === "0" ? records : [],
       nextAfter: null,
-      ...(joint ? { throughSequence: records.length, totalRecords: records.length } : {}),
+      ...(joint ? { throughSequence: feed.through ?? records.length, totalRecords: records.length } : {}),
     })
   }
 }
@@ -265,6 +266,11 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, reusedAsked))
       const memberAsked: string[] = []
       const memberReadAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== six.id } }, memberAsked))
+      feed.through = 99
+      const advancedFull = try inputsOf(try collected(world, feed, census, []))
+      const advancedAsked: string[] = []
+      const advanced = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, advancedAsked))
+      feed.through = undefined
       feed.single.set(6, [try valueRow(world, six, 2, null, "2026-11-12T00:00:00.000Z")])
       const legacyFull = try inputsOf(try collected(world, feed, census, []))
       const legacyAsked: string[] = []
@@ -272,17 +278,19 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       try same({
         members: full.jointValueDecisions.map((row) => row.sourceId).sort(),
         legacyRecorded: (full.jointLegacy ?? []).map((entry) => entry.members.length),
-        reads: [itemReads(reusedAsked, [1, 6]), itemReads(memberAsked, [1, 6]) > 0, itemReads(legacyAsked, [1, 6]) > 0],
-        counts: [reused.reused?.jointDecisionsReused, memberReadAgain.reused?.jointDecisionsReused, legacy.reused?.jointDecisionsReused],
+        reads: [itemReads(reusedAsked, [1, 6]), itemReads(memberAsked, [1, 6]) > 0, itemReads(legacyAsked, [1, 6]) > 0, itemReads(advancedAsked, [1, 6])],
+        counts: [reused.reused?.jointDecisionsReused, memberReadAgain.reused?.jointDecisionsReused, legacy.reused?.jointDecisionsReused, advanced.reused?.jointDecisionsReused],
         reusedSame: comparable(reused),
+        advancedSame: comparable(advanced),
         memberSame: comparable(memberReadAgain),
         legacySame: comparable(legacy),
       }, {
         members: [one.id, six.id].sort(),
         legacyRecorded: [2],
-        reads: [0, true, true],
-        counts: [1, 0, 0],
+        reads: [0, true, true, 0],
+        counts: [1, 0, 0, 1],
         reusedSame: comparable(full),
+        advancedSame: comparable(advancedFull),
         memberSame: comparable(full),
         legacySame: comparable(legacyFull),
       })
