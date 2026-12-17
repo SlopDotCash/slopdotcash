@@ -13,6 +13,7 @@ const Asset = Schema.Struct({
   address: Schema.String,
   symbol: Schema.String,
   decimals: Schema.Number,
+  verifiedAt: Schema.optional(Schema.Unknown.check(Schema.makeFilter((verifiedAt) => typeof verifiedAt === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(verifiedAt) && Number.isFinite(Date.parse(verifiedAt)) && new Date(verifiedAt).toISOString() === verifiedAt, { expected: "the reward asset verification time is an exact utc time when present" }))),
 });
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
