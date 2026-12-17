@@ -2,6 +2,7 @@
 import { type Award, type Penalty, type Revision as Row } from "../kernels/records/canonical.ts"
 import { pointRevisionId } from "../kernels/records/ids.vibe"
 import type { Event, Revision } from "../../gen/points__journal.effect.vibe"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import { type Opened, type Store, index, legacyRuleOf } from "./ledger.vibe"
 
 export interface Provenance {
@@ -103,5 +104,5 @@ export effect function commit(store: Store, buffer: Row[], rows: ReadonlyArray<R
 }
 
 export function flush(store: Store, buffer: ReadonlyArray<Row>) {
-  store.revisions.push(...[...buffer].sort((left, right) => left.award.key.localeCompare(right.award.key)))
+  store.revisions.push(...[...buffer].sort((left, right) => compareCodeUnits(left.award.key, right.award.key)))
 }
