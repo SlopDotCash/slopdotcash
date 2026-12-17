@@ -82,12 +82,16 @@ effect function flagRepo(actor: Actor, path: string) {
   return { repo: repo.fullName, count: try activeCount(repo.id, next.now), flagged: true, expiresAt } satisfies RepoRequestAnswer
 }
 
+export function withdrawFailureOf(tag: string): "not_flagged" | "internal" {
+  return tag === "Rejected" || tag === "Conflict" ? "not_flagged" : "internal"
+}
+
 effect function withdrawRepo(by: string, path: string) {
   const held = activeByName(try accountFlags(by), path)
   if (held === undefined) throw refused(rows.notFlagged)
-  const next = send({ type: "withdraw", repoId: held.repoId }, by) catch effect (error) => match (error) {
-    when Rejected: throw refused(rows.notFlagged);
-    default: throw error;
+  const next = send({ type: "withdraw", repoId: held.repoId }, by) catch effect (error) => {
+    if (withdrawFailureOf(error._tag) === "not_flagged") throw refused(rows.notFlagged)
+    throw error
   }
   return { repo: held.fullName, count: try activeCount(held.repoId, next.now), flagged: false, expiresAt: null } satisfies RepoRequestAnswer
 }

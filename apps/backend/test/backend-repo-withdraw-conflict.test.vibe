@@ -1,0 +1,11 @@
+// spec/backend/repoRequests.md, "A flag counts for 90 days, renews in place and is withdrawn without being deleted"
+import { assert, describe, it } from "@effect/vitest"
+import { withdrawFailureOf } from "../src/repoRequests/routes.vibe"
+
+describe("repo flag withdrawal", () => {
+  it("reads a raced withdrawal as not flagged", () => {
+    assert.strictEqual(withdrawFailureOf("Conflict"), "not_flagged")
+    assert.strictEqual(withdrawFailureOf("Rejected"), "not_flagged")
+    assert.strictEqual(withdrawFailureOf("DatabaseFailure"), "internal")
+  })
+})
