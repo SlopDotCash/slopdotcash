@@ -228,7 +228,8 @@ export class OrderBookDO extends DurableObject {
         by,
       );
       if (id.startsWith("smoke-")) {
-        await this.ctx.storage.setAlarm(Date.now() + SMOKE_TTL_MS);
+        // The event is already persisted; a failed alarm only leaves the smoke order to be purged by hand.
+        await this.ctx.storage.setAlarm(Date.now() + SMOKE_TTL_MS).catch(() => undefined);
       }
     } catch (error) {
       this.cache = undefined;
