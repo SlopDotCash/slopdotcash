@@ -24,4 +24,5 @@ it(`reads a project where the external prize reward chain stays null still still
 it(`refuses a project where the external prize reward chain stays null still still still still still still still still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: "base" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: "solana" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool" } }))).toBeUndefined();
 });
