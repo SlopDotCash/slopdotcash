@@ -10,6 +10,14 @@ describe("slopbot proof encoding helpers", () => {
     expect(contentsPath("acme/widget", "README.md", "\uD800")).toBeUndefined();
   });
 
+  it('refuses dot segments that would resolve outside the named contents path (spec/slopbot/valueEvidence.md, "A blob, tree or binary claim counts only when its git object hash matches the bytes read")', () => {
+    expect(contentsPath("acme/widget", "../../pulls/1", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget", "src/../secret", "main")).toBeUndefined();
+    expect(contentsPath("acme/../evil", "README.md", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget", "/README.md", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget?x=1", "README.md", "main")).toBe("/repos/acme/widget%3Fx%3D1/contents/README.md?ref=main");
+  });
+
   it('orders response-signature keys by UTF-16 code units, not by locale (spec/slopbot/valueEvidence.md, "A blob, tree or binary claim counts only when its git object hash matches the bytes read")', () => {
     const path = "/repos/acme/widget/contents/src/a.ts?ref=abc";
     expect(responseSignature(path, { a: 1, B: 2, _: 3 })).toBe("373984de82e6e8b85886804f31fcf8b35d64dfac47433461618e4caebeeb24a7");
