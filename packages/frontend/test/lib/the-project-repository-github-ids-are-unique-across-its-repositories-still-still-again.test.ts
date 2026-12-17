@@ -19,6 +19,7 @@ it('reads a project where the project repository github ids are unique across it
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123", nodeId: "R_1", countsFrom: "2026-12-01T00:00:00.000Z" }, { id: "demo/third", githubId: "456", nodeId: "R_2", countsFrom: "2026-12-01T00:00:00.000Z" }] }))).toBeDefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123", nodeId: "R_1", countsFrom: "2026-12-01T00:00:00.000Z" }] }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123" }] }))).toBeDefined();
 });
 
 it('refuses a project where the project repository github ids are unique across its repositories still still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
@@ -27,4 +28,6 @@ it('refuses a project where the project repository github ids are unique across 
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123", nodeId: "R_1", countsFrom: "2026-12-01T00:00:00.000Z" }, { id: "demo/third", githubId: "123 ", nodeId: "R_2", countsFrom: "2026-12-01T00:00:00.000Z" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123" }, { id: "demo/third", githubId: "+123" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123" }, { id: "demo/third", githubId: "+0123" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "0" }, { id: "demo/third", githubId: "+0" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "0" }, { id: "demo/third", githubId: "000" }] }))).toBeUndefined();
 });
