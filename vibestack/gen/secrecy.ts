@@ -18,6 +18,30 @@ interface Flow {
   variants: Set<string>;
 }
 
+/**
+ * Whether a type contains a secret anywhere inside it. Recursive record types are walked with a
+ * visited set and nothing is memoised mid-walk: a provisional `false` for a type reached through a
+ * cycle would otherwise be cached as its final answer.
+ */
+export function containsSecretType(
+  t: Json | undefined,
+  secret: (t: Json | undefined) => boolean,
+  resolve: (t: Json) => Json,
+  fields: (t: Json) => Json[],
+  payload: (f: Json) => Json | undefined,
+  seen: Set<object> = new Set(),
+): boolean {
+  if (!t || typeof t !== "object" || seen.has(t)) return false;
+  seen.add(t);
+  if (secret(t)) return true;
+  const r = resolve(t);
+  if (r.kind === "rec") return fields(r).some((f) => containsSecretType(f.fieldType, secret, resolve, fields, payload, seen));
+  if (r.kind === "sum") return fields(r).some((f) => { const p = payload(f); return p !== undefined && containsSecretType(p, secret, resolve, fields, payload, seen); });
+  if (r.kind === "list" || r.kind === "set") return containsSecretType(r.elem, secret, resolve, fields, payload, seen);
+  if (r.kind === "fun") return containsSecretType(r.arg, secret, resolve, fields, payload, seen) || containsSecretType(r.res, secret, resolve, fields, payload, seen);
+  return false;
+}
+
 /** Fails with every place a secret reaches that is not secret. */
 export function checkSecrets({ funs, vals, sig, inferred, where, variants }: Flow, roles: Roles, { isSecret, typedef, resolve, fields, payload, ownerOf, named }: Types) {
   /** A type that is secret itself, directly or as an alias of one, or a list, set or map of such: what is read from it is secret. */
@@ -37,23 +61,7 @@ export function checkSecrets({ funs, vals, sig, inferred, where, variants }: Flo
     secretCache.set(t, result);
     return result;
   };
-  const containsSecretCache = new WeakMap<object, boolean>();
-  const containsSecret = (t: Json | undefined): boolean => {
-    if (!t || typeof t !== "object") return false;
-    const cached = containsSecretCache.get(t);
-    if (cached !== undefined) return cached;
-    containsSecretCache.set(t, false);
-    let result = secret(t);
-    if (!result) {
-      const r = safeResolve(t);
-      if (r.kind === "rec") result = fields(r).some((f) => containsSecret(f.fieldType));
-      else if (r.kind === "sum") result = fields(r).some((f) => { const p = payload(f); return p !== undefined && containsSecret(p); });
-      else if (r.kind === "list" || r.kind === "set") result = containsSecret(r.elem);
-      else if (r.kind === "fun") result = containsSecret(r.arg) || containsSecret(r.res);
-    }
-    containsSecretCache.set(t, result);
-    return result;
-  };
+  const containsSecret = (t: Json | undefined): boolean => containsSecretType(t, secret, safeResolve, fields, payload);
   const name = (t: Json) => (t.kind === "const" ? t.name : t.kind);
   const byName = new Map(funs.map((d) => [d.name as string, d]));
   const valsByName = new Map(vals.map((d) => [d.name as string, d]));
