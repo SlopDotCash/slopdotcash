@@ -26,20 +26,21 @@ export function readLocalFile(
   file: string,
   maxBytes: number,
 ): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string; readonly exitCode: 2 } {
-  const target = resolveLocalTarget(cwd, file);
+  const name = file.trim();
+  const target = resolveLocalTarget(cwd, name);
   try {
     if (!fs.statSync(target).isFile()) {
-      return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };
+      return { ok: false, message: `${flag} path "${name}" is not a file.`, exitCode: 2 };
     }
     const fd = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
     try {
       const stats = fs.fstatSync(fd);
       if (!stats.isFile()) {
-        return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };
+        return { ok: false, message: `${flag} path "${name}" is not a file.`, exitCode: 2 };
       }
       const tooLarge = {
         ok: false,
-        message: `${flag} path "${file}" is larger than ${String(maxBytes)} bytes.`,
+        message: `${flag} path "${name}" is larger than ${String(maxBytes)} bytes.`,
         exitCode: 2,
       } as const;
       if (stats.size > maxBytes) return tooLarge;
@@ -60,7 +61,7 @@ export function readLocalFile(
   } catch (error: unknown) {
     const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : undefined;
     const reason = code === "ENOENT" || code === "ENOTDIR" ? "was not found" : code === "EISDIR" ? "is not a file" : "could not be read";
-    return { ok: false, message: `${flag} path "${file}" ${reason}.`, exitCode: 2 };
+    return { ok: false, message: `${flag} path "${name}" ${reason}.`, exitCode: 2 };
   }
 }
 
