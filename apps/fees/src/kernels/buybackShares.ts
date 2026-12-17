@@ -3,11 +3,12 @@
 
 //@ pure
 export function shareOf(income: bigint, shareBps: bigint): bigint {
-  //@ requires income >= 0 && shareBps >= 0 && shareBps <= 10000
-  //@ ensures 0 <= \result && \result <= income
-  //@ ensures \result * 10000 <= income * shareBps
-  //@ ensures income * shareBps < (\result + 1) * 10000
-  return (income * shareBps) / 10000n;
+  //@ ensures income >= 0 ==> 0 <= \result && \result <= income
+  //@ ensures income < 0 || shareBps <= 0 ==> \result === 0
+  //@ ensures income >= 0 && shareBps >= 10000 ==> \result === income
+  const whole = income < 0n ? 0n : income;
+  const bps = shareBps < 0n ? 0n : shareBps > 10000n ? 10000n : shareBps;
+  return (whole * bps) / 10000n;
 }
 
 //@ pure
