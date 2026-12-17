@@ -38,7 +38,7 @@ const Bounty = Schema.Struct({
     grossMinor: Schema.String,
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
-  funding: Schema.Struct({ state: Schema.String, evidence: Schema.optional(Schema.String), verifiedAt: Schema.optional(Schema.String) }).check(Schema.makeFilter((funding) => funding.state === "verified-available" ? funding.evidence !== undefined && funding.verifiedAt !== undefined : funding.state === "pledged" ? funding.evidence === undefined && funding.verifiedAt === undefined : true, { expected: "the verified available security bounty funding carries its evidence and verification time still holds" })),
+  funding: Schema.Struct({ state: Schema.String, evidence: Schema.optional(Schema.String), verifiedAt: Schema.optional(Schema.String) }).check(Schema.makeFilter((funding) => funding.state === "verified-available" ? funding.evidence !== undefined && funding.evidence.trim() !== "" && funding.verifiedAt !== undefined && !Number.isNaN(Date.parse(funding.verifiedAt)) : funding.state === "pledged" ? funding.evidence === undefined && funding.verifiedAt === undefined : true, { expected: "the verified available security bounty funding carries its evidence and verification time still holds" })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
