@@ -536,6 +536,47 @@ function writePackages(outDir: string, skills: readonly ValidatedSkill[]): reado
   return written.sort();
 }
 
+const MAX_REGISTRY_RESPONSE_BYTES = 64 * 1024;
+
+async function readRegistryResponse(response: Response): Promise<{ readonly text: string; readonly truncated: boolean }> {
+  const body = response.body;
+  if (body === null) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return {
+      text: new TextDecoder().decode(bytes.subarray(0, MAX_REGISTRY_RESPONSE_BYTES)),
+      truncated: bytes.byteLength > MAX_REGISTRY_RESPONSE_BYTES,
+    };
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  let truncated = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (totalBytes + value.byteLength > MAX_REGISTRY_RESPONSE_BYTES) {
+        chunks.push(value.subarray(0, MAX_REGISTRY_RESPONSE_BYTES - totalBytes));
+        totalBytes = MAX_REGISTRY_RESPONSE_BYTES;
+        truncated = true;
+        await reader.cancel().catch(() => undefined);
+        break;
+      }
+      chunks.push(value);
+      totalBytes += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const joined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { text: new TextDecoder().decode(joined), truncated };
+}
+
 async function submitSkill(
   registry: ResolvedRegistry,
   skill: ValidatedSkill,
@@ -554,12 +595,16 @@ async function submitSkill(
     },
     body: JSON.stringify(payload),
   });
-  const text = await response.text();
+  const { text, truncated } = await readRegistryResponse(response);
   let parsed: unknown;
-  try {
-    parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
-  } catch {
-    parsed = text.slice(0, 500);
+  if (truncated) {
+    parsed = `${text.slice(0, 500)}… [registry response truncated at ${String(MAX_REGISTRY_RESPONSE_BYTES)} bytes]`;
+  } else {
+    try {
+      parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
+    } catch {
+      parsed = text.slice(0, 500);
+    }
   }
   const receipt: PublishReceipt = {
     name: skill.name,
