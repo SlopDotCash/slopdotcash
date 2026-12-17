@@ -276,13 +276,21 @@ marks its GUID accepted. A failed entry is redelivered only when its GUID
 has no accepted redelivery, no later entry of the same GUID in this run was
 accepted, fewer than three redeliveries were asked for that GUID, it was
 delivered after the last entry redelivered for that GUID, and fewer than 100 were
-redelivered in this run. The GUID's row is claimed in one statement before
+redelivered in this run. Because an accepted redelivery can sit on a later
+page than the failed entry it settles, a walk first collects its failed
+candidates (the newest per GUID, in stored pending rows) and asks for none
+of them until the walk ends, so acceptance evidence anywhere in the walk
+settles its GUID first. A walk paused at 50 pages keeps its candidates in
+the pending rows and resumes from its cursor without asking for any of
+them; the examined time does not advance past them. When the walk ends the
+job asks for the newest candidates first, at most 100 a run, and candidates
+past that cap stay pending for a later run, which still applies any newer
+acceptance evidence before asking. The GUID's row is claimed in one statement before
 `POST /app/hook/deliveries/{id}/attempts` is sent, so overlapping runs never
 ask twice for one entry, and a send that fails still counts as an attempt.
-When a run reaches 100 it saves the current page as its cursor and the next
-run reads it again; entries already asked for are skipped. Rows older than
-the window are removed. The job reads and writes only the scan row and the
-rows of the GUIDs on the page it holds, by key. It logs one summary line
+Rows older than the window are removed. The job reads and writes only the scan row, the
+rows of the GUIDs on the page it holds, and the newest pending candidate
+rows, by key. It logs one summary line
 `slopbot webhook redelivery` with the entries seen, failed, redelivered and
 skipped, and any failure only by its tag; it never fails another cron job.
 
