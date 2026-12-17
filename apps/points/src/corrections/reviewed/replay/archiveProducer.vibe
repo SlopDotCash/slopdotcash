@@ -2,7 +2,7 @@
 import { GitHub } from "@repo/platform/github"
 import { type PublicMergeRepository } from "@repo/platform/git"
 import { type RepositoryRegistry } from "../../../client/snapshot/schema.vibe"
-import { registryOf } from "../../../client/snapshot/checks.vibe"
+import { compareCodeUnits, registryOf } from "../../../client/snapshot/checks.vibe"
 import { latestOf } from "./latest.vibe"
 import type { Revision } from "../../../kernels/records/canonical.ts"
 import { reviewIdentity } from "../../../journal/ledger.vibe"
@@ -141,6 +141,10 @@ effect function bindPositive(baseline: ReadonlyArray<Revision>, official: Readon
   return { archived, candidates: candidates.sort((left, right) => left.id.localeCompare(right.id)) }
 }
 
+export function compareArchiveWinners(left: { readonly key: string }, right: { readonly key: string }) {
+  return compareCodeUnits(left.key, right.key)
+}
+
 export effect function verifyOrdinaryArchive(audited: AuditedScope, registry: RepositoryRegistry) {
   if (audited.inputs.projectId !== "slopdotcash") return undefined
   try require(audited.repository.toLowerCase() === repository.toLowerCase() &&
@@ -184,7 +188,7 @@ export effect function verifyOrdinaryArchive(audited: AuditedScope, registry: Re
     }
     complete.push({ id: source.id, number: source.number, headSha: accepted.headSha, mergedAt: source.mergedAt,
       acceptedSha: source.acceptedSha, winners: winners.map(({ id: revisionId, award: { key } }) => ({ key, revisionId }))
-        .sort((left, right) => left.key.localeCompare(right.key)) })
+        .sort(compareArchiveWinners) })
     nativeEvidence.push({ id: source.id, actorId: source.actorId, eventNodeId: source.eventNodeId, eventSha256: source.eventSha256,
       nativeProofSha256: accepted.proofSha256, acceptedDeltaSha256: accepted.acceptedDeltaSha256, submitted: accepted.members })
   }
