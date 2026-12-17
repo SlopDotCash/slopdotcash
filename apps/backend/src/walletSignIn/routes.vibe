@@ -13,7 +13,8 @@ import { sessionCookieHeader, sessionMember, walletSessionMember } from "../sess
 import { paymentSigner, signableSolanaAddress } from "../wallets/signatures.vibe"
 
 schema ChallengeRow { family: string; address: string; message: string }
-schema OwnerRow { github_user_id: string }
+const OwnerRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema OwnerRow { github_user_id: OwnerRowNonemptyText }
 schema MemberRow { actor_id: string; github_id: string; login: string; closed_at: string | null; off: number }
 schema OffRow { off: number }
 

@@ -1,0 +1,11 @@
+// spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"
+import { assert, describe, it } from "@effect/vitest"
+import { OwnerRow } from "../src/walletSignIn/routes.vibe"
+
+describe("owner row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { github_user_id: "9" }
+    assert.strictEqual(Schema.is(OwnerRow)(good), true)
+    assert.strictEqual(Schema.is(OwnerRow)({ github_user_id: "" }), false)
+  })
+})
