@@ -261,7 +261,8 @@ export function randomToken(prefix: string, bytes = 18): string {
 
 /** Extract a Bearer token from normalized request headers. */
 export function bearerToken(headers: Readonly<Record<string, string>>): string | undefined {
-  const auth = ownGet(headers, "authorization");
+  const auth = ownGet(headers, "authorization")
+    ?? Object.entries(headers).find(([key]) => key.toLowerCase() === "authorization")?.[1];
   if (!auth) return undefined;
   const match = /^Bearer\s+(\S+)$/i.exec(auth.trim());
   return match?.[1];
