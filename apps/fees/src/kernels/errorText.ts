@@ -59,8 +59,10 @@ export function errorText(text: string): string {
           //@ decreases end - j
           j += 1;
         }
-        if (j + 3 < end && text.slice(j, j + 3) === "://" && !isSpace(text.slice(j + 3, j + 4))) {
-          let k = j + 4;
+        const plainUrl = j + 3 < end && text.slice(j, j + 3) === "://" && !isSpace(text.slice(j + 3, j + 4));
+        const escapedUrl = j + 5 < end && text.slice(j, j + 5) === ":\\/\\/" && !isSpace(text.slice(j + 5, j + 6));
+        if (plainUrl || escapedUrl) {
+          let k = plainUrl ? j + 4 : j + 6;
           while (k < end && !isSpace(text.slice(k, k + 1))) {
             //@ invariant j + 4 <= k && k <= end
             //@ decreases end - k
