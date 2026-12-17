@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Apollo GraphOS, Baidu Qianfan, PromptLayer and Fastmail credentials", () => {
+    const tokens = [
+      "service:my-graph:Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9S",
+      "service:prod-graph_2:Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1G",
+      "bce-v3/ALTAK-Ab1Cd2Ef3Gh4/614fbCd2Ef3Gh4Ij5K",
+      "bce-v3/ALTAK-Zy9Xw8Vu7Ts6/f0e1D2c3B4a5",
+      "pl_a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
+      "pl_f0e1d2c3b4a5968778695a4b3c2d1e0f",
+      "fmu1-Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9S",
+      "fmu1-Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1G",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "service:my-graph:short service:my-graph:abcdefghijklmnopqrst service:my-graph:ABCDEFGHIJ1234567890 bce-v3/ALTAK-short/short bce-v2/ALTAK-Ab1Cd2Ef3Gh4/614fbCd2Ef3Gh4Ij5K pl_short pl_a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7 fmu1-short fmu1-abcdefghijklmnopqrst fmu1-ABCDEFGHIJ1234567890";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
