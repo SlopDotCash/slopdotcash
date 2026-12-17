@@ -1,0 +1,12 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { EscrowEntry } from "../src/projects/store/rows.vibe"
+
+describe("escrow entry shape", () => {
+  it("names its shaped fields", () => {
+    const good = { kind: "escrow" }
+    assert.strictEqual(Schema.is(EscrowEntry)(good), true)
+    assert.strictEqual(Schema.is(EscrowEntry)({ kind: "" }), false)
+    assert.strictEqual(Schema.is(EscrowEntry)({}), true)
+  })
+})
