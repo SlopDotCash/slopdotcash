@@ -47,6 +47,84 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const fundingRouteAssets: Record<string, string> = { base: "USDC", bitcoin: "BTC", ethereum: "USDC", solana: "USDC" };
+
+function fundingBase58Length(value: string): number | undefined {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  if (value.length < 32 || value.length > 44 || !/^[1-9A-HJ-NP-Za-km-z]+$/u.test(value)) return undefined;
+  let number = 0n;
+  for (const character of value) number = number * 58n + BigInt(alphabet.indexOf(character));
+  let bytes = 0;
+  for (; number > 0n; number >>= 8n) bytes += 1;
+  let zeros = 0;
+  while (value[zeros] === "1") zeros += 1;
+  return zeros + bytes;
+}
+
+function fundingBitcoinAddress(value: string): boolean {
+  if (value !== value.toLowerCase() || !value.startsWith("bc1") || value.lastIndexOf("1") !== 2 || value.length < 14 || value.length > 90) return false;
+  const data = [...value.slice(3)].map((character) => "qpzry9x8gf2tvdw0s3jn54khce6mua7l".indexOf(character));
+  if (data.some((entry) => entry < 0) || data.length < 7) return false;
+  let checksum = 1;
+  for (const entry of [3, 3, 0, 2, 3, ...data]) {
+    const top = checksum >>> 25;
+    checksum = ((checksum & 0x1ffffff) << 5) ^ entry;
+    [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3].forEach((generator, index) => {
+      if ((top >>> index) & 1) checksum ^= generator;
+    });
+  }
+  const payload = data.slice(0, -6);
+  const witnessVersion = payload[0];
+  if (witnessVersion === undefined || witnessVersion > 16) return false;
+  let accumulator = 0;
+  let bits = 0;
+  const program: number[] = [];
+  for (const entry of payload.slice(1)) {
+    accumulator = (accumulator << 5) | entry;
+    bits += 5;
+    while (bits >= 8) {
+      bits -= 8;
+      program.push((accumulator >> bits) & 0xff);
+    }
+  }
+  if (bits >= 5 || ((accumulator << (8 - bits)) & 0xff) !== 0 || program.length < 2 || program.length > 40) return false;
+  if (witnessVersion === 0) return (program.length === 20 || program.length === 32) && (checksum >>> 0) === 1;
+  if (witnessVersion === 1 && program.length !== 32) return false;
+  return (checksum >>> 0) === 0x2bc830a3;
+}
+
+function fundingAddressValid(network: string, address: string): boolean {
+  if (network === "solana") return fundingBase58Length(address) === 32;
+  if (network === "bitcoin") return fundingBitcoinAddress(address);
+  return /^0x[0-9a-f]{40}$/u.test(address) && address !== "0x0000000000000000000000000000000000000000";
+}
+
+const FundingRouteTime = Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "a project funding route is a supported receiving route" }));
+
+const FundingRoute = Schema.Struct({ network: Schema.String, asset: Schema.String, address: Schema.String, effectiveAt: FundingRouteTime, replacedAt: Schema.NullOr(FundingRouteTime) }).check(Schema.makeFilter((route) => fundingRouteAssets[route.network] === route.asset && fundingAddressValid(route.network, route.address) && (route.replacedAt === null || route.replacedAt > route.effectiveAt), { expected: "a project funding route is a supported receiving route" }));
+
+const FundingAddresses = Schema.Array(FundingRoute).check(Schema.makeFilter((routes) => {
+  if (routes.length > 32) return false;
+  const seen = new Set<string>();
+  const histories = new Map<string, Array<{ readonly effectiveAt: string; readonly replacedAt: string | null }>>();
+  for (const route of routes) {
+    const addressKey = `${route.network}:${route.asset}:${route.address}`;
+    if (seen.has(addressKey)) return false;
+    seen.add(addressKey);
+    const historyKey = `${route.network}:${route.asset}`;
+    histories.set(historyKey, [...(histories.get(historyKey) ?? []), route]);
+  }
+  for (const history of histories.values()) {
+    const ordered = [...history].sort((left, right) => left.effectiveAt.localeCompare(right.effectiveAt));
+    for (let index = 1; index < ordered.length; index += 1) {
+      const prior = ordered[index - 1];
+      const current = ordered[index];
+      if (prior !== undefined && current !== undefined && (prior.replacedAt === null || prior.replacedAt > current.effectiveAt)) return false;
+    }
+  }
+  return true;
+}, { expected: "a project funding route is a supported receiving route" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,8 +140,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(Schema.Struct({ mode: Schema.String, recordsPath: Schema.String, disclosure: Schema.String, addresses: FundingAddresses })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.funding === undefined || (project.funding.mode === "direct-noncustodial" && project.funding.recordsPath === `funding/${project.id}` && project.funding.disclosure === "Funds go directly to the project wallet. Slop does not hold or recover funds."), { expected: "the project funding policy is direct noncustodial with its own records path and disclosure still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
