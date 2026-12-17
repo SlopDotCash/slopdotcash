@@ -1,0 +1,11 @@
+// spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"
+import { assert, describe, it } from "@effect/vitest"
+import { PaymentChallengeRow } from "../src/wallets/store.vibe"
+
+describe("payment challenge row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "c1", claim_id: "k1", message: "m1", expires_at: "2026-12-18T00:00:00Z", consumed_at: null }
+    assert.strictEqual(Schema.is(PaymentChallengeRow)(good), true)
+    assert.strictEqual(Schema.is(PaymentChallengeRow)({ id: "c1", claim_id: "", message: "m1", expires_at: "2026-12-18T00:00:00Z", consumed_at: null }), false)
+  })
+})

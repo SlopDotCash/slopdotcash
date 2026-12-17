@@ -25,9 +25,10 @@ schema ClaimRow {
   readonly created_at: string
 }
 
-schema PaymentChallengeRow {
+const PaymentChallengeRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema PaymentChallengeRow {
   readonly id: string
-  readonly claim_id: string
+  readonly claim_id: PaymentChallengeRowNonemptyText
   readonly message: string
   readonly expires_at: string
   readonly consumed_at: string | null
