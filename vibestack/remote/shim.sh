@@ -21,11 +21,13 @@ if [ "$remote" = 1 ]; then
     if [ -d "$dir/.git" ]; then common=$dir/.git
     elif [ -f "$dir/.git" ]; then
       line=; read -r line < "$dir/.git" || :
+      cr=$(printf '\r'); line=${line%"$cr"}
       gitdir=${line#gitdir: }
       case $gitdir in /*) ;; *) gitdir=$dir/$gitdir ;; esac
       common=$gitdir
       if [ -f "$gitdir/commondir" ]; then
         shared=; read -r shared < "$gitdir/commondir" || :
+        shared=${shared%"$cr"}
         case $shared in /*) common=$shared ;; *) common=$gitdir/$shared ;; esac
       fi
     fi
