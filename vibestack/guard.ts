@@ -273,11 +273,41 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+function flatcWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "flatc") return [];
+  const generators = new Set(["--cpp", "--java", "--kotlin", "--csharp", "--go", "--python", "--js", "--ts", "--php", "--dart", "--lua", "--lobster", "--rust", "--swift", "--binary", "--json", "--proto", "-c", "-j", "-k", "-n", "-g", "-p", "-s", "-r", "-b", "-t"]);
+  const values = new Set(["-I", "--bfbs-filenames", "--conform", "--conform-includes", "--include-prefix", "--go-namespace", "--go-import", "--go-module-name", "--cpp-include", "--cpp-ptr-type", "--cpp-str-type", "--cpp-field-case-style", "--cpp-std", "--java-package-prefix", "--object-prefix", "--object-suffix", "--proto-namespace-suffix", "--proto-id-gap", "--root-type", "--filename-suffix", "--filename-ext", "--python-version", "--grpc-filename-suffix", "--grpc-additional-header", "--grpc-search-path"]);
+  let output: string | undefined;
+  let generates = false;
+  let input = false;
+  let binary = false;
+  for (let at = 1; at < words.length; at++) {
+    const word = words[at]!;
+    if (binary) { input = true; continue; }
+    if (word === "--") { binary = true; continue; }
+    if (word === "--help" || word === "-h" || word === "--version" || word === "-M" || word === "--annotate") return [];
+    if (/^-[^-]./.test(word)) return [];
+    if (input && /^-[^-]/.test(word)) return [];
+    if (word === "-o") {
+      if (at + 1 >= words.length) return [];
+      output = words[++at];
+      continue;
+    }
+    if (values.has(word)) { at++; continue; }
+    if (generators.has(word)) generates = true;
+    else if (!word.startsWith("-")) input = true;
+  }
+  if (!generates || !input || output === "/dev/null" || output === "/dev/stdout") return [];
+  return [path.resolve(dir, output ?? ".")];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(flatcWrites(command(words), dir));
   });
 }
 
