@@ -20,10 +20,12 @@ it('reads a project where the project slopbot evaluation runs setting is a boole
   expect(projectOf(projectOfFields({ slopbot: { evaluationRuns: false } }))).toBeDefined();
   expect(projectOf(projectOfFields({ slopbot: {} }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { evaluationRuns: true, wantedIssues: false } }))).toBeDefined();
 });
 
 it('refuses a project where the project slopbot evaluation runs setting is a boolean does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ slopbot: { evaluationRuns: "yes" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { evaluationRuns: 1 } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { evaluationRuns: null } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { evaluationRuns: true, wantedIssues: "yes" } }))).toBeUndefined();
 });
