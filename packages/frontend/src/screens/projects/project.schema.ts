@@ -27,6 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
+  feeBasisPoints: Schema.optional(Schema.Number),
 });
 
 const Bounty = Schema.Struct({
@@ -63,7 +64,12 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => {
+  const fee = project.reward.feeBasisPoints;
+  if (fee === undefined) return true;
+  if (project.reward.kind === "external-prize-share") return fee === 1000 || fee === 100;
+  return fee === (project.escrow === undefined ? 100 : 200);
+}, { expected: "the reward fee names the rate of its rail" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
