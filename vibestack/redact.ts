@@ -97,7 +97,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g },
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
-  { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+    { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "middesk-secret-key", regex: /\bmk_(?:live|test)_(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9][A-Za-z0-9_-]{15,}(?![A-Za-z0-9_-])/g },
+  { name: "nocodb-api-token", regex: /\bnc_pat_(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9][A-Za-z0-9_-]{19,}(?![A-Za-z0-9_-])/g },
+  { name: "corbado-api-secret", regex: /\bcorbado1_(?:v2_)?(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9][A-Za-z0-9_-]{15,}(?![A-Za-z0-9_-])/g },
+  { name: "evernote-auth-token", regex: /\bS=s\d+:U=[0-9a-fA-F]{2,}:E=[0-9a-fA-F]{4,}:C=[0-9a-fA-F]{4,}:P=[0-9a-fA-F]+:A=[A-Za-z0-9_-]+(?::V=\d+)?:H=(?=[0-9a-fA-F]*\d)[0-9a-fA-F]{16,}(?![0-9a-fA-F])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
