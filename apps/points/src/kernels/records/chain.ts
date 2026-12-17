@@ -53,9 +53,13 @@ function provisionalFits(award: Award): boolean {
   return !award.provisional || award.category === "merged-pull-request" || award.category === "substantive-review";
 }
 
+function keyFits(award: Award): boolean {
+  return award.sourceId.length > 0 && award.workUnitId.length > 0;
+}
+
 function awardFits(revision: Revision, generatedAt: string): boolean {
   const award = revision.award;
-  return amountFits(award) && provisionalFits(award) && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
+  return keyFits(award) && amountFits(award) && provisionalFits(award) && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
 }
 
 function reversalFits(revision: Revision, penalty: Penalty): boolean {
