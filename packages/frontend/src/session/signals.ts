@@ -18,7 +18,7 @@ export function nextRevalidation(signal: AbortSignal): Promise<void> {
       window.removeEventListener("focus", settle);
       document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("pageshow", restored);
-      signal.removeEventListener("abort", stop);
+      signal.removeEventListener("abort", settle);
     };
     function settle() {
       stop();
@@ -27,6 +27,9 @@ export function nextRevalidation(signal: AbortSignal): Promise<void> {
     window.addEventListener("focus", settle);
     document.addEventListener("visibilitychange", visible);
     window.addEventListener("pageshow", restored);
-    signal.addEventListener("abort", stop, { once: true });
+    // An abort during the wait settles it, like an already-aborted
+    // signal above: stop alone removed the listeners and left the
+    // promise pending forever, hanging the caller's loop.
+    signal.addEventListener("abort", settle, { once: true });
   });
 }
