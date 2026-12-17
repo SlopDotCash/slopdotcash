@@ -8,9 +8,10 @@ import { WantedIssue } from "../../client/projects.vibe"
 import { hourMillis, hourOf, ownIssue } from "./github.vibe"
 import { signedIn } from "../../sender.auth.vibe"
 
+const StoredRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema StoredRow {
   project_id: string
-  repository: string
+  repository: StoredRowNonemptyText
   observed_at: string | null
   attempted_at: string
   failure: string | null

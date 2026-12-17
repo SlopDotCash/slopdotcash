@@ -1,0 +1,11 @@
+// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
+import { assert, describe, it } from "@effect/vitest"
+import { StoredRow } from "../src/projects/mergeActivity/store.vibe"
+
+describe("stored merge row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { project_id: "p1", repository: "o/r", observed_at: null, attempted_at: "2026-01-01", failure: null, last_merged_at: null, waiting_outside: null, waiting_capped: null, merged_outside_30d: null, median_merge_hours: null, open_outside: null, open_outside_capped: null, wanted_label: null, wanted_issues: null, wanted_label_ready: null }
+    assert.strictEqual(Schema.is(StoredRow)(good), true)
+    assert.strictEqual(Schema.is(StoredRow)({ project_id: "p1", repository: "", observed_at: null, attempted_at: "2026-01-01", failure: null, last_merged_at: null, waiting_outside: null, waiting_capped: null, merged_outside_30d: null, median_merge_hours: null, open_outside: null, open_outside_capped: null, wanted_label: null, wanted_issues: null, wanted_label_ready: null }), false)
+  })
+})
