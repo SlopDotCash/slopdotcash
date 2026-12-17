@@ -273,11 +273,62 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const BUF_VALUES = new Set(["--cacert", "-E", "--cert", "--config", "--connect-timeout", "-d", "--data", "--error-format",
+  "--exclude-path", "--exclude-type", "--from", "-H", "--header", "--keepalive-time", "--key", "--log-format", "--netrc-file", "--path",
+  "--protocol", "--reflect-header", "--reflect-protocol", "--schema", "--servername", "--stdin-filepath", "--template",
+  "--timeout", "--type", "--unix-socket", "-u", "--user", "-A", "--user-agent"]);
+
+function bufWrites(words: string[], dir: string): string[] {
+  if (!["buf", "@bufbuild/buf"].includes(words[0] ?? "")) return [];
+  let at = 1;
+  for (; at < words.length; at++) {
+    const word = words[at]!;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    const inline = eq === -1 ? undefined : word.slice(eq + 1);
+    if ((name === "--help" || name === "-h" || name === "--version") && inline !== "false") return [];
+    if (name === "--log-format" || name === "--timeout") { if (inline === undefined) at++; continue; }
+    if (name !== "--debug") break;
+  }
+  const sub = words[at] ?? "";
+  if (!["generate", "build", "export", "format", "curl", "convert"].includes(sub)) return [];
+  let output: string | undefined;
+  let write = false;
+  const operands: string[] = [];
+  const args = words.slice(at + 1);
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (word === "--") { operands.push(...args.slice(i + 1)); break; }
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    const inline = eq === -1 ? undefined : word.slice(eq + 1);
+    const value = () => inline !== undefined ? inline || undefined
+      : (args[i + 1] !== undefined && (!args[i + 1]!.startsWith("-") || args[i + 1] === "-" || args[i + 1]!.startsWith("-#")) ? args[++i] : undefined);
+    if ((name === "--help" || name === "-h" || name === "--version" || name === "--list-methods" || name === "--list-services") && inline !== "false") return [];
+    else if (name === "--output" || name === "-o" || (sub === "convert" && name === "--to")) output = value();
+    else if (/^-o./.test(word)) output = word.slice(2).replace(/^=/, "") || undefined;
+    else if (sub === "format" && (name === "--write" || name === "-w") && inline !== "false") write = true;
+    else if (inline === undefined && BUF_VALUES.has(name) && !(sub === "format" && name === "-d")) value();
+    else if (!word.startsWith("-")) operands.push(word);
+  }
+  if (sub === "format" && write && output !== undefined) return [];
+  if (output) {
+    const file = sub === "build" || sub === "format" || sub === "convert" ? output.split("#")[0]! : output;
+    if (!file || file === "/dev/null" || file === "/dev/stdout" || ((sub === "build" || sub === "format" || sub === "convert") && file === "-")) return [];
+    return [path.resolve(dir, file)];
+  }
+  const operand = operands[0];
+  if (sub === "format" && write && operand && operand !== "-" && !operand.includes("://") && !operand.startsWith("buf.build/")) return [path.resolve(dir, operand)];
+  return [];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(bufWrites(command(words), dir));
   });
 }
 
