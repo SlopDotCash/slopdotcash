@@ -147,7 +147,7 @@ export function collectTargetFastStamps(
     }
     case "python": {
       const rootFiles = PYTHON_ROOT_FILES.map((n) => path.join(ownerDir, n)).filter((f) => fs.existsSync(f));
-      const walked = walkMatchingFiles(ownerDir, PYTHON_SKIP, (n) => n.endsWith(".py") || n.endsWith(".pyi") || n === "_vibestack.semgrep.yml", true);
+      const walked = walkMatchingFiles(ownerDir, PYTHON_SKIP, (n) => n.endsWith(".py") || n.endsWith(".pyi") || n.endsWith(".C") || n === "_vibestack.semgrep.yml", true);
       const unique = [...new Set([...rootFiles, ...walked])].sort((a, b) => a.localeCompare(b));
       return stampPaths(root, unique, clock, genPrefix);
     }
