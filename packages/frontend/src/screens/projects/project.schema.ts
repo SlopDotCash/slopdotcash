@@ -62,8 +62,34 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(Schema.Struct({ addresses: Schema.Array(Schema.Struct({ network: Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("bitcoin") }), asset: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("BTC") })), address: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq") })), effectiveAt: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("2026-01-01T00:00:00.000Z") })), replacedAt: Schema.optional(Schema.NullOr(Schema.String).annotate({ toArbitrary: () => (fc) => fc.constant(null) })) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.funding === undefined || project.funding.addresses.every((route) => route.network !== "bitcoin" || route.address === undefined || ((value) => {
+      if (value !== value.toLowerCase() || !value.startsWith("bc1") || value.lastIndexOf("1") !== 2 || value.length < 14 || value.length > 90) return false;
+      const data = [...value.slice(3)].map((character) => "qpzry9x8gf2tvdw0s3jn54khce6mua7l".indexOf(character));
+      if (data.some((entry) => entry < 0) || data.length < 7) return false;
+      let checksum = 1;
+      for (const entry of [3, 3, 0, 2, 3, ...data]) {
+        const top = checksum >>> 25;
+        checksum = ((checksum & 0x1ffffff) << 5) ^ entry;
+        [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3].forEach((generator, index) => { if ((top >>> index) & 1) checksum ^= generator; });
+      }
+      const payload = data.slice(0, -6);
+      const witnessVersion = payload[0];
+      if (witnessVersion === undefined || witnessVersion > 16) return false;
+      let accumulator = 0;
+      let bits = 0;
+      const program = [];
+      for (const entry of payload.slice(1)) {
+        accumulator = (accumulator << 5) | entry;
+        bits += 5;
+        while (bits >= 8) { bits -= 8; program.push((accumulator >> bits) & 0xff); }
+      }
+      if (bits >= 5 || ((accumulator << (8 - bits)) & 0xff) !== 0 || program.length < 2 || program.length > 40) return false;
+      if (witnessVersion === 0) return (program.length === 20 || program.length === 32) && (checksum >>> 0) === 1;
+      if (witnessVersion === 1 && program.length !== 32) return false;
+      return (checksum >>> 0) === 0x2bc830a3;
+    })(route.address)), { expected: "the bitcoin funding route address is a lowercase bc1 bech32 string still still still still still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
