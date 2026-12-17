@@ -293,7 +293,9 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
 
 /** @throws {never} */
 export function withExecutionEvidence(inspection: RepositoryInspection, added: ReadonlyArray<{ readonly id: string; readonly text: string }>, gaps: ReadonlyArray<string>): RepositoryInspection {
-  const items = [...inspection.items, ...added.map(({ id, text }) => ({ id, text, sha256: sha256Of(text) }))];
+  const seen = new Set(inspection.items.map((item) => item.id));
+  const fresh = added.filter(({ id }) => !seen.has(id) && (seen.add(id), true));
+  const items = [...inspection.items, ...fresh.map(({ id, text }) => ({ id, text, sha256: sha256Of(text) }))];
   const visibilityGaps = [...inspection.visibilityGaps, ...gaps];
   const inventory = inventoryBytes(inspection.classifications, items, inspection.artifacts, inspection.media, visibilityGaps);
   return { ...inspection, items, visibilityGaps, inventory, inventorySha256: sha256Of(inventory) };
