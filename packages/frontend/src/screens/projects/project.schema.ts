@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Unknown.check(Schema.makeFilter((terms) => typeof terms === "object" && terms !== null && !Array.isArray(terms) && (terms.copyright?.model !== "sponsor-owned" || (typeof terms.assignment === "object" && terms.assignment !== null && !Array.isArray(terms.assignment))), { expected: "the sponsor owned project terms carry a signed assignment" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
