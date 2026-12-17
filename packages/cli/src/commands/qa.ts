@@ -43,10 +43,13 @@ export async function runQa(
   if (flags.base !== undefined && flags.base.trim().startsWith("-")) {
     return { ok: false, message: '--base must not start with "-".', exitCode: 2 };
   }
+  const subcommand = positionals[0]?.trim();
   const resolvedPositionals =
-    positionals[0] !== undefined && positionals[1] !== undefined
-      ? [positionals[0], path.resolve(ctx.cwd, positionals[1])]
-      : positionals;
+    subcommand !== undefined && positionals[1] !== undefined
+      ? [subcommand, path.resolve(ctx.cwd, positionals[1])]
+      : subcommand !== undefined
+        ? [subcommand]
+        : positionals;
   const { runQaCommand } = await import("vibestack/qa");
   const args = buildDelegatedArgs({
     positionals: resolvedPositionals,
