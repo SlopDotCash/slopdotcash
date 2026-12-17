@@ -402,12 +402,12 @@ function parsePctPoint(raw: unknown, field: string, status: number): PctPoint {
   return [round1(x), round1(y)];
 }
 
-function parseNoteText(raw: unknown, status: number): string {
+export function parseNoteText(raw: unknown, status: number): string {
   if (typeof raw !== "string") {
     throw new PrototypeError(status, "note must be a string");
   }
   const trimmed = raw.trim();
-  if (trimmed.length < 1 || trimmed.length > MAX_NOTE_LEN) {
+  if (trimmed.length < 1 || Array.from(trimmed).length > MAX_NOTE_LEN) {
     throw new PrototypeError(status, `note must be between 1 and ${MAX_NOTE_LEN} characters`);
   }
   return trimmed;
@@ -420,7 +420,7 @@ function parseOptionalBounded(raw: unknown, maxLen: number, field: string, statu
   }
   const trimmed = raw.trim();
   if (trimmed.length === 0) return undefined;
-  if (trimmed.length > maxLen) {
+  if (Array.from(trimmed).length > maxLen) {
     throw new PrototypeError(status, `${field} must be at most ${maxLen} characters`);
   }
   return trimmed;
