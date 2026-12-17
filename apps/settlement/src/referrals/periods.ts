@@ -43,7 +43,8 @@ export function closedBy(period: Period, nowMillis: number): boolean {
 }
 
 /** @throws {never} */
-export function calendarDate(iso: string): CalendarDate | undefined {
+export function calendarDate(spelled: string): CalendarDate | undefined {
+  const iso = spelled.trim();
   if (!INSTANT.test(iso)) return undefined;
   const millis = Date.parse(iso);
   if (!Number.isFinite(millis)) return undefined;
