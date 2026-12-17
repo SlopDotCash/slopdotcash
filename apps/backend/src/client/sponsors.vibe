@@ -54,16 +54,21 @@ export schema SponsorProgrammeList {
   readonly programmes: ReadonlyArray<SponsorProgrammeSummary>
 }
 
+const SponsorReceiptNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const SponsorReceiptMonthText = Schema.String.check(Schema.makeFilter((value: string) => /^[0-9]{4}-(0[1-9]|1[0-2])$/u.test(value)))
+const SponsorReceiptAmountText = Schema.String.check(Schema.makeFilter((value: string) => /^(0|[1-9][0-9]*)$/u.test(value)))
+const SponsorReceiptTxHashText = Schema.String.check(Schema.makeFilter((value: string) => /^0x[0-9a-fA-F]{64}$/u.test(value)))
+const SponsorReceiptInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
 export schema SponsorProgrammeReceipt {
-  readonly id: string
-  readonly programmeId: string
+  readonly id: SponsorReceiptNonemptyText
+  readonly programmeId: SponsorReceiptNonemptyText
   readonly kind: SponsorReceiptKind
-  readonly month: string | null
-  readonly amountMinor: string
-  readonly targetProjectId: string | null
-  readonly txHash: string | null
+  readonly month: SponsorReceiptMonthText | null
+  readonly amountMinor: SponsorReceiptAmountText
+  readonly targetProjectId: SponsorReceiptNonemptyText | null
+  readonly txHash: SponsorReceiptTxHashText | null
   readonly note: string
-  readonly recordedAt: string
+  readonly recordedAt: SponsorReceiptInstantText
 }
 
 export schema SponsorBalanceIntent {
