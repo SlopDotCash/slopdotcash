@@ -33,7 +33,8 @@ export const maximumUint32 = 4294967295;
 //@ pure
 export function recordWithin(record: ZipRecord, length: number): boolean {
   return 0 <= record.nameStart && record.nameStart <= record.nameEnd && record.nameEnd <= length &&
-    0 <= record.localOffset && 0 <= record.compressedSize && 0 <= record.size && 0 <= record.flags;
+    0 <= record.localOffset && 0 <= record.compressedSize && 0 <= record.size && 0 <= record.flags &&
+    0 <= record.method && 0 <= record.crc && 0 <= record.fileType;
 }
 
 export function uint16At(bytes: Uint8Array, at: number): number {
