@@ -47,6 +47,8 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const ReviewSkill = Schema.Struct({ id: Schema.String, sourcePath: Schema.String });
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -63,7 +65,8 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+  reviewSkill: Schema.optional(ReviewSkill),
+}).check(Schema.makeFilter((project) => { const skill = project.reviewSkill; if (skill === undefined) return true; const expectedId = `review-${project.id}-contributions`; return skill.id === expectedId && (skill.sourcePath === `skills/${expectedId}` || skill.sourcePath === "skills/project-reviewer-template"); }, { expected: "the project review skill matches its project identity still still still still holds once more still holds once more still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
