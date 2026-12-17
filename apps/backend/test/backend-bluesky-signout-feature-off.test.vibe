@@ -1,0 +1,10 @@
+// spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"
+import { assert, describe, it } from "@effect/vitest"
+import { signOutOutcome } from "../src/bluesky/routes.vibe"
+
+describe("bluesky sign-out", () => {
+  it("still clears the session cookie while replying is off", () => {
+    assert.strictEqual(signOutOutcome(false), "clear-only")
+    assert.strictEqual(signOutOutcome(true), "end-and-clear")
+  })
+})

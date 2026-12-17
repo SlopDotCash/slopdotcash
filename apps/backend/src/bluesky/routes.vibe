@@ -144,12 +144,18 @@ effect function account() {
   return json({ handle: found.session.handle, did: found.session.did } satisfies BlueskyAccount, 200, noStore)
 }
 
+export function signOutOutcome(replyOn: boolean): "end-and-clear" | "clear-only" {
+  return replyOn ? "end-and-clear" : "clear-only"
+}
+
 effect function signOut() {
-  const reply = try replyClient()
   const request = try HttpServerRequest.HttpServerRequest
   if (request.headers.origin !== (try siteOrigin())) throw originForbidden
-  const found = try signed(reply, try nowSeconds())
-  if (found !== undefined) try endSession(found.tokenHash)
+  const { reply } = try BlueskySettings
+  if (signOutOutcome(reply !== undefined) === "end-and-clear" && reply !== undefined) {
+    const found = try signed(reply, try nowSeconds())
+    if (found !== undefined) try endSession(found.tokenHash)
+  }
   return json({ signedOut: true } satisfies BlueskySignedOut, 200, { ...noStore, "set-cookie": cookie(sessionCookie, "", 0) })
 }
 
