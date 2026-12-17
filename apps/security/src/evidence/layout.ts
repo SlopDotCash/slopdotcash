@@ -26,10 +26,14 @@ function isChunked(size: number): boolean {
 export function chunkLayout(value: unknown, size: number): ReadonlyArray<EvidenceChunk> | undefined {
   if (!isChunked(size) || !Array.isArray(value) || BigInt(value.length) !== partCount(BigInt(size), width)) return undefined;
   const parts: EvidenceChunk[] = [];
+  const sizesByDigest = new Map<string, number>();
   for (const [index, part] of (value as ReadonlyArray<unknown>).entries()) {
     if (part === null || typeof part !== "object" || Object.keys(part).sort().join() !== "index,sha256,sizeBytes") return undefined;
     const fields = part as Record<string, unknown>;
     if (fields.index !== index || !isDigest(fields.sha256) || fields.sizeBytes !== Number(partSize(BigInt(size), width, BigInt(index)))) return undefined;
+    const seenSize = sizesByDigest.get(fields.sha256);
+    if (seenSize !== undefined && seenSize !== fields.sizeBytes) return undefined;
+    sizesByDigest.set(fields.sha256, fields.sizeBytes);
     parts.push({ index, sha256: fields.sha256, sizeBytes: fields.sizeBytes });
   }
   return parts;
