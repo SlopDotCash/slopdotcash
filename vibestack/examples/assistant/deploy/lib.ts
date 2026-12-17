@@ -43,7 +43,7 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 export const isJsonContentType = (header: string | null): boolean => {
   const normalized = (header ?? "").trim().toLowerCase();
-  return normalized === "application/json" || normalized.startsWith("application/json;");
+  return /^application\/json\s*(?:;|$)/.test(normalized);
 };
 
 export const isPage = (value: unknown): value is Model.Page =>
