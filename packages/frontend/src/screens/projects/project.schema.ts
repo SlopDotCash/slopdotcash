@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ assignment: Schema.optional(Schema.NullOr(Schema.Struct({ instrumentUrl: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.assignment === undefined || project.terms.assignment === null || (typeof project.terms.assignment.instrumentUrl === "string" && project.terms.assignment.instrumentUrl.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(project.terms.assignment.instrumentUrl) && URL.parse(project.terms.assignment.instrumentUrl) !== null && URL.parse(project.terms.assignment.instrumentUrl).protocol === "https:" && URL.parse(project.terms.assignment.instrumentUrl).username === "" && URL.parse(project.terms.assignment.instrumentUrl).password === "" && URL.parse(project.terms.assignment.instrumentUrl).hash === "" && URL.parse(project.terms.assignment.instrumentUrl).hostname.replace(/\.$/u, "").split(".").every((label) => label !== "")), { expected: "the assignment instrument url is an allowed https url" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
