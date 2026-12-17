@@ -215,7 +215,8 @@ function extractGlobalFlags(
   let valueFlags: ReadonlySet<string> = new Set();
   let sawCommand = false;
   const rest: string[] = [];
-  for (const token of argv) {
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index] ?? "";
     if (passthrough) {
       rest.push(token);
       continue;
@@ -226,6 +227,10 @@ function extractGlobalFlags(
       continue;
     }
     if (token === "--") {
+      const next = argv[index + 1];
+      if (!sawCommand && rest.length === 0 && next !== undefined && (next === "help" || byName.has(next))) {
+        continue;
+      }
       passthrough = true;
       rest.push(token);
       continue;
