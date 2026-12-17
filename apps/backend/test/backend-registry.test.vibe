@@ -221,7 +221,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same({
       lists: [first, again, afterPublish, afterQuarantine, cached].map(seen),
       bodies: [first.body, again.body, afterPublish.body, afterQuarantine.body, cached.body],
-      detail: [seen(detail), field(detail.body, "project"), field(detail.body, "revision"), field(detail.body, "skillsPublished"), field(detail.body, "vetting")],
+      detail: [seen(detail), field(detail.body, "fundingSource"), field(detail.body, "project"), field(detail.body, "revision"), field(detail.body, "skillsPublished"), field(detail.body, "vetting")],
       missing: missing.map((answer) => [answer.status, answer.body, answer.headers["x-slop-project-api-contract"] ?? null]),
       published: [published.status, field(republished[4], "headline")],
       revisions: [seen(revisions), zetaRevisions],
@@ -246,7 +246,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
         { schemaVersion: "1", projects: restricted, restrictions: [restriction("alpha"), restriction("beta"), restriction("renamed")] },
       ],
       detail: [
-        { status: 200, cache: null, control: "no-store", cors: "*", contract, keys: ["schemaVersion", "project", "revision", "manifestSha256", "updatedAt", "skillsPublished", "vetting"] },
+        { status: 200, cache: null, control: "no-store", cors: "*", contract, keys: ["schemaVersion", "fundingSource", "project", "revision", "manifestSha256", "updatedAt", "skillsPublished", "vetting"] },
+        {
+          note: "The legacy fields below do not say whether a month is funded or whether payments are on. Read the project vault instead.",
+          legacyFields: ["reward.fundingState", "reward.committedMinor", "reward.paymentMode", "funding.mode", "funding.disclosure"],
+          poolFunding: "/api/v1/pool-funding",
+          vault: "/api/v1/payments/projects/alpha/vault",
+        },
         manifestOf(alpha), 1, false, { state: "unscanned" },
       ],
       missing: [
