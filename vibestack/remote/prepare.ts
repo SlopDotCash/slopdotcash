@@ -40,11 +40,11 @@ const RESTORE_ASK_AGAIN_MS = 1_000;
 
 const digest = (...parts: readonly string[]) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 24);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const envNonNeg = (name: string, fallback: number): number => {
-  const raw = process.env[name];
-  if (raw === undefined || raw === "") return fallback;
+export const envNonNeg = (name: string, fallback: number): number => {
+  const raw = process.env[name]?.trim();
+  if (raw === undefined || !/^\d+$/.test(raw)) return fallback;
   const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+  return Number.isSafeInteger(parsed) ? parsed : fallback;
 };
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 
