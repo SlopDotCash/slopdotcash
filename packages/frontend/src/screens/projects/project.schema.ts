@@ -67,7 +67,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
-  terms: Schema.optional(Schema.Struct({ copyright: CopyrightTerms })),
+  terms: Schema.optional(Schema.Struct({ copyright: Schema.optional(CopyrightTerms) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 

@@ -20,6 +20,7 @@ it('reads a project where the project copyright model matches its claimed legal 
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "contributor-retained", claimedLegalHolder: null } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "mixed", claimedLegalHolder: null } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ terms: {} }))).toBeDefined();
 });
 
 it('refuses a project where the project copyright model matches its claimed legal holder still still still still still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
