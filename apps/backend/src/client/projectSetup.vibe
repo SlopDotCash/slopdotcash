@@ -18,11 +18,12 @@ export schema ProjectRecord {
   readonly manifest: Schema.Unknown
 }
 
-export schema SetupCheckState { readonly state: string; readonly message: string }
+const SetupCheckNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema SetupCheckState { readonly state: SetupCheckNonemptyText; readonly message: SetupCheckNonemptyText }
 
 export schema ScanCheckState {
-  readonly state: string
-  readonly message: string
+  readonly state: SetupCheckNonemptyText
+  readonly message: SetupCheckNonemptyText
   readonly exempt?: boolean
   readonly exemptionKind?: "existing-project" | "owner-approved-admission"
   readonly clearance?: ScanClearanceView
