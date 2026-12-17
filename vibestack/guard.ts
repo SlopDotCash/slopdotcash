@@ -273,11 +273,29 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The directory a tsup run writes its bundle to: `-d`/`--out-dir`, or `dist` by default; nothing for a run that only prints help or the version. */
+function tsupWrites(args: string[], dir: string): string[] {
+  let out = "dist";
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    if (/^(?:--help|--version|-h|-v)$/.test(word)) return [];
+    const attached = /^(?:--out-dir=|-d=?)(.+)$/.exec(word);
+    if (attached) out = attached[1]!;
+    else if ((word === "--out-dir" || word === "-d") && args[at + 1] && !args[at + 1]!.startsWith("-")) out = args[++at]!;
+  }
+  return [path.resolve(dir, out)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the directory a tsup run bundles into, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])]
+      .filter(Boolean)
+      .map((target) => path.resolve(dir, target));
+    return verb === "tsup" ? [...targets, ...tsupWrites(rest, dir)] : targets;
   });
 }
 
