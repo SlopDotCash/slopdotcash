@@ -27,4 +27,6 @@ it(`refuses a project where the assignment inbound terms carry a signed assignme
   expect(projectOf(projectOfFields({ terms: { inbound: { mode: "assignment" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: "assignment" }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { inbound: { mode: "assignment" }, assignment: {} } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "assignment" }, assignment: { assignee: "   " } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: "assignment", assignment: null } }))).toBeUndefined();
 });
