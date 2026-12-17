@@ -27,7 +27,8 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+  committedMinor: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("0") })),
+}).check(Schema.makeFilter((reward) => reward.kind !== "external-prize-share" || reward.committedMinor === undefined || reward.committedMinor === "0", { expected: "the external prize committed amount stays zero" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
