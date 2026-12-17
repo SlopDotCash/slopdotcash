@@ -751,7 +751,7 @@ function replaceYamlPin(content: string, section: "catalog" | "overrides", pkg: 
  * `content` with `pkg: value` under `section`, added at the section's end, or in a new section at the file's end, when the
  * section names no `pkg`; none when the section is there but not as a block of indented lines, as `overrides: {}` is.
  */
-function addYamlPin(content: string, section: "overrides", pkg: string, value: string): string | undefined {
+export function addYamlPin(content: string, section: "overrides", pkg: string, value: string): string | undefined {
   if (replaceYamlPin(content, section, pkg, undefined).found) return content;
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/);
@@ -760,8 +760,19 @@ function addYamlPin(content: string, section: "overrides", pkg: string, value: s
   if (start < 0 && lines.some((line) => line.startsWith(`${section}:`))) return undefined;
   if (start < 0) return `${content.trimEnd()}${eol}${eol}${section}:${eol}${entry("  ")}${eol}`;
   let end = start + 1;
-  while (end < lines.length && lines[end].startsWith(" ")) end++;
-  lines.splice(end, 0, entry(/^\s+/.exec(lines[start + 1] ?? "")?.[0] ?? "  "));
+  let indent = "  ";
+  let seenEntry = false;
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    if (!line.startsWith(" ")) break;
+    if (!seenEntry) {
+      indent = /^ +/.exec(line)?.[0] ?? "  ";
+      seenEntry = true;
+    }
+    end = i + 1;
+  }
+  lines.splice(end, 0, entry(indent));
   return lines.join(eol);
 }
 
