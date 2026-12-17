@@ -97,7 +97,7 @@ export function parseArchivePatch(raw: string): ReadonlyMap<string, AcceptedPath
       requirePatch(match !== null);
       file.blobs = (match[1] ?? "") + ":" + (match[2] ?? "");
       if (match[3] !== undefined) file.oldMode = file.newMode = match[3];
-    } else requirePatch(line.startsWith("--- ") || line.startsWith("+++ "));
+    } else requirePatch(line === `--- a/${file.path}` || line === "--- /dev/null" || line === `+++ b/${file.path}` || line === "+++ /dev/null");
   }
   ended();
   for (const row of files.values()) {
