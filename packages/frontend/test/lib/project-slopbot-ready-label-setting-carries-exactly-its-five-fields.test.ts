@@ -26,4 +26,6 @@ it(`refuses a project where the project slopbot ready label setting carries exac
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { enabled: true, approvals: 1, maxChangedLines: 400, maxChangedFiles: 20, protectedPaths: [], extra: true } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: [] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: "on" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { "approvals,enabled,maxChangedFiles,maxChangedLines,protectedPaths": true } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { "approvals,enabled": 1, "maxChangedFiles,maxChangedLines,protectedPaths": 2 } } }))).toBeUndefined();
 });
