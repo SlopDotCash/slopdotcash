@@ -29,6 +29,9 @@ const Reward = Schema.Struct({
   honorSystem: Schema.optional(Schema.Boolean),
 });
 
+const Approver = Schema.Struct({ githubId: Schema.String.check(Schema.isPattern(/^[1-9]\d{0,19}$/u)), githubLogin: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u)) });
+const ApproverRole = Schema.Array(Approver).check(Schema.makeFilter((approvers) => approvers.length >= 1 && approvers.length <= 10 && new Set(approvers.map((approver) => approver.githubId)).size === approvers.length && new Set(approvers.map((approver) => approver.githubLogin.toLowerCase())).size === approvers.length, { expected: "the security bounty approver role lists one to ten unique github approvers still" }));
+
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
   status: Schema.Literals(["draft", "pending-approval", "open", "paused", "closed"]),
@@ -39,6 +42,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  approvers: Schema.optional(Schema.Struct({ technical: ApproverRole, financial: ApproverRole, dispute: ApproverRole })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
