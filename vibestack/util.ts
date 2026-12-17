@@ -730,19 +730,21 @@ function unquoteYamlKey(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed.length >= 2 && ((trimmed[0] === "'" && trimmed.at(-1) === "'") || (trimmed[0] === '"' && trimmed.at(-1) === '"'))) {
     const inner = trimmed.slice(1, -1);
-    return trimmed[0] === "'" ? inner.replaceAll("''", "'") : inner;
+    return trimmed[0] === "'" ? inner.replaceAll("''", "'") : inner.replaceAll('\\"', '"').replaceAll("\\\\", "\\");
   }
   return trimmed;
 }
 
-function splitYamlEntry(trimmed: string): [key: string, rest: string] | undefined {
+export function splitYamlEntry(trimmed: string): [key: string, rest: string] | undefined {
   if (!trimmed) return undefined;
   const quote = trimmed[0];
   if (quote === "'" || quote === '"') {
     for (let i = 1; i < trimmed.length; i++) {
+      if (quote === '"' && trimmed[i] === "\\") { i++; continue; }
       if (trimmed[i] === quote) {
         if (quote === "'" && trimmed[i + 1] === "'") { i++; continue; }
-        if (trimmed[i + 1] === ":") return [unquoteYamlKey(trimmed.slice(0, i + 1)), trimmed.slice(i + 2).trim()];
+        const rest = trimmed.slice(i + 1).trimStart();
+        if (rest.startsWith(":")) return [unquoteYamlKey(trimmed.slice(0, i + 1)), rest.slice(1).trim()];
         return undefined;
       }
     }
