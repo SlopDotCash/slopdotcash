@@ -12,6 +12,7 @@ export function slopPriceOf(scaled: bigint): bigint {
 
 //@ pure
 export function harmonicRate(count: bigint, prices: bigint): bigint {
+  if (count <= 0n || prices <= 0n) return 0n;
   //@ requires count > 0 && prices > 0
   //@ ensures \result >= 0
   //@ ensures \result * prices <= 1000000000000000000000000000000000000 * count
