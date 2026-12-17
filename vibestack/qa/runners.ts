@@ -1476,15 +1476,15 @@ interface FoundryContractResultJson {
   test_results?: Record<string, FoundryTestCaseJson>;
 }
 
-function parseFoundryDurationMs(raw: FoundryDurationObj | string | number | undefined): number {
+export function parseFoundryDurationMs(raw: FoundryDurationObj | string | number | undefined): number {
   if (typeof raw === "number" && Number.isFinite(raw)) return Math.max(0, Math.round(raw));
   if (raw && typeof raw === "object") {
-    const secs = typeof raw.secs === "number" ? raw.secs : 0;
-    const nanos = typeof raw.nanos === "number" ? raw.nanos : 0;
+    const secs = typeof raw.secs === "number" && Number.isFinite(raw.secs) ? raw.secs : 0;
+    const nanos = typeof raw.nanos === "number" && Number.isFinite(raw.nanos) ? raw.nanos : 0;
     return Math.max(0, Math.round(secs * 1000 + nanos / 1_000_000));
   }
   if (typeof raw === "string") {
-    const m = /^([0-9.]+)\s*(ns|µs|us|ms|s)$/i.exec(raw.trim());
+    const m = /^(\d+(?:\.\d*)?|\.\d+)\s*(ns|µs|us|ms|s)$/i.exec(raw.trim());
     if (m) {
       const val = Number.parseFloat(m[1]!);
       const unit = m[2]!.toLowerCase();
