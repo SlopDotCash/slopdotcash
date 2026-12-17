@@ -20,10 +20,13 @@ it(`reads a project where the project slopbot submission fee standing deposits s
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: false, standingDeposits: false } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true, amountMinor: "2000000", standingDeposits: true } } }))).toBeDefined();
+
 });
 
 it(`refuses a project where the project slopbot submission fee standing deposits setting is a boolean does not hold (spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount")`, () => {
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true, standingDeposits: "yes" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true, standingDeposits: 1 } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true, standingDeposits: null } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { submissionFee: "on" } }))).toBeUndefined();
 });
