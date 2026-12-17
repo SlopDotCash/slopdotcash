@@ -127,6 +127,28 @@ describe("version-check semver, cache, and project detection", () => {
     writeFile(path.join(bomCatalog, "pnpm-workspace.yaml"), "\uFEFFcatalog:\n  vibestack: 1.2.3\n");
     expect(detectProjectVibestack(bomCatalog).specifier).toBe("1.2.3");
 
+    const namedCatalog = makeTempDir("vs-ver-named-catalog-");
+    writeJson(path.join(namedCatalog, "package.json"), {
+      name: "named-app",
+      devDependencies: { vibestack: "catalog:legacy" },
+    });
+    writeFile(
+      path.join(namedCatalog, "pnpm-workspace.yaml"),
+      "catalog:\n  vibestack: 9.9.9\ncatalogs:\n  legacy:\n    vibestack: https://github.com/lalalune/vibestack/releases/latest/download/vibestack.tgz\n",
+    );
+    expect(detectProjectVibestack(namedCatalog)).toMatchObject({
+      specifier: "https://github.com/lalalune/vibestack/releases/latest/download/vibestack.tgz",
+      movingLatestUrl: true,
+    });
+
+    const defaultCatalog = makeTempDir("vs-ver-default-catalog-");
+    writeJson(path.join(defaultCatalog, "package.json"), {
+      name: "default-app",
+      devDependencies: { vibestack: "catalog:default" },
+    });
+    writeFile(path.join(defaultCatalog, "pnpm-workspace.yaml"), "catalogs:\n  default:\n    vibestack: 2.0.0\n");
+    expect(detectProjectVibestack(defaultCatalog).specifier).toBe("2.0.0");
+
     const bomPackage = makeTempDir("vs-ver-bom-package-");
     writeFile(
       path.join(bomPackage, "package.json"),

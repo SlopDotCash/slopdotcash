@@ -136,19 +136,37 @@ function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   }
 }
 
-function readWorkspaceCatalogVibestack(root: string): string | undefined {
+function readWorkspaceCatalogVibestack(root: string, catalogName = "default"): string | undefined {
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
   try {
     const lines = fs.readFileSync(wsFile, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/);
-    let inCatalog = false;
+    // pnpm: `catalog:` / `catalog:default` read the top-level `catalog:` map
+    // (or `catalogs.default`); `catalog:<name>` reads `catalogs.<name>`.
+    let section: "catalog" | "catalogs" | undefined;
+    let namedCatalog: string | undefined;
+    let namedIndent = -1;
     for (const raw of lines) {
       const line = raw.replace(/\s+#.*$/, "");
       if (/^[^\s#]/.test(line)) {
-        inCatalog = /^catalog:\s*$/.test(line);
+        section = /^catalog:\s*$/.test(line) ? "catalog" : /^catalogs:\s*$/.test(line) ? "catalogs" : undefined;
+        namedCatalog = undefined;
+        namedIndent = -1;
         continue;
       }
-      if (!inCatalog) continue;
+      if (section === undefined || !line.trim()) continue;
+      const indent = line.length - line.trimStart().length;
+      if (section === "catalogs") {
+        const nameMatch = /^\s+["']?([^"'\s:]+)["']?:\s*$/.exec(line);
+        if (nameMatch?.[1] && (namedCatalog === undefined || indent <= namedIndent)) {
+          namedCatalog = nameMatch[1];
+          namedIndent = indent;
+          continue;
+        }
+        if (namedCatalog !== catalogName || indent <= namedIndent) continue;
+      } else if (catalogName !== "default") {
+        continue;
+      }
       const match = /^\s+["']?vibestack["']?:\s*["']?([^"'\s]+)["']?\s*$/.exec(line);
       if (match?.[1]) return match[1];
     }
@@ -166,7 +184,8 @@ function readPackageVibestackSpecifier(root: string, pkg: Record<string, unknown
       const value = (group as Record<string, unknown>).vibestack;
       if (typeof value === "string" && value.trim()) {
         const trimmed = value.trim();
-        if (trimmed === "catalog:") return readWorkspaceCatalogVibestack(root) ?? trimmed;
+        const catalogMatch = /^catalog:([^\s]*)$/.exec(trimmed);
+        if (catalogMatch) return readWorkspaceCatalogVibestack(root, catalogMatch[1] || "default") ?? trimmed;
         return trimmed;
       }
     }
