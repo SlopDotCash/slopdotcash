@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ externalPrize: Schema.optional(Schema.NullOr(Schema.Struct({ rulesUrl: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.externalPrize === undefined || project.terms.externalPrize === null || (typeof project.terms.externalPrize.rulesUrl === "string" && project.terms.externalPrize.rulesUrl.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(project.terms.externalPrize.rulesUrl) && URL.parse(project.terms.externalPrize.rulesUrl) !== null && URL.parse(project.terms.externalPrize.rulesUrl).protocol === "https:" && URL.parse(project.terms.externalPrize.rulesUrl).username === "" && URL.parse(project.terms.externalPrize.rulesUrl).password === "" && URL.parse(project.terms.externalPrize.rulesUrl).hash === "" && URL.parse(project.terms.externalPrize.rulesUrl).hostname.replace(/\.$/u, "").split(".").every((label) => label !== "")), { expected: "the external prize rules url is an allowed https url" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
