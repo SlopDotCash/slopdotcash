@@ -28,4 +28,5 @@ it('refuses a project where the steward profile URL points at its GitHub login s
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "http://github.com/demo" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://example.com/demo" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { login: "-demo", profileUrl: "https://github.com/-demo" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { login: "demo--dev", profileUrl: "https://github.com/demo--dev" } } }))).toBeUndefined();
 });
