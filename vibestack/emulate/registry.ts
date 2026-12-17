@@ -941,7 +941,7 @@ function parseFoundrySrcDir(root: string): string {
   return "src";
 }
 
-function parseGradleIncludedModules(root: string): string[] {
+export function parseGradleIncludedModules(root: string): string[] {
   const modules: string[] = [];
   for (const name of ["settings.gradle.kts", "settings.gradle"]) {
     const filePath = path.join(root, name);
@@ -954,7 +954,7 @@ function parseGradleIncludedModules(root: string): string[] {
           const raw = strMatch[1]!.trim().replace(/^:+/, "");
           if (!raw) continue;
           const rel = normalizeRelPosix(raw.replaceAll(":", "/"));
-          if (rel && !rel.startsWith("..")) modules.push(rel);
+          if (rel && rel !== ".." && !rel.startsWith("../") && !modules.includes(rel)) modules.push(rel);
         }
       }
     } catch { /* ignore unreadable settings.gradle */ }
