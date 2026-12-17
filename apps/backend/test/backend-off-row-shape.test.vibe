@@ -1,0 +1,11 @@
+// spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"
+import { assert, describe, it } from "@effect/vitest"
+import { OffRow } from "../src/walletSignIn/routes.vibe"
+
+describe("off row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { off: 1 }
+    assert.strictEqual(Schema.is(OffRow)(good), true)
+    assert.strictEqual(Schema.is(OffRow)({ off: -1 }), false)
+  })
+})
