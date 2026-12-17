@@ -40,7 +40,7 @@ export function securityExclusions(scope: ExclusionScope | null | undefined): Ar
 
 /** @throws {never} */
 export function exclusionLengths(scope: ExclusionScope | null | undefined): Array<number> {
-  return programExclusions(scope).map((line) => line.length);
+  return programExclusions(scope).map((line) => [...line].length);
 }
 
 /** @throws {never} */
