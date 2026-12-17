@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  disclosure: Schema.optional(Schema.String.check(Schema.makeFilter((value) => value.length >= 12 && value.length <= 2000 && value.trim() === value, { expected: "the security bounty disclosure is unpadded text within its bound still" }))),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
