@@ -1,0 +1,11 @@
+// spec/backend/access.md, "A moderator bans each responsible account the investigation identified"
+import { assert, describe, it } from "@effect/vitest"
+import { ReleaseRow } from "../src/access/store.vibe"
+
+describe("release row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { enforcement_id: "e1", ban_enforcement_id: "b1", github_id: "9" }
+    assert.strictEqual(Schema.is(ReleaseRow)(good), true)
+    assert.strictEqual(Schema.is(ReleaseRow)({ enforcement_id: "e1", ban_enforcement_id: "b1", github_id: "" }), false)
+  })
+})
