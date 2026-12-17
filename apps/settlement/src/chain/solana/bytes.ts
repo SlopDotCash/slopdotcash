@@ -21,8 +21,8 @@ export function i64(value: bigint): I64 | undefined {
 }
 
 /** @throws {never} */
-export function digest(text: string): Digest | undefined {
-  const match = DIGEST_TEXT.exec(text);
+export function digest(spelled: string): Digest | undefined {
+  const match = DIGEST_TEXT.exec(spelled.trim());
   return match ? (match[1].toLowerCase() as Digest) : undefined;
 }
 
