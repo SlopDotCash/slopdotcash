@@ -1,0 +1,11 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
+import { assert, describe, it } from "@effect/vitest"
+import { ReserveBlogMediaBody } from "../src/client/blog.vibe"
+
+describe("reserve blog media shape", () => {
+  it("names its shaped fields", () => {
+    const good = { postId: "p1", kind: "image", contentType: "image/png", sizeBytes: 10, width: 2, height: 3 }
+    assert.strictEqual(Schema.is(ReserveBlogMediaBody)(good), true)
+    assert.strictEqual(Schema.is(ReserveBlogMediaBody)({ postId: "", kind: "image", contentType: "image/png", sizeBytes: 0, width: -1, height: 1.5 }), false)
+  })
+})

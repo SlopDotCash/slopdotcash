@@ -107,13 +107,15 @@ export schema AttachBlogVideoBody {
   readonly revision: number
 }
 
+const ReserveBlogMediaNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const ReserveBlogMediaPositiveValue = Schema.Int.check(Schema.isGreaterThan(0))
 export schema ReserveBlogMediaBody {
-  readonly postId: string
+  readonly postId: ReserveBlogMediaNonemptyText
   readonly kind: BlogMediaKind
   readonly contentType: BlogMediaType
-  readonly sizeBytes: number
-  readonly width: number
-  readonly height: number
+  readonly sizeBytes: ReserveBlogMediaPositiveValue
+  readonly width: ReserveBlogMediaPositiveValue
+  readonly height: ReserveBlogMediaPositiveValue
 }
 
 export schema BlogUpload {
