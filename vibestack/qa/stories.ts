@@ -110,6 +110,7 @@ export function isRunnableTestPath(file: string, dirs?: readonly string[], root?
   if (SOLIDITY_GENERATED_BASE_PATTERN.test(normalized)) return false;
 
   const local = stripLeadingCodeDir(normalized, dirs);
+  if (/\.(?:test|spec)\.(?!(?:[cm]?[jt]sx?|vibex?)$)[^/.]+$/i.test(local)) return false;
   if (isTestFile(local)) return true;
   if (JS_TEST_FILE_PATTERN.test(local)) return true;
   if (RUST_TEST_FILE_PATTERN.test(local)) return true;
