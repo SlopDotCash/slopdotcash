@@ -11,19 +11,26 @@ const BINARY: Record<string, [string, number]> = {
   eq: ["===", EQ], neq: ["!==", EQ],
 };
 /** Quint's set operations, as array expressions that keep the "no value twice" property. */
-type SetArgs = { a: string; b: string; el: string; out: string; not: () => string };
+type SetArgs = { a: string; b: string; el: string; out: string; x: string; acc: string; not: () => string };
 const SET_OPS: Record<string, (x: SetArgs) => string> = {
   contains: ({ a, b }) => `${a}.includes(${b})`,
   in: ({ a, b }) => `${a}.includes(${b})`,
   size: ({ a }) => `${a}.length`,
-  intersect: ({ a, b, el }) => `${a}.filter((set_x: ${el}) => ${b}.includes(set_x))`,
-  exclude: ({ a, b, el }) => `${a}.filter((set_x: ${el}) => !${b}.includes(set_x))`,
-  subseteq: ({ a, b, el }) => `!${a}.some((set_x: ${el}) => !${b}.includes(set_x))`,
+  intersect: ({ a, b, el, x }) => `${a}.filter((${x}: ${el}) => ${b}.includes(${x}))`,
+  exclude: ({ a, b, el, x }) => `${a}.filter((${x}: ${el}) => !${b}.includes(${x}))`,
+  subseteq: ({ a, b, el, x }) => `!${a}.some((${x}: ${el}) => !${b}.includes(${x}))`,
   filter: ({ a, b }) => `${a}.filter(${b})`,
   forall: ({ a, not }) => `!${a}.some(${not()})`, // as `every` (LIST_HELPERS)
   exists: ({ a, b }) => `${a}.some(${b})`,
-  map: ({ a, b, out }) => `${a}.map(${b}).reduce((set_acc: ${out}[], set_x: ${out}) => set_acc.includes(set_x) ? set_acc : [...set_acc, set_x], ([] as ${out}[]))`,
+  map: ({ a, b, out, x, acc }) => `${a}.map(${b}).reduce((${acc}: ${out}[], ${x}: ${out}) => ${acc}.includes(${x}) ? ${acc} : [...${acc}, ${x}], ([] as ${out}[]))`,
 };
+
+/** A generated binder name that does not shadow a name already in scope. */
+export function freshBinderName(base: string, used: ReadonlySet<string>): string {
+  let name = base;
+  while (used.has(name)) name += "_";
+  return name;
+}
 
 /** Every Quint operator a spec may use, beside the list helpers and builtins below: `print` refuses any other. */
 export const OPERATORS = new Set([
@@ -213,6 +220,10 @@ class ExprPrinter {
   }
 
   reference(name: string) { return this.locals.get(name) ?? this.scope.ref(name); }
+
+  freshBinder(base: string, taken: readonly string[] = []): string {
+    return freshBinderName(base, new Set([...this.locals.keys(), ...this.locals.values(), ...this.scope.definitions, ...this.renamed.values(), ...taken]));
+  }
 
   scoped<T>(names: string[], render: () => T, wideParams: ReadonlySet<string> = new Set(), paramTypes?: ReadonlyMap<string, Json>): T {
     const outer = this.locals;
@@ -563,7 +574,8 @@ class ExprPrinter {
         if (which === "includes") {
           const [v, t] = [inner.args[1], this.typeOf(inner.args[1].id)];
           const value = this.at("none", () => this.exSlot(v, elemType, TERNARY));
-          return [isScalar(t) || (this.comparable(v) && proof) ? `${recv()}.includes(${value})` : `${recv()}.some((x0: ${tsType(t)}) => ${this.equal("x0", value)})`, ATOM, false];
+          const binder = this.freshBinder("x0");
+          return [isScalar(t) || (this.comparable(v) && proof) ? `${recv()}.includes(${value})` : `${recv()}.some((${binder}: ${tsType(t)}) => ${this.equal(binder, value)})`, ATOM, false];
         }
         const accSlot = slot ?? inferred(e.id);
         const [initText, initPrec, initWide] = this.at("none", () => (
@@ -640,13 +652,15 @@ class ExprPrinter {
       const t = resolve(this.typeOf(x.id));
       if (t.kind !== "set") return fail(`\`${op}\` is supported on sets only`);
       const { elemType, el } = setElemInfo(t);
-      const not = () => (y.kind === "lambda" ? this.arrow(y.params, y.expr, true, elemType ? [elemType] : undefined) : `(set_x: ${el}) => !${this.ex(y, ATOM)}(set_x)`);
+      const xName = this.freshBinder("set_x");
+      const accName = this.freshBinder("set_acc", [xName]);
+      const not = () => (y.kind === "lambda" ? this.arrow(y.params, y.expr, true, elemType ? [elemType] : undefined) : `(${xName}: ${el}) => !${this.ex(y, ATOM)}(${xName})`);
       const outInfo = op === "map" ? setElemInfo(resolve(this.typeOf(e.id))) : { elemType, el };
       const bStr = !y ? ""
         : op === "contains" || op === "in" ? (elemType ? this.exSlot(y, elemType, ATOM) : this.ex(y, ATOM))
         : y.kind === "lambda" ? this.arrow(y.params, y.expr, false, elemType ? [elemType] : undefined, op === "map" ? outInfo.elemType : undefined)
         : this.ex(y, ATOM);
-      const text = this.at("none", () => SET_OPS[op]({ a: this.withIntMode("auto", () => this.ex(x, ATOM)), b: bStr, el, out: outInfo.el, not }));
+      const text = this.at("none", () => SET_OPS[op]({ a: this.withIntMode("auto", () => this.ex(x, ATOM)), b: bStr, el, out: outInfo.el, x: xName, acc: accName, not }));
       return [text, text.startsWith("!") ? UNARY : ATOM, false];
     }
     if (op === "Set") {
