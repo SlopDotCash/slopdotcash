@@ -998,10 +998,18 @@ async function upstreamOf(worktree: Worktree): Promise<string | null> {
   return listed.split("\n").find((line) => line.startsWith("-"))?.slice(1) ?? null;
 }
 
+/** The submodule paths `.gitmodules` names, from `git config -z` output: a path may itself hold spaces or newlines. */
+export function submodulePathsFromConfig(output: string): string[] {
+  return output.split("\0").flatMap((entry) => {
+    const split = entry.indexOf("\n");
+    return split < 0 || !entry.slice(split + 1) ? [] : [entry.slice(split + 1)];
+  });
+}
+
 /** Says which submodules hold changes the box will not see: it checks out their committed state. */
 async function noteSubmodules(worktree: Worktree) {
   if (!exists(worktree.path, ".gitmodules")) return;
-  const paths = (await git(worktree.path, ["submodule", "status"])).toString().split("\n").flatMap((line) => line.slice(1).trim().split(" ")[1] ?? []);
+  const paths = submodulePathsFromConfig((await git(worktree.path, ["config", "-z", "--file", ".gitmodules", "--get-regexp", "^submodule\\..*\\.path$"])).toString());
   if (!paths.length) return;
   // Lists a submodule whose checkout moved off the recorded commit (`+` in its status) or whose files changed.
   const changed = (await git(worktree.path, ["diff", "--name-only", "--ignore-submodules=none", "HEAD", "--", ...paths])).toString().trim();
