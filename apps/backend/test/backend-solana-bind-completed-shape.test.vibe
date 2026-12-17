@@ -1,0 +1,10 @@
+// spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"
+import { assert, describe, it } from "@effect/vitest"
+import { SolanaBindCompleted } from "../src/client/bindingConsent.vibe"
+
+describe("solana bind completed shape", () => {
+  it("names its shaped fields", () => {
+    assert.strictEqual(Schema.is(SolanaBindCompleted)({ transactionId: "tx-1" }), true)
+    assert.strictEqual(Schema.is(SolanaBindCompleted)({ transactionId: "" }), false)
+  })
+})

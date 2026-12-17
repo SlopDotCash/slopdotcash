@@ -76,8 +76,9 @@ export schema SolanaBindPrepared {
   readonly bindingContext?: BindingContext
 }
 
+const SolanaBindCompletedNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema SolanaBindCompleted {
-  readonly transactionId: string
+  readonly transactionId: SolanaBindCompletedNonemptyText
 }
 
 const walletSessionRefusals = {
