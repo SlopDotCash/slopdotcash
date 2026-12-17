@@ -13,8 +13,9 @@ export function isChainMonth(value: number): boolean {
 
 /** @throws {RangeError} */
 export function chainMonth(text: string): number {
-  if (!sitePattern.test(text)) throw new RangeError("Invalid month");
-  return Number(text.replace("-", ""));
+  const trimmed = text.trim();
+  if (!sitePattern.test(trimmed)) throw new RangeError("Invalid month");
+  return Number(trimmed.replace("-", ""));
 }
 
 /** @throws {never} */
