@@ -155,6 +155,7 @@ export interface HistoricalClosedContext {
 export interface ValuePrior {
   readonly read: ValueInputsRead
   readonly unchanged: (id: string) => boolean
+  readonly relatedUnchanged: (id: string) => boolean
 }
 
 export interface ValueCensus {
