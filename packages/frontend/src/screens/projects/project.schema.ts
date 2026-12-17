@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ copyright: Schema.optional(Schema.Struct({ legalCapacity: Schema.optional(Schema.NullOr(Schema.Struct({ entityId: Schema.optional(Schema.String), jurisdiction: Schema.optional(Schema.String), legalName: Schema.optional(Schema.String) }))) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.copyright?.legalCapacity === undefined || project.terms.copyright.legalCapacity === null || [project.terms.copyright.legalCapacity.entityId, project.terms.copyright.legalCapacity.jurisdiction, project.terms.copyright.legalCapacity.legalName].every((value) => typeof value === "string" && value.trim().length >= 1 && value.length <= 240), { expected: "the legal capacity names bounded entity jurisdiction and legal name still still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
