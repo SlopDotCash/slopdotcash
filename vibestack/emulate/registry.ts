@@ -786,7 +786,8 @@ function inferHttpClientFromKotlinImport(importPath: string): string | undefined
 
 const SKIP_FIXTURE_FILE_RE = /\.(?:meta|stories)\.[mc]?[tj]sx?$/i;
 
-function isReservedRfc2606Host(lowerHost: string): boolean {
+export function isReservedRfc2606Host(lowerHost: string): boolean {
+  lowerHost = lowerHost.replace(/\.$/, "");
   return (
     lowerHost === "invalid" ||
     lowerHost.endsWith(".invalid") ||
