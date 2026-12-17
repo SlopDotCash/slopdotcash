@@ -185,9 +185,11 @@ function isCompilerCacheFile(filePath: string): boolean {
   return Boolean(dir) && path.dirname(path.resolve(filePath)) === path.resolve(dir!) && /^[A-Za-z0-9_-]{32}\.json$/.test(path.basename(filePath));
 }
 
-function resolveRelativeImport(fromFile: string, specifier: string): string | undefined {
-  if (!specifier.startsWith(".")) return undefined;
-  const base = path.resolve(path.dirname(fromFile), specifier);
+export function resolveRelativeImport(fromFile: string, specifier: string): string | undefined {
+  const clean = specifier.split(/[?#]/, 1)[0] ?? "";
+  if (!clean.startsWith(".")) return undefined;
+  const trimmed = clean.length > 1 ? clean.replace(/\/+$/, "") : clean;
+  const base = path.resolve(path.dirname(fromFile), trimmed);
   const candidates: string[] = [];
   if (/\.[cm]?jsx?$/.test(base)) {
     const stem = base.replace(/\.[cm]?jsx?$/, "");
