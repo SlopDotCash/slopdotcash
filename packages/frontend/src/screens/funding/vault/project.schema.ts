@@ -37,7 +37,7 @@ export const FundingReward = Schema.Struct({
   monthlyCapDisplay: Schema.optional(Schema.String),
   cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
   asset: Schema.optional(Schema.NullOr(FundingAsset)),
-});
+}).check(Schema.makeFilter((reward) => reward.kind === "monthly-pool" || reward.cycleCaps === undefined, { expected: "cycle caps sit on a monthly pool" }));
 
 export const FundingProject = Schema.Struct({
   id: Schema.String,
