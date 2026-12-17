@@ -24,4 +24,5 @@ it(`refuses a project where the archived project successor id is a shaped projec
   expect(projectOf(projectOfFields({ status: "paused", participation: { state: "archived", successorProjectId: "Next Demo" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ status: "paused", participation: { state: "archived", successorProjectId: "-next" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ status: "paused", participation: { state: "archived", successorProjectId: "" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ status: "paused", participation: { state: "archived", successorProjectId: "demo" } }))).toBeUndefined();
 });
