@@ -27,7 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-  payoutExclusions: Schema.optional(Schema.Unknown.check(Schema.makeFilter((exclusions) => Array.isArray(exclusions) && exclusions.every((entry) => typeof entry === "object" && entry !== null && !Array.isArray(entry) && Object.keys(entry).sort().join(",") === "actorId,fromCycle,login,nodeId,relationship,untilCycle"), { expected: "the project payout exclusion entries carry exactly their six fields still holds" }))),
+  payoutExclusions: Schema.optional(Schema.Unknown.check(Schema.makeFilter((exclusions) => Array.isArray(exclusions) && exclusions.every((entry) => typeof entry === "object" && entry !== null && !Array.isArray(entry) && Object.keys(entry).sort().join(",") === "actorId,fromCycle,login,nodeId,relationship,untilCycle" && typeof entry.actorId === "string" && entry.actorId !== "" && typeof entry.nodeId === "string" && entry.nodeId !== "" && typeof entry.login === "string" && entry.login !== "" && typeof entry.relationship === "string" && entry.relationship !== "" && typeof entry.fromCycle === "string" && entry.fromCycle !== "" && (entry.untilCycle === null || (typeof entry.untilCycle === "string" && entry.untilCycle !== ""))), { expected: "the project payout exclusion entries carry exactly their six fields still holds" }))),
 });
 
 const Bounty = Schema.Struct({
