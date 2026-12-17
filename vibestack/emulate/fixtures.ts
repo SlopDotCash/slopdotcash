@@ -155,6 +155,12 @@ function extractTools(req: unknown): readonly string[] {
         const rec = asRecord(msg);
         if (!rec) continue;
         if (rec.role === "tool" && typeof rec.name === "string") names.add(rec.name);
+        if (Array.isArray(rec.content)) {
+          for (const block of rec.content) {
+            const part = asRecord(block);
+            if (part?.type === "tool_use" && typeof part.name === "string") names.add(part.name);
+          }
+        }
         if (Array.isArray(rec.tool_calls)) {
           for (const call of rec.tool_calls) {
             const fn = asRecord(asRecord(call)?.function);
