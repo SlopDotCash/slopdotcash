@@ -47,6 +47,8 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const ModelPolicy = Schema.Struct({ mode: Schema.String, disclosureRequired: Schema.Boolean }).check(Schema.makeFilter((policy) => policy.mode === "open-declared" && policy.disclosureRequired === true, { expected: "the project model policy is open declared and requires disclosure still still" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +64,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  modelPolicy: Schema.optional(ModelPolicy),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
