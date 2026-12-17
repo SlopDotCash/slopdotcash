@@ -1,7 +1,7 @@
 // spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"
 import { assert, describe, it } from "@effect/vitest"
 import { Graphql } from "../src/ingestion/graphql.vibe"
-import { auditVerdicts } from "../src/collect/delta/audit.vibe"
+import { auditVerdicts, implementationVerdicts } from "../src/collect/delta/audit.vibe"
 import type { Collection } from "../src/collect/run/pipeline.vibe"
 import { compareScored, scoredComparison } from "../src/collect/delta/compare.vibe"
 
@@ -65,5 +65,17 @@ describe(`A sampled item that scores differently is a mismatch unless something 
     const verdict = (first: unknown, live: unknown) => provideService(auditVerdicts(snapshot(3), snapshot(4), valued(first), valued(live), new Set(["PR_one"]), 0, new Set()), Graphql, Graphql.of(refuses))
     assert.deepStrictEqual(try verdict(missing, assessed), { sampled: 1, mismatches: [], excused: 1 })
     assert.deepStrictEqual(try verdict(stale, assessed), { sampled: 1, mismatches: [{ nodeId: "PR_one", paths: ["single value decision"] }], excused: 0 })
+  })
+})
+
+describe(`A sampled item whose answers only changed order is no mismatch (${checkRule})`, () => {
+  it.effect("map and set answers read in another order are the same answers", () => effect {
+    const implementation = (answer: unknown) => ({
+      acceptanceNodes: new Map([["PR_one", answer]]),
+      history: { acceptedTextAttribution: new Map(), acceptedImplementationDigests: new Map() },
+    }) as unknown as Collection["implementation"]
+    const first = { implementation: implementation(new Map([["a", new Set([1, 2])], ["b", 2]])) } as unknown as Collection
+    const live = implementation(new Map([["b", 2], ["a", new Set([2, 1])]]))
+    assert.deepStrictEqual(try implementationVerdicts(first, live, new Set(["PR_one"]), 0), { sampled: 1, mismatches: [], excused: 0 })
   })
 })
