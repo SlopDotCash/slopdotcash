@@ -90,7 +90,7 @@ export function writtenInParts(root: unknown, emit: (part: string) => void): str
     const copy: Record<string, unknown> = {};
     for (const key of keys) {
       const item = value[key];
-      if (item !== undefined) copy[key] = field(key, item);
+      copy[key] = item === undefined ? { [undefinedTag]: true } : field(key, item);
     }
     return copy;
   }
