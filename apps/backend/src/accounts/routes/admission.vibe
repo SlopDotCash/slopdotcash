@@ -57,11 +57,15 @@ export function accountSettings(vars: AccountVars) {
       browserOrigins: new Set([...(tier === "local" ? [] : deploymentOrigins(tier).browserOrigins), ...extraOrigins(vars.PAYMENTS_ALLOWED_ORIGIN)]),
       limiterSecret: secretText.length >= 32 ? Redacted.make(secretText) : undefined,
       pkceKey: Redacted.make(try challengeOf(`slop-x-pkce:${secretText}`)),
-      x: clientId !== "" && clientSecret !== "" ? { clientId, clientSecret: Redacted.make(clientSecret) } : undefined,
+      x: xConfiguredOf(clientId, clientSecret, secretText) ? { clientId, clientSecret: Redacted.make(clientSecret) } : undefined,
       identity: vars.SLOP_IDENTITY,
       notify: vars.SLOP_NOTIFY,
     } satisfies AccountSettings.Shape
   })
+}
+
+export function xConfiguredOf(clientId: string, clientSecret: string, secretText: string): boolean {
+  return clientId !== "" && clientSecret !== "" && secretText.length >= 32
 }
 
 export function okStatus(status: number) {
