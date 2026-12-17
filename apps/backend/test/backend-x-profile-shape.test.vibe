@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"
+import { assert, describe, it } from "@effect/vitest"
+import { XProfile } from "../src/client/accounts.vibe"
+
+describe("x profile shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "123", username: "gondal_1", verifiedAt: "2026-12-17T00:00:00Z" }
+    assert.strictEqual(Schema.is(XProfile)(good), true)
+    assert.strictEqual(Schema.is(XProfile)({ id: "0", username: "bad name!", verifiedAt: "soon" }), false)
+  })
+})
