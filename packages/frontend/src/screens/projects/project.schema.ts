@@ -27,7 +27,8 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+  paymentMode: Schema.optional(Schema.String),
+}).check(Schema.makeFilter((reward) => reward.paymentMode === undefined || reward.paymentMode === "disabled" || reward.paymentMode === "enabled", { expected: "the reward payment mode is disabled or enabled" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
