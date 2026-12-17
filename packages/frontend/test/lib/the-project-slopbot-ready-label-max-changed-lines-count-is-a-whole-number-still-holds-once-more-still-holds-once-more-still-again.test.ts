@@ -19,6 +19,9 @@ it(`reads a project where the project slopbot ready label max changed lines coun
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: 1 } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: 20 } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: {} }))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: {} } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { enabled: true, maxChangedLines: 1 } } }))).toBeDefined();
 });
 
 it(`refuses a project where the project slopbot ready label max changed lines count is a whole number still holds once more still holds once more still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
@@ -28,4 +31,6 @@ it(`refuses a project where the project slopbot ready label max changed lines co
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: true } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: 0 } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: -1 } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: Number.NaN } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: Number.POSITIVE_INFINITY } } }))).toBeUndefined();
 });
