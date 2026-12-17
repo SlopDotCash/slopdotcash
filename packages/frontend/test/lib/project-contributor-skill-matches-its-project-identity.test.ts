@@ -26,4 +26,6 @@ it(`refuses a project where the project contributor skill matches its project id
   expect(projectOf(projectOfFields({ skill: { id: "contribute-to-demo", sourcePath: "skills/contribute-to-demo", publicPath: "/projects/other/skill.md" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ skill: { id: "demo", sourcePath: "skills/demo", publicPath: "/projects/demo/skill.md" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ skill: { id: "contribute-to-demo", sourcePath: "skills/contribute-to-demo", publicPath: "/projects/demo/skill.md", publishAtRoot: "yes" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ skill: { id: "contribute-to-other", sourcePath: "skills/contribute-to-other", publicPath: "/projects/other/skill.md", publishAtRoot: false } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ skill: { id: "contribute-to-other", sourcePath: "skills/project-contributor-template", publicPath: "/projects/other/skill.md" } }))).toBeUndefined();
 });
