@@ -1,0 +1,11 @@
+// spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"
+import { assert, describe, it } from "@effect/vitest"
+import { PossessionChallengeIssued } from "../src/client/wallets.vibe"
+
+describe("possession challenge issued shape", () => {
+  it("names its shaped fields", () => {
+    const good = { schemaVersion: 1, challenge: { kind: "slop-wallet-possession", schemaVersion: "1", audience: "slop.cash", challengeId: "c1", claimId: "k1", githubActorId: "123", address: "0x0000000000000000000000000000000000000001", issuedAt: "2026-12-17T00:00:00Z", expiresAt: "2026-12-17T00:05:00Z" }, message: "sign me" }
+    assert.strictEqual(Schema.is(PossessionChallengeIssued)(good), true)
+    assert.strictEqual(Schema.is(PossessionChallengeIssued)({ schemaVersion: 2, challenge: { kind: "slop-wallet-possession", schemaVersion: "1", audience: "slop.cash", challengeId: "c1", claimId: "k1", githubActorId: "123", address: "0x0000000000000000000000000000000000000001", issuedAt: "2026-12-17T00:00:00Z", expiresAt: "2026-12-17T00:05:00Z" }, message: "" }), false)
+  })
+})
