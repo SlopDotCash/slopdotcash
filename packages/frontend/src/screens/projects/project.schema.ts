@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) }).check(Schema.makeFilter((repository) => { if (repository.githubUrl === undefined) return true; const parsed = URL.parse(repository.githubUrl); return repository.githubUrl.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(repository.githubUrl) && parsed !== null && parsed.protocol === "https:" && parsed.origin === "https://github.com" && parsed.username === "" && parsed.password === "" && parsed.hash === "" && [repository.id, ...(repository.aliases ?? [])].some((identity) => parsed.pathname.replace(/\/$/u, "").toLowerCase() === `/${identity}`.toLowerCase()); }, { expected: "the repository github URL points at a registered repository identity still holds" }));
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
