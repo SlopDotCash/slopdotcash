@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Supabase secret and Bedrock and Grafana Cloud and Confluent credentials and flags them in findSecrets", () => {
+    const tokens = [
+      "sb_secret_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0",
+      "sb_secret_Zy9Xw8Vu7Ts6Rq5Po4Nm3_Lk2Jh1Gf0",
+      "ABSKQmVkcm9ja0FQSUtleSAb1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2Yz3",
+      "bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29tAb1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0",
+      "glc_eyJvIjoiMTIzNDU2IiwibiI6InRva2VuLW5hbWUiLCJrIjoiYWJjMTIzIn0=",
+      "glc_eyJuIjoic3RhY2stMTIzNDU2IiwiaI6ImFiYzEyM2RlZjQ1NiJ9Ab1Cd2==",
+      "cfltAb1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2Yz3Ab4Cd5Ef6Gh7Ij8",
+      "cfltZy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0Ds9Aa8Bb7Cc6Dd5Ee4Ff3Gg2Hh1",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "sb_secret_short sb_publishable_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0 sb_secret_abcdefghijklmnopqrst ABSKshort bedrock-api-key-short ABSKAb1Cd2Ef3Gh4Ij5Kl6 glc_short glc_abcdefghijklmnopqrstuvwxyzABCDEF cfltshort cfltabcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
