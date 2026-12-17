@@ -274,10 +274,33 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+function openapiTypescriptWrites(words: string[], dir: string): string[] {
+    if (words[0] !== "openapi-typescript") return [];
+    let output: string | undefined;
+    let check = false;
+    const args = words.slice(1);
+    for (let at = 0; at < args.length; at++) {
+      const word = args[at]!;
+      if (word === "--") break;
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const inline = eq === -1 ? undefined : word.slice(eq + 1);
+      const value = () => inline ?? (args[at + 1] !== undefined && !args[at + 1]!.startsWith("-") ? args[++at] : undefined);
+      if (name === "--help" || name === "--version") return [];
+      else if (name === "--output" || name === "-o") output = value();
+      else if (name === "--redocly" && inline === undefined) value();
+      else if (name === "--check") check = inline !== "false";
+      else if (name === "--no-check") check = false;
+      else if (/^-t*o/.test(name)) output = inline ?? (name.length > name.indexOf("o") + 1 ? name.slice(name.indexOf("o") + 1) : value());
+    }
+    return output && !check ? [path.resolve(dir, output)] : [];
+  }
+
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+      const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)).concat(openapiTypescriptWrites(command(words), dir));
   });
 }
 
