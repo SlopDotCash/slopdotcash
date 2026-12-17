@@ -229,22 +229,24 @@ let pkgDigestsDirty = false;
 let pkgDigestsHooked = false;
 const pkgDigestsFile = () => path.join(path.dirname(LASTING), "programs", ".pkg-digests.json");
 
+export function parsePkgDigests(raw: unknown): Record<string, PkgDigestEntry> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const entries: [string, PkgDigestEntry][] = [];
+  for (const [k, v] of Object.entries(raw)) {
+    if (v && typeof v === "object" && "sig" in v && "digest" in v && typeof v.sig === "string" && typeof v.digest === "string") {
+      const at = "at" in v && typeof v.at === "number" && Number.isFinite(v.at) && v.at >= 0 ? v.at : 0;
+      entries.push([k, { sig: v.sig, digest: v.digest, at }]);
+    }
+  }
+  return Object.fromEntries(entries);
+}
+
 function loadPkgDigests(): Record<string, PkgDigestEntry> {
   if (pkgDigestsCache) return pkgDigestsCache;
   try {
-    const raw: unknown = JSON.parse(fs.readFileSync(pkgDigestsFile(), "utf8"));
-    if (raw && typeof raw === "object") {
-      const valid: Record<string, PkgDigestEntry> = {};
-      for (const [k, v] of Object.entries(raw)) {
-        if (v && typeof v === "object" && "sig" in v && "digest" in v && typeof v.sig === "string" && typeof v.digest === "string") {
-          valid[k] = { sig: v.sig, digest: v.digest, at: "at" in v && typeof v.at === "number" ? v.at : 0 };
-        }
-      }
-      pkgDigestsCache = valid;
-      return valid;
-    }
+    pkgDigestsCache = parsePkgDigests(JSON.parse(fs.readFileSync(pkgDigestsFile(), "utf8")));
   } catch { /* fresh digest table */ }
-  pkgDigestsCache = {};
+  pkgDigestsCache ??= {};
   return pkgDigestsCache;
 }
 
@@ -258,8 +260,7 @@ function flushPkgDigests() {
     if (typeof release === "number") return;
     let disk: Record<string, PkgDigestEntry> = {};
     try {
-      const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
-      if (parsed && typeof parsed === "object") disk = parsed as Record<string, PkgDigestEntry>;
+      disk = parsePkgDigests(JSON.parse(fs.readFileSync(file, "utf8")));
     } catch { /* fresh */ }
     const merged = Object.entries({ ...disk, ...pkgDigestsCache })
       .sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0))
