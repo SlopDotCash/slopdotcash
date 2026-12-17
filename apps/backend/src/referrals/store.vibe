@@ -6,7 +6,8 @@ import { type CodeRecord, type Event, type LinkRegistry, type Lookup, type NotAS
 import { signedIn } from "../sender.auth.vibe"
 
 schema CodeRow { code_key: string; code: string; github_id: string; retired_at: string | null }
-schema LinkedMember { github_id: string; login: string }
+const LinkedMemberNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema LinkedMember { github_id: string; login: LinkedMemberNonemptyText }
 
 export interface Followed {
   readonly state: LinkRegistry

@@ -1,0 +1,11 @@
+// spec/backend/referralCodes.md, "A current reservation resolves through current open membership"
+import { assert, describe, it } from "@effect/vitest"
+import { LinkedMember } from "../src/referrals/store.vibe"
+
+describe("linked member shape", () => {
+  it("names its shaped fields", () => {
+    const good = { github_id: "9", login: "octo" }
+    assert.strictEqual(Schema.is(LinkedMember)(good), true)
+    assert.strictEqual(Schema.is(LinkedMember)({ github_id: "9", login: "" }), false)
+  })
+})
