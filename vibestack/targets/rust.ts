@@ -84,7 +84,7 @@ export function resolveUserCargoFmtArgs(ownerDir: string, ownerManifest: string)
   const pkgs = userMembers
     .map((d) => readRawCargoPackageName(path.join(d, "Cargo.toml")))
     .filter((name): name is string => Boolean(name));
-  if (pkgs.length === 0) return ["fmt", "--all", "--", "--check"];
+  if (pkgs.length !== userMembers.length) return ["fmt", "--all", "--", "--check"];
   return ["fmt", "--check", ...pkgs.flatMap((pkg) => ["-p", pkg])];
 }
 
