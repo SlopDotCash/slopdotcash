@@ -263,9 +263,10 @@ export function mediaAnswer(row: MediaRow): BlogMedia {
   return mediaOf(row)
 }
 
-schema NoticePostRow {
+const NoticePostRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema NoticePostRow {
   readonly id: string
-  readonly slug: string
+  readonly slug: NoticePostRowNonemptyText
   readonly title: string
   readonly summary: string
   readonly published_at: string

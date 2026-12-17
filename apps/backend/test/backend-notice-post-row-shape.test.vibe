@@ -1,0 +1,11 @@
+// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"
+import { assert, describe, it } from "@effect/vitest"
+import { NoticePostRow } from "../src/blog/store.vibe"
+
+describe("notice post row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "p1", slug: "hello", title: "Hello", summary: "Hi", published_at: "2026-01-01" }
+    assert.strictEqual(Schema.is(NoticePostRow)(good), true)
+    assert.strictEqual(Schema.is(NoticePostRow)({ id: "p1", slug: "", title: "Hello", summary: "Hi", published_at: "2026-01-01" }), false)
+  })
+})
