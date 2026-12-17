@@ -250,7 +250,11 @@ export function startPhaseTimings(): () => string {
       starts.set(evt.phase, evt.elapsedMs);
     } else if (evt.event === "end") {
       const began = starts.get(evt.phase) ?? evt.elapsedMs;
-      durations.set(evt.phase, { startMs: began, durationMs: Math.max(0, evt.elapsedMs - began) });
+      const previous = durations.get(evt.phase);
+      durations.set(evt.phase, {
+        startMs: Math.min(previous?.startMs ?? began, began),
+        durationMs: (previous?.durationMs ?? 0) + Math.max(0, evt.elapsedMs - began),
+      });
     }
   };
   subscribe("vibestack:check:phase", handler);
