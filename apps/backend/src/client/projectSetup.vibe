@@ -91,7 +91,9 @@ export schema SetupApplication {
 
 export schema OwnedProject { readonly id: string; readonly slug: string; readonly name: string; readonly status: string; readonly listingTier: string; readonly revision: number }
 
-export schema RevisionChanges { readonly presentation: ReadonlyArray<string>; readonly executable: ReadonlyArray<string>; readonly financial: ReadonlyArray<string> }
+const RevisionChangesNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const RevisionChangesItems = Schema.Array(RevisionChangesNonemptyText)
+export schema RevisionChanges { readonly presentation: RevisionChangesItems; readonly executable: RevisionChangesItems; readonly financial: RevisionChangesItems }
 
 export schema CreateRequest { readonly manifest: Schema.Unknown; readonly referrer?: string | null; readonly source?: string | null; readonly monthlyAmount?: string; readonly bountyAmount?: string }
 export schema ReviseRequest { readonly manifest: Schema.Unknown; readonly expectedRevision: Schema.Unknown; readonly reason?: Schema.Unknown; readonly monthlyAmount?: string; readonly bountyAmount?: string }
