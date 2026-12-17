@@ -902,9 +902,10 @@ the base named by `SLOP_COLLECTION_BASE` and reads everything instead, in
 base cannot be decoded, when the run cannot tell whether a discard marker
 lies beside it (it says "the base's discard marker could not be read"), when
 one does (the file named
-like the base with `.discard` appended, which a run writes after an audit
-mismatch; the run says "discarded after an audit mismatch" and never removes
-the marker itself, the runner does when it makes a new base current), when
+like the base with `.discard` appended, which the runner writes when a run
+could not write its reread list; the run says "discarded after an audit
+mismatch" and never removes the marker itself, the runner does when it makes a
+new base current), when the base's reread list cannot be read, when
 the base is not usable (older than 8 days, a
 last full read in the future, or another rules or registry digest),
 when the base lacks a section the delta needs (its saved acceptance answers,
@@ -943,13 +944,13 @@ pure def collectionPlan(requested: RequestedMode, base: BaseStatus): CollectionP
   else if (base != BaseServes) PlanFull
   else if (requested == AskDelta) PlanDelta
   else PlanVerify
-pure def baseSaved(succeeded: bool, auditMismatch: bool): bool = succeeded and not(auditMismatch)
+pure def baseSaved(succeeded: bool, auditFinished: bool): bool = succeeded and auditFinished
 pure def lawOnlyDeltaOrVerifyUsesABase(requested: RequestedMode, base: BaseStatus): bool =
   (collectionPlan(requested, base) == PlanDelta or collectionPlan(requested, base) == PlanVerify) implies
     ((requested == AskDelta or requested == AskVerify) and base == BaseServes)
 pure def lawUnusableBaseReadsEverything(requested: RequestedMode, base: BaseStatus): bool =
   (base != BaseServes and requested != AskStrict) implies collectionPlan(requested, base) == PlanFull
-pure def lawFailedRunSavesNoBase(auditMismatch: bool): bool = not(baseSaved(false, auditMismatch))
+pure def lawFailedRunSavesNoBase(auditFinished: bool): bool = not(baseSaved(false, auditFinished))
 ```
 
 ### A full read is saved before its last steps, and a later run finishes from it
@@ -1040,7 +1041,7 @@ pure def lawOnlyACleanComparisonChainsTheDelta(compared: bool, differs: bool): b
   (verifyBase(compared, differs) == BaseFromDeltaHalf) == (compared and not(differs))
 ```
 
-### A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently
+### A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently
 
 Operator decision, 12 December 2026. A delta samples one in fifty of the
 unchanged merged pull requests it carries, by a hash of the node id and the
@@ -1054,37 +1055,57 @@ on an item GitHub reports updated since the time the delta looked back to is
 excused, and so is a difference on an item whose value history has other rows
 in the second pass, because Slopbot recorded a value between the two passes
 (operator decision, 17 December 2026); any other difference is an audit mismatch: the run logs the node id
-and the paths whose answers differ, publishes the first pass as usual, saves
-no base and writes a discard marker beside the base it read, holding the node
-ids, the paths and the time, so the next run refuses that base and reads
-everything. When the second pass itself cannot finish (a read failed), the
+and the paths whose answers differ and publishes the first pass as usual.
+Operator decision, 17 December 2026, replacing the one of 12 December that
+discarded the base and read everything: the next delta reads again only the
+mismatched pull requests and everything a base record relates to them. The
+run puts the mismatched node ids on the dirty list of the base it saves,
+drops their entries from the attribution memo it writes, and writes a reread
+list beside the base it read (the base's name with `.reread` appended: that
+base's `producedAt` and the node ids, joined to the ones already listed for
+it), so a base that is never made current is not used without them. A delta
+adds the list's node ids to its base's dirty list when the list names that
+base's `producedAt`, and ignores a list for another base. When a list cannot
+be read, the run says so and reads everything; when one cannot be written, the
+run says "the reread list could not be written" and the runner marks the base
+discarded. A wider fault than the sample showed can stay published until the
+next full read; a month's payouts read only a `strict` batch, which reuses no
+base. When the second pass itself cannot finish (a read failed), the
 run logs `delta audit: could not finish (<error>)`, publishes the first pass,
 saves no base and writes no marker, so the old base stays and the next run is
 a larger delta. Operator decision, 12 December 2026: a pass that fails after
 its live read of the sample's acceptance answers, line proofs and
 implementation digests has already found one that differs from the saved
 answer, on an item not updated since the delta looked back, keeps that
-finding: it is an audit mismatch, with the marker and no base, even though
-the scored comparison was never reached. The run logs one line,
+finding: it is an audit mismatch, with the reread list, even though
+the scored comparison was never reached. Because that pass did not finish, the
+run saves no base, and the old one stays with its list. The run logs one line,
 `delta audit: sampled N, mismatches M, excused K`. The memos' own one-in-fifty
 audits are unchanged.
 
 ```quint
 pure val deltaAuditOneIn = 50
 pure def auditSampled(sample: int): bool = sample % deltaAuditOneIn == 0
-pure def lawAuditMismatchSavesNoBase(succeeded: bool): bool = not(baseSaved(succeeded, true))
+pure def lawUnfinishedAuditSavesNoBase(succeeded: bool): bool = not(baseSaved(succeeded, false))
 pure def lawUpdatedItemIsExcused(differs: bool): bool = differenceVerdict(differs, true) != Differs
 pure val sampleValues = Set(0, 1, 49, 50, 100)
-type AuditOutcome = AuditClean | AuditMismatched | AuditUnfinished
-type BaseAfterRun = SaveNewBase | KeepOldBase | DiscardOldBase
+type AuditOutcome = AuditClean | AuditMismatched | AuditMismatchedUnfinished | AuditUnfinished
+type BaseAfterRun = SaveNewBase | SaveNewBaseRereading | KeepOldBase | KeepOldBaseRereading
 pure def baseAfterAudit(audit: AuditOutcome): BaseAfterRun =
-  if (audit == AuditClean) SaveNewBase else if (audit == AuditMismatched) DiscardOldBase else KeepOldBase
+  if (audit == AuditClean) SaveNewBase
+  else if (audit == AuditMismatched) SaveNewBaseRereading
+  else if (audit == AuditMismatchedUnfinished) KeepOldBaseRereading
+  else KeepOldBase
 pure def lawUnfinishedAuditKeepsTheOldBase(audit: AuditOutcome): bool = (audit == AuditUnfinished) implies baseAfterAudit(audit) == KeepOldBase
 pure def auditOutcome(finished: bool, mismatched: bool): AuditOutcome =
-  if (mismatched) AuditMismatched else if (finished) AuditClean else AuditUnfinished
-pure def lawMismatchFoundBeforeAFailureDiscards(finished: bool): bool =
-  baseAfterAudit(auditOutcome(finished, true)) == DiscardOldBase
+  if (mismatched and finished) AuditMismatched
+  else if (mismatched) AuditMismatchedUnfinished
+  else if (finished) AuditClean
+  else AuditUnfinished
+pure def lawAMismatchIsAlwaysReadAgain(finished: bool): bool =
+  baseAfterAudit(auditOutcome(finished, true)) == (if (finished) SaveNewBaseRereading else KeepOldBaseRereading)
 pure def lawFailureWithoutAMismatchKeepsTheOldBase(mismatched: bool): bool =
   not(mismatched) implies baseAfterAudit(auditOutcome(false, mismatched)) == KeepOldBase
-pure def lawMismatchDiscardsTheOldBase(audit: AuditOutcome): bool = (audit == AuditMismatched) implies baseAfterAudit(audit) == DiscardOldBase
+pure def lawOnlyAFinishedAuditSavesABase(audit: AuditOutcome): bool =
+  (baseAfterAudit(audit) == SaveNewBase or baseAfterAudit(audit) == SaveNewBaseRereading) implies (audit == AuditClean or audit == AuditMismatched)
 ```

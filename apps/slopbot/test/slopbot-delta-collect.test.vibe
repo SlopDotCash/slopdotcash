@@ -1,4 +1,4 @@
-// spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"; spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
+// spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"; spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
@@ -13,7 +13,7 @@ import { pruned, retimed, saved } from "./support/deltaBase.ts"
 const modes = 'spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"'
 const verify = 'spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"'
 const resume = 'spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it"'
-const audit = 'spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"'
+const audit = 'spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"'
 const dayMs = 86_400_000
 
 interface Ran {
@@ -198,7 +198,7 @@ describe(`Verify compares a delta with a full read (${verify})`, () => {
 })
 
 describe(`A delta audits a sample of unchanged merged pull requests (${audit})`, () => {
-  it.live(`a sampled pull request whose saved answer scores differently from its live read is a mismatch, and the run saves no base (${audit})`, () => effect {
+  it.live(`a sampled pull request whose saved answer scores differently from its live read is a mismatch, and the next delta reads only it and what relates to it again (${audit})`, () => effect {
     provide NodeServices.layer, webCrypto {
       const world = try collectWorld()
       const id = soloId(world)
@@ -210,11 +210,20 @@ describe(`A delta audits a sample of unchanged merged pull requests (${audit})`,
       const third = `${world.outputDirectory}/base/third.json`
       try collected(world, { ...world.env, SLOP_COLLECTION_BASE_OUT: first }, cutoffAt)
       const honest = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: first, SLOP_COLLECTION_BASE_OUT: second }, cutoffAt)
+      const honestScored = try scoredAt(world.leaderboardPath)
       try writeJson(first, saved(try readJson(first), id))
-      const markedBefore = try exists(`${first}.discard`)
+      const listedBefore = try exists(`${first}.reread`)
       const tampered = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: first, SLOP_COLLECTION_BASE_OUT: third }, cutoffAt)
-      const marker = try readJson(`${first}.discard`)
-      const afterMarker = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: first }, cutoffAt)
+      const list = try readJson(`${first}.reread`)
+      const newBase = try readJson(third)
+      const fromOld = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: first }, cutoffAt)
+      const fromOldScored = try scoredAt(world.leaderboardPath)
+      const fromNew = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: third }, cutoffAt)
+      const fromNewScored = try scoredAt(world.leaderboardPath)
+      try writeJson(`${second}.reread`, { producedAt: "2020-01-01T00:00:00.000Z", nodeIds: [id] })
+      const otherBase = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: second }, cutoffAt)
+      try writeJson(`${second}.reread`, "not a list")
+      const unreadable = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: second }, cutoffAt)
       try same({
         honest: honest.outcome,
         honestAudit: matching(honest.lines, /^\[slop\.cash\] delta audit: sampled [1-9][0-9]*, mismatches 0, excused 0$/u).length,
@@ -223,16 +232,24 @@ describe(`A delta audits a sample of unchanged merged pull requests (${audit})`,
         tamperedAudit: matching(tampered.lines, /^\[slop\.cash\] delta audit: sampled [1-9][0-9]*, mismatches 1, excused 0$/u).length,
         tamperedNode: matching(tampered.lines, new RegExp(`delta audit mismatch: ${id} \\(`, "u")).length,
         tamperedSaved: try exists(third),
-        markedBefore,
-        markerNode: JSON.stringify(marker["mismatches"]).includes(id),
-        markerAt: typeof marker["at"] === "string",
-        refused: matching(afterMarker.lines, /delta: reading everything instead: the base was discarded after an audit mismatch$/u).length,
-        refusedMode: matching(afterMarker.lines, /collection summary: mode full \(asked delta\)/u).length,
-      }, { honest: "completed", honestAudit: 1, honestSaved: true, tampered: "completed", tamperedAudit: 1, tamperedNode: 1, tamperedSaved: false, markedBefore: false, markerNode: true, markerAt: true, refused: 1, refusedMode: 1 })
+        listedBefore,
+        list: list["nodeIds"],
+        discarded: try exists(`${first}.discard`),
+        newBaseDirty: (newBase["dirty"] as ReadonlyArray<string>).includes(id),
+        fromOldAgain: matching(fromOld.lines, /delta: reading 1 pull requests again that an earlier check scored differently$/u).length,
+        fromOldMode: matching(fromOld.lines, /collection summary: mode delta \(asked delta\)/u).length,
+        fromOldMismatch: matching(fromOld.lines, /delta audit mismatch/u).length,
+        fromOldScored,
+        fromNewMode: matching(fromNew.lines, /collection summary: mode delta \(asked delta\)/u).length,
+        fromNewMismatch: matching(fromNew.lines, /delta audit mismatch/u).length,
+        fromNewScored,
+        otherBase: matching(otherBase.lines, /reading [0-9]+ pull requests again/u).length,
+        unreadable: matching(unreadable.lines, /delta: reading everything instead: the base's reread list could not be read$/u).length,
+      }, { honest: "completed", honestAudit: 1, honestSaved: true, tampered: "completed", tamperedAudit: 1, tamperedNode: 1, tamperedSaved: true, listedBefore: false, list: [id], discarded: false, newBaseDirty: true, fromOldAgain: 1, fromOldMode: 1, fromOldMismatch: 0, fromOldScored: honestScored, fromNewMode: 1, fromNewMismatch: 0, fromNewScored: honestScored, otherBase: 0, unreadable: 1 })
     }
   })
 
-  it.live(`an audit that fails part-way after finding a saved answer that differs keeps that mismatch: the run saves no base and writes the discard marker (${audit})`, () => effect {
+  it.live(`an audit that fails part-way after finding a saved answer that differs keeps that mismatch: the run saves no base and writes the reread list (${audit})`, () => effect {
     provide NodeServices.layer, webCrypto {
       const world = try collectWorld()
       const id = soloId(world)
@@ -245,20 +262,20 @@ describe(`A delta audits a sample of unchanged merged pull requests (${audit})`,
       try writeJson(first, saved(try readJson(first), id))
       const probed = world.feed.asked.length
       try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: first }, cutoffAt)
-      try (try FileSystem.FileSystem).remove(`${first}.discard`)
+      try (try FileSystem.FileSystem).remove(`${first}.reread`)
       const soloKeys = world.feed.asked.slice(probed).filter((key) => key === `joint:${world.solo}`)
       world.feed.passing.set(`joint:${world.solo}`, soloKeys.length - 1)
       const broken = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: first, SLOP_COLLECTION_BASE_OUT: second }, cutoffAt)
-      const marker: Record<string, unknown> = readJson(`${first}.discard`) catch () => ({})
+      const list: Record<string, unknown> = readJson(`${first}.reread`) catch () => ({})
       try same({
         broken: broken.outcome,
         couldNotFinish: matching(broken.lines, /delta audit: could not finish/u).length,
         counted: matching(broken.lines, /^\[slop\.cash\] delta audit: sampled [1-9][0-9]*, mismatches 1, excused 0$/u).length,
         named: matching(broken.lines, new RegExp(`delta audit mismatch: ${id} \\(acceptance answer`, "u")).length,
         saved: try exists(second),
-        markerNode: JSON.stringify(marker["mismatches"] ?? []).includes(id),
-        noBase: matching(broken.lines, /no base written: the delta audit found a mismatch/u).length,
-      }, { broken: "completed", couldNotFinish: 0, counted: 1, named: 1, saved: false, markerNode: true, noBase: 1 })
+        list: list["nodeIds"],
+        noBase: matching(broken.lines, /no base written: the delta audit could not finish/u).length,
+      }, { broken: "completed", couldNotFinish: 0, counted: 1, named: 1, saved: false, list: [id], noBase: 1 })
     }
   })
 
