@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ externalPrize: Schema.optional(Schema.NullOr(Schema.Struct({ rulesSha256: Schema.optional(Schema.NullOr(Schema.String)) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.externalPrize === undefined || project.terms.externalPrize === null || project.terms.externalPrize.rulesSha256 === undefined || project.terms.externalPrize.rulesSha256 === null || /^[0-9a-f]{64}$/u.test(project.terms.externalPrize.rulesSha256), { expected: "the external prize rules digest is a lowercase sixty four hex digest or null still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
