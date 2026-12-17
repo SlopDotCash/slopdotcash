@@ -47,6 +47,17 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const LatestReceiptBinding = Schema.Struct({ policyRevision: Schema.String.check(Schema.makeFilter((value) => value.length <= 80 && /^[a-z0-9][a-z0-9._-]*$/u.test(value), { expected: "the project receipt policy latest binding matches its current terms" })), activatedAt: Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "the project receipt policy latest binding matches its current terms" })), licenseSha256: Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project receipt policy latest binding matches its current terms" })), inboundTermsSha256: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project receipt policy latest binding matches its current terms" }))), prizeRulesSha256: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project receipt policy latest binding matches its current terms" }))) });
+
+const TermsLatestBinding = Schema.Struct({
+  revision: Schema.String.check(Schema.makeFilter((value) => value.length <= 80 && /^[a-z0-9][a-z0-9._-]*$/u.test(value), { expected: "the project receipt policy latest binding matches its current terms" })),
+  effectiveAt: Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "the project receipt policy latest binding matches its current terms" })),
+  repositoryLicense: Schema.Struct({ fileSha256: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project receipt policy latest binding matches its current terms" }))) }),
+  inbound: Schema.Struct({ fileSha256: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project receipt policy latest binding matches its current terms" }))) }),
+  externalPrize: Schema.NullOr(Schema.Struct({ rulesSha256: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project receipt policy latest binding matches its current terms" }))) })),
+  receiptPolicy: Schema.Struct({ state: Schema.Literals(["pending-authority-activation", "active"]), bindings: Schema.Array(LatestReceiptBinding) }),
+}).check(Schema.makeFilter((terms) => { if (terms.receiptPolicy.state !== "active") return true; const current = terms.receiptPolicy.bindings.at(-1); return current !== undefined && terms.inbound.fileSha256 !== null && (terms.externalPrize === null || terms.externalPrize.rulesSha256 !== null) && current.policyRevision === terms.revision && current.activatedAt === terms.effectiveAt && current.licenseSha256 === terms.repositoryLicense.fileSha256 && current.inboundTermsSha256 === terms.inbound.fileSha256 && current.prizeRulesSha256 === (terms.externalPrize?.rulesSha256 ?? null); }, { expected: "the project receipt policy latest binding matches its current terms" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +73,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(TermsLatestBinding),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
