@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  authority: Schema.optional(Schema.Struct({ proof: Schema.optional(Schema.NullOr(Schema.Struct({ verifiedAt: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.authority?.proof === undefined || project.authority.proof === null || (typeof project.authority.proof.verifiedAt === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(project.authority.proof.verifiedAt) && Number.isFinite(Date.parse(project.authority.proof.verifiedAt)) && new Date(project.authority.proof.verifiedAt).toISOString() === project.authority.proof.verifiedAt), { expected: "the authority proof verified time is an exact utc timestamp or null" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
