@@ -27,7 +27,8 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+  unusedFunds: Schema.optional(Schema.NullOr(Schema.String)),
+}).check(Schema.makeFilter((reward) => reward.unusedFunds == null || (reward.kind === "external-prize-share" ? reward.unusedFunds === "not-applicable" : reward.unusedFunds === "rollover-without-cap-increase"), { expected: "the external prize reward unused funds stay not applicable still holds once more still holds once more" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
