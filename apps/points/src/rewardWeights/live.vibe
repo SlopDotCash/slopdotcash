@@ -42,7 +42,7 @@ export effect function currentStrictPointsBatch() {
 }
 
 export function batchRevisionBound(revisionCount: number) {
-  return revisionCount > 0 ? sql`(SELECT rowid FROM points_revisions ORDER BY rowid LIMIT 1 OFFSET ${revisionCount - 1})` : sql`0`
+  return revisionCount > 0 ? sql`(SELECT rowid FROM points_revisions WHERE rowid = ${revisionCount})` : sql`0`
 }
 
 effect function firstCountedAt(repository: RegistryRepository, from: string) {
