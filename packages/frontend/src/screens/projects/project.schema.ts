@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ receiptPolicy: Schema.optional(Schema.Struct({ bindings: Schema.optional(Schema.Array(Schema.Struct({ policyRevision: Schema.optional(Schema.String) }))) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.receiptPolicy?.bindings === undefined || (project.terms.receiptPolicy.bindings.every((binding) => typeof binding.policyRevision === "string" && binding.policyRevision.length >= 1) && new Set(project.terms.receiptPolicy.bindings.map((binding) => binding.policyRevision)).size === project.terms.receiptPolicy.bindings.length), { expected: "the receipt policy binding revisions are unique still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
