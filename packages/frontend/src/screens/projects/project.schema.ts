@@ -35,7 +35,7 @@ const Bounty = Schema.Struct({
   eligibility: Schema.Literals(["critical-loss-of-funds", "in-scope-security"]),
   amount: Schema.Struct({
     decimals: Schema.Number,
-    grossMinor: Schema.String,
+    grossMinor: Schema.String.check(Schema.makeFilter((value) => /^[1-9][0-9]*$/u.test(value), { expected: "the security bounty amount gross is positive minor units" })),
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
