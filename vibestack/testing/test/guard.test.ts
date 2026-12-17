@@ -51,3 +51,28 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites drizzle-kit", () => {
+  it("counts the --out folder a generate or pull run writes", () => {
+    expect(shellWrites("drizzle-kit generate --out gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("drizzle-kit generate --out=gen/migrations", "/repo")).toEqual(["/repo/gen/migrations"]);
+    expect(shellWrites("drizzle-kit pull --out test/traces", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("npx drizzle-kit generate --schema src/schema.ts --dialect postgresql --out gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("pnpm exec drizzle-kit pull --out=.spec-cache", "/repo")).toEqual(["/repo/.spec-cache"]);
+    expect(shellWrites("bunx drizzle-kit generate --out gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("cd apps/app && drizzle-kit generate --out ../../gen", "/repo")).toEqual(["/repo/gen"]);
+  });
+
+  it("does not count runs that write no --out folder", () => {
+    expect(shellWrites("drizzle-kit generate", "/repo")).toEqual([]);
+    expect(shellWrites("drizzle-kit migrate --out gen", "/repo")).toEqual([]);
+    expect(shellWrites("drizzle-kit check --out gen", "/repo")).toEqual([]);
+    expect(shellWrites("drizzle-kit push --out gen", "/repo")).toEqual([]);
+    expect(shellWrites("drizzle-kit studio --out gen", "/repo")).toEqual([]);
+    expect(shellWrites("drizzle-kit generate --help --out gen", "/repo")).toEqual([]);
+    expect(shellWrites("drizzle-kit --version", "/repo")).toEqual([]);
+    expect(shellWrites("drizzle-kit generate -- --out gen", "/repo")).toEqual([]);
+    expect(shellWrites("drizzle-kit generate --out", "/repo")).toEqual([]);
+    expect(shellWrites("echo generate --out gen", "/repo")).toEqual([]);
+  });
+});
