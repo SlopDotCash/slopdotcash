@@ -273,11 +273,40 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The directory a `nuxt build` or `nuxt generate` writes its `.output` in, a `nuxt prepare` its `.nuxt` in, or a `nuxt analyze` its `.nuxt/analyze` in, under the project root a ROOTDIR or `--cwd` names. */
+function nuxtWrites(args: string[], dir: string): string[] {
+  const valued = new Set(["--logLevel", "--dotenv", "--envName", "--extends", "--preset", "--name"]);
+  let sub: string | undefined, root: string | undefined, cwd: string | undefined, options = true;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (options && word === "--") { options = false; continue; }
+    if (options && (word === "--help" || word === "--version" || word === "-v" || (sub === undefined && word === "-h"))) return [];
+    if (options && word.startsWith("-") && word !== "-") {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--cwd" || valued.has(name) || word.startsWith("-e")) {
+        let value = eq === -1 ? undefined : word.slice(eq + 1);
+        if (value === undefined && word.startsWith("-e") && word.length > 2) value = word.slice(2).replace(/^=/, "");
+        if (value === undefined && args[at + 1] !== undefined && !(args[at + 1]!.startsWith("-") && args[at + 1] !== "-")) value = args[++at];
+        if (value && name === "--cwd") cwd = value;
+      }
+      continue;
+    }
+    if (sub === undefined) { if (options) sub = word; continue; }
+    if (root === undefined && word) root = word;
+  }
+  const out = sub === "build" || sub === "generate" ? ".output" : sub === "prepare" ? ".nuxt" : sub === "analyze" ? ".nuxt/analyze" : undefined;
+  if (out === undefined) return [];
+  return [path.join(path.resolve(dir, cwd ?? root ?? "."), out)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the `.output`, `.nuxt` or `.nuxt/analyze` directory a Nuxt build, generate, prepare or analyze writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const tool = verb === "nuxt" || verb === "nuxi" ? nuxtWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...tool].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
