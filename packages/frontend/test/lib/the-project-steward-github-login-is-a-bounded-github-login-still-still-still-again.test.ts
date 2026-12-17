@@ -28,4 +28,5 @@ it(`refuses a project where the project steward github login is a bounded github
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", login: "de mo" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", login: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", login: "" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", login: "a--b" } } }))).toBeUndefined();
 });
