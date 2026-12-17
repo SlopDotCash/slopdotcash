@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Schema.Unknown.check(Schema.makeFilter((slopbot) => typeof slopbot === "object" && slopbot !== null && !Array.isArray(slopbot) && (slopbot.catchUpUntil === undefined || (typeof slopbot.catchUpUntil === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(slopbot.catchUpUntil) && Number.isFinite(Date.parse(slopbot.catchUpUntil)) && new Date(slopbot.catchUpUntil).toISOString() === slopbot.catchUpUntil)), { expected: "the project slopbot catch-up until is an exact utc timestamp still" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
