@@ -360,7 +360,7 @@ function resolveAppDir(rootDir: string, requested: string | undefined): { readon
   if (requested !== undefined && requested.trim() === "") {
     return { ok: false, message: "--app must not be empty.", exitCode: 2 };
   }
-  const rel = requested ?? DEFAULT_APP;
+  const rel = requested?.trim() ?? DEFAULT_APP;
   const abs = path.resolve(rootDir, rel);
   if (!fs.existsSync(abs)) {
     return { ok: false, message: `App path "${rel}" does not exist.`, exitCode: 1 };
