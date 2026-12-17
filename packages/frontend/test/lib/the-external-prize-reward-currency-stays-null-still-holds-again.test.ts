@@ -24,4 +24,6 @@ it(`reads a project where the external prize reward currency stays null still ho
 it(`refuses a project where the external prize reward currency stays null still holds does not hold (spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event")`, () => {
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "Demo prize" } }, currency: "USDC" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, currency: null } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", currency: "" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", currency: "  " } }))).toBeUndefined();
 });
