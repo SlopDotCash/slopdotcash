@@ -74,6 +74,7 @@ export function admitMonth(input: { readonly payer: Address; readonly authority:
 
 /** @throws {never} */
 export function releaseMonthlyReserve(input: { readonly owner: Address; readonly authority: Address; readonly signature: Uint8Array; readonly approval: ReleaseApproval }): Attested {
+  if (input.approval.total < 0n || input.approval.unsettled < 0n || input.approval.released < 0n || input.approval.unsettled + input.approval.released > input.approval.total) return { kind: "refused", issue: "invalidAttestation" };
   const message = releaseApprovalMessage(input.approval);
   if (!signedBy(message, input.signature, input.authority)) return { kind: "refused", issue: "invalidAttestation" };
   const { program, project, period, unsettled, released } = input.approval;
