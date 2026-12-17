@@ -59,18 +59,24 @@ export schema WantedIssue {
   readonly openPullRequests: number
 }
 
+const MergeRepositoryPathText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9_.-]{1,100}$/u.test(value)))
+const MergeRepositoryInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const MergeRepositoryLabelText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const MergeRepositoryCountValue = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const MergeRepositoryMedianValue = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))
+
 export schema MergeRepository {
-  readonly repository: string
-  readonly observedAt: string
+  readonly repository: MergeRepositoryPathText
+  readonly observedAt: MergeRepositoryInstantText
   readonly lastAttemptFailed: boolean
-  readonly lastMergedAt: string | null
-  readonly waitingOutside: number
+  readonly lastMergedAt: MergeRepositoryInstantText | null
+  readonly waitingOutside: MergeRepositoryCountValue
   readonly waitingCapped: boolean
-  readonly mergedOutsideLast30Days: number
-  readonly medianHoursToMerge: number | null
-  readonly openOutside: number | null
+  readonly mergedOutsideLast30Days: MergeRepositoryCountValue
+  readonly medianHoursToMerge: MergeRepositoryMedianValue | null
+  readonly openOutside: MergeRepositoryCountValue | null
   readonly openOutsideCapped: boolean
-  readonly wantedLabel?: string
+  readonly wantedLabel?: MergeRepositoryLabelText
   readonly wantedIssues?: ReadonlyArray<WantedIssue>
 }
 

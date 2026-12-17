@@ -1,0 +1,11 @@
+// spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"
+import { assert, describe, it } from "@effect/vitest"
+import { MergeRepository } from "../src/client/projects.vibe"
+
+describe("merge repository shape", () => {
+  it("names a repository path, instants and whole counts", () => {
+    const good = { repository: "gondal-1/repo", observedAt: "2026-12-17T00:00:00.000Z", lastAttemptFailed: false, lastMergedAt: null, waitingOutside: 1, waitingCapped: false, mergedOutsideLast30Days: 2, medianHoursToMerge: 3.5, openOutside: 4, openOutsideCapped: false }
+    assert.strictEqual(Schema.is(MergeRepository)(good), true)
+    assert.strictEqual(Schema.is(MergeRepository)({ ...good, repository: "repo", observedAt: "soon", waitingOutside: -1, medianHoursToMerge: -1 }), false)
+  })
+})
