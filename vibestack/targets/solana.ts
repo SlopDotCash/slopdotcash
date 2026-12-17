@@ -74,7 +74,7 @@ function findBinary(name: string): string | undefined {
 }
 
 const isSolanaFile = (name: string): boolean =>
-  name.endsWith(".rs")
+  name.endsWith(".rs") || name.endsWith(".c")
   || name === "Anchor.toml"
   || name === "Cargo.toml"
   || name === "Cargo.lock"
