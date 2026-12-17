@@ -1,0 +1,11 @@
+// spec/backend/wallets.md, "Public reuse requires an explicit choice for the effective signed claim"
+import { assert, describe, it } from "@effect/vitest"
+import { PossessionView } from "../src/client/wallets.vibe"
+
+describe("possession view shape", () => {
+  it("names version one and shaped attestation fields", () => {
+    const good = { schemaVersion: 1, state: "proven", attestedAt: "2026-12-17T00:00:00.000Z", challengeId: "challenge", messageDigest: "a".repeat(64), signature: `${"A".repeat(86)}==` }
+    assert.strictEqual(Schema.is(PossessionView)(good), true)
+    assert.strictEqual(Schema.is(PossessionView)({ ...good, schemaVersion: 2, attestedAt: "soon", messageDigest: "digest", signature: "sig" }), false)
+  })
+})
