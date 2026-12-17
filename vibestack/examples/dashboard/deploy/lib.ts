@@ -72,7 +72,7 @@ export const authenticateDashboardSender = async (
     table = { raw: rawTokens, entries };
     cachedTokens = table;
   }
-  const token = /^Bearer (\S+)$/i.exec(authHeader ?? "")?.[1];
+  const token = /^Bearer +(\S+)$/i.exec(authHeader ?? "")?.[1];
   if (token === undefined) {
     return { ok: false, status: 401, error: "sign in with Authorization: Bearer <token>" };
   }
