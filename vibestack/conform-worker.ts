@@ -8,7 +8,14 @@ import { profile, type TestProfile } from "./testing/profile.ts";
 
 const DRIVERS = "test/drivers";
 const COUNTEREXAMPLES = "test/counterexamples";
-const decimalInt = (_key: string, value: unknown) => typeof value === "bigint" ? value.toString() : value;
+export const decimalInt = (_key: string, value: unknown) => typeof value === "bigint" ? { "#vibestack-bigint": value.toString() } : value;
+/** The inverse of `decimalInt` for a saved counterexample read back for replay. */
+export const reviveBigInt = (_key: string, value: unknown): unknown =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    && Object.keys(value).length === 1 && typeof (value as Record<string, unknown>)["#vibestack-bigint"] === "string"
+    && /^-?\d+$/.test((value as Record<string, string>)["#vibestack-bigint"]!)
+    ? BigInt((value as Record<string, string>)["#vibestack-bigint"]!)
+    : value;
 
 function problemText(text: string): string {
   return text.trim() ? text : "the driver failed without an error message";
@@ -53,7 +60,7 @@ async function main(name: string, foundInput: string, mode: TestProfile) {
   try {
     const savedDir = path.join(root, saved);
     const files = fs.existsSync(savedDir) ? fs.readdirSync(savedDir).filter((f) => f.endsWith(".json")).sort() : [];
-    for (const file of files) await replay(oracle, found, driver, JSON.parse(fs.readFileSync(path.join(savedDir, file), "utf8")).trace, options, `${saved}/${file}`);
+    for (const file of files) await replay(oracle, found, driver, JSON.parse(fs.readFileSync(path.join(savedDir, file), "utf8"), reviveBigInt).trace, options, `${saved}/${file}`);
     const { plans, journeys, probes, coverage, receipts } = await check(oracle, found, driver, { ...options, seed, walks });
     const parts = [
       [files.length, "saved counterexamples"],
