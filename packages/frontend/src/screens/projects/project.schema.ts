@@ -27,7 +27,8 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+  cycle: Schema.optional(Schema.String),
+}).check(Schema.makeFilter((reward) => reward.cycle === undefined || reward.cycle === "calendar-month-utc", { expected: "the reward cycle is calendar month utc when present still holds once more still" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
