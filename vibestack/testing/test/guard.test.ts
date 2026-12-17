@@ -78,5 +78,4 @@ describe("shellWrites stylelint", () => {
     expect(shellWrites("stylelint \"**/*.css\" --output-file=", "/repo")).toEqual([]);
   });
 });
-  });
-});
+
