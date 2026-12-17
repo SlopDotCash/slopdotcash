@@ -1,0 +1,11 @@
+// spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"
+import { assert, describe, it } from "@effect/vitest"
+import { ConsentRequest } from "../src/client/email.vibe"
+
+describe("email consent request shape", () => {
+  it("names its shaped fields", () => {
+    assert.strictEqual(Schema.is(ConsentRequest)({ enabled: true, destinationVersion: "v1" }), true)
+    assert.strictEqual(Schema.is(ConsentRequest)({ enabled: true }), true)
+    assert.strictEqual(Schema.is(ConsentRequest)({ enabled: true, destinationVersion: "" }), false)
+  })
+})

@@ -15,7 +15,8 @@ export schema EmailView {
   readonly destinationVersion?: string
 }
 
-export schema ConsentRequest { readonly enabled: boolean; readonly securityEnabled?: boolean; readonly destinationVersion?: string }
+const ConsentRequestNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ConsentRequest { readonly enabled: boolean; readonly securityEnabled?: boolean; readonly destinationVersion?: ConsentRequestNonemptyText }
 export schema ConsentSaved { readonly enabled: boolean; readonly securityEnabled?: boolean }
 export schema VerificationRequest { readonly email: string; readonly enabled: boolean; readonly idempotencyKey: string; readonly securityEnabled: boolean }
 export schema VerifyRequest { readonly token: string }
