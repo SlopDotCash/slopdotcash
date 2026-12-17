@@ -34,8 +34,9 @@ export function headDecision(votes: HeadVote[]): HeadVerdict {
     //@ invariant !approved ==> forall(i, 0 <= i && i < k && votes[i].atHead && votes[i].state === "Approved" ==> exists(j, 0 <= j && j < votes.length && votes[j].reviewer === votes[i].reviewer && votes[j].submittedAt > votes[i].submittedAt))
     //@ decreases votes.length - k
     if (votes[k].atHead && !superseded(votes, k)) {
-      if (votes[k].state === "ChangesRequested") return "ChangesRequested";
-      if (votes[k].state === "Approved") approved = true;
+      const state = votes[k].state.trim().toLowerCase();
+      if (state === "changesrequested") return "ChangesRequested";
+      if (state === "approved") approved = true;
     }
     k = k + 1;
   }
