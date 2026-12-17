@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"
+import { assert, describe, it } from "@effect/vitest"
+import { Intent } from "../src/accounts/store/store.vibe"
+
+describe("account intent shape", () => {
+  it("names its shaped fields", () => {
+    const good = { kind: "revokeSession", prefix: "abc" }
+    assert.strictEqual(Schema.is(Intent)(good), true)
+    assert.strictEqual(Schema.is(Intent)({ kind: "revokeSession", prefix: "" }), false)
+  })
+})

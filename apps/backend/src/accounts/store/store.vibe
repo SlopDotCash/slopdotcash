@@ -9,10 +9,11 @@ import { signedIn } from "../../sender.auth.vibe"
 
 export schema GitHubAssertion { githubId: string; login: string; nodeId: string }
 
+const IntentNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema Intent =
   | { kind: "signIn"; assertion: GitHubAssertion; reopen: boolean; sessionHash: string }
   | { kind: "signOut" }
-  | { kind: "revokeSession"; prefix: string }
+  | { kind: "revokeSession"; prefix: IntentNonemptyText }
   | { kind: "publishMembership"; requestPublic: boolean }
   | { kind: "close"; confirmation: string }
   | { kind: "startX"; requestPublic: boolean; stateHash: string; browserHash: string; verifier: string; iv: string }
