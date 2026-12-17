@@ -24,4 +24,7 @@ it(`reads a project where the legacy security bounty gross stays within the lega
 it(`refuses a project where the legacy security bounty gross stays within the legacy maximum still still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1000000000000001" }, funding: { state: "pledged" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "9999999999999999" }, funding: { state: "pledged" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "-5" }, funding: { state: "pledged" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1.5" }, funding: { state: "pledged" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1e18" }, funding: { state: "pledged" } } }))).toBeUndefined();
 });
