@@ -1,7 +1,7 @@
 // spec/settlement/contributorAllocation.md, "A timely first wallet confirmation survives replacement"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"
 import { Schema } from "effect";
 import { contract } from "vibestack/testing";
-import { type AllocationWallet, allocationPhase, walletRegisteredInTime } from "./disposition.ts";
+import { type AllocationPhase, type AllocationWallet, allocationDisplays, allocationPhase, walletRegisteredInTime } from "./disposition.ts";
 import { vectors } from "./vectors.ts";
 
 export const allocationPhasesFollowTheRecordedFacts = contract({
@@ -27,3 +27,13 @@ export const onlyAnAuthorizedWalletFirstConfirmedBeforeTheDeadlineCounts = vecto
   [[{ ...wallet, chain: "solana" }, wallet], true],
   [[], false],
 ], (wallets) => walletRegisteredInTime(wallets, "base", closesAtMs));
+
+export const allocationDisplayLabelsCannotBeRewritten = vectors<AllocationPhase, string>([
+  ["Sent", "Sent"],
+  ["Scheduled", "Scheduled"],
+  ["AwaitingWallet", "Awaiting wallet"],
+  ["Unclaimed", "Unclaimed"],
+], (phase) => {
+  Reflect.set(allocationDisplays[phase].presentation, "label", "Mallory");
+  return allocationDisplays[phase].presentation.label;
+});
