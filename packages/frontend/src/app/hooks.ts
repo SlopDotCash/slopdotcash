@@ -17,7 +17,7 @@ const MAX_CACHE_ENTRIES = 64;
 
 export function messageOf(cause: Cause.Cause<unknown>, fallback = defaultFallback): string {
   const error: unknown = Cause.squash(cause);
-  return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" && error.message !== ""
+  return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" && error.message.trim() !== ""
     ? error.message
     : fallback;
 }
