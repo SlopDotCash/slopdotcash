@@ -37,6 +37,9 @@ function parseCommand(argv: string[]): ParsedCommand {
   if (positionals.length > 0) {
     throw new CliUsageError(`unexpected argument: ${positionals[0]}\n${USAGE}`);
   }
+  if (values.watch === true && values.check === true) {
+    throw new CliUsageError(`--watch and --check cannot be used together\n${USAGE}`);
+  }
   return { watch: values.watch === true, check: values.check === true };
 }
 
