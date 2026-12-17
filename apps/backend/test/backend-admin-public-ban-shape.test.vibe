@@ -1,0 +1,11 @@
+// spec/backend/access.md, "A moderator bans each responsible account the investigation identified"
+import { assert, describe, it } from "@effect/vitest"
+import { PublicAccountBan } from "../src/client/admin.vibe"
+
+describe("public account ban shape", () => {
+  it("names a numeric account and a ban instant", () => {
+    assert.strictEqual(Schema.is(PublicAccountBan)({ githubId: "123", bannedAt: "2026-12-17T00:00:00.000Z" }), true)
+    assert.strictEqual(Schema.is(PublicAccountBan)({ githubId: "0", bannedAt: "soon" }), false)
+    assert.strictEqual(Schema.is(PublicAccountBan)({ githubId: "", bannedAt: "" }), false)
+  })
+})
