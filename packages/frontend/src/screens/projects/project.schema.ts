@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ copyright: Schema.optional(Schema.Struct({ claimedLegalHolder: Schema.optional(Schema.NullOr(Schema.String)) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.copyright?.claimedLegalHolder === undefined || project.terms.copyright.claimedLegalHolder === null || (project.terms.copyright.claimedLegalHolder.trim().length >= 1 && project.terms.copyright.claimedLegalHolder.length <= 240), { expected: "the claimed legal holder runs within two hundred forty characters still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
