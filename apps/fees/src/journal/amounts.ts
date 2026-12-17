@@ -3,11 +3,12 @@
 
 //@ pure
 export function nativeUnits(wei: bigint, solana: boolean): bigint {
-  //@ requires wei >= 0
   //@ ensures \result >= 0
-  //@ ensures solana ==> \result == wei
-  //@ ensures !solana ==> (\result - 1) * 1000000 < wei && wei <= \result * 1000000
-  return solana ? wei : (wei + 999999n) / 1000000n;
+  //@ ensures wei < 0 ==> \result == 0
+  //@ ensures solana && wei >= 0 ==> \result == wei
+  //@ ensures !solana && wei >= 0 ==> (\result - 1) * 1000000 < wei && wei <= \result * 1000000
+  const amount = wei < 0n ? 0n : wei;
+  return solana ? amount : (amount + 999999n) / 1000000n;
 }
 
 //@ pure
