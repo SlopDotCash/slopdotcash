@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ inbound: Schema.optional(Schema.Struct({ commitSha: Schema.optional(Schema.NullOr(Schema.String)), termsUrl: Schema.optional(Schema.NullOr(Schema.String)) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.inbound === undefined || project.terms.inbound.termsUrl === undefined || project.terms.inbound.termsUrl === null || (typeof project.terms.inbound.commitSha === "string" && /^[0-9a-f]{40}$/u.test(project.terms.inbound.commitSha) && URL.parse(project.terms.inbound.termsUrl) !== null && URL.parse(project.terms.inbound.termsUrl).origin === "https://github.com" && URL.parse(project.terms.inbound.termsUrl).username === "" && URL.parse(project.terms.inbound.termsUrl).password === "" && URL.parse(project.terms.inbound.termsUrl).hash === "" && URL.parse(project.terms.inbound.termsUrl).search === "" && !/%(?:2f|5c)/iu.test(URL.parse(project.terms.inbound.termsUrl).pathname) && !URL.parse(project.terms.inbound.termsUrl).pathname.split("/").includes("..") && project.repositories[0] !== undefined && [project.repositories[0].id, ...(project.repositories[0].aliases ?? [])].some((repositoryId) => URL.parse(project.terms.inbound.termsUrl).pathname.startsWith(`/${repositoryId}/blob/${project.terms.inbound.commitSha}/`) && URL.parse(project.terms.inbound.termsUrl).pathname.length > `/${repositoryId}/blob/${project.terms.inbound.commitSha}/`.length)), { expected: "the inbound terms url binds its repository commit and path or is null still still still holds once more still holds once more still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
