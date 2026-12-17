@@ -903,6 +903,7 @@ export interface WorkspaceGlobs {
 
 function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => boolean | void): void {
   let quote: "'" | '"' | undefined;
+  let atScalarStart = true;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (quote === '"') {
@@ -911,10 +912,16 @@ function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => b
     } else if (quote === "'") {
       if (ch === "'" && text[i + 1] === "'") i++;
       else if (ch === "'") quote = undefined;
-    } else if (ch === "'" || ch === '"') {
+    } else if ((ch === "'" || ch === '"') && atScalarStart) {
       quote = ch;
-    } else if (onChar(ch, i) === true) {
-      return;
+      atScalarStart = false;
+    } else {
+      if (onChar(ch, i) === true) return;
+      if (/\s/.test(ch)) continue;
+      if (ch === "[" || ch === "{" || ch === ",") atScalarStart = true;
+      else if (ch === ":" && (i + 1 >= text.length || /\s/.test(text[i + 1]!))) atScalarStart = true;
+      else if (ch === "-" && atScalarStart && (i + 1 >= text.length || /\s/.test(text[i + 1]!))) atScalarStart = true;
+      else atScalarStart = false;
     }
   }
 }
