@@ -25,6 +25,7 @@ export function lanAddresses(): string[] {
 
 /** Whether a server accepts a connection at `host` and `port`. */
 export function accepts(host: string, port: number): Promise<boolean> {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) return Promise.resolve(false);
   return new Promise((resolve) => {
     const socket = net.connect({ host, port, timeout: TCP_PROBE_MS });
     const settle = (isOpen: boolean) => {
