@@ -1,0 +1,11 @@
+// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"
+import { assert, describe, it } from "@effect/vitest"
+import { AttachBlogVideoBody } from "../src/client/blog.vibe"
+
+describe("attach blog video body shape", () => {
+  it("names its shaped fields", () => {
+    const good = { mediaId: "m1", revision: 0 }
+    assert.strictEqual(Schema.is(AttachBlogVideoBody)(good), true)
+    assert.strictEqual(Schema.is(AttachBlogVideoBody)({ mediaId: "", revision: -1.5 }), false)
+  })
+})
