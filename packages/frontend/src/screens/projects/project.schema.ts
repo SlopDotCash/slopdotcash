@@ -27,6 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
+  currency: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
 const Bounty = Schema.Struct({
@@ -63,7 +64,15 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => {
+  const currency = project.reward.currency;
+  if (currency === undefined || project.reward.kind !== "monthly-pool") return true;
+  const assets: Record<string, string> = { base: "USDC", ethereum: "USDC", robinhood: "USDG", solana: "USDC" };
+  const chain = project.reward.chain;
+  if (project.rewardAsset !== undefined && project.rewardAsset.network !== chain) return false;
+  const expected = project.rewardAsset?.symbol ?? (chain !== null && chain !== undefined && Object.hasOwn(assets, chain) ? assets[chain] : null);
+  return currency === expected;
+}, { expected: "the monthly pool currency names its chain or asset currency still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
