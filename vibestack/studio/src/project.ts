@@ -407,7 +407,7 @@ export function specStamp(root: string): string | undefined {
     const { spec } = loadConfig(root);
     const recorded = signsOff(root) ? undefined : path.relative(root, ledgerFile(root)).split(path.sep).join("/");
     return short(filesUnder(root, spec.dir).filter((file) => file !== recorded && !isExcludedSpecPath(file, spec)).map((file) => {
-      const stat = fs.lstatSync(path.join(root, file), { bigint: true, throwIfNoEntry: false });
+      const stat = fs.statSync(path.join(root, file), { bigint: true, throwIfNoEntry: false });
       return `${file} ${stat?.ino} ${stat?.ctimeNs} ${stat?.size}`;
     }).join("\n"));
   } catch {
@@ -489,7 +489,7 @@ export interface ProjectTree {
 
 function stampPaths(paths: string[]): string {
   return short(paths.map((full) => {
-    const stat = fs.lstatSync(full, { bigint: true, throwIfNoEntry: false });
+    const stat = fs.statSync(full, { bigint: true, throwIfNoEntry: false });
     return `${full} ${stat?.ino} ${stat?.ctimeNs} ${stat?.size}`;
   }).join("\n"));
 }
