@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  authority: Schema.optional(Schema.Struct({ proof: Schema.optional(Schema.NullOr(Schema.Struct({ url: Schema.optional(Schema.String), commitSha: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.authority?.proof === undefined || project.authority.proof === null || (typeof project.authority.proof.commitSha === "string" && /^[0-9a-f]{40}$/u.test(project.authority.proof.commitSha) && project.repositories.some((repository) => [repository.id, ...(repository.aliases ?? [])].some((repositoryId) => project.authority?.proof?.url === `https://github.com/${repositoryId}/blob/${project.authority.proof.commitSha}/.github/slop-project.json`))), { expected: "the authority proof url binds the repository commit and proof file or null" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
