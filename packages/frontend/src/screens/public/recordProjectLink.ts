@@ -10,6 +10,8 @@ export function useRegistryBoot(runtime: PageRuntime): RegistryBoot | undefined 
 }
 
 export function recordProjectHref(boot: RegistryBoot | undefined, projectId: string): string {
-  if (boot === undefined || findProject(boot, projectId) !== undefined) return `/projects/${encodeURIComponent(projectId)}`;
-  return `/cycles?project=${encodeURIComponent(projectId)}`;
+  const id = projectId.trim();
+  if (id === "") return "/projects";
+  if (boot === undefined || findProject(boot, id) !== undefined) return `/projects/${encodeURIComponent(id)}`;
+  return `/cycles?project=${encodeURIComponent(id)}`;
 }
