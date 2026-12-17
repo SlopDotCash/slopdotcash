@@ -26,4 +26,5 @@ it(`refuses a project where the external prize organizer runs within one hundred
   expect(projectOf(projectOfFields({ terms: { externalPrize: { organizer: "" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { externalPrize: { organizer: "D".repeat(161) } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { externalPrize: {} } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { externalPrize: { organizer: "   " } } }))).toBeUndefined();
 });
