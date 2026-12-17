@@ -68,6 +68,8 @@ export function preloadArgs(accounts) {
   mkdirSync(".local", { recursive: true });
   const args = [];
   for (const [name, address, owner, data] of accounts) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
+      throw new Error(`Preload account name is not a plain file name: ${name}`);
     const file = `.local/${name}.json`;
     writeFileSync(
       file,
