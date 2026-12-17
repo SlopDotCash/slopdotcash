@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ revision: Schema.optional(Schema.String) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.revision === undefined || (project.terms.revision.length >= 1 && project.terms.revision.length <= 80 && /^[a-z0-9][a-z0-9._-]*$/u.test(project.terms.revision)), { expected: "the project terms revision is a bounded revision name still still still still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
