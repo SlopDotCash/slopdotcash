@@ -92,4 +92,25 @@ describe("inboxMime", () => {
       expect(code === 10 || code === 13 || (code >= 32 && code <= 126)).toBe(true);
     }
   });
+
+  it("folds an ASCII subject too long for one header line into encoded words", () => {
+    const subject = "a".repeat(1200);
+    const raw = inboxMime({
+      from: "notify@slop.cash",
+      to: "admin@slop.cash",
+      subject,
+      date: "Sat, 05 Dec 2026 00:00:00 +0000",
+      deliveryId: "del-4",
+      attempt: 1,
+      text: "Hello",
+      unsubscribeUrl: "",
+    });
+
+    const [headers] = raw.split("\r\n\r\n");
+    expect(headers).toBeDefined();
+    for (const line of (headers ?? "").split("\r\n")) expect(line.length).toBeLessThanOrEqual(998);
+    const words = [...(headers ?? "").matchAll(/=\?UTF-8\?B\?([A-Za-z0-9+/=]+)\?=/gu)].map((match) => match[1] ?? "");
+    expect(words.length).toBeGreaterThan(1);
+    expect(words.map((word) => Buffer.from(word, "base64").toString("utf8")).join("")).toBe(subject);
+  });
 });
