@@ -29,14 +29,16 @@ export function refusalDuring(error: unknown, stage: string): string | undefined
   return refusal === undefined ? undefined : `${named(field(error, "_tag")) ?? "Rejected"} during ${stage} (${refusal})`;
 }
 
+const visible = (value: unknown): value is string => typeof value === "string" && /[^\s\u200b-\u200d\ufeff]/u.test(value);
+
 /** @throws {never} */
 export function failureText(error: unknown, fields: ReadonlyArray<string> = messageFields): string {
   for (const key of fields) {
     const value = field(error, key);
-    if (typeof value === "string" && value !== "") return value;
+    if (visible(value)) return value;
   }
   const tag = field(error, "_tag");
-  const name = typeof tag === "string" && tag !== "" ? tag : "Failure";
+  const name = visible(tag) ? tag : "Failure";
   const refusal = stepRefusal(error);
   return refusal === undefined ? name : `${name}: ${refusal}`;
 }
