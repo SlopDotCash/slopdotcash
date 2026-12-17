@@ -70,7 +70,7 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
     throw new SearchSplitMismatch({ message: `Split GitHub Search returned ${combined.length} unique references but parent reported ${first.totalCount} for ${range}`, childrenUnique: combined.length, parentCount: first.totalCount })
   }
 
-  if (first.totalCount >= searchSafeResultLimit) return try split()
+  if (first.totalCount >= searchSafeResultLimit && (splitAllowed(to - from) || slicing.churn === undefined)) return try split()
   const references = [...first.nodes]
   const visited = new Set<string>()
   let page: SearchPage<R> = first
@@ -90,9 +90,9 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
   }
   const deduped = try dedupedByNodeId(references, slicing.id)
   if (changed) slicing.churn?.(deduped.map(slicing.id), range, from, to)
-  if (changed || !splitNeeded(first.totalCount, deduped.length)) return try complete(deduped)
-  if (slicing.keepMismatch !== true || splitAllowed(to - from)) return try split()
-  slicing.churn?.([], range, from, to)
+  if (changed || !splitNeeded(first.totalCount, deduped.length) || deduped.length === first.totalCount) return try complete(deduped)
+  if (splitAllowed(to - from) || slicing.churn === undefined) return try split()
+  slicing.churn([], range, from, to)
   return try complete(deduped)
 }
 
