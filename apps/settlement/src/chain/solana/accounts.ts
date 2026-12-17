@@ -100,7 +100,9 @@ export interface EscrowConfig {
 export function decodeConfig(account: Account | undefined, program: Address): Decoded<EscrowConfig, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, CONFIG_SIZE, "Config");
-    return { identityAuthority: key(data, 8), feeRecipient: key(data, 40), rotationAuthority: key(data, 72), bump: data[104] };
+    const config = { identityAuthority: key(data, 8), feeRecipient: key(data, 40), rotationAuthority: key(data, 72), bump: data[104] };
+    if (config.identityAuthority === SYSTEM_PROGRAM || config.feeRecipient === SYSTEM_PROGRAM || config.rotationAuthority === SYSTEM_PROGRAM) throw new Refused("wrongAuthority");
+    return config;
   });
 }
 
