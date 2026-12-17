@@ -36,5 +36,5 @@ const verifiedLocations = new Set([
 ]);
 
 export function knownDistinctArchiveLocation(digest: string): boolean {
-  return verifiedLocations.has(digest);
+  return verifiedLocations.has(digest.trim().toLowerCase());
 }
