@@ -1,4 +1,5 @@
 // spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token"
+import { MAX_DECIMALS } from "./amounts.ts";
 import { NETWORKS } from "./networks.ts";
 
 export type PrizeNetworkKey = "base-mainnet" | "robinhood-mainnet" | "solana-mainnet";
@@ -32,5 +33,5 @@ export function prizeTokenOf(network: string, address: string): PrizeToken | und
 
 /** @throws {never} */
 export function wholePrizeTokens(count: bigint, decimals: number): bigint {
-  return count * 10n ** BigInt(decimals);
+  return count > 0n && Number.isInteger(decimals) && decimals >= 0 && decimals <= MAX_DECIMALS ? count * 10n ** BigInt(decimals) : 0n;
 }
