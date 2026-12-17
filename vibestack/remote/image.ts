@@ -98,7 +98,8 @@ export function imageOf(machine: MachineConfig, provider: string, repoKey: strin
   if (entry?.kind !== "boat") return null;
   const template: unknown = entry.templates?.[repoKey];
   const facts: unknown = entry.templateFacts?.[repoKey];
-  const saved = typeof template === "string" && isRecord(facts) && facts.name === template ? facts : template;
+  const saved = isRecord(facts) && typeof facts.name === "string" && facts.name
+    && (typeof template !== "string" || facts.name === template) ? facts : template;
   const text = (value: unknown) => (typeof value === "string" ? value : "");
   if (typeof saved === "string" && saved) return { name: saved, savedAt: "", setup: "", provision: "", node: "", specResults: 0, depot: "" };
   if (!isRecord(saved) || typeof saved.name !== "string" || !saved.name) return null;
@@ -114,7 +115,7 @@ export function recordImage(provider: string, repoKey: string, image: ImageFacts
     const machine = loadMachine();
     const entry = machine.providers[provider];
     if (entry?.kind !== "boat" || (only !== undefined && imageOf(machine, provider, repoKey)?.name !== only)) return Promise.resolve();
-    const templates = Object.keys(entry.templates ?? {}).flatMap((repo) => {
+    const templates = [...new Set([...Object.keys(entry.templates ?? {}), ...Object.keys(entry.templateFacts ?? {})])].flatMap((repo) => {
       const previous = repo === repoKey ? null : imageOf(machine, provider, repo);
       return previous ? [[repo, previous] as const] : [];
     });
