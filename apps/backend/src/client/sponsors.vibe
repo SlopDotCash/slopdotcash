@@ -66,16 +66,20 @@ export schema SponsorProgrammeReceipt {
   readonly recordedAt: string
 }
 
+const SponsorIntentIdText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const SponsorIntentAmountText = Schema.String.check(Schema.makeFilter((value: string) => /^[1-9][0-9]{0,30}$/u.test(value)))
+const SponsorIntentInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+
 export schema SponsorBalanceIntent {
-  readonly id: string
-  readonly programmeId: string
+  readonly id: SponsorIntentIdText
+  readonly programmeId: SponsorIntentIdText
   readonly kind: SponsorIntentKind
-  readonly amountMinor: string
-  readonly targetProjectId: string | null
+  readonly amountMinor: SponsorIntentAmountText
+  readonly targetProjectId: SponsorIntentIdText | null
   readonly status: SponsorIntentStatus
   readonly note: string
-  readonly createdAt: string
-  readonly resolvedAt: string | null
+  readonly createdAt: SponsorIntentInstantText
+  readonly resolvedAt: SponsorIntentInstantText | null
 }
 
 export schema SponsorProgrammeDetailAnswer {
