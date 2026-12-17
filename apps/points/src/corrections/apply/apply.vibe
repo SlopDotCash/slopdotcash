@@ -267,10 +267,10 @@ effect function planOf(index: number, candidate: ManifestCandidate, input: PlanI
   const october = proof?.replacement !== undefined
   const markers = october
     ? replacements.filter((award) => award.amount > 0 && !changed.some((other) => other.key === award.key) &&
-      baseline.get(award.key)?.decision?.reason !== octoberOriginalContributorDecision).sort((left, right) => left.key.localeCompare(right.key))
+      baseline.get(award.key)?.decision?.reason !== octoberOriginalContributorDecision).sort((left, right) => compareCodeUnits(left.key, right.key))
     : []
   const confirmation = changed.length === 0 && proof !== null && !october && acceptedEarlier(candidate, previous)
-    ? replacements.filter((award) => award.amount > 0).sort((left, right) => left.key.localeCompare(right.key))[0]
+    ? replacements.filter((award) => award.amount > 0).sort((left, right) => compareCodeUnits(left.key, right.key))[0]
     : undefined
   const occurred = millisOf(candidate.occurredAt)
   const participationHeld = replacements.some((award) => {
