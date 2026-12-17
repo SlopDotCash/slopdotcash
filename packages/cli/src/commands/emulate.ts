@@ -75,7 +75,7 @@ export async function runEmulate(
   const args = buildDelegatedArgs({
     positionals,
     strings: [
-      ["--manifest", flags.manifest],
+      ["--manifest", flags.manifest?.trim()],
       ["--service", flags.service],
       ["--url", flags.url],
       ["--method", flags.method],
