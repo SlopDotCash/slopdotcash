@@ -25,5 +25,9 @@ export function replaceAddress(path: string, keepState: boolean): void {
 /** @throws {never} */
 export function leaveFor(path: string): void {
   if (typeof location === "undefined") return;
-  location.assign(path);
+  try {
+    location.assign(path);
+  } catch {
+    return;
+  }
 }
