@@ -2727,7 +2727,7 @@ function pyFastApiPath(specPath: string): string {
   return specPath.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, "{$1}");
 }
 
-function pythonKindsModule(model: Model, instances: readonly EvaluatedKindInstance[]): string {
+export function pythonKindsModule(model: Model, instances: readonly EvaluatedKindInstance[]): string {
   const endpoints = instances.filter((inst) => inst.typeName === "Endpoint" || inst.kind === "endpoint");
   const others = instances.filter((inst) => !(inst.typeName === "Endpoint" || inst.kind === "endpoint"));
   const lines: string[] = [
@@ -2757,6 +2757,13 @@ function pythonKindsModule(model: Model, instances: readonly EvaluatedKindInstan
       "",
     );
     const constNames: string[] = [];
+    const usedNames = new Set(["EndpointSpec", "ENDPOINTS", "bind_fastapi_router", "KindInstanceSpec", "KIND_INSTANCES"]);
+    const claimName = (base: string): string => {
+      let name = base;
+      for (let n = 2; usedNames.has(name); n++) name = `${base}_${n}`;
+      usedNames.add(name);
+      return name;
+    };
     for (const ep of endpoints) {
       const val = (ep.value && typeof ep.value === "object" ? ep.value : {}) as Record<string, unknown>;
       const method = String(val.method ?? "Get").toUpperCase();
@@ -2764,7 +2771,7 @@ function pythonKindsModule(model: Model, instances: readonly EvaluatedKindInstan
       const fastapiPath = pyFastApiPath(rawPath);
       const does = String(val.does ?? "");
       const asRole = String(val.as ?? "");
-      const constName = pyUpperConst(ep.name);
+      const constName = claimName(pyUpperConst(ep.name));
       constNames.push(constName);
       exports.push(constName);
       lines.push(
