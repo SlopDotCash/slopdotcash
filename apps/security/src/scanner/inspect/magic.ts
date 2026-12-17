@@ -4,8 +4,9 @@
 /** @throws {never} */
 //@ type bytes number[]
 export function declaresInterpreter(bytes: Uint8Array): boolean {
-  //@ ensures \result <==> (bytes.length >= 2 && bytes[0] === 35 && bytes[1] === 33)
-  return bytes.length >= 2 && bytes[0] === 35 && bytes[1] === 33;
+  //@ ensures \result <==> ((bytes.length >= 2 && bytes[0] === 35 && bytes[1] === 33) || (bytes.length >= 5 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191 && bytes[3] === 35 && bytes[4] === 33))
+  return (bytes.length >= 2 && bytes[0] === 35 && bytes[1] === 33)
+    || (bytes.length >= 5 && bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191 && bytes[3] === 35 && bytes[4] === 33);
 }
 
 /** @throws {never} */
