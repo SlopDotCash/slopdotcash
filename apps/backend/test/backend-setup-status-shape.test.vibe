@@ -1,0 +1,12 @@
+// spec/backend/projectComposition.md, "The setup status names one next state from the same checks"
+import { assert, describe, it } from "@effect/vitest"
+import { SetupStatus } from "../src/client/projectSetup.vibe"
+
+describe("setup status shape", () => {
+  it("names shaped revisions, action and check instant", () => {
+    const check = { state: "ready", message: "ok" }
+    const good = { projectId: "slop", name: "Slop", slug: "slop", revision: 1, status: "paused", state: "ready", nextAction: { kind: "none", message: "ok", href: null }, checks: { authority: check, installation: check, scan: check }, funding: {}, activatedRevision: null, checkedAt: "2026-12-17T00:00:00.000Z" }
+    assert.strictEqual(Schema.is(SetupStatus)(good), true)
+    assert.strictEqual(Schema.is(SetupStatus)({ ...good, revision: 0, nextAction: { kind: "later", message: "ok", href: "soon" }, activatedRevision: 0, checkedAt: "soon" }), false)
+  })
+})

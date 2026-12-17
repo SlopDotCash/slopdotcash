@@ -30,20 +30,24 @@ export schema ScanCheckState {
 
 export schema SetupChecks { readonly authority: SetupCheckState; readonly installation: SetupCheckState; readonly scan: ScanCheckState }
 
-export schema NextAction { readonly kind: string; readonly message: string; readonly href: string | null }
+const SetupRevisionNumber = Schema.Int.check(Schema.isGreaterThan(0))
+const SetupInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const SetupProjectIdText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const SetupActionHrefText = Schema.String.check(Schema.makeFilter((value: string) => URL.parse(value)?.protocol === "https:"))
+export schema NextAction { readonly kind: "restricted" | "retry_installation" | "install_slopbot" | "retry_authority" | "ask_maintainer" | "none" | "activate_project" | "complete_skill_fields" | "wait_for_scan" | "request_scan" | "retry_scan"; readonly message: string; readonly href: SetupActionHrefText | null }
 
 export schema SetupStatus {
-  readonly projectId: string
+  readonly projectId: SetupProjectIdText
   readonly name: string
   readonly slug: string
-  readonly revision: number
+  readonly revision: SetupRevisionNumber
   readonly status: string
   readonly state: "restricted" | "retry" | "action_required" | "waiting" | "ready"
   readonly nextAction: NextAction
   readonly checks: SetupChecks
   readonly funding: Schema.Unknown
-  readonly activatedRevision: number | null
-  readonly checkedAt: string
+  readonly activatedRevision: SetupRevisionNumber | null
+  readonly checkedAt: SetupInstantText
 }
 
 export schema PublicApplication {
