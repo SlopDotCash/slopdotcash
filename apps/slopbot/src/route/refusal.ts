@@ -47,8 +47,9 @@ function walk(value: unknown, schema: JsonSchema, path: string): string | undefi
   if (types.length > 0 && !types.some((entry) => typeMatches(value, entry))) return `${at(path)} is ${jsonType(value)}, expected ${types.join(" or ")}`;
   if (Array.isArray(schema.enum) && !schema.enum.includes(value)) return `${at(path)} is not one of the allowed values`;
   if (typeof value === "string") {
-    if (typeof schema.minLength === "number" && value.length < schema.minLength) return `${at(path)} is shorter than ${schema.minLength} characters`;
-    if (typeof schema.maxLength === "number" && value.length > schema.maxLength) return `${at(path)} is longer than ${schema.maxLength} characters`;
+    const characters = Array.from(value).length;
+    if (typeof schema.minLength === "number" && characters < schema.minLength) return `${at(path)} is shorter than ${schema.minLength} characters`;
+    if (typeof schema.maxLength === "number" && characters > schema.maxLength) return `${at(path)} is longer than ${schema.maxLength} characters`;
     if (typeof schema.pattern === "string" && patternRefuses(schema.pattern, value)) return `${at(path)} does not match its pattern`;
   }
   if (typeof value === "number") {
