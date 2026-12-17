@@ -23,7 +23,8 @@ export schema VerificationRow {
   activity_enabled: number; security_enabled: number; state: string; created_at: string; expires_at: string
   cancelled_at: string | null; consumed_at: string | null; destination_version: string | null
 }
-schema UnsubscribeRow { token_hash: string; destination_version: string }
+const UnsubscribeRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema UnsubscribeRow { token_hash: UnsubscribeRowNonemptyText; destination_version: string }
 
 export type Namespace = "actor" | "github" | "session" | "xFlow" | "verification" | "requestKey" | "version" | "unsubscribe"
 

@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Email requests, verification and consent changes need a live session of the same account, and the outbox sees each change"
+import { assert, describe, it } from "@effect/vitest"
+import { UnsubscribeRow } from "../src/accounts/store/codec.vibe"
+
+describe("unsubscribe row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { token_hash: "abc", destination_version: "v1" }
+    assert.strictEqual(Schema.is(UnsubscribeRow)(good), true)
+    assert.strictEqual(Schema.is(UnsubscribeRow)({ token_hash: "", destination_version: "v1" }), false)
+  })
+})
