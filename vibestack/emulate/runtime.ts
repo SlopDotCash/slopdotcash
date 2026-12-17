@@ -248,6 +248,15 @@ function loadAllRecords(root: string): Array<{ readonly filePath: string; readon
   return items.sort((a, b) => a.record.service.localeCompare(b.record.service));
 }
 
+export function emulatorRecordMatchesEntry(record: ManagedEmulatorProcess, entry: EmulatorEntry): boolean {
+  return record.service === entry.service
+    && record.startCommand === entry.startCommand
+    && record.baseUrlEnv === entry.baseUrlEnv
+    && record.port === entry.port
+    && record.healthPath === (entry.healthPath || undefined)
+    && record.url === urlForEntry(entry);
+}
+
 async function startSingleEmulator(
   resolvedRoot: string,
   entry: EmulatorEntry,
@@ -260,10 +269,13 @@ async function startSingleEmulator(
   const pidPath = pidFileFor(resolvedRoot, entry.service);
   const existing = readProcessRecord(pidPath);
   if (existing && isPidAlive(existing.pid)) {
-    const healthy = await probeReadiness(existing.port, existing.healthPath, fetchImpl);
-    return { ...existing, running: true, healthy, alreadyRunning: true };
-  }
-  if (existing) {
+    if (emulatorRecordMatchesEntry(existing, entry)) {
+      const healthy = await probeReadiness(existing.port, existing.healthPath, fetchImpl);
+      return { ...existing, running: true, healthy, alreadyRunning: true };
+    }
+    await terminatePid(existing.pid, 1_500);
+    fs.rmSync(pidPath, { force: true });
+  } else if (existing) {
     fs.rmSync(pidPath, { force: true });
   }
 
