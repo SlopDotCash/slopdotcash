@@ -101,7 +101,8 @@ export interface RepositoryInspection {
 /** @throws {never} */
 export function sanitizeResultText(value: string, max: number, fallback: string): string {
   const printable = value.replace(/\p{Cc}/gu, " ").trimStart();
-  const truncated = printable.slice(0, max);
+  const limit = Number.isFinite(max) ? Math.max(0, Math.floor(max)) : 0;
+  const truncated = printable.slice(0, limit);
   const clean = (/[\uD800-\uDBFF]$/u.test(truncated) ? truncated.slice(0, -1) : truncated).trimEnd();
   return clean.length > 0 ? clean : fallback;
 }
