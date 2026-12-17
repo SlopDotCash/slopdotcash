@@ -49,7 +49,7 @@ const Participation = Schema.Union([
 
 const StewardActorId = Schema.String.check(Schema.makeFilter((value) => value.length <= 40 && /^[1-9]\d*$/u.test(value), { expected: "the project steward GitHub actor and node ids are shaped ids" }));
 
-const StewardNodeId = Schema.String.check(Schema.makeFilter((value) => value.length <= 100 && /^[A-Za-z0-9_-]+={0,2}$/u.test(value) && value.replace(/^[A-Z]_/u, "").replace(/=+$/u, "").length >= 2 && value.replace(/^[A-Z]_/u, "").replace(/=+$/u, "").length % 4 !== 1, { expected: "the project steward GitHub actor and node ids are shaped ids" }));
+const StewardNodeId = Schema.String.check(Schema.makeFilter((value) => { const payload = value.replace(/^[A-Z]_/u, ""); const core = payload.replace(/=+$/u, ""); const padding = payload.length - core.length; return value.length <= 100 && !/^[a-z]_/u.test(value) && /^[A-Za-z0-9_-]+={0,2}$/u.test(value) && /[A-Za-z0-9]/u.test(core) && core.length >= 2 && core.length % 4 !== 1 && (padding === 0 || padding === (core.length % 4 === 0 ? 0 : core.length % 4 === 2 ? 2 : 1)); }, { expected: "the project steward GitHub actor and node ids are shaped ids" }));
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
