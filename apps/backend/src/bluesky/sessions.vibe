@@ -6,7 +6,8 @@ import type { PrivateJwk } from "./es256.ts"
 
 schema SealedKey { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string; readonly d: string }
 schema FlowSecrets { readonly verifier: string; readonly key: SealedKey }
-schema SessionSecrets { readonly accessToken: string; readonly refreshToken: string; readonly key: SealedKey }
+const SessionSecretsNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema SessionSecrets { readonly accessToken: SessionSecretsNonemptyText; readonly refreshToken: string; readonly key: SealedKey }
 schema FlowRow { readonly sealed: string; readonly did: string; readonly data_server: string; readonly issuer: string; readonly handle: string; readonly token_endpoint: string; readonly auth_nonce: string | null; readonly return_to: string }
 schema SessionRow {
   readonly did: string
