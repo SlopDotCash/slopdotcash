@@ -113,8 +113,7 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   {
     name: "paytabs-server-key",
     regex: /\b(?=[A-Z0-9-]*[A-Z])(?=[A-Z0-9-]*[0-9])S[A-Z0-9]{9}-[A-Z0-9]{10}-[A-Z0-9]{10}(?![A-Z0-9-])/g,
-  },
-  
+  },  
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
