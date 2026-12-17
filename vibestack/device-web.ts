@@ -420,7 +420,8 @@ export function planWebDevice(opts: WebDeviceOptions): WebDevicePlan {
     };
   }
 
-  const launcherSteps = buildLauncherSteps(appDir, platform, port, opts.target, opts.adbBin);
+  const target = opts.target?.trim() || undefined;
+  const launcherSteps = buildLauncherSteps(appDir, platform, port, target, opts.adbBin);
   const qr = networkUrls.length > 0 ? renderTerminalQr(networkUrls[0]!) : undefined;
 
   return {
