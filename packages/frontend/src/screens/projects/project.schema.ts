@@ -57,7 +57,7 @@ const ExternalPrizeTerms = Schema.Struct({
   version: Schema.String.check(Schema.makeFilter((value) => value.trim().length >= 1 && value.length <= 240, { expected: "the project external prize terms match its reward kind and rules state" })),
   rulesSha256: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project external prize terms match its reward kind and rules state" }))),
   rulesCapturedAt: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "the project external prize terms match its reward kind and rules state" }))),
-}).check(Schema.makeFilter((prize) => (prize.rulesSha256 === null || prize.rulesCapturedAt === null) ? prize.rulesSha256 === null && prize.rulesCapturedAt === null && prize.version === "unknown" : true, { expected: "the project external prize terms match its reward kind and rules state" }));
+}).check(Schema.makeFilter((prize) => (prize.rulesSha256 === null || prize.rulesCapturedAt === null) ? prize.rulesSha256 === null && prize.rulesCapturedAt === null && prize.version === "unknown" : prize.version !== "unknown", { expected: "the project external prize terms match its reward kind and rules state" }));
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
@@ -76,7 +76,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
   terms: Schema.optional(Schema.Struct({ externalPrize: Schema.NullOr(ExternalPrizeTerms) })),
-}).check(Schema.makeFilter((project) => project.terms === undefined || (project.reward.kind === "external-prize-share") === (project.terms.externalPrize !== null), { expected: "the project external prize terms match its reward kind and rules state" }));
+}).check(Schema.makeFilter((project) => (project.reward.kind === "external-prize-share") === (project.terms?.externalPrize != null), { expected: "the project external prize terms match its reward kind and rules state" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
