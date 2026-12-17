@@ -273,11 +273,61 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const ANTLR4_VALUE_OPTIONS = new Set(["-o", "-lib", "-encoding", "-message-format", "-package"]);
+const ANTLR4_FLAG_OPTIONS = new Set(["-atn", "-long-messages", "-listener", "-no-listener", "-visitor", "-no-visitor", "-depend", "-Werror", "-XdbgST", "-XdbgSTWait", "-Xforce-atn", "-Xlog", "-Xexact-output-dir"]);
+
+function antlr4Writes(words: string[], dir: string): string[] {
+  if (words[0] !== "antlr4") return [];
+  let output: string | undefined, depend = false, log = false, exact = false, failed = false;
+  const grammars: string[] = [];
+  for (let at = 1; at < words.length; at++) {
+    const word = words[at]!;
+    if (word === "") return [];
+    if (word.startsWith("-D")) {
+      if (!/^-D[A-Za-z]\w*=.+$/.test(word)) failed = true;
+      continue;
+    }
+    if (!word.startsWith("-")) {
+      if (!grammars.includes(word)) grammars.push(word);
+      continue;
+    }
+    if (ANTLR4_VALUE_OPTIONS.has(word)) {
+      const value = words[++at];
+      if (value === undefined) return [];
+      if (word === "-o") output = value;
+      continue;
+    }
+    if (ANTLR4_FLAG_OPTIONS.has(word)) {
+      depend ||= word === "-depend";
+      log ||= word === "-Xlog";
+      exact ||= word === "-Xexact-output-dir";
+      continue;
+    }
+    failed = true;
+  }
+  const writes: string[] = [];
+  if (!failed && !depend && grammars.length && !(output !== undefined && /^\/dev\/(?:null|stdout|stderr)\/?$/.test(output))) {
+    for (const grammar of grammars) {
+      const slash = grammar.lastIndexOf("/");
+      const fileDir = slash === -1 ? "." : grammar.slice(0, slash) || "/";
+      const target = output === undefined ? fileDir
+        : exact || path.isAbsolute(fileDir) || fileDir.startsWith("~") ? output
+        : path.join(output, fileDir);
+      const resolved = path.resolve(dir, target);
+      if (!writes.includes(resolved)) writes.push(resolved);
+    }
+  }
+  if (log && !writes.includes(dir)) writes.push(dir);
+  return writes;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the output directories an antlr4 run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(antlr4Writes(command(words), dir));
   });
 }
 
