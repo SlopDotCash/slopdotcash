@@ -92,12 +92,13 @@ export const seasonTableCommand = defineCommand({
     if (positionals.length > 0) {
       return { ok: false, message: `Unexpected positional argument "${positionals[0] ?? ""}". Pass --season <id> instead.`, exitCode: 2 };
     }
-    if (flags.season !== undefined && flags.season.trim() === "") return { ok: false, message: "Pass --season <id>.", exitCode: 2 };
+    const seasonId = flags.season?.trim();
+    if (seasonId === "") return { ok: false, message: "Pass --season <id>.", exitCode: 2 };
     if (flags.seasons !== undefined && flags.seasons.trim() === "") return { ok: false, message: "--seasons must not be empty.", exitCode: 2 };
     if (flags.leaderboard !== undefined && flags.leaderboard.trim() === "") return { ok: false, message: "--leaderboard must not be empty.", exitCode: 2 };
     const origin = normalizeOrigin(flags.url ?? "https://slop.cash");
     if (origin === undefined) return { ok: false, message: `Invalid origin "${flags.url ?? ""}".`, exitCode: 2 };
-    if (flags.season === undefined) return { ok: false, message: "Pass --season <id>.", exitCode: 2 };
+    if (seasonId === undefined) return { ok: false, message: "Pass --season <id>.", exitCode: 2 };
     let localSeasonsText: string | undefined;
     if (flags.seasons !== undefined) {
       const read = readLocalFile(ctx.cwd, "--seasons", flags.seasons, maxPublicJsonBytes);
@@ -115,7 +116,7 @@ export const seasonTableCommand = defineCommand({
     try {
       const season = kernel.seasonNamed(
         kernel.parseSeasons(localSeasonsText === undefined ? await readJson(origin, kernel.seasonsPath) : (JSON.parse(localSeasonsText) as unknown)),
-        flags.season,
+        seasonId,
       );
       const published = kernel.revisionsToRead(season, await readJson(origin, kernel.revisionsPath, maxRevisionListBytes));
       const admissions = await inBatches(published, async (row) => kernel.admissionOf(row, await readJson(origin, kernel.revisionReceiptPath(row))));
