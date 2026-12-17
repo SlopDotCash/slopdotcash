@@ -17,6 +17,7 @@ export function humanCheckResolverKey(secret: string): HumanCheckResolverKey | u
   return {
     address: key.address,
     sign: async (transaction) => {
+      if (!Number.isSafeInteger(transaction.nonce) || transaction.nonce < 0 || transaction.gas <= 0n || transaction.maxFeePerGas < 0n || transaction.maxPriorityFeePerGas < 0n || transaction.maxPriorityFeePerGas > transaction.maxFeePerGas || transaction.intent.chainId <= 0) return undefined;
       const data = resolveCalldata(transaction.intent);
       if (data === undefined) return undefined;
       const signed: Type2 = {
