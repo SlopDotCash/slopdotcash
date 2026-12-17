@@ -26,6 +26,7 @@ const Reward = Schema.Struct({
   reviewBudget: Schema.optional(Budget),
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
+  payoutExclusions: Schema.optional(Schema.Unknown.check(Schema.makeFilter((exclusions) => Array.isArray(exclusions) && exclusions.length > 0 && exclusions.every((entry) => typeof entry === "object" && entry !== null && !Array.isArray(entry) && typeof entry.actorId === "string" && /^[1-9][0-9]{0,19}$/u.test(entry.actorId) && typeof entry.nodeId === "string" && entry.nodeId.length > 0 && typeof entry.login === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(entry.login) && ["owner", "funded-employee", "related-party"].includes(entry.relationship) && typeof entry.fromCycle === "string" && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.fromCycle) && (entry.untilCycle === null || (typeof entry.untilCycle === "string" && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.untilCycle) && entry.untilCycle > entry.fromCycle))), { expected: "the project payout exclusions list is nonempty still holds once more still holds once more" }))),
   honorSystem: Schema.optional(Schema.Boolean),
 });
 
