@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { RegisteredManifest } from "../src/authority/live.vibe"
+
+describe("registered manifest shape", () => {
+  it("names its shaped fields", () => {
+    const good = { manifest: "{}" }
+    assert.strictEqual(Schema.is(RegisteredManifest)(good), true)
+    assert.strictEqual(Schema.is(RegisteredManifest)({ manifest: "" }), false)
+  })
+})
