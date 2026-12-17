@@ -1,4 +1,4 @@
-// spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
+// spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"
 import { millisOf } from "@repo/platform/clock"
 import { auditSampled, differenceVerdict } from "../../../gen/points__census.effect.vibe"
 import { executeNodeBatch, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
