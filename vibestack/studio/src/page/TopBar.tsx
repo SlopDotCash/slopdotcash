@@ -22,11 +22,11 @@ const MODES: { id: StudioView; label: string; icon: IconName; needsComponents?: 
   { id: "prototypes", label: "Prototypes", icon: "prototype" },
 ];
 
-function pipelineHeadline(steps: PipelineStep[]): { text: string; state: StageState } {
-  const running = steps.find((s) => s.state === "running");
-  if (running) return { text: `${running.name}…`, state: "running" };
+export function pipelineHeadline(steps: PipelineStep[]): { text: string; state: StageState } {
   const bad = steps.find((s) => s.state === "bad");
   if (bad) return { text: bad.label, state: "bad" };
+  const running = steps.find((s) => s.state === "running");
+  if (running) return { text: `${running.name}…`, state: "running" };
   const active = steps.find((s) => s.state === "active");
   if (active) return { text: active.label, state: "active" };
   const todo = steps.find((s) => s.state === "todo" && s.count > 0);
