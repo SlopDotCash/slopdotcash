@@ -56,7 +56,7 @@ export const ProjectRecord = Schema.Struct({
   status: Schema.Literals(["active", "paused"]),
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
-  steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
+  steward: Schema.Struct({ displayName: Schema.String, kind: Schema.optional(Schema.Literals(["individual", "organization", "dao", "collective"])), github: Schema.Struct({ profileUrl: Schema.String }) }),
   links: Schema.Struct({ repository: Schema.String }),
   repositories: Schema.Array(Repository),
   reward: Reward,
