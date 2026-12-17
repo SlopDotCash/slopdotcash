@@ -10,6 +10,11 @@ const DRIVERS = "test/drivers";
 const COUNTEREXAMPLES = "test/counterexamples";
 const decimalInt = (_key: string, value: unknown) => typeof value === "bigint" ? value.toString() : value;
 
+/** Where a counterexample trace is saved: its full hash, so two different traces do not overwrite each other. */
+export function counterexampleFile(saved: string, trace: unknown): string {
+  return `${saved}/${createHash("sha256").update(JSON.stringify(trace, decimalInt)).digest("hex")}.json`;
+}
+
 function problemText(text: string): string {
   return text.trim() ? text : "the driver failed without an error message";
 }
@@ -68,7 +73,7 @@ async function main(name: string, foundInput: string, mode: TestProfile) {
     return [parts.join(", "), cov].filter(Boolean).join(" ") || "driver comparisons";
   } catch (error) {
     if (!(error instanceof ConformanceError) || error.origin === "replay") throw error;
-    const file = `${saved}/${createHash("sha256").update(JSON.stringify(error.trace, decimalInt)).digest("hex").slice(0, 12)}.json`;
+    const file = counterexampleFile(saved, error.trace);
     fs.mkdirSync(path.join(root, saved), { recursive: true });
     fs.writeFileSync(path.join(root, file), `${JSON.stringify({ origin: error.origin, seed, trace: error.trace }, decimalInt, 2)}\n`);
     throw new Error(`${error.message}\nSeed: ${seed}\nSaved as ${file}, which is replayed first from now on.`, { cause: error });
