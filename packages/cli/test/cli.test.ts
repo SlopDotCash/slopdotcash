@@ -72,6 +72,16 @@ describe("project CLI", () => {
     });
   });
 
+  test("help names one command and refuses a second positional", async () => {
+    const named = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--help"], commands, rootDir: templateRoot, cwd: templateRoot, io: named.io })).toBe(0);
+    expect(named.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
+
+    const extra = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "extra"], commands, rootDir: templateRoot, cwd: templateRoot, io: extra.io })).toBe(2);
+    expect(extra.err()).toContain('Unexpected positional argument "extra"');
+  });
+
   test("status inspects workspace packages and specs and supports filtering", async () => {
     const all = createRecorder();
     expect(await runCli({ argv: ["status", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: all.io })).toBe(0);
