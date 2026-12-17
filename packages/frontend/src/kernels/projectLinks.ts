@@ -58,6 +58,28 @@ function nonPublicIpv4(hostname: string): boolean {
   );
 }
 
+function nonPublicIpv6(hostname: string): boolean {
+  if (!hostname.startsWith("[") || !hostname.endsWith("]")) return false;
+  const body = hostname.slice(1, -1).toLowerCase();
+  const embedded = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(body) ?? /^64:ff9b::([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(body);
+  if (embedded !== null) {
+    const high = Number.parseInt(embedded[1] ?? "0", 16);
+    const low = Number.parseInt(embedded[2] ?? "0", 16);
+    return nonPublicIpv4(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+  }
+  const head = body.split("::", 1)[0] ?? "";
+  const first = head === "" ? 0 : Number.parseInt(head.split(":", 1)[0] ?? "0", 16);
+  return (
+    body === "::" ||
+    body === "::1" ||
+    (first & 0xffc0) === 0xfe80 ||
+    (first & 0xfe00) === 0xfc00 ||
+    (first & 0xff00) === 0xff00 ||
+    body.startsWith("2001:db8:") ||
+    body === "2001:db8::"
+  );
+}
+
 const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);
 
 /** @throws {never} */
@@ -90,7 +112,7 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || /\s/u.test(value);
+  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (!hostname.startsWith("[") && (!hostname.includes(".") || hostname.split(".").some((label) => label === ""))) || nonPublicIpv4(hostname) || nonPublicIpv6(hostname) || /\s/u.test(value);
   return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
 }
 
