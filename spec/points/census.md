@@ -727,7 +727,8 @@ an event-log record after the sequence the base read up to; the open pull
 requests and issues listed in full now, against the base's open records
 (an item whose `updatedAt` or head differs, an item open in the base and not
 now, and an item open now and absent from the base); and every id on the
-base's dirty list. An event log that cannot be read leaves the run on the
+base's dirty list. A page of the event log that fails is asked for twice
+more. An event log that still cannot be read leaves the run on the
 other three sources and is reported as unread; it never stops the run. The
 union is then closed over the relations the base's records hold: every
 member of a joint work unit or held work unit that names a changed item,
