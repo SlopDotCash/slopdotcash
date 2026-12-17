@@ -3,8 +3,11 @@ const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvw
 
 /** @throws {never} */
 export function randomUint64String(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  return new DataView(bytes.buffer).getBigUint64(0, true).toString();
+  for (;;) {
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    const value = new DataView(bytes.buffer).getBigUint64(0, true);
+    if (value !== 0n) return value.toString();
+  }
 }
 
 /** @throws {never} */
