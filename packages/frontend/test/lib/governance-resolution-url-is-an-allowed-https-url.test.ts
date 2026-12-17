@@ -28,4 +28,7 @@ it(`refuses a project where the governance resolution url is an allowed https ur
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "https://.example.com/resolution.pdf" } } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "" } } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: {} } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "https://example.com/" + "a".repeat(490) } } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "https:///resolution.pdf" } } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "https://exam ple.com/resolution.pdf" } } } }))).toBeUndefined();
 });
