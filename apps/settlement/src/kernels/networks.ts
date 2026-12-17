@@ -40,7 +40,7 @@ export const SECURITY_FEE_BASIS_POINTS = 2500;
 const CIRCLE_USDC_ADDRESSES = "https://developers.circle.com/stablecoins/usdc-contract-addresses";
 const usdc = (address: string): ReferenceAsset => ({ address, symbol: "USDC", decimals: 6, source: CIRCLE_USDC_ADDRESSES });
 
-export const NETWORKS = Object.freeze({
+const networks = {
   "base-sepolia": {
     service: "BaseSepolia", chain: "base", family: "evm", testnet: true, chainId: 84532, gasCeiling: 500000n, scanPageBlocks: 2000n,
     assets: [usdc("0x036cbd53842c5426634e7929541ec2318f3dcf7e")],
@@ -77,7 +77,15 @@ export const NETWORKS = Object.freeze({
     service: "EthereumMainnet", chain: "ethereum", family: "evm", testnet: false, chainId: 1, gasCeiling: 500000n, scanPageBlocks: 2000n,
     assets: [usdc("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48")],
   },
-} as const satisfies Record<string, Network>);
+} as const satisfies Record<string, Network>;
+
+for (const network of Object.values(networks)) {
+  for (const asset of network.assets) Object.freeze(asset);
+  Object.freeze(network.assets);
+  Object.freeze(network);
+}
+
+export const NETWORKS = Object.freeze(networks);
 
 export type NetworkKey = keyof typeof NETWORKS;
 
@@ -93,7 +101,7 @@ export function networkKeyOf(service: ServiceNetwork): NetworkKey | undefined {
   return keys.find((key) => NETWORKS[key].service === service);
 }
 
-export const CHAINS: readonly Chain[] = [...new Set(keys.map((key) => NETWORKS[key].chain))];
+export const CHAINS: readonly Chain[] = Object.freeze([...new Set(keys.map((key) => NETWORKS[key].chain))]);
 
 /** @throws {never} */
 export function isChain(value: string): value is Chain {
