@@ -205,7 +205,7 @@ export function lineDiff(old: Uint8Array | undefined, now: Uint8Array | undefine
 function lineSimilarity(a: Uint8Array, b: Uint8Array): number {
   const left = terminatedLines(a);
   const right = terminatedLines(b);
-  if (left === undefined || right === undefined || left.length < 3 || right.length < 3) return 0;
+  if (left === undefined || right === undefined || left.length + right.length === 0) return 0;
   const counts = new Map<string, number>();
   for (const line of left) counts.set(line, (counts.get(line) ?? 0) + 1);
   let shared = 0;
