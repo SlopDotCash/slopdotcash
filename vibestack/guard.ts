@@ -273,11 +273,33 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+function protocWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "protoc") return [];
+  const outputs: string[] = [];
+  for (const word of words.slice(1)) {
+    if (word === "--") break;
+    if (word === "--help" || word === "-h" || word === "--version") return [];
+    let value: string | undefined;
+    if (/^--(?:descriptor_set|dependency|source_code_info)_out=/.test(word)) value = word.slice(word.indexOf("=") + 1);
+    else if (/^-o./.test(word)) value = word.slice(2).replace(/^=/, "");
+    else if (/^--[A-Za-z][\w-]*_out=/.test(word)) {
+      const raw = word.slice(word.indexOf("=") + 1);
+      value = raw.includes(":") && !/^[A-Za-z]:[\\/]/.test(raw) ? raw.slice(raw.lastIndexOf(":") + 1) : raw;
+    }
+    if (value && value !== "/dev/null" && value !== "/dev/stdout") outputs.push(path.resolve(dir, value));
+  }
+  return [...new Set(outputs)];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])]
+      .filter(Boolean)
+      .map((target) => path.resolve(dir, target))
+      .concat(protocWrites(command(words), dir));
   });
 }
 
