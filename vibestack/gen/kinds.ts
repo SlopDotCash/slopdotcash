@@ -140,7 +140,12 @@ export function instanceValue(value: Json, derived: Record<string, Json>): Json 
 /** The type a program knows an instance by: its name with a capital. */
 export const instanceType = (name: string) => name[0].toUpperCase() + name.slice(1);
 /** The field a `derived<Name>` rule fills in. */
-export const derivedField = (rule: string) => rule[7].toLowerCase() + rule.slice(8);
+export const derivedField = (rule: string) => {
+  const name = rule.slice(7);
+  const acronym = /^([A-Z]+)([A-Z][a-z].*)$/.exec(name);
+  if (acronym) return acronym[1]!.toLowerCase() + acronym[2];
+  return /^[A-Z]+$/.test(name) ? name.toLowerCase() : name[0]!.toLowerCase() + name.slice(1);
+};
 
 /**
  * An instance in gen/<name>.ts: an interface of exactly its value, named after it, so that a compiler's message names
