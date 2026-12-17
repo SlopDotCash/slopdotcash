@@ -41,6 +41,10 @@ A shorter, reordered, duplicate or changed public history is rejected. A
 candidate must also be an exact prefix of the observed canonical journal.
 The same already-published bytes are a valid no-op. A candidate that races an
 intervening publication must prepare again against the current revision.
+Stored revisions are never updated or deleted and each new one takes the
+next row number, so the record at position N is row N: a journal page and a
+batch's last revision are read by row number, never by skipping earlier rows
+(operator decision, 17 December 2026).
 
 ```quint
 pure def exactPrefix(prefix: List[PublishedRecord], full: List[PublishedRecord]): bool =
