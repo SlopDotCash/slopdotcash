@@ -14,5 +14,5 @@ export function workspaceDirs(rootDir: string, globs: readonly string[]): readon
   if (include.length === 0) return [];
   const exclude = ["**/node_modules/**", ...globs.filter((glob) => glob.startsWith("!")).map((glob) => manifest(glob.slice(1)))];
   const dirs = fs.globSync(include, { cwd: rootDir, exclude }).map((file) => path.dirname(file).split(path.sep).join("/"));
-  return [...new Set(dirs)].filter((dir) => dir !== ".").sort();
+  return [...new Set(dirs)].filter((dir) => dir !== "." && dir !== ".." && !dir.startsWith("../") && !path.isAbsolute(dir) && !/^[a-zA-Z]:\//u.test(dir)).sort();
 }
