@@ -236,7 +236,7 @@ export async function artifact(path: string): Promise<Artifact> {
   const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
   if (!isRecord(parsed) || !Array.isArray(parsed.abi) || !isRecord(parsed.bytecode)) throw new Error(`${path} is not a Foundry artifact`);
   const bytecode = parsed.bytecode.object;
-  if (typeof bytecode !== "string" || !isHex(bytecode) || bytecode.length <= 2) throw new Error(`${path} has no deployable bytecode`);
+  if (typeof bytecode !== "string" || !isHex(bytecode) || bytecode.length <= 2 || bytecode.length % 2 !== 0) throw new Error(`${path} has no deployable bytecode`);
   return { abi: parsed.abi as Abi, bytecode };
 }
 
