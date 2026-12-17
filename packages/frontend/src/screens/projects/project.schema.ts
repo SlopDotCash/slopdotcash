@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ copyright: Schema.optional(Schema.Struct({ governanceResolution: Schema.optional(Schema.NullOr(Schema.Struct({ url: Schema.optional(Schema.String) }))) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.copyright?.governanceResolution === undefined || project.terms.copyright.governanceResolution === null || (typeof project.terms.copyright.governanceResolution.url === "string" && project.terms.copyright.governanceResolution.url.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(project.terms.copyright.governanceResolution.url) && URL.parse(project.terms.copyright.governanceResolution.url) !== null && URL.parse(project.terms.copyright.governanceResolution.url).protocol === "https:" && URL.parse(project.terms.copyright.governanceResolution.url).username === "" && URL.parse(project.terms.copyright.governanceResolution.url).password === "" && URL.parse(project.terms.copyright.governanceResolution.url).hash === "" && URL.parse(project.terms.copyright.governanceResolution.url).hostname.replace(/\.$/u, "").split(".").every((label) => label !== "")), { expected: "the governance resolution url is an allowed https url still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
