@@ -1,0 +1,47 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { OmittedReviewCredit, ReviewExclusion } from "../src/client/snapshot/schema.vibe"
+import { compareExclusions as validatorCompareExclusions, compareOmittedCredits } from "../src/client/snapshot/validate.vibe"
+import { compareExclusions as producerCompareExclusions } from "../src/score/snapshot.vibe"
+
+const exclusion = (pullRequestId: string, reviewId: string) => ({ pullRequestId, reviewId }) as unknown as ReviewExclusion
+const credit = (pullRequestId: string, reviewId: string) => ({ pullRequestId, reviewId }) as unknown as OmittedReviewCredit
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Review exclusions order by pull request and review ID code units, and the producer and validator orders agree on mixed-case IDs (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const lower = exclusion("PR_aBc", "R_1")
+    const upper = exclusion("PR_Bcd", "R_1")
+    assert.isTrue(producerCompareExclusions(upper, lower) < 0)
+    assert.isTrue(producerCompareExclusions(lower, upper) > 0)
+    assert.strictEqual(producerCompareExclusions(upper, upper), 0)
+    assert.deepStrictEqual([lower, upper].sort(producerCompareExclusions).map((item) => item.pullRequestId), [upper.pullRequestId, lower.pullRequestId])
+    assert.strictEqual(Math.sign(validatorCompareExclusions(upper, lower)), Math.sign(producerCompareExclusions(upper, lower)))
+    assert.strictEqual(Math.sign(validatorCompareExclusions(lower, upper)), Math.sign(producerCompareExclusions(lower, upper)))
+    assert.deepStrictEqual([lower, upper].sort(validatorCompareExclusions).map((item) => item.pullRequestId), [upper.pullRequestId, lower.pullRequestId])
+  })
+
+  it.effect('The review ID breaks a pull request tie by code units in both orders (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const lower = exclusion("PR_1", "PRR_a")
+    const upper = exclusion("PR_1", "PRR_Z")
+    assert.isTrue(producerCompareExclusions(upper, lower) < 0)
+    assert.strictEqual(Math.sign(validatorCompareExclusions(upper, lower)), Math.sign(producerCompareExclusions(upper, lower)))
+    assert.deepStrictEqual([lower, upper].sort(producerCompareExclusions).map((item) => item.reviewId), [upper.reviewId, lower.reviewId])
+  })
+
+  it.effect('Omitted review credits follow the same code-unit order as exclusions (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const lower = credit("PR_9a", "R_1")
+    const upper = credit("PR_9B", "R_1")
+    assert.isTrue(compareOmittedCredits(upper, lower) < 0)
+    assert.isTrue(compareOmittedCredits(lower, upper) > 0)
+    assert.strictEqual(compareOmittedCredits(upper, upper), 0)
+    assert.strictEqual(Math.sign(compareOmittedCredits(upper, lower)), Math.sign(producerCompareExclusions(upper, lower)))
+    assert.deepStrictEqual([lower, upper].sort(compareOmittedCredits).map((item) => item.pullRequestId), [upper.pullRequestId, lower.pullRequestId])
+  })
+
+  it.effect('Same-case IDs keep their familiar order under code units (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const first = exclusion("PR_abc", "R_1")
+    const second = exclusion("PR_abd", "R_1")
+    assert.isTrue(producerCompareExclusions(first, second) < 0)
+    assert.strictEqual(Math.sign(validatorCompareExclusions(first, second)), Math.sign(producerCompareExclusions(first, second)))
+  })
+})
