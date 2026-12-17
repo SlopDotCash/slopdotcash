@@ -72,10 +72,10 @@ interface Totals {
   readonly reload: () => void;
 }
 
-const totalStores = new WeakMap<TotalsRuntime, Totals>();
+const totalStores = new WeakMap<TotalsRuntime, Map<string, Totals>>();
 
 function totalsOf(runtime: TotalsRuntime, projectId: string): Totals {
-  const known = totalStores.get(runtime);
+  const known = totalStores.get(runtime)?.get(projectId);
   if (known) return known;
   const listeners = new Set<() => void>();
   let stop: (() => void) | undefined;
@@ -105,7 +105,9 @@ function totalsOf(runtime: TotalsRuntime, projectId: string): Totals {
       });
     },
   };
-  totalStores.set(runtime, store);
+  const byProject = totalStores.get(runtime) ?? new Map<string, Totals>();
+  byProject.set(projectId, store);
+  totalStores.set(runtime, byProject);
   return store;
 }
 
