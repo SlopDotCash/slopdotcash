@@ -291,7 +291,7 @@ async function runVerifySubcommand(
   }
 
   const explicitPath = getFlag(parsed, "path");
-  const explicitMethod = getFlag(parsed, "method");
+  const explicitMethod = getFlag(parsed, "method")?.trim();
   const headers = parseHeaderFlags(getAllFlags(parsed, "header"));
   const body = parseBodyFlag(getFlag(parsed, "body"));
   const ignoreKeys = getAllFlags(parsed, "ignore-key");
@@ -576,7 +576,7 @@ export async function runEmulateCommand(
       const url = getFlag(parsed, "url");
       if (!service) throw new Error("capture requires --service <name>");
       if (!url) throw new Error("capture requires --url <url>");
-      const method = (getFlag(parsed, "method") ?? "GET").toUpperCase();
+      const method = (getFlag(parsed, "method")?.trim() ?? "GET").toUpperCase();
       const headers = parseHeaderFlags(getAllFlags(parsed, "header"));
       const body = parseBodyFlag(getFlag(parsed, "body"));
       const outRel = getFlag(parsed, "out") ?? defaultCaptureFile(service, method, url);
