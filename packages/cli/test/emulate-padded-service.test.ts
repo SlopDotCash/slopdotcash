@@ -61,4 +61,25 @@ describe("emulate padded --service", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test("refuses a whitespace-only --service instead of delegating an empty service name", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-emulate-blank-service-"));
+    try {
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "emulate-fixture", private: true, type: "module" }));
+      const capture = createRecorder();
+      expect(
+        await runCli({
+          argv: ["emulate", "capture", "--service", "   ", "--url", "http://127.0.0.1:9/items", "--out", "capture.json", "--json"],
+          commands,
+          rootDir: root,
+          cwd: root,
+          io: capture.io,
+        }),
+      ).toBe(2);
+      expect(capture.out() + capture.err()).toContain("--service must not be empty.");
+      expect(fs.existsSync(path.join(root, "capture.json"))).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
