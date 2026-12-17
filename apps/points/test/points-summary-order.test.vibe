@@ -1,0 +1,14 @@
+// spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"
+import { assert, it } from "@effect/vitest"
+import { compareSummaryMembers } from "../src/publication/projections.vibe"
+
+it('Tied contributors order by actor ID code units in the published summary, so the contributor order does not depend on the publishing runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const lower = { id: "U_ix9AAA", login: "lower", total: 30 }
+  const upper = { id: "U_Ix9AAA", login: "upper", total: 30 }
+  const higher = { id: "U_zzz", login: "higher", total: 50 }
+  assert.deepStrictEqual([lower, upper].sort(compareSummaryMembers).map(({ id }) => id), ["U_Ix9AAA", "U_ix9AAA"])
+  assert.isTrue(compareSummaryMembers(upper, lower) < 0)
+  assert.isTrue(compareSummaryMembers(lower, upper) > 0)
+  assert.strictEqual(compareSummaryMembers(lower, { ...lower }), 0)
+  assert.deepStrictEqual([lower, higher, upper].sort(compareSummaryMembers).map(({ id }) => id), ["U_zzz", "U_Ix9AAA", "U_ix9AAA"])
+})
