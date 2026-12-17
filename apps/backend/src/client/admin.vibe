@@ -33,13 +33,16 @@ export schema EnforcementRecordView {
   createdAt: string
 }
 
+const EnforcementStateNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const EnforcementStateInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const EnforcementStateSequenceValue = Schema.Int.check(Schema.isGreaterThan(0))
 export schema EnforcementStateView {
-  state: string
-  appeal: string
-  projectAppeal: string
-  since: string | null
+  state: EnforcementStateNonemptyText
+  appeal: EnforcementStateNonemptyText
+  projectAppeal: EnforcementStateNonemptyText
+  since: EnforcementStateInstantText | null
   restrictedBy: ReadonlyArray<GithubActorView>
-  nextSequence: number
+  nextSequence: EnforcementStateSequenceValue
   revisionPending: boolean
   moderation: "unconfigured" | "moderator" | "not-moderator"
   decisionRequired: boolean

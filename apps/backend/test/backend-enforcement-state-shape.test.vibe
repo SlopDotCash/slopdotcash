@@ -1,0 +1,11 @@
+// spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"
+import { assert, describe, it } from "@effect/vitest"
+import { EnforcementStateView } from "../src/client/admin.vibe"
+
+describe("enforcement state shape", () => {
+  it("names its shaped fields", () => {
+    const good = { state: "clear", appeal: "none", projectAppeal: "none", since: null, restrictedBy: [], nextSequence: 1, revisionPending: false, moderation: "moderator", decisionRequired: false, bannedMaintainers: [], records: [] }
+    assert.strictEqual(Schema.is(EnforcementStateView)(good), true)
+    assert.strictEqual(Schema.is(EnforcementStateView)({ state: "", appeal: "", projectAppeal: "", since: "soon", restrictedBy: [], nextSequence: 0, revisionPending: false, moderation: "moderator", decisionRequired: false, bannedMaintainers: [], records: [] }), false)
+  })
+})
