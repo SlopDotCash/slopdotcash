@@ -1,4 +1,6 @@
 import { GitHub } from "@repo/platform/github"
+import { millisOf } from "@repo/platform/clock"
+import { compareCodeUnits } from "../../client/snapshot/checks.vibe"
 import type { Revision } from "../../kernels/records/canonical.ts"
 import type { RepositoryMerge } from "./mergedRepository.vibe"
 import { type AuditedSource, isIso, pullUrl, refusal, shaPattern } from "./packet.vibe"
@@ -90,6 +92,14 @@ effect function archivedApproval(repository: string, sourceId: string, sourceUrl
   return { id: sourceId, number, mergedAt: new Date(mergedAt).toISOString(), acceptedSha: entry.commit_id }
 }
 
+export function compareEarlierAwards(left: NativeCarrierEarlierAward, right: NativeCarrierEarlierAward) {
+  return compareCodeUnits(left.key, right.key)
+}
+
+export function compareEarlierSources(left: NativeCarrierEarlierSource, right: NativeCarrierEarlierSource) {
+  return millisOf(left.mergedAt) - millisOf(right.mergedAt) || left.number - right.number
+}
+
 export effect function earlierPositiveOf(projectId: string, repository: string, baseline: NativeCarrierBaseline,
   merged: ReadonlyArray<RepositoryMerge>, acceptedSha: string, terminalSources: ReadonlyArray<AuditedSource>) {
   const through = terminalSources.reduce((latest, source) => source.mergedAt > latest ? source.mergedAt : latest, "")
@@ -118,10 +128,10 @@ export effect function earlierPositiveOf(projectId: string, repository: string, 
       throw refusal("Positive Points source differs from the official merged repository")
     }
     const awards = shares.map(({ id: revisionId, award: { key, amount, occurredAt } }) => ({ key, revisionId, amount, occurredAt }))
-      .sort((left, right) => left.key.localeCompare(right.key))
+      .sort(compareEarlierAwards)
     bound.push({ id: source.id, number: source.number, mergedAt: source.mergedAt, acceptedSha: source.acceptedSha, awards })
   }
-  bound.sort((left, right) => left.mergedAt.localeCompare(right.mergedAt) || left.number - right.number)
+  bound.sort(compareEarlierSources)
   return { baselineDigest: baseline.baselineDigest, baselineRevisionCount: baseline.revisions.length,
     sources: bound.filter(({ mergedAt }) => mergedAt <= through),
     laterCandidates: bound.filter(({ mergedAt }) => mergedAt > through),
