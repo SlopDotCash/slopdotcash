@@ -9,5 +9,7 @@ export function keepsShownSession(shown: SessionStatus, next: SessionStatus): bo
   //@ ensures (shown === "signedIn" && next === "failed") ==> \result
   //@ ensures (shown === "checking" || next === "signedIn" || next === "signedOut") ==> !\result
   //@ ensures (next === "failed" && shown !== "signedIn") ==> !\result
-  return shown !== "checking" && (next === "checking" || (next === "failed" && shown === "signedIn"));
+  const shownKey = shown.trim().toLowerCase();
+  const nextKey = next.trim().toLowerCase();
+  return shownKey !== "checking" && (nextKey === "checking" || (nextKey === "failed" && shownKey === "signedin"));
 }
