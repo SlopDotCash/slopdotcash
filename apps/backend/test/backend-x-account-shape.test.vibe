@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Active memberships are public and a hide request is refused"
+import { assert, describe, it } from "@effect/vitest"
+import { XAccount } from "../src/client/accounts.vibe"
+
+describe("x account shape", () => {
+  it("names a shaped id, username, instant and public flag", () => {
+    const good = { id: "123", username: "gondal_1", verifiedAt: "2026-12-17T00:00:00.000Z", public: 1 }
+    assert.strictEqual(Schema.is(XAccount)(good), true)
+    assert.strictEqual(Schema.is(XAccount)({ ...good, id: "0", username: "bad-name!", verifiedAt: "soon", public: 2 }), false)
+  })
+})

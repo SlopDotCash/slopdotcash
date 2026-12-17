@@ -43,7 +43,11 @@ export schema ListedSession { readonly id: string; readonly expiresAt: string; r
 export schema SessionList { readonly sessions: ReadonlyArray<ListedSession> }
 export schema Closed { readonly closed: boolean; readonly closedAt: string }
 
-export schema XAccount { readonly id: string; readonly username: string; readonly verifiedAt: string; readonly public: number }
+const XAccountIdText = Schema.String.check(Schema.makeFilter((value: string) => /^[1-9][0-9]{0,29}$/u.test(value)))
+const XAccountUsernameText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9_]{1,15}$/u.test(value)))
+const XAccountVerifiedText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const XAccountPublicFlag = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).check(Schema.isLessThanOrEqualTo(1))
+export schema XAccount { readonly id: XAccountIdText; readonly username: XAccountUsernameText; readonly verifiedAt: XAccountVerifiedText; readonly public: XAccountPublicFlag }
 export schema XStatus { readonly configured: boolean; readonly account: XAccount | null }
 export schema XStarted { readonly authorizationUrl: string }
 export schema XDisconnected { readonly disconnected: boolean }
