@@ -348,7 +348,8 @@ function validCalendarDay(value: string): boolean {
 /** @throws {never} */
 export function parseUtcInstant(value: string): string | undefined {
   const trimmed = value.trim();
-  if (trimmed === "" || !validCalendarDay(trimmed)) return undefined;
+  const shaped = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/u.test(trimmed);
+  if (trimmed === "" || !shaped || !validCalendarDay(trimmed)) return undefined;
   const candidate = localMinutePattern.test(trimmed) ? `${trimmed}:00.000Z` : localSecondPattern.test(trimmed) ? `${trimmed}.000Z` : trimmed;
   const ms = Date.parse(candidate);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
