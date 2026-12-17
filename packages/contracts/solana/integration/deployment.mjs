@@ -31,12 +31,12 @@ export const configRotation = Keypair.fromSeed(
 export const expectedDeployment = {
   rotationAuthority: configRotation.publicKey.toBase58(),
   codeSha256:
-    process.env.SLOP_E2E_CODE_SHA256 ??
+    process.env.SLOP_E2E_CODE_SHA256?.trim() ||
     createHash("sha256")
       .update(readFileSync("target/deploy/slop_escrow.so"))
       .digest("hex"),
   upgradeAuthority:
-    process.env.SLOP_E2E_UPGRADE_AUTHORITY ?? localUpgradeAuthority(),
+    process.env.SLOP_E2E_UPGRADE_AUTHORITY?.trim() || localUpgradeAuthority(),
 };
 
 /**
