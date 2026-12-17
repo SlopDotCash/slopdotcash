@@ -99,8 +99,14 @@ function archiveOrigin(input: unknown): input is ArchivedOrdinaryOrigin {
     input.submitted.every((sha) => validText(sha, objectId)) && new Set(input.submitted).size === input.submitted.length;
 }
 
+function canonicalEvidence(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalEvidence).join(",")}]`;
+  if (typeof value === "object" && value !== null) return `{${Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)).map(([key, entry]) => `${JSON.stringify(key)}:${canonicalEvidence(entry)}`).join(",")}}`;
+  return JSON.stringify(value) ?? "null";
+}
+
 export function archivedOrdinaryNativeDigest(nativeEvidence: readonly ArchivedOrdinaryOrigin[]): string {
-  return createHash("sha256").update(JSON.stringify(nativeEvidence)).digest("hex");
+  return createHash("sha256").update(canonicalEvidence(nativeEvidence)).digest("hex");
 }
 
 export function isArchivedOrdinarySummary(input: unknown): input is ArchivedOrdinarySummary {
