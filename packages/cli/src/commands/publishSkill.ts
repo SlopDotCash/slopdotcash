@@ -216,14 +216,13 @@ type FrontmatterResult =
 
 function parseFrontmatter(rawContent: string): FrontmatterResult {
   const content = rawContent.startsWith("\uFEFF") ? rawContent.slice(1) : rawContent;
-  let openLength = 0;
-  if (content.startsWith("---\r\n")) openLength = 5;
-  else if (content.startsWith("---\n")) openLength = 4;
-  if (openLength === 0) return { ok: false, message: "No YAML frontmatter found." };
+  const opening = /^---(?:[ \t]+(?:#[^\r\n]*)?)?(?:\r\n|\n)/u.exec(content);
+  if (opening === null) return { ok: false, message: "No YAML frontmatter found." };
+  const openLength = opening[0].length;
   const closeIndex = content.indexOf("\n---", openLength);
   if (closeIndex < 0) return { ok: false, message: "Invalid frontmatter format." };
   const afterClose = content.slice(closeIndex + 4);
-  if (afterClose.length > 0 && !afterClose.startsWith("\n") && !afterClose.startsWith("\r\n")) {
+  if (!/^(?:[ \t]+(?:#[^\r\n]*)?)?(?:\r\n|\n|$)/u.test(afterClose)) {
     return { ok: false, message: "Invalid frontmatter closing delimiter." };
   }
   const blockEnd = closeIndex > openLength && content.charCodeAt(closeIndex - 1) === 13 ? closeIndex - 1 : closeIndex;
