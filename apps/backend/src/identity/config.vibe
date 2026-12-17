@@ -23,9 +23,11 @@ export service IdentitySettings {
   readonly assertionKey: Redacted.Redacted<string>
 }
 
+export const identityKeyShape = /^[A-Za-z0-9_-]{43}$/u
+
 effect function identityKey(name: string, text: string | undefined) {
   const value = try secret(name, text)
-  if (fromBase64url(Redacted.value(value))?.length !== 32) throw new ConfigInvalid({ name, issue: "not 32 bytes of unpadded base64url" })
+  if (!identityKeyShape.test(Redacted.value(value)) || fromBase64url(Redacted.value(value))?.length !== 32) throw new ConfigInvalid({ name, issue: "not 32 bytes of unpadded base64url" })
   return value
 }
 

@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { identityKeyShape } from "../src/identity/config.vibe"
+
+describe("identity key shape", () => {
+  it("names only unpadded base64url for 32 bytes", () => {
+    assert.strictEqual(identityKeyShape.test("A".repeat(43)), true)
+    assert.strictEqual(identityKeyShape.test(`${"A".repeat(43)}=`), false)
+    assert.strictEqual(identityKeyShape.test("A".repeat(42)), false)
+  })
+})
