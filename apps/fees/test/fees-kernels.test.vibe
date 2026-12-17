@@ -32,6 +32,13 @@ it.effect('Failure text does not split a surrogate pair at the 400-character cap
   })
 })
 
+it.effect('Failure text redacts a JSON-escaped URL, not only a plain one (spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks")', () => effect {
+  try Effect.try(() => {
+    assert.strictEqual(errorText("provider https:\\/\\/rpc.example\\/v2\\/key-123 failed"), "provider <url> failed")
+    assert.strictEqual(errorText("provider https://rpc.example/v2/key-123 failed"), "provider <url> failed")
+  })
+})
+
 const bindingName = pick(["user_transfer_authority", "user_source_token_account", "source_token_account", "user_destination_token_account", "destination_token_account", "source_mint", "destination_mint", "source_token_program", "destination_token_program", "program", "token_program", "platform_fee_account", "token_2022_program", "unrelated"])
 const key = pick(["wallet", "source", "destination", "inputMint", "outputMint", "inputProgram", "outputProgram", "program", "attacker"])
 const bindings = Arbitrary.array(Arbitrary.map(Arbitrary.all([bindingName, key]), ([name, value]): RouteBinding => ({ name, value })), { maxLength: 24 })
