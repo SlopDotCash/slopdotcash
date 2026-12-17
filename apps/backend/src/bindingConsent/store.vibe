@@ -18,8 +18,9 @@ schema ConsentRow {
   readonly created_at: string
 }
 
-schema AccessRow {
-  readonly case_id: string
+const AccessRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema AccessRow {
+  readonly case_id: AccessRowNonemptyText
   readonly actor_github_id: string
 }
 

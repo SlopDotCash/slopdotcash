@@ -1,0 +1,11 @@
+// spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"
+import { assert, describe, it } from "@effect/vitest"
+import { AccessRow } from "../src/bindingConsent/store.vibe"
+
+describe("access row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { case_id: "case1", actor_github_id: "123" }
+    assert.strictEqual(Schema.is(AccessRow)(good), true)
+    assert.strictEqual(Schema.is(AccessRow)({ case_id: "", actor_github_id: "123" }), false)
+  })
+})
