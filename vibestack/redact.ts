@@ -99,6 +99,22 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
   {
+    name: "permit-api-key",
+    regex: /\bpermit_key_(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g,
+  },
+  {
+    name: "authzed-spicedb-token",
+    regex: /\bsdbst_h256_(?=[A-Za-z0-9+\/_=-]*[A-Za-z])(?=[A-Za-z0-9+\/_=-]*[0-9])[A-Za-z0-9+\/_=-]{20,}(?![A-Za-z0-9+\/_=-])/g,
+  },
+  {
+    name: "tesseral-backend-api-key",
+    regex: /\btesseral_secret_key_(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g,
+  },
+  {
+    name: "supersend-api-key",
+    regex: /\b(?=[A-Z0-9-]*[A-Z])(?=[A-Z0-9-]*[0-9])[A-Z0-9]{7}-[A-Z0-9]{7}-[A-Z0-9]{7}-[A-Z0-9]{6}(?![A-Z0-9-])/g,
+  },
+  {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
   },
