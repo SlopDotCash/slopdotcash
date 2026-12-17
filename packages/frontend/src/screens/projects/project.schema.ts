@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.reward.kind !== "monthly-pool" || (project.rewardAsset !== undefined && project.rewardAsset.kind !== "stablecoin") || (/^(0|[1-9][0-9]*)$/u.test(project.reward.monthlyCapMinor) && BigInt(project.reward.monthlyCapMinor) % 10000n === 0n), { expected: "the monthly pool cap is cent precise on a stablecoin rail still still still still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
