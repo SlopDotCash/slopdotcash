@@ -216,17 +216,21 @@ function owned(partition: Partition): Statement {
   return sql`JOIN wallet_claims w ON w.id = x.claim_id WHERE w.github_user_id = ${partition.actor} AND w.chain = ${chainName(partition.chain)} AND x.github_user_id = ${partition.actor}`
 }
 
+export function walletVersionFields() {
+  return ["claims", "paymentChallenges", "authorizations", "possessionChallenges", "attestations", "confirmedFamily"] as const
+}
+
 function aggregate(partition: Partition, context: Context): Aggregate<Loaded, NotAState | RowMismatch, never> {
   const actor = partition.actor
   const chain = chainName(partition.chain)
   const scope = owned(partition)
   return {
     name: `payout wallets of ${actor} on ${chain}`,
-    version: sql`SELECT (SELECT count(*) FROM wallet_claims WHERE github_user_id = ${actor} AND chain = ${chain})
-      || '|' || coalesce((SELECT group_concat(id || '=' || coalesce(consumed_at, '-'), ',') FROM (SELECT x.id, x.consumed_at FROM payment_wallet_challenges x ${scope} ORDER BY x.rowid)), '')
-      || '|' || (SELECT count(*) FROM payment_wallet_authorizations x ${scope})
-      || '|' || coalesce((SELECT group_concat(challenge_id || '=' || coalesce(consumed_at, '-'), ',') FROM (SELECT x.challenge_id, x.consumed_at FROM wallet_possession_challenges x ${scope} ORDER BY x.rowid)), '')
-      || '|' || (SELECT count(*) FROM wallet_possession_attestations x ${scope}) AS version`,
+    version: sql`SELECT coalesce((SELECT group_concat(json_array(id, github_user_id, github_login, wallet_address, chain, source, issue_repository, issue_number, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at), ',') FROM (SELECT id, github_user_id, github_login, wallet_address, chain, source, issue_repository, issue_number, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at FROM wallet_claims WHERE github_user_id = ${actor} AND chain = ${chain} ORDER BY rowid)), '')
+      || '|' || coalesce((SELECT group_concat(json_array(id, claim_id, github_user_id, message, expires_at, consumed_at), ',') FROM (SELECT x.id, x.claim_id, x.github_user_id, x.message, x.expires_at, x.consumed_at FROM payment_wallet_challenges x ${scope} ORDER BY x.rowid)), '')
+      || '|' || coalesce((SELECT group_concat(json_array(claim_id, challenge_id, github_user_id, authorized_at), ',') FROM (SELECT x.claim_id, x.challenge_id, x.github_user_id, x.authorized_at FROM payment_wallet_authorizations x ${scope} ORDER BY x.rowid)), '')
+      || '|' || coalesce((SELECT group_concat(json_array(challenge_id, claim_id, github_user_id, wallet_address, issued_at, expires_at, consumed_at), ',') FROM (SELECT x.challenge_id, x.claim_id, x.github_user_id, x.wallet_address, x.issued_at, x.expires_at, x.consumed_at FROM wallet_possession_challenges x ${scope} ORDER BY x.rowid)), '')
+      || '|' || coalesce((SELECT group_concat(json_array(claim_id, challenge_id, github_user_id, wallet_address, signature, message_sha256, attested_at), ',') FROM (SELECT x.claim_id, x.challenge_id, x.github_user_id, x.wallet_address, x.signature, x.message_sha256, x.attested_at FROM wallet_possession_attestations x ${scope} ORDER BY x.rowid)), '') AS version`,
     reads: [
       sql`SELECT id, github_user_id, github_login, wallet_address, chain, source, issue_repository, issue_number, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at FROM wallet_claims WHERE github_user_id = ${actor} AND chain = ${chain} ORDER BY rowid`,
       sql`SELECT x.id, x.claim_id, x.message, x.expires_at, x.consumed_at FROM payment_wallet_challenges x ${scope} ORDER BY x.rowid`,
@@ -247,7 +251,7 @@ function claimAggregate(partition: Partition, context: Context, address: string)
   const comparable = (wallet: string) => solana ? wallet : wallet.toLowerCase()
   return {
     ...own,
-    version: sql`SELECT (${own.version}) || '|' || coalesce((SELECT group_concat(id, ',') FROM (${family})), '') AS version`,
+    version: sql`SELECT (${own.version}) || '|' || coalesce((SELECT group_concat(json_array(id, address), ',') FROM (${family})), '') AS version`,
     reads: [family, ...own.reads],
     decode: effect ([confirmed, ...partitionRows]: ReadonlyArray<Rows>) => {
       const wallets = try decoded(ConfirmedWalletRow, confirmed ?? [], "confirmed payout wallet family")

@@ -1,0 +1,9 @@
+// spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"
+import { assert, describe, it } from "@effect/vitest"
+import { walletVersionFields } from "../src/wallets/store.vibe"
+
+describe("wallet aggregate version", () => {
+  it("names every read row family", () => {
+    assert.deepStrictEqual(walletVersionFields(), ["claims", "paymentChallenges", "authorizations", "possessionChallenges", "attestations", "confirmedFamily"])
+  })
+})
