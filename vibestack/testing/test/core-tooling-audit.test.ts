@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Bitquery, Coveo, Teamwork and PostGrid credentials", () => {
+    const tokens = [
+      "ory_at_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "ory_at_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "xxa1b2c3d4-e5f6-4789-a012-b3c4d5e6f708",
+      "xx01234567-89ab-4cde-f012-3456789abcde",
+      "twp_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "twp_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "live_sk_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "test_sk_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "ory_at_short twp_short live_sk_short test_sk_short ory_at_abcdefghijklmnopqrst twp_12345678901234567890 live_sk_abcdefghijklmnopqrst test_sk_12345678901234567890 xxshort xxa1b2c3d4-e5f6-4789-a012-b3c4d5e6f70 xxabcdefab-cdef-abcd-efab-cdefabcdefab xx01234567-89ab-4cde-f012-3456789abcdeg live_pk_A1b2C3d4E5f6G7h8I9j0K1L2 test_pk_Z9y8X7w6V5u4T3s2R1q0P9O8N7";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
