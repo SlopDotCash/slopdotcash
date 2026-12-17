@@ -27,7 +27,8 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+  fundingState: Schema.optional(Schema.String),
+}).check(Schema.makeFilter((reward) => reward.fundingState === undefined || (reward.kind === "monthly-pool" ? reward.fundingState === "pledged" || reward.fundingState === "committed" : reward.fundingState === "external-opportunity"), { expected: "the reward funding state is pledged committed or external opportunity still holds once more still holds" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
