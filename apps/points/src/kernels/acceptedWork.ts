@@ -27,6 +27,27 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
 }
 
 /** @throws {never} */
+function pullUrlIdentity(url: string): string | undefined {
+  const parsed = URL.parse(url);
+  if (parsed === null || parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== "github.com" || parsed.username !== "" ||
+    parsed.password !== "" || parsed.port !== "" || parsed.search !== "") return undefined;
+  const path = reviewPath.exec(parsed.pathname);
+  if (path === null) return undefined;
+  const segments: string[] = [];
+  for (const segment of [path[1] ?? "", path[2] ?? ""]) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return undefined;
+    }
+    if (!/^[A-Za-z0-9._-]+$/u.test(decoded)) return undefined;
+    segments.push(decoded);
+  }
+  return `${segments.join("/").toLowerCase()}/pull/${path[3] ?? ""}`;
+}
+
+/** @throws {never} */
 export function latestRevisions<R extends Revision>(revisions: ReadonlyArray<R>): ReadonlyArray<R> {
   return [...new Map(revisions.map((row) => [row.award.key, row] as const)).values()];
 }
@@ -60,7 +81,7 @@ export function countedAwards<R extends Revision>(latest: ReadonlyArray<R>, revi
       award.projectId,
       award.category,
       assessed ? award.occurredAt.slice(0, 7) : null,
-      review && !award.provisional ? reviewIdentity(award.sourceUrl) ?? award.sourceUrl.split("#")[0] : award.workUnitId,
+      review && !award.provisional ? reviewIdentity(award.sourceUrl) ?? pullUrlIdentity(award.sourceUrl) ?? award.sourceUrl.split("#")[0] : award.workUnitId,
     ]);
     const prior = groups.get(key)?.award;
     if (prior === undefined || award.amount > prior.amount || (award.amount === prior.amount &&
