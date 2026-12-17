@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(Schema.Struct({ addresses: Schema.Array(Schema.Struct({ network: Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("base") }), asset: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("USDC") })), address: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("0x1111111111111111111111111111111111111111") })), effectiveAt: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("2026-01-01T00:00:00.000Z") })), replacedAt: Schema.optional(Schema.NullOr(Schema.String).annotate({ toArbitrary: () => (fc) => fc.constant(null) })) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.funding === undefined || project.funding.addresses.every((route) => (route.effectiveAt === undefined || (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(route.effectiveAt) && Number.isFinite(Date.parse(route.effectiveAt)) && new Date(route.effectiveAt).toISOString() === route.effectiveAt)) && (route.replacedAt === undefined || route.replacedAt === null || (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(route.replacedAt) && Number.isFinite(Date.parse(route.replacedAt)) && new Date(route.replacedAt).toISOString() === route.replacedAt && (route.effectiveAt === undefined || route.replacedAt > route.effectiveAt)))), { expected: "the funding route replacement time is an exact utc instant or null still still still still still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
