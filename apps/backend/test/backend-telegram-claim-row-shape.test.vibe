@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
+import { assert, describe, it } from "@effect/vitest"
+import { TelegramClaimRow } from "../src/accounts/store/codec.vibe"
+
+describe("telegram claim row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { telegram_id: "7", actor_id: "a1" }
+    assert.strictEqual(Schema.is(TelegramClaimRow)(good), true)
+    assert.strictEqual(Schema.is(TelegramClaimRow)({ telegram_id: "", actor_id: "a1" }), false)
+  })
+})
