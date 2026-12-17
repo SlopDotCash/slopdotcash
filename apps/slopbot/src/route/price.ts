@@ -19,7 +19,8 @@ export interface TokenUsage {
 }
 
 /** @throws {never} */
-export function rateOf(key: string): Rate | null {
+export function rateOf(rawKey: string): Rate | null {
+  const key = rawKey.trim().toLowerCase();
   //@ ensures \result !== null ==> \result.input >= 0 && \result.cacheWrite >= 0 && \result.cacheRead >= 0 && \result.output >= 0
   if (key === "orbio/anthropic/claude-sonnet-5.5") return { input: 2000000n, cacheWrite: 2500000n, cacheRead: 100000n, output: 10000000n, listPrice: true };
   if (key === "orbio/openai/gpt-6.1-terra") return { input: 1000000n, cacheWrite: 1250000n, cacheRead: 50000n, output: 5000000n, listPrice: true };
