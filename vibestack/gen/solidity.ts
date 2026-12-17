@@ -125,7 +125,7 @@ interface TaggedUnionMeta {
   }[];
 }
 
-interface TypeEmitContext {
+export interface TypeEmitContext {
   readonly ir: ModuleIR;
   readonly plainEnums: Set<string>;
   readonly enumVariants: Map<string, readonly string[]>;
@@ -135,7 +135,7 @@ interface TypeEmitContext {
   readonly emittedNamed: Set<string>;
 }
 
-function mapSolidityType(ctx: TypeEmitContext, t0: Json, where: string, mapEntryHint?: string): string {
+export function mapSolidityType(ctx: TypeEmitContext, t0: Json, where: string, mapEntryHint?: string): string {
   const { ir } = ctx;
   const bounded = resolveBoundedInt(ir, t0);
   if (bounded) return bounded;
@@ -160,17 +160,19 @@ function mapSolidityType(ctx: TypeEmitContext, t0: Json, where: string, mapEntry
     const keyType = mapSolidityType(ctx, resolved.arg, `${where}.key`);
     const valType = mapSolidityType(ctx, resolved.res, `${where}.value`);
     const entryName = toSolidityPascal(mapEntryHint ?? `${keyType}_${valType}_entry`);
-    const structName = entryName.endsWith("Entry") ? entryName : `${entryName}Entry`;
+    const baseStructName = entryName.endsWith("Entry") ? entryName : `${entryName}Entry`;
+    const structBody = (name: string) => [
+      `    struct ${name} {`,
+      `        ${keyType} key;`,
+      `        ${valType} value;`,
+      `    }`,
+    ].join("\n");
+    let structName = baseStructName;
+    for (let suffix = 2; ctx.helperStructs.has(structName) && ctx.helperStructs.get(structName) !== structBody(structName); suffix++) {
+      structName = `${baseStructName}${suffix}`;
+    }
     if (!ctx.helperStructs.has(structName)) {
-      ctx.helperStructs.set(
-        structName,
-        [
-          `    struct ${structName} {`,
-          `        ${keyType} key;`,
-          `        ${valType} value;`,
-          `    }`,
-        ].join("\n"),
-      );
+      ctx.helperStructs.set(structName, structBody(structName));
       ctx.structFields.set(structName, [
         { name: "key", solName: "key", solType: keyType },
         { name: "value", solName: "value", solType: valType },
