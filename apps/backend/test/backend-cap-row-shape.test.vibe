@@ -1,0 +1,12 @@
+// spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"
+import { assert, describe, it } from "@effect/vitest"
+import { CapRow } from "../src/projects/feeGateReads.vibe"
+
+describe("cap row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { active: 1, cap: 5 }
+    assert.strictEqual(Schema.is(CapRow)(good), true)
+    assert.strictEqual(Schema.is(CapRow)({ active: 1, cap: -1 }), false)
+    assert.strictEqual(Schema.is(CapRow)({ active: 1, cap: null }), true)
+  })
+})

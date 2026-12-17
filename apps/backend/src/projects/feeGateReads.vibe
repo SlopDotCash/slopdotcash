@@ -5,7 +5,8 @@ import { type IntakeCount, IntakeCounts, IntakePause, SubmissionFeeSetting } fro
 import { initial, paused } from "../../gen/backend__intakeCap.effect.vibe"
 import { hourOf } from "./mergeActivity/github.vibe"
 
-schema CapRow { active: number; cap: number | null }
+const CapRowNonnegative = Schema.Number.check(Schema.makeFilter((value: number) => value >= 0))
+export schema CapRow { active: number; cap: CapRowNonnegative | null }
 schema SinceRow { since: string | null }
 
 const noCounts: ReadonlyMap<string, ReadonlyArray<IntakeCount>> = new Map()
