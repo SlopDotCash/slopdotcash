@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ externalPrize: Schema.optional(Schema.NullOr(Schema.Struct({ version: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.externalPrize === undefined || project.terms.externalPrize === null || (typeof project.terms.externalPrize.version === "string" && project.terms.externalPrize.version.length >= 1 && project.terms.externalPrize.version.length <= 240), { expected: "the external prize version runs within two hundred forty characters still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
