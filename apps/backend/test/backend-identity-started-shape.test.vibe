@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { PollPending, Started } from "../src/client/identity.vibe"
+
+describe("identity started shape", () => {
+  it("names a shaped flow, capability, expiry and poll delay", () => {
+    assert.strictEqual(Schema.is(Started)({ flowId: `flow_${"a".repeat(24)}`, authorizationUrl: "https://identity.example/v1/oauth/authorize", pollCapability: "b".repeat(43), expiresAt: "2026-12-17T00:05:00.000Z", pollAfterSeconds: 2 }), true)
+    assert.strictEqual(Schema.is(Started)({ flowId: "", authorizationUrl: "soon", pollCapability: "", expiresAt: "soon", pollAfterSeconds: -1 }), false)
+    assert.strictEqual(Schema.is(PollPending)({ status: "pending", retryAfterSeconds: 0 }), false)
+  })
+})

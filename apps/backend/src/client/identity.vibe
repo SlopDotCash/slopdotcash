@@ -10,9 +10,15 @@ export schema IdentityAudience = "private-trace-api" | "slop-points-web"
 
 export schema StartRequest { readonly audience: IdentityAudience }
 export schema LocalStartRequest { readonly audience: "slop-points-web"; readonly returnOrigin: string }
-export schema Started { readonly flowId: string; readonly authorizationUrl: string; readonly pollCapability: string; readonly expiresAt: string; readonly pollAfterSeconds: number }
+const FlowIdText = Schema.String.check(Schema.makeFilter((value: string) => /^flow_[A-Za-z0-9_-]{20,64}$/u.test(value)))
+const CapabilityText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9_-]{40,128}$/u.test(value)))
+const InstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const UrlText = Schema.String.check(Schema.makeFilter((value: string) => URL.parse(value) !== null))
+const PollSeconds = Schema.Int.check(Schema.isGreaterThan(0)).check(Schema.isLessThanOrEqualTo(60))
+
+export schema Started { readonly flowId: FlowIdText; readonly authorizationUrl: UrlText; readonly pollCapability: CapabilityText; readonly expiresAt: InstantText; readonly pollAfterSeconds: PollSeconds }
 export schema PollRequest { readonly flowId: string; readonly pollCapability: string; readonly audience: IdentityAudience }
-export schema PollPending { readonly status: "pending"; readonly retryAfterSeconds: number }
+export schema PollPending { readonly status: "pending"; readonly retryAfterSeconds: PollSeconds }
 export schema AssertionIssued { readonly status: "complete"; readonly assertion: string; readonly assertionType: "SlopIdentity"; readonly expiresAt: string }
 export schema IdentityDelivered { readonly status: "complete"; readonly returnOrigin: string; readonly githubActorId: string; readonly githubLogin: string; readonly githubNodeId: string }
 export schema Polled = PollPending | AssertionIssued
