@@ -1,7 +1,7 @@
 // spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"
 import { closesAt } from "../../../gen/contracts__ledger.ts";
 
-const sitePattern = /^\d{4}-(0[1-9]|1[0-2])$/u;
+const sitePattern = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/u;
 const chainPattern = /^\d{4}(0[1-9]|1[0-2])$/u;
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const dayFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
