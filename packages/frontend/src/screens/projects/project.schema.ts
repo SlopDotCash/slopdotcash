@@ -57,7 +57,7 @@ export const ProjectRecord = Schema.Struct({
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
   steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
-  links: Schema.Struct({ repository: Schema.String }),
+  links: Schema.Struct({ repository: Schema.String, x: Schema.optional(Schema.Unknown.check(Schema.makeFilter((link) => typeof link === "string" && /^https:\/\/x\.com\/[A-Za-z0-9_]{1,15}$/.test(link), { expected: "the project links x entry is an x profile url still holds" }))) }),
   repositories: Schema.Array(Repository),
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
