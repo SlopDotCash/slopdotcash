@@ -104,6 +104,7 @@ export function checkedDlnOrder(data: Hex, intent: DlnEvmIntent): DlnOrderCheck 
 
 /** @throws {never} */
 export function takeOrdersCalldata(orderId: Hex): Hex {
+  if (!/^0x[0-9a-fA-F]{64}$/u.test(orderId)) return "0x";
   return encodeFunctionData({ abi: dlnDestinationAbi, functionName: "takeOrders", args: [orderId] });
 }
 
