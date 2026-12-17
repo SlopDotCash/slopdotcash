@@ -54,7 +54,7 @@ export async function runQa(
       ["--base", flags.base],
       ["--story", flags.story],
       ["--status", flags.status],
-      ["--evidence", flags.evidence],
+      ["--evidence", flags.evidence?.trim()],
       ["--note", flags.note],
       ["--branch", flags.branch],
     ],
