@@ -617,7 +617,7 @@ export const publishSkillCommand = defineCommand({
     },
   },
   run: async ({ flags, positionals }, ctx) => {
-    const rawAction = positionals[0] ?? "publish";
+    const rawAction = (positionals[0] ?? "publish").trim();
     if (positionals.length > 1 || !isPublishAction(rawAction)) {
       return {
         ok: false,
