@@ -27,4 +27,5 @@ it(`refuses a project where the inbound terms url binds its repository commit an
   expect(projectOf(projectOfFields({ terms: { inbound: { commitSha: "a".repeat(40), termsUrl: "https://github.com/demo/demo/blob/" + "a".repeat(40) + "/" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { inbound: { commitSha: "a".repeat(40), termsUrl: "https://github.com/demo/demo/blob/" + "a".repeat(40) + "/TERMS.md?plain=1" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { inbound: { commitSha: null, termsUrl: "https://github.com/demo/demo/blob/main/TERMS.md" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { commitSha: "a".repeat(40), termsUrl: "https://github.com/demo/demo/blob/" + "a".repeat(40) + "/..%2fsecret" } } }))).toBeUndefined();
 });
