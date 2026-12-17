@@ -1,0 +1,11 @@
+// spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"
+import { assert, describe, it } from "@effect/vitest"
+import { TangledOwnLink } from "../src/client/tangled.vibe"
+
+describe("tangled own link shape", () => {
+  it("names its shaped fields", () => {
+    const good = { did: "did:plc:abc123", handle: "gondal.tngl.sh", linkedAt: "2026-12-17T00:00:00Z" }
+    assert.strictEqual(Schema.is(TangledOwnLink)(good), true)
+    assert.strictEqual(Schema.is(TangledOwnLink)({ did: "not-a-did", handle: "bad handle", linkedAt: "soon" }), false)
+  })
+})
