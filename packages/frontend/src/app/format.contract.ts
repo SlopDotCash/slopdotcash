@@ -12,6 +12,7 @@ export const aStoredTimestampShowsInUtcAndAnUnreadableOneShowsADash = vectors<st
     ["2026-04-31T04:28:00.000Z", "—"],
     ["12/10/2026", "—"],
     ["2026-12-10T04:28:00", "—"],
+    ["2026-12-10", "—"],
   ],
   formatDateTime,
 );
