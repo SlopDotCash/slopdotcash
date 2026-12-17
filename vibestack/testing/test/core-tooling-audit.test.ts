@@ -110,6 +110,18 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(scrubbed.contentType).not.toContain("ghp_1234567890");
   });
 
+  it("redacts Segmind and Braintrust and LangWatch and HoneyHive credentials and flags them in findSecrets", () => {
+    const tokens = ["SG_9f2c4a6b8d0e1f3a", "SG_0123456789abcdef", "bt-st-Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8", "bt-st-Zy9Xw8Vu7Ts6-Rq5Po4_Nm3Lk", "ik-lw-Ab1Cd2Ef3Gh4Ij5_Kl6Mn7Op8Qr9S", "ik-lw-Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1", "hh_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8", "hh_fgdp_Zy9Xw8Vu7_Ts6Rq5Po4Nm3Lk2Jh1Gf"];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+      }
+    const benign = "SG_short bt-st-short ik-lw-short hh_short hh_ro_short bt-st-api-key-name-here ik-lw-ingestion-key-name hh_project_api_key_name";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+    });
+  
   it("matches secrets ending in hyphen and redacts database/broker URIs and AWS/OAuth query params", () => {
     const trailingHyphen = "token=ghp_1234567890abcdef1234567890abcdef123- end";
     expect(redactStringSecrets(trailingHyphen)).not.toContain("ghp_1234567890");
