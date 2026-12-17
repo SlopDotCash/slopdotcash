@@ -56,7 +56,7 @@ export const ProjectRecord = Schema.Struct({
   status: Schema.Literals(["active", "paused"]),
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
-  steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
+  steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String, login: Schema.optional(Schema.String.check(Schema.makeFilter((value) => value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.test(value), { expected: "the project steward github login is a bounded github login still still still still" }))) }) }),
   links: Schema.Struct({ repository: Schema.String }),
   repositories: Schema.Array(Repository),
   reward: Reward,
