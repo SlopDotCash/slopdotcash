@@ -1,0 +1,12 @@
+// spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"
+import { assert, describe, it } from "@effect/vitest"
+import { AccountReinstatementView, GithubActorView } from "../src/client/admin.vibe"
+
+describe("github actor view shape", () => {
+  it("names a shaped github id, login and ban record", () => {
+    assert.strictEqual(Schema.is(GithubActorView)({ githubId: "123", githubLogin: "gondal-1" }), true)
+    assert.strictEqual(Schema.is(GithubActorView)({ githubId: "0", githubLogin: "-bad-" }), false)
+    assert.strictEqual(Schema.is(AccountReinstatementView)({ githubId: "123", githubLogin: "gondal-1", banEnforcementId: "ban-1" }), true)
+    assert.strictEqual(Schema.is(AccountReinstatementView)({ githubId: "123", githubLogin: "gondal-1", banEnforcementId: "" }), false)
+  })
+})

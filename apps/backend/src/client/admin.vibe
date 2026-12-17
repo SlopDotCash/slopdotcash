@@ -1,9 +1,12 @@
 // spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"; spec/security/enforcement.md, "The steward, the listing account or a moderator files one open project appeal"; spec/backend/access.md, "A banned account keeps its appeal and an independent moderator decides it"; spec/backend/access.md, "A moderator bans each responsible account the investigation identified"
 import { type AnyRoute, route } from "@repo/platform/route"
 
-export schema GithubActorView { githubId: string; githubLogin: string }
+const GithubActorViewIdText = Schema.String.check(Schema.makeFilter((value: string) => /^[1-9][0-9]{0,19}$/u.test(value)))
+const GithubActorViewLoginText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(value)))
+const GithubActorViewNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema GithubActorView { githubId: GithubActorViewIdText; githubLogin: GithubActorViewLoginText }
 
-export schema AccountReinstatementView { githubId: string; githubLogin: string; banEnforcementId: string }
+export schema AccountReinstatementView { githubId: GithubActorViewIdText; githubLogin: GithubActorViewLoginText; banEnforcementId: GithubActorViewNonemptyText }
 
 export schema VettingReviewView { assessmentId: string; maliciousAssessmentIds: ReadonlyArray<string> }
 
