@@ -16,7 +16,7 @@ export async function mediaSizeOf(file: File, video: boolean): Promise<MediaSize
     return await new Promise<MediaSize>((resolve, reject) => {
       const element = document.createElement("video");
       element.preload = "metadata";
-      element.onloadedmetadata = () => resolve({ width: element.videoWidth, height: element.videoHeight });
+      element.onloadedmetadata = () => (element.videoWidth > 0 && element.videoHeight > 0 ? resolve({ width: element.videoWidth, height: element.videoHeight }) : reject(new Error("The video could not be read.")));
       element.onerror = () => reject(new Error("The video could not be read."));
       element.src = source;
     });
