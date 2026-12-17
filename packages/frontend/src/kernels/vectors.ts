@@ -18,7 +18,7 @@ function tagged(value: unknown): unknown {
     if (prototype !== Object.prototype && prototype !== null) {
       const payload =
         value instanceof RegExp
-          ? `${value.source}/${value.flags}`
+          ? `${value.source}/${value.flags}@${value.lastIndex}`
           : value instanceof Error
             ? `${value.name}:${value.message}`
             : value instanceof Number || value instanceof String || value instanceof Boolean || value instanceof Symbol || value instanceof BigInt
