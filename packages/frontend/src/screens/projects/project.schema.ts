@@ -40,7 +40,7 @@ const Bounty = Schema.Struct({
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
-});
+}).check(Schema.makeFilter((bounty) => bounty.amount.asset !== undefined || !/^[0-9]+$/u.test(bounty.amount.grossMinor) || BigInt(bounty.amount.grossMinor) <= 1000000000000000n, { expected: "a legacy security bounty gross stays within the legacy maximum" }));
 
 const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }),
