@@ -36,6 +36,8 @@ export const onlyTheExactMinedCreationIsAccepted = contract({
       plan === undefined ? "noPlan" : minedCreationIssue({ transactionId, receipt: changed.receipt ?? receipt, transaction: changed.transaction ?? transaction, block: changed.block ?? block, plan });
     return {
       exact: check({}),
+      respelledTransactionBlock: check({ transaction: { ...transaction, blockHash: receipt.blockHash.toUpperCase() } }),
+      respelledReceiptBlock: check({ receipt: { ...receipt, blockHash: receipt.blockHash.toUpperCase() } }),
       otherBlock: check({ block: { ...block, number: 8n } }),
       otherSender: check({ transaction: { ...transaction, from: `0x${"1".repeat(40)}` } }),
       paid: check({ transaction: { ...transaction, value: 1n } }),
@@ -46,6 +48,8 @@ export const onlyTheExactMinedCreationIsAccepted = contract({
   },
   invariant: (input, outcome) =>
     outcome.exact === undefined
+    && outcome.respelledTransactionBlock === undefined
+    && outcome.respelledReceiptBlock === undefined
     && outcome.otherBlock === "receiptMismatch"
     && outcome.otherSender === "transactionMismatch"
     && outcome.paid === "transactionMismatch"
