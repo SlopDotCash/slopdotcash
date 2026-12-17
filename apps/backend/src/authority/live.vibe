@@ -122,7 +122,8 @@ export function modelRead(checked: Checked, actor: number, repository: number): 
 
 schema MemberLogin { login: string }
 schema RegisteredManifest { manifest: string }
-schema ListedEntry { githubUrl?: string; githubId?: string }
+const ListedEntryNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ListedEntry { githubUrl?: ListedEntryNonemptyText; githubId?: string }
 schema ListedAuthority { repositoryId: string | number }
 schema Listed { authority: ListedAuthority; repositories: ReadonlyArray<ListedEntry> }
 
