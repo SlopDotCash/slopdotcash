@@ -12,6 +12,7 @@ export function splitPossible(gross: bigint, full: boolean): boolean {
 /** @throws {never} */
 //@ pure
 export function feeOnTop(award: bigint): bigint {
+  if (award <= 0n) return 0n;
   //@ requires award > 0
   //@ ensures 1 <= \result && \result <= award
   //@ ensures (\result - 1) * basisPointsScale < award * securityFeeOnTopBasisPoints && award * securityFeeOnTopBasisPoints <= \result * basisPointsScale
