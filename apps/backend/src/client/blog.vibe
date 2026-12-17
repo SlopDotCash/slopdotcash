@@ -80,18 +80,20 @@ export schema BlogPostAnswer {
   readonly post: BlogPost
 }
 
+const BlogPostFieldsNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const BlogPostRevisionValue = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 export schema BlogPostFields {
-  readonly slug: string
-  readonly title: string
+  readonly slug: BlogPostFieldsNonemptyText
+  readonly title: BlogPostFieldsNonemptyText
   readonly summary: string
-  readonly authorName: string
+  readonly authorName: BlogPostFieldsNonemptyText
   readonly body: ReadonlyArray<BlogBlock>
-  readonly coverMediaId: string | null
+  readonly coverMediaId: BlogPostFieldsNonemptyText | null
 }
 
 export schema SaveBlogPostBody {
   readonly post: BlogPostFields
-  readonly revision: number
+  readonly revision: BlogPostRevisionValue
 }
 
 export schema BlogPostAction = "publish" | "withdraw" | "detachVideo"
