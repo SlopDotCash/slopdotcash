@@ -57,7 +57,7 @@ export const ProjectRecord = Schema.Struct({
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
   steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
-  links: Schema.Struct({ repository: Schema.String }),
+  links: Schema.Struct({ repository: Schema.String, x: Schema.optional(Schema.String) }).check(Schema.makeFilter((links) => { const x = links.x; if (x === undefined) return true; const parsed = URL.parse(x); return x.length >= 1 && x.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(x) && parsed !== null && parsed.origin === "https://x.com" && parsed.username === "" && parsed.password === "" && parsed.hash === "" && parsed.search === "" && /^\/[A-Za-z0-9_]{1,15}$/u.test(parsed.pathname); }, { expected: "the project X link is an X profile URL still" })),
   repositories: Schema.Array(Repository),
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
