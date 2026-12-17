@@ -27,6 +27,11 @@ export const allocationDisplays = Object.freeze({
   Unclaimed: { presentation: { tone: "Neutral", icon: "Alert", label: "Unclaimed" } },
 } as const satisfies Record<AllocationPhase, AllocationDisplay>);
 
+for (const display of Object.values(allocationDisplays)) {
+  Object.freeze(display.presentation);
+  Object.freeze(display);
+}
+
 /** @throws {never} */
 export function allocationPhase({ recordedTransfer, closed, registeredWallet, beforeDeadline }: AllocationFacts): AllocationPhase {
   if (recordedTransfer) return "Sent";
