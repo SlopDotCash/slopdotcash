@@ -13,7 +13,9 @@ export function dayOfMillis(millis: number): number {
 
 /** @throws {never} */
 export function dayText(day: number): string {
+  if (!Number.isSafeInteger(day)) return "";
   const date = new Date(day * dayMillis);
+  if (!Number.isFinite(date.getTime())) return "";
   return `${padded(date.getUTCFullYear(), 4)}-${padded(date.getUTCMonth() + 1, 2)}-${padded(date.getUTCDate(), 2)}`;
 }
 
