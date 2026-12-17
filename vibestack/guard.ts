@@ -273,11 +273,60 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Lighthouse options that take the next word as their value, read as inputs or settings rather than output paths. */
+const LIGHTHOUSE_VALUES = new Set(["--additional-trace-categories", "--config-path", "--preset", "--chrome-flags", "--port", "--hostname", "--form-factor", "--emulatedUserAgent", "--max-wait-for-load", "--url-file", "--cli-flags-path", "--locale", "--throttling-method", "--extra-headers", "--precomputed-lantern-data-path", "--channel"]);
+
+/** Lighthouse options whose value is a list: each following word that is not an option belongs to it. */
+const LIGHTHOUSE_ARRAYS = new Set(["--only-audits", "--only-categories", "--skip-audits", "--blocked-url-patterns", "--plugins"]);
+
+/**
+ * The files Lighthouse writes: its `--output-path` (unless that is `stdout`), the report file it saves in the
+ * directory it runs in for HTML or CSV output with no path (the default), its `--lantern-data-output-path`, and
+ * the artifacts folder `--gather-mode`/`-G` saves to (`latest-run` by default), which on its own quits before
+ * any report. JSON output with no path, and the options that print and exit, write nothing.
+ */
+function lighthouseWrites(args: string[], dir: string): string[] {
+  const formats: string[] = [];
+  let outputPath: string | undefined, lantern: string | undefined, gather: string | undefined, audit = false, exits = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    const inline = eq === -1 ? undefined : word.slice(eq + 1);
+    const value = () => inline ?? (args[at + 1] !== undefined && !args[at + 1]!.startsWith("-") ? args[++at] : undefined);
+    const short = /^-([GA]+)(?:=(.*))?$/.exec(word) ?? /^-([GA]+)([^GA=].*)$/.exec(word);
+    if (/^--(?:help|version|list-all-audits|list-trace-categories)$/.test(name)) { if (inline !== "false") exits = true; }
+    else if (name === "--output") {
+      for (let format = value(); format !== undefined; format = args[at + 1] !== undefined && !args[at + 1]!.startsWith("-") ? args[++at] : undefined) formats.push(...format.split(",").filter(Boolean));
+    } else if (name === "--output-path") outputPath = value() ?? "";
+    else if (name === "--lantern-data-output-path") lantern = value();
+    else if (name === "--gather-mode") gather = value() || "latest-run";
+    else if (name === "--audit-mode") { audit = true; value(); }
+    else if (short) {
+      if (short[1]!.includes("G")) gather = short[2] || "latest-run";
+      if (short[1]!.includes("A")) audit = true;
+    } else if (LIGHTHOUSE_VALUES.has(name) || name.startsWith("--throttling.") || name.startsWith("--screenEmulation.")) value();
+    else if (LIGHTHOUSE_ARRAYS.has(name)) { value(); while (inline === undefined && args[at + 1] !== undefined && !args[at + 1]!.startsWith("-")) at++; }
+  }
+  if (exits) return [];
+  const at = (target: string) => path.resolve(dir, target.replace(/^~(?=$|\/)/, os.homedir()));
+  const out: string[] = [];
+  if (gather !== undefined) out.push(at(gather));
+  if (gather !== undefined && !audit) return out;
+  if (outputPath) { if (outputPath !== "stdout") out.push(at(outputPath)); }
+  else if (outputPath === undefined && (formats.length === 0 || formats.some((format) => format === "html" || format === "csv"))) out.push(dir);
+  if (lantern) out.push(at(lantern));
+  return out;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the report and artifacts files Lighthouse writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const lighthouse = verb === "lighthouse" || verb?.endsWith("/lighthouse") ? lighthouseWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...lighthouse].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
