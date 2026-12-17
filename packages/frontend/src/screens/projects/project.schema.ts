@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ receiptPolicy: Schema.optional(Schema.Struct({ bindings: Schema.optional(Schema.Array(Schema.Struct({ activatedAt: Schema.optional(Schema.String) }))) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.receiptPolicy?.bindings === undefined || project.terms.receiptPolicy.bindings.every((binding, index, bindings) => typeof binding.activatedAt === "string" && Number.isFinite(Date.parse(binding.activatedAt)) && (index === 0 || Date.parse(binding.activatedAt) > Date.parse(bindings[index - 1].activatedAt))), { expected: "the receipt policy bindings are strictly activation ordered still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
