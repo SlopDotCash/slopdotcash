@@ -239,11 +239,16 @@ function isPackRef(value: unknown): value is PackRef {
 const oldestFirst = <R extends PackRef>(refs: readonly R[]): R[] => [...refs].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.sha256 < b.sha256 ? -1 : 1));
 
 /** A slot's packs, the newest SLOT_REFS of them; [] for a body that is not a slot. */
-function parseSlot(body: Buffer): PackRef[] {
+export function parseSlot(body: Buffer): PackRef[] {
   try {
     const slot: unknown = JSON.parse(body.toString("utf8"));
-    return isRecord(slot) && slot.v === 1 && Array.isArray(slot.packs)
-      ? oldestFirst(slot.packs.filter(isPackRef).map(({ sha256, bytes, entries, at }) => ({ sha256, bytes, entries, at }))).slice(-SLOT_REFS) : [];
+    if (!isRecord(slot) || slot.v !== 1 || !Array.isArray(slot.packs)) return [];
+    const bySha = new Map<string, PackRef>();
+    for (const ref of slot.packs.filter(isPackRef).map(({ sha256, bytes, entries, at }) => ({ sha256, bytes, entries, at }))) {
+      const known = bySha.get(ref.sha256);
+      if (!known || Date.parse(ref.at) >= Date.parse(known.at)) bySha.set(ref.sha256, ref);
+    }
+    return oldestFirst([...bySha.values()]).slice(-SLOT_REFS);
   } catch {
     return [];
   }
