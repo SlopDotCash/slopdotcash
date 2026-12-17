@@ -5,9 +5,10 @@ const DECIMAL = /^(?:0|[1-9][0-9]{0,38})$/u;
 
 /** @throws {never} */
 export function decimalAmount(text: string): Amount | undefined {
-  if (!DECIMAL.test(text)) return undefined;
+  const trimmed = text.trim();
+  if (!DECIMAL.test(trimmed)) return undefined;
   const limbs: number[] = [];
-  for (let end = text.length; end > 0; end -= 3) limbs.push(Number(text.slice(Math.max(0, end - 3), end)));
+  for (let end = trimmed.length; end > 0; end -= 3) limbs.push(Number(trimmed.slice(Math.max(0, end - 3), end)));
   return limbs;
 }
 
