@@ -71,6 +71,26 @@ describe("inboxMime", () => {
     expect(raw).toContain("Subject: Slopbot: Surplus request failed\r\n");
   });
 
+  it("folds a long ASCII subject into encoded words instead of one overlong header line", () => {
+    const subject = `Slopbot: ${"a very long subject line ".repeat(12)}end`;
+    const raw = inboxMime({
+      from: "notify@slop.cash",
+      to: "admin@slop.cash",
+      subject,
+      date: "Sat, 05 Dec 2026 00:00:00 +0000",
+      deliveryId: "del-4",
+      attempt: 1,
+      text: "Hello",
+      unsubscribeUrl: "",
+    });
+    const [headers] = raw.split("\r\n\r\n");
+    const subjectLines = (headers ?? "").split("\r\n").filter((line) => line.startsWith("Subject:") || line.startsWith(" =?"));
+    expect(subjectLines.length).toBeGreaterThan(1);
+    for (const line of subjectLines) expect(line.length).toBeLessThanOrEqual(81);
+    const words = [...(headers ?? "").matchAll(/=\?UTF-8\?B\?([A-Za-z0-9+/=]+)\?=/gu)].map((match) => match[1] ?? "");
+    expect(words.map((word) => Buffer.from(word, "base64").toString("utf8")).join("")).toBe(subject);
+  });
+
   it("strips invisible and bidi characters from headers", () => {
     const raw = inboxMime({
       from: "Slop \u202etxt.exe\u202c <notify@slop.cash>",
