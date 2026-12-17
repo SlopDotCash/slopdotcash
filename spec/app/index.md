@@ -206,7 +206,9 @@ pure val segmentValues = frontendAddresses.union(Set("points", "account", "walle
 same form with that repository and the named source, and `/go/<source>/<path>`
 forwards to the named page with the source as `src`, so a project created from
 the form is traced to the link that brought its maintainer (operator decision,
-16 December 2026).
+16 December 2026). The site's own code answers these links, because
+Cloudflare's redirect file fills a placeholder only in a path, never in a query;
+an address that is not one of these shapes falls through to that file.
 
 ### The blog addresses are unknown to the shell
 
