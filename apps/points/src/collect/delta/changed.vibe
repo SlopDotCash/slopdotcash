@@ -212,6 +212,10 @@ effect function listedOpen(repository: Repository, kind: "IssueItem" | "PullRequ
       total = total ?? page.totalCount
       if (page.totalCount !== total) changed = true
       for (const listed of page.references) if (!versions.has(listed.nodeId)) versions.set(listed.nodeId, listed.openVersion)
+      if (total !== undefined && versions.size > total) {
+        changed = true
+        break
+      }
       if (!page.hasNextPage || page.endCursor === null) break
       if (visited.has(page.endCursor)) throw new CensusBroken({ message: `Open ${source.label} cursor did not advance` })
       visited.add(page.endCursor)
