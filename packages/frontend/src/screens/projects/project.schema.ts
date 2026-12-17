@@ -22,7 +22,7 @@ const Reward = Schema.Struct({
   monthlyCapMinor: Schema.String,
   monthlyCapDisplay: Schema.String,
   chain: Schema.optional(Schema.NullOr(Schema.String)),
-  cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
+  cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String })).check(Schema.makeFilter((caps) => caps.length > 0, { expected: "the project reward cycle caps list is nonempty still holds once more still holds" }))),
   reviewBudget: Schema.optional(Budget),
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
