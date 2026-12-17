@@ -4,5 +4,5 @@ import type { EmailMessage as Envelope } from "@repo/platform/bindings";
 
 /** @throws {never} */
 export function envelope(mail: { readonly from: string; readonly to: string; readonly raw: string }): Envelope {
-  return new EmailMessage(mail.from, mail.to, mail.raw);
+  return new EmailMessage(mail.from.trim(), mail.to.trim(), mail.raw);
 }
