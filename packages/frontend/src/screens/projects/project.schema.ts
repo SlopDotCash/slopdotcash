@@ -27,7 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-}).check(Schema.makeFilter((reward) => reward.externalOpportunity === undefined || (reward.externalOpportunity.deadlineAt === undefined) === (reward.externalOpportunity.founderPledge === undefined), { expected: "the external opportunity carries its deadline and founder pledge together still holds" }));
+}).check(Schema.makeFilter((reward) => reward.externalOpportunity === undefined || ((reward.externalOpportunity.deadlineAt === undefined) === (reward.externalOpportunity.founderPledge === undefined) && (reward.externalOpportunity.deadlineAt === undefined || (reward.externalOpportunity.deadlineAt.trim() !== "" && reward.externalOpportunity.founderPledge !== undefined && reward.externalOpportunity.founderPledge.githubId.trim() !== ""))), { expected: "the external opportunity carries its deadline and founder pledge together still holds" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
