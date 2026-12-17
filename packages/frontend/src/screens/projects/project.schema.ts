@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  authority: Schema.optional(Schema.Struct({ proof: Schema.optional(Schema.NullOr(Schema.Struct({ policyRevision: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.authority?.proof === undefined || project.authority.proof === null || (typeof project.authority.proof.policyRevision === "string" && project.authority.proof.policyRevision.length <= 80 && /^[a-z0-9][a-z0-9._-]*$/u.test(project.authority.proof.policyRevision)), { expected: "the authority proof policy revision is a shaped revision or null" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
