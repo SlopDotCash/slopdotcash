@@ -93,18 +93,22 @@ export schema FeedReply {
   readonly byProject: boolean
 }
 
+const BoundedReplies = Schema.Array(FeedReply).check(Schema.isMaxLength(10))
+
 export schema FeedPost {
   readonly url: string
   readonly postedAt: string
   readonly text: string
   readonly repostOf: string | null
-  readonly replies: ReadonlyArray<FeedReply>
+  readonly replies: BoundedReplies
 }
+
+const BoundedPosts = Schema.Array(FeedPost).check(Schema.isMaxLength(5))
 
 export schema ProjectFeedAnswer {
   readonly schema: "slop-project-feed-v1"
   readonly projectId: string
-  readonly posts: ReadonlyArray<FeedPost>
+  readonly posts: BoundedPosts
 }
 
 const listCache = { browserSeconds: 0, edgeSeconds: 30 } as const

@@ -1,0 +1,13 @@
+// spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { ProjectFeedAnswer } from "../src/client/projects.vibe"
+
+const post = (replies: number) => ({ url: "https://bsky.app/profile/a/post/1", postedAt: "2026-12-17T00:00:00.000Z", text: "hi", repostOf: null, replies: Array.from({ length: replies }, () => ({ key: "k", handle: "a", text: "r", byProject: false })) })
+
+describe("feed answer bounds", () => {
+  it("holds at most five posts with at most ten replies each", () => {
+    assert.strictEqual(Schema.is(ProjectFeedAnswer)({ schema: "slop-project-feed-v1", projectId: "p", posts: [post(10)] }), true)
+    assert.strictEqual(Schema.is(ProjectFeedAnswer)({ schema: "slop-project-feed-v1", projectId: "p", posts: [post(11)] }), false)
+    assert.strictEqual(Schema.is(ProjectFeedAnswer)({ schema: "slop-project-feed-v1", projectId: "p", posts: Array.from({ length: 6 }, () => post(0)) }), false)
+  })
+})
