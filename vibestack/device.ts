@@ -108,9 +108,10 @@ function namesAnAddress(host: string | undefined): boolean {
   return name === "localhost" || net.isIP(name) !== 0;
 }
 
-function fromThisComputer(address: string | undefined): boolean {
-  const own = (address ?? "").replace(/^::ffff:/, "");
-  return own === "::1" || own.startsWith("127.") || Object.values(os.networkInterfaces()).some((entries) => (entries ?? []).some((entry) => entry.address === own));
+export function fromThisComputer(address: string | undefined): boolean {
+  const own = (address ?? "").toLowerCase().split("%")[0]!.replace(/^::ffff:/, "");
+  return own === "::1" || /^(?:0+:){7}0*1$/.test(own) || own.startsWith("127.")
+    || Object.values(os.networkInterfaces()).some((entries) => (entries ?? []).some((entry) => entry.address.toLowerCase() === own));
 }
 
 function askedByABrowser(req: http.IncomingMessage): boolean {
