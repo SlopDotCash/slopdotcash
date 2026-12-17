@@ -327,7 +327,7 @@ export function admitsNow(me: Asking, leases: readonly (LeaseRecord & { file: st
 }
 
 /** Pure. How long a waiting lease sleeps before asking again: longer the more wait, so many waiters do not crowd /proc and the lease files. */
-export const pollDelay = (waiting: number) => Math.min(5_000, 500 + 50 * waiting);
+export const pollDelay = (waiting: number) => Math.min(5_000, 500 + 50 * Math.max(0, Number.isFinite(waiting) ? waiting : 0));
 
 interface Domain { readonly levels: readonly Level[]; readonly leases: string; readonly peaks: string }
 
