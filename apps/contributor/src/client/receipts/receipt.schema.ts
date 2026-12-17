@@ -22,9 +22,11 @@ export const ServerRunId = concreteIdentifier(160);
 export const TraceObjectId = Schema.String.check(Schema.isPattern(/^sha256:[0-9a-f]{64}$/));
 
 // An Ed25519 public key is 32 bytes and a signature 64 bytes, so their unpadded
-// base64url forms are exactly 43 and 86 characters, and the final character
-// carries only the top two bits of its group, so it is one of A, Q, g, w.
-export const DevicePublicKey = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{42}[AQgw]$/));
+// base64url forms are exactly 43 and 86 characters. The key's final character
+// carries four bits (42 characters cover 252 of 256 bits), so it is one of the
+// indices divisible by four; the signature's carries only two bits, so it is
+// one of A, Q, g, w.
+export const DevicePublicKey = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/));
 export const DeviceSignature = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{85}[AQgw]$/));
 
 export const RunUsage = Schema.Struct({
