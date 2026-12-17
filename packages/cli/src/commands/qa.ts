@@ -28,10 +28,11 @@ export async function runQa(
   if (positionals[1] !== undefined && positionals[1].trim() === "") {
     return { ok: false, message: "Target directory must not be empty.", exitCode: 2 };
   }
+  const status = flags.status?.trim();
   for (const [name, value] of [
     ["--base", flags.base],
     ["--story", flags.story],
-    ["--status", flags.status],
+    ["--status", status],
     ["--evidence", flags.evidence],
     ["--note", flags.note],
     ["--branch", flags.branch],
@@ -53,7 +54,7 @@ export async function runQa(
     strings: [
       ["--base", flags.base],
       ["--story", flags.story],
-      ["--status", flags.status],
+      ["--status", status],
       ["--evidence", flags.evidence],
       ["--note", flags.note],
       ["--branch", flags.branch],
