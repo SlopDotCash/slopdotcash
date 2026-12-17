@@ -36,7 +36,7 @@ export async function appendJsonlRotated(file: string, entry: unknown, lockPath:
   let appended = false;
   try {
     await withLock(lockPath, () => {
-      fs.appendFileSync(file, JSON.stringify(entry) + "\n");
+      fs.appendFileSync(file, (JSON.stringify(entry) ?? "null") + "\n");
       appended = true;
       if (fs.statSync(file).size <= maxBytes) return;
       const lines = fs.readFileSync(file, "utf8").trimEnd().split("\n");
@@ -45,7 +45,7 @@ export async function appendJsonlRotated(file: string, entry: unknown, lockPath:
     }, 60_000);
   } catch {
     if (!appended) {
-      try { fs.appendFileSync(file, JSON.stringify(entry) + "\n"); } catch { /* best-effort log */ }
+      try { fs.appendFileSync(file, (JSON.stringify(entry) ?? "null") + "\n"); } catch { /* best-effort log */ }
     }
   }
 }
