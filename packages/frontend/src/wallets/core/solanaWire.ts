@@ -65,9 +65,9 @@ export function signedCompletesPrepared(prepared: Uint8Array, signed: Uint8Array
   //@ type prepared number[]
   //@ type signed number[]
   //@ type destination number[]
-  //@ ensures \result <==> (prepared.length >= 197 && prepared[0] == 2 && signed.length == prepared.length && signed[0] == 2 && zeroBetween(prepared, 65, 129) && sameBetween(prepared, signed, 1, 65) && sameBetween(prepared, signed, 129, prepared.length) && prepared[129] == 2 && 2 <= prepared[132] && prepared[132] <= 127 && destination.length == 32 && matchesAt(prepared, 165, destination, 0))
+  //@ ensures \result <==> (prepared.length >= 197 && prepared[0] == 2 && signed.length == prepared.length && signed[0] == 2 && zeroBetween(prepared, 65, 129) && sameBetween(prepared, signed, 1, 65) && sameBetween(prepared, signed, 129, prepared.length) && prepared[129] == 2 && prepared[130] == 1 && 2 <= prepared[132] && prepared[132] <= 127 && destination.length == 32 && matchesAt(prepared, 165, destination, 0))
   if (prepared.length < 197 || prepared[0] !== 2 || signed.length !== prepared.length || signed[0] !== 2) return false;
   if (!zeroBetween(prepared, 65, 129) || !sameBetween(prepared, signed, 1, 65) || !sameBetween(prepared, signed, 129, prepared.length)) return false;
-  if (prepared[129] !== 2 || prepared[132] < 2 || prepared[132] > 127 || destination.length !== 32) return false;
+  if (prepared[129] !== 2 || prepared[130] !== 1 || prepared[132] < 2 || prepared[132] > 127 || destination.length !== 32) return false;
   return matchesAt(prepared, 165, destination, 0);
 }
