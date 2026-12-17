@@ -144,6 +144,18 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Biconomy, StackHawk, Logfire and WarpStream credentials", () => {
+    const tokens = ["mee_A1b2C3d4E5f6G7h8I9j0K1", "mee_Z9y8X7w6V5u4T3s2R1q0P9", "hawk.AAaa11AAaa22AAaa33AA.BBbb44BBbb55BBbb66BB", "hawk.Cc77Dd88Ee99Ff00Gg11.Hh22Ii33Jj44Kk55Ll66", "pylf_v1_us_A1b2C3d4E5f6G7h8I9j0", "pylf_v2_eu_Z9y8X7w6V5u4T3s2R1q0", "aks_A1b2C3d4E5f6G7h8I9j0K1L2", "aks_v2_Z9y8X7w6V5u4T3s2R1q0P9O8"];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "mee_short mee_abcdefghijklmnopqrst hawk.short.short hawk.AAAAAAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBB pylf_v1_us_short pylf_v1_us_abcdefghijklmnopqrst pylf_token_A1b2C3d4E5f6G7h8I9j0 aks_short aks_abcdefghijklmnopqrst akn_example_agent_key";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
