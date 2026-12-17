@@ -150,18 +150,28 @@ function clipToBox(box: Box, fromX: number, fromY: number, toX: number, toY: num
   return [cx + dx * t, cy + dy * t];
 }
 
-function segmentHitsBox(x1: number, y1: number, x2: number, y2: number, box: Box, margin: number): boolean {
+export function segmentHitsBox(x1: number, y1: number, x2: number, y2: number, box: Box, margin: number): boolean {
   const minX = box.x - margin;
   const maxX = box.x + box.w + margin;
   const minY = box.y - margin;
   const maxY = box.y + box.h + margin;
-  for (let i = 1; i <= 7; i++) {
-    const t = i / 8;
-    const px = x1 + (x2 - x1) * t;
-    const py = y1 + (y2 - y1) * t;
-    if (px >= minX && px <= maxX && py >= minY && py <= maxY) return true;
+  let tMin = 0;
+  let tMax = 1;
+  for (const [start, delta, lo, hi] of [
+    [x1, x2 - x1, minX, maxX],
+    [y1, y2 - y1, minY, maxY],
+  ] as const) {
+    if (delta === 0) {
+      if (start < lo || start > hi) return false;
+      continue;
+    }
+    const near = (lo - start) / delta;
+    const far = (hi - start) / delta;
+    tMin = Math.max(tMin, Math.min(near, far));
+    tMax = Math.min(tMax, Math.max(near, far));
+    if (tMin > tMax) return false;
   }
-  return false;
+  return true;
 }
 
 function layoutEnumNodes(graph: SpecModelGraph, showInv: boolean, compact: boolean): PositionedNode[] {
