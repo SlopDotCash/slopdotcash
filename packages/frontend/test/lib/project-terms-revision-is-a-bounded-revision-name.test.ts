@@ -28,4 +28,5 @@ it(`refuses a project where the project terms revision is a bounded revision nam
   expect(projectOf(projectOfFields({ terms: { revision: "-demo" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { revision: "Demo" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { revision: "de mo" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { revision: "d".repeat(81) } }))).toBeUndefined();
 });
