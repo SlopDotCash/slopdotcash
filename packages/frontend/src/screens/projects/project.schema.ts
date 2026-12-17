@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(Schema.Unknown.check(Schema.makeFilter((funding) => funding === null || (typeof funding === "object" && !Array.isArray(funding) && funding.mode === "direct-noncustodial"), { expected: "the project funding mode is direct noncustodial still" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
