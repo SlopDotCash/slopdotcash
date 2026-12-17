@@ -1,0 +1,11 @@
+// spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"
+import { assert, describe, it } from "@effect/vitest"
+import { NetworkNames } from "../src/bindingConsent/deployments.vibe"
+
+describe("network names shape", () => {
+  it("names its shaped fields", () => {
+    const good = ["base"]
+    assert.strictEqual(Schema.is(NetworkNames)(good), true)
+    assert.strictEqual(Schema.is(NetworkNames)([""]), false)
+  })
+})

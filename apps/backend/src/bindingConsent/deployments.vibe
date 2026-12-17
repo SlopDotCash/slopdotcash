@@ -74,7 +74,8 @@ const EscrowManifest = Schema.Struct({
   escrow: Schema.optionalKey(Policy),
   securityBounty: Schema.optionalKey(Schema.Struct({ settlement: Schema.optionalKey(Policy) })),
 })
-const NetworkNames = Schema.Array(Schema.String)
+const NetworkNamesNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export const NetworkNames = Schema.Array(NetworkNamesNonemptyText)
 const RpcUrls = Schema.Record(Schema.String, Schema.Unknown)
 
 export function deploymentModel(deployment: PaymentDeployment): Deployment {
