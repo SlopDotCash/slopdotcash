@@ -6,12 +6,13 @@ import { type Method, type Path, type PublicProject, type Registration, publicRe
 import { getReferralsProjects } from "../client/refusals.vibe"
 import { type ReferredProject, type ReferredProjects, referredProjects } from "../client/referrals.vibe"
 
-schema ReferredRow {
+const ReferredRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ReferredRow {
   id: string
   status: string
   created_at: string
   referrer_github_id: string
-  referrer_github_login: string
+  referrer_github_login: ReferredRowNonemptyText
 }
 
 const listing = "slop-referred-projects-v1"

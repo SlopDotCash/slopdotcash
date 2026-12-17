@@ -1,0 +1,11 @@
+// spec/backend/referralProjects.md, "Every registered project with complete immutable attribution appears, in registry order"
+import { assert, describe, it } from "@effect/vitest"
+import { ReferredRow } from "../src/referrals/projects.vibe"
+
+describe("referred row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "p1", status: "active", created_at: "2026-12-18T00:00:00Z", referrer_github_id: "42", referrer_github_login: "octo" }
+    assert.strictEqual(Schema.is(ReferredRow)(good), true)
+    assert.strictEqual(Schema.is(ReferredRow)({ id: "p1", status: "active", created_at: "2026-12-18T00:00:00Z", referrer_github_id: "42", referrer_github_login: "" }), false)
+  })
+})
