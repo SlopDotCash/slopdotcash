@@ -47,6 +47,11 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const CopyrightTerms = Schema.Struct({
+  model: Schema.Literals(["sponsor-owned", "contributor-retained", "mixed", "unknown"]),
+  claimedLegalHolder: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => value.replace(/[\u200B-\u200D\u2060\uFEFF]/gu, "").trim().length >= 1 && value.length <= 240, { expected: "the project copyright model matches its claimed legal holder still still still still still" }))),
+}).check(Schema.makeFilter((copyright) => copyright.model === "sponsor-owned" ? copyright.claimedLegalHolder !== null : copyright.claimedLegalHolder === null, { expected: "the project copyright model matches its claimed legal holder still still still still still" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +67,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ copyright: CopyrightTerms })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
