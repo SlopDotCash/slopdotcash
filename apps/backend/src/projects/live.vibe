@@ -13,7 +13,8 @@ import { type Manifest, ProjectRow, manifestOf, revisionRead, revisionsOf } from
 
 schema ListingFacts { steward_type: string | null; from_application: number; applicant_github_id: string | null; first_actor_github_id: string | null; intake_repository: string | null }
 schema KeyHolder { project_id: string }
-schema ProjectId { id: string }
+const ProjectIdNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ProjectId { id: ProjectIdNonemptyText }
 schema ManifestRow { id: string; status: "active" | "paused"; revision: number; manifest: string; manifest_sha256: string; updated_at: string }
 
 const networks: Readonly<Record<string, Network>> = { base: "Base", ethereum: "Ethereum", robinhood: "Robinhood", solana: "Solana" }
