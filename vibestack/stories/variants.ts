@@ -85,7 +85,12 @@ export function plan(c: Found, cap: number): Plan {
     const addSpy = refuses && !hasClick;
     const spied = addSpy ? { ...set, onClick: new Code("fn()") } : set;
     const code = `{ ${[...from.map((f) => `...${f}`), ...fields(spied)].join(", ")} }`;
-    if (!all.some((s) => s.name === pascal(label))) all.push({ name: pascal(label), kind, code, shown, refuses, usesFn: addSpy });
+    const name = pascal(label);
+    if (all.some((s) => s.name === name)) {
+      if ((kind === "example" || kind === "state") && name === "Default") {
+        diagnostics.push(`${c.name}: \`${kind}s\` names "${label}", which is the generated Default story's name; rename it so it is not dropped`);
+      }
+    } else all.push({ name, kind, code, shown, refuses, usesFn: addSpy });
   };
   const prop = (...names: string[]) => c.props.find((p) => names.includes(p.name));
 
