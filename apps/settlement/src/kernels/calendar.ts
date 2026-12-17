@@ -20,7 +20,7 @@ export const FIRST_PERIOD = period(firstAutomaticPeriod);
 
 /** @throws {never} */
 export function parsePeriod(text: string): Period | undefined {
-  const match = PERIOD_TEXT.exec(text);
+  const match = PERIOD_TEXT.exec(text.trim());
   const value = match ? Number(match[1]) * 100 + Number(match[2]) : 0;
   return isPeriod(value) ? value : undefined;
 }
