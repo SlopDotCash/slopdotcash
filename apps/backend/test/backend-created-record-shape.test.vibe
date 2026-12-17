@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "A sign-in asks the account's own authorization server for permission to create posts and nothing else"
+import { assert, describe, it } from "@effect/vitest"
+import { CreatedRecord } from "../src/bluesky/oauth.vibe"
+
+describe("created record shape", () => {
+  it("names its shaped fields", () => {
+    const good = { uri: "at://did:plc:x/app.bsky.feed.post/1" }
+    assert.strictEqual(Schema.is(CreatedRecord)(good), true)
+    assert.strictEqual(Schema.is(CreatedRecord)({ uri: "" }), false)
+  })
+})
