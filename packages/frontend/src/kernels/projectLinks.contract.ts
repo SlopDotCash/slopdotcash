@@ -38,12 +38,16 @@ export const anythingButOneXProfileIsRefused = vectors<string, boolean>([
   ["https://user:pass@x.com/slopcash", false],
   ["ftp://x.com/slopcash", false],
   ["x.com", false],
+  ["@home", false],
+  ["https://x.com/settings", false],
+  ["https://x.com/Login", false],
 ], (input) => normalizeXInput(input).ok);
 
 export const aStoredXLinkShowsAsItsHandle = vectors<string | undefined, readonly [string | null, string]>([
   ["https://x.com/Slop_Cash_1", ["Slop_Cash_1", "@Slop_Cash_1"]],
   ["https://x.com/slopcash/status/1", [null, "https://x.com/slopcash/status/1"]],
   ["https://twitter.com/slopcash", [null, "https://twitter.com/slopcash"]],
+  ["https://x.com/home", [null, "https://x.com/home"]],
   [undefined, [null, ""]],
 ], (url) => [xHandle(url), xInputValue(url)]);
 
