@@ -40,6 +40,13 @@ function listSpecs(rootDir: string): readonly string[] {
   if (!fs.existsSync(specDir)) return [];
   return fs
     .globSync("**/*.md", { cwd: specDir })
+    .filter((rel) => {
+      try {
+        return fs.statSync(path.join(specDir, rel)).isFile();
+      } catch {
+        return false;
+      }
+    })
     .map((rel) => `spec/${rel.split(path.sep).join("/")}`)
     .sort();
 }
