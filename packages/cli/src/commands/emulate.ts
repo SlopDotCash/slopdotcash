@@ -83,7 +83,7 @@ export async function runEmulate(
       ["--out", flags.out],
       ["--capture", flags.capture],
       ["--emulator-url", flags["emulator-url"]],
-      ["--path", flags.path],
+      ["--path", flags.path?.trim()],
       ["--timeout", normalizedTimeout],
     ],
     multiStrings: [
