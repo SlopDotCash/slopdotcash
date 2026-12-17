@@ -195,6 +195,8 @@ const theme = (): Plugin => {
 };
 
 /** Reuses the VibeLang JS already compiled by `scripts/build.mjs`, skipping a duplicate compiler run during `pnpm build`. */
+export const insidePackagesDir = (rel: string): boolean => rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+
 const precompiledVibe = (outDir: string): Plugin => ({
   name: "studio-precompiled-vibe",
   enforce: "pre",
@@ -202,7 +204,7 @@ const precompiledVibe = (outDir: string): Plugin => ({
     if (!importer || !source.endsWith(".vibe")) return undefined;
     const abs = path.resolve(path.dirname(importer), source);
     const rel = path.relative(packagesDir, abs);
-    if (rel.startsWith("..") || path.isAbsolute(rel)) return undefined;
+    if (!insidePackagesDir(rel)) return undefined;
     const compiled = path.join(outDir, rel.replace(/\.vibe$/, ".js"));
     return fs.existsSync(compiled) ? compiled : undefined;
   },
