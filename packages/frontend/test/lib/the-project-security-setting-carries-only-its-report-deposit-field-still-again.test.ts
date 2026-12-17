@@ -26,4 +26,7 @@ it(`refuses a project where the project security setting carries only its report
   expect(projectOf(projectOfFields({ security: { reportDeposit: true, extra: 1 } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ security: { deposit: true } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ security: [] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ security: { reportDeposit: "false" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ security: { reportDeposit: 0 } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ security: { reportDeposit: null } }))).toBeUndefined();
 });
