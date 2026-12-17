@@ -273,11 +273,29 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The path an Angular build writes: the directory `ng build --output-path` names, the last one winning; nothing for a run that only shows help, or for any other `ng` command. */
+function angularWrites(args: string[], dir: string): string[] {
+  if (args[0] !== "build" && args[0] !== "b") return [];
+  let output: string | undefined;
+  for (let at = 1; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    if (/^--help(?:=(?:true|json|JSON))?$/.test(word)) return [];
+    const attached = /^--output-path=(.+)$/.exec(word);
+    if (attached) output = attached[1];
+    else if (word === "--output-path" && args[at + 1] && !args[at + 1]!.startsWith("-")) output = args[++at];
+    else if (/^(?:-c|--(?:allowed-common-js-dependencies|allowed-non-peer-dependencies|base-href|browser|compilation-mode|conditions|configuration|cross-origin|define|deploy-url|external-dependencies|i18n-duplicate-translation|i18n-missing-translation|index|inline-style-language|localize|output-hashing|output-mode|poll|polyfills|scripts|server|service-worker|styles|ts-config|web-worker-ts-config))$/.test(word) && args[at + 1] && !args[at + 1]!.startsWith("-")) at++;
+  }
+  return output ? [path.resolve(dir, output)] : [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the path an Angular build writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return verb === "ng" ? [...targets, ...angularWrites(rest, dir)] : targets;
   });
 }
 
