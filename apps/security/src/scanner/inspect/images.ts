@@ -203,7 +203,7 @@ function directory(bytes: Uint8Array, start: number, count: number, size: number
   for (let i = 0; i < count; i += 1) {
     const index = start + size * i;
     const table = printableTag(bytes, index) ? read(index) : null;
-    if (table === null) return null;
+    if (table === null || (tables.length > 0 && table.tag <= (tables[tables.length - 1]?.tag ?? ""))) return null;
     tables.push(table);
   }
   return tables;
