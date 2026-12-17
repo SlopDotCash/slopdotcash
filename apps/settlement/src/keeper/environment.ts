@@ -2,5 +2,6 @@
 
 /** @throws {never} */
 export function processVariable(name: "KEEPER_EVM_PRIVATE_KEY" | "KEEPER_SOLANA_SIGNER_SEED"): string | undefined {
-  return process.env[name];
+  const value = process.env[name];
+  return value === undefined || value.trim() === "" ? undefined : value;
 }
