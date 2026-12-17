@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.repositories.every((repository, index) => { const present = [repository.githubId, repository.nodeId, repository.countsFrom].filter((value) => value !== undefined).length; return index === 0 ? present === 0 : present === 0 || present === 3; }), { expected: "the project repository identity fields travel together" }));
+}).check(Schema.makeFilter((project) => project.repositories.every((repository, index) => { const present = [repository.githubId, repository.nodeId, repository.countsFrom].filter((value) => value !== undefined && value !== "").length; const blank = [repository.githubId, repository.nodeId, repository.countsFrom].some((value) => value === ""); if (blank) return false; return index === 0 ? present === 0 : present === 0 || present === 3; }), { expected: "the project repository identity fields travel together" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
