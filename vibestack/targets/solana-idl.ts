@@ -436,15 +436,15 @@ function isBytesType(ir: ModuleIR, t: Json): boolean {
 export function unwrapCodamaType(
   node: CodamaTypeNode,
   definedTypes: ReadonlyMap<string, CodamaTypeNode>,
-  depth = 0,
+  seen: ReadonlySet<string> = new Set(),
 ): CodamaTypeNode {
-  if (depth > 12) return node;
   if (node.kind === "definedTypeLinkNode" && node.name) {
+    if (seen.has(node.name)) return node;
     const target = definedTypes.get(node.name) ?? definedTypes.get(normalizeName(node.name));
-    return target ? unwrapCodamaType(target, definedTypes, depth + 1) : node;
+    return target ? unwrapCodamaType(target, definedTypes, new Set([...seen, node.name])) : node;
   }
   if ((node.kind === "sizePrefixTypeNode" || node.kind === "fixedSizeTypeNode") && node.type) {
-    return unwrapCodamaType(node.type, definedTypes, depth + 1);
+    return unwrapCodamaType(node.type, definedTypes, seen);
   }
   return node;
 }
