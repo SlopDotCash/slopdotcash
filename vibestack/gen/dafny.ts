@@ -255,12 +255,16 @@ interface ExprState {
   inConst: boolean;
 }
 
-function unrollWith(e: Json): { base: Json; updates: [string, Json][] } {
+export function unrollWith(e: Json): { base: Json; updates: [string, Json][] } {
   const updates: [string, Json][] = [];
   for (; e.kind === "app" && e.opcode === "with"; e = e.args[0]) {
     updates.unshift([e.args[1].value as string, e.args[2]]);
   }
-  return { base: e, updates };
+  // A Dafny record update may name a field once; a Quint chain that updates
+  // the same field again keeps the last value, as the chain itself does.
+  const last = new Map<string, [string, Json]>();
+  for (const update of updates) { last.delete(update[0]); last.set(update[0], update); }
+  return { base: e, updates: [...last.values()] };
 }
 
 function withScope<T>(st: ExprState, names: string[], render: () => T): T {
