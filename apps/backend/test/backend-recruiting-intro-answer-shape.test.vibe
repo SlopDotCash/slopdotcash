@@ -1,0 +1,11 @@
+// spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+import { assert, describe, it } from "@effect/vitest"
+import { RecruitingIntroAnswer } from "../src/client/recruiting.vibe"
+
+describe("recruiting intro answer shape", () => {
+  it("names an introduction id, target login and creation instant", () => {
+    const good = { id: "intro-1", targetLogin: "gondal-1", deliveredVia: "inbox", createdAt: "2026-12-17T00:00:00.000Z" }
+    assert.strictEqual(Schema.is(RecruitingIntroAnswer)(good), true)
+    assert.strictEqual(Schema.is(RecruitingIntroAnswer)({ ...good, id: "", targetLogin: "-bad-", createdAt: "soon" }), false)
+  })
+})

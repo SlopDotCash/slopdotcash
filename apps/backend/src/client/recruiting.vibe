@@ -57,11 +57,15 @@ export schema RecruitingIntroBody {
   readonly projectId?: string | null
 }
 
+const RecruitingIntroIdText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const RecruitingIntroLoginText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(value)))
+const RecruitingIntroInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+
 export schema RecruitingIntroAnswer {
-  readonly id: string
-  readonly targetLogin: string
+  readonly id: RecruitingIntroIdText
+  readonly targetLogin: RecruitingIntroLoginText
   readonly deliveredVia: "inbox"
-  readonly createdAt: string
+  readonly createdAt: RecruitingIntroInstantText
 }
 
 export const getRecruitingOptIn = route({
