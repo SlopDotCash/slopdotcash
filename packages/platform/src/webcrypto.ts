@@ -23,7 +23,7 @@ export function pkcs8FromPem(pem: string): Uint8Array<ArrayBuffer> {
   const match = pemBlock.exec(pem);
   if (match === null || match[1] !== match[3]) throw new Error("The private key is not PEM text");
   const pkcs1 = match[1] === "RSA ";
-  const body = match[2].replace(/\s+/gu, "");
+  const body = match[2].replace(/^[A-Za-z][A-Za-z0-9-]*:.*$/gmu, "").replace(/\s+/gu, "");
   if (body.length === 0 || !base64Body.test(body)) throw new Error("The private key is not PEM text");
   const der = Uint8Array.from(atob(body), (character) => character.charCodeAt(0));
   if (!pkcs1) return der;
