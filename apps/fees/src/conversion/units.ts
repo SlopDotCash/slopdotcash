@@ -19,7 +19,7 @@ export function quoteValue(value: bigint): number {
   //@ requires value >= 0
   //@ ensures value <= 9007199254740991 ==> \result == value
   //@ ensures value > 9007199254740991 ==> \result == 9007199254740992
-  return value > 9007199254740991n ? 9007199254740992 : Number(value);
+  return value < 0n ? 0 : value > 9007199254740991n ? 9007199254740992 : Number(value);
 }
 
 //@ pure
