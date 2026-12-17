@@ -1,0 +1,11 @@
+// spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+import { assert, describe, it } from "@effect/vitest"
+import { RecruitingDirectoryAnswer } from "../src/client/recruiting.vibe"
+
+describe("recruiting directory answer shape", () => {
+  it("names its shaped fields", () => {
+    const good = { members: [], languages: ["TypeScript"], projects: ["slop"] }
+    assert.strictEqual(Schema.is(RecruitingDirectoryAnswer)(good), true)
+    assert.strictEqual(Schema.is(RecruitingDirectoryAnswer)({ members: [], languages: [""], projects: [""] }), false)
+  })
+})

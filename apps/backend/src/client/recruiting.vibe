@@ -35,10 +35,12 @@ export schema RecruitingDirectoryEntry {
   readonly optedInAt: string
 }
 
+const RecruitingDirectoryNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const RecruitingDirectoryItems = Schema.Array(RecruitingDirectoryNonemptyText)
 export schema RecruitingDirectoryAnswer {
   readonly members: ReadonlyArray<RecruitingDirectoryEntry>
-  readonly languages: ReadonlyArray<string>
-  readonly projects: ReadonlyArray<string>
+  readonly languages: RecruitingDirectoryItems
+  readonly projects: RecruitingDirectoryItems
 }
 
 export schema RecruitingProfileStatus {
