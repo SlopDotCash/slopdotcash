@@ -27,7 +27,8 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+  maintainerShareHistory: Schema.optional(Schema.Array(Schema.Struct({ basisPoints: Schema.Number, throughCycle: Schema.String }))),
+}).check(Schema.makeFilter((reward) => reward.maintainerShareHistory === undefined || (reward.kind === "monthly-pool" && reward.maintainerShareHistory.length > 0 && reward.maintainerShareHistory.every((entry, index, history) => Number.isSafeInteger(entry.basisPoints) && entry.basisPoints >= 0 && entry.basisPoints <= 3000 && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.throughCycle) && (index === 0 || entry.throughCycle > (history[index - 1]?.throughCycle ?? "")))), { expected: "the nonempty maintainer share history stays chronological whole basis points on a monthly pool still holds once more" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
