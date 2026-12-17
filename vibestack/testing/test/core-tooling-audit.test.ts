@@ -100,7 +100,29 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(matches.some((m) => m.path.includes("api_secret"))).toBe(true);
   });
 
-  it("scans contentType on response-shape-like objects", () => {
+  it("redacts Vikunja, fal, Ramp and Klarna credentials and flags them in findSecrets", () => {
+    const tokens = [
+      "tk_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9",
+      "tk_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1",
+      "123e4567-e89b-12d3-a456-426614174000:0123456789abcdef0123456789abcdef",
+      "123e4567-e89b-42d3-a456-426614174001:fedcba9876543210fedcba9876543210",
+      "ramp_business_tok_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9",
+      "ramp_user_jwt_Ab1Cd2Ef3Gh4Ij5Kl6Mn7.Op8Qr9St0Uv1Wx2Yz3.Zy9Xw8Vu7Ts6Rq5Po4",
+      "klarna_live_api_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv",
+      "klarna_test_api_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0Ds",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "tk_short tk_abcdefghijklmnopqrst 123e4567-e89b-12d3-a456-426614174000 123e4567-e89b-12d3-a456-426614174000:0123abcd 123e4567-e89b-12d3-a456-426614174000:0123456789abcdef0123456789abcdef0 ramp_business_tok_short ramp_business_tok_abcdefghijklmnopqrst ramp_business_client_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9 klarna_live_api_short klarna_live_api_abcdefghijklmnopqrst klarna_live_client_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+
+it("scans contentType on response-shape-like objects", () => {
     const shape = {
       contentType: "application/json; token=ghp_1234567890abcdef1234567890abcdef1234",
       body: { kind: "object", properties: {} },
