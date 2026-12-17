@@ -144,6 +144,29 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts AppSync and Nylas and Weblate and Tolgee credentials and flags them in findSecrets", () => {
+    const tokens = [
+      "da2-ab1cd2ef3gh4ij5kl6mn7op8qr",
+      "da2-zy9xw8vu7ts6rq5po4nm3lk2jh",
+      "nyk_v0_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8",
+      "nyk_v1_Zy9Xw8Vu7Ts6-Rq5Po4_Nm3Lk2Jh",
+      "wlu_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St",
+      "wlp_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf",
+      "wls_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St",
+      "tgpak_ab1cd2ef3gh4ij5kl6mn7op8qr9st0",
+      "tgpat_zy9xw8vu7ts6rq5po4nm3lk2jh1gf0",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "da2-short da2-abcdefghijklmnopqrstuv nyk_short nyk_v0_short nyk_vx_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8 wlu_short wlp_short wls_short wlu_personal_access_token tgpak_short tgpat_short tgpak_abcdefghijklmnopqrst";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
