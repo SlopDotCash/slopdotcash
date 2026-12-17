@@ -47,6 +47,58 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const FundingRoute = Schema.Struct({ address: Schema.String, asset: Schema.String, effectiveAt: Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "the project funding routes name supported non-overlapping receiving addresses still" })), network: Schema.String, replacedAt: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "the project funding routes name supported non-overlapping receiving addresses still" }))) });
+
+const FundingRoutes = Schema.Struct({ addresses: Schema.Array(FundingRoute) }).check(Schema.makeFilter((funding) => {
+  const assets: Record<string, string> = { base: "USDC", bitcoin: "BTC", ethereum: "USDC", solana: "USDC" };
+  const base58Length = (value: string) => {
+    const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    if (value.length < 32 || value.length > 44 || !/^[1-9A-HJ-NP-Za-km-z]+$/u.test(value)) return undefined;
+    let number = 0n;
+    for (const character of value) number = number * 58n + BigInt(alphabet.indexOf(character));
+    let bytes = 0;
+    for (; number > 0n; number >>= 8n) bytes += 1;
+    let zeros = 0;
+    while (value[zeros] === "1") zeros += 1;
+    return zeros + bytes;
+  };
+  const bitcoinAddress = (value: string) => {
+    if (value !== value.toLowerCase() || !value.startsWith("bc1") || value.lastIndexOf("1") !== 2 || value.length < 14 || value.length > 90) return false;
+    const data = [...value.slice(3)].map((character) => "qpzry9x8gf2tvdw0s3jn54khce6mua7l".indexOf(character));
+    if (data.some((entry) => entry < 0) || data.length < 7) return false;
+    const generators = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+    let checksum = 1;
+    for (const entry of [3, 3, 0, 2, 3, ...data]) {
+      const top = checksum >>> 25;
+      checksum = ((checksum & 0x1ffffff) << 5) ^ entry;
+      generators.forEach((generator, index) => { if ((top >>> index) & 1) checksum ^= generator; });
+    }
+    const payload = data.slice(0, -6);
+    const version = payload[0];
+    if (version === undefined || version > 16) return false;
+    let accumulator = 0;
+    let bits = 0;
+    const program: number[] = [];
+    for (const entry of payload.slice(1)) {
+      accumulator = (accumulator << 5) | entry;
+      bits += 5;
+      while (bits >= 8) { bits -= 8; program.push((accumulator >> bits) & 0xff); }
+    }
+    if (bits >= 5 || ((accumulator << (8 - bits)) & 0xff) !== 0 || program.length < 2 || program.length > 40) return false;
+    if (version === 0) return (program.length === 20 || program.length === 32) && (checksum >>> 0) === 1;
+    if (version === 1 && program.length !== 32) return false;
+    return (checksum >>> 0) === 0x2bc830a3;
+  };
+  const receivingAddress = (network: string, value: string) => network === "solana"
+    ? base58Length(value) === 32 && value !== "11111111111111111111111111111111"
+    : network === "bitcoin"
+      ? bitcoinAddress(value)
+      : /^0x[0-9a-f]{40}$/u.test(value) && value !== "0x0000000000000000000000000000000000000000" && value !== "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+  const routes = funding.addresses;
+  if (routes.length > 32) return false;
+  const seen = new Set();
+  return routes.every((route, index) => { if (!Object.hasOwn(assets, route.network) || assets[route.network] !== route.asset || !receivingAddress(route.network, route.address)) return false; if (route.replacedAt !== null && route.replacedAt <= route.effectiveAt) return false; const key = `${route.network}:${route.asset}:${route.address}`; if (seen.has(key)) return false; seen.add(key); return routes.slice(0, index).filter((other) => other.network === route.network && other.asset === route.asset).every((other) => (other.replacedAt !== null && other.replacedAt <= route.effectiveAt) || (route.replacedAt !== null && route.replacedAt <= other.effectiveAt)); }); }, { expected: "the project funding routes name supported non-overlapping receiving addresses still" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +114,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(FundingRoutes),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
