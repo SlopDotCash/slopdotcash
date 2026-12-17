@@ -40,7 +40,8 @@ export async function runQa(
       return { ok: false, message: `${name} must not be empty.`, exitCode: 2 };
     }
   }
-  if (flags.base !== undefined && flags.base.trim().startsWith("-")) {
+  const base = flags.base?.trim();
+  if (base !== undefined && base.startsWith("-")) {
     return { ok: false, message: '--base must not start with "-".', exitCode: 2 };
   }
   const resolvedPositionals =
@@ -51,7 +52,7 @@ export async function runQa(
   const args = buildDelegatedArgs({
     positionals: resolvedPositionals,
     strings: [
-      ["--base", flags.base],
+      ["--base", base],
       ["--story", flags.story],
       ["--status", flags.status],
       ["--evidence", flags.evidence],
