@@ -58,7 +58,7 @@ export const ProjectRecord = Schema.Struct({
   participation: Schema.optional(Participation),
   steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
   links: Schema.Struct({ repository: Schema.String }),
-  repositories: Schema.Array(Repository),
+  repositories: Schema.Array(Repository).check(Schema.makeFilter((value) => value.length >= 1 && value.length <= 20, { expected: "the project lists from one to twenty repositories" })),
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
