@@ -94,7 +94,7 @@ function fundingBitcoinAddress(value: string): boolean {
 }
 
 function fundingAddressValid(network: string, address: string): boolean {
-  if (network === "solana") return fundingBase58Length(address) === 32;
+  if (network === "solana") return address !== "11111111111111111111111111111111" && fundingBase58Length(address) === 32;
   if (network === "bitcoin") return fundingBitcoinAddress(address);
   return /^0x[0-9a-f]{40}$/u.test(address) && address !== "0x0000000000000000000000000000000000000000";
 }
