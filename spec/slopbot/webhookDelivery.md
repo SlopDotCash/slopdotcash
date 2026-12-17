@@ -257,8 +257,8 @@ it, its status code, its delivery time and whether it is a redelivery.
 ### A failed delivery is redelivered at most three times, never once accepted, and at most 100 a run
 
 With the App's own JWT the job reads `GET /app/hook/deliveries`, 100 entries
-a page and newest first, following GitHub's next-page cursor, at most 10
-pages a run. GitHub's numeric delivery ids are larger than a JavaScript number holds
+a page and newest first, following GitHub's next-page cursor, at most 50
+pages a run (raised from 10 by operator decision, 17 December 2026). GitHub's numeric delivery ids are larger than a JavaScript number holds
 exactly, so the job reads each id as exact text from the raw answer and uses
 it only to name the entry it asks for, and it orders entries by their
 delivery time in milliseconds; an entry with an unreadable id or time is
@@ -291,7 +291,7 @@ type Redelivery = { attempts: int, lastRedelivered: int, accepted: bool }
 pure val noRedelivery: Redelivery = { attempts: 0, lastRedelivered: 0, accepted: false }
 pure val redeliveryAttemptsPerGuid = 3
 pure val redeliveriesPerRun = 100
-pure val redeliveryPagesPerRun = 10
+pure val redeliveryPagesPerRun = 50
 pure val redeliverySettleSeconds = 300
 pure val redeliveryWindowSeconds = 252000
 pure def failedDeliveryStatus(status: int): bool = status == 0 or status >= 500

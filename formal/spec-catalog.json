@@ -45782,7 +45782,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "bea5d53799f26e38afd794460c01f1662a86ef63e78558f69f57af326bcb33b0",
+      "sha256": "c13099d54895136c8fe395c43a1a928aa03be8d8448fbec079acd6505f5e6c3c",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
