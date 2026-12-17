@@ -26,6 +26,9 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
   const signal = AbortSignal.timeout(30_000);
   let response: Response;
   for (let redirects = 0; ; redirects += 1) {
+    if (target.username !== "" || target.password !== "") {
+      throw new Error(`${pathname} carries credentials in its URL`);
+    }
     response = await fetch(target, { headers: { accept: "application/json" }, signal, redirect: "manual" });
     if (![301, 302, 303, 307, 308].includes(response.status)) break;
     const location = response.headers.get("location");
