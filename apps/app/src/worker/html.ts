@@ -41,6 +41,7 @@ export function refusal(status: number, headers: Readonly<Record<string, string>
 }
 
 /** @throws {never} */
-export function xmlDocument(xml: string | null, contentType: string): Response {
-  return new Response(xml, { headers: { "content-type": contentType, "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" } });
+export function xmlDocument(xml: string, contentType: string, head = false): Response {
+  const bytes = new TextEncoder().encode(xml);
+  return new Response(head ? null : bytes, { headers: { "content-type": contentType, "content-length": String(bytes.length), "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" } });
 }

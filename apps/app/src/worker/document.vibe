@@ -197,7 +197,7 @@ effect function blogFileResponse(environment: string | undefined, blog: BlogRead
   if ((try tierOf(environment)) !== "production" || domainOf(hostOf(hostname)) !== cashDomain) return refusal(404)
   const xml = try blog.file(path)
   if (xml === undefined) return refusal(503, { "retry-after": "60" })
-  return xmlDocument(request.method === "HEAD" ? null : xml, blogFileTypes[path])
+  return xmlDocument(xml, blogFileTypes[path], request.method === "HEAD")
 }
 
 effect function served(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined, blog: BlogReads, request: globalThis.Request) {
