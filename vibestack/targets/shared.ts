@@ -304,8 +304,8 @@ export async function withCargoLock<T>(cwd: string, fn: () => Promise<T>): Promi
   }
 }
 
-function isCargoNetworkFailure(output: string): boolean {
-  return /failed to download|could not connect|network|failed to get `|spurious network|failed to query replaced source|Could not resolve host/i.test(output);
+export function isCargoNetworkFailure(output: string): boolean {
+  return /failed to download|could not connect|failed to get `|spurious network|network is unreachable|failed to query replaced source|Could not resolve host/i.test(output);
 }
 
 function withSccacheEnv(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv | undefined {
