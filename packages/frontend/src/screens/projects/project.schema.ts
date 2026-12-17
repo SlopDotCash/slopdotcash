@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Schema.Struct({ submissionFee: Schema.optional(Schema.Struct({ standingDeposits: Schema.optional(Schema.Unknown) }).check(Schema.makeFilter((fee) => fee.standingDeposits === undefined || typeof fee.standingDeposits === "boolean", { expected: "the project slopbot submission fee standing deposits setting is a boolean" }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
