@@ -21,6 +21,10 @@ import { Icon, IconButton, InspectorToggle, Tooltip, ViewportToggle } from "./te
 
 type NotesScope = "page" | "all";
 
+export function noteAriaLabel(pinNum: number, file: string, showFile: boolean): string {
+  return showFile ? `Note ${pinNum} in ${file}` : `Note ${pinNum}`;
+}
+
 function AnchorPreview({ sel, txt }: { sel?: string; txt?: string }) {
   if (!sel && !txt) return null;
   return (
@@ -151,7 +155,7 @@ function NoteCard({
 
   return (
     <article
-      aria-label={`Note ${pinNum}`}
+      aria-label={noteAriaLabel(pinNum, note.file, showFile)}
       className={cn(
         "group flex flex-col gap-1.5 rounded-md border p-2.5 transition-colors duration-fast",
         active ? "border-primary bg-accent/40" : "border-border bg-background hover:bg-accent/30",
