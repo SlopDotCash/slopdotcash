@@ -3,6 +3,7 @@
 
 //@ pure
 export function slopPriceOf(scaled: bigint): bigint {
+  if (scaled <= 0n) return 0n;
   //@ requires scaled > 0
   //@ ensures \result >= 0
   //@ ensures \result * scaled <= 1000000000000000000000000000000000000
