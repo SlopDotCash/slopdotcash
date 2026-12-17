@@ -77,5 +77,5 @@ export interface MinedCall {
 
 /** @throws {never} */
 export function isCreationOf(mined: MinedCall, plan: UnsignedCall): boolean {
-  return evmAddress(mined.from) === plan.from && mined.to !== undefined && evmAddress(mined.to) === plan.to && mined.input.toLowerCase() === plan.data.toLowerCase() && mined.value === 0n;
+  return evmAddress(mined.from) === evmAddress(plan.from) && mined.to !== undefined && evmAddress(mined.to) === evmAddress(plan.to) && mined.input.toLowerCase() === plan.data.toLowerCase() && mined.value === 0n;
 }
