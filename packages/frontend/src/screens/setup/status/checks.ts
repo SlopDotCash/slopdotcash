@@ -43,7 +43,7 @@ export function scanReadiness({ state }: ScanCheckState): Readiness {
 /** @throws {never} */
 export function scanExemption(scan: ScanCheckState): string | undefined {
   if (scan.exempt !== true) return undefined;
-  return scan.exemptionKind === undefined ? exemptionLabels["existing-project"] : exemptionLabels[scan.exemptionKind];
+  return scan.exemptionKind === undefined ? exemptionLabels["existing-project"] : (exemptionLabels[scan.exemptionKind] ?? exemptionLabels["existing-project"]);
 }
 
 /** @throws {never} */
