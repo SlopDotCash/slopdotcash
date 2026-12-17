@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Schema.Struct({ catchUpHistory: Schema.optional(Schema.Unknown.check(Schema.makeFilter((history) => Array.isArray(history) && history.every((entry) => typeof entry === "object" && entry !== null && !Array.isArray(entry) && JSON.stringify(Object.keys(entry)) === JSON.stringify(["startedAt"])), { expected: "the project slopbot catch-up history entries carry exactly their start time field" }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
