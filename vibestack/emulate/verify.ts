@@ -251,6 +251,17 @@ export function normalizeContentType(contentType: string): string {
   return contentType.split(";")[0]!.trim().toLowerCase();
 }
 
+function canonicalContentType(contentType: string): string {
+  const [media, ...params] = contentType.split(";");
+  const pairs = params.map((param) => {
+    const eq = param.indexOf("=");
+    if (eq < 0) return param.trim().toLowerCase();
+    const value = param.slice(eq + 1).trim().replace(/^"(.*)"$/, "$1").toLowerCase();
+    return `${param.slice(0, eq).trim().toLowerCase()}=${value}`;
+  }).filter(Boolean).sort();
+  return [media!.trim().toLowerCase(), ...pairs].join("; ");
+}
+
 function isShapeNode(value: unknown): value is ShapeNode {
   return isShapeNodeLike(value);
 }
@@ -424,8 +435,8 @@ export function diffShapes(
         message: `$.status: expected HTTP ${expected.status}, got HTTP ${actual.status}`,
       });
     }
-    const expCt = ignoreContentTypeParams ? normalizeContentType(expected.contentType) : expected.contentType.trim().toLowerCase();
-    const actCt = ignoreContentTypeParams ? normalizeContentType(actual.contentType) : actual.contentType.trim().toLowerCase();
+    const expCt = ignoreContentTypeParams ? normalizeContentType(expected.contentType) : canonicalContentType(expected.contentType);
+    const actCt = ignoreContentTypeParams ? normalizeContentType(actual.contentType) : canonicalContentType(actual.contentType);
     if (expCt !== actCt) {
       issues.push({
         path: "$.contentType",
