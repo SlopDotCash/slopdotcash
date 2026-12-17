@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Runway and Honeybadger and Cursor and Black Forest Labs credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `key_${"a1".repeat(64)}`,
+      `key_${"b2".repeat(64)}`,
+      `hbu_${"Ab1_-x".repeat(4)}`,
+      `hbp_${"Cd2_-y".repeat(4)}`,
+      `crsr_${"c3".repeat(32)}`,
+      `crsr_${"d4".repeat(32)}`,
+      `bfl_${"Ef5_-z".repeat(4)}`,
+      `bfl_${"Gh6_-w".repeat(4)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "key_short hbu_short crsr_short bfl_short";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
