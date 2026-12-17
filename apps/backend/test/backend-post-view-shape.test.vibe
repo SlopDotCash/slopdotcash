@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"
+import { assert, describe, it } from "@effect/vitest"
+import { PostView } from "../src/projects/feed/bluesky.vibe"
+
+describe("post view shape", () => {
+  it("names its shaped fields", () => {
+    const good = { uri: "at://did:plc:example/app.bsky.feed.post/abc", cid: "c1", author: { did: "did:plc:example" }, record: {}, indexedAt: "2026-12-18T00:00:00Z" }
+    assert.strictEqual(Schema.is(PostView)(good), true)
+    assert.strictEqual(Schema.is(PostView)({ uri: "at://did:plc:example/app.bsky.feed.post/abc", cid: "", author: { did: "did:plc:example" }, record: {}, indexedAt: "2026-12-18T00:00:00Z" }), false)
+  })
+})
