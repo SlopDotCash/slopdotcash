@@ -97,7 +97,7 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g },
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
-{ name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
   { name: "supabase-secret-key", regex: /\bsb_secret_(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
   { name: "aws-bedrock-api-key", regex: /\b(?:ABSK[A-Za-z0-9+/]{40,}|bedrock-api-key-[A-Za-z0-9+/_-]{40,})={0,2}(?![A-Za-z0-9+/=_-])/g },
   { name: "grafana-cloud-token", regex: /\bglc_(?=[A-Za-z0-9+/]*\d)[A-Za-z0-9+/]{32,}={0,2}(?![A-Za-z0-9+/=])/g },
