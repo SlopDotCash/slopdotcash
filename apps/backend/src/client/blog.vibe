@@ -29,14 +29,17 @@ export schema BlogBlock =
   | { readonly kind: "video"; readonly mediaId: string; readonly caption: string }
   | { readonly kind: "xpost"; readonly url: string; readonly author: string; readonly text: string }
 
+const BlogMediaNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const BlogMediaPositiveValue = Schema.Int.check(Schema.isGreaterThan(0))
+
 export schema BlogMedia {
-  readonly id: string
+  readonly id: BlogMediaNonemptyText
   readonly kind: BlogMediaKind
   readonly contentType: BlogMediaType
-  readonly sizeBytes: number
-  readonly width: number
-  readonly height: number
-  readonly url: string
+  readonly sizeBytes: BlogMediaPositiveValue
+  readonly width: BlogMediaPositiveValue
+  readonly height: BlogMediaPositiveValue
+  readonly url: BlogMediaNonemptyText
 }
 
 export schema BlogPostSummary {
