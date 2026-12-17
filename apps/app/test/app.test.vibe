@@ -111,6 +111,7 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
     ["/prize-pots", "/prize-pots/", "/sloperator", "/sloperator/"].map(redirectOf),
     ["/prizes 301", "/prizes 301", "https://app.slop.cash/ 301", "https://app.slop.cash/ 301"],
   ))
+  // spec/app/index.md, "A counted link forwards to its page and passes its source on"
   try Effect.try(() => assert.deepStrictEqual(
     ["/list/:owner/:repo", "/list/:owner/:repo/", "/bet/:src/:owner/:repo", "/bet/:src/:owner/:repo/", "/go/:src/*", "/go/:src"].map(redirectOf),
     [
