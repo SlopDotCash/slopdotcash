@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Transifex, Arize, Warp and Glama credentials", () => {
+    const tokens = [
+      "1/a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0",
+      "1/f0e1d2c3b4a5968778695a4b3c2d1e0f1a2b3c4d",
+      "ak-123e4567-e89b-42d3-a456-426614174000",
+      "ak-123e4567-e89b-12d3-a456-426614174001",
+      "wk-Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9S",
+      "wk-Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1G",
+      "glama_a1b2c3d4.eyJ1c2VyIjoiYWIxY2QyZWYzIiwic2VjcmV0IjoiYWIxY2QzZDQtZTdmaS00ODlhLWJjZDAtMTIzNDU2Nzg5YWJjIn0",
+      "glama_f0e1d2c3.eyJ1c2VyIjoienk5eDh3N3U2Iiwic2VjcmV0IjoiZjBlMWQyYzMtYjRhNS00OTY4LTg3NjUtYTRiM2MyZDFlMGYxIn0",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets(`leak ${token} end`).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ value: token }))).toEqual([]);
+    }
+    const benign =
+      "1/short 1/a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b00 2/a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0 ak-short ak-123e4567-e89b-42d3-a456-426614174000-extra 123e4567-e89b-42d3-a456-426614174000 wk-short wk-abcdefghijklmnopqrst wk-ABCDEFGHIJ1234567890 glama_short glama_a1b2c3d4.short glama_a1b2c3.eyJ1c2VyIjoiYWIxY2QyZWYzIiwic2VjcmV0IjoiYWIxY2QzZDQtZTdmaS00ODlhLWJjZDAtMTIzNDU2Nzg5YWJjIn0";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets(benign)).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
