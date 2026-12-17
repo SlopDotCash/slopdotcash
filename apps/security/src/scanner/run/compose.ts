@@ -49,7 +49,7 @@ export function scanReview(evidence: ScannerEvidence): ScanReview {
     status: evidence.review.status,
     verdict: completed ? evidence.review.verdict : null,
     risk,
-    findingCount: evidence.review.findingCount,
+    findingCount: completed ? evidence.findings.length : evidence.review.findingCount,
   };
 }
 
