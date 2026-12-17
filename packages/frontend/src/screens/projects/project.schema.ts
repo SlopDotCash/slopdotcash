@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  authority: Schema.optional(Schema.Struct({ proof: Schema.optional(Schema.NullOr(Schema.Struct({ commitSha: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.authority?.proof === undefined || project.authority.proof === null || (typeof project.authority.proof.commitSha === "string" && /^[0-9a-f]{40}$/u.test(project.authority.proof.commitSha)), { expected: "the authority proof commit is a lowercase forty hex commit or null" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
