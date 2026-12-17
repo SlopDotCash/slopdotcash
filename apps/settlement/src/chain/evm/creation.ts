@@ -38,7 +38,7 @@ export function creationOf(terms: CreationTerms): VaultCreation | undefined {
   const owner = evmAddress(terms.owner);
   const asset = evmAddress(terms.asset);
   const projectId = bytes32(`0x${terms.projectDigest}`);
-  if (owner === undefined || asset === undefined || projectId === undefined) return undefined;
+  if (owner === undefined || isZero(owner) || asset === undefined || projectId === undefined) return undefined;
   if (terms.bounty) return { owner, projectId, asset, purpose: terms.feeOnTop ? "SponsoredBountyPurpose" : "BountyPurpose" };
   if (terms.monthlyCap < 0n || terms.monthlyCap > U128_MAX || (terms.automatic && terms.monthlyCap === 0n)) return undefined;
   return { owner, projectId, asset, purpose: "OrdinaryPurpose", monthlyCap: terms.monthlyCap, monthlyEnabled: terms.automatic };
