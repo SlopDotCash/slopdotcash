@@ -88,7 +88,7 @@ export async function runEmulate(
     ],
     multiStrings: [
       ["--header", flags.header],
-      ["--ignore-key", flags["ignore-key"]],
+      ["--ignore-key", flags["ignore-key"].map((key) => key.trim())],
     ],
     booleans: [
       ["--strict-verified", flags["strict-verified"]],
