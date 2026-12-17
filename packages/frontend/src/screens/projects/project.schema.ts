@@ -64,7 +64,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   terms: Schema.optional(Schema.Struct({ copyright: Schema.optional(Schema.Struct({ model: Schema.optional(Schema.String), legalCapacity: Schema.optional(Schema.NullOr(Schema.Struct({ entityId: Schema.optional(Schema.String) }))), governanceResolution: Schema.optional(Schema.NullOr(Schema.Struct({ version: Schema.optional(Schema.String) }))) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.terms?.copyright?.model !== "sponsor-owned" || project.steward.kind !== "dao" || (project.terms.copyright.legalCapacity !== undefined && project.terms.copyright.legalCapacity !== null && project.terms.copyright.governanceResolution !== undefined && project.terms.copyright.governanceResolution !== null), { expected: "a sponsor owned dao project names its legal capacity and governance resolution" }));
+}).check(Schema.makeFilter((project) => project.terms?.copyright?.model !== "sponsor-owned" || project.steward.kind !== "dao" || (typeof project.terms.copyright.legalCapacity?.entityId === "string" && project.terms.copyright.legalCapacity.entityId.length >= 1 && typeof project.terms.copyright.governanceResolution?.version === "string" && project.terms.copyright.governanceResolution.version.length >= 1), { expected: "a sponsor owned dao project names its legal capacity and governance resolution" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
