@@ -27,7 +27,8 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+  currency: Schema.optional(Schema.NullOr(Schema.String)),
+}).check(Schema.makeFilter((reward) => (reward.kind !== "external-prize-share" || reward.currency == null) && (reward.kind !== "monthly-pool" || reward.currency !== null), { expected: "the external prize reward currency stays null still and a monthly pool reward names one" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
