@@ -43,6 +43,34 @@ export async function runQa(
   if (flags.base !== undefined && flags.base.trim().startsWith("-")) {
     return { ok: false, message: '--base must not start with "-".', exitCode: 2 };
   }
+  const applicable: Readonly<Record<string, readonly string[]>> = {
+    plan: ["--changed", "--base", "--story", "--all", "--no-cache", "--summary", "--branch"],
+    run: ["--changed", "--base", "--story", "--all", "--no-cache", "--summary", "--branch"],
+    record: ["--story", "--status", "--evidence", "--note", "--branch"],
+    status: ["--summary", "--branch"],
+    clean: [],
+  };
+  const subcommand = positionals[0];
+  const allowed = subcommand === undefined ? undefined : applicable[subcommand];
+  if (allowed !== undefined) {
+    const present: readonly (readonly [string, boolean])[] = [
+      ["--changed", flags.changed],
+      ["--base", flags.base !== undefined],
+      ["--story", flags.story !== undefined],
+      ["--all", flags.all],
+      ["--no-cache", flags["no-cache"]],
+      ["--summary", flags.summary],
+      ["--status", flags.status !== undefined],
+      ["--evidence", flags.evidence !== undefined],
+      ["--note", flags.note !== undefined],
+      ["--branch", flags.branch !== undefined],
+    ];
+    for (const [name, isPresent] of present) {
+      if (isPresent && !allowed.includes(name)) {
+        return { ok: false, message: `${name} does not apply to qa ${subcommand ?? ""}.`, exitCode: 2 };
+      }
+    }
+  }
   const resolvedPositionals =
     positionals[0] !== undefined && positionals[1] !== undefined
       ? [positionals[0], path.resolve(ctx.cwd, positionals[1])]
