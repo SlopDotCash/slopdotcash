@@ -36,7 +36,7 @@ const Bounty = Schema.Struct({
   amount: Schema.Struct({
     decimals: Schema.Number,
     grossMinor: Schema.String,
-    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
+    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String, network: Schema.optional(Schema.String), address: Schema.optional(Schema.String) }).check(Schema.makeFilter((asset) => asset.address === undefined || asset.network === undefined || (asset.network === "solana" ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u.test(asset.address) && (() => { let n = 0n; for (const ch of asset.address) n = n * 58n + BigInt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".indexOf(ch)); let bytes = 0; while (n > 0n) { bytes += 1; n >>= 8n; } let zeros = 0; while (asset.address[zeros] === "1") zeros += 1; return zeros + bytes === 32; })() : /^0x[0-9a-f]{40}$/u.test(asset.address)), { expected: "the security bounty asset address is canonical for its network still" }))),
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
