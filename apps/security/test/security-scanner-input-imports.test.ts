@@ -20,6 +20,19 @@ describe('Scanner input imports (spec/security/scanController.md, "A deployed re
     );
   });
 
+  it("keeps the specifier after a division following postfix ++ or --, and after a regex following throw, default, or instanceof", () => {
+    assert.deepStrictEqual(
+      [
+        codeImports('let count = 1; const half = count++ / 2; const loaded = import("./target.ts");'),
+        codeImports('let count = 1; const half = count-- / 2; const loaded = import("./target.ts");'),
+        codeImports('function fail() { throw /"/u; } const loaded = import("./target.ts");'),
+        codeImports('export default /"/u; const loaded = import("./target.ts");'),
+        codeImports('const value = {}; const ok = value instanceof /"/u; const loaded = import("./target.ts");'),
+      ],
+      [["./target.ts"], ["./target.ts"], ["./target.ts"], ["./target.ts"], ["./target.ts"]],
+    );
+  });
+
   it("refuses blank, rooted, and scheme specifiers instead of treating them as external", () => {
     assert.deepStrictEqual(
       ["   ", ".", "..", "/packages/platform/src/index.ts", "file:///etc/passwd"].map((specifier) => resolveImport("apps/security/src/a.ts", specifier, workspace).kind),
