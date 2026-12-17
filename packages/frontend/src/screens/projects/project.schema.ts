@@ -15,7 +15,7 @@ const Asset = Schema.Struct({
   decimals: Schema.Number,
 });
 
-const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
+const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String }).check(Schema.makeFilter((budget) => budget.fundingState !== "pledged" || budget.committedMinor === "0", { expected: "the pledged review budget commits no amount still holds" }));
 
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
