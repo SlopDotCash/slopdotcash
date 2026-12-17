@@ -47,7 +47,7 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
-const Slopbot = Schema.Struct({ wantedIssues: Schema.optional(Schema.Boolean) });
+const Slopbot = Schema.Struct({ wantedIssues: Schema.optional(Schema.Boolean), evaluationRuns: Schema.optional(Schema.Boolean) });
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
