@@ -127,5 +127,5 @@ export function prizeCreatedIn(logs: ReadonlyArray<PrizeLog>, factory: EvmAddres
   if (created.length !== 1 || log === undefined) return undefined;
   const vault = wordAddress((log.topics[2] ?? "").slice(2).toLowerCase());
   const owner = wordAddress((log.topics[3] ?? "").slice(2).toLowerCase());
-  return vault === undefined || owner === undefined ? undefined : { vault, owner };
+  return vault === undefined || owner === undefined || /^0x0{40}$/u.test(vault) || /^0x0{40}$/u.test(owner) ? undefined : { vault, owner };
 }
