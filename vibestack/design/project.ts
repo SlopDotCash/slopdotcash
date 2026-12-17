@@ -20,13 +20,13 @@ export function loadTokens(directory: string) {
 /** Brings the generated CSS and design.md up to date with the tokens, and returns the files it rewrote. */
 export function buildTokenProject(directory: string, tokens = loadTokens(directory)): string[] {
   const generated = join(directory, "generated")
-  mkdirSync(generated, { recursive: true })
   const design = join(directory, "design.md")
   const outputs: [string, string][] = [
     [join(generated, "tokens.css"), tokensCss(tokens)],
     [join(generated, "theme.css"), themeCss(tokens)],
   ]
   if (existsSync(design)) outputs.push([design, syncDoc(read(design), tokens)])
+  mkdirSync(generated, { recursive: true })
   return outputs.filter(([file, text]) => writeTextIfChanged(file, text)).map(([file]) => file)
 }
 
