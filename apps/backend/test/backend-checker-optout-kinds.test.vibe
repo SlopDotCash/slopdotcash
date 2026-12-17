@@ -1,0 +1,11 @@
+// spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in"
+import { assert, describe, it } from "@effect/vitest"
+import { chosenKinds } from "../src/checkerOptIn/routes.vibe"
+
+describe("checker opt-out kinds", () => {
+  it("refuses a kind that is not a checker kind on either update", () => {
+    assert.strictEqual(chosenKinds(["Nope"]), undefined)
+    assert.deepEqual(chosenKinds(["ManualQa", "ManualQa"]), ["ManualQa"])
+    assert.deepEqual(chosenKinds(undefined), [])
+  })
+})

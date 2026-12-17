@@ -17,7 +17,7 @@ function channelOf(access: Access): SignInChannel {
   return access === "bearer" ? "BearerToken" : "AgentKey"
 }
 
-function chosenKinds(raw: ReadonlyArray<string> | undefined): ReadonlyArray<CheckKind> | undefined {
+export function chosenKinds(raw: ReadonlyArray<string> | undefined): ReadonlyArray<CheckKind> | undefined {
   const kinds: CheckKind[] = []
   for (const entry of raw ?? []) {
     const kind = checkKind(entry)
@@ -38,11 +38,13 @@ effect function updateHandler(actor: Actor) {
   const member = Number(actor.githubId)
   const channel = channelOf(updateCheckerOptIn.access)
   const current = try readCheckerOptIn(actor.githubId)
+  const namedKinds = chosenKinds(input.kinds)
+  if (namedKinds === undefined) throw refused(400, "invalid_request", "Choose at least one kind of check you take.")
   if (!input.optedIn) {
     if (!canOptOut(current.optIn, member, channel)) throw refused(403, "forbidden", "Only the member may change their paid check opt-in.")
     return json(try saveCheckerOptIn(actor.githubId, optOut(current.optIn, member, channel), try Clock.currentTimeMillis), 200, privateHeaders)
   }
-  const kinds = chosenKinds(input.kinds)
+  const kinds = namedKinds
   if (kinds === undefined || !canOptIn(current.optIn, member, channel, [...kinds])) {
     throw refused(400, "invalid_request", "Choose at least one kind of check you take.")
   }
