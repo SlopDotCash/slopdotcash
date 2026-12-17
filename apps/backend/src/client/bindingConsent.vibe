@@ -69,10 +69,11 @@ export schema BindingContext {
   readonly claimDigest: string
 }
 
+const SolanaBindPreparedNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema SolanaBindPrepared {
-  readonly transactionId: string
-  readonly transaction?: string
-  readonly attesterSignature?: string
+  readonly transactionId: SolanaBindPreparedNonemptyText
+  readonly transaction?: SolanaBindPreparedNonemptyText
+  readonly attesterSignature?: SolanaBindPreparedNonemptyText
   readonly bindingContext?: BindingContext
 }
 
