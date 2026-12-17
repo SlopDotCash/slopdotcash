@@ -1,0 +1,11 @@
+// spec/operations/intakeHealth.md, "Story: Renew the observation only from a usable GitHub answer"
+import { assert, describe, it } from "@effect/vitest"
+import { IntakeRenewed } from "../src/identity/maintenance.vibe"
+
+describe("intake renewed shape", () => {
+  it("names its shaped fields", () => {
+    const good = { result: "renewed" }
+    assert.strictEqual(Schema.is(IntakeRenewed)(good), true)
+    assert.strictEqual(Schema.is(IntakeRenewed)({ result: "" }), false)
+  })
+})

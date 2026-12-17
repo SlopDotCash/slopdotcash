@@ -68,7 +68,8 @@ export effect function refreshMergeActivity() {
   if (refreshed === false) try Effect.logError("slop merge activity refresh failed")
 }
 
-schema IntakeRenewed { result: string }
+const IntakeRenewedNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema IntakeRenewed { result: IntakeRenewedNonemptyText }
 
 function renewalCause(error: ServiceUnavailable | Refused) {
   if (error._tag === "Refused") return `SLOP_NOTIFY refused with HTTP ${error.status} ${error.code}: ${error.message}`.slice(0, 400)
