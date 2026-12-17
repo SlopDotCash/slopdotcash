@@ -106,7 +106,7 @@ function stampPaths(
   return out;
 }
 
-function solanaIdlPaths(ownerDir: string): string[] {
+export function solanaIdlPaths(ownerDir: string): string[] {
   const paths = new Set<string>();
   const codamaPath = path.join(ownerDir, "codama.json");
   if (fs.existsSync(codamaPath)) {
@@ -114,7 +114,7 @@ function solanaIdlPaths(ownerDir: string): string[] {
       const parsed = JSON.parse(fs.readFileSync(codamaPath, "utf8")) as { idl?: unknown };
       if (typeof parsed.idl === "string") {
         const resolved = path.resolve(ownerDir, parsed.idl);
-        if (fs.existsSync(resolved)) paths.add(resolved);
+        if (fs.statSync(resolved, { throwIfNoEntry: false })?.isFile()) paths.add(resolved);
       }
     } catch {
       // ignore invalid JSON during fast-stamp collection
@@ -123,11 +123,12 @@ function solanaIdlPaths(ownerDir: string): string[] {
   const targetIdl = path.join(ownerDir, "target", "idl");
   if (fs.existsSync(targetIdl)) {
     for (const entry of fs.readdirSync(targetIdl).sort()) {
-      if (entry.endsWith(".json")) paths.add(path.join(targetIdl, entry));
+      const candidate = path.join(targetIdl, entry);
+      if (entry.endsWith(".json") && fs.statSync(candidate, { throwIfNoEntry: false })?.isFile()) paths.add(candidate);
     }
   }
   const rootIdl = path.join(ownerDir, "idl.json");
-  if (fs.existsSync(rootIdl)) paths.add(rootIdl);
+  if (fs.statSync(rootIdl, { throwIfNoEntry: false })?.isFile()) paths.add(rootIdl);
   return [...paths];
 }
 
