@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Unknown.check(Schema.makeFilter((terms) => terms === null || (typeof terms === "object" && terms !== null && !Array.isArray(terms) && ((terms.inbound === undefined || (typeof terms.inbound === "object" && terms.inbound !== null && !Array.isArray(terms.inbound))) && (terms.inbound?.mode !== "assignment" || (typeof terms.assignment?.assignee === "string" && terms.assignment.assignee.trim().length > 0)))), { expected: "the assignment inbound terms carry a signed assignment still holds once more still" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
