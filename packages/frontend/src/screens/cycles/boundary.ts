@@ -9,6 +9,10 @@ const dayMillis = 86_400_000;
 
 /** @throws {never} */
 export function nextBoundary(nowMs: number, candidates: ReadonlyArray<number | undefined>): number {
+  if (Number.isNaN(nowMs)) {
+    const finite = candidates.filter((at): at is number => at !== undefined && Number.isFinite(at));
+    return finite.length === 0 ? nowMs : Math.min(...finite);
+  }
   const midnight = (Math.floor(nowMs / dayMillis) + 1) * dayMillis;
   return candidates.reduce<number>((soonest, at) => (at !== undefined && at > nowMs && at < soonest ? at : soonest), midnight);
 }
