@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
+import { assert, describe, it } from "@effect/vitest"
+import { XLinkRow } from "../src/accounts/store/codec.vibe"
+
+describe("x link row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { actor_id: "a1", x_id: "9", username: "octo", verified_at: "2026-01-01", public: 1 }
+    assert.strictEqual(Schema.is(XLinkRow)(good), true)
+    assert.strictEqual(Schema.is(XLinkRow)({ actor_id: "a1", x_id: "9", username: "", verified_at: "2026-01-01", public: 1 }), false)
+  })
+})
