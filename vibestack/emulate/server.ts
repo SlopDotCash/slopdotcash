@@ -256,6 +256,7 @@ export function asNumberArray(value: unknown): number[] | undefined {
 
 /** Generate a URL-safe random token with a caller-specified prefix. */
 export function randomToken(prefix: string, bytes = 18): string {
+  if (!Number.isInteger(bytes) || bytes <= 0) throw new Error(`bytes must be a positive integer, got ${bytes}`);
   return `${prefix}${randomBytes(bytes).toString("base64url")}`;
 }
 
