@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import type { CliContext, CommandResult } from "../runner.ts";
 import { buildDelegatedArgs, runDelegatedTool } from "./delegate.ts";
@@ -47,15 +48,19 @@ export async function runQa(
     positionals[0] !== undefined && positionals[1] !== undefined
       ? [positionals[0], path.resolve(ctx.cwd, positionals[1])]
       : positionals;
+  const evidence =
+    flags.evidence === undefined || fs.existsSync(path.resolve(ctx.cwd, flags.evidence))
+      ? flags.evidence
+      : flags.evidence.trim();
   const { runQaCommand } = await import("vibestack/qa");
   const args = buildDelegatedArgs({
     positionals: resolvedPositionals,
     strings: [
       ["--base", flags.base],
       ["--story", flags.story],
-      ["--status", flags.status],
-      ["--evidence", flags.evidence?.trim()],
-      ["--note", flags.note],
+      ["--status", flags.status?.trim()],
+      ["--evidence", evidence],
+      ["--note", flags.note?.trim()],
       ["--branch", flags.branch],
     ],
     booleans: [
