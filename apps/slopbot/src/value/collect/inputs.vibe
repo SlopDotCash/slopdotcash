@@ -737,6 +737,9 @@ effect function valueDecision(repository: RegisteredRepository, source: WorkUnit
   const reviewActorNodeIds = assessment.status === "assessed"
     ? [...new Set(evidence.reviews.flatMap((review) => valued.has(review.node_id) && review.user !== null ? [review.user.node_id] : []))]
     : []
+  if (assessment.status === "assessed" && [...valued].some((id) => evidence.reviews.find((review) => review.node_id === id)?.user == null)) {
+    return { ...common, reviewActorNodeIds, status: "stale" as const }
+  }
   return { ...common, reviewActorNodeIds, status: assessment.status, record: latestJson, assessment }
 }
 
@@ -936,10 +939,12 @@ effect function outcomeDecision(run: Run, outcome: CensusOutcome, position: numb
   if (reused !== undefined) return reused
   const collected = try rawSource(run, repository, identity, outcome.number, outcome.id)
   const decision = try valueDecision(repository, collected, history, first, reading, run.histories, run)
-  const dependsOn = run.dependencies.get(outcome.id)
-  if (dependsOn !== undefined) run.decisionSources.push({ sourceId: outcome.id, dependsOn })
   if (decision.status === "assessed" && !(try hydrateActors(run, [...decision.implementationActorNodeIds, ...decision.reviewActorNodeIds]))) {
     return { history: decision.history, latestDigest: decision.latestDigest, implementationActorNodeIds: decision.implementationActorNodeIds, reviewActorNodeIds: decision.reviewActorNodeIds, status: "stale" as const }
+  }
+  const dependsOn = run.dependencies.get(outcome.id)
+  if (dependsOn !== undefined && !(decision.status === "stale" && collected.evidence.reviews.some((review) => review.user === null))) {
+    run.decisionSources.push({ sourceId: outcome.id, dependsOn })
   }
   return decision
 }

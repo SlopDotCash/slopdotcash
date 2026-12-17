@@ -217,6 +217,16 @@ function withoutAccounts(inner: Handler, gone: (id: string) => boolean, asked: s
   }
 }
 
+function withoutReviewUser(inner: Handler, login: string): Handler {
+  return async (request) => {
+    if (!new URL(request.url).pathname.endsWith("/reviews")) return inner(request)
+    const response = await inner(request)
+    if (response.status !== 200) return response
+    const body = await response.json() as ReadonlyArray<Readonly<Record<string, unknown>>>
+    return WebResponse.json(body.map((review) => (review["user"] as { readonly login?: string } | null)?.login === login ? { ...review, user: null } : review))
+  }
+}
+
 effect function assessedValueRow(world: Seeded, outcome: CensusOutcome, handler: Handler, base: string, head: string, merge: string) {
   const outbound = outboundVia({ fetch: async (request) => asFetch(handler)(request) })
   provide Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound), acceptanceRecorder().layer, noRetainedCopies, webCrypto {
@@ -307,15 +317,27 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const legacyDecision = legacy.valueDecisions[0]?.decision as Record<string, unknown>
       delete legacyDecision["reviewActorNodeIds"]
       const legacyGone = try inputsOf(try collected(world, feed, { ...census, prior: { read: legacy, unchanged: () => true } }, [], undefined, withoutAccounts(handler, (id) => id === reviewerId, []), open))
+      const recovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(gone), unchanged: () => true } }, [], undefined, handler, open))
+      const legacyRecovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(legacyGone), unchanged: () => true } }, [], undefined, handler, open))
+      const freshGone = try inputsOf(try collected(world, feed, census, [], undefined, withoutReviewUser(handler, "grace"), open))
+      const freshRecovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(freshGone), unchanged: () => true } }, [], undefined, handler, open))
       try same({
         full: statusOf(full),
         gone: [statusOf(gone), gone.reused?.decisionsReused],
         legacyGone: [statusOf(legacyGone), legacyGone.reused?.decisionsReused],
+        recovered: [statusOf(recovered), recovered.reused?.decisionsReused],
+        legacyRecovered: [statusOf(legacyRecovered), legacyRecovered.reused?.decisionsReused],
+        freshGone: statusOf(freshGone),
+        freshRecovered: [statusOf(freshRecovered), freshRecovered.reused?.decisionsReused],
         askedReviewer: askedAccounts.flat().includes(reviewerId),
       }, {
         full: "assessed",
         gone: ["stale", 0],
         legacyGone: ["stale", 0],
+        recovered: ["assessed", 0],
+        legacyRecovered: ["assessed", 0],
+        freshGone: "stale",
+        freshRecovered: ["assessed", 0],
         askedReviewer: true,
       })
     }
