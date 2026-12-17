@@ -15,7 +15,15 @@ const Asset = Schema.Struct({
   decimals: Schema.Number,
 });
 
-const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
+const Budget = Schema.Struct({
+  committedMinor: Schema.String.check(Schema.makeFilter((value) => /^(?:0|[1-9]\d*)$/u.test(value), { expected: "the review budget policy names shaped amounts mode and effective time still" })),
+  fundingState: Schema.Literals(["pledged", "committed"]),
+  monthlyCapDisplay: Schema.String.check(Schema.makeFilter((value) => value.trim().length >= 1 && value.length <= 80 && !/[\u200b-\u200d\ufeff]/u.test(value), { expected: "the review budget policy names shaped amounts mode and effective time still" })),
+  monthlyCapMinor: Schema.optional(Schema.String.check(Schema.makeFilter((value) => /^(?:0|[1-9]\d*)$/u.test(value), { expected: "the review budget policy names shaped amounts mode and effective time still" }))),
+  effectiveAt: Schema.optional(Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "the review budget policy names shaped amounts mode and effective time still" }))),
+  paymentMode: Schema.optional(Schema.Literals(["disabled", "enabled"])),
+  unusedFunds: Schema.optional(Schema.String),
+});
 
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
