@@ -376,6 +376,7 @@ export function buildSolanaMessage(payer: string, recentBlockhash: string, instr
     else readonlyNonSigners.push(key);
   }
   const keys = [...writableSigners, ...readonlySigners, ...writableNonSigners, ...readonlyNonSigners];
+  if (keys.length > 256 || writableSigners.length + readonlySigners.length > 255 || readonlySigners.length > 255 || readonlyNonSigners.length > 255) return undefined;
   const keyBytesList: Uint8Array[] = [];
   const indexByKey = new Map<string, number>();
   for (let i = 0; i < keys.length; i += 1) {
