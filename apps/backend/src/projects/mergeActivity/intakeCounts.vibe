@@ -2,7 +2,8 @@
 import { D1, rows, sql } from "@repo/platform/d1"
 import { type IntakeCount, IntakeCounts } from "@repo/ports/backend"
 
-schema CountRow { project_id: string; observed_at: string; open_outside: number; waiting_outside: number | null; last_merged_at: string | null }
+const CountRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema CountRow { project_id: string; observed_at: CountRowNonemptyText; open_outside: number; waiting_outside: number | null; last_merged_at: string | null }
 
 effect function counts() {
   const found = try rows(CountRow, sql`SELECT project_id, observed_at, open_outside, waiting_outside, last_merged_at FROM repository_merge_activity WHERE observed_at IS NOT NULL AND open_outside IS NOT NULL`)

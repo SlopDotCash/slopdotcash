@@ -1,0 +1,11 @@
+// spec/backend/intakeCap.md, "The count takes every open outside pull request that is not a draft, answered or not"
+import { assert, describe, it } from "@effect/vitest"
+import { CountRow } from "../src/projects/mergeActivity/intakeCounts.vibe"
+
+describe("count row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { project_id: "p1", observed_at: "2026-12-17T00:00:00Z", open_outside: 1, waiting_outside: null, last_merged_at: null }
+    assert.strictEqual(Schema.is(CountRow)(good), true)
+    assert.strictEqual(Schema.is(CountRow)({ project_id: "p1", observed_at: "", open_outside: 1, waiting_outside: null, last_merged_at: null }), false)
+  })
+})
