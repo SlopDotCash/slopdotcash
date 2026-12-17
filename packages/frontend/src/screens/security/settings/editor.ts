@@ -302,5 +302,6 @@ export function programProblem(project: EditorProject, form: EditorForm): string
 
 /** @throws {never} */
 export function contacts(project: EditorProject, actor: { readonly githubLogin: string }): ReadonlyArray<string> {
-  return (project.existing?.terms.approvers.technical ?? [actor]).map((person) => person.githubLogin);
+  const technical = project.existing?.terms.approvers.technical;
+  return (technical !== undefined && technical.length > 0 ? technical : [actor]).map((person) => person.githubLogin);
 }
