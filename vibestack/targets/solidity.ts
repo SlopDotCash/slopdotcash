@@ -544,9 +544,14 @@ function toDeterministicBytes32(raw: unknown): string {
   return `0x${hex}`;
 }
 
-function toHexBytes(raw: unknown): string {
+export function toHexBytes(raw: unknown): string {
   if (Array.isArray(raw)) {
-    const buf = Buffer.from(raw.map((n) => Number(n) & 0xff));
+    for (const n of raw) {
+      if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 0xff) {
+        throw new Error(`byte value out of range: ${JSON.stringify(n)}`);
+      }
+    }
+    const buf = Buffer.from(raw as number[]);
     return `0x${buf.toString("hex")}`;
   }
   const s = String(raw ?? "");
