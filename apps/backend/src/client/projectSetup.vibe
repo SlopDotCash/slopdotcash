@@ -4,16 +4,23 @@ import { ScanClearanceView } from "@repo/ports/security"
 
 export { type ProtectedPath, type ReadyLabelConfig, type ReadyLabelSetting, type ReadyLabelSettings, presentSetting, protectedPathOf, protectedPathProblem, readyLabelDefaults, readyLabelLimits, readyLabelOn, readyLabelProblem, readyLabelSetting, readyLabelSettingsOf, readyLabelValid } from "../projects/owner/readyLabel.ts"
 
-export schema GithubActor { readonly githubId: string; readonly githubLogin: string }
+const ProjectRecordGithubIdText = Schema.String.check(Schema.makeFilter((value: string) => /^[1-9][0-9]{0,19}$/u.test(value)))
+const ProjectRecordLoginText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(value)))
+const ProjectRecordNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const ProjectRecordDigestText = Schema.String.check(Schema.makeFilter((value: string) => /^[a-f0-9]{64}$/u.test(value)))
+const ProjectRecordInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const ProjectRecordRevisionValue = Schema.Int.check(Schema.isGreaterThan(0))
+
+export schema GithubActor { readonly githubId: ProjectRecordGithubIdText; readonly githubLogin: ProjectRecordLoginText }
 
 export schema ProjectRecord {
-  readonly id: string
-  readonly status: string
-  readonly revision: number
-  readonly manifestSha256: string
-  readonly createdAt: string
-  readonly updatedAt: string
-  readonly sourceApplicationId: string | null
+  readonly id: ProjectRecordNonemptyText
+  readonly status: ProjectRecordNonemptyText
+  readonly revision: ProjectRecordRevisionValue
+  readonly manifestSha256: ProjectRecordDigestText
+  readonly createdAt: ProjectRecordInstantText
+  readonly updatedAt: ProjectRecordInstantText
+  readonly sourceApplicationId: ProjectRecordNonemptyText | null
   readonly referrer: GithubActor | null
   readonly manifest: Schema.Unknown
 }

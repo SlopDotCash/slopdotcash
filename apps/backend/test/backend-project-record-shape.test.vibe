@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+import { assert, describe, it } from "@effect/vitest"
+import { ProjectRecord } from "../src/client/projectSetup.vibe"
+
+describe("project record shape", () => {
+  it("names a positive revision, manifest digest and instants", () => {
+    const good = { id: "project-1", status: "paused", revision: 1, manifestSha256: "a".repeat(64), createdAt: "2026-12-17T00:00:00.000Z", updatedAt: "2026-12-17T00:00:00.000Z", sourceApplicationId: null, referrer: null, manifest: {} }
+    assert.strictEqual(Schema.is(ProjectRecord)(good), true)
+    assert.strictEqual(Schema.is(ProjectRecord)({ ...good, revision: 0, manifestSha256: "digest", createdAt: "soon" }), false)
+  })
+})
