@@ -11,7 +11,8 @@ const blueskyProfiles = "https://bsky.app/profile"
 error FeedUnreadable { stage: "posts" }
 
 const Labels = Schema.optionalKey(Schema.Array(Schema.Unknown))
-const Author = Schema.Struct({ did: Schema.String, handle: Schema.optionalKey(Schema.Unknown), labels: Labels })
+const AuthorNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export const Author = Schema.Struct({ did: AuthorNonemptyText, handle: Schema.optionalKey(Schema.Unknown), labels: Labels })
 const PostView = Schema.Struct({ uri: Schema.String, cid: Schema.optionalKey(Schema.String), author: Author, record: Schema.Struct({ text: Schema.optionalKey(Schema.Unknown), reply: Schema.optionalKey(Schema.Unknown) }), indexedAt: Schema.String, labels: Labels })
 const FeedItem = Schema.Struct({ post: PostView, reply: Schema.optionalKey(Schema.Unknown) })
 const AuthorFeed = Schema.Struct({ feed: Schema.Array(Schema.Unknown) })

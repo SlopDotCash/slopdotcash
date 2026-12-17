@@ -1,0 +1,11 @@
+// spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning"
+import { assert, describe, it } from "@effect/vitest"
+import { Author } from "../src/projects/feed/bluesky.vibe"
+
+describe("feed author shape", () => {
+  it("names its shaped fields", () => {
+    const good = { did: "did:plc:example" }
+    assert.strictEqual(Schema.is(Author)(good), true)
+    assert.strictEqual(Schema.is(Author)({ did: "" }), false)
+  })
+})
