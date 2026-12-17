@@ -12,14 +12,14 @@ import { StateGraphCanvas } from "./StateGraph.tsx";
 import { graphOf, openComponent, openStateFocus, type Working } from "./studio.ts";
 import { IconButton } from "./text.tsx";
 
-function pickLayoutRoot(spec: Working | undefined, index: ComponentIndex, hierarchy: Hierarchy): Component | undefined {
+export function pickLayoutRoot(spec: Working | undefined, index: ComponentIndex, hierarchy: Hierarchy): Component | undefined {
   const isRoot = (c: Component) => !c.part && !hierarchy.parentOf.has(c.name);
   if (spec) {
     const exactRootWithChildren = index.components.find((c) => c.model?.spec === spec.file && isRoot(c) && Boolean(c.children?.length));
     if (exactRootWithChildren) return exactRootWithChildren;
     const exactRoot = index.components.find((c) => c.model?.spec === spec.file && isRoot(c));
     if (exactRoot) return exactRoot;
-    const exactAny = index.components.find((c) => c.model?.spec === spec.file);
+    const exactAny = index.components.find((c) => c.model?.spec === spec.file && !c.part);
     if (exactAny) return exactAny;
   }
   return index.components.find((c) => isRoot(c) && Boolean(c.children?.length) && Boolean(c.model))
