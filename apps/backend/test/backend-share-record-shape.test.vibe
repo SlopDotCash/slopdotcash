@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { ShareRecord } from "../src/projects/store/rows.vibe"
+
+describe("share record shape", () => {
+  it("names its shaped fields", () => {
+    const good = { throughCycle: "2026-12", basisPoints: 100 }
+    assert.strictEqual(Schema.is(ShareRecord)(good), true)
+    assert.strictEqual(Schema.is(ShareRecord)({ throughCycle: "", basisPoints: 100 }), false)
+  })
+})
