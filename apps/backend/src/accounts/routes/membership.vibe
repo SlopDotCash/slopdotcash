@@ -124,13 +124,17 @@ effect function consumeAssertion(assertion: string) {
   return { githubId: githubActorId, login, nodeId: githubNodeId } satisfies Asserted
 }
 
+export function joinShapeAccepted(keys: string, assertion: unknown, publicValue: unknown, reopen: boolean) {
+  return (keys === "assertion,public" || (keys === "assertion,public,reopen" && reopen)) && typeof assertion === "string" && assertionShape.test(assertion) && publicValue === true
+}
+
 effect function join() {
   const invalid = bare(postPointsJoin.invalidRequestV2)
   const value = try boundedObject(4096)
   if (value === undefined) return invalid
   const keys = Object.keys(value).sort().join()
   const reopen = keys === "assertion,public,reopen" && value.reopen === true
-  if ((keys !== "assertion,public" && !reopen) || typeof value.assertion !== "string" || !assertionShape.test(value.assertion) || typeof value.public !== "boolean") return invalid
+  if (!joinShapeAccepted(keys, value.assertion, value.public, reopen)) return invalid
   const identity = try consumeAssertion(value.assertion)
   if (identity === "expired") return bare(postPointsJoin.identityExpired)
   if (identity === "invalid") return bare(postPointsJoin.invalidIdentity)

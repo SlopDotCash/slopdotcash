@@ -1,0 +1,13 @@
+// spec/backend/accounts.md, "Active memberships are public and a hide request is refused"
+import { assert, describe, it } from "@effect/vitest"
+import { joinShapeAccepted } from "../src/accounts/routes/membership.vibe"
+
+describe("join public required", () => {
+  it("refuses public false and accepts public true", () => {
+    const assertion = `slop_assert_v1_${"a".repeat(43)}`
+    assert.strictEqual(joinShapeAccepted("assertion,public", assertion, true, false), true)
+    assert.strictEqual(joinShapeAccepted("assertion,public", assertion, false, false), false)
+    assert.strictEqual(joinShapeAccepted("assertion,public,reopen", assertion, true, true), true)
+    assert.strictEqual(joinShapeAccepted("assertion,public,reopen", assertion, true, false), false)
+  })
+})
