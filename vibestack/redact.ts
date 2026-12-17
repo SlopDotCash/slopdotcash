@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "anyscale-api-key", regex: /\baph0_(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
+  { name: "qstash-signing-key", regex: /\bsig_(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "lightdash-token", regex: /\bld(?:pat|svc)_(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
+  { name: "boomi-api-token", regex: /\bBOOMI_TOKEN\.[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9a-fA-F-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
