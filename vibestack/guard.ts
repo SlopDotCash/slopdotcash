@@ -273,11 +273,35 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const STYLELINT_VALUES = new Set(["--config", "-c", "--config-basedir", "--custom-syntax", "--formatter", "-f", "--custom-formatter", "--cache-location", "--cache-strategy", "--globby-options", "--ignore-path", "-i", "--ignore-pattern", "--max-warnings", "--stdin-filename", "--suppress-location"]);
+
+function stylelintWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "stylelint") return [];
+  let output: string | undefined;
+  const args = words.slice(1);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = (eq === -1 ? word : word.slice(0, eq)).toLowerCase();
+    const inline = eq === -1 ? undefined : word.slice(eq + 1);
+    const value = () => inline ?? (args[at + 1] !== undefined && !args[at + 1]!.startsWith("-") ? args[++at] : undefined);
+    if (name === "--help" || name === "-h" || name === "--version" || name === "-v") return [];
+    else if (name === "--output-file" || name === "-o") output = value();
+    else if (word.startsWith("-o") && word.length > 2) output = word.slice(2);
+    else if (inline === undefined && STYLELINT_VALUES.has(name)) value();
+  }
+  }
+  return output ? [path.resolve(dir, output)] : [];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(stylelintWrites(command(words), dir));
   });
 }
 
