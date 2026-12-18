@@ -21,9 +21,11 @@ export schema TypedFieldView {
   readonly type: string
 }
 
+const BindingTypesNonemptyFields = Schema.Array(TypedFieldView).check(Schema.isMinLength(1))
+
 export schema BindingTypesView {
-  readonly EIP712Domain: ReadonlyArray<TypedFieldView>
-  readonly DestinationBinding: ReadonlyArray<TypedFieldView>
+  readonly EIP712Domain: BindingTypesNonemptyFields
+  readonly DestinationBinding: BindingTypesNonemptyFields
 }
 
 export schema BindingDomainView {

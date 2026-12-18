@@ -1,0 +1,12 @@
+// spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"
+import { assert, describe, it } from "@effect/vitest"
+import { BindingTypesView } from "../src/client/bindingConsent.vibe"
+
+describe("binding types shape", () => {
+  it("names fields for both typed structures", () => {
+    const good = { EIP712Domain: [{ name: "name", type: "string" }], DestinationBinding: [{ name: "destination", type: "address" }] }
+    assert.strictEqual(Schema.is(BindingTypesView)(good), true)
+    assert.strictEqual(Schema.is(BindingTypesView)({ ...good, EIP712Domain: [] }), false)
+    assert.strictEqual(Schema.is(BindingTypesView)({ ...good, DestinationBinding: [] }), false)
+  })
+})
