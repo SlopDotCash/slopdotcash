@@ -28,12 +28,12 @@ const contributorStates: Readonly<Record<CycleContributorState, string>> = {
 
 /** @throws {never} */
 export function contributorStateLabel(state: CycleContributorState): string {
-  return contributorStates[state];
+  return Object.hasOwn(contributorStates, state) ? contributorStates[state] : "—";
 }
 
 /** @throws {never} */
 export function cycleStateLabel(state: CycleState): string {
-  return cycleStates[state];
+  return Object.hasOwn(cycleStates, state) ? cycleStates[state] : "—";
 }
 
 /** @throws {never} */
@@ -43,7 +43,7 @@ export function awaitingApproval(cycle: Lifecycle, nowMs: number): boolean {
 
 /** @throws {never} */
 export function cycleLifecycleLabel(cycle: Lifecycle, nowMs: number): string {
-  return awaitingApproval(cycle, nowMs) ? "Awaiting approval" : cycleStates[cycle.state];
+  return awaitingApproval(cycle, nowMs) ? "Awaiting approval" : cycleStateLabel(cycle.state);
 }
 
 /** @throws {never} */
