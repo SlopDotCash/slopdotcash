@@ -40,4 +40,9 @@ describe("program exclusions", () => {
     const el = await render([repeated.toLowerCase(), "Reports filed before this program opened"]);
     expect(lists(el)).toEqual([[...SECURITY_DEFAULT_EXCLUSIONS], ["Reports filed before this program opened"]]);
   });
+
+  it("shows an owner line repeated in another case, or padded, only once and skips blank lines", async () => {
+    const el = await render(["Rounding dust", "rounding dust", "  ROUNDING DUST  ", "   ", "Reports filed before this program opened"]);
+    expect(lists(el)).toEqual([[...SECURITY_DEFAULT_EXCLUSIONS], ["Rounding dust", "Reports filed before this program opened"]]);
+  });
 });
