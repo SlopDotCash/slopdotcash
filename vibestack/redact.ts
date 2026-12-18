@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "mxloom-api-key", regex: /\bpb_(?:live|test)_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g },
+  { name: "wisegrid-api-key", regex: /\bwg_live_(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "hyperclip-api-key", regex: /\bhck_live_[A-Za-z0-9]{12}\.[A-Za-z0-9]{32}(?![A-Za-z0-9])/g },
+  { name: "verinode-api-key", regex: /\bvn_(?:live|test)_(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
