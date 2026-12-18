@@ -22,7 +22,7 @@ const Reward = Schema.Struct({
   monthlyCapMinor: Schema.String,
   monthlyCapDisplay: Schema.String,
   chain: Schema.optional(Schema.NullOr(Schema.String)),
-  cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
+  cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String })).check(Schema.makeFilter((caps) => caps.every((cap, index) => /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(cap.cycleId) && (index === 0 || cap.cycleId > (caps[index - 1]?.cycleId ?? ""))), { expected: "the project reward cycle caps list unique chronological utc months still holds once more still holds once more still holds once more" }))),
   reviewBudget: Schema.optional(Budget),
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
