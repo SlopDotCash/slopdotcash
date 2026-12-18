@@ -51,3 +51,49 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites plzip", () => {
+  it("counts the files a plzip run writes", () => {
+    expect(shellWrites("plzip gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.lz"]);
+    expect(shellWrites("plzip -kf9 gen/a.txt gen/b.txt", "/repo")).toEqual(["/repo/gen/a.txt.lz", "/repo/gen/b.txt.lz"]);
+    expect(shellWrites("plzip --best --force gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.lz"]);
+    expect(shellWrites("plzip -n 4 -s 8MiB -m36 -B1MiB gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.lz"]);
+    expect(shellWrites("plzip -o gen/out.lz gen/a.txt gen/b.txt", "/repo")).toEqual(["/repo/gen/out.lz"]);
+    expect(shellWrites("plzip --output=gen/out.lz gen/a.txt", "/repo")).toEqual(["/repo/gen/out.lz"]);
+    expect(shellWrites("plzip -o gen/out", "/repo")).toEqual(["/repo/gen/out.lz"]);
+    expect(shellWrites("plzip -d -o gen/out", "/repo")).toEqual(["/repo/gen/out"]);
+    expect(shellWrites("plzip gen/a.txt -o gen/out.lz", "/repo")).toEqual(["/repo/gen/out.lz"]);
+    expect(shellWrites("plzip -d gen/a.txt.lz", "/repo")).toEqual(["/repo/gen/a.txt"]);
+    expect(shellWrites("plzip --decompress gen/a.tlz", "/repo")).toEqual(["/repo/gen/a.tar"]);
+    expect(shellWrites("plzip -d gen/archive", "/repo")).toEqual(["/repo/gen/archive.out"]);
+    expect(shellWrites("plzip -F gen/a.txt.lz", "/repo")).toEqual(["/repo/gen/a.txt.lz.lz"]);
+    expect(shellWrites("plzip gen/a.txt.lz gen/b.txt", "/repo")).toEqual(["/repo/gen/b.txt.lz"]);
+    expect(shellWrites("plzip -- -weird", "/repo")).toEqual(["/repo/-weird.lz"]);
+    expect(shellWrites("plzip --outp=gen/out.lz gen/a.txt", "/repo")).toEqual(["/repo/gen/out.lz"]);
+    expect(shellWrites("npx plzip gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.lz"]);
+    expect(shellWrites("pnpm exec plzip gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.lz"]);
+    expect(shellWrites("/usr/bin/plzip gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.lz"]);
+    expect(shellWrites("cd gen && plzip a.txt", "/repo")).toEqual(["/repo/gen/a.txt.lz"]);
+  });
+
+  it("does not count plzip runs that write no named file", () => {
+    expect(shellWrites("plzip", "/repo")).toEqual([]);
+    expect(shellWrites("plzip -", "/repo")).toEqual([]);
+    expect(shellWrites("plzip -c gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("plzip -c -o gen/out.lz gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("plzip -o - gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("plzip -t gen/a.txt.lz", "/repo")).toEqual([]);
+    expect(shellWrites("plzip -l gen/a.txt.lz", "/repo")).toEqual([]);
+    expect(shellWrites("plzip --help gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("plzip --version gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("plzip --check-lib", "/repo")).toEqual([]);
+    expect(shellWrites("plzip --bogus gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("plzip -x gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("plzip -o", "/repo")).toEqual([]);
+    expect(shellWrites("plzip --output= gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("plzip -n four gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("plzip gen/a.txt.lz", "/repo")).toEqual([]);
+    expect(shellWrites("plzip --f gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("echo plzip gen/a.txt", "/repo")).toEqual([]);
+  });
+});
