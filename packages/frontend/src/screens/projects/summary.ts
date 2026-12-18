@@ -250,13 +250,17 @@ export function suggestedWork(queue: WorkQueue, project: Pick<ShownProject, "rep
 }
 
 /** @throws {never} */
-export function directMonths(transfers: ReadonlyArray<DirectTransfer>): ReadonlyArray<DirectMonth> {
-  const months = new Map<string, ReadonlyArray<DirectTransfer>>();
-  for (const transfer of transfers) months.set(transfer.contributionMonth, [...(months.get(transfer.contributionMonth) ?? []), transfer]);
+export function directMonths(transfers: ReadonlyArray<Pick<DirectTransfer, "contributionMonth" | "amountMicro">>): ReadonlyArray<DirectMonth> {
+  const months = new Map<string, bigint[]>();
+  for (const transfer of transfers) {
+    const amount = parseBaseUnits(transfer.amountMicro);
+    if (amount === undefined) continue;
+    months.set(transfer.contributionMonth, [...(months.get(transfer.contributionMonth) ?? []), amount]);
+  }
   return [...months]
     .map(([month, paid]) => ({
       month,
-      amountMicro: totalOf(paid.map((transfer) => parseBaseUnits(transfer.amountMicro) ?? 0n)),
+      amountMicro: totalOf(paid),
       count: paid.length,
     }))
     .sort((left, right) => right.month.localeCompare(left.month));
