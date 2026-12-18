@@ -1,29 +1,42 @@
-// spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/reviews.md, "A pull request closed by its own author credits no review"
+// spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/reviews.md, "A pull request closed by its own author credits no review"
 import { millisOf } from "@repo/platform/clock"
-import type { AttributionHold, HeldWorkUnit, SourceDecision, ValueInputsRead } from "@repo/ports/points"
+import { type AttributionHold, type HeldWorkUnit, type SourceDecision, type ValueInputsRead, assemblyHoldLimitation } from "@repo/ports/points"
 import { closedReviewsCredit } from "../../../gen/points__reviews.effect.vibe"
+import { assemblyHoldLimit, assemblyRetried } from "../../../gen/points__window.effect.vibe"
 import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
 import { reviewExclusionReason } from "../../kernels/scoring/reviewBody.ts"
-import type { Collection } from "../../collect/run/pipeline.vibe"
+import { AssemblyRefused, type Collection } from "../../collect/run/pipeline.vibe"
 import type { AssemblyHold } from "../../client/snapshot/schema.vibe"
 import type { CoverageSource } from "./inputs.vibe"
 
-export const maxAssemblyHolds = 20
-export const assemblyHoldLimitation = "assembly-refused"
-
-const pullNodeIds = /\bPR_[A-Za-z0-9_-]+/gu
-const pullUrls = /https:\/\/github\.com\/[^/\s"'()]+\/[^/\s"'()]+\/pull\/\d+/gu
+const nodeTokens = /[A-Za-z0-9_=-]+/gu
+const itemUrls = /https:\/\/github\.com\/[^/\s"'()]+\/[^/\s"'()]+\/(?:pull|issues)\/\d+/gu
+const pullNodeIds = /(?<![A-Za-z0-9_=-])(?:PR_|MDExOlB1bGxSZXF1ZXN0)[A-Za-z0-9_=-]+/gu
+const recordTokens = /^(?:wu_[a-z0-9_-]+|[a-f0-9]{64})$/u
 
 interface Identified {
   readonly id: string
   readonly url?: string
+  readonly reviews?: ReadonlyArray<{ readonly id: string }>
+  readonly comments?: ReadonlyArray<{ readonly id: string }>
 }
 
-function knownPulls(collection: Collection) {
-  const ids = new Set<string>()
+interface KnownItems {
+  readonly owners: ReadonlyMap<string, string>
+  readonly byUrl: ReadonlyMap<string, string>
+  readonly awards: ReadonlyArray<{ readonly id: string; readonly path: string }>
+}
+
+function awardId(manifest: unknown) {
+  const id: unknown = typeof manifest === "object" && manifest !== null ? Reflect.get(manifest, "id") : undefined
+  return typeof id === "string" ? id : undefined
+}
+
+function knownItems(collection: Collection): KnownItems {
+  const owners = new Map<string, string>()
   const byUrl = new Map<string, string>()
   const { work, value } = collection
-  const records: ReadonlyArray<Identified> = [
+  const pulls: ReadonlyArray<Identified> = [
     ...work.outcomes,
     ...work.mergedPullRequests,
     ...work.reviewedMergedPullRequests,
@@ -31,12 +44,17 @@ function knownPulls(collection: Collection) {
     ...collection.valueContextPullRequests,
     ...collection.openPullRequests,
   ]
+  const tolerant = collection.source?.collectionMode !== undefined
+  const records: ReadonlyArray<Identified> = [...pulls, ...(tolerant ? collection.openIssues : [])]
   for (const record of records) {
-    ids.add(record.id)
+    for (const text of [...record.reviews ?? [], ...record.comments ?? []]) owners.set(text.id, record.id)
     if (typeof record.url === "string") byUrl.set(record.url.toLowerCase(), record.id)
   }
-  for (const row of [...value.valueDecisions, ...value.jointValueDecisions]) if (row.sourceId.startsWith("PR_")) ids.add(row.sourceId)
-  return { ids, byUrl }
+  for (const record of records) owners.set(record.id, record.id)
+  for (const row of [...value.valueDecisions, ...value.jointValueDecisions]) if (row.sourceId.startsWith("PR_")) owners.set(row.sourceId, row.sourceId)
+  const awards = !tolerant ? [] : (collection.evaluatedContributions?.value.awards ?? []).map((award) => ({ id: awardId(award.manifest) ?? award.path, path: award.path }))
+  for (const award of awards) owners.set(award.id, award.id)
+  return { owners, byUrl, awards }
 }
 
 export function refusalText(error: unknown) {
@@ -53,15 +71,27 @@ export function refusalText(error: unknown) {
   return parts.join(" ")
 }
 
+function recordSources(token: string, value: ValueInputsRead) {
+  const rows = [...value.valueDecisions, ...value.jointValueDecisions].filter((row) => (JSON.stringify(row.decision) ?? "").includes(token)).map((row) => row.sourceId)
+  return [...rows, ...value.heldWorkUnits.filter((unit) => unit.recordDigest === token).flatMap((unit) => unit.sourceNodeIds)]
+}
+
 export function refusalSources(error: unknown, collection: Collection) {
   const text = refusalText(error)
-  const { ids, byUrl } = knownPulls(collection)
+  const { owners, byUrl, awards } = knownItems(collection)
   const found = new Set<string>()
-  for (const match of text.matchAll(pullNodeIds)) if (ids.has(match[0])) found.add(match[0])
-  for (const match of text.matchAll(pullUrls)) {
-    const id = byUrl.get(match[0].toLowerCase())
+  const records = new Set<string>()
+  for (const [token] of text.matchAll(nodeTokens)) {
+    const owner = owners.get(token)
+    if (owner !== undefined) found.add(owner)
+    else if (recordTokens.test(token)) records.add(token)
+  }
+  for (const [url] of text.matchAll(itemUrls)) {
+    const id = byUrl.get(url.toLowerCase())
     if (id !== undefined) found.add(id)
   }
+  for (const award of awards) if (text.includes(award.path)) found.add(award.id)
+  if (found.size === 0) for (const token of records) for (const id of recordSources(token, collection.value)) found.add(id)
   return [...found].sort()
 }
 
@@ -69,10 +99,18 @@ export function assemblyHeldIds(collection: Collection): ReadonlySet<string> {
   return new Set(collection.value.attributionHolds.filter((hold) => hold.limitations.includes(assemblyHoldLimitation)).map((hold) => hold.sourceId))
 }
 
+const namedPulls = new WeakMap<SourceDecision, ReadonlySet<string>>()
+
+function pullsNamedBy(row: SourceDecision) {
+  const known = namedPulls.get(row)
+  if (known !== undefined) return known
+  const named = new Set([row.sourceId, ...(JSON.stringify(row.decision) ?? "").match(pullNodeIds) ?? []])
+  namedPulls.set(row, named)
+  return named
+}
+
 function mentions(row: SourceDecision, held: ReadonlySet<string>) {
-  if (held.has(row.sourceId)) return true
-  const text = JSON.stringify(row.decision) ?? ""
-  for (const id of held) if (text.includes(id)) return true
+  for (const id of pullsNamedBy(row)) if (held.has(id)) return true
   return false
 }
 
@@ -99,15 +137,44 @@ export function heldClosure(value: ValueInputsRead, refused: ReadonlySet<string>
   return held
 }
 
+interface Refused {
+  readonly held: ReadonlySet<string>
+  readonly issues: ReadonlySet<string>
+  readonly awards: ReadonlySet<string>
+}
+
+function refusedItems(collection: Collection, refused: ReadonlySet<string>): Refused {
+  const openIssues = new Set((collection.openIssues ?? []).map((issue) => issue.id))
+  const awardIds = new Set(refused.size === 0 ? [] : knownItems(collection).awards.map((award) => award.id))
+  const issues = new Set([...refused].filter((id) => openIssues.has(id)))
+  const awards = new Set([...refused].filter((id) => awardIds.has(id)))
+  return { held: heldClosure(collection.value, new Set([...refused].filter((id) => !issues.has(id) && !awards.has(id)))), issues, awards }
+}
+
 export function withAssemblyHolds(collection: Collection, refused: ReadonlySet<string>): Collection {
   if (refused.size === 0) return collection
-  const { value } = collection
-  const held = heldClosure(value, refused)
+  const { value, evaluatedContributions: evaluated, source } = collection
+  const { held, issues, awards } = refusedItems(collection, refused)
   const kept: AttributionHold[] = value.attributionHolds.filter((hold) => !held.has(hold.sourceId))
   const added: AttributionHold[] = [...held].sort().map((sourceId) => ({ sourceId, limitations: [assemblyHoldLimitation] }))
   const units: HeldWorkUnit[] = value.heldWorkUnits.filter((unit) => !unit.sourceNodeIds.some((id) => held.has(id)))
+  const sourceUnits = source?.heldWorkUnits?.filter((unit) => !unit.sourceNodeIds.some((id) => held.has(id)))
+  const openIssues = (collection.openIssues ?? []).filter((issue) => !issues.has(issue.id))
+  const openPullRequests = collection.openPullRequests.filter((pull) => !held.has(pull.id))
   return {
     ...collection,
+    openIssues,
+    openPullRequests,
+    ...(source === undefined ? {} : {
+      source: {
+        ...source,
+        ...(sourceUnits === undefined ? {} : { heldWorkUnits: sourceUnits }),
+        counts: { ...source.counts, openIssues: openIssues.length, openPullRequests: openPullRequests.length, ...(sourceUnits === undefined ? {} : { heldWorkUnits: sourceUnits.length }) },
+      },
+    }),
+    ...(evaluated === undefined || awards.size === 0 ? {} : {
+      evaluatedContributions: { ...evaluated, value: { ...evaluated.value, awards: evaluated.value.awards.filter((award) => !awards.has(awardId(award.manifest) ?? award.path)) } },
+    }),
     value: {
       ...value,
       valueDecisions: value.valueDecisions.filter((row) => !held.has(row.sourceId)),
@@ -143,17 +210,26 @@ export function assemblyHoldsOf(holds: ReadonlyArray<AttributionHold>, sources: 
 }
 
 export effect function assembleHolding<A, E, R>(collection: Collection, run: (collection: Collection) => A!E!R) {
-  const refused = new Set<string>()
+  let refused: ReadonlySet<string> = assemblyHeldIds(collection)
+  const accepted = collection.work.outcomes.length
+  const early = refusedItems(collection, refused).held.size
+  if (early > 0 && !assemblyRetried(early, 0, accepted)) throw new AssemblyRefused({ message: `${early} items held before assembly pass the limit of ${assemblyHoldLimit(accepted)}` })
   for (;;) {
     const attempt = Effect.map(run(withAssemblyHolds(collection, refused)), (value) => ({ kind: "assembled" as const, value }))
     const outcome = attempt catch effect (error) => { return { kind: "refused" as const, error } }
     if (outcome.kind === "assembled") {
-      if (refused.size > 0) try Console.error(`[slop.cash] assembly finished with ${refused.size} pull request${refused.size === 1 ? "" : "s"} held for this run: ${[...refused].sort().join(", ")}`)
+      if (refused.size > 0) try Console.error(`[slop.cash] assembly finished with ${refused.size} item${refused.size === 1 ? "" : "s"} held for this run: ${[...refused].sort().join(", ")}`)
       return outcome.value
     }
     const fresh = refusalSources(outcome.error, collection).filter((id) => !refused.has(id))
-    if (fresh.length === 0 || refused.size + fresh.length > maxAssemblyHolds) throw outcome.error
-    for (const id of fresh) refused.add(id)
+    const next = new Set([...refused, ...fresh])
+    const { held, issues, awards } = refusedItems(collection, next)
+    const total = held.size + issues.size + awards.size
+    if (!assemblyRetried(fresh.length, total - fresh.length, accepted)) {
+      try Console.error(`[slop.cash] assembly stops: ${fresh.length === 0 ? "the refusal names no item that is not already held" : `${total} held items pass the limit of ${assemblyHoldLimit(accepted)}`}`)
+      throw outcome.error
+    }
+    refused = next
     try Console.error(`[slop.cash] assembly held ${fresh.join(", ")} for this run: ${refusalText(outcome.error).slice(0, 500)}`)
   }
 }

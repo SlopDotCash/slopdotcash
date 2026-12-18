@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "e1a780b949df2c3b16259b08ac60cd120d682128211f73d263acfd50b10fbada",
+      "sha256": "90f9a13d905e3ef4b1114ff336cc498811a7d34642d7cf0f4f7ce2535b609146",
       "module": "app",
       "stories": [
         {
@@ -72,15 +72,20 @@
           ]
         },
         {
-          "heading": "Story: Open a page by its address / The blog addresses are unknown to the shell",
+          "heading": "Story: Open a page by its address / A counted link forwards to its page and passes its source on",
           "line": 202,
+          "definitions": []
+        },
+        {
+          "heading": "Story: Open a page by its address / The blog addresses are unknown to the shell",
+          "line": 213,
           "definitions": [
             "lawBlogAddressesAreUnknownToTheShell"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 215,
+          "line": 226,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -119,7 +124,7 @@
         },
         {
           "target": "../frontend/blog.md",
-          "line": 207
+          "line": 218
         }
       ]
     },
@@ -2416,7 +2421,7 @@
     },
     {
       "path": "spec/backend/listing.md",
-      "sha256": "2c1e810fe620dfd66d85339cdabf2c8f212c73642d82a4b999ddefe0f55fd791",
+      "sha256": "6bd529a08c5077e5e0745bc59a5887f96c2f24341cc55494542fc6c4c45ad667",
       "module": "backend__listing",
       "stories": [
         {
@@ -22402,7 +22407,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "e1efd59ae74ee3dbd0727c1da37d4d8471d4975a5f105e551ffb4e6a4683d927",
+      "sha256": "1d908f70ab6d1612d9f09d4581559143da34cc724d2775afd0fafb0a884c00b0",
       "module": "points__census",
       "stories": [
         {
@@ -22411,11 +22416,11 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only",
-          "line": 595
+          "line": 633
         },
         {
           "heading": "Story: Delta collection",
-          "line": 631
+          "line": 669
         }
       ],
       "rules": [
@@ -22476,7 +22481,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Every retained item has a deterministic, fail-closed selection decision with all its reasons",
-          "line": 165,
+          "line": 185,
           "definitions": [
             "Reason",
             "Status",
@@ -22501,7 +22506,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Only a complete census is ready for publication",
-          "line": 232,
+          "line": 252,
           "definitions": [
             "alwaysItemsDistinct",
             "alwaysCursorsDistinct",
@@ -22514,7 +22519,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A maintainer claim counts only from a trusted association or a claim label, and a claim comment lapses after seven days",
-          "line": 252,
+          "line": 272,
           "definitions": [
             "claimMaxAgeMs",
             "ClaimSource",
@@ -22537,7 +22542,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget",
-          "line": 314,
+          "line": 334,
           "definitions": [
             "maxGenerationCost",
             "rateLimitReserve",
@@ -22574,7 +22579,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A split Search range whose children disagree with the parent count is repeated once",
-          "line": 426,
+          "line": 458,
           "definitions": [
             "searchSafeResultLimit",
             "minimumSearchSliceMs",
@@ -22607,7 +22612,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / An optional discussion probe starts only with two available points and never waits for quota to probe",
-          "line": 508,
+          "line": 546,
           "definitions": [
             "probeCost",
             "ProbeAnswer",
@@ -22626,7 +22631,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Simulation samples include repeated cursors, count changes and blocked items",
-          "line": 548,
+          "line": 586,
           "definitions": [
             "human",
             "emptyPage",
@@ -22644,7 +22649,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only / The band reapplication touches only eligible unpaid work from 1 September through 31 October 2026",
-          "line": 601,
+          "line": 639,
           "definitions": [
             "AwardStage",
             "BandedWork",
@@ -22661,7 +22666,7 @@
         },
         {
           "heading": "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old",
-          "line": 633,
+          "line": 671,
           "definitions": [
             "baseMaxAgeMs",
             "BaseVerdict",
@@ -22674,7 +22679,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one",
-          "line": 666,
+          "line": 717,
           "definitions": [
             "deltaLookbackMs",
             "changedSinceMs",
@@ -22690,7 +22695,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
-          "line": 724,
+          "line": 783,
           "definitions": [
             "inDeltaWindow",
             "baseKept",
@@ -22703,7 +22708,7 @@
             "DeltaRound",
             "deltaRound",
             "lawDeltaReadsAtMostSixRounds",
-            "lawDeltaReadsAtMostFiveThousandItems",
+            "lawDeltaReadsAtMostEightyThousandItems",
             "deltaRoundNumberValues",
             "rereadCountValues",
             "lawMergeIsIdempotent"
@@ -22711,11 +22716,14 @@
         },
         {
           "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
-          "line": 779,
+          "line": 843,
           "definitions": [
             "reusesSaved",
             "lawStrictAndFullNeverReuse",
             "lawReadAgainIsNeverReused",
+            "relatedUnchanged",
+            "lawStrictAndFullNeverTrustRelated",
+            "lawRelatedReadAgainIsNeverUnchanged",
             "decisionReused",
             "lawChangedRowsRecompute",
             "lawMemberReadAgainRecomputes"
@@ -22723,7 +22731,7 @@
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 835,
+          "line": 910,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -22736,8 +22744,20 @@
           ]
         },
         {
+          "heading": "Story: Delta collection / A full read is saved before its last steps, and a later run finishes from it",
+          "line": 976,
+          "definitions": [
+            "savedReadMaxAgeMs",
+            "ResumeVerdict",
+            "resumeVerdict",
+            "lawStrictFinishesOnlyAStrictRead",
+            "lawSavedReadIsFreshAndUnderTheSameRules",
+            "lawFreshSavedReadIsFinished"
+          ]
+        },
+        {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 900,
+          "line": 1025,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22749,12 +22769,12 @@
           ]
         },
         {
-          "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently",
-          "line": 939,
+          "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently",
+          "line": 1064,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
-            "lawAuditMismatchSavesNoBase",
+            "lawUnfinishedAuditSavesNoBase",
             "lawUpdatedItemIsExcused",
             "sampleValues",
             "AuditOutcome",
@@ -22762,9 +22782,9 @@
             "baseAfterAudit",
             "lawUnfinishedAuditKeepsTheOldBase",
             "auditOutcome",
-            "lawMismatchFoundBeforeAFailureDiscards",
+            "lawAMismatchIsAlwaysReadAgain",
             "lawFailureWithoutAMismatchKeepsTheOldBase",
-            "lawMismatchDiscardsTheOldBase"
+            "lawOnlyAFinishedAuditSavesABase"
           ]
         }
       ],
@@ -22790,15 +22810,15 @@
         },
         {
           "target": "./ingestion.md",
-          "line": 365
+          "line": 397
         },
         {
           "target": "./collectionMemo.md",
-          "line": 840
+          "line": 915
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 841
+          "line": 916
         }
       ]
     },
@@ -24430,7 +24450,7 @@
     },
     {
       "path": "spec/points/keptNodeAnswers.md",
-      "sha256": "c21ed3ea97466a0ca596d0eab94f0a03469985c2146858e10daa30c183c996bf",
+      "sha256": "71f200e774f162347a5409df1047e3c5dc61199080019bbf9eceee51f816fb5c",
       "module": "points__keptNodeAnswers",
       "stories": [
         {
@@ -25339,7 +25359,7 @@
     },
     {
       "path": "spec/points/publication.md",
-      "sha256": "63b356c094d5d465ffcb22a8d10c649fbbfdc0eb36acd45e6c8da8dc2d16bd43",
+      "sha256": "ad40ee8bb08a13ca86468e1c642b08a9638a47762ee62d90ccc95d1bbf7b5eee",
       "module": "points__publication",
       "stories": [
         {
@@ -25348,7 +25368,7 @@
         },
         {
           "heading": "Story: See when the published Points last took in new work",
-          "line": 111
+          "line": 122
         }
       ],
       "rules": [
@@ -25360,6 +25380,7 @@
             "PublicationPhase",
             "Publication",
             "PrefixCheck",
+            "OrderCheck",
             "firstRecord",
             "secondRecord",
             "thirdRecord",
@@ -25371,7 +25392,7 @@
         },
         {
           "heading": "Story: Keep published history stable when imports race or fail / An admissible candidate preserves every public record in exact order",
-          "line": 38,
+          "line": 39,
           "definitions": [
             "exactPrefix",
             "uniqueRecords",
@@ -25386,7 +25407,7 @@
         },
         {
           "heading": "Story: Keep published history stable when imports race or fail / Refusal and interruption leave the public history untouched",
-          "line": 68,
+          "line": 79,
           "definitions": [
             "canReject",
             "reject",
@@ -25405,7 +25426,7 @@
         },
         {
           "heading": "Story: Keep published history stable when imports race or fail / Directed witnesses exercise the exact-prefix and publication race guards",
-          "line": 88,
+          "line": 99,
           "definitions": [
             "snapshotValues",
             "candidateValues",
@@ -25421,7 +25442,7 @@
         },
         {
           "heading": "Story: See when the published Points last took in new work / The published Points name the newest instant their collected work reaches",
-          "line": 117,
+          "line": 128,
           "definitions": [
             "collectedThrough",
             "lawNoEndIsAfterCollectedThrough",
@@ -25919,18 +25940,18 @@
     },
     {
       "path": "spec/points/reverts.md",
-      "sha256": "cb17a8e0729ed040293181661924ee3e3f6fe8c4ee29610e2a1b15c9dcf86dc0",
+      "sha256": "cd7059ccd53009bb2c5e666a9dbd4b3ce0a2294e8a27a228346bb1ae9da46ab2",
       "module": "points__reverts",
       "stories": [
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts",
-          "line": 36
+          "line": 39
         }
       ],
       "rules": [
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A revert names an earlier merged pull request of its own repository by its title and a Reverts reference",
-          "line": 43,
+          "line": 46,
           "definitions": [
             "RevertPull",
             "noFixes",
@@ -25943,8 +25964,30 @@
           ]
         },
         {
+          "heading": "Story: Take back credit for a merge that a later merge reverts / A claimed revert counts only when its merged changes undo the target and the claim was there at the merge",
+          "line": 69,
+          "definitions": [
+            "FileLines",
+            "unknownEdit",
+            "claimStood",
+            "fileUndone",
+            "undoes",
+            "revertProven",
+            "lawLaterEditNeverProves",
+            "lawUnreadFilesNeverProve",
+            "lawUnrelatedChangesNeverProve",
+            "lawExactInverseUndoesAFile",
+            "targetValues",
+            "takenValues",
+            "mergedAtValues",
+            "bodyEditedAtValues",
+            "undoneLinesValues",
+            "targetLinesValues"
+          ]
+        },
+        {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A merge that an effective revert reverts is reverted, and a revert of a revert restores it",
-          "line": 66,
+          "line": 121,
           "definitions": [
             "revertedNumbers",
             "noPulls",
@@ -25957,7 +26000,7 @@
         },
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A reverted merge and every revert earn no merge credit",
-          "line": 95,
+          "line": 150,
           "definitions": [
             "mergeCredited",
             "lawRevertNeverCredited",
@@ -25967,7 +26010,7 @@
         },
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A revert never rewrites a frozen month; it flags the reverted merge for its owner",
-          "line": 107,
+          "line": 162,
           "definitions": [
             "RevertEffect",
             "revertEffect",
@@ -25977,7 +26020,7 @@
         },
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A later fix only flags the earlier merge and never changes credit",
-          "line": 121,
+          "line": 176,
           "definitions": [
             "fixes",
             "laterFixedBy",
@@ -26920,7 +26963,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "927ececf632ec62b1fad18aa07e9f474e8bcc96024e39c2f65a231dcf74c5ec7",
+      "sha256": "c49674907f7dc7145c254d74cb7e539b619dd8bfa7173f24577e950409d4ba9d",
       "module": "points__window",
       "stories": [
         {
@@ -26929,7 +26972,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on",
-          "line": 258
+          "line": 290
         }
       ],
       "rules": [
@@ -27008,21 +27051,24 @@
           ]
         },
         {
-          "heading": "Story: Publish one complete window with exact counts / A pull request that stops assembly is held for the run, at most twenty of them",
+          "heading": "Story: Publish one complete window with exact counts / A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault",
           "line": 158,
           "definitions": [
-            "maxAssemblyHolds",
+            "largerOf",
+            "assemblyHoldLimit",
             "assemblyRetried",
             "lawUnnamedRefusalStopsTheRun",
             "lawAssemblyHoldsBounded",
             "lawNamedRefusalIsHeld",
+            "lawNeverMostlyHeld",
             "namedValues",
-            "heldCountValues"
+            "heldCountValues",
+            "acceptedValues"
           ]
         },
         {
           "heading": "Story: Publish one complete window with exact counts / The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch",
-          "line": 205,
+          "line": 237,
           "definitions": [
             "assemblyHoldInMonth",
             "lawUnheldNeverReported",
@@ -27035,7 +27081,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 241,
+          "line": 273,
           "definitions": [
             "base",
             "eValues",
@@ -27048,7 +27094,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on / An external prize's event standing is stored once, after its deadline and on complete data, and never changes",
-          "line": 264,
+          "line": 296,
           "definitions": [
             "StandingStep",
             "standingRatingWait",
@@ -27082,11 +27128,11 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 268
+          "line": 300
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 270
+          "line": 302
         }
       ]
     },
@@ -43007,7 +43053,7 @@
     },
     {
       "path": "spec/slopbot/marketplace.md",
-      "sha256": "178fe570b9d6edd9aec724e32ce20231afc281df9955f609359adafb0853cd34",
+      "sha256": "7bbb112119419c85edf0888be710c77eba10746fb9bc832cd1c807d25270b183",
       "module": "slopbot__marketplace",
       "stories": [
         {
@@ -43016,7 +43062,7 @@
         },
         {
           "heading": "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points",
-          "line": 156
+          "line": 158
         }
       ],
       "rules": [
@@ -43052,6 +43098,7 @@
             "alwaysCancelledHasNoPlan",
             "alwaysPaidPlanBelongsToOrg",
             "alwaysCountersNonNegative",
+            "alwaysPendingScheduleIsConsistent",
             "stepEffectiveTimeNeverRewinds",
             "lawOlderPurchaseIgnored",
             "lawTieCancelWins",
@@ -43066,7 +43113,7 @@
         },
         {
           "heading": "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points / A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration",
-          "line": 162,
+          "line": 164,
           "definitions": [
             "effectivePlan",
             "gateOnlyScope",
@@ -43109,7 +43156,7 @@
         },
         {
           "target": "./repositoryScope.md",
-          "line": 166
+          "line": 168
         }
       ]
     },
@@ -44211,7 +44258,7 @@
     },
     {
       "path": "spec/slopbot/routing.md",
-      "sha256": "4e68b27091b6e9ed197227b4d8592856ddde5886f00578ed56be39f3767cfa48",
+      "sha256": "2ffde30704019e0ccbce75f0f1582333f366a4ad9f845af4b07958808cd1c680",
       "module": "slopbot__routing",
       "stories": [
         {
@@ -44435,17 +44482,17 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "27401ac2c75e40aab59c30175ce295e42c6da9b9804636180146f20c62966a14",
+      "sha256": "026eb66d05455f694c67eb0796629f8c0187370e513100834b62d7bc19d872f1",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask",
           "line": 45
         }
       ],
       "rules": [
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on",
           "line": 53,
           "definitions": [
             "FeeMode",
@@ -44484,7 +44531,7 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / One job asks under a lease, and a failed write hands the lease back",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / One job asks under a lease, and a failed write hands the lease back",
           "line": 133,
           "definitions": [
             "canClaimAsk",
@@ -44501,7 +44548,7 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Record-only mode notes the ask and writes nothing else",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Record-only mode notes the ask and writes nothing else",
           "line": 170,
           "definitions": [
             "canRecord",
@@ -44512,7 +44559,7 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / An ask that stops applying is taken back and its unpaid item removed",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / An ask that stops applying is taken back and its unpaid item removed",
           "line": 189,
           "definitions": [
             "canRelease",
@@ -44526,7 +44573,7 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row",
           "line": 221,
           "definitions": [
             "FeeDecision",
@@ -44578,7 +44625,7 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / A withdrawn payment asks again",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / A withdrawn payment asks again",
           "line": 424,
           "definitions": [
             "canObserveWithdrawn",
@@ -44591,7 +44638,7 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / An ask still unpaid a day later closes the pull request",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / An ask still unpaid an hour later closes the pull request",
           "line": 453,
           "definitions": [
             "timedAsk",
@@ -44605,7 +44652,7 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Due checks are claimed before they are sent, 20 every five minutes",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Due checks are claimed before they are sent, 20 every five minutes",
           "line": 492,
           "definitions": [
             "feeDispatchBatch",
@@ -44623,7 +44670,7 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Simulation samples cover every mode, exemption, setting and pull request state",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Simulation samples cover every mode, exemption, setting and pull request state",
           "line": 538,
           "definitions": [
             "liveFacts",
@@ -44825,7 +44872,7 @@
     },
     {
       "path": "spec/slopbot/valueEvidence.md",
-      "sha256": "919b5f2c1cab1ea144da74dcabff2872c6fdb382fa90726237de251bc1ddc04f",
+      "sha256": "c23444cf04010b54e885ee7f92f60ad74e70295357d48198501c0df9c662a3c4",
       "module": "slopbot__valueEvidence",
       "stories": [
         {
@@ -44857,7 +44904,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / A merge with more than two parents that has the head as a parent integrates that head",
-          "line": 79,
+          "line": 83,
           "definitions": [
             "octopusIntegratesHead",
             "lawTwoParentsNeverOctopus",
@@ -44867,7 +44914,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / Absence is proved only by a hash-verified tree, never by a 404",
-          "line": 101,
+          "line": 105,
           "definitions": [
             "TreeRead",
             "PathLookup",
@@ -44884,7 +44931,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / A blob, tree or binary claim counts only when its git object hash matches the bytes read",
-          "line": 146,
+          "line": 150,
           "definitions": [
             "ObjectKind",
             "ObjectRead",
@@ -44906,7 +44953,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / Line counts come from the exact patch or from hash-verified file text, and must sum to the commit's totals",
-          "line": 207,
+          "line": 211,
           "definitions": [
             "LineSource",
             "FileLines",
@@ -44926,7 +44973,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / An accepted-patch replay counts only when every submitted file replays onto the accepted parent to the exact accepted bytes",
-          "line": 278,
+          "line": 282,
           "definitions": [
             "ReplayFile",
             "ReplayProof",
@@ -44940,7 +44987,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow",
-          "line": 318,
+          "line": 322,
           "definitions": [
             "CensusPull",
             "CensusQuery",
@@ -44958,7 +45005,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / A complete census is shared for an hour after the source it serves was accepted",
-          "line": 370,
+          "line": 374,
           "definitions": [
             "censusShareMillis",
             "censusReusable",
@@ -45431,7 +45478,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "db0c399d3eaca8873a9a8a7de70ec1903a258d8ad9ffaaea845ec3031bf81cba",
+      "sha256": "9ec94c5f14db6f85e9e1e2c7953e75440310ac74476ccf52de1941fee4083288",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -45444,11 +45491,11 @@
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 595
+          "line": 598
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 796
+          "line": 799
         }
       ],
       "rules": [
@@ -45627,7 +45674,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 597,
+          "line": 600,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -45661,7 +45708,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 678,
+          "line": 681,
           "definitions": [
             "keyA",
             "keyValues",
@@ -45696,7 +45743,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 802,
+          "line": 805,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
@@ -45745,7 +45792,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "fdeebb05fce6ab1d286d213350d17cf1ca2b8b7f4b157448c4cfd7751554d3c9",
+      "sha256": "c13099d54895136c8fe395c43a1a928aa03be8d8448fbec079acd6505f5e6c3c",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -45757,8 +45804,12 @@
           "line": 104
         },
         {
-          "heading": "Story: Recover an uncertain queue submission without changing source authority",
+          "heading": "Story: Redeliver the deliveries Slopbot failed to accept",
           "line": 248
+        },
+        {
+          "heading": "Story: Recover an uncertain queue submission without changing source authority",
+          "line": 337
         }
       ],
       "rules": [
@@ -45836,8 +45887,38 @@
           ]
         },
         {
+          "heading": "Story: Redeliver the deliveries Slopbot failed to accept / A failed delivery is redelivered at most three times, never once accepted, and at most 100 a run",
+          "line": 257,
+          "definitions": [
+            "Redelivery",
+            "noRedelivery",
+            "redeliveryAttemptsPerGuid",
+            "redeliveriesPerRun",
+            "redeliveryPagesPerRun",
+            "redeliverySettleSeconds",
+            "redeliveryWindowSeconds",
+            "failedDeliveryStatus",
+            "acceptedDeliveryStatus",
+            "inRedeliveryWindow",
+            "redelivers",
+            "afterRedelivery",
+            "afterAccepted",
+            "lawRedeliversOnlyAFailedDelivery",
+            "lawNeverRedeliversAnAcceptedGuid",
+            "lawAtMostThreeRedeliveriesPerGuid",
+            "lawRunIsBounded",
+            "lawAnEntryIsAskedForOnce",
+            "lawAcceptedStaysAccepted",
+            "statusValues",
+            "deliveryValues",
+            "ageSecondsValues",
+            "recordValues",
+            "sentThisRunValues"
+          ]
+        },
+        {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 250,
+          "line": 339,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -45853,7 +45934,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 300,
+          "line": 389,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -45917,13 +45998,13 @@
         },
         {
           "target": "./jobQueue.md",
-          "line": 411
+          "line": 500
         }
       ]
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "60112f6912a48c4329e6e5a953d48e982d273bcfcb19520cf27e9f3fced6ff88",
+      "sha256": "84dcc9f78faca8e371e38bb6f487ff6336f9c3b784b99ba034bbaf9329434ebb",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -45932,7 +46013,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 267
+          "line": 323
         }
       ],
       "rules": [
@@ -45953,7 +46034,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A referenced pull request that can never join the group is left out instead of holding it",
-          "line": 80,
+          "line": 83,
           "definitions": [
             "Discovery",
             "GroupJoin",
@@ -45966,8 +46047,25 @@
           ]
         },
         {
+          "heading": "Story: Prepare a group whose every claim is credited once / A mention joins two pull requests only from someone with standing",
+          "line": 119,
+          "definitions": [
+            "Mention",
+            "Pairing",
+            "linkedMention",
+            "possibleOriginal",
+            "mentionLeftOut",
+            "lawStrangerMentionNeedsAnOriginal",
+            "lawOpenMentionNeverJoins",
+            "lawTiedSourceIgnoresMentions",
+            "lawLinkedClosedMentionIsKept",
+            "mentionValues",
+            "pairingValues"
+          ]
+        },
+        {
           "heading": "Story: Prepare a group whose every claim is credited once / A pull request found only by reference in another UTC month is left out",
-          "line": 116,
+          "line": 172,
           "definitions": [
             "referenceOtherMonth",
             "lawSameMonthReferenceNotLeftOutForMonth",
@@ -45978,7 +46076,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A carrier merged later outside the integration branch is left out",
-          "line": 141,
+          "line": 197,
           "definitions": [
             "promotedCarrier",
             "lawEarlierCarrierNeverLeftOut",
@@ -45989,7 +46087,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A carrier too large to read whole is left out",
-          "line": 168,
+          "line": 224,
           "definitions": [
             "largeCarrier",
             "lawReadableCarrierNeverLeftOutForSize",
@@ -45998,7 +46096,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / An octopus merge that merged the head groups none of its parents",
-          "line": 198,
+          "line": 254,
           "definitions": [
             "octopusCarries",
             "lawOrdinaryMergeStillCarries",
@@ -46009,7 +46107,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A candidate never merged that cannot be read whole is left out",
-          "line": 221,
+          "line": 277,
           "definitions": [
             "unreadUnmergedLeftOut",
             "lawMergedCandidateNeverLeftOutUnread",
@@ -46020,7 +46118,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
-          "line": 247,
+          "line": 303,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -46029,7 +46127,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 269,
+          "line": 325,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -46109,15 +46207,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 91
+          "line": 94
         },
         {
           "target": "../points/workUnits.md",
-          "line": 124
+          "line": 180
         },
         {
           "target": "./valueInference.md",
-          "line": 282
+          "line": 338
         }
       ]
     },

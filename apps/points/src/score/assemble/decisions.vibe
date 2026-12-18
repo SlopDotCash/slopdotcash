@@ -60,7 +60,11 @@ export interface ValueDecision {
 export const decisionMismatch = "Current value decision does not match the collected accepted outcome"
 
 function malformed(row: SourceDecision, joint: boolean) {
-  return new AssemblyRefused({ message: `${joint ? "Joint value" : "Value"} decision for ${row.sourceId} is malformed` })
+  return new AssemblyRefused({ message: `${joint ? "Joint value" : "Value"} decision for ${row.sourceId} is malformed`, pullRequestIds: [row.sourceId] })
+}
+
+export function gathered(refusals: ReadonlyArray<AssemblyRefused>) {
+  return new AssemblyRefused({ message: refusals[0]?.message ?? "", pullRequestIds: [...new Set(refusals.flatMap((refusal) => refusal.pullRequestIds ?? []))] })
 }
 
 effect function decision(row: SourceDecision, joint: boolean) {
@@ -79,10 +83,19 @@ effect function decision(row: SourceDecision, joint: boolean) {
 
 export effect function decisionsOf(rows: ReadonlyArray<SourceDecision>, joint: boolean) {
   const decisions = new Map<string, ValueDecision>()
+  const refusals: AssemblyRefused[] = []
   for (const row of rows) {
-    if (decisions.has(row.sourceId)) throw new AssemblyRefused({ message: `Value decisions repeat ${row.sourceId}` })
-    decisions.set(row.sourceId, try decision(row, joint))
+    if (decisions.has(row.sourceId)) {
+      refusals.push(new AssemblyRefused({ message: `Value decisions repeat ${row.sourceId}`, pullRequestIds: [row.sourceId] }))
+      continue
+    }
+    const read = decision(row, joint) catch effect (error) => {
+      refusals.push(error)
+      return undefined
+    }
+    if (read !== undefined) decisions.set(row.sourceId, read)
   }
+  if (refusals.length > 0) throw gathered(refusals)
   return decisions
 }
 

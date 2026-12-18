@@ -128,12 +128,14 @@ pure def deliver(s: Subscription, e: PurchaseEvent): Subscription =
   else if (not(e.validTime)) { ...s, failures: s.failures + 1 }
   else { ...changedBy(e, s), processed: s.processed.append(e.delivery) }
 pure def alwaysUnknownSubscriptionIsEmpty(s: Subscription): bool =
-  not(s.known) implies (s.activePlan == RS::NoPlan and s.pendingPlan == RS::NoPlan and not(s.cancelled) and s.effectiveAt == 0 and s.pendingEffectiveAt == 0)
+  not(s.known) implies (s.activePlan == RS::NoPlan and s.pendingPlan == RS::NoPlan and not(s.cancelled) and s.effectiveAt == 0)
 pure def alwaysCancelledHasNoPlan(s: Subscription): bool =
-  s.cancelled implies (s.activePlan == RS::NoPlan and s.pendingPlan == RS::NoPlan and s.pendingEffectiveAt == 0)
+  s.cancelled implies (s.activePlan == RS::NoPlan and s.pendingPlan == RS::NoPlan)
 pure def alwaysPaidPlanBelongsToOrg(s: Subscription): bool =
   (s.activePlan == RS::PaidOrgPlan or s.pendingPlan == RS::PaidOrgPlan) implies s.accountType == OrgAccount
-pure def alwaysCountersNonNegative(s: Subscription): bool = s.effectiveAt >= 0 and s.pendingEffectiveAt >= 0 and s.failures >= 0
+pure def alwaysCountersNonNegative(s: Subscription): bool = s.effectiveAt >= 0 and s.failures >= 0
+pure def alwaysPendingScheduleIsConsistent(s: Subscription): bool =
+  s.pendingEffectiveAt >= 0 and (s.pendingPlan == RS::NoPlan implies s.pendingEffectiveAt == 0)
 pure def stepEffectiveTimeNeverRewinds(before: Subscription, after: Subscription): bool =
   (before.known implies (after.known and after.effectiveAt >= before.effectiveAt))
     and before.processed.every(d => after.processed.includes(d))

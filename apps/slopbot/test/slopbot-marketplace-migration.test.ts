@@ -17,7 +17,7 @@ it("Backfills the scheduled date for a pending change stored before pending_effe
     add.run(1, "pending-org", "paid_org", "free", scheduled);
     add.run(2, "settled-org", "paid_org", "none", active);
 
-    db.exec(readFileSync(join(migrationsDir, "0269_slopbot_marketplace_pending_effective_at.sql"), "utf8"));
+    db.exec(readFileSync(join(migrationsDir, "0275_slopbot_marketplace_pending_effective_at.sql"), "utf8"));
 
     const rows = db
       .prepare("SELECT account_id, effective_at, pending_effective_at FROM slopbot_marketplace_accounts ORDER BY account_id")

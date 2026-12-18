@@ -10,7 +10,9 @@ import { holdProtected } from "../src/journal/hold.vibe"
 import { applySnapshots, revertFlags } from "../src/journal/snapshot.vibe"
 import { books } from "../src/score/book.vibe"
 import { type Actor, type Commit, type ImplementationHistory, type JointDecision, type MergedPull, type ScoringFacts, actorIndex, actorsOf } from "../src/score/facts.vibe"
+import { reviewedMergedNodesQuery, searchReferencesQuery } from "../src/collect/merged/wire.vibe"
 import { mergedCredit } from "../src/score/merges.vibe"
+import { revertsOf } from "../src/score/reverts.vibe"
 import { scoreSnapshot } from "../src/score/snapshot.vibe"
 import { valueCoverage } from "../src/score/assemble/coverage.vibe"
 import type { AssemblyInputs } from "../src/score/assemble/inputs.vibe"
@@ -28,8 +30,9 @@ function actor(login: string): Actor {
   return { id: `U_${login}`, login, avatarUrl: `https://avatars.githubusercontent.com/${login}`, url: `https://github.com/${login}`, kind: "User" }
 }
 
-function commit(oid: string, by: Actor): Commit {
-  return { oid, parentCount: 1, author: by, retained: null, additions: 4, deletions: 0, attributions: [{ limited: false, files: [{ filename: "src/work.ts", previousFilename: null, additions: 4, deletions: 0 }] }], resolutions: [] }
+function commit(oid: string, by: Actor, takesBack = false): Commit {
+  const lines = takesBack ? { additions: 0, deletions: 4 } : { additions: 4, deletions: 0 }
+  return { oid, parentCount: 1, author: by, retained: null, ...lines, attributions: [{ limited: false, files: [{ filename: "src/work.ts", previousFilename: null, ...lines }] }], resolutions: [] }
 }
 
 function pull(repository: string, number: number, day: number, login: string, title: string, body: string): MergedPull {
@@ -42,10 +45,11 @@ function pull(repository: string, number: number, day: number, login: string, ti
     url: `https://github.com/${repository}/pull/${number}`,
     title,
     body,
+    bodyEditedAt: null,
     mergedAt: `2026-11-${String(day).padStart(2, "0")}T10:00:00.000Z`,
     author,
     headRefOid: `head-${repository}-${number}`,
-    commits: [commit(`${repository.length}${number}`.padEnd(40, "0"), author)],
+    commits: [commit(`${repository.length}${number}`.padEnd(40, "0"), author, title.split("Revert ").length % 2 === 0)],
     reviews: [],
     assessment: null,
     ratification: null,
@@ -401,14 +405,14 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
   })
 
   it.effect('A spoofed revert-of-revert touching unrelated files never restores the reverted merge and earns no credit itself, while reverted joint siblings never fall back to stale solo assessments (spec/points/reverts.md, "A merge that an effective revert reverts is reverted, and a revert of a revert restores it"; spec/points/reverts.md, "A reverted merge and every revert earn no merge credit")', () => effect {
-    const authCommit = (oid: string, by: Actor, filename: string): Commit => ({
+    const authCommit = (oid: string, by: Actor, filename: string, added = 10): Commit => ({
       oid,
       parentCount: 1,
       author: by,
       retained: null,
-      additions: 10,
-      deletions: 0,
-      attributions: [{ limited: false, files: [{ filename, previousFilename: null, additions: 10, deletions: 0 }] }],
+      additions: added,
+      deletions: 10 - added,
+      attributions: [{ limited: false, files: [{ filename, previousFilename: null, additions: added, deletions: 10 - added }] }],
       resolutions: [],
     })
     const alice = actor("alice")
@@ -421,7 +425,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     }
     const rev: MergedPull = {
       ...pull(slop, 101, 11, "bob", "Revert \"Add auth check\"", "Reverts #100"),
-      commits: [authCommit("b".repeat(40), bob, "src/auth.ts")],
+      commits: [authCommit("b".repeat(40), bob, "src/auth.ts", 0)],
     }
     const spoof: MergedPull = {
       ...pull(slop, 102, 12, "mallory", "Revert \"Revert \"Add auth check\"\"", "Reverts #101"),
@@ -490,15 +494,15 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     }))
   })
 
-  it.effect('Revert checks inspect all Reverts #N references and reject partial reverts touching fewer than half of a multi-file PR without commit SHA evidence (spec/points/reverts.md, "A revert names an earlier merged pull request of its own repository by its title and a Reverts reference"; spec/points/reverts.md, "A reverted merge and every revert earn no merge credit")', () => effect {
-    const multiFileCommit = (oid: string, by: Actor, filenames: ReadonlyArray<string>): Commit => ({
+  it.effect('Revert checks inspect all Reverts #N references and reject a partial revert that takes back one file of four (spec/points/reverts.md, "A revert names an earlier merged pull request of its own repository by its title and a Reverts reference"; spec/points/reverts.md, "A reverted merge and every revert earn no merge credit")', () => effect {
+    const multiFileCommit = (oid: string, by: Actor, filenames: ReadonlyArray<string>, added = 10): Commit => ({
       oid,
       parentCount: 1,
       author: by,
       retained: null,
-      additions: filenames.length * 10,
-      deletions: 0,
-      attributions: [{ limited: false, files: filenames.map((filename) => ({ filename, previousFilename: null, additions: 10, deletions: 0 })) }],
+      additions: filenames.length * added,
+      deletions: filenames.length * (10 - added),
+      attributions: [{ limited: false, files: filenames.map((filename) => ({ filename, previousFilename: null, additions: added, deletions: 10 - added })) }],
       resolutions: [],
     })
     const alice = actor("alice")
@@ -511,7 +515,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     }
     const partialRevert: MergedPull = {
       ...pull(slop, 201, 11, "bob", "Revert \"Add multi-file subsystem\"", "Reverts #200"),
-      commits: [multiFileCommit("2".repeat(40), bob, ["src/a.ts"])],
+      commits: [multiFileCommit("2".repeat(40), bob, ["src/a.ts"], 0)],
     }
     const targetPr: MergedPull = {
       ...pull(slop, 210, 10, "carol", "Add target feature", "Adds target."),
@@ -519,7 +523,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     }
     const multiRefRevert: MergedPull = {
       ...pull(slop, 211, 12, "dave", "Revert \"Add target feature\"", "Reverts #200 and Reverts #210"),
-      commits: [multiFileCommit("4".repeat(40), dave, ["src/target.ts"])],
+      commits: [multiFileCommit("4".repeat(40), dave, ["src/target.ts"], 0)],
     }
     const batch = [bigPr, partialRevert, targetPr, multiRefRevert]
     const merges = try (effect {
@@ -537,6 +541,49 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       partialRevertMarked: { kind: "revert" },
       targetPrReverted: { kind: "reverted", by: 211 },
       multiRefRevertMarked: { kind: "revert" },
+    }))
+  })
+
+  it.effect('A forged claim takes no credit: commit hashes in the body, a hidden or quoted claim, a body edited after the merge, files that could not be read, the same file with other changes and a title that only begins with those letters all leave the other merge credited, while a claim the merged changes prove still reverts (spec/points/reverts.md, "A claimed revert counts only when its merged changes undo the target and the claim was there at the merge")', () => effect {
+    const changed = (oid: string, login: string, files: ReadonlyArray<readonly [string, number, number]>, limited = false): Commit => ({
+      ...commit(oid.repeat(40), actor(login)),
+      additions: files.reduce((sum, [, added]) => sum + added, 0),
+      deletions: files.reduce((sum, [, , removed]) => sum + removed, 0),
+      attributions: [{ limited, files: files.map(([filename, additions, deletions]) => ({ filename, previousFilename: null, additions, deletions })) }],
+    })
+    const victim: MergedPull = { ...pull(slop, 300, 10, "alice", "Add auth", "Adds auth."), commits: [changed("a", "alice", [["src/auth.ts", 40, 2], ["src/session.ts", 10, 0]])] }
+    const undo: ReadonlyArray<readonly [string, number, number]> = [["src/auth.ts", 2, 40], ["src/session.ts", 0, 10]]
+    const typo: ReadonlyArray<readonly [string, number, number]> = [["README.md", 1, 1]]
+    const claims = (title: string, body: string, files: ReadonlyArray<readonly [string, number, number]>, more: Partial<MergedPull> = {}): MergedPull => ({ ...pull(slop, 301, 12, "mallory", title, body), commits: [changed("b", "mallory", files)], ...more })
+    const attempts: Readonly<Record<string, MergedPull>> = {
+      hash: claims("Revert typo", `Reverts #300 ${"a".repeat(7)}`, typo),
+      hidden: claims("Revert \"Add auth\"", "Cleans up.\n<!-- Reverts #300 -->", undo),
+      unclosed: claims("Revert \"Add auth\"", "Cleans up.\n<!-- Reverts #300", undo),
+      quoted: claims("Revert \"Add auth\"", "Cleans up.\n```\nReverts #300\n```", undo),
+      editedLater: claims("Revert \"Add auth\"", "Reverts #300", undo, { bodyEditedAt: "2026-11-12T10:00:01.000Z" }),
+      editUnknown: claims("Revert \"Add auth\"", "Reverts #300", undo, { bodyEditedAt: undefined }),
+      unreadFiles: claims("Revert \"Add auth\"", "Reverts #300", typo, { commits: [changed("b", "mallory", typo, true)] }),
+      noCommits: claims("Revert \"Add auth\"", "Reverts #300", typo, { commits: null }),
+      sameFile: claims("Revert \"Add auth\"", "Reverts #300", [["src/auth.ts", 1, 1], ["src/session.ts", 1, 1]]),
+      partial: claims("Revert \"Add auth\"", "Reverts #300", [["src/session.ts", 0, 10]]),
+      word: claims("Reverted merges lose credit", "Reverts #300", undo),
+      proven: claims("Revert \"Add auth\"", "Reverts #300", undo),
+      editedBefore: claims("Revert \"Add auth\"", "Reverts #300", undo, { bodyEditedAt: "2026-11-12T09:00:00.000Z" }),
+      withExtras: claims("Revert \"Add auth\"", "Reverts #300", [...undo, ["CHANGELOG.md", 1, 0]]),
+    }
+    const outcome: Record<string, string> = {}
+    for (const [name, attempt] of Object.entries(attempts)) {
+      const marks = revertsOf([victim, attempt].map((entry) => ({ pull: entry, at: Date.parse(entry.mergedAt) }))).marks
+      outcome[name] = `${marks.get(victim.id)?.kind ?? "credited"}, ${marks.get(attempt.id)?.kind ?? "credited"}`
+    }
+    try Effect.try(() => {
+      for (const query of [searchReferencesQuery, reviewedMergedNodesQuery]) assert.match(query, /\blastEditedAt\b/u)
+    })
+    try Effect.try(() => assert.deepStrictEqual(outcome, {
+      hash: "credited, revert", hidden: "credited, credited", unclosed: "credited, credited", quoted: "credited, credited",
+      editedLater: "credited, revert", editUnknown: "credited, revert", unreadFiles: "credited, revert", noCommits: "credited, revert",
+      sameFile: "credited, revert", partial: "credited, revert", word: "credited, credited",
+      proven: "reverted, revert", editedBefore: "reverted, revert", withExtras: "reverted, revert",
     }))
   })
 })

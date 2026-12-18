@@ -7,7 +7,7 @@ import { RegistryManifests } from "@repo/ports/backend"
 import { isExcludedLineWeightPath, survivingCommitLines } from "../src/kernels/scoring/lines.ts"
 import { readAcceptedLineRange } from "../src/collect/implementation/acceptedLines.vibe"
 import { currentAcceptance, implementationDigestCandidates } from "../src/collect/implementation/sources.vibe"
-import { moreOutcomeCommitsQuery, outcomeCommitsOf, searchReferencesQuery } from "../src/collect/merged/wire.vibe"
+import { moreOutcomeCommitsQuery, outcomeCommitsOf, commitAuthorsQuery } from "../src/collect/merged/wire.vibe"
 import type { Collection } from "../src/collect/run/pipeline.vibe"
 import { books } from "../src/score/book.vibe"
 import { type Actor, type Commit, type ImplementationHistory, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
@@ -616,7 +616,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     const directLedger = decSnap.ledger.filter((event) => event.source.kind === "commit").map((event) => [event.category, event.actor.login, event.scoreThirds])
     const trailerBinding = decInputs.facts.merged[0]?.traceQualificationsByActor?.get(bob.id)?.runId
     try Effect.try(() => assert.deepStrictEqual({
-      liveQuerySelectsAuthors: searchReferencesQuery.includes("authors(first: 20)") && moreOutcomeCommitsQuery.includes("authors(first: 20)"),
+      liveQuerySelectsAuthors: commitAuthorsQuery.includes("authors(first: 20)") && moreOutcomeCommitsQuery.includes("authors(first: 20)"),
       directCountDec: decInputs.facts.directCommits?.length ?? 0,
       directCountNov: novInputs.facts.directCommits?.length ?? 0,
       directLedger: directLedger.sort(),
@@ -642,7 +642,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     const churnShares = churnRes.events.map((event) => [event.actor.login, event.scoreThirds]).sort()
     const p10 = decPull(10, alice, [{ oid: "4".repeat(40), parentCount: 1, author: alice, retained: null, additions: 10, deletions: 0, attributions: [{ limited: false, files: [{ filename: "src/a.ts", previousFilename: null, additions: 10, deletions: 0 }] }], resolutions: [] }], { mergedAt: "2026-12-02T10:00:00.000Z" })
     const p11 = decPull(11, bob, [{ oid: "5".repeat(40), parentCount: 1, author: bob, retained: null, additions: 10, deletions: 0, attributions: [{ limited: false, files: [{ filename: "src/b.ts", previousFilename: null, additions: 10, deletions: 0 }] }], resolutions: [] }], { mergedAt: "2026-12-03T10:00:00.000Z" })
-    const p12 = decPull(12, alice, [{ oid: "6".repeat(40), parentCount: 1, author: alice, retained: null, additions: 0, deletions: 20, attributions: [{ limited: false, files: [{ filename: "src/a.ts", previousFilename: null, additions: 0, deletions: 10 }, { filename: "src/b.ts", previousFilename: null, additions: 0, deletions: 10 }] }], resolutions: [] }], { title: "Revert #10 and #11", body: "Reverts #10 and #11", mergedAt: "2026-12-04T10:00:00.000Z" })
+    const p12 = decPull(12, alice, [{ oid: "6".repeat(40), parentCount: 1, author: alice, retained: null, additions: 0, deletions: 20, attributions: [{ limited: false, files: [{ filename: "src/a.ts", previousFilename: null, additions: 0, deletions: 10 }, { filename: "src/b.ts", previousFilename: null, additions: 0, deletions: 10 }] }], resolutions: [] }], { title: "Revert #10 and #11", body: "Reverts #10 and #11", bodyEditedAt: null, mergedAt: "2026-12-04T10:00:00.000Z" })
     const rev = revertsOf([
       { pull: p10, at: Date.parse(p10.mergedAt) },
       { pull: p11, at: Date.parse(p11.mergedAt) },

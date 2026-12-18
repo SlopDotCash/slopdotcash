@@ -72,6 +72,15 @@ not here; they apply on top of these predicates and never move a project
 between tiers, and `GET /api/v1/projects` stays unfiltered. An honor-system
 promise changes no listing.
 
+A registry record still carries `reward.fundingState`,
+`reward.committedMinor`, `reward.paymentMode`, `funding.mode` and
+`funding.disclosure` from before project vaults. They do not say whether a
+month is funded or whether payments are on. `GET /api/v1/projects/:id`
+therefore answers a `fundingSource` beside the unchanged record: it names
+those fields as legacy and gives the pool funding and vault reads to use
+instead. `GET /api/v1/projects` keeps its three keys, because the collector
+refuses any other (operator decision, 17 December 2026).
+
 ```quint
 pure def lawFundingDoesNotChoosePlacement(project: P::Project, security: E::Enforcement, closure: R::Closure, tier: P::Tier): bool =
   inTier(project, security, closure, tier) == inTier({ ...project, funded: not(project.funded) }, security, closure, tier)

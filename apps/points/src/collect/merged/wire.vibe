@@ -1,30 +1,83 @@
-// spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+// spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
 import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
+import { assemblyHoldLimit } from "../../../gen/points__window.effect.vibe"
 import type { Actor } from "../../score/facts.vibe"
-import type { Rereads } from "../delta/dirty.vibe"
+import { detailBatchSize, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
+import { type Rereads, goneIds, leaveOutGone } from "../delta/dirty.vibe"
 
-export error MergedRecordInvalid { message: string; churn?: boolean }
+export error MergedRecordInvalid { message: string; churn?: boolean; goneCommits?: ReadonlyArray<string> }
+
+export const maxMalformedItems = assemblyHoldLimit(5000)
+
+export effect function leaveOutMalformed<E>(rereads: Rereads, id: string, reason: string, error: E): void!E {
+  if (rereads.malformed.size >= maxMalformedItems) throw error
+  rereads.malformed.add(id)
+  rereads.failed.add(id)
+  rereads.dirty.add(id, reason)
+  try Console.error(`[slop.cash] left out of this collection, its GitHub record cannot be read whole: ${id}: ${refusalOf(error)}`)
+}
+
+function refusalOf(error: unknown) {
+  return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : String(error)
+}
+
+export function itemMalformed(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "_tag" in error && (error._tag === "MergedRecordInvalid" || error._tag === "CensusBroken") && !readChanged(error) && !("goneCommits" in error && error.goneCommits !== undefined)
+}
+
+effect function presentItems<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads) {
+  while (true) {
+    const part = items.filter((item) => !rereads.failed.has(id(item)))
+    if (part.length === 0) return [] as ReadonlyArray<A>
+    const done: ReadonlyArray<A> | "changed" | "gone" = read(part) catch effect (error) => {
+      if (readChanged(error)) return "changed" as const
+      const [only] = part
+      if (itemMalformed(error)) {
+        if (part.length > 1 || only === undefined) return "changed" as const
+        try leaveOutMalformed(rereads, id(only), refusalOf(error), error)
+        return "gone" as const
+      }
+      const gone = goneIds(error)
+      if (gone === undefined) throw error
+      const named = part.map(id).filter((item) => gone.has(item))
+      if (named.length === 0) return "changed" as const
+      try leaveOutGone(rereads, named)
+      return "gone" as const
+    }
+    if (done === "changed") return undefined
+    if (done !== "gone") return done
+  }
+}
 
 export effect function eachItem<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads | undefined, reason: string) {
   if (rereads === undefined) return try read(items)
-  const whole: ReadonlyArray<A> | undefined = read(items) catch effect (error) => {
-    if (!readChanged(error)) throw error
-    return undefined
-  }
-  if (whole !== undefined) return whole
   const kept: A[] = []
-  for (const item of items) {
-    let done: ReadonlyArray<A> | undefined = undefined
-    for (let reread = 0; done === undefined && itemReadOutcome(reread, false, false, false) === "ItemReadAgain"; reread += 1) {
-      done = read([item]) catch effect (error) => {
-        if (!readChanged(error)) throw error
-        return undefined
-      }
+  for (const group of chunks(items, reviewDetailBatchSize)) {
+    const whole: ReadonlyArray<A> | undefined = read(group) catch effect (error) => {
+      if (!readChanged(error) && !itemMalformed(error) && goneIds(error) === undefined) throw error
+      return undefined
     }
-    if (done !== undefined) kept.push(...done)
-    else {
-      rereads.failed.add(id(item))
-      rereads.dirty.add(id(item), reason)
+    kept.push(...whole ?? try eachChanged(group, id, read, rereads, reason))
+  }
+  return kept
+}
+
+effect function eachChanged<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads, reason: string) {
+  const kept: A[] = []
+  for (const batch of chunks(items, detailBatchSize)) {
+    const together: ReadonlyArray<A> | undefined = try presentItems(batch, id, read, rereads)
+    if (together !== undefined) {
+      kept.push(...together)
+      continue
+    }
+    for (const item of batch) {
+      let done: ReadonlyArray<A> | undefined = undefined
+      for (let reread = 0; done === undefined && itemReadOutcome(reread, false, false, false) === "ItemReadAgain"; reread += 1) done = try presentItems([item], id, read, rereads)
+      if (done !== undefined) kept.push(...done)
+      else {
+        rereads.failed.add(id(item))
+        rereads.dirty.add(id(item), reason)
+      }
     }
   }
   return kept
@@ -105,7 +158,9 @@ const fileFields = `
   }
 `
 
-const outcomeCommitNodes = `nodes { commit { id oid message parents { totalCount } author { user { ...LeaderboardActor } } authors(first: 20) { nodes { user { ...LeaderboardActor } } } } }`
+const outcomeCommitFields = "id oid message parents { totalCount } author { user { ...LeaderboardActor } }"
+const listedCommitNodes = `nodes { commit { ${outcomeCommitFields} } }`
+const outcomeCommitNodes = `nodes { commit { ${outcomeCommitFields} authors(first: 20) { nodes { user { ...LeaderboardActor } } } } }`
 
 const pullRequestFragment = `
   fragment LeaderboardPullRequest on PullRequest {
@@ -255,6 +310,7 @@ export const searchReferencesQuery = `
           body
           createdAt
           updatedAt
+          lastEditedAt
           mergedAt
           author { ...LeaderboardActor }
           additions
@@ -265,7 +321,7 @@ export const searchReferencesQuery = `
           commits(first: 100) @include(if: $withMergeCommits) {
             totalCount
             pageInfo { hasNextPage endCursor }
-            ${outcomeCommitNodes}
+            ${listedCommitNodes}
           }
         }
       }
@@ -280,16 +336,27 @@ export const reviewedMergedNodesQuery = `
     nodes(ids: $ids) {
       __typename
       ... on PullRequest {
-        id state number title url body createdAt updatedAt mergedAt
+        id state number title url body createdAt updatedAt lastEditedAt mergedAt
         author { ...LeaderboardActor }
         additions deletions baseRefName baseRefOid headRefOid
         repository { id }
         commits(first: 100) {
           totalCount
           pageInfo { hasNextPage endCursor }
-          ${outcomeCommitNodes}
+          ${listedCommitNodes}
         }
       }
+    }
+    rateLimit { cost limit remaining resetAt }
+  }
+  ${actorFragment}
+`
+
+export const commitAuthorsQuery = `
+  query LeaderboardCommitAuthors($ids: [ID!]!) {
+    nodes(ids: $ids) {
+      __typename
+      ... on Commit { id oid authors(first: 20) { nodes { user { ...LeaderboardActor } } } }
     }
     rateLimit { cost limit remaining resetAt }
   }
@@ -548,6 +615,8 @@ export schema OutcomeCommitNode {
   readonly author: { readonly user: ActorNode | null } | null
   readonly authors?: { readonly nodes: ReadonlyArray<{ readonly user: ActorNode | null } | null> } | null
 }
+export schema CommitAuthorEntry { readonly user: ActorNode | null }
+export schema CommitAuthorsNode { readonly __typename: string; readonly id: string; readonly oid: string; readonly authors: { readonly nodes: ReadonlyArray<CommitAuthorEntry | null> } | null }
 export schema OutcomeCommitEdge { readonly commit: OutcomeCommitNode }
 export schema OutcomeCommitConnection { readonly totalCount: number; readonly pageInfo: PageInfoNode; readonly nodes: ReadonlyArray<OutcomeCommitEdge> }
 export schema ClosingPullRequestNode { readonly id: string; readonly number: number; readonly url: string; readonly mergedAt: string | null; readonly body: string; readonly createdAt: string; readonly updatedAt: string; readonly author: ActorNode | null }
@@ -634,6 +703,7 @@ export interface MergedOutcome {
   readonly body: string
   readonly createdAt: string
   readonly updatedAt: string
+  readonly lastEditedAt?: string | null
   readonly mergedAt: string
   readonly headRefOid: string
   readonly author: Actor | null
@@ -760,6 +830,19 @@ export effect function assigneesOf(connection: AssigneeConnection, path: string)
   return try uniqueById(nodes)
 }
 
+export effect function coAuthorsOf(author: Actor | null, entries: ReadonlyArray<CommitAuthorEntry | null>, path: string) {
+  const coAuthors: Actor[] = []
+  const seen = new Set<string>(author === null ? [] : [author.id])
+  for (const [index, entry] of entries.entries()) {
+    if (entry === null || entry.user === null) continue
+    const parsed = try actorOf(entry.user, `${path}.authors.nodes[${index}].user`)
+    if (parsed === null || seen.has(parsed.id)) continue
+    seen.add(parsed.id)
+    coAuthors.push(parsed.login.endsWith("[bot]") ? { ...parsed, kind: "Bot" } : parsed)
+  }
+  return coAuthors
+}
+
 export effect function outcomeCommitsOf(edges: ReadonlyArray<OutcomeCommitEdge>, path: string) {
   const commits: OutcomeCommitIdentity[] = []
   for (const [index, edge] of edges.entries()) {
@@ -768,15 +851,7 @@ export effect function outcomeCommitsOf(edges: ReadonlyArray<OutcomeCommitEdge>,
     const rawAuthor = commit.author === null ? null : try actorOf(commit.author.user, `${commitPath}.author.user`)
     const author = rawAuthor !== null && rawAuthor.login.endsWith("[bot]") ? { ...rawAuthor, kind: "Bot" } : rawAuthor
     const parentCount = try nonNegativeInteger(commit.parents.totalCount, `${commitPath}.parents.totalCount`)
-    const coAuthors: Actor[] = []
-    const seen = new Set<string>(author === null ? [] : [author.id])
-    for (const [authorIndex, entry] of (commit.authors?.nodes ?? []).entries()) {
-      if (entry === null || entry.user === null) continue
-      const parsed = try actorOf(entry.user, `${commitPath}.authors.nodes[${authorIndex}].user`)
-      if (parsed === null || seen.has(parsed.id)) continue
-      seen.add(parsed.id)
-      coAuthors.push(parsed.login.endsWith("[bot]") ? { ...parsed, kind: "Bot" } : parsed)
-    }
+    const coAuthors = try coAuthorsOf(author, commit.authors?.nodes ?? [], commitPath)
     commits.push({
       id: commit.id,
       oid: try commitSha(commit.oid, `${commitPath}.oid`),

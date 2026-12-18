@@ -55,7 +55,10 @@ merge verifier; this unit consumes only their result for each source.
 When the registered integration branch can no longer be read under its
 name (GitHub answers that it moved or is missing, as after a rename), that
 source's indirect acceptance stays unresolved, a limitation, and the
-collection goes on (operator decision, 30 November 2026).
+collection goes on (operator decision, 30 November 2026). A pull request
+opened after the push that put the work on the integration branch was not how
+that work was accepted, so it has no indirect acceptance (operator decision,
+15 December 2026).
 
 ```quint
 type Claim = { id: int, carriers: Set[int], credit: int }
@@ -111,6 +114,59 @@ pure def lawOnlyRegisteredCurrentWorkJoins(discovery: Discovery, sameProject: bo
   joins(discovery, sameProject, acceptedAt, valueStart) == Joins implies (sameProject and acceptedAt >= valueStart and acceptedAt > 0)
 pure val acceptedAtValues = Set(0, 1793491100, 1793491300)
 pure val valueStartValues = Set(1793491200)
+```
+
+### A mention joins two pull requests only from someone with standing
+
+Anyone can mention a pull request, from a comment or from a pull request of
+their own, at no cost. Were every mention to join, a stranger could hold
+another contributor's merged work at the minimum: with an open pull request,
+with links to more pull requests than a group holds, or with a copy made
+afterwards. So a candidate found only by reference joins through a linked
+mention, or as a possible original.
+
+A mention is linked when the two pull requests have the same author, or when
+the person who merged the pull request being read wrote the mention in its
+body or discussion.
+
+Any other mention joins only where copied work could be at stake: both pull
+requests are in one repository, one was accepted and the other never was,
+the one never accepted has the lower number, and one of its file edits
+reappears in the accepted one. The group then waits for the merger's
+acknowledgement as before, so copying another person's unmerged work still
+earns nothing by itself. At most 32 candidates (`groupSourceLimit`) found by
+such a mention are read for one group; further ones are left out.
+
+A candidate that is open accepted nothing and is left out when found only by
+reference, linked or not. Its own request groups it once it closes. Carriers
+of an accepted commit and retained members are not affected, so a commit is
+still credited once. A candidate that is left out is not a source of the
+group (operator decision, 15 December 2026).
+
+```quint
+type Mention = { sameAuthor: bool, writtenByMerger: bool }
+type Pairing = { sameRepository: bool, unacceptedIsEarlier: bool, oneAccepted: bool, editsReappear: bool }
+pure def linkedMention(mention: Mention): bool = mention.sameAuthor or mention.writtenByMerger
+pure def possibleOriginal(pairing: Pairing): bool =
+  pairing.sameRepository and pairing.oneAccepted and pairing.unacceptedIsEarlier and pairing.editsReappear
+pure def mentionLeftOut(discovery: Discovery, open: bool, mention: Mention, pairing: Pairing): bool =
+  discovery == ByReference and (open or not(linkedMention(mention) or possibleOriginal(pairing)))
+pure def lawStrangerMentionNeedsAnOriginal(open: bool, pairing: Pairing): bool =
+  not(possibleOriginal(pairing)) implies
+    mentionLeftOut(ByReference, open, { sameAuthor: false, writtenByMerger: false }, pairing)
+pure def lawOpenMentionNeverJoins(mention: Mention, pairing: Pairing): bool = mentionLeftOut(ByReference, true, mention, pairing)
+pure def lawTiedSourceIgnoresMentions(open: bool, mention: Mention, pairing: Pairing): bool =
+  not(mentionLeftOut(ByCarrier, open, mention, pairing)) and not(mentionLeftOut(ByMembership, open, mention, pairing))
+pure def lawLinkedClosedMentionIsKept(discovery: Discovery, mention: Mention, pairing: Pairing): bool =
+  linkedMention(mention) implies not(mentionLeftOut(discovery, false, mention, pairing))
+pure val mentionValues = Set({ sameAuthor: false, writtenByMerger: false },
+  { sameAuthor: true, writtenByMerger: false },
+  { sameAuthor: false, writtenByMerger: true })
+pure val pairingValues = Set({ sameRepository: true, unacceptedIsEarlier: true, oneAccepted: true, editsReappear: true },
+  { sameRepository: true, unacceptedIsEarlier: false, oneAccepted: true, editsReappear: true },
+  { sameRepository: true, unacceptedIsEarlier: true, oneAccepted: false, editsReappear: true },
+  { sameRepository: false, unacceptedIsEarlier: true, oneAccepted: true, editsReappear: true },
+  { sameRepository: true, unacceptedIsEarlier: true, oneAccepted: true, editsReappear: false })
 ```
 
 ### A pull request found only by reference in another UTC month is left out

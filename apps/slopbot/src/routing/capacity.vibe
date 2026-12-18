@@ -54,7 +54,11 @@ const ownKey = sql`r.review_key`
 
 export function slotsRead(scope: AuthorScope): Statement {
   return sql`SELECT r.review_key, r.status, r.claim_token, r.lease_expires_at, r.completed_at, ${latestClose(ownKey, "state")} AS close_state, ${latestClose(ownKey, "closed_at")} AS closed_at
-    FROM slopbot_reviews r WHERE r.repository_id = ${scope.repositoryId} AND r.author_id = ${scope.authorId}
+    FROM slopbot_reviews r WHERE r.rowid IN (SELECT rowid FROM slopbot_reviews WHERE review_key = ${scope.reviewKey}
+        UNION SELECT rowid FROM slopbot_reviews WHERE repository_id = ${scope.repositoryId} AND author_id = ${scope.authorId} AND status = 'running'
+        UNION SELECT rowid FROM slopbot_reviews WHERE repository_id = ${scope.repositoryId} AND author_id = ${scope.authorId} AND completed_at > ${scope.since}
+        UNION SELECT a.rowid FROM slopbot_close_attempts c CROSS JOIN slopbot_reviews a ON a.review_key = c.review_key)
+      AND +r.repository_id = ${scope.repositoryId} AND +r.author_id = ${scope.authorId}
       AND (r.review_key = ${scope.reviewKey} OR r.status = 'running' OR r.completed_at > ${scope.since}
         OR ${latestClose(ownKey, "state")} = 'pending' OR ${latestClose(ownKey, "closed_at")} > ${scope.since})
     ORDER BY r.rowid`

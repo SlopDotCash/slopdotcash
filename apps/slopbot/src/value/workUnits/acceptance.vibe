@@ -242,6 +242,8 @@ interface Observation {
   readonly run: Run
 }
 
+schema Opened { readonly created_at: string }
+
 function commitHints(source: IndirectSource) {
   const texts = source.comments.filter((comment) => integrationWords.test(comment.body)).map((comment) => comment.body)
   return [...new Set(texts.flatMap((text) => sameRepositoryCommitHints(source.repository, text).filter((sha) => /[a-f]/u.test(sha))))]
@@ -342,6 +344,9 @@ export effect function collectIndirectAcceptance(source: IndirectSource, changes
   const [proof] = proofs
   if (proof === undefined || proofs.length !== 1)
     return unresolved(proofs.length > 0 ? "multiple historical integrations require reconciliation" : "no complete branch observation proves the historical integration")
+  const opened = millisOf((try answer(`${root}/pulls/${source.pull.number}`, Opened))?.created_at ?? "")
+  if (!Number.isFinite(opened)) return unresolved("the pull request's opening time is unavailable")
+  if (opened > millisOf(proof.observedOnBranchAt)) return none
   const retainedFiles = try collectIndirectRetention(source.repository, proof.historicalHeadSha, proof.acceptedTipSha, proof.integrationFiles)
   if (retainedFiles === undefined) return unresolved("complete retained-content comparison is unavailable")
   return { acceptance: { ...proof, retainedFiles }, limitations: [] } satisfies IndirectOutcome

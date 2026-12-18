@@ -1,0 +1,80 @@
+// spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it"
+import { resumeVerdict } from "../../../gen/points__census.effect.vibe"
+import { millisOf } from "@repo/platform/clock"
+import type { PullRequestEvidence } from "../evidence/artifacts.vibe"
+import type { ImplementationCollected } from "../implementation/facts.vibe"
+import type { MergedWork } from "../merged/collection.vibe"
+import type { Collection, OpenCollection } from "../run/pipeline.vibe"
+import { BaseRefused, type BaseRun, type CollectionMode, decodeDocument, encodeDocument, readHeader, text, writeDocument } from "./base.vibe"
+
+export const savepointFormat = "slop-collection-savepoint-v1"
+
+export interface EvidenceRead {
+  readonly stage: "evidence"
+  readonly work: MergedWork<OpenCollection>
+  readonly evidence: PullRequestEvidence
+  readonly implementation?: ImplementationCollected
+}
+
+export interface EverythingRead {
+  readonly stage: "everything"
+  readonly collection: Collection
+}
+
+export type SavedRead = EvidenceRead | EverythingRead
+
+export interface SavepointMeta {
+  readonly producedAt: string
+  readonly cutoffAt: string
+  readonly mode: CollectionMode
+  readonly codeDigest: string
+  readonly rulesDigest: string
+  readonly registryDigest: string
+  readonly eventLogSeq: number
+  readonly dirty: ReadonlyArray<string>
+}
+
+export type Savepoint = SavepointMeta & { readonly read: SavedRead }
+
+export type SavepointUse = { readonly usable: true } | { readonly usable: false; readonly reason: string }
+
+const reasons = {
+  ResumeFromFuture: "saved in the future",
+  ResumeTooOld: "older than 3 days",
+  ResumeRulesChanged: "read under other rules",
+  ResumeRegistryChanged: "read under another registry",
+  ResumeNotStrict: "not a strict read, and this run must be strict",
+} as const
+
+export effect function encodeSavepoint(read: SavedRead, meta: SavepointMeta) {
+  const { producedAt, cutoffAt, mode, codeDigest, rulesDigest, registryDigest, eventLogSeq, dirty } = meta
+  const { stage, ...body } = read
+  return try encodeDocument({ format: savepointFormat, stage, producedAt, cutoffAt, mode, codeDigest, rulesDigest, registryDigest, eventLogSeq, dirty }, body)
+}
+
+export effect function decodeSavepoint(bytes: Uint8Array) {
+  const { header, body } = try decodeDocument(bytes, savepointFormat)
+  const stage = try text(header, "stage")
+  if (stage !== "evidence" && stage !== "everything") throw new BaseRefused({ message: "Invalid savepoint: stage must be evidence or everything" })
+  const fields = body as Readonly<Record<string, unknown>>
+  const needed = stage === "evidence" ? ["work", "evidence"] : ["collection"]
+  if (needed.some((name) => typeof fields[name] !== "object" || fields[name] === null)) throw new BaseRefused({ message: `Invalid savepoint: ${needed.join(" and ")} must be saved` })
+  return { ...(try readHeader(header)), read: { stage, ...fields } as unknown as SavedRead } satisfies Savepoint
+}
+
+export function savepointUsable(saved: SavepointMeta, run: Omit<BaseRun, "codeDigest">, strictAsked: boolean): SavepointUse {
+  const verdict = resumeVerdict(run.now - millisOf(saved.producedAt), saved.rulesDigest === run.rulesDigest, saved.registryDigest === run.registryDigest, strictAsked, saved.mode === "strict")
+  return verdict === "ResumeUsable" ? { usable: true } : { usable: false, reason: reasons[verdict] }
+}
+
+export effect function readSavepoint(path: string) {
+  const fs = try FileSystem.FileSystem
+  if (!(try fs.exists(path))) return undefined
+  return try decodeSavepoint(try fs.readFile(path))
+}
+
+export effect function writeSavepoint(path: string, read: SavedRead, meta: SavepointMeta) {
+  const bytes = try encodeSavepoint(read, meta)
+  try writeDocument(path, bytes)
+  return bytes.length
+}

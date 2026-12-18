@@ -6,6 +6,8 @@ interface GraphqlBody {
   readonly variables?: Record<string, unknown>;
 }
 
+export const serviceDown: Fetcher = { fetch: () => Promise.resolve(new Response("down", { status: 503 })) };
+
 type Rewrite = (body: GraphqlBody, data: Record<string, unknown>) => Record<string, unknown> | undefined;
 
 /** @throws {never} */
@@ -165,6 +167,37 @@ export function mergedWithoutMergeTime(inner: Fetcher, id: string): Fetcher {
 }
 
 /** @throws {never} */
+export function reviewCensusUnreadable(inner: Fetcher, id: string): Fetcher {
+  return nodeChanging(inner, ["LeaderboardReviewedPullRequestReferences"], id, 1000, (node) => ({ ...node, updatedAt: "not a time" }));
+}
+
+/** @throws {never} */
+export function searchResultUnreadable(inner: Fetcher, id: string): Fetcher {
+  return rewritten(
+    inner,
+    (body) => (body.query.includes("LeaderboardSearchReferences") ? body : undefined),
+    (_body, data) => {
+      const search = data["search"] as { readonly nodes: ReadonlyArray<Record<string, unknown>> };
+      return { ...data, search: { ...search, nodes: search.nodes.map((node) => (node["id"] === id ? { ...node, mergedAt: null } : node)) } };
+    },
+  );
+}
+
+/** @throws {never} */
+export function commitStatisticsUnreadable(inner: Fetcher, commitId: string): Fetcher {
+  return nodeChanging(inner, ["LeaderboardOutcomeCommitLines"], commitId, 1000, (node) => ({ ...node, additions: -1 }));
+}
+
+/** @throws {never} */
+export function renamedWhileRead(inner: Fetcher, login: string, renamed: string): Fetcher {
+  return rewritten(
+    inner,
+    (body) => (body.query.includes("LeaderboardIssueDetails") ? body : undefined),
+    (_body, data) => JSON.parse(JSON.stringify(data).replaceAll(`"login":"${login}"`, `"login":"${renamed}"`)) as Record<string, unknown>,
+  );
+}
+
+/** @throws {never} */
 export function headChangesDuringReviews(inner: Fetcher, id: string): Fetcher {
   const forced = nodeChanging(inner, ["LeaderboardPullRequestDetails", "LeaderboardMergedPullRequestReviews"], id, 1, (node) => {
     const reviews = node["reviews"] as Record<string, unknown>;
@@ -188,6 +221,38 @@ export function searchCountDriftOnce(inner: Fetcher): Fetcher {
       left -= 1;
       const search = data["search"] as { readonly issueCount: number };
       return { ...data, search: { ...search, issueCount: search.issueCount + 1 } };
+    },
+  );
+}
+
+/** @throws {never} */
+export function itemsGone(inner: Fetcher, gone: ReadonlyArray<string>, query: string, from = 1): Fetcher {
+  let seen = 0;
+  return {
+    fetch: async (incoming) => {
+      if (incoming.method !== "POST" || !new URL(incoming.url).pathname.endsWith("/graphql")) return inner.fetch(incoming);
+      const body = (await incoming.clone().json()) as GraphqlBody;
+      const { ids, id } = (body.variables ?? {}) as { readonly ids?: ReadonlyArray<string>; readonly id?: string };
+      const named = ids ?? (id === undefined ? [] : [id]);
+      if (body.query.includes(`${query}(`)) seen += 1;
+      if (seen < from || !named.some((node) => gone.includes(node))) return inner.fetch(incoming);
+      const rateLimit = { cost: 1, limit: 5000, remaining: 4999, resetAt: "2099-01-01T00:00:00Z" };
+      const lost = (node: string, path: ReadonlyArray<unknown>) => ({ type: "NOT_FOUND", path, message: `Could not resolve to a node with the global id of '${node}'` });
+      if (ids === undefined) return Response.json({ data: { node: null, rateLimit }, errors: [lost(named[0] ?? "", ["node"])] });
+      return Response.json({ data: { nodes: ids.map((node) => (gone.includes(node) ? null : { id: node })), rateLimit }, errors: ids.flatMap((node, index) => (gone.includes(node) ? [lost(node, ["nodes", index])] : [])) });
+    },
+  };
+}
+
+/** @throws {never} */
+export function repositoryLost(inner: Fetcher): Fetcher {
+  let calls = 0;
+  return rewritten(
+    inner,
+    (body) => (body.query.includes("LeaderboardPreflight(") ? body : undefined),
+    (_body, data) => {
+      calls += 1;
+      return calls === 1 ? undefined : { ...data, repository: null };
     },
   );
 }
