@@ -49,7 +49,7 @@ export function convertedAmount(network: string, targetToken: string, amount: st
   const chain = chainOf(network);
   const stablecoin = chain === undefined ? undefined : rewardNetwork(chain)?.stablecoin;
   const reviewed = stablecoin !== undefined && (chain === "solana" ? stablecoin.address === targetToken : stablecoin.address.toLowerCase() === targetToken.toLowerCase());
-  return reviewed ? `${formatBaseUnits({ value: BigInt(amount), decimals: stablecoin.decimals })} ${stablecoin.symbol}` : `${amount} base units of ${tokenLabel(targetToken)}`;
+  return reviewed && canonicalUint.test(amount) ? `${formatBaseUnits({ value: BigInt(amount), decimals: stablecoin.decimals })} ${stablecoin.symbol}` : `${amount} base units of ${tokenLabel(targetToken)}`;
 }
 
 /** @throws {never} */
