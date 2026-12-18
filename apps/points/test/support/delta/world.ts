@@ -17,6 +17,7 @@ export interface LogEntry {
 export interface DeltaWorld {
   readonly events: LogEntry[];
   logDown: boolean;
+  logFailures: number;
   openCountBumps: number;
   readonly fetcher: Fetcher;
 }
@@ -29,11 +30,16 @@ export function deltaWorld(world: Seeded): DeltaWorld {
   const state: DeltaWorld = {
     events: [],
     logDown: false,
+    logFailures: 0,
     openCountBumps: 0,
     fetcher: {
       fetch: async (request) => {
         const url = new URL(request.url);
         if (url.hostname === "slopbot.slop.cash" && url.pathname === "/v1/github-events") {
+          if (state.logFailures > 0) {
+            state.logFailures -= 1;
+            return new Response("down", { status: 503 });
+          }
           if (state.logDown) return new Response("down", { status: 503 });
           const after = Number(url.searchParams.get("after") ?? "0");
           const newest = state.events.reduce((most, event) => Math.max(most, event.seq), 0);
@@ -105,6 +111,31 @@ export function recordingProbes(inner: Fetcher): { readonly fetcher: Fetcher; re
         }
         return inner.fetch(request);
       },
+    },
+  };
+}
+
+interface NodeBatch {
+  readonly query: string;
+  readonly variables: { readonly ids: ReadonlyArray<string> };
+}
+
+/** @throws {never} */
+export function commentNodes(inner: Fetcher, live: string, deleted: string): Fetcher {
+  return {
+    fetch: async (request) => {
+      if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/graphql")) return inner.fetch(request);
+      const body = (await request.clone().json()) as NodeBatch;
+      if (!body.query.includes("LeaderboardDeltaNodeStates")) return inner.fetch(request);
+      const { ids } = body.variables;
+      const others = ids.filter((id) => id !== live && id !== deleted);
+      const response = await inner.fetch(new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify({ ...body, variables: { ...body.variables, ids: others } }) }));
+      const payload = (await response.json()) as { readonly data: { readonly nodes: ReadonlyArray<unknown> } };
+      const selectsId = /nodes\(ids: \$ids\) \{\s*__typename\s+id\s/u.test(body.query);
+      const comment = { __typename: "IssueComment", ...(selectsId ? { id: live } : {}) };
+      const nodes = ids.map((id) => (id === deleted ? null : id === live ? comment : payload.data.nodes[others.indexOf(id)]));
+      const errors = ids.flatMap((id, index) => (id === deleted ? [{ type: "NOT_FOUND", path: ["nodes", index], message: `Could not resolve to a node with the global id of '${id}'.` }] : []));
+      return Response.json({ ...payload, data: { ...payload.data, nodes }, ...(errors.length === 0 ? {} : { errors }) });
     },
   };
 }

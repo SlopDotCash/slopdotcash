@@ -24,10 +24,25 @@ export function churnList(mode: CollectionMode | undefined, dirty: DirtyList | u
 export interface Rereads {
   readonly dirty: DirtyList
   readonly failed: Set<string>
+  readonly malformed: Set<string>
 }
 
 export function rereadsOf(dirty: DirtyList | undefined): Rereads | undefined {
-  return dirty === undefined ? undefined : { dirty, failed: new Set() }
+  return dirty === undefined ? undefined : { dirty, failed: new Set(), malformed: new Set() }
+}
+
+export function goneIds(error: unknown): ReadonlySet<string> | undefined {
+  if (typeof error !== "object" || error === null || !("_tag" in error)) return undefined
+  if (error._tag === "SourceNodeUnavailable" && "sources" in error && Array.isArray(error.sources)) return new Set(error.sources.map((source: { readonly nodeId: string }) => source.nodeId))
+  return error._tag === "GraphqlFailed" && "goneNodeId" in error && typeof error.goneNodeId === "string" ? new Set([error.goneNodeId]) : undefined
+}
+
+export effect function leaveOutGone(rereads: Rereads, ids: ReadonlyArray<string>) {
+  for (const id of ids) {
+    rereads.failed.add(id)
+    rereads.dirty.add(id, "GitHub no longer resolves the item")
+  }
+  try Console.error(`[slop.cash] left out of this collection, not resolvable on GitHub: ${ids.join(", ")}`)
 }
 
 export interface SearchRange {

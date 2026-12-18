@@ -1,14 +1,16 @@
 import { assert, it } from "@effect/vitest"
-import type { ValueInputsRead } from "@repo/ports/points"
+import { type ValueInputsRead, assemblyHoldLimitation } from "@repo/ports/points"
 import { AssemblyRefused, type Collection } from "../src/collect/run/pipeline.vibe"
 import type { ReviewRecord } from "../src/collect/merged/hydrate.vibe"
 import { importStatements } from "../src/publication/import.vibe"
-import { assemblyHeldIds, assemblyHoldLimitation, assembleHolding, assemblyHoldsOf, maxAssemblyHolds } from "../src/score/assemble/holds.vibe"
+import { assemblyHoldLimit } from "../gen/points__window.effect.vibe"
+import { assemblyHeldIds, assembleHolding, assemblyHoldsOf } from "../src/score/assemble/holds.vibe"
 import type { AttributionContext } from "../src/score/attribution/markers.vibe"
 import { scoreRatifications } from "../src/score/attribution/ratifications.vibe"
 import { webCrypto } from "@repo/platform/crypto"
 import type { CoverageSource } from "../src/score/assemble/inputs.vibe"
-import { FactsRefused } from "../src/score/facts.vibe"
+import { FactsRefused, type ScoreEvent } from "../src/score/facts.vibe"
+import { heldJointOverreach } from "../src/client/snapshot/validate.vibe"
 
 const url = (number: number) => `https://github.com/SlopDotCash/slop/pull/${number}`
 const pulls = Array.from({ length: 30 }, (_, index) => ({ id: `PR_${index + 1}`, url: url(index + 1) }))
@@ -50,7 +52,7 @@ effect function refusalOf(refusals: ReadonlyArray<string>) {
   return Exit.isFailure(exit) ? String(exit.cause) : "assembled"
 }
 
-it.effect('Assembly holds a named pull request and its joint partners, then finishes and lists each held pull request that merged or closed with its time (spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch")', () => effect {
+it.effect('Assembly holds a named pull request and its joint partners, then finishes and lists each held pull request that merged or closed with its time (spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch")', () => effect {
   const { seen, run } = scripted(["Reviewed implementation source binding is invalid (PR_3)", `Value decisions repeat at ${url(1)}`])
   const result = try assembleHolding(collection, run)
   const last = seen[seen.length - 1]
@@ -80,7 +82,7 @@ it.effect('Assembly holds a named pull request and its joint partners, then fini
   }))
 })
 
-it.effect('A refusal that names no collected pull request, or only held ones, still stops the run (spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them")', () => effect {
+it.effect('A refusal that names no collected pull request, or only held ones, still stops the run (spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault")', () => effect {
   const unnamed = try refusalOf(["generatedAt cannot precede windowTo"])
   const unknown = try refusalOf(["Value decisions repeat PR_999"])
   const repeated = try refusalOf(["binding invalid (PR_2)", "binding invalid (PR_2)"])
@@ -90,13 +92,13 @@ it.effect('A refusal that names no collected pull request, or only held ones, st
   ))
 })
 
-it.effect('Assembly stops once the held total would pass the limit (spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them")', () => effect {
+it.effect('Assembly stops once the held total would pass the limit (spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault")', () => effect {
   const { seen, run } = scripted(pulls.map((pull) => `refused ${pull.id}`))
   const exit = try Effect.exit(assembleHolding(collection, run))
-  try Effect.try(() => assert.deepStrictEqual({ failed: Exit.isFailure(exit), runs: seen.length }, { failed: true, runs: maxAssemblyHolds + 1 }))
+  try Effect.try(() => assert.deepStrictEqual({ failed: Exit.isFailure(exit), runs: seen.length }, { failed: true, runs: assemblyHoldLimit(pulls.length) + 1 }))
 })
 
-it.effect('A refusal that lists its pull requests outside its text holds them too (spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them")', () => effect {
+it.effect('A refusal that lists its pull requests outside its text holds them too (spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault")', () => effect {
   const seen: Collection[] = []
   const run = (input: Collection) => effect {
     seen.push(input)
@@ -107,7 +109,7 @@ it.effect('A refusal that lists its pull requests outside its text holds them to
   try Effect.try(() => assert.deepStrictEqual({ result, holds: seen.at(-1)?.value.attributionHolds.map((hold) => hold.sourceId) }, { result: "snapshot", holds: ["PR_3", "PR_4"] }))
 })
 
-it.effect('A ratification record that stops assembly is held instead of ending assembly (spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them")', () => effect {
+it.effect('A ratification record that stops assembly is held instead of ending assembly (spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault")', () => effect {
   const headSha = "a".repeat(40)
   const record = JSON.stringify({
     schemaVersion: "1",
@@ -240,4 +242,39 @@ it.effect('The import stores held pull requests in statements within the D1 para
     withinCap: held.every((statement) => statement.params.length <= 90),
     stored: held.flatMap((statement) => statement.params).filter((param) => typeof param === "string" && param.startsWith("PR_")).length,
   }, { statements: 2, withinCap: true, stored: 40 }))
+})
+
+it.effect('A held joint unit whose pull request is held at assembly leaves the snapshot source with it, and extra credit on a held joint source names that pull request (spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault")', () => effect {
+  const unit = { recordDigest: "a".repeat(64), sourceNodeIds: ["PR_6", "PR_7"], unavailableNodeIds: ["PR_7"] }
+  const other = { recordDigest: "b".repeat(64), sourceNodeIds: ["PR_8", "PR_9"], unavailableNodeIds: ["PR_9"] }
+  const withUnits = {
+    ...collection,
+    value: { ...value, heldWorkUnits: [unit, other] },
+    source: { heldWorkUnits: [unit, other], counts: { heldWorkUnits: 2 } },
+  } as unknown as Collection
+  const seen: Collection[] = []
+  const run = (input: Collection) => effect {
+    seen.push(input)
+    if (seen.length === 1) throw new AssemblyRefused({ message: "Held joint source PR_6 carries substantive-review credit PR_6:review:U_1 beyond its independent merge minimum", pullRequestIds: ["PR_6"] })
+    return "snapshot"
+  }
+  const result = try assembleHolding(withUnits, run)
+  const last = seen[seen.length - 1]
+  const minimum = { id: "PR_8:merged:U_1", category: "merged-pull-request", scoreThirds: 1 }
+  const review = { id: "PR_6:review:U_2", category: "substantive-review", scoreThirds: 1 }
+  try Effect.try(() => assert.deepStrictEqual({
+    result,
+    valueUnits: last?.value.heldWorkUnits.map((row) => row.recordDigest),
+    sourceUnits: last?.source.heldWorkUnits?.map((row) => row.recordDigest),
+    count: last?.source.counts.heldWorkUnits,
+    clean: heldJointOverreach([unit, other], [minimum] as unknown as ReadonlyArray<ScoreEvent>),
+    over: heldJointOverreach([unit, other], [minimum, review] as unknown as ReadonlyArray<ScoreEvent>),
+  }, {
+    result: "snapshot",
+    valueUnits: [other.recordDigest],
+    sourceUnits: [other.recordDigest],
+    count: 1,
+    clean: undefined,
+    over: { sourceId: "PR_6", eventId: "PR_6:review:U_2", category: "substantive-review" },
+  }))
 })

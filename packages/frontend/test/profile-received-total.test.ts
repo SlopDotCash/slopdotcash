@@ -35,4 +35,11 @@ describe("profile received total", () => {
   it("keeps a non-USDC cycle amount out of the dollar total", () => {
     expect(moneyReceived({ tier: "production", cycles: [cycle("token", "2026-11", "25000000000000", null)], direct: [], vault: [] })).toBe(0n);
   });
+
+  it("uses the payment feeds when the cycle index is unavailable", () => {
+    const payments = [vault("slop", "2026-11", "50000000")];
+    expect(moneyReceived({ tier: "production", cycles: undefined, direct: [], vault: payments })).toBe(50_000_000n);
+    expect(moneyReceived({ tier: "production", cycles: undefined, direct: undefined, vault: payments })).toBeUndefined();
+    expect(moneyReceived({ tier: "production", cycles: undefined, direct: [], vault: undefined })).toBeUndefined();
+  });
 });

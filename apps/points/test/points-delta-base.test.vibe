@@ -2,6 +2,8 @@ import { assert, expect, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
 import type { Collection } from "../src/collect/run/pipeline.vibe"
+import { longestPart } from "../src/collect/base/canonical.ts"
+import { type SavepointMeta, decodeSavepoint, encodeSavepoint, savepointUsable } from "../src/collect/base/savepoint.vibe"
 import { type CollectionBaseFile, type BaseRun, baseUsable, collectionBaseFormat, decodeBase, encodeBase, readBaseFromEnv, writeBaseToEnv } from "../src/collect/base/base.vibe"
 
 const day = 24 * 60 * 60 * 1000
@@ -29,6 +31,8 @@ const collection = {
 } as unknown as Collection
 
 const run = (now: number, over: Partial<BaseRun> = {}): BaseRun => ({ now, codeDigest: "code-1", rulesDigest: "rules-1", registryDigest: "registry-1", ...over })
+const joined = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
+const bytesOf = (source: string) => new TextEncoder().encode(source)
 const base = { ...meta, format: collectionBaseFormat, collection } satisfies CollectionBaseFile
 
 it.effect('A saved collection decodes to the same values, with Maps and Sets restored (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
@@ -43,23 +47,23 @@ it.effect('A saved collection decodes to the same values, with Maps and Sets res
 
 it.effect('Encoding is the same whatever order Maps and Sets were filled in (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
   const other = { ...collection, bans: new Map([["ada", "abuse"], ["zed", "spam"]]) } as unknown as Collection
-  const left = try encodeBase(other, meta)
-  const right = try encodeBase(collection, meta)
+  const left = joined(try encodeBase(other, meta))
+  const right = joined(try encodeBase(collection, meta))
   try Effect.try(() => assert.strictEqual(left, right))
 })
 
 it.effect('A file of another format or shape is refused (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
-  const encoded = try encodeBase(collection, meta)
+  const encoded = joined(try encodeBase(collection, meta))
   const failures: string[] = []
-  for (const source of ['{"format":"x"}', "not json", encoded.replace('"mode":"delta"', '"mode":"sometimes"'), encoded.replace('"eventLogSeq":42', '"eventLogSeq":-1')]) {
-    const exit = try Effect.exit(decodeBase(source))
+  for (const source of ['{"format":"x"}', "not json", encoded.replace('"mode":"delta"', '"mode":"sometimes"'), encoded.replace('"eventLogSeq":42', '"eventLogSeq":-1'), encoded.slice(0, -40)]) {
+    const exit = try Effect.exit(decodeBase(bytesOf(source)))
     failures.push(Exit.isFailure(exit) && String(exit.cause).includes("BaseRefused") ? "refused" : "accepted")
   }
-  try Effect.try(() => assert.deepStrictEqual(failures, ["refused", "refused", "refused", "refused"]))
+  try Effect.try(() => assert.deepStrictEqual(failures, ["refused", "refused", "refused", "refused", "refused"]))
 })
 
 it.effect('A collection that would not survive the round trip is refused when it is saved (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
-  const lossy: ReadonlyArray<unknown> = [new Date(0), new URL("https://slop.cash"), Number.NaN, Number.POSITIVE_INFINITY, [undefined], new Map([["k", undefined]]), new Set([undefined]), { "$map": [] }, { "$set": [1] }, 10n, Object.create({ inherited: 1 })]
+  const lossy: ReadonlyArray<unknown> = [new Date(0), new URL("https://slop.cash"), Number.NaN, Number.POSITIVE_INFINITY, { "$undefined": true }, { "$bytes": [1] }, { "$bigint": "1" }, { "$part": 0 }, { "$parts": [] }, { "$map": [] }, { "$set": [1] }, Object.create({ inherited: 1 })]
   const outcomes: string[] = []
   for (const item of lossy) {
     const exit = try Effect.exit(encodeBase({ ...collection, work: item } as unknown as Collection, meta))
@@ -72,16 +76,30 @@ it.effect('A collection that would not survive the round trip is refused when it
   })
 })
 
+it.effect('Evaluator awards keep their file bytes, and undefined entries and big numbers survive a save (spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it")', () => effect {
+  const awards = { path: "evaluations.json", sha256: "a".repeat(64), value: { sourceRevision: "b".repeat(40), awards: [{ path: "evaluations/one.json", sha256: "c".repeat(64), bytes: bytesOf('{"points":2}\n'), manifest: { points: 2 } }] } }
+  const full = { ...collection, evaluatedContributions: awards, work: { list: [1, undefined], map: new Map([["k", undefined]]), set: new Set([undefined]), big: 10n } } as unknown as Collection
+  const base = try decodeBase(try encodeBase(full, meta))
+  const saved = try decodeSavepoint(try encodeSavepoint({ stage: "everything", collection: full }, { producedAt: meta.producedAt, cutoffAt: meta.cutoffAt, mode: "full", codeDigest: "code-1", rulesDigest: "rules-1", registryDigest: "registry-1", eventLogSeq: 42, dirty: [] }))
+  const why = try Effect.exit(encodeBase({ ...collection, work: { outcomes: [{ at: new Date(0) }] } } as unknown as Collection, meta))
+  try Effect.try(() => {
+    expect(base.collection).toEqual(full)
+    expect(saved.read.stage === "everything" ? saved.read.collection : undefined).toEqual(full)
+    assert.isTrue(base.collection.evaluatedContributions?.value.awards[0]?.bytes instanceof Uint8Array)
+    assert.include(Exit.isFailure(why) ? String(why.cause) : "", "work: outcomes: at: non-plain object ([object Date])")
+  })
+})
+
 it('A base whose last full read is in the future is not used (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => {
   assert.deepStrictEqual(baseUsable(base, run(lastFullMs - 1000)), { usable: false, reason: "last full read is in the future" })
   assert.deepStrictEqual(baseUsable(base, run(lastFullMs)), { usable: true })
 })
 
-it('A base is used only while it is under 8 days old and every digest matches (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => {
+it('A base is used only while it is under 8 days old and its rules and registry digests match, whatever code wrote it (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => {
   assert.deepStrictEqual(baseUsable(base, run(lastFullMs + 8 * day + 1000)), { usable: false, reason: "older than 8 days" })
   assert.deepStrictEqual(baseUsable(base, run(lastFullMs + 8 * day - 1000)), { usable: true })
   const now = lastFullMs + day
-  assert.deepStrictEqual(baseUsable(base, run(now, { codeDigest: "code-2" })), { usable: false, reason: "code changed" })
+  assert.deepStrictEqual(baseUsable(base, run(now, { codeDigest: "code-2" })), { usable: true })
   assert.deepStrictEqual(baseUsable(base, run(now, { rulesDigest: "rules-2" })), { usable: false, reason: "rules changed" })
   assert.deepStrictEqual(baseUsable(base, run(now, { registryDigest: "registry-2" })), { usable: false, reason: "registry changed" })
 })
@@ -114,4 +132,49 @@ it.live('A missing base file is no base, and a written base is read back (spec/p
       })
     })
   }
+})
+
+it.effect('An item held in several lists is written once and read back as one item, and long lists, Maps and Sets come back whole (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
+  const items = Array.from({ length: longestPart * 2 + 5 }, (_, index) => ({ id: `PR_${index}`, body: `text ${index} \n "quoted" ],"collection": é`, labels: [index] }))
+  const large = {
+    ...collection,
+    work: { outcomes: items, mergedPullRequests: items.slice(3), byId: new Map(items.map((item) => [item.id, item])), ids: new Set(items.map((item) => item.id)) },
+  } as unknown as Collection
+  const text = joined(try encodeBase(large, meta))
+  const read = (try decodeBase(bytesOf(text))).collection as unknown as typeof large
+  const rewritten = try Effect.try(() => JSON.stringify(JSON.parse(text)))
+  const whole = (try decodeBase(bytesOf(rewritten))).collection
+  const work = read.work as unknown as { readonly outcomes: ReadonlyArray<unknown>; readonly mergedPullRequests: ReadonlyArray<unknown>; readonly byId: ReadonlyMap<string, unknown> }
+  try Effect.try(() => {
+    expect(read).toEqual(large)
+    expect(whole).toEqual(large)
+    assert.strictEqual(text.split("text 7 ").length, 2)
+    assert.strictEqual(work.outcomes[7], work.mergedPullRequests[4])
+    assert.strictEqual(work.outcomes[7], work.byId.get("PR_7"))
+  })
+})
+
+const saving: SavepointMeta = { ...meta, mode: "full" }
+const savedNow = Date.parse(meta.producedAt)
+const finishing = (now: number, over: Partial<BaseRun> = {}) => ({ now, rulesDigest: "rules-1", registryDigest: "registry-1", ...over })
+
+it.effect('A saved read comes back with its stage, and one missing what its stage needs is refused (spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it")', () => effect {
+  const everything = joined(try encodeSavepoint({ stage: "everything", collection }, saving))
+  const read = try decodeSavepoint(bytesOf(everything))
+  const wrong = try Effect.exit(decodeSavepoint(bytesOf(everything.replace('"stage":"everything"', '"stage":"evidence"'))))
+  try Effect.try(() => {
+    expect(read.read).toEqual({ stage: "everything", collection })
+    assert.strictEqual(read.mode, "full")
+    assert.isTrue(Exit.isFailure(wrong))
+  })
+})
+
+it('A saved read is finished only while fresh, under the same rules and registry, and by a strict run only when strict (spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it")', () => {
+  assert.deepStrictEqual(savepointUsable(saving, finishing(savedNow + day), false), { usable: true })
+  assert.deepStrictEqual(savepointUsable(saving, finishing(savedNow - 1000), false), { usable: false, reason: "saved in the future" })
+  assert.deepStrictEqual(savepointUsable(saving, finishing(savedNow + 3 * day + 1000), false), { usable: false, reason: "older than 3 days" })
+  assert.deepStrictEqual(savepointUsable(saving, finishing(savedNow, { rulesDigest: "rules-2" }), false), { usable: false, reason: "read under other rules" })
+  assert.deepStrictEqual(savepointUsable(saving, finishing(savedNow, { registryDigest: "registry-2" }), false), { usable: false, reason: "read under another registry" })
+  assert.deepStrictEqual(savepointUsable(saving, finishing(savedNow), true), { usable: false, reason: "not a strict read, and this run must be strict" })
+  assert.deepStrictEqual(savepointUsable({ ...saving, mode: "strict" }, finishing(savedNow), true), { usable: true })
 })

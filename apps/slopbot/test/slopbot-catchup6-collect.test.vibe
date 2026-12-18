@@ -720,6 +720,53 @@ describe('A failed GitHub read is read again in place and the stage is not resta
     }
   })
 
+  it.live('one pull request whose attribution or value history cannot be read is held in a full or delta collection and stops a strict one, and refusals past the limit stop both (spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault")', () => effect {
+    provide NodeServices.layer, webCrypto {
+      const attribution = try attributionOutcome(try seeded())
+      const garbled = (broken: (pull: string | null) => boolean) => {
+        const history = emptyHistory(feedOf())
+        const handler: typeof history = async (request) => broken(new URL(request.url).searchParams.get("pull")) ? WebResponse.json({ records: "garbled" }) : history(request)
+        return handler
+      }
+      const read = (history: ReturnType<typeof emptyHistory>, census: ValueCensus, refuseTimeline = false) => effect {
+        const world = try seeded()
+        if (refuseTimeline) try Effect.try(() => refuseNextTimeline(world.fake))
+        const reads = widgetsReads(world)
+        const net = internet({ github: reads.fake.handler, hosts: { [feedHost]: history } })
+        const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
+        const services = Layer.mergeAll(reads.github, Layer.provide(graphqlClient({ token: Redacted.make(reads.token) }), outbound), acceptanceRecorder().layer)
+        provide Layer.provide(collectValueInputs({ repositories: reads.repositories, journalCopy: false, attributionLog: { write: () => undefined } }), Layer.mergeAll(services, outbound, webCrypto, systemGit, NodeServices.layer)) {
+          return try loaded(census)
+        }
+      }
+      const second = (pull: string | null) => pull === "2"
+      const listed = () => {
+        const reasons = new Map<string, string>()
+        return { reasons, add: (id: string, reason: string) => { reasons.set(id, reason) } }
+      }
+      const tolerantDirty = listed()
+      const tolerant = try read(garbled(second), { value: valueOutcomes(3), attribution: [], dirty: tolerantDirty })
+      const strict = try read(garbled(second), { value: valueOutcomes(3), attribution: [] })
+      const systemic = try read(garbled(() => true), { value: valueOutcomes(30), attribution: [], dirty: listed() })
+      const timelineDirty = listed()
+      const timeline = try read(emptyHistory(feedOf()), { value: [], attribution: [attribution], dirty: timelineDirty }, true)
+      const strictTimeline = try read(emptyHistory(feedOf()), { value: [], attribution: [attribution] }, true)
+      try same({
+        tolerant: { holds: heldSources(tolerant), decided: "inputs" in tolerant ? tolerant.inputs.valueDecisions.map((row) => row.sourceId) : [], dirty: [...tolerantDirty.reasons.keys()] },
+        strict: strict.kind,
+        systemic: systemic.kind,
+        timeline: { holds: heldSources(timeline), dirty: [...timelineDirty.reasons.keys()] },
+        strictTimeline: strictTimeline.kind,
+      }, {
+        tolerant: { holds: [["PR_value_2", "assembly-refused"]], decided: ["PR_value_1", "PR_value_3"], dirty: ["PR_value_2"] },
+        strict: "ValueEvidenceRefused",
+        systemic: "ValueEvidenceRefused",
+        timeline: { holds: [[attribution.id, "assembly-refused"]], dirty: [attribution.id] },
+        strictTimeline: "ValueEvidenceRefused",
+      })
+    }
+  })
+
   it.live("a step the collection memo refuses is reported with its stage, event and state", () => effect {
     provide NodeServices.layer, webCrypto {
       const fs = try FileSystem.FileSystem

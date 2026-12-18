@@ -1,4 +1,4 @@
-// spec/slopbot/review.md, "Story: Review registered work and preserve incomplete outcomes"; spec/slopbot/review.md, "A routed item is reviewed only with isolation and an exact bound source"; spec/slopbot/review.md, "A bound review of a new item over the month's free-review cap is skipped before any call"; spec/slopbot/reviewCap.md, "A review admits its item before any call, and a full month refuses only a new item"; spec/slopbot/review.md, "A closure needs a second, agreeing review, and limited coverage stays advisory"; spec/slopbot/review.md, "A failed review restarts on a new delivery, and a blocked one only after its reset"; spec/slopbot/closure.md, "Grounding and the duplicate relation are checked by the service, never taken from the model"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"; spec/slopbot/closure.md, "A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label"; spec/slopbot/review.md, "A bound review of a paused project's new outside pull request, or one whose submission fee is unpaid, is skipped before the monthly cap"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"; spec/slopbot/repositoryScope.md, "Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points"
+// spec/slopbot/review.md, "Story: Review registered work and preserve incomplete outcomes"; spec/slopbot/routing.md, "Live claims, recent completions and unresolved closes occupy the author's three slots"; spec/slopbot/review.md, "A routed item is reviewed only with isolation and an exact bound source"; spec/slopbot/review.md, "A bound review of a new item over the month's free-review cap is skipped before any call"; spec/slopbot/reviewCap.md, "A review admits its item before any call, and a full month refuses only a new item"; spec/slopbot/review.md, "A closure needs a second, agreeing review, and limited coverage stays advisory"; spec/slopbot/review.md, "A failed review restarts on a new delivery, and a blocked one only after its reset"; spec/slopbot/closure.md, "Grounding and the duplicate relation are checked by the service, never taken from the model"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"; spec/slopbot/closure.md, "A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label"; spec/slopbot/review.md, "A bound review of a paused project's new outside pull request, or one whose submission fee is unpaid, is skipped before the monthly cap"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"; spec/slopbot/repositoryScope.md, "Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points"
 import { randomId } from "@repo/platform/crypto"
 import { first, sql } from "@repo/platform/d1"
 import { Registry } from "@repo/ports/backend"
@@ -494,6 +494,25 @@ effect function heldBeforeAdmission(session: Session, bound: Review, fee: FeeTar
   return try skipAttempt(session, feeNeededReason)
 }
 
+effect function askCappedFee(target: ReviewTarget, ref: RepositoryRef, context: ReviewContext, routed: Routed, settings: ReviewSettings) {
+  if (target.securityOnly || target.itemKind !== "pull_request" || routed.exemption !== "NotExempt") return false
+  const appUser = Number(settings.appUserId)
+  const fee: FeeTarget = {
+    pull: { installationId: target.installationId, repositoryId: target.repositoryId, owner: ref.owner, repo: ref.repo, number: target.number },
+    projectId: target.projectId,
+    itemNodeId: context.issue.node_id,
+    appUser: Number.isSafeInteger(appUser) && appUser > 0 ? appUser : 0,
+  }
+  const mayAsk = try monthlyReviewOpen(target)
+  return try feeStep(gateSubmissionFee({
+    target: fee,
+    exemption: routed.exemption,
+    mayAsk,
+    author: { id: context.issue.user.id, login: context.issue.user.login },
+    openedAt: context.pull?.created_at ?? null,
+  }))
+}
+
 effect function runReview<E, R>(session: Session, onSkip: (session: Session) => void!E!R) {
   const { context, routed } = session
   try guardedWrite(session)
@@ -502,7 +521,8 @@ effect function runReview<E, R>(session: Session, onSkip: (session: Session) => 
   if (fee !== undefined && routed.exemption === "Exempt") try feeStep(releaseExemptFee(fee))
   const reason = skipReason(routed.route)
   if (reason !== undefined || bound.status === "Skipped") {
-    const skipped = reason ?? "review source binding failed"
+    const feeWaits = routed.route === "SkipAuthorCap" && (try askCappedFee(session.target, session.ref, context, routed, session.settings))
+    const skipped = feeWaits ? feeNeededReason : reason ?? "review source binding failed"
     try onSkip(session)
     try finishAttempt(session.attempt, "skipped", { skipReason: skipped })
     return settled(skipped)
@@ -760,7 +780,7 @@ export effect function reviewItem<E, R>(job: ReviewJob, settings: ReviewSettings
   const opened = try openAttempt(reviewRowOf(target, context, reviewKey), job, { token: try randomId(), route: routed.route, history: routed.history })
   if (opened.kind === "blocked") return settled(`blocked: provider budget until ${opened.until}`)
   if (opened.kind === "completed") return settled("review already completed")
-  if (opened.kind === "limited") return settled("daily review cap for new author reached")
+  if (opened.kind === "limited") return settled((try askCappedFee(target, ref, context, routed, settings)) ? feeNeededReason : "daily review cap for new author reached")
   const session: Session = { job, ref, target, context, quality, related: undefined, reviewKey, routed, attempt: opened.attempt, settings }
   const outcome = runReview(session, hooks.onSkip) catch effect (error) => {
     try settleFailure(session, error)

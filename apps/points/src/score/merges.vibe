@@ -1061,6 +1061,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   const standaloneReview = new Set<string>()
   const digests = history.acceptedImplementationDigests
   let scoredDigests = [...history.previousImplementationDigests]
+  const refused: FactsRefused[] = []
   const sequence = digests.size > 0 ? [...timed].sort(acceptanceOrder) : ordered
   for (const [index, { pull, at }] of sequence.entries()) {
     const ratification = pull.ratification
@@ -1095,7 +1096,10 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
       implementationHeld.add(pull.id)
       continue
     }
-    if (assessment !== null && ratification === null && assessment.head !== pull.headRefOid) throw new FactsRefused({ reason: "Current value decision does not match the collected accepted outcome", sourceId: pull.id })
+    if (assessment !== null && ratification === null && assessment.head !== pull.headRefOid) {
+      refused.push(new FactsRefused({ reason: "Current value decision does not match the collected accepted outcome", sourceId: pull.id }))
+      continue
+    }
     const recipients = assessment !== null && ratification === null && (pull.commits === null || pull.commits.length === 0) ? try valueRecipients(pull, input.valueActors ?? new Map(), actors) : found
     const outcome = try scoredSource({ key: pull.id, unit: index + 1, project: pull.project, head: pull.headRefOid, acceptedAt: pull.mergedAt, assessment, ratification }, actors)
     if (outcome.assessed) assessed.add(pull.id)
@@ -1104,7 +1108,10 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     if (valueAssessed(scored) && assessment !== null && assessment.tier !== "none" && (pull.commits ?? []).some((commit) => {
       const owner = owners.get(commitKey(pull, commit.oid))
       return owner !== undefined && owner !== pull.id
-    })) throw new FactsRefused({ reason: "Overlapping accepted commits require joint value assessment", sourceId: pull.id })
+    })) {
+      refused.push(new FactsRefused({ reason: "Overlapping accepted commits require joint value assessment", sourceId: pull.id }))
+      continue
+    }
     if (standaloneOverlapHeld(selection)) {
       implementationHeld.add(pull.id)
       standaloneReview.add(pull.id)
@@ -1162,6 +1169,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     }
     scoredDigests = scoredDigestsAfter(scoredDigests, acceptanceKey, scoredShare)
   }
+  if (refused[0] !== undefined) throw new FactsRefused({ reason: refused[0].reason, sourceId: refused[0].sourceId, pullRequestIds: refused.map((refusal) => refusal.sourceId) })
   const jointUnitCredits: JointUnitCredit[] = []
   for (const plan of live) {
     if (heldDecisions.has(plan.decision)) continue

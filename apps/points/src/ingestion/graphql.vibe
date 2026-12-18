@@ -60,7 +60,7 @@ export interface GraphqlOptions {
   readonly onBudgetWait?: (message: string) => void!!
 }
 
-export error GraphqlFailed { message: string }
+export error GraphqlFailed { message: string; goneNodeId?: string }
 export error GraphqlUpstream { message: string; status: number }
 export error GraphqlBoundary { message: string }
 export error BudgetExceeded { message: string }
@@ -91,6 +91,13 @@ export function sanitizeGraphqlError(value: unknown): string {
   if (typeof value === "string") return value.slice(0, 500)
   const message = record(value)?.message
   return typeof message === "string" ? message.slice(0, 500) : "Unknown GraphQL error"
+}
+
+const executionFailure = "Something went wrong while executing your query"
+
+function executionFailed(payload: unknown) {
+  const errors = record(payload)?.errors
+  return Array.isArray(errors) && errors.length > 0 && errors.every((error) => sanitizeGraphqlError(error).startsWith(executionFailure))
 }
 
 export function narrowedPageSize(variables: Variables): Variables | undefined {
@@ -158,6 +165,16 @@ export function unavailableRequestedSources(envelope: JsonRecord, variables: Var
   }
   if (!nodesMatch(nodes, ids, new Set(indices))) return []
   return [...new Set(indices.map((index) => ids[index] ?? ""))].sort().map((nodeId) => ({ nodeId, reason: "NOT_FOUND" }) satisfies UnavailableSource)
+}
+
+function goneRequestedNode(envelope: JsonRecord, variables: Variables): string | undefined {
+  const errors = envelope.errors
+  const { id } = variables
+  if (typeof id !== "string" || record(envelope.data)?.node !== null || !Array.isArray(errors) || errors.length === 0) return undefined
+  return errors.every((value) => {
+    const error = record(value)
+    return error?.type === "NOT_FOUND" && Array.isArray(error.path) && error.path.length === 1 && error.path[0] === "node"
+  }) ? id : undefined
 }
 
 export function commitStatisticsFailure(envelope: JsonRecord, variables: Variables): CommitStatisticsUnavailable | undefined {
@@ -375,7 +392,15 @@ export function graphqlClient(options: GraphqlOptions) {
           continue
         }
         const payload = try parsedText(body)
-        if (payload !== undefined) return { status, payload, variables: active }
+        if (payload !== undefined) {
+          if (restPath !== undefined || status !== 200 || !executionFailed(payload)) return { status, payload, variables: active }
+          if (attempt < maxGraphqlRequestAttempts) {
+            active = narrowedPageSize(active) ?? active
+            try backoff(attempt)
+            continue
+          }
+          throw new GraphqlUpstream({ message: `${label} failed to execute the query (${attempt}/${maxGraphqlRequestAttempts}${describePageSize(active)})`, status: 502 })
+        }
         const contentType = headers["content-type"]
         const malformedJson = status >= 200 && status < 300 && jsonContentType(contentType)
         if (malformedJson && attempt < maxGraphqlRequestAttempts) {
@@ -404,7 +429,8 @@ export function graphqlClient(options: GraphqlOptions) {
         const reported = restPath === undefined ? parsedRateLimit(record(envelope.data)?.rateLimit) : undefined
         if (reported !== undefined && [reported.cost, reported.limit, reported.remaining].every((value) => Number.isSafeInteger(value) && value >= 0)
           && reported.cost <= reported.limit && reported.remaining <= reported.limit && Number.isFinite(millisOf(reported.resetAt))) try accounted(reported, label)
-        throw new GraphqlFailed({ message: `${label} rejected the leaderboard query: ${errors.map(sanitizeGraphqlError).join("; ")}` })
+        const goneNodeId = restPath === undefined ? goneRequestedNode(envelope, active) : undefined
+        throw new GraphqlFailed({ message: `${label} rejected the leaderboard query: ${errors.map(sanitizeGraphqlError).join("; ")}`, ...(goneNodeId === undefined ? {} : { goneNodeId }) })
       }
       if (restPath !== undefined) return envelope
       const data = record(envelope.data)

@@ -4,7 +4,7 @@ import { BundleRefused, FileRecord, type Bounds, canonicalJson, checkedRecords, 
 
 export const pagesManifestName = "deployment-manifest.json"
 
-export const pagesBounds: Bounds = { directories: 128, files: 512, fileBytes: 25 * 1024 * 1024, totalBytes: 128 * 1024 * 1024 }
+export const pagesBounds: Bounds = { directories: 128, files: 512, fileBytes: 25 * 1024 * 1024, totalBytes: 512 * 1024 * 1024 }
 
 const manifestBytesLimit = 256 * 1024
 const reserved: ReadonlySet<string> = new Set(["_headers", "_redirects", "_routes.json", pagesManifestName])
