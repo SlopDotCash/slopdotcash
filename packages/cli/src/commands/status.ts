@@ -32,7 +32,9 @@ function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
 function readScriptNames(manifest: Record<string, unknown>): readonly string[] {
   const scripts = manifest.scripts;
   if (typeof scripts !== "object" || scripts === null || Array.isArray(scripts)) return [];
-  return Object.keys(scripts).sort();
+  return Object.keys(scripts)
+    .filter((name) => name.trim() !== "")
+    .sort();
 }
 
 function listSpecs(rootDir: string): readonly string[] {
