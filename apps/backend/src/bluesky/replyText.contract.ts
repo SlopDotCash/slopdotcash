@@ -50,6 +50,8 @@ const cases: ReadonlyArray<readonly [unknown, ReplyText]> = [
   [`zero${at(0x200b)}width`, refused("hidden")],
   [`private${at(0xe000)}use`, refused("hidden")],
   [`lone${String.fromCharCode(0xd800)}surrogate`, refused("hidden")],
+  [`z${at(0x301, 0x302, 0x303, 0x304, 0x305)}algo`, refused("hidden")],
+  [`z${at(0x301, 0x302, 0x303, 0x304)}`, accepted(`z${at(0x301, 0x302, 0x303, 0x304)}`)],
 ];
 
 export const aHiddenEmptyOrOverlongReplyIsRefusedAndNeverChanged = contract({
