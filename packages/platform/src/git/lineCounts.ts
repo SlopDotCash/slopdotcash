@@ -183,18 +183,24 @@ function exactPath(value: string | undefined, path: string): boolean {
   return decoded === path && gitQuotedPath(decoded) === value;
 }
 
-function automaticSection(section: string, resolution: Automatic, counted: ReadonlyArray<LineCount>): LineCount | null {
+function automaticSection(section: string, expectedPath: string): LineCount | null {
   const lines = section.split("\n");
-  const oldPath = headerPath(lines.find((line) => line.startsWith("--- ")), "---", "a", true);
-  const newPath = headerPath(lines.find((line) => line.startsWith("+++ ")), "+++", "b", true);
+  let cursor = 1;
+  while (
+    cursor < lines.length &&
+    /^(?:index [a-f0-9]+\.\.[a-f0-9]+(?: \d+)?|new file mode \d+|deleted file mode \d+|old mode \d+|new mode \d+)$/u.test(lines[cursor] ?? "")
+  )
+    cursor++;
+  const oldPath = headerPath(lines[cursor++], "---", "a", true);
+  const newPath = headerPath(lines[cursor++], "+++", "b", true);
   const path = newPath === "/dev/null" ? oldPath : newPath;
   if (
     !path ||
     !oldPath ||
     !newPath ||
     (oldPath !== "/dev/null" && newPath !== "/dev/null" && oldPath !== newPath) ||
-    !resolution.paths.includes(path) ||
-    counted.some((file) => file.path === path)
+    path !== expectedPath ||
+    lines[0] !== `${gitQuotedPath(`a/${path}`)} ${gitQuotedPath(`b/${path}`)}`
   )
     return null;
   let additions = 0;
@@ -204,8 +210,8 @@ function automaticSection(section: string, resolution: Automatic, counted: Reado
   let oldEnd = 0;
   let newEnd = 0;
   let hunks = 0;
-  for (const line of lines.slice(1)) {
-    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?:.*)$/u.exec(line);
+  for (const line of lines.slice(cursor)) {
+    const hunk = /^@@ -(0|[1-9]\d*)(?:,(0|[1-9]\d*))? \+(0|[1-9]\d*)(?:,(0|[1-9]\d*))? @@(?: .*)?$/u.exec(line);
     if (hunk) {
       if (oldRemaining || newRemaining) return null;
       const oldStart = Number(hunk[1]);
@@ -255,11 +261,12 @@ export function mergeResolutionLineCounts(resolution: Resolution, commit: Resolv
   if (resolution.kind === "combined-parent-delta") return combinedParentLineCounts(resolution, commit);
   if (!mergeResolutionMatches(resolution, commit) || resolution.gitVersion !== mergeGitVersion || sha256Of(resolution.patch) !== resolution.patchSha256) return null;
   if (resolution.paths.length === 0) return [];
+  if (!resolution.patch.endsWith("\n")) return null;
   const sections = resolution.patch.split(/^diff --git /mu).slice(1);
   if (sections.length !== resolution.paths.length) return null;
   const files: LineCount[] = [];
-  for (const section of sections) {
-    const file = automaticSection(section, resolution, files);
+  for (const [index, section] of sections.entries()) {
+    const file = automaticSection(section, resolution.paths[index] ?? "");
     if (file === null) return null;
     files.push(file);
   }
