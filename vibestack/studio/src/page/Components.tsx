@@ -423,6 +423,9 @@ function hasInteractiveControl(prop: Prop): boolean {
   return prop.kind === "boolean" || prop.kind === "number" || prop.kind === "string" || Boolean(prop.options?.every(isArg));
 }
 
+/** A prop option's React key, distinct across types that stringify alike. */
+export const propOptionKey = (option: Arg): string => `${typeof option}:${String(option)}`;
+
 function PropControl({
   componentId,
   prop,
@@ -451,7 +454,7 @@ function PropControl({
       <div role="group" aria-label={prop.name} className="flex flex-wrap items-center gap-1">
         {prop.options.map((o) => (
           <Button
-            key={String(o)}
+            key={propOptionKey(o)}
             variant={o === current ? "secondary" : "ghost"}
             size="sm"
             aria-pressed={o === current}
