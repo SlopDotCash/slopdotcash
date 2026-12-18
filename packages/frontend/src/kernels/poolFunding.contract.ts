@@ -1,7 +1,7 @@
 // spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"
 import { type Period, periodContaining } from "@repo/settlement/kernels/calendar";
 import { lockedByPledges, type PoolDisplay } from "../../gen/frontend__projections.ts";
-import { cyclePoolFunding, type FundingMonthStart, type FundingPledge, type FundingVault, type PoolCap, type PoolFunding, poolFunding, promisedOwed, zeroedPoolCap } from "./poolFunding.ts";
+import { cyclePoolFunding, type Deployment, type FundingMonthStart, type FundingPledge, type FundingVault, payingVaultFreeMinor, type PoolCap, type PoolFunding, poolFunding, promisedOwed, zeroedPoolCap } from "./poolFunding.ts";
 import { vectors } from "./vectors.ts";
 
 const VAULT = "0x4F891b8c3d3fab9150fcdc94176b96863cd02899";
@@ -204,3 +204,9 @@ export const aNewVaultFundedAndThenWithdrawnShowsTheWithdrawal = vectors<readonl
   [[start(0n, 0n, "2026-12-01T14:27:00Z"), 100_000_000n, 0n], { display: "PointsOnly", period: december }],
   [[start(0n, 0n, "2026-12-01T14:27:00Z"), 100_000_000n, 50_000_000n], { display: "PointsOnly", period: december }],
 ], ([first, free, withdrawn]) => shownFunding(spentVaultOf(first, free, withdrawn)));
+
+export const aVaultRecordedWithACapitalPrefixStillMatchesItsRead = vectors<readonly [ReadonlyArray<Deployment>, ReadonlyArray<FundingVault>], bigint | undefined>([
+  [[{ network: "base-mainnet", vault: "0X4F891b8c3d3fab9150fcdc94176b96863cd02899" }], [{ network: "base-mainnet", vault: VAULT.toLowerCase(), freeBalance: 600_000_000n, totalGrossWithdrawn: 0n, monthStarts: [] }]], 600_000_000n],
+  [[{ network: "base-mainnet", vault: VAULT }], [{ network: "base-mainnet", vault: "0X4f891b8c3d3fab9150fcdc94176b96863cd02899", freeBalance: 600_000_000n, totalGrossWithdrawn: 0n, monthStarts: [] }]], 600_000_000n],
+  [[{ network: "base-mainnet", vault: OTHER_VAULT }], [{ network: "base-mainnet", vault: VAULT.toLowerCase(), freeBalance: 600_000_000n, totalGrossWithdrawn: 0n, monthStarts: [] }]], undefined],
+], ([deployments, vaults]) => payingVaultFreeMinor(deployments, vaults, networkPays));
