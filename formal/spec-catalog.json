@@ -22407,7 +22407,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "2e77142fb97ecf8022d647edbd257a7f214842ab10f8a01023254057417cea07",
+      "sha256": "ce1065976593520969d39add481c74fbe1a5e915bec4ff3f9a2383d87d424730",
       "module": "points__census",
       "stories": [
         {
@@ -22695,7 +22695,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
-          "line": 776,
+          "line": 783,
           "definitions": [
             "inDeltaWindow",
             "baseKept",
@@ -22716,7 +22716,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
-          "line": 834,
+          "line": 843,
           "definitions": [
             "reusesSaved",
             "lawStrictAndFullNeverReuse",
@@ -22728,7 +22728,7 @@
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 890,
+          "line": 902,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -22742,7 +22742,7 @@
         },
         {
           "heading": "Story: Delta collection / A full read is saved before its last steps, and a later run finishes from it",
-          "line": 956,
+          "line": 968,
           "definitions": [
             "savedReadMaxAgeMs",
             "ResumeVerdict",
@@ -22754,7 +22754,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 1005,
+          "line": 1017,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22767,7 +22767,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently",
-          "line": 1044,
+          "line": 1056,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -22811,11 +22811,11 @@
         },
         {
           "target": "./collectionMemo.md",
-          "line": 895
+          "line": 907
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 896
+          "line": 908
         }
       ]
     },
@@ -25356,7 +25356,7 @@
     },
     {
       "path": "spec/points/publication.md",
-      "sha256": "63b356c094d5d465ffcb22a8d10c649fbbfdc0eb36acd45e6c8da8dc2d16bd43",
+      "sha256": "3cd3d0da9b5420d807c50ae65493d0e5bd0e5332d48181701cc088a05004590d",
       "module": "points__publication",
       "stories": [
         {
@@ -25365,7 +25365,7 @@
         },
         {
           "heading": "Story: See when the published Points last took in new work",
-          "line": 111
+          "line": 115
         }
       ],
       "rules": [
@@ -25403,7 +25403,7 @@
         },
         {
           "heading": "Story: Keep published history stable when imports race or fail / Refusal and interruption leave the public history untouched",
-          "line": 68,
+          "line": 72,
           "definitions": [
             "canReject",
             "reject",
@@ -25422,7 +25422,7 @@
         },
         {
           "heading": "Story: Keep published history stable when imports race or fail / Directed witnesses exercise the exact-prefix and publication race guards",
-          "line": 88,
+          "line": 92,
           "definitions": [
             "snapshotValues",
             "candidateValues",
@@ -25438,7 +25438,7 @@
         },
         {
           "heading": "Story: See when the published Points last took in new work / The published Points name the newest instant their collected work reaches",
-          "line": 117,
+          "line": 121,
           "definitions": [
             "collectedThrough",
             "lawNoEndIsAfterCollectedThrough",
@@ -45473,7 +45473,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "db0c399d3eaca8873a9a8a7de70ec1903a258d8ad9ffaaea845ec3031bf81cba",
+      "sha256": "9ec94c5f14db6f85e9e1e2c7953e75440310ac74476ccf52de1941fee4083288",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -45486,11 +45486,11 @@
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 595
+          "line": 598
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 796
+          "line": 799
         }
       ],
       "rules": [
@@ -45669,7 +45669,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 597,
+          "line": 600,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -45703,7 +45703,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 678,
+          "line": 681,
           "definitions": [
             "keyA",
             "keyValues",
@@ -45738,7 +45738,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 802,
+          "line": 805,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",

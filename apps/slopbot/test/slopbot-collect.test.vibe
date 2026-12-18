@@ -151,7 +151,7 @@ it.live('A census source without recorded history is decided missing, and a feed
     try same(try loaded({ value: [outcome], attribution: [outcome] }), {
       kind: "loaded",
       inputs: {
-        valueDecisions: [{ sourceId: outcome.id, decision: { status: "missing", history: [], latestDigest: null, implementationActorNodeIds: [] } }],
+        valueDecisions: [{ sourceId: outcome.id, decision: { status: "missing", history: [], latestDigest: null, implementationActorNodeIds: [], reviewActorNodeIds: [] } }],
         jointValueDecisions: [],
         valueActors: [],
         retainedCommitCredits: [],
