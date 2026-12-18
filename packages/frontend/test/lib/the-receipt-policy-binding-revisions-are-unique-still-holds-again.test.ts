@@ -26,4 +26,8 @@ it(`refuses a project where the receipt policy binding revisions are unique stil
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ policyRevision: "2026-01" }, { policyRevision: "2026-01" }] } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ policyRevision: "2026-01" }, { policyRevision: "2026-02" }, { policyRevision: "2026-01" }] } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{}] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ policyRevision: "2026-01" }, { policyRevision: "2026-01 " }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ policyRevision: " 2026-01" }, { policyRevision: "2026-01" }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ policyRevision: "   " }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ policyRevision: "" }] } } }))).toBeUndefined();
 });
