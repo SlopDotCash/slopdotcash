@@ -288,8 +288,9 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
   if (description.includes("<") || description.includes(">")) {
     return { ok: false, message: "Description cannot contain angle brackets (< or >)." };
   }
-  if (description.length > MAX_DESCRIPTION_LENGTH) {
-    return { ok: false, message: `Description is too long (${String(description.length)} characters; max ${String(MAX_DESCRIPTION_LENGTH)}).` };
+  const descriptionCharacters = [...description].length;
+  if (descriptionCharacters > MAX_DESCRIPTION_LENGTH) {
+    return { ok: false, message: `Description is too long (${String(descriptionCharacters)} characters; max ${String(MAX_DESCRIPTION_LENGTH)}).` };
   }
 
   return {
