@@ -1,0 +1,10 @@
+// spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"
+import { assert, describe, it } from "@effect/vitest"
+import { WalletAuthorized } from "../src/client/wallets.vibe"
+
+describe("wallet authorized shape", () => {
+  it("names authorization", () => {
+    assert.strictEqual(Schema.is(WalletAuthorized)({ authorized: true }), true)
+    assert.strictEqual(Schema.is(WalletAuthorized)({ authorized: false }), false)
+  })
+})

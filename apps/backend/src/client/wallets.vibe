@@ -57,7 +57,7 @@ export schema WalletChallenge {
   readonly expiresAt: string
 }
 
-export schema WalletAuthorized { readonly authorized: boolean }
+export schema WalletAuthorized { readonly authorized: true }
 
 export schema PublicWalletReuseFields {
   readonly claimId: string
