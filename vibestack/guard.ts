@@ -273,11 +273,103 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const PIGZ_LONG = new Set(["--fast", "--best", "--stdout", "--to-stdout", "--decompress", "--uncompress", "--force", "--help", "--huffman", "--independent", "--keep", "--zip", "--list", "--license", "--no-time", "--time", "--no-name", "--name", "--quiet", "--silent", "--recursive", "--rsyncable", "--test", "--rle", "--verbose", "--version", "--zlib", "--first", "--maxsplits", "--oneblock"]);
+const PIGZ_LONG_VALUES: Record<string, string> = { "--alias": "A", "--blocksize": "b", "--comment": "C", "--processes": "p", "--suffix": "S", "--iterations": "I" };
+
+function pigzWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "pigz" && words[0] !== "unpigz") return [];
+  const unpigz = words[0] === "unpigz";
+  let mode = unpigz ? "decompress" : "compress";
+  let stdout = false, recursive = false, force = false, name = false, options = true;
+  let suffix: string | undefined, format: string | undefined;
+  const operands: string[] = [];
+  const setValue = (letter: string, value: string) => {
+    if (value === "") return false;
+    if ("bpI".includes(letter) && !/^\d+$/.test(value)) return false;
+    if (letter === "S") {
+      if (!/^\.[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value)) return false;
+      suffix = value;
+    }
+    return true;
+  };
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.startsWith("--")) {
+      if (word.includes("=")) return [];
+      const letter = PIGZ_LONG_VALUES[word];
+      if (letter !== undefined) {
+        if (words[i + 1] === undefined || !setValue(letter, words[i + 1]!)) return [];
+        i++;
+        continue;
+      }
+      if (!PIGZ_LONG.has(word)) return [];
+      if (["--help", "--license", "--version", "--list", "--test"].includes(word)) mode = "none";
+      else if (word === "--stdout" || word === "--to-stdout") stdout = true;
+      else if (word === "--decompress" || word === "--uncompress") { if (unpigz) return []; mode = "decompress"; }
+      else if (word === "--force") force = true;
+      else if (word === "--recursive") recursive = true;
+      else if (word === "--name") name = true;
+      else if (word === "--no-name") name = false;
+      else if (word === "--zlib") { if (unpigz) return []; format = ".zz"; }
+      else if (word === "--zip") format = ".zip";
+      continue;
+    }
+    if (options && word.length > 1 && word.startsWith("-")) {
+      let consumed = false;
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        const rest = word.slice(j + 1);
+        if (/\d/.test(letter)) {
+          if (unpigz || !(rest === "" || (letter === "1" && rest === "1"))) return [];
+          break;
+        }
+        if ("AbCpSI".includes(letter)) {
+          let value = rest;
+          if (value === "") {
+            if (words[i + 1] === undefined) return [];
+            value = words[i + 1]!;
+            consumed = true;
+          }
+          if (!setValue(letter, value)) return [];
+          break;
+        }
+        if (letter === "c") stdout = true;
+        else if (letter === "d") { if (unpigz) return []; mode = "decompress"; }
+        else if (letter === "f") force = true;
+        else if ("hlLtV".includes(letter)) mode = "none";
+        else if (letter === "r") recursive = true;
+        else if (letter === "N") name = true;
+        else if (letter === "n") name = false;
+        else if (letter === "z") { if (unpigz) return []; format = ".zz"; }
+        else if (letter === "K") format = ".zip";
+        else if (!"HikmMqRHOvUF".includes(letter)) return [];
+      }
+      if (consumed) i++;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (stdout || recursive || mode === "none" || !operands.length || operands.some((operand) => operand === "-")) return [];
+  if (suffix !== undefined && format !== undefined) return [];
+  const outputSuffix = suffix ?? format ?? ".gz";
+  if (mode === "decompress") {
+    if (format !== undefined || name) return [];
+    if (operands.some((operand) => !operand.endsWith(outputSuffix) || operand.length <= outputSuffix.length)) return [];
+    return operands.map((operand) => path.resolve(dir, operand.slice(0, -outputSuffix.length)));
+  }
+  if (!force && operands.some((operand) => operand.endsWith(outputSuffix))) return [];
+  return operands.map((operand) => path.resolve(dir, `${operand}${outputSuffix}`));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a pigz run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(pigzWrites(command(words), dir));
   });
 }
 
