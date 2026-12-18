@@ -12,7 +12,15 @@ export function workspaceDirs(rootDir: string, globs: readonly string[]): readon
   const manifest = (glob: string) => `${glob.replace(/^(?:\.\/)+/, "").replace(/\/+$/, "")}/package.json`;
   const include = globs.filter((glob) => !glob.startsWith("!")).map(manifest);
   if (include.length === 0) return [];
-  const exclude = ["**/node_modules/**", ...globs.filter((glob) => glob.startsWith("!")).map((glob) => manifest(glob.slice(1)))];
+  const exclude = [
+    "**/node_modules/**",
+    ...globs
+      .filter((glob) => glob.startsWith("!"))
+      .flatMap((glob) => {
+        const base = glob.slice(1).replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
+        return [manifest(base), `${base}/**/package.json`];
+      }),
+  ];
   const dirs = fs.globSync(include, { cwd: rootDir, exclude }).map((file) => path.dirname(file).split(path.sep).join("/"));
   return [...new Set(dirs)].filter((dir) => dir !== ".").sort();
 }
