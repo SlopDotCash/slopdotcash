@@ -30,12 +30,14 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
     if (![301, 302, 303, 307, 308].includes(response.status)) break;
     const location = response.headers.get("location");
     await response.body?.cancel().catch(() => undefined);
-    if (location === null) break;
+    if (location === null || location.trim() === "") {
+      throw new Error(`${pathname} redirected without a usable location`);
+    }
     let next: URL;
     try {
       next = new URL(location, target);
     } catch {
-      break;
+      throw new Error(`${pathname} redirected without a usable location`);
     }
     if (next.origin !== baseOrigin) {
       throw new Error(`${pathname} escapes origin ${baseOrigin}`);
