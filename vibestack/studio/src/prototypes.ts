@@ -572,8 +572,8 @@ export function listPrototypes(root: string, slot: number, token = ""): Prototyp
   const htmlFiles = scanned
     .filter((f) => /\.html?$/i.test(f.rel))
     .sort((a, b) => {
-      if (a.rel === "index.html") return -1;
-      if (b.rel === "index.html") return 1;
+      if (a.rel.toLowerCase() === "index.html") return -1;
+      if (b.rel.toLowerCase() === "index.html") return 1;
       return a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0;
     });
   let notes: PrototypeNote[] = [];
