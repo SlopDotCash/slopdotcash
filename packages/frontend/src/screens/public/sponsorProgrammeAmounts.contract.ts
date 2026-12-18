@@ -16,6 +16,9 @@ export const sponsorAmountsBecomeExactMinorUnits = vectors<string, string | unde
     ["1,00", undefined],
     ["0", undefined],
     ["0.0", undefined],
+    ["12345678901234567", undefined],
+    ["12,345,678,901,234,567", undefined],
+    ["9999999999999999.5", "9999999999999999500000"],
   ],
   parseStableDisplayToMinor,
 );
