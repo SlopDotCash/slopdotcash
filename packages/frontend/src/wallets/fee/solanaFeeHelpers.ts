@@ -10,7 +10,8 @@ export function randomUint64String(): string {
 /** @throws {never} */
 export function decodeBase64Bytes(value: string): Uint8Array {
   try {
-    const raw = atob(value);
+    const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
+    const raw = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
     const out = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
     return out;
