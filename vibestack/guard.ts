@@ -273,11 +273,50 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+function gofmtWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "gofmt") return [];
+  let write = false;
+  let profile: string | undefined;
+  const operands: string[] = [];
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (operands.length > 0) { operands.push(word); continue; }
+    if (word === "--") { operands.push(...words.slice(i + 1)); break; }
+    if (word.length < 2 || !word.startsWith("-")) { operands.push(word); continue; }
+    const body = word.replace(/^--?/, "");
+    const eq = body.indexOf("=");
+    const name = eq === -1 ? body : body.slice(0, eq);
+    const attached = eq === -1 ? undefined : body.slice(eq + 1);
+    if (name === "r" || name === "cpuprofile") {
+      let value = attached;
+      if (value === undefined) {
+        if (words[i + 1] === undefined) return [];
+        value = words[i + 1]!; i++;
+      }
+      if (value === "") return [];
+      if (name === "cpuprofile") profile = value;
+      continue;
+    }
+    if (!["d", "e", "l", "s", "w"].includes(name)) return [];
+    let on = true;
+    if (attached !== undefined) {
+      if (/^(?:1|t|true)$/i.test(attached)) on = true;
+      else if (/^(?:0|f|false)$/i.test(attached)) on = false;
+      else return [];
+    }
+    if (name === "w") write = on;
+  }
+    if (operands.some((operand) => operand === "" || operand.startsWith("-"))) return [];
+    const out = profile === undefined ? [] : [path.resolve(dir, profile)];
+    if (write) out.push(...operands.map((operand) => path.resolve(dir, operand)));
+    return out;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a `gofmt` run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...gofmtWrites(command(words).map((word, index) => (index === 0 ? word.split("/").pop()! : word)), dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
