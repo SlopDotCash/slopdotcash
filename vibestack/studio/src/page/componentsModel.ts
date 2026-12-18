@@ -38,7 +38,7 @@ export function transitionNameFromGuard(symbol: string): string {
 export function formatStateValue(value: unknown, compact = false): string {
   if (value === null || value === undefined) return compact ? "" : String(value);
   if (typeof value === "boolean" || typeof value === "number") return String(value);
-  if (typeof value === "string") return compact ? value : clip(value, 25);
+  if (typeof value === "string") return clip(value, 25);
   if (Array.isArray(value)) return compact ? `[${value.length}]` : `${value.length} item${value.length === 1 ? "" : "s"}`;
   if (typeof value === "object") return compact ? `{${Object.keys(value).length}}` : "{…}";
   return "";
