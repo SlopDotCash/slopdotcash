@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String), integrationBranch: Schema.optional(Schema.Unknown.check(Schema.makeFilter((branch) => typeof branch === "string" && branch.length > 0 && branch.length <= 255 && branch.isWellFormed() && branch !== "@" && branch !== "HEAD" && !branch.startsWith("-") && !branch.endsWith(".") && !branch.includes("..") && !branch.includes("@{") && !/[~^:?*[\\]/u.test(branch) && [...branch].every((character) => { const code = character.charCodeAt(0); return code > 32 && code !== 127; }) && branch.split("/").every((part) => part !== "" && !part.startsWith(".") && !part.endsWith(".lock")), { expected: "the project repository integration branch is a shaped branch name still holds once more still holds" }))) });
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
