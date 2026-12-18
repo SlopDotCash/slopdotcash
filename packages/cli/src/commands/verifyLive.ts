@@ -31,6 +31,13 @@ export function normalizeOrigin(raw: string): string | undefined {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
     if (parsed.username !== "" || parsed.password !== "") return undefined;
     if (parsed.pathname !== "/" || parsed.search !== "" || parsed.hash !== "") return undefined;
+    const hostname = parsed.hostname;
+    if (!hostname.startsWith("[")) {
+      const labels = hostname.endsWith(".") ? hostname.slice(0, -1).split(".") : hostname.split(".");
+      if (hostname.length > 253 || labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label))) {
+        return undefined;
+      }
+    }
     return parsed.origin;
   } catch {
     return undefined;
