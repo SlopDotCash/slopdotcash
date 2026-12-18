@@ -7,7 +7,7 @@ export type ScoreTier = "micro" | "small" | "medium" | "large" | "xl" | "excepti
 export type ValueTier = "none" | ScoreTier;
 export type ReviewTier = "none" | "triage" | "standard" | "deep" | "specialist";
 
-export const scoreTiers: ScoreTier[] = ["micro", "small", "medium", "large", "xl", "exceptional"];
+export const scoreTiers: ReadonlyArray<ScoreTier> = Object.freeze(["micro", "small", "medium", "large", "xl", "exceptional"]);
 /** @throws {never} */
 //@ pure
 export function scoreTierThirds(tier: ScoreTier): number {
