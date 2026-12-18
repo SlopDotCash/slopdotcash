@@ -81,7 +81,8 @@ export function offerHref(project: ListedProject): string {
 /** @throws {URIError} */
 export function imageOf(project: ListedProject): string {
   const repository = project.repositories[0];
-  const owner = (repository?.aliases?.at(-1) ?? repository?.id ?? "").split("/")[0] ?? "";
+  const alias = repository?.aliases?.at(-1)?.trim();
+  const owner = (alias || repository?.id || "").split("/")[0]?.trim() ?? "";
   return projectImage(project.image ?? "", owner ? `https://avatars.githubusercontent.com/${encodeURIComponent(owner)}?size=96` : "");
 }
 
