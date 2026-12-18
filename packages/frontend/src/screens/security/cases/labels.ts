@@ -218,7 +218,7 @@ export function awardShort(record: SecurityCase): string {
 /** @throws {never} */
 export function paymentLabel(record: SecurityCase): string {
   if (record.paymentRail === "direct" && record.settlement?.state === "awaiting-external-payment") {
-    const confirmed = record.settlement.confirmedTransactionIds?.length ?? 0;
+    const confirmed = new Set((record.settlement.confirmedTransactionIds ?? []).map((id) => id.trim()).filter((id) => id !== "")).size;
     return confirmed > 0 ? `${confirmed}/${confirmed + (record.settlement.remainingTransfers?.length ?? 0)} paid` : "Ready";
   }
   if (record.paymentRail === "direct" && record.paymentState === "awaiting-owner-commitment") return "Payer";
