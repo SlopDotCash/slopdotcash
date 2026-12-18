@@ -273,11 +273,56 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+function rzipWrites(words: string[], dir: string): string[] {
+  const verb = words[0];
+  if (verb !== "rzip" && verb !== "runzip") return [];
+  let decompress = verb === "runzip", none = false;
+  let output: string | undefined, suffix = ".rz";
+  const operands: string[] = [];
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "" || word === "--" || word.startsWith("--")) return [];
+    if (word.length > 1 && word.startsWith("-")) {
+      let consumed = false;
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        if (letter === "o" || letter === "S") {
+          let value = word.slice(j + 1);
+          if (value === "") {
+            if (words[i + 1] === undefined) return [];
+            value = words[i + 1]!; consumed = true;
+          }
+          if (value === "") return [];
+          if (letter === "o") output = value; else suffix = value;
+          break;
+        }
+        if (letter === "d") decompress = true;
+        else if (letter === "h" || letter === "V") none = true;
+        else if (!"fkP0123456789".includes(letter)) return [];
+      }
+      if (consumed) i++;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (none || operands.length === 0 || operands.includes("-")) return [];
+  if (suffix === "" || suffix.includes("/")) return [];
+  if (output !== undefined) {
+    return operands.length === 1 && output !== "-" ? [path.resolve(dir, output)] : [];
+  }
+  return operands.flatMap((input) => {
+    if (!decompress) return [path.resolve(dir, `${input}${suffix}`)];
+    return input.endsWith(suffix) && input.length > suffix.length
+      ? [path.resolve(dir, input.slice(0, -suffix.length))] : [];
+  });
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files an rzip run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...rzipWrites(command(words), dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
