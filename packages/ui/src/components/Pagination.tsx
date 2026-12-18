@@ -41,7 +41,7 @@ export function Pagination({
   const backRef = useRef<HTMLButtonElement>(null);
   const forwardRef = useRef<HTMLButtonElement>(null);
   const pendingFocusRef = useRef<"back" | "forward" | null>(null);
-  if (state.pages === 1) return null;
+  if (state.pages < 2) return null;
   const move = (event: PageEvent, target: "back" | "forward", other: RefObject<HTMLButtonElement | null>) => {
     if (!enabled(state, event)) return;
     if (!enabled(step(state, event), event)) {
