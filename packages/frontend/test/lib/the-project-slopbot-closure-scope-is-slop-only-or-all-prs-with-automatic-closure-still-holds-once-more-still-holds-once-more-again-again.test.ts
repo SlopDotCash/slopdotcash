@@ -27,4 +27,6 @@ it(`refuses a project where the project slopbot closure scope is slop-only or al
   expect(projectOf(projectOfFields({ slopbot: { closureScope: "all_prs", automaticClosure: false } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { closureScope: "everything" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { closureScope: null } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { closureScope: "slop_only", automaticClosure: "yes" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { automaticClosure: 1 } }))).toBeUndefined();
 });
