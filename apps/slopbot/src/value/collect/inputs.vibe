@@ -12,7 +12,7 @@ import { WorkUnitHistoryRow } from "@repo/ports/slopbot"
 import { absentOn404 } from "../../context/load.vibe"
 import { type CommitPages, publicationCommitPages } from "../../import/commitPages.vibe"
 import { Acceptance } from "../evidence/acceptance.vibe"
-import { collectEvidence } from "../evidence/collect.vibe"
+import { collectEvidence, sourceChangedAfterCensus } from "../evidence/collect.vibe"
 import { type ContextSelection, collectContext, validContextSelections } from "../evidence/context.vibe"
 import { EvidenceRefused, type RegisteredRepository, type RelatedPullRequest, findRepository } from "../evidence/types.vibe"
 import { ValueRefused, loadValuePolicy, recordedReading } from "../inference/publish.vibe"
@@ -245,10 +245,14 @@ effect function hydrated(run: Run, repository: RegisteredRepository, identity: P
   return try provideService(hydrateValueMergeSource({ ...raw, evidence }, recipe, identity, repository, negotiatedDiff), GitHub, try run.pages.wrap)
 }
 
+function pullChangedAfterCensus(pull: WorkUnitSource["evidence"]["pull"], id: string, outcome: CensusOutcome | undefined) {
+  if (pull.node_id !== id) return true
+  return outcome !== undefined && (pull.head.sha !== outcome.headRefOid || pull.merged_at !== outcome.mergedAt
+    || (outcome.mergedAt === null && pull.closed_at !== outcome.closedAt) || Date.parse(pull.updated_at) !== Date.parse(outcome.updatedAt))
+}
+
 function changedAfterCensus(evidence: WorkUnitSource["evidence"], id: string, identity: PublicRepository, outcome: CensusOutcome | undefined) {
-  if (evidence.repositoryNodeId !== identity.node_id || evidence.repositoryDatabaseId !== identity.id || evidence.pull.node_id !== id) return true
-  return outcome !== undefined && (evidence.pull.head.sha !== outcome.headRefOid || evidence.pull.merged_at !== outcome.mergedAt
-    || (outcome.mergedAt === null && evidence.pull.closed_at !== outcome.closedAt) || Date.parse(evidence.pull.updated_at) !== Date.parse(outcome.updatedAt))
+  return evidence.repositoryNodeId !== identity.node_id || evidence.repositoryDatabaseId !== identity.id || pullChangedAfterCensus(evidence.pull, id, outcome)
 }
 
 effect function rawSource(run: Run, repository: RegisteredRepository, identity: PublicRepository, number: number, id: string) {
@@ -262,8 +266,9 @@ effect function rawSource(run: Run, repository: RegisteredRepository, identity: 
   }
   const recorder = run.recorder
   const mark = recorder?.mark() ?? 0
-  const evidence = try provideService(collectEvidence({ repository: repository.id, number, policy: repository }), GitHub, try run.pages.wrap)
-  if (changedAfterCensus(evidence, id, identity, run.census.get(id))) throw refused("Value source changed after the outcome census")
+  const outcome = run.census.get(id)
+  const evidence = try provideService(collectEvidence({ repository: repository.id, number, policy: repository, current: (pull) => !pullChangedAfterCensus(pull, id, outcome) }), GitHub, try run.pages.wrap)
+  if (changedAfterCensus(evidence, id, identity, outcome)) throw refused(sourceChangedAfterCensus)
   const collected = { evidence, policy: try policyAt(identity.id, evidence.pull.base.sha, repository.contribution) } satisfies WorkUnitSource
   run.sources.set(id, collected)
   if (recorder !== undefined) run.observed.set(id, recorder.since(mark))
