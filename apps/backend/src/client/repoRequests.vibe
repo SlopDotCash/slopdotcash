@@ -65,12 +65,21 @@ export schema RepoRequestBoard {
   readonly mine: ReadonlyArray<MyRepoRequest> | null
 }
 
-export schema RepoRequestAnswer {
+schema RepoRequestFlagged {
   readonly repo: RepoPath
   readonly count: Count
-  readonly flagged: boolean
-  readonly expiresAt: Instant | null
+  readonly flagged: true
+  readonly expiresAt: Instant
 }
+
+schema RepoRequestUnflagged {
+  readonly repo: RepoPath
+  readonly count: Count
+  readonly flagged: false
+  readonly expiresAt: null
+}
+
+export schema RepoRequestAnswer = RepoRequestFlagged | RepoRequestUnflagged
 
 export const repoRequestBoard = route({ method: "GET", path: repoRequestsPath, access: "public", limitKib: 1, request: undefined, answer: RepoRequestBoard, rejected: "not_found", cache: { browserSeconds: 300 } })
 export const flagRepoRequest = route({ method: "POST", path: repoRequestsPath, access: "sessionWrite", limitKib: 1, request: RepoRequestBody, answer: RepoRequestAnswer, rejected: "request_limit", cache: "private" })

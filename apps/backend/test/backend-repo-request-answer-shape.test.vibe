@@ -1,0 +1,12 @@
+// spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"
+import { assert, describe, it } from "@effect/vitest"
+import { RepoRequestAnswer } from "../src/client/repoRequests.vibe"
+
+describe("repo request answer shape", () => {
+  it("pairs the flag with its expiry", () => {
+    assert.strictEqual(Schema.is(RepoRequestAnswer)({ repo: "owner/name", count: 1, flagged: true, expiresAt: "2026-12-25T00:00:00.000Z" }), true)
+    assert.strictEqual(Schema.is(RepoRequestAnswer)({ repo: "owner/name", count: 0, flagged: false, expiresAt: null }), true)
+    assert.strictEqual(Schema.is(RepoRequestAnswer)({ repo: "owner/name", count: 1, flagged: true, expiresAt: null }), false)
+    assert.strictEqual(Schema.is(RepoRequestAnswer)({ repo: "owner/name", count: 0, flagged: false, expiresAt: "2026-12-25T00:00:00.000Z" }), false)
+  })
+})
