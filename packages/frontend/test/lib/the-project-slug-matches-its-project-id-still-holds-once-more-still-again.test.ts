@@ -23,4 +23,6 @@ it(`reads a project where the project slug matches its project id still holds on
 it(`refuses a project where the project slug matches its project id still holds once more still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ slug: "other" }))).toBeUndefined();
   expect(projectOf(projectOfFields({ id: "other" }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ id: "", slug: "" }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ id: "  ", slug: "  " }))).toBeUndefined();
 });
