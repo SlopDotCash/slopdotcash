@@ -22,6 +22,8 @@ export const aSiteMonthBecomesItsChainMonthAndBack = vectors<string, number | st
 export const aChainMonthReadsAsItsSiteMonth = vectors<number, string>([
   [202612, "2026-12"],
   [202701, "2027-01"],
+  [202613, ""],
+  [202600, ""],
 ], siteMonth);
 
 export const onlyAYearAndAMonthIsAChainMonth = vectors<number, boolean>([
@@ -40,9 +42,11 @@ export const aLockRollsDecemberIntoJanuary = vectors<readonly [number, number], 
 export const aMonthIsNamedInWords = vectors<number, string>([
   [202612, "December 2026"],
   [202701, "January 2027"],
+  [202613, ""],
 ], monthName);
 
 export const anUnreservedMonthIsReleasableFromTheFourthOfTheSecondMonthAfterIt = vectors<number, string>([
   [202612, "February 4, 2027"],
   [202611, "January 4, 2027"],
+  [202613, ""],
 ], releaseDay);
