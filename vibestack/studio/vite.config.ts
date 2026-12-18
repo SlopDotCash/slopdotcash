@@ -25,16 +25,15 @@ function readTokenParts(): { theme: string; tokens: string } {
   return { theme, tokens: tokensCss(parsed) };
 }
 
-function tokensHmrClientSource(initialCss: string): string {
+export function tokensHmrClientSource(initialCss: string): string {
   return [
     `const INITIAL_CSS = ${JSON.stringify(initialCss)};`,
     `function applyStudioTokens(css) {`,
     `  const existing = document.querySelector("style[data-vibestack-tokens]");`,
     `  if (!css) { existing?.remove(); return; }`,
     `  const el = existing ?? document.createElement("style");`,
-    `  if (!existing) el.setAttribute("data-vibestack-tokens", "1");`,
     `  el.textContent = css;`,
-    `  document.head.appendChild(el);`,
+    `  if (!existing) { el.setAttribute("data-vibestack-tokens", "1"); document.head.appendChild(el); }`,
     `}`,
     `if (INITIAL_CSS) applyStudioTokens(INITIAL_CSS);`,
     `if (import.meta.hot) {`,
