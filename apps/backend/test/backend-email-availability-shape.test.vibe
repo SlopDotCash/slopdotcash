@@ -1,0 +1,13 @@
+// spec/backend/email.md, "Verification is account-bound, single-use, unexpired and applies the consent requested with it"
+import { assert, describe, it } from "@effect/vitest"
+import { EmailView } from "../src/client/email.vibe"
+
+describe("email availability shape", () => {
+  it("names the email and destination version beside a verified availability", () => {
+    const view = { enabled: false, securityEnabled: false, enrollmentAvailable: true, pending: null }
+    assert.strictEqual(Schema.is(EmailView)({ ...view, availability: "verified", email: "a@example.com", destinationVersion: "v1" }), true)
+    assert.strictEqual(Schema.is(EmailView)({ ...view, availability: "unavailable" }), true)
+    assert.strictEqual(Schema.is(EmailView)({ ...view, availability: "verified" }), false)
+    assert.strictEqual(Schema.is(EmailView)({ ...view, availability: "verified", email: "a@example.com" }), false)
+  })
+})

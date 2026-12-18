@@ -5,15 +5,27 @@ export schema PendingVerification { readonly email: string; readonly expiresAt: 
 
 export schema Availability = "unavailable" | "verified" | "unverified"
 
-export schema EmailView {
+schema VerifiedEmailView {
   readonly enabled: boolean
   readonly securityEnabled: boolean
   readonly enrollmentAvailable: boolean
   readonly pending: PendingVerification | null
-  readonly availability: Availability
+  readonly availability: "verified"
+  readonly email: string
+  readonly destinationVersion: string
+}
+
+schema UnverifiedEmailView {
+  readonly enabled: boolean
+  readonly securityEnabled: boolean
+  readonly enrollmentAvailable: boolean
+  readonly pending: PendingVerification | null
+  readonly availability: "unavailable" | "unverified"
   readonly email?: string
   readonly destinationVersion?: string
 }
+
+export schema EmailView = VerifiedEmailView | UnverifiedEmailView
 
 export schema ConsentRequest { readonly enabled: boolean; readonly securityEnabled?: boolean; readonly destinationVersion?: string }
 export schema ConsentSaved { readonly enabled: boolean; readonly securityEnabled?: boolean }
