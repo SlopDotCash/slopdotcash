@@ -199,6 +199,17 @@ pure def lawFrontendAddressesAreUnknownToTheShell(segment: str, withX: bool, sec
 pure val segmentValues = frontendAddresses.union(Set("points", "account", "wallet", "verification", "projects"))
 ```
 
+### A counted link forwards to its page and passes its source on
+
+`/list/<owner>/<repo>` forwards to the new-project form with the repository as
+`repo` and the source `list`, `/bet/<source>/<owner>/<repo>` forwards to the
+same form with that repository and the named source, and `/go/<source>/<path>`
+forwards to the named page with the source as `src`, so a project created from
+the form is traced to the link that brought its maintainer (operator decision,
+16 December 2026). The site's own code answers these links, because
+Cloudflare's redirect file fills a placeholder only in a path, never in a query;
+an address that is not one of these shapes falls through to that file.
+
 ### The blog addresses are unknown to the shell
 
 `/blog`, a post at `/blog/<slug>`, and the publishing tools at

@@ -1,4 +1,4 @@
-// spec/slopbot/review.md, "Story: Review registered work and preserve incomplete outcomes"; spec/slopbot/routing.md, "Story: Route each item by the published precedence"; spec/slopbot/closure.md, "Story: Decide a current review under the registered repository's policy"; spec/slopbot/readyLabel.md, "Story: Label a pull request ready only while every condition holds at its head"; spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask"; spec/slopbot/appeals.md, "Story: The author appeals and Slopbot triages first"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/slopbot/marketplace.md, "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points"; spec/slopbot/pointsDisputes.md, "Triage runs under an expiring lease and every outcome escalates to a moderator"; spec/slopbot/spendAlerts.md, "Story: Email each crossed monthly milestone once"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue"
+// spec/slopbot/review.md, "Story: Review registered work and preserve incomplete outcomes"; spec/slopbot/routing.md, "Story: Route each item by the published precedence"; spec/slopbot/closure.md, "Story: Decide a current review under the registered repository's policy"; spec/slopbot/readyLabel.md, "Story: Label a pull request ready only while every condition holds at its head"; spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask"; spec/slopbot/routing.md, "Live claims, recent completions and unresolved closes occupy the author's three slots"; spec/slopbot/appeals.md, "Story: The author appeals and Slopbot triages first"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/slopbot/marketplace.md, "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points"; spec/slopbot/pointsDisputes.md, "Triage runs under an expiring lease and every outcome escalates to a moderator"; spec/slopbot/spendAlerts.md, "Story: Email each crossed monthly milestone once"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue"
 import * as Base64 from "effect/encoding/Base64"
 import { assert, layer } from "@effect/vitest"
 import { isoAt } from "@repo/platform/clock"
@@ -173,7 +173,7 @@ module host {
       "low-broken", "low-churn", "low-evidence", "low-defect",
       "mid-partial", "high-clean",
       "dup-author", "dup-other", "sup-a", "sup-b",
-      "cond-draft", "cond-force", "cond-binary", "cond-huge", "cond-revert", "cond-reopen", "cond-appeal", "cond-fee", "cond-budget", "cond-block", "cond-rate", "cond-edited",
+      "cond-draft", "cond-force", "cond-binary", "cond-huge", "cond-revert", "cond-reopen", "cond-appeal", "cond-fee", "cond-fee-capped", "cond-budget", "cond-block", "cond-rate", "cond-edited",
       "scope-outsider", "slop-participant", "vibe-attacker", "vibe-clean", "val-author", "gate-outsider", "dispute-user",
       "scope-author", "vibe-author", "gate-author", "budget-author", "spend-author",
     ]
@@ -1687,7 +1687,7 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     })
   })
 
-  it.effect(`Production slopbot worker handles fork PRs, draft transitions, bots, maintainers, multi-commit force-push/amend/rebase, squash/merge/revert, binary/lockfile diffs, huge truncated diffs, reopen, appeals, submission fee gate, budget failover/block, rate limits, and zero credential leaks (spec/slopbot/routing.md, "Story: Route each item by the published precedence"; spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB"; spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route"; spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask"; spec/slopbot/appeals.md, "Story: The author appeals and Slopbot triages first")`, () => effect {
+  it.effect(`Production slopbot worker handles fork PRs, draft transitions, bots, maintainers, multi-commit force-push/amend/rebase, squash/merge/revert, binary/lockfile diffs, huge truncated diffs, reopen, appeals, submission fee gate, budget failover/block, rate limits, and zero credential leaks (spec/slopbot/routing.md, "Story: Route each item by the published precedence"; spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB"; spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route"; spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask"; spec/slopbot/routing.md, "Live claims, recent completions and unresolved closes occupy the author's three slots"; spec/slopbot/appeals.md, "Story: The author appeals and Slopbot triages first")`, () => effect {
     const area = try Area
     const { box } = try Harness
     try seedRegistry(area, box)
@@ -1800,6 +1800,13 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         body: "Requires submission fee deposit.",
         files: { "src/fee.ts": "export const fee = true\n" },
       })
+      const cappedFeePr = createPullCommit(box, feeRepo.path, {
+        branch: "cond-fee-capped",
+        author: "cond-fee-capped",
+        title: "COND-FEE-CAPPED fourth submission of a new author in a day",
+        body: "Requires submission fee deposit even past the new-author cap.",
+        files: { "src/capped.ts": "export const capped = true\n" },
+      })
       const budgetFailoverPr = createPullCommit(box, mainRepo.path, {
         branch: "cond-budget-orbio",
         author: "cond-budget",
@@ -1821,7 +1828,7 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         body: "Initial description before edit.",
         files: { "src/edited.ts": "export const edited = 1\n" },
       })
-      return { forkPr, draftPr, botPr, maintainerPr, multiPr, binaryPr, hugePr, revertPr, reopenPr, appealPr, feePr, budgetFailoverPr, rateLimitPr, editedPr }
+      return { forkPr, draftPr, botPr, maintainerPr, multiPr, binaryPr, hugePr, revertPr, reopenPr, appealPr, feePr, cappedFeePr, budgetFailoverPr, rateLimitPr, editedPr }
     })
 
     try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, mainRepo.path, items.draftPr.number, "opened")), "e2e-c-draft-open")).status)
@@ -1926,6 +1933,21 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const feeReleasedReviews = try waitForReview(area, feeRepo.id, items.feePr.number, 2)
     const feePaidLabels = pullLabels(box, feeRepo.path, items.feePr.number)
 
+    const cappedAuthor = userIdOf(box, "cond-fee-capped")
+    const cappedSince = new Date(Date.now() - 3_600_000).toISOString()
+    for (const slot of [1, 2, 3]) {
+      try area.sql("INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, completed_at) VALUES (?, ?, ?, 'issue', ?, ?, ?, 'r', 'c', 'p', 'completed', ?, ?)",
+        `capped-${slot}`, installationId, feeRepo.id, 900 + slot, `I_capped_${slot}`, cappedAuthor, cappedSince, cappedSince)
+    }
+    try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, feeRepo.path, items.cappedFeePr.number, "opened")), "e2e-c-fee-capped-open")).status)
+    const cappedRows = try waitUntil(
+      effect {
+        return try area.sql("SELECT state FROM slopbot_fee_gates WHERE repository_id = ? AND pull_number = ?", feeRepo.id, items.cappedFeePr.number)
+      },
+      (rows) => rows.length > 0 && rows[0]?.state === "asked",
+    )
+    const cappedLabels = pullLabels(box, feeRepo.path, items.cappedFeePr.number)
+
     try promise(() => box.controls.providers.armFault({
       path: "/anthropic/v1/messages",
       status: 400,
@@ -1970,6 +1992,7 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       ],
       feeGate: {
         asked: [feeRows[0]?.state, feeAskedLabels.includes("slopbot:fee-needed")],
+        cappedAsked: [cappedRows[0]?.state, cappedLabels.includes("slopbot:fee-needed")],
         paidRelease: [
           feePaidGateRows[0]?.state,
           feeReleasedReviews[0]?.status,
@@ -1993,6 +2016,7 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       appeal: [true, "uphold", true, true],
       feeGate: {
         asked: ["asked", true],
+        cappedAsked: ["asked", true],
         paidRelease: ["paid", "completed", true, true],
       },
       failover: ["completed", "orbio"],

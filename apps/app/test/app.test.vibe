@@ -111,6 +111,29 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
     ["/prize-pots", "/prize-pots/", "/sloperator", "/sloperator/"].map(redirectOf),
     ["/prizes 301", "/prizes 301", "https://app.slop.cash/ 301", "https://app.slop.cash/ 301"],
   ))
+  // spec/app/index.md, "A counted link forwards to its page and passes its source on"
+  const links: Array<string> = []
+  for (const path of ["/list/Octo-Org/repo.js", "/list/octo/repo/", "/bet/spons-pool/octo/repo", "/go/tg-group/prizes", "/go/li", "/go/o12/projects/new?x=1&src=forged", "/go/li//evil.example/a", "/list/octo", "/go/BAD%20SRC/prizes"]) {
+    const answer = (try blogFile(path, "local")).response
+    links.push(`${answer.status} ${answer.headers.get("location") ?? "shell"}`)
+  }
+  const posted = (try blogFile("/go/li", "local", { method: "POST" })).response.headers.get("location")
+  const pageRoutes = try Effect.try(() => JSON.parse(publicFile("_routes.json")) as { readonly include: ReadonlyArray<string> })
+  try Effect.try(() => assert.deepStrictEqual({ links, posted, routed: ["/list/*", "/bet/*", "/go/*"].every((path) => pageRoutes.include.includes(path)) }, {
+    links: [
+      "302 https://slop.cash/projects/new?repo=Octo-Org%2Frepo.js&src=list",
+      "302 https://slop.cash/projects/new?repo=octo%2Frepo&src=list",
+      "302 https://slop.cash/projects/new?repo=octo%2Frepo&src=spons-pool",
+      "302 https://slop.cash/prizes?src=tg-group",
+      "302 https://slop.cash/?src=li",
+      "302 https://slop.cash/projects/new?x=1&src=o12",
+      "302 https://slop.cash/evil.example/a?src=li",
+      "200 shell",
+      "200 shell",
+    ],
+    posted: null,
+    routed: true,
+  }))
 })
 
 it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier")', () => effect {
