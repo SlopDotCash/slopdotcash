@@ -116,7 +116,10 @@ export interface Collection {
   readonly recovered?: Recovered
   readonly historicalAcceptance?: HistoricalAcceptance
   readonly negotiatedDiff?: boolean
+  readonly current?: (pull: Pull) => boolean
 }
+
+export const sourceChangedAfterCensus = "Value source changed after the outcome census"
 
 export effect function read<S extends Schema.ConstraintDecoder<unknown>>(path: string, schema: S, limitBytes = objectLimitBytes) {
   const raw = try fetched(path, limitBytes)
@@ -335,6 +338,7 @@ export effect function collectEvidence(collection: Collection) {
   const path = `${root}/pulls/${number}`
   const pull = try read(path, Pull)
   if (pull === undefined) throw new EvidenceRefused({ reason: "Pull request unavailable" })
+  if (collection.current !== undefined && !collection.current(pull)) throw new EvidenceRefused({ reason: sourceChangedAfterCensus })
   const useNegotiatedDiff = negotiatedDiff === true && policy !== null && pull.merged_at !== null
   const [listedFiles, commits, listedReviews, listedComments, listedReviewComments] = try.all [
     pages(`${path}/files`, RawFile),
