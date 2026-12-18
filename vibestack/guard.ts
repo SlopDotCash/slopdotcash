@@ -386,11 +386,16 @@ export function reply(verdict: Verdict): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: verdict.kind, permissionDecisionReason: verdict.reason } });
 }
 
+/** The hook's reply for one payload, or nothing when deciding it fails: the hook never fails the tool call itself. */
+export function preToolReply(input: Record<string, unknown>, cwd: string, decideCall: (call: ToolCall) => Verdict = decide): string {
+  try { return reply(decideCall(readCall(input, cwd))); } catch { return ""; }
+}
+
 /** `vibestack worktrees hook pre-tool`: read the host's PreToolUse payload on stdin and print the guard's reply. It never fails the tool call itself. */
 export function preToolCommand(cwd: string): number {
   let input: unknown;
   try { input = JSON.parse(fs.readFileSync(0, "utf8")); } catch { return 0; }
   if (typeof input !== "object" || input === null) return 0;
-  process.stdout.write(reply(decide(readCall(input as Record<string, unknown>, cwd))));
+  process.stdout.write(preToolReply(input as Record<string, unknown>, cwd));
   return 0;
 }
