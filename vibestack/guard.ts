@@ -273,11 +273,94 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const BROTLI_LONG: Record<string, string> = {
+  "--stdout": "c", "--decompress": "d", "--force": "f", "--help": "h", "--rm": "j",
+  "--keep": "k", "--no-copy-stat": "n", "--output": "o", "--quality": "q", "--test": "t",
+  "--verbose": "v", "--lgwin": "w", "--comment": "C", "--dictionary": "D",
+  "--concatenated": "K", "--suffix": "S", "--version": "V", "--best": "Z", "--large_window": "L",
+};
+
+function brotliWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "brotli" && words[0] !== "unbrotli" && words[0] !== "brcat") return [];
+  let mode = words[0] === "brotli" ? "compress" : "decompress";
+  let stdout = words[0] === "brcat", options = true;
+  let suffix = ".br";
+  let output: string | undefined;
+  const operands: string[] = [];
+  const setValue = (letter: string, value: string) => {
+    if (value === "") return false;
+    if (letter === "o") { output = value; return true; }
+    if (letter === "S") { suffix = value; return true; }
+    if (letter === "q") return /^(?:\d|1[01])$/.test(value);
+    if (letter === "w") return /^(?:0|1\d|2[0-4])$/.test(value);
+    if (letter === "L") return /^(?:0|1\d|2\d|30)$/.test(value);
+    if (letter === "C") return /^[A-Za-z0-9+/=_-]+$/.test(value);
+    return true;
+  };
+  const setFlag = (letter: string) => {
+    if (letter === "c" || letter === "s") stdout = true;
+    else if (letter === "d") mode = "decompress";
+    else if ("hVt".includes(letter)) mode = "none";
+  };
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const letter = BROTLI_LONG[eq === -1 ? word : word.slice(0, eq)];
+      if (letter === undefined) return [];
+      if ("oqwCDSL".includes(letter)) {
+        const value = eq === -1 ? words[++i] : word.slice(eq + 1);
+        if (value === undefined || !setValue(letter, value)) return [];
+      } else if (eq !== -1) return [];
+      else setFlag(letter);
+      continue;
+    }
+    if (options && word.length > 1 && word.startsWith("-")) {
+      let consumed = false;
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        const rest = word.slice(j + 1);
+        if ("oqwCDS".includes(letter)) {
+          let value = rest;
+          if (value === "") {
+            if (words[i + 1] === undefined) return [];
+            value = words[i + 1]!;
+            consumed = true;
+          }
+          if (!setValue(letter, value)) return [];
+          break;
+        }
+        if (/\d/.test(letter)) continue;
+        if (!"cdfhjknstvKVZ".includes(letter)) return [];
+        setFlag(letter);
+      }
+      if (consumed) i++;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (stdout || mode === "none") return [];
+  if (output !== undefined) return operands.length > 1 ? [] : [path.resolve(dir, output)];
+  const out: string[] = [];
+  for (const operand of operands) {
+    if (operand === "-") continue;
+    if (mode === "decompress") {
+      if (!operand.endsWith(suffix) || operand.length <= suffix.length) break;
+      out.push(path.resolve(dir, operand.slice(0, -suffix.length)));
+    } else out.push(path.resolve(dir, `${operand}${suffix}`));
+  }
+  return out;
+}
+
+
+/** The files a shell command line writes: redirect targets, the files a brotli run writes, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...brotliWrites(command(words), dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
