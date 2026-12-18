@@ -18,10 +18,7 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 it('reads a project where the project links are shaped allowed https urls under shaped names still still still holds (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: "https://github.com/demo/demo/issues", x: "https://x.com/demo" } }))).toBeDefined();
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://example.com" } }))).toBeDefined();
-  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://exam_ple.com" } }))).toBeDefined();
-  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://EXAM_PLE.com/" } }))).toBeDefined();
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://exam-ple.com" } }))).toBeDefined();
-  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://example.com./" } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
@@ -40,4 +37,11 @@ it('refuses a project where the project links are shaped allowed https urls unde
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://example.com\\@evil.com" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo\n" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://example.com/a\tb" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://exam_ple.com" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://example.com./" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://localhost" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://127.0.0.1" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://[::1]" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://example.local" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://intranet" } }))).toBeUndefined();
 });
