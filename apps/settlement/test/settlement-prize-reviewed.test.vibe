@@ -5,7 +5,7 @@ import { anvil, refuseMainnet } from "@repo/platform/testing/chains"
 import { type EvmAddress } from "../src/chain/evm/abi.ts"
 import { maskedCode } from "../src/chain/evm/prizeFactory.ts"
 import { NETWORKS } from "../src/kernels/networks.ts"
-import { prizeTokenOf, prizeTokensOf } from "../src/kernels/prizeTokens.ts"
+import { prizeTokenOf, prizeTokensOf, wholePrizeTokens } from "../src/kernels/prizeTokens.ts"
 import { attesterPlan } from "../src/programs/deployments.vibe"
 import { type PrizeStack, prizeStack, word } from "./support/evm/deploy.ts"
 import { declaredSolanaPrizeProgram, solanaPrizeBuild } from "./support/solanaPrizeReview.ts"
@@ -48,6 +48,7 @@ it.effect(`The reviewed Solana prize program is the deployed one, built by CI fr
   const roles = [reviewed?.registrar, reviewed?.identityAuthority, reviewed?.splitSigner, reviewed?.feeRecipient, "Eq6tYrPnkhj3hLmSZUL9xUWjkZ3Y5j3naBAJyQyKMYzS", "9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY"]
   assert.deepStrictEqual({ distinct: new Set(roles).size, domain: reviewed?.networkDomain, delay: reviewed?.bindingDelaySeconds }, { distinct: roles.length, domain: "9153d7c5242e94d5db756dc24bb60b5eca792c7bc7b9e847c05c9ce004b66a8f", delay: 0n })
   assert.deepStrictEqual(prizeTokensOf("solana-mainnet"), [{ address: usdc, symbol: "USDC", decimals: 6, stablecoin: true }])
+  assert.deepStrictEqual([wholePrizeTokens(100n, 6), wholePrizeTokens(100n, -1), wholePrizeTokens(100n, 1.5), wholePrizeTokens(100n, Number.NaN)], [100000000n, 0n, 0n, 0n])
   assert.deepStrictEqual([prizeTokenOf("solana-mainnet", usdc)?.symbol, prizeTokenOf("solana-mainnet", usdc.toLowerCase()), prizeTokenOf("base-mainnet", "0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913")?.symbol, prizeTokenOf("solana-devnet", usdc)], ["USDC", undefined, "USDC", undefined])
 })
 
