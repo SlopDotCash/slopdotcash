@@ -5,7 +5,7 @@ import { vectors } from "../../kernels/vectors.ts";
 import { listedThisMonth } from "../../../gen/frontend__poolListing.ts";
 import { bountyProject, project, unpromised } from "./fixtures.ts";
 import type { ShownProject } from "./project.schema.ts";
-import { projectFunding, projectListing, shownPool } from "./summary.ts";
+import { type DirectMonth, directMonths, projectFunding, projectListing, shownPool } from "./summary.ts";
 
 interface Case {
   readonly monthlyCapMinor: bigint;
@@ -57,3 +57,25 @@ export const theInstallPanelReadsAProgramPastItsCloseAsClosed = vectors<ShownPro
     networkPays: () => true,
     nowMs: decemberMs,
   })));
+
+// spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"
+export const directMonthsCountOnlyReadableAmounts = vectors<
+  ReadonlyArray<{ readonly contributionMonth: string; readonly amountMicro: string }>,
+  ReadonlyArray<DirectMonth>
+>(
+  [
+    [
+      [
+        { contributionMonth: "2026-12", amountMicro: "1500000" },
+        { contributionMonth: "2026-12", amountMicro: "not-a-number" },
+        { contributionMonth: "2026-11", amountMicro: "250000" },
+      ],
+      [
+        { month: "2026-12", amountMicro: 1_500_000n, count: 1 },
+        { month: "2026-11", amountMicro: 250_000n, count: 1 },
+      ],
+    ],
+    [[{ contributionMonth: "2026-12", amountMicro: "-5" }], []],
+  ],
+  directMonths,
+);
