@@ -23,6 +23,7 @@ export function decodedSwap(data: Hex): SwapDescription | undefined {
   try {
     const decoded = decodeFunctionData({ abi: kyberRouterAbi, data });
     const desc = decoded.functionName === "swap" ? decoded.args[0].desc : decoded.args[1];
+    if (desc.srcReceivers.length !== desc.srcAmounts.length || desc.feeReceivers.length !== desc.feeAmounts.length) return undefined;
     return {
       entry: decoded.functionName,
       srcToken: lower(desc.srcToken),
