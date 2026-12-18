@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  dispute: Schema.optional(Schema.Struct({ authority: Schema.optional(Schema.String.check(Schema.makeFilter((value) => value.trim() !== "", { expected: "the security bounty dispute authority names a decision maker" }))), process: Schema.optional(Schema.String.check(Schema.makeFilter((value) => value.length >= 12 && value.length <= 2000 && value.trim() === value && /[\p{L}\p{N}]/u.test(value), { expected: "the security bounty dispute process is unpadded text within its bound still holds once more still" }))) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
