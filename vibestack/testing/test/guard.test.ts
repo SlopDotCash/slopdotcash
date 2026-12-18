@@ -52,7 +52,6 @@ describe("shell comments", () => {
   });
 });
 
-
 describe("shellWrites lrzip", () => {
   it("counts the files an lrzip run writes", () => {
     expect(shellWrites("lrzip gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.lrz"]);
