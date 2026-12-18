@@ -20,6 +20,7 @@ export type ListItemProps = Omit<ComponentProps<"li">, "title" | "children"> & {
 
 /** One row of a list: payouts, payment records, Inbox items and projects. Place it in a `ul` or `ol`. */
 export function ListItem({ title, leading, detail, trailing, actions, unread = false, unreadLabel = "Unread", className, ...props }: ListItemProps) {
+  const unreadName = unreadLabel.trim() === "" ? "Unread" : unreadLabel;
   return (
     <li className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-3 last:border-0", className)} {...props}>
       {leading ? <div className="shrink-0">{leading}</div> : null}
@@ -27,7 +28,7 @@ export function ListItem({ title, leading, detail, trailing, actions, unread = f
         <div className={cn("flex min-w-0 items-center gap-2", unread ? "font-semibold text-foreground" : "font-medium")}>
           {unread ? (
             <span className="size-2 shrink-0 rounded-full bg-info">
-              <span className="sr-only">{unreadLabel}</span>
+              <span className="sr-only">{unreadName}</span>
             </span>
           ) : null}
           <span className="min-w-0 wrap-anywhere">{title}</span>
