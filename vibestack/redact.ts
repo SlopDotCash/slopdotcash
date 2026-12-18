@@ -119,7 +119,7 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "creator-guard-api-key", regex: /\bcg_(?:live|test)_[A-Za-z0-9]{43}(?![A-Za-z0-9])/g },
   { name: "deedglass-api-key", regex: /\bdg_(?:live|test)_[0-9A-Za-z]{8}_[0-9A-Za-z]{32}(?![0-9A-Za-z])/g },
   { name: "yipyap-api-key", regex: /\byy_[0-9a-f]{64}(?![0-9a-f])/g },
-  { name: "attensira-api-key", regex: /\batn_live_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g  },
+  { name: "attensira-api-key", regex: /\batn_live_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
   ];
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
