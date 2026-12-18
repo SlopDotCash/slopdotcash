@@ -24,7 +24,7 @@ const Reward = Schema.Struct({
   chain: Schema.optional(Schema.NullOr(Schema.String)),
   cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
   reviewBudget: Schema.optional(Budget),
-  externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
+  externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.String.check(Schema.makeFilter((value) => value.trim() !== "", { expected: "the external opportunity carries its name and advertised amount still holds once more" })), advertisedAmountDisplay: Schema.String.check(Schema.makeFilter((value) => value.trim() !== "", { expected: "the external opportunity carries its name and advertised amount still holds once more" })), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
 });
