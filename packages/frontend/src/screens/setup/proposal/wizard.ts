@@ -44,7 +44,9 @@ export function wizardStore(initial: string | null, search: string, saver: Draft
   const save = (payload: string | null) => {
     saved = payload;
     publish({ ...view, saving: true, saveFailed: false });
-    void Effect.runPromise(saver.save(payload)).then((shown: SaveView) => publish({ ...view, saving: shown.saving, saveFailed: shown.failed }));
+    void Effect.runPromise(saver.save(payload))
+      .then((shown: SaveView) => publish({ ...view, saving: shown.saving, saveFailed: shown.failed }))
+      .catch(() => publish({ ...view, saving: false, saveFailed: true }));
   };
   const opened = draftPayload(view.wizard);
   if (opened !== initial) save(opened);
