@@ -15,18 +15,23 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
+const contribution = { approvedScope: "Frontend projection fixes", contributionGuide: "Follow the repository guide", supportedTasks: "Schema tightening", requiredTests: "Vitest schema tests", reviewExpectations: "Maintainer review", securityContact: "security@example.com", closurePolicy: "Close stale work", maintainerNotes: "Keep changes small" };
+
 it('reads a project where the generated project skills pair both templates with a contribution record still still still holds (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/contribute-to-demo" }, reviewSkill: { sourcePath: "skills/review-demo-contributions" } }))).toBeDefined();
-  expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/project-contributor-template" }, reviewSkill: { sourcePath: "skills/project-reviewer-template" }, contribution: {} }))).toBeDefined();
+  expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/project-contributor-template" }, reviewSkill: { sourcePath: "skills/project-reviewer-template" }, contribution }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
   expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/contribute-to-demo" } }))).toBeDefined();
 });
 
 it('refuses a project where the generated project skills pair both templates with a contribution record still still still holds does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
-  expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/project-contributor-template" }, reviewSkill: { sourcePath: "skills/review-demo-contributions" }, contribution: {} }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/project-contributor-template" }, reviewSkill: { sourcePath: "skills/review-demo-contributions" }, contribution }))).toBeUndefined();
   expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/contribute-to-demo" }, reviewSkill: { sourcePath: "skills/project-reviewer-template" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/project-contributor-template" }, reviewSkill: { sourcePath: "skills/project-reviewer-template" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/project-contributor-template" }, reviewSkill: { sourcePath: "skills/project-reviewer-template" }, contribution: "guide" }))).toBeUndefined();
   expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/project-contributor-template" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reviewSkill: { sourcePath: "skills/project-reviewer-template" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/project-contributor-template" }, reviewSkill: { sourcePath: "skills/project-reviewer-template" }, contribution: {} }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/project-contributor-template" }, reviewSkill: { sourcePath: "skills/project-reviewer-template" }, contribution: { ...contribution, approvedScope: "scope" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ skill: { sourcePath: "skills/project-contributor-template" }, reviewSkill: { sourcePath: "skills/project-reviewer-template" }, contribution: { ...contribution, maintainerNotes: "x".repeat(2001) } }))).toBeUndefined();
 });
