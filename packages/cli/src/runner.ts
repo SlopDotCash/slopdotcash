@@ -211,6 +211,7 @@ function extractGlobalFlags(
   let json = false;
   let help = false;
   let passthrough = false;
+  let forceCommand = false;
   let expectFlagValue = false;
   let valueFlags: ReadonlySet<string> = new Set();
   let sawCommand = false;
@@ -223,6 +224,17 @@ function extractGlobalFlags(
     if (expectFlagValue) {
       expectFlagValue = false;
       rest.push(token);
+      continue;
+    }
+    if (forceCommand) {
+      forceCommand = false;
+      sawCommand = true;
+      valueFlags = stringFlagTokens(byName.get(token));
+      rest.push(token);
+      continue;
+    }
+    if (token === "--" && !sawCommand) {
+      forceCommand = true;
       continue;
     }
     if (token === "--") {
