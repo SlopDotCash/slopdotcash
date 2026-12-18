@@ -203,6 +203,19 @@ function parseScalar(raw: string): string | undefined {
   return trimmed.replace(/\s+#.*$/u, "").trim();
 }
 
+function splitFrontmatterEntry(line: string): { readonly key: string; readonly rest: string } | undefined {
+  const trimmed = line.trim();
+  const quoted = /^("(?:\\.|[^"\\])*"|'(?:''|[^'])*')\s*:/u.exec(trimmed);
+  if (quoted?.[1] !== undefined) {
+    const key = parseScalar(quoted[1]);
+    return key === undefined ? undefined : { key, rest: trimmed.slice(quoted[0].length) };
+  }
+  if (trimmed.startsWith('"') || trimmed.startsWith("'")) return undefined;
+  const sep = trimmed.indexOf(":");
+  if (sep < 0) return undefined;
+  return { key: trimmed.slice(0, sep).trim(), rest: trimmed.slice(sep + 1) };
+}
+
 interface ParsedFrontmatter {
   readonly name: string;
   readonly description: string;
@@ -237,26 +250,26 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
     const isIndented = rawLine.startsWith(" ") || rawLine.startsWith("\t");
     if (isIndented) {
       if (!inMetadata) return { ok: false, message: `Unexpected indented frontmatter line: ${rawLine.trim()}` };
-      const sep = rawLine.indexOf(":");
-      if (sep < 0) return { ok: false, message: `Invalid metadata entry: ${rawLine.trim()}` };
-      const key = rawLine.slice(0, sep).trim();
-      const parsed = parseScalar(rawLine.slice(sep + 1));
+      const entry = splitFrontmatterEntry(rawLine);
+      if (entry === undefined) return { ok: false, message: `Invalid metadata entry: ${rawLine.trim()}` };
+      const key = entry.key;
+      const parsed = parseScalar(entry.rest);
       if (key === "" || parsed === undefined) return { ok: false, message: `Invalid metadata value for "${key}".` };
       if (metadata.has(key)) return { ok: false, message: `Duplicate metadata key in SKILL.md frontmatter: ${key}.` };
       metadata.set(key, parsed);
       continue;
     }
     inMetadata = false;
-    const sep = rawLine.indexOf(":");
-    if (sep < 0) return { ok: false, message: `Invalid frontmatter line: ${rawLine.trim()}` };
-    const key = rawLine.slice(0, sep).trim();
+    const entry = splitFrontmatterEntry(rawLine);
+    if (entry === undefined) return { ok: false, message: `Invalid frontmatter line: ${rawLine.trim()}` };
+    const key = entry.key;
     if (!ALLOWED_FRONTMATTER_KEYS.has(key)) {
       return {
         ok: false,
         message: `Unexpected key in SKILL.md frontmatter: ${key}. Allowed properties are: ${[...ALLOWED_FRONTMATTER_KEYS].sort().join(", ")}.`,
       };
     }
-    const rest = rawLine.slice(sep + 1);
+    const rest = entry.rest;
     if (key === "metadata") {
       if (rest.trim() !== "" && !/^\s+#/u.test(rest)) return { ok: false, message: "Frontmatter metadata must be a YAML mapping." };
       if (top.has("metadata")) return { ok: false, message: "Duplicate key in SKILL.md frontmatter: metadata." };
