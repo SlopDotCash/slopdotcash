@@ -38,7 +38,7 @@ export interface ImplementationMemo {
   rememberDigest(repositoryNodeId: string, source: AcceptedImplementationSource, digest: string): void!ImplementationMemoInvalid
   lineProof(repositoryNodeId: string, source: AcceptedLineSource): AcceptedLineProof | undefined
   rememberLineProof(repositoryNodeId: string, source: AcceptedLineSource, proof: AcceptedLineProof): void!ImplementationMemoInvalid
-  auditLineProof(saved: AcceptedLineProof, live: AcceptedLineProof | undefined): void!ImplementationMemoAudit
+  auditLineProof(repositoryNodeId: string, source: AcceptedLineSource, live: AcceptedLineProof | undefined): boolean
   beginPass(): void
   serialize(codeDigest: string, producedAt: string): string!ImplementationMemoInvalid
 }
@@ -67,8 +67,9 @@ interface LineEntry {
 type Row = Readonly<Record<string, unknown>>
 
 export const implementationMemoFormat = "slop-accepted-implementation-memo-v4"
+export const lineAuditSuffix = ":lines"
 export const implementationMemoFile = "accepted-implementation-memo.json"
-export const implementationMemoRulesDigest = "12f607e4c660a58123d60904adecebb9302dd004f19232faa4ea674ed65afd56"
+export const implementationMemoRulesDigest = "01d5a3a6d5993978056b1e5406c2f477191a60e9aa6f8545cd7439130d1a5d80"
 export const implementationMemoRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/points/src/collect/implementation/acceptedLines.vibe" },
   { path: "apps/points/src/collect/implementation/lineage.vibe" },
@@ -325,8 +326,14 @@ function implementationMemo(previousEntries: Map<string, PreviousEntry>, digestE
       if (existing !== undefined && !sameLineProof(existing.proof, checked)) throw invalid("contradictory line proof")
       lineEntries.set(key, { repositoryNodeId, source: accepted, proof: checked, observedAt: existing?.observedAt ?? null })
     },
-    effect auditLineProof(saved: AcceptedLineProof, live: AcceptedLineProof | undefined) {
-      try checkAudit(sameLineProof(saved, live))
+    auditLineProof(repositoryNodeId: string, source: AcceptedLineSource, live: AcceptedLineProof | undefined) {
+      const key = lineKey(repositoryNodeId, source)
+      const saved = lineEntries.get(key)
+      stats.audited += 1
+      if (saved !== undefined && sameLineProof(saved.proof, live)) return true
+      stats.auditMismatches += 1
+      lineEntries.delete(key)
+      return false
     },
     beginPass() {
       resetReuseCounts()

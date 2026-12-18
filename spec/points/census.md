@@ -874,7 +874,13 @@ everything instead. Line proofs, the accepted line counts of a pull request
 with several commits, are kept in the accepted implementation memo under the
 exact commits and trees they read. A `full` or `delta` collection reuses a
 saved proof and saves each proof it reads; a proof that could not be read is
-read again next run. A `strict` collection reads every line proof live and
+read again next run. The memo's audit reads a sampled saved proof live. A live
+read that could not be made (a fetch refused or timed out, or Git failed) is
+not a difference, and the saved proof is kept. A live read that finds other
+counts, or finds that the lines cannot be proved, is a difference: the run logs
+the repository and the pull request number, takes the live answer and replaces
+or drops only that entry, and every other saved entry stays (operator decision,
+18 December 2026). A `strict` collection reads every line proof live and
 neither reuses nor saves one (operator decision, 12 December 2026), so its
 reads and its result are those of a collection from before modes existed,
 whatever the memo holds. A delta can differ from a full read at the same
@@ -1069,7 +1075,9 @@ cutoff, so the sample moves from run to run. After the delta's own answers
 are gathered it gathers them a second time, taking every answer from the
 first pass except the sample's, which it reads live through every path that
 reuses a saved answer: the saved acceptance answer, the attribution memo
-entry, the single and joint value decisions and the saved line proof. It
+entry, the single and joint value decisions and the saved line proof, which
+stands when its live read could not be made (operator decision, 18 December
+2026). It
 assembles both and compares each sampled item's scored result. A difference
 on an item GitHub reports updated since the time the delta looked back to is
 excused, and so is a difference on an item whose value history has other rows
