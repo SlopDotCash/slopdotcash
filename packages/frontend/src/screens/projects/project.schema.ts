@@ -48,7 +48,7 @@ const Participation = Schema.Union([
 ]);
 
 export const ProjectRecord = Schema.Struct({
-  id: Schema.String,
+  id: Schema.String.check(Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u)),
   slug: Schema.String,
   name: Schema.String,
   description: Schema.String,
