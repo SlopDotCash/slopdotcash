@@ -61,7 +61,9 @@ export function calendarDate(iso: string): CalendarDate | undefined {
 
 /** @throws {RangeError} */
 export function isoOfDate(date: CalendarDate): string {
-  return new Date(Date.UTC(date.year, date.month - 1, date.day) + date.millis).toISOString();
+  const base = new Date(Date.UTC(0, date.month - 1, date.day));
+  base.setUTCFullYear(date.year);
+  return new Date(base.getTime() + date.millis).toISOString();
 }
 
 /** @throws {never} */
