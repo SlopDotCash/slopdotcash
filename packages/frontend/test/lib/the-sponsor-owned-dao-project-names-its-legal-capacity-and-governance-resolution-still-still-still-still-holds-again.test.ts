@@ -21,7 +21,7 @@ it(`reads a project where the sponsor owned dao project names its legal capacity
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", kind: "dao", github: { profileUrl: "https://github.com/demo" } }, terms: { copyright: { model: "contributor-retained", legalCapacity: null, governanceResolution: null } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", kind: "DAO", github: { profileUrl: "https://github.com/demo" } }, terms: { copyright: { model: "Sponsor-Owned", legalCapacity: { entityId: "demo-1" }, governanceResolution: { version: "1" } } } }))).toBeDefined();
-  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", kind: "dao", github: { profileUrl: "https://github.com/demo" } }, terms: { copyright: { model: "sponsor-owned", legalCapacity: { entityId: " " }, governanceResolution: { version: " " } } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", kind: "dao", github: { profileUrl: "https://github.com/demo" } }, terms: { copyright: { model: "sponsor-owned", legalCapacity: { entityId: " demo-1 " }, governanceResolution: { version: " 1 " } } } }))).toBeDefined();
 });
 
 it(`refuses a project where the sponsor owned dao project names its legal capacity and governance resolution still still still still holds does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
@@ -34,4 +34,6 @@ it(`refuses a project where the sponsor owned dao project names its legal capaci
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", kind: "dao", github: { profileUrl: "https://github.com/demo" } }, terms: { copyright: { model: "sponsor-owned", legalCapacity: { entityId: "demo-1" }, governanceResolution: { version: "" } } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", kind: "DAO", github: { profileUrl: "https://github.com/demo" } }, terms: { copyright: { model: "Sponsor-Owned", legalCapacity: null, governanceResolution: null } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", kind: "dao ", github: { profileUrl: "https://github.com/demo" } }, terms: { copyright: { model: " sponsor-owned ", legalCapacity: null, governanceResolution: null } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", kind: "dao", github: { profileUrl: "https://github.com/demo" } }, terms: { copyright: { model: "sponsor-owned", legalCapacity: { entityId: " " }, governanceResolution: { version: " " } } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", kind: "dao", github: { profileUrl: "https://github.com/demo" } }, terms: { copyright: { model: "sponsor-owned", legalCapacity: { entityId: "demo-1" }, governanceResolution: { version: "  " } } } }))).toBeUndefined();
 });
