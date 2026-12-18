@@ -29,6 +29,15 @@ export const maxTemplateFileBytes = 1_048_576;
 
 const reservedTemplatePaths: ReadonlyArray<string> = ["PROVENANCE.json", "project.json"];
 
+const windowsDeviceNames: ReadonlySet<string> = new Set([
+  "CON",
+  "PRN",
+  "AUX",
+  "NUL",
+  ...Array.from({ length: 9 }, (_, index) => `COM${index + 1}`),
+  ...Array.from({ length: 9 }, (_, index) => `LPT${index + 1}`),
+]);
+
 const Sha256Hex = Schema.String.pipe(Schema.check(Schema.isPattern(/^[0-9a-f]{64}$/u)));
 const CommitSha = Schema.String.pipe(Schema.check(Schema.isPattern(/^[0-9a-f]{40}$/u)));
 const RevisionStatus = Schema.Literals(["committed", "working-tree"]);
@@ -134,7 +143,7 @@ function safeTemplatePath(path: string): string | undefined {
   const normalized = path.replaceAll("\\", "/");
   if (normalized.normalize("NFC") !== normalized) return undefined;
   const segments = normalized.split("/");
-  if (segments.some((segment) => segment === "" || segment === "." || segment === ".." || segment.endsWith(".") || segment.endsWith(" ") || segment.includes(":"))) return undefined;
+  if (segments.some((segment) => segment === "" || segment === "." || segment === ".." || segment.endsWith(".") || segment.endsWith(" ") || /[<>:"|?*]/u.test(segment) || windowsDeviceNames.has((segment.split(".")[0] ?? "").toUpperCase()))) return undefined;
   if (reservedTemplatePaths.some((reserved) => casefoldPath(reserved) === casefoldPath(normalized))) return undefined;
   return normalized;
 }
