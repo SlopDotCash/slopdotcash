@@ -11,8 +11,8 @@ const printableFields: Readonly<Record<string, ReadonlyArray<string>>> = {
 };
 
 function tagOf(error: unknown): string {
-  if (typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string") return error._tag;
-  return error instanceof Error ? error.name : "Defect";
+  if (typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" && error._tag.trim() !== "") return error._tag;
+  return error instanceof Error && error.name.trim() !== "" ? error.name : "Defect";
 }
 
 function messageOf(tag: string, error: unknown): string {
@@ -22,11 +22,11 @@ function messageOf(tag: string, error: unknown): string {
     return fields
       .flatMap((field) => {
         const value: unknown = Reflect.get(error, field);
-        return typeof value === "string" ? [`${field}=${value}`] : [];
+        return typeof value === "string" && value.trim() !== "" ? [`${field}=${value}`] : [];
       })
       .join(", ");
   }
-  return "message" in error && typeof error.message === "string" ? error.message : "";
+  return "message" in error && typeof error.message === "string" && error.message.trim() !== "" ? error.message : "";
 }
 
 /** @throws {never} */
