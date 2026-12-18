@@ -64,6 +64,7 @@ export function attemptOfText(text: string | null): Attempt {
 
 /** @throws {never} */
 export function textOfAttempt(attempt: Attempt): string {
+  if (attempt.identity === "" || attempt.bytesId === "") return "";
   const record: SlotRecord = {
     attemptId: attempt.identity,
     request: attempt.bytesId,
