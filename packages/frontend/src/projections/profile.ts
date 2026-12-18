@@ -46,7 +46,7 @@ export function resolveProfileActor({ login, actors, people, member, journal }: 
   const numbered = (source: ProfileActorSource): ProfileSource => {
     const id = numbers.get(source.id) ?? numbers.size + 1;
     numbers.set(source.id, id);
-    if (!named.has(id)) named.set(id, source);
+    if (!named.has(id) || source.login.toLowerCase() === login.toLowerCase()) named.set(id, source);
     return { id, login: source.login.toLowerCase() };
   };
   const currentActors = actors.map(numbered);
