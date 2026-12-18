@@ -273,11 +273,118 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** flex's long options that take no value: a run with one still writes its usual output. */
+const FLEX_LONG_FLAGS = new Set([
+  "--7bit", "--8bit", "--align", "--always-interactive", "--ansi-definitions", "--ansi-prototypes",
+  "--array", "--batch", "--bison-bridge", "--bison-locations", "--case-insensitive", "--debug",
+  "--default", "--ecs", "--fast", "--full", "--hex", "--interactive", "--lex-compat", "--main",
+  "--meta-ecs", "--never-interactive", "--nodefault", "--noline", "--nounistd", "--nowarn",
+  "--noyyalloc", "--noyyfree", "--noyypanic", "--noyyrealloc", "--noyywrap", "--perf-report",
+  "--pointer", "--posix", "--posix-compat", "--read", "--reentrant", "--stack", "--stdinit",
+  "--tables-verify", "--trace", "--verbose", "--warn", "--yylineno", "--yymore", "--yywrap",
+]);
+/** flex's long options whose value names no output file. */
+const FLEX_LONG_VALUES = new Set(["--skel", "--yyclass"]);
+
+/**
+ * The files a flex run writes: its scanner (`lex.yy.c`, or the `-o` file), plus any header, backup
+ * and tables files it was asked for. `--stdout` writes no scanner, and an unrecognized option,
+ * `--help`/`--version`, or a missing or empty value means the run writes nothing we can name.
+ */
+const flexWrites = (words: string[], dir: string): string[] => {
+  const verb = path.basename(words[0] ?? "");
+  if (verb !== "flex" && verb !== "flex++") return [];
+  let cpp = verb === "flex++";
+  let stdout = false;
+  let outfile: string | undefined;
+  let header: string | undefined;
+  let backup: string | undefined;
+  let tables: string | false | undefined;
+  let prefix = "yy";
+  let emit = "";
+  const args = words.slice(1);
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (word === "--") break;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const inline = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "--help" || name === "--version") return [];
+      if (FLEX_LONG_FLAGS.has(name)) {
+        if (inline !== undefined) return [];
+      } else if (name === "--stdout" || name === "--backup" || name === "--c++") {
+        if (inline !== undefined) return [];
+        if (name === "--stdout") stdout = true;
+        else if (name === "--backup") backup = "lex.backup";
+        else cpp = true;
+      } else if (name === "--tables-file") {
+        if (inline === "") return [];
+        tables = inline || false;
+      } else if (
+        name === "--outfile" ||
+        name === "--header-file" ||
+        name === "--backup-file" ||
+        name === "--prefix" ||
+        name === "--emit" ||
+        FLEX_LONG_VALUES.has(name)
+      ) {
+        const taken = inline ?? args[++i];
+        if (!taken) return [];
+        if (name === "--outfile") outfile = taken;
+        else if (name === "--header-file") header = taken;
+        else if (name === "--backup-file") backup = taken;
+        else if (name === "--prefix") prefix = taken;
+        else if (name === "--emit") emit = taken;
+      } else return [];
+    } else if (word.startsWith("-") && word !== "-") {
+      for (let j = 1; j < word.length; j++) {
+        const flag = word[j]!;
+        if (flag === "h" || flag === "V" || flag === "?") return [];
+        else if (flag === "+") cpp = true;
+        else if (flag === "t") stdout = true;
+        else if (flag === "b") backup = "lex.backup";
+        else if ("78BcdfFiIlLnpRsvwX".includes(flag)) continue;
+        else if (flag === "C") {
+          if (!/^[aefFmr]*$/.test(word.slice(j + 1))) return [];
+          break;
+        } else if ("oPSeD".includes(flag)) {
+          let taken = word.slice(j + 1);
+          if (taken.startsWith("=")) taken = taken.slice(1);
+          if (!taken) taken = args[++i] ?? "";
+          if (!taken) return [];
+          if (flag === "o") outfile = taken;
+          else if (flag === "P") prefix = taken;
+          else if (flag === "e") emit = taken;
+          break;
+        } else return [];
+      }
+    }
+  }
+  if (!/^[A-Za-z_]\w*$/.test(prefix)) return [];
+  const out: string[] = [];
+  if (!stdout) {
+    if (outfile) out.push(outfile);
+    else if (!emit || emit === "cpp" || emit === "c99")
+      out.push(`lex.${prefix}.${cpp || emit === "cpp" ? "cc" : "c"}`);
+  }
+  if (header) out.push(header);
+  if (backup) out.push(backup);
+  if (tables !== undefined) out.push(tables || `lex.${prefix}.tables`);
+  return out
+    .filter((target) => !["/dev/null", "/dev/stdout", "/dev/stderr", "stdout", "stderr"].includes(target))
+    .map((target) => path.resolve(dir, target));
+};
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])]
+      .filter(Boolean)
+      .map((target) => path.resolve(dir, target))
+      .concat(flexWrites(command(words), dir));
   });
 }
 
