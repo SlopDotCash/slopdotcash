@@ -26,6 +26,18 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
     const future = try rewritten(first, { previous: first.id, award: { ...first.award, occurredAt: "2027-06-01T00:00:00.000Z" } })
     const evaluatedKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "evaluated-contribution", sourceId: first.award.sourceId })
     const overvalued = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: evaluatedKey, category: "evaluated-contribution", amount: 250, provisional: false } })
+    const mergedKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "merged-pull-request", sourceId: first.award.sourceId })
+    const undervalued = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: mergedKey, category: "merged-pull-request", amount: 5, provisional: false } })
+    const resolvedKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "resolved-issue", sourceId: first.award.sourceId })
+    const provisionalResolved = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: resolvedKey, category: "resolved-issue", amount: 30, provisional: true } })
+    const payoutSourceId = `payout:2026-01:${first.award.actor.id}`
+    const payoutKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "payout-received", sourceId: payoutSourceId })
+    const payoutAward = { ...first.award, key: payoutKey, category: "payout-received", sourceId: payoutSourceId, workUnitId: payoutSourceId, sourceUrl: `https://slop.cash/cycles/${first.award.projectId}/2026-01`, provisional: false }
+    const zeroPayout = try rewritten(first, { previous: null, sourceRule: "verified-payout-v1", award: { ...payoutAward, amount: 0 } })
+    const fullPayout = try rewritten(first, { previous: null, sourceRule: "verified-payout-v1", award: { ...payoutAward, amount: 25 } })
+    const emptySourceKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "merged-pull-request", sourceId: "" })
+    const emptySource = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: emptySourceKey, category: "merged-pull-request", amount: 30, sourceId: "", provisional: false } })
+    const emptyWorkUnit = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: mergedKey, category: "merged-pull-request", amount: 30, workUnitId: "", provisional: false } })
     const ordered = journal.revisions.filter((revision) => {
       const occurred = instantOf(revision.award.occurredAt)
       const recorded = instantOf(revision.recordedAt)
@@ -40,6 +52,12 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       try outcome(text.replace(firstText, `${firstText},${moved.text}`)),
       try outcome(text.replace(firstText, `${firstText},${future.text}`)),
       try outcome(text.replace(firstText, `${firstText},${overvalued.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${undervalued.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${provisionalResolved.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${zeroPayout.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${fullPayout.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${emptySource.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${emptyWorkUnit.text}`)),
     ]
     try Effect.try(() => assert.deepStrictEqual({
       revisions: journal.revisions.length,
@@ -63,6 +81,12 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
         `RevisionMismatch ${moved.id} moved`,
         `RevisionMismatch ${future.id} award`,
         `RevisionMismatch ${overvalued.id} award`,
+        `RevisionMismatch ${undervalued.id} award`,
+        `RevisionMismatch ${provisionalResolved.id} award`,
+        `RevisionMismatch ${zeroPayout.id} payout`,
+        "accepted",
+        `RevisionMismatch ${emptySource.id} award`,
+        `RevisionMismatch ${emptyWorkUnit.id} award`,
       ],
     }))
   })
