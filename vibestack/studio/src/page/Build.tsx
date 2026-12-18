@@ -139,6 +139,9 @@ export function PublishDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   );
 }
 
+/** A review entry's heading: what follows the `file:line  ` (or `file  `) prefix of its `where`. */
+export const reviewHeading = (where: string) => where.replace(/^.*?(?::\d+)?  (## )?/, "");
+
 /** Everything a sign-off records, to read before it does, or that the next check records where the project needs no sign-off (spec/index.md, "Story: Sign off"). */
 export function ReviewDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   if (!open) return null;
@@ -149,7 +152,7 @@ export function ReviewDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       action={signOff ? <><Icon name="check" />Sign off</> : undefined} disabled={!can({ type: "signOff" })} onConfirm={() => start("accept")}>
       {review.map((r) => (
         <section key={r.where} aria-label={r.where} className="flex flex-col gap-2">
-          <h3 className="font-semibold">{r.where.replace(/^.*  (## )?/, "")} <span className="font-medium text-warn">{r.status}</span></h3>
+          <h3 className="font-semibold">{reviewHeading(r.where)} <span className="font-medium text-warn">{r.status}</span></h3>
           {r.prose && <Markdown text={r.prose} file={r.file ?? ""} className="text-muted-foreground" />}
           {r.quint && <Quint code={r.quint} />}
         </section>
