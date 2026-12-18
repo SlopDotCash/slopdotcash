@@ -234,6 +234,15 @@ function ownerReviewedOctober(decision: Row["decision"]) {
     (decision?.reason === octoberOriginalContributorDecision && /^owner_october_[a-f0-9]{64}$/u.test(decision.sourceId))
 }
 
+export function confirmationOf(replacements: ReadonlyArray<Award>) {
+  return replacements.filter((award) => award.amount > 0).sort((left, right) => compareCodeUnits(left.key, right.key))[0]
+}
+
+export function markerAwards(replacements: ReadonlyArray<Award>, changed: ReadonlyArray<Award>, baseline: ReadonlyMap<string, Row>) {
+  return replacements.filter((award) => award.amount > 0 && !changed.some((other) => other.key === award.key) &&
+    baseline.get(award.key)?.decision?.reason !== octoberOriginalContributorDecision).sort((left, right) => compareCodeUnits(left.key, right.key))
+}
+
 effect function planOf(index: number, candidate: ManifestCandidate, input: PlanInput, pools: { baseline: Map<string, Row[]>; current: Map<string, Row[]> }, eligibility: ReadonlyMap<string, FreezeEvidence>, bannedAt: ReadonlyMap<string, number>) {
   const { manifest } = input.collection
   try check(isNodeId(candidate.id) && isNodeId(candidate.sourceId) && isInstant(candidate.occurredAt) && candidate.occurredAt <= manifest.generatedAt &&
@@ -265,12 +274,9 @@ effect function planOf(index: number, candidate: ManifestCandidate, input: PlanI
     return before === undefined || !sameAward(award, before)
   })
   const october = proof?.replacement !== undefined
-  const markers = october
-    ? replacements.filter((award) => award.amount > 0 && !changed.some((other) => other.key === award.key) &&
-      baseline.get(award.key)?.decision?.reason !== octoberOriginalContributorDecision).sort((left, right) => left.key.localeCompare(right.key))
-    : []
+  const markers = october ? markerAwards(replacements, changed, baseline) : []
   const confirmation = changed.length === 0 && proof !== null && !october && acceptedEarlier(candidate, previous)
-    ? replacements.filter((award) => award.amount > 0).sort((left, right) => left.key.localeCompare(right.key))[0]
+    ? confirmationOf(replacements)
     : undefined
   const occurred = millisOf(candidate.occurredAt)
   const participationHeld = replacements.some((award) => {
