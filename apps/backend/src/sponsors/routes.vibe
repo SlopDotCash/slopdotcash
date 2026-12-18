@@ -280,6 +280,9 @@ effect function executeIntentHandler(programmeId: string, intentId: string, acto
   }
   const pending = try pendingIntentOf(row.id)
   if (pending === undefined || pending.id !== intentId) throw refused(404, "intent_not_found", "Pending intent not found.")
+  if (row.out_of_rotation !== 1) {
+    throw refused(409, "project_in_rotation", "Reallocation or refund intents are only allowed while the project is out of rotation.")
+  }
   if (pending.kind === "reallocate" && pending.target_project_id !== null) {
     const targetProject = try storedProject(pending.target_project_id)
     if (targetProject === undefined || targetProject.row.status !== "active") {
