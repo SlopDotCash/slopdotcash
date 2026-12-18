@@ -1,0 +1,16 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { principalOf } from "../src/identity/rateWindow.vibe"
+
+describe("identity rate window principal", () => {
+  it("reads a present connecting address", () => {
+    assert.strictEqual(principalOf({ "cf-connecting-ip": "203.0.113.7" }), "203.0.113.7")
+    assert.strictEqual(principalOf({ "cf-connecting-ip": " 203.0.113.7 " }), "203.0.113.7")
+  })
+
+  it("an empty or blank connecting address is unattributed, not a shared empty principal", () => {
+    assert.strictEqual(principalOf({}), "unattributed")
+    assert.strictEqual(principalOf({ "cf-connecting-ip": "" }), "unattributed")
+    assert.strictEqual(principalOf({ "cf-connecting-ip": "   " }), "unattributed")
+  })
+})
