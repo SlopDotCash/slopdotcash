@@ -15,4 +15,19 @@ describe('split list actor ids (spec/settlement/prizePots.md, "At most the 500 h
     );
     expect(ranked.map((weight) => weight.githubId)).toEqual(["9007199254740991"]);
   });
+
+  it("ranks an actor named twice once, at the combined weight", () => {
+    const ranked = rankedWeights(
+      [
+        { githubId: "7", login: "ada", points: 30 },
+        { githubId: "9", login: "bo", points: 20 },
+        { githubId: "7", login: "ada", points: 12 },
+      ],
+      new Set(),
+    );
+    expect(ranked).toEqual([
+      { githubId: "7", login: "ada", points: 42 },
+      { githubId: "9", login: "bo", points: 20 },
+    ]);
+  });
 });
