@@ -144,6 +144,35 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Kasimir, AlQari, Orchestra and Qencode credentials", () => {
+    const tokens = [
+      "kasi_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6",
+      "kasi_Z9y8X7w6V5u4T3s2R1q0P9O8N7M6L5K4",
+      "qari_0123456789abcdef0123456789abcdef01234567",
+      "qari_fedcba9876543210fedcba9876543210fedcba98",
+      "orc_uat_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "orc_uat_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "qnc_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "qnc_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "kasi_short",
+      "kasi_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "qari_short",
+      "qari_gggggggggggggggggggggggggggggggggggggggg",
+      "orc_uat_short",
+      "orc_uat_aaaaaaaaaaaaaaaaaaaa",
+      "qnc_short",
+      "qnc_aaaaaaaaaaaaaaaaaaaa",
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
