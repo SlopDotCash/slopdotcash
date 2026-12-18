@@ -49,6 +49,13 @@ describe("device padded --host", () => {
       const control = await runDeviceWith({ flags: { ...flags, host: "127.0.0.1" }, positionals: [] }, ctx, ops);
       expect(control.ok).toBe(true);
       expect((control.data as DeviceSummary).host).toBe("127.0.0.1");
+
+      const whitespace = await runDeviceWith({ flags: { ...flags, host: "   " }, positionals: [] }, ctx, ops);
+      expect(whitespace.ok).toBe(false);
+      if (!whitespace.ok) {
+        expect(whitespace.exitCode).toBe(2);
+        expect(whitespace.message).toBe('Invalid host "". Provide a valid hostname or IP address without a leading "-".');
+      }
     } finally {
       fs.rmSync(rootDir, { recursive: true, force: true });
     }
