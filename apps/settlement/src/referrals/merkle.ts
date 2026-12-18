@@ -18,6 +18,7 @@ export interface MerkleTree {
 
 const ADDRESS = /^0x[0-9a-f]{40}$/u;
 const UINT256_LIMIT = 1n << 256n;
+const HASH = /^0x[0-9a-fA-F]{64}$/u;
 
 /** @throws {TypeError | RangeError} */
 export function leafHash(leaf: Leaf): Hex {
@@ -29,7 +30,7 @@ export function leafHash(leaf: Leaf): Hex {
 /** @throws {never} */
 function pair(a: Hex, b: Hex): Hex {
   const [low, high] = a.toLowerCase() <= b.toLowerCase() ? [a, b] : [b, a];
-  return keccak256(`0x${low.slice(2)}${high.slice(2)}`);
+  return keccak256(`0x${low.slice(2).toLowerCase()}${high.slice(2).toLowerCase()}`);
 }
 
 /** @throws {TypeError | RangeError} */
@@ -65,5 +66,6 @@ export function buildTree(input: ReadonlyArray<Leaf>): MerkleTree | null {
 
 /** @throws {TypeError | RangeError} */
 export function verifyProof(root: Hex, leaf: Leaf, proof: ReadonlyArray<Hex>): boolean {
-  return proof.reduce((node, sibling) => pair(node, sibling), leafHash(leaf)) === root;
+  if (!HASH.test(root) || proof.some((sibling) => !HASH.test(sibling))) return false;
+  return proof.reduce((node, sibling) => pair(node, sibling), leafHash(leaf)).toLowerCase() === root.toLowerCase();
 }
