@@ -4,7 +4,7 @@ const side = 128;
 
 /** @throws {Error} */
 export async function squareImage(file: Blob, maxLength: number): Promise<string> {
-  if (!accepted.has(file.type)) throw new Error("Choose a PNG, JPEG or WebP image.");
+  if (!accepted.has(file.type.toLowerCase().split(";")[0]?.trim() ?? "")) throw new Error("Choose a PNG, JPEG or WebP image.");
   const bitmap = await createImageBitmap(file);
   try {
     const canvas = document.createElement("canvas");
