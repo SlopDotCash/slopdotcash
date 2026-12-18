@@ -14,14 +14,23 @@ export function patchCounts(patch: string): SignCounts {
   let additions = 0;
   let deletions = 0;
   let i = 0;
+  let inHunk = false;
   while (i < patch.length) {
     //@ invariant 0 <= i && i <= patch.length
     //@ invariant additions >= 0 && deletions >= 0
     //@ decreases patch.length - i
     if (i === 0 || patch.charCodeAt(i - 1) === 10) {
-      const code = patch.charCodeAt(i);
-      if (code === 43) additions = additions + 1;
-      if (code === 45) deletions = deletions + 1;
+      const lineEnd = patch.indexOf("\n", i);
+      const line = patch.slice(i, lineEnd === -1 ? patch.length : lineEnd);
+      if (line.startsWith("diff --git ")) {
+        inHunk = false;
+      } else if (/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/u.test(line)) {
+        inHunk = true;
+      } else if (inHunk || !(line.startsWith("+++ ") || line.startsWith("--- "))) {
+        const code = patch.charCodeAt(i);
+        if (code === 43) additions = additions + 1;
+        if (code === 45) deletions = deletions + 1;
+      }
     }
     i = i + 1;
   }
