@@ -600,8 +600,9 @@ function artifactOriginOf(origin: string): Checked<string> {
   const parsed = URL.parse(origin);
   if (parsed === null) return refused(invalidUrl);
   if (!["https:", "http:", "file:"].includes(parsed.protocol)) return refused(`[Slop] unsupported artifact origin: ${origin}`);
+  if (parsed.username || parsed.password) return refused("[Slop] artifact origin cannot contain credentials");
   if (parsed.search || parsed.hash) return refused("[Slop] artifact origin cannot contain query or fragment data");
-  return { kind: "valid", value: origin.replace(/\/$/u, "") };
+  return { kind: "valid", value: origin.replace(/([^:])\/+$/u, "$1") };
 }
 
 function testOriginRefusal(name: string, origin: string): string | undefined {
@@ -609,7 +610,7 @@ function testOriginRefusal(name: string, origin: string): string | undefined {
   if (parsed === null) return invalidUrl;
   const isFile = parsed.protocol === "file:";
   const isLoopbackHttp = parsed.protocol === "http:" && parsed.hostname === "127.0.0.1";
-  return (!isFile && !isLoopbackHttp) || parsed.search || parsed.hash
+  return (!isFile && !isLoopbackHttp) || parsed.username || parsed.password || parsed.search || parsed.hash
     ? `[Slop] test ${name} must be an unparameterized file:// or loopback http://127.0.0.1 origin`
     : undefined;
 }
@@ -628,9 +629,9 @@ function originsOf(authority: InstallerAuthority, artifactOrigin: string): Check
   return {
     kind: "valid",
     value: {
-      apiOrigin: authority.apiOrigin.replace(/\/$/u, ""),
-      rawOrigin: authority.rawOrigin.replace(/\/$/u, ""),
-      registryOrigin: (authority.registryOrigin ?? registryOrigin).replace(/\/$/u, ""),
+      apiOrigin: authority.apiOrigin.replace(/([^:])\/+$/u, "$1"),
+      rawOrigin: authority.rawOrigin.replace(/([^:])\/+$/u, "$1"),
+      registryOrigin: (authority.registryOrigin ?? registryOrigin).replace(/([^:])\/+$/u, "$1"),
     },
   };
 }
