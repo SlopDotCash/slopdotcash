@@ -36,11 +36,14 @@ const Bounty = Schema.Struct({
   amount: Schema.Struct({
     decimals: Schema.Number,
     grossMinor: Schema.String,
+    currency: Schema.optional(Schema.String),
+    network: Schema.optional(Schema.NullOr(Schema.String)),
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
-});
+  settlement: Schema.optional(Schema.Struct({ chain: Schema.String })),
+}).check(Schema.makeFilter((bounty) => bounty.settlement === undefined || (bounty.amount.currency === "USDC" && ["base", "ethereum", "robinhood", "solana"].includes(bounty.settlement.chain) && bounty.settlement.chain === bounty.amount.network && (bounty.amount.asset === undefined || bounty.amount.asset.symbol === "USDC")), { expected: "the security bounty settlement names its usdc amount network still holds" }));
 
 const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }),
