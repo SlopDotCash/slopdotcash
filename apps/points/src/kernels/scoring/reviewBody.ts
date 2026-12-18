@@ -114,7 +114,7 @@ export function reviewContent(review: ReviewFacts): ReviewContent {
 
 /** @throws {never} */
 export function sameReviewActor(left: ReviewActor, right: ReviewActor): boolean {
-  return left.id === right.id || left.login.toLowerCase() === right.login.toLowerCase();
+  return (left.id !== "" && left.id === right.id) || (left.login !== "" && left.login.toLowerCase() === right.login.toLowerCase());
 }
 
 /** @throws {never} */
