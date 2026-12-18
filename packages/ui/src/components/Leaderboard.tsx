@@ -38,16 +38,19 @@ export function Leaderboard({ rows, headings = { rank: "Rank", actor: "Contribut
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((row) => (
-          <TableRow key={row.actor.login} className="text-prompt font-bold">
-            <TableCell className={cn("py-4 font-extrabold whitespace-nowrap tabular-nums", row.rank === 1 && "text-primary")}>{row.rank}</TableCell>
-            <TableCell className="py-4">
-              <Identity login={row.actor.login} href={row.actor.href} avatarUrl={row.actor.avatarUrl} detail={row.detail} />
-            </TableCell>
-            <TableCell className="py-4 text-right font-mono whitespace-nowrap tabular-nums">{row.points}</TableCell>
-            {shares && <TableCell className="py-4 text-right font-mono whitespace-nowrap tabular-nums">{row.share}</TableCell>}
-          </TableRow>
-        ))}
+        {rows.map((row) => {
+          const rank = Number.isSafeInteger(row.rank) && row.rank > 0 ? row.rank : "—";
+          return (
+            <TableRow key={row.actor.login} className="text-prompt font-bold">
+              <TableCell className={cn("py-4 font-extrabold whitespace-nowrap tabular-nums", rank === 1 && "text-primary")}>{rank}</TableCell>
+              <TableCell className="py-4">
+                <Identity login={row.actor.login} href={row.actor.href} avatarUrl={row.actor.avatarUrl} detail={row.detail} />
+              </TableCell>
+              <TableCell className="py-4 text-right font-mono whitespace-nowrap tabular-nums">{row.points}</TableCell>
+              {shares && <TableCell className="py-4 text-right font-mono whitespace-nowrap tabular-nums">{row.share}</TableCell>}
+            </TableRow>
+          );
+        })}
       </TableBody>
     </Table>
   );
