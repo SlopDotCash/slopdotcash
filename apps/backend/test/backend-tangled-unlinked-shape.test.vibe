@@ -1,0 +1,10 @@
+// spec/backend/tangledLink.md, "Unlinking stops credit for later merges only"
+import { assert, describe, it } from "@effect/vitest"
+import { TangledUnlinked } from "../src/client/tangled.vibe"
+
+describe("tangled unlinked shape", () => {
+  it("names unlinking", () => {
+    assert.strictEqual(Schema.is(TangledUnlinked)({ unlinked: true }), true)
+    assert.strictEqual(Schema.is(TangledUnlinked)({ unlinked: false }), false)
+  })
+})

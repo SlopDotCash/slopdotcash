@@ -7,7 +7,7 @@ export schema TangledLinkEntry { readonly did: string; readonly githubId: string
 export schema TangledLinks { readonly links: ReadonlyArray<TangledLinkEntry> }
 export schema TangledOwnLink { readonly did: string; readonly handle: string; readonly linkedAt: string }
 export schema TangledLinkMine { readonly link: TangledOwnLink | null }
-export schema TangledUnlinked { readonly unlinked: boolean }
+export schema TangledUnlinked { readonly unlinked: true }
 
 export schema TangledLinkOutcome = "linked" | "cancelled" | "failed" | "taken"
 
