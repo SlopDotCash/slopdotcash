@@ -28,4 +28,8 @@ it(`refuses a project where the sponsor owned project terms carry a signed assig
   expect(projectOf(projectOfFields({ terms: "sponsor-owned" }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned" }, assignment: {} } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned", claimedLegalHolder: "Demo Labs" }, assignment: { assignee: "Demo Labs", signedAt: "not-a-date", instrumentUrl: "not a url", fileSha256: "x", version: "" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: "sponsor-owned" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: [] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned", claimedLegalHolder: "Demo Labs" }, assignment: { assignee: "Demo Labs", fileSha256: "a".repeat(64), instrumentUrl: "https://user:pass@example.com/instrument", signedAt: "2026-12-01T00:00:00.000Z", version: "1" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned", claimedLegalHolder: "Demo Labs" }, assignment: { assignee: "Demo Labs", fileSha256: "a".repeat(64), instrumentUrl: "https://example.com/instrument#frag", signedAt: "2026-12-01T00:00:00.000Z", version: "1" } } }))).toBeUndefined();
 });
