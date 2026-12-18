@@ -290,7 +290,7 @@ export async function runCli(options: RunCliOptions): Promise<number> {
   }
 
   if (first === "help") {
-    const targetName = tail[0] ?? "";
+    const targetName = (tail[0] ?? "").trim();
     const target = byName.get(targetName);
     if (!target) {
       emitFailure(options.io, json, "help", `Unknown command "${targetName}". Run "pnpm cli --help" to list commands.`);
