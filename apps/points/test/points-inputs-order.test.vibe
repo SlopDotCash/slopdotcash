@@ -1,0 +1,20 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { compareAssembledEventOrder, comparePenaltyFeedOrder } from "../src/score/assemble/inputs.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Assembled events tied on an instant order by id code units, not the runtime collation (spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order")', () => effect {
+    const lower = { occurredAt: "2026-12-10T00:00:00.000Z", id: "PR_aBc" }
+    const upper = { occurredAt: "2026-12-10T00:00:00.000Z", id: "PR_Bcd" }
+    assert.isTrue("PR_aBc".localeCompare("PR_Bcd", "en") < 0)
+    assert.deepStrictEqual([lower, upper].sort(compareAssembledEventOrder).map((event) => event.id), ["PR_Bcd", "PR_aBc"])
+    assert.isTrue(compareAssembledEventOrder({ occurredAt: "2026-12-11T00:00:00.000Z", id: "PR_z" }, upper) < 0)
+  })
+
+  it.effect('Penalty feed rows tied on an instant order by penalty id code units, not the runtime collation (spec/points/penalties.md, "Standing is the month\'s accepted-work credits minus active debits, never below zero, whatever the order")', () => effect {
+    const lower = { occurredAt: "2026-12-10T00:00:00.000Z", id: "PR_aBc:penalty" }
+    const upper = { occurredAt: "2026-12-10T00:00:00.000Z", id: "PR_Bcd:penalty" }
+    assert.deepStrictEqual([lower, upper].sort(comparePenaltyFeedOrder).map((row) => row.id), ["PR_Bcd:penalty", "PR_aBc:penalty"])
+    assert.isTrue(comparePenaltyFeedOrder({ occurredAt: "2026-12-09T00:00:00.000Z", id: "PR_z:penalty" }, upper) < 0)
+  })
+})
