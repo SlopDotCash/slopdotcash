@@ -104,7 +104,7 @@ module node {
 }
 import { type Run, base64, python, removeDirectory, repositoryBytes, runNode, siteDirectory, skillAuthorityPython, treeFiles, urlPath } from node
 
-const frozenTemplateSha256 = "e12a980757ee2d316feb54066e8cb7688acb4ea9c600201b9beceb82f87d0008"
+const frozenTemplateSha256 = "bd4de2bef1e584e83475656a36348a76b67c90e8eb505e19afb3b6a1835ba97b"
 const pinnedCommit = "8660a61214a6427a4e66c540c7dc73d50cc7790b"
 const roles: ReadonlyArray<Role> = ["contributor", "reviewer"]
 const encoder = new TextEncoder()
@@ -969,7 +969,7 @@ const carriedOutputs: Readonly<Record<string, string>> = {
   "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "e46bd4f49a812de72e408a841b8526053e0820e6545f31676353fd80c76535f0",
   "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "c379498c82e75e78958e45b990133563cd94ca897919d259f3aa3fa643ca8a14",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.d.mts": "cbb5b0466305c37007951b25c7d1fcdc0557de690ff93e2d8db59ed4e1b0d8f0",
-  "skill-templates/skills/project-contributor-template/scripts/skill-authority.mjs": "ae3fb3861657a4df365e6c12b6acb1607403bac4f3eedc0148f7b51840a64040",
+  "skill-templates/skills/project-contributor-template/scripts/skill-authority.mjs": "3e9c5cd184e124e9a1ec628846bf33180b454c38eb4f3401d0508c1968d095c5",
   "skill-templates/skills/project-contributor-template/scripts/terms-preflight.mjs": "a87d8132d50324e0dc4ceedffc2d677980243065ec82def4847029d937acd8e5",
   "skill-templates/skills/project-contributor-template/scripts/wallet-claim.mjs": "970b46dc1b21c8848b0dffa3913b47522d60e89ce220479d01906203eb2dd32f",
   "skill-templates/skills/project-reviewer-template/SKILL.md": "df96cbafa133e91427e0a66b28c160b22b633de156d7ad492d7d1dfae054e160",
