@@ -28,7 +28,7 @@ export {
   implementationMemoRulesVersion, memoAccepts, chainedMemo, openMemoFromEnv, rulesDigest, sameFence, slowAttributionMs, watchAttribution, writeMemo, writePartialMemo,
 } from "../memo/memo.vibe"
 export { type ImplementationCollected, type ImplementationRequest, implementationFacts, publishedJournalReader } from "../implementation/facts.vibe"
-export { ImplementationMemoAudit, type ImplementationMemoStats, implementationCodeDigest, implementationMemoRulesDigest, implementationMemoRulesHash, implementationMemoRulesSources, openImplementationMemo, writeImplementationMemo } from "../implementation/memo.vibe"
+export { type ImplementationMemoStats, implementationCodeDigest, implementationMemoRulesDigest, implementationMemoRulesHash, implementationMemoRulesSources, openImplementationMemo, writeImplementationMemo } from "../implementation/memo.vibe"
 export { nativeLineProofReader, nativeProofReader } from "../implementation/native.vibe"
 export { EvidenceUnavailable } from "../evidence/artifacts.vibe"
 export { type HistoryPage, type HistorySource, type JointPage, type RepositoryJournal, journalUnserved, valueHistoryPage, valueJournal, workUnitHistory, workUnitHistoryPage, workUnitJournal } from "../feeds/value.vibe"
