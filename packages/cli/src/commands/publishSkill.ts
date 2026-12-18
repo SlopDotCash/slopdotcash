@@ -626,6 +626,17 @@ export const publishSkillCommand = defineCommand({
       };
     }
 
+    for (const [name, present, applies] of [
+      ["--registry", flags.registry !== undefined, "publish"],
+      ["--token-env", flags["token-env"] !== undefined, "publish"],
+      ["--out", flags.out !== undefined, "package or publish"],
+      ["--allow-working-tree", flags["allow-working-tree"], "publish"],
+    ] as const) {
+      if (present && !applies.split(" or ").includes(rawAction)) {
+        return { ok: false, message: `${name} only takes effect with ${applies}.`, exitCode: 2 };
+      }
+    }
+
     const rawSkill = flags.skill ?? "slop-contributor";
     if (!isSkillSelection(rawSkill)) {
       return {
