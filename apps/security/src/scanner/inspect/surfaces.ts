@@ -91,6 +91,8 @@ const INSTALL_FILES = new Set([
   "tasks.json",
   "tox.ini",
   "tox.toml",
+  ".pre-commit-config.yaml",
+  ".pre-commit-hooks.yaml",
   "devcontainer.json",
   "gnumakefile",
   "dockerfile",
