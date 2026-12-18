@@ -27,7 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+}).check(Schema.makeFilter((reward) => reward.honorSystem === undefined || (reward.honorSystem === true && reward.kind === "monthly-pool" && /^[1-9]\d*$/u.test(reward.monthlyCapMinor)), { expected: "the honor system promise needs a positive monthly pool still holds once more still holds" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
