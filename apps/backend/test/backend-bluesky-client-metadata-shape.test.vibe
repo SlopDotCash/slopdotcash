@@ -1,0 +1,25 @@
+// spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present"
+import { assert, describe, it } from "@effect/vitest"
+import { ClientMetadata } from "../src/client/bluesky.vibe"
+
+describe("bluesky client metadata shape", () => {
+  it("names its client and redirect uris", () => {
+    const good = {
+      client_id: "https://example.com/oauth/bluesky/client-metadata.json",
+      client_name: "Slop Cash",
+      client_uri: "https://example.com",
+      redirect_uris: ["https://example.com/oauth/bluesky/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      scope: "atproto",
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_signing_alg: "ES256",
+      dpop_bound_access_tokens: true,
+      jwks: { keys: [{ kid: "key-1", alg: "ES256", use: "sig" }] },
+    }
+    assert.strictEqual(Schema.is(ClientMetadata)(good), true)
+    assert.strictEqual(Schema.is(ClientMetadata)({}), false)
+    assert.strictEqual(Schema.is(ClientMetadata)({ ...good, redirect_uris: [] }), false)
+    assert.strictEqual(Schema.is(ClientMetadata)({ ...good, jwks: { keys: [{}] } }), false)
+  })
+})

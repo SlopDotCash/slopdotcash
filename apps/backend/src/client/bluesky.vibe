@@ -14,7 +14,22 @@ export schema BlueskyOutcome = "connected" | "cancelled" | "unsupported" | "fail
 export const blueskyOutcomeParameter = "bluesky"
 export const blueskyReturnFragment = "conversation"
 
-const ClientMetadata = Schema.Record(Schema.String, Schema.Unknown)
+const ClientMetadataText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const ClientMetadataList = Schema.Array(ClientMetadataText).check(Schema.isMinLength(1))
+const ClientMetadataKeys = Schema.Array(Schema.Record(Schema.String, Schema.Unknown)).check(Schema.isMinLength(1)).check(Schema.makeFilter((value: ReadonlyArray<Readonly<Record<string, unknown>>>) => value.every((key) => typeof key.kid === "string" && key.kid.length > 0)))
+export const ClientMetadata = Schema.Struct({
+  client_id: ClientMetadataText,
+  client_name: ClientMetadataText,
+  client_uri: ClientMetadataText,
+  redirect_uris: ClientMetadataList,
+  grant_types: ClientMetadataList,
+  response_types: ClientMetadataList,
+  scope: ClientMetadataText,
+  token_endpoint_auth_method: Schema.Literal("private_key_jwt"),
+  token_endpoint_auth_signing_alg: Schema.Literal("ES256"),
+  dpop_bound_access_tokens: Schema.Literal(true),
+  jwks: Schema.Struct({ keys: ClientMetadataKeys }),
+})
 const bluesky = { access: "public", rejected: "bluesky_unavailable", cache: "no-store" } as const
 
 export const blueskyClientMetadata = route({ method: "GET", path: "/oauth/bluesky/client-metadata.json", access: "public", limitKib: 1, request: undefined, answer: ClientMetadata, rejected: "not_found", cache: { browserSeconds: 300 } })
