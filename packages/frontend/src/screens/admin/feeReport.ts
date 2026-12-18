@@ -36,7 +36,8 @@ function totalHolds(total: FeeConversionTotal): boolean {
 
 /** @throws {never} */
 export function wellFormedReport(report: FeeReport): boolean {
-  return report.routes.every(routeHolds) && report.totals.every(totalHolds);
+  const networks = report.routes.map((route) => route.network);
+  return new Set(networks).size === networks.length && report.routes.every(routeHolds) && report.totals.every(totalHolds);
 }
 
 /** @throws {never} */
