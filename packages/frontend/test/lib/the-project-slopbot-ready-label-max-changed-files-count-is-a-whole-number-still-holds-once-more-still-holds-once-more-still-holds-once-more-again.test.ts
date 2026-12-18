@@ -19,6 +19,7 @@ it(`reads a project where the project slopbot ready label max changed files coun
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: 1 } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: 20 } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: 300 } } }))).toBeDefined();
 });
 
 it(`refuses a project where the project slopbot ready label max changed files count is a whole number still holds once more still holds once more still holds once more does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
@@ -28,4 +29,5 @@ it(`refuses a project where the project slopbot ready label max changed files co
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: true } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: 0 } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: -1 } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedFiles: 301 } } }))).toBeUndefined();
 });
