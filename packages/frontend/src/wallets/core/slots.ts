@@ -43,7 +43,7 @@ function recordOf(value: unknown): SlotRecord | undefined {
   const allowed = ["attemptId", "request", "hash", "candidate"];
   if (!keys.every((key) => allowed.includes(key))) return undefined;
   const { attemptId, request, hash, candidate } = record;
-  if (typeof attemptId !== "string" || attemptId === "" || typeof request !== "string" || request === "") return undefined;
+  if (typeof attemptId !== "string" || typeof request !== "string" || (attemptId === "" && request === "")) return undefined;
   if ((hash !== undefined && (typeof hash !== "string" || hash === "")) || (candidate !== undefined && (typeof candidate !== "string" || candidate === ""))) return undefined;
   return { attemptId, request, ...(hash === undefined ? {} : { hash }), ...(candidate === undefined ? {} : { candidate }) };
 }
