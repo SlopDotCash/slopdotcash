@@ -10,6 +10,7 @@ const lineBreaks = /\r\n?|[\n\v\f\u0085\u2028\u2029]/gu;
 const hidden = /[\p{Cf}\p{Co}\p{Cs}]|(?!\n)\p{Cc}/gu;
 const joiners = /[\u200c\u200d]/u;
 const blanks = /[^\S\n]+/gu;
+const invisibleBlanks = /[\u2800\u3164\uffa0\u115f\u1160]/gu;
 const anyBlank = /\s+/gu;
 const edgeBlanks = /^ | $/gmu;
 const paragraphGaps = /\n{3,}/gu;
@@ -25,7 +26,8 @@ export function cleanText(input: unknown, lines: Lines): string {
   const visible = input
     .replace(lineBreaks, "\n")
     .replace(hidden, (found) => (joiners.test(found) ? found : found === "\t" ? " " : ""))
-    .replace(stackedMarks, "$1");
+    .replace(stackedMarks, "$1")
+    .replace(invisibleBlanks, " ");
   const spaced = lines === "joined" ? visible.replace(anyBlank, " ") : visible.replace(blanks, " ").replace(edgeBlanks, "").replace(paragraphGaps, "\n\n");
   const trimmed = spaced.trim();
   if (showsNothing(trimmed)) return "";
