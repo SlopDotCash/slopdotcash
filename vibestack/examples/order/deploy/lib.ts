@@ -149,14 +149,20 @@ export const parseOrderPath = (method: string, pathname: string): OrderRoute => 
     if (!pathname.startsWith(before) || !pathname.endsWith(after) || pathname.length <= before.length + after.length) continue;
     const raw = pathname.slice(before.length, pathname.length - after.length);
     if (raw.includes("/")) continue;
+    const upper = endpoint.method.toUpperCase();
     let id: string;
     try {
       id = decodeURIComponent(raw);
     } catch {
-      return { kind: "invalid" };
+      if (upper === method) return { kind: "invalid" };
+      if (!allowed.includes(upper)) allowed.push(upper);
+      continue;
     }
-    if (!SAFE_ID.test(id)) return { kind: "invalid" };
-    const upper = endpoint.method.toUpperCase();
+    if (!SAFE_ID.test(id)) {
+      if (upper === method) return { kind: "invalid" };
+      if (!allowed.includes(upper)) allowed.push(upper);
+      continue;
+    }
     if (upper === method) return { kind: "ok", id, endpoint };
     if (!allowed.includes(upper)) allowed.push(upper);
   }
