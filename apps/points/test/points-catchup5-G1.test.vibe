@@ -214,7 +214,7 @@ effect function unsplittableSearch(tolerant: boolean, totalCount: number, return
   return { collected: typeof collected === "string" ? collected : collected.map((node) => node.id), left }
 }
 
-effect function minimumSliceWithinRetry(reconciles: boolean) {
+effect function minimumSliceWithinRetry(reconciles: boolean, rightCount = 947) {
   const stats = { searchSliceCount: 0 }
   const parent = try searchRange(from, from + 2_000)
   const left = try searchRange(from, from + 1_000)
@@ -227,7 +227,7 @@ effect function minimumSliceWithinRetry(reconciles: boolean) {
     }
     const ids = range === left
       ? ["A", "B", reconciles && parentReads === 2 ? "C" : "A"]
-      : Array.from({ length: 947 }, (_, index) => `R_${index}`)
+      : Array.from({ length: rightCount }, (_, index) => `R_${index}`)
     return { totalCount: ids.length, nodes: ids.map((id) => ({ id })), hasNextPage: false, endCursor: null }
   }
   const result = try collectSearch({
@@ -259,6 +259,7 @@ it.effect('A split Search range whose children disagree with the parent is repea
       cappedComplete: try unsplittableSearch(true, 960, 960),
       nestedReconciled: try minimumSliceWithinRetry(true),
       nestedKept: try minimumSliceWithinRetry(false),
+      nestedFirstAttempt: try minimumSliceWithinRetry(false, 948),
     },
     {
       reconciled: { collected: Array.from({ length: 587 }, (_, index) => `I_${index}`), parentStarts: 2, slices: 4, queries: 19, left: [] },
@@ -271,6 +272,7 @@ it.effect('A split Search range whose children disagree with the parent is repea
       cappedComplete: { collected: Array.from({ length: 960 }, (_, index) => `I_${index}`), left: [] },
       nestedReconciled: { count: 950, parentReads: 2, markers: [] },
       nestedKept: { count: 949, parentReads: 2, markers: [secondRange, try searchRange(from, from + 2_000)] },
+      nestedFirstAttempt: { count: 950, parentReads: 1, markers: [secondRange] },
     },
   )
 })
