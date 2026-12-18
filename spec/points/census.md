@@ -848,7 +848,10 @@ collection no item is unchanged. For an unchanged merged pull request the
 delta takes from the base the saved acceptance answer of its merge, and its
 value decision while the Slopbot journal rows for it are exactly the base's
 rows and every pull request its evidence relates to, including a carrier
-that merged it, is unchanged too. A decision whose evidence named a reference
+that merged it, is unchanged too. A pull request a saved decision relates
+to, as opposed to the decided pull request or a joint member, counts as
+unchanged when the delta did not read it again, whether or not the base holds
+it (operator decision, 17 December 2026). A decision whose evidence named a reference
 that could not be read, or rests on an observed branch state, is never taken
 from the base. A joint decision is taken from the base only while its own
 journal rows, the latest record of every member's value history and the
@@ -875,7 +878,7 @@ read again next run. A `strict` collection reads every line proof live and
 neither reuses nor saves one (operator decision, 12 December 2026), so its
 reads and its result are those of a collection from before modes existed,
 whatever the memo holds. A delta can differ from a full read at the same
-cutoff in six known ways, each corrected by the weekly full read: a mention
+cutoff in seven known ways, each corrected by the weekly full read: a mention
 of an unchanged pull request from outside the window that does not change
 its update time; a commit email that GitHub links to another account; an
 item that changed but that search, the event log and the open list all
@@ -883,14 +886,19 @@ missed; a reused value decision whose context file or recovery source, read
 at a pinned commit, would no longer be readable or would read differently;
 an item whose own pages kept changing while the delta read it again, which
 keeps the base's version for that run and is on the dirty list for the next;
-and an acceptance answer, saved in the base or reused on the value side,
+an acceptance answer, saved in the base or reused on the value side,
 for an unchanged pull request whose base branch history was rewritten
-afterwards, which a full read would read again.
+afterwards, which a full read would read again; and a reused value decision
+that relates to a pull request the base does not hold and that changed
+without search, the event log or the open list finding it.
 
 ```quint
 pure def reusesSaved(delta: bool, inBase: bool, readAgain: bool): bool = delta and inBase and not(readAgain)
 pure def lawStrictAndFullNeverReuse(inBase: bool, readAgain: bool): bool = not(reusesSaved(false, inBase, readAgain))
 pure def lawReadAgainIsNeverReused(delta: bool, inBase: bool): bool = not(reusesSaved(delta, inBase, true))
+pure def relatedUnchanged(delta: bool, readAgain: bool): bool = delta and not(readAgain)
+pure def lawStrictAndFullNeverTrustRelated(readAgain: bool): bool = not(relatedUnchanged(false, readAgain))
+pure def lawRelatedReadAgainIsNeverUnchanged(delta: bool): bool = not(relatedUnchanged(delta, true))
 pure def decisionReused(unchangedItem: bool, sameRows: bool, memberReadAgain: bool): bool =
   unchangedItem and sameRows and not(memberReadAgain)
 pure def lawChangedRowsRecompute(unchangedItem: bool, memberReadAgain: bool): bool =
