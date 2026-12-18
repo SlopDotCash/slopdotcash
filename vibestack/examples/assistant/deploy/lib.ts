@@ -205,7 +205,7 @@ export const validateHearPayload = (
   }
   let saveCard: string | undefined;
   if (payload.saveCard !== undefined) {
-    if (typeof payload.saveCard !== "string" || payload.saveCard.length === 0 || payload.saveCard.length > MAX_CARD_LENGTH) {
+    if (typeof payload.saveCard !== "string" || payload.saveCard.trim().length === 0 || payload.saveCard.length > MAX_CARD_LENGTH) {
       return { ok: false, status: 400, error: "saveCard must be a non-empty string" };
     }
     saveCard = payload.saveCard;
