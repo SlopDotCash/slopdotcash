@@ -91,7 +91,9 @@ const WantedNode = Schema.Struct({
   url: Schema.optionalKey(Schema.Unknown),
   closedByPullRequestsReferences: Schema.optionalKey(Schema.NullOr(Schema.Struct({ totalCount: Schema.Number }))),
 })
-const WantedData = Schema.Struct({ repository: Schema.NullOr(Schema.Struct({ issues: Schema.Struct({ nodes: Schema.Array(WantedNode) }) })) })
+export const WantedData = Schema.Struct({ repository: Schema.NullOr(Schema.Struct({ issues: Schema.Struct({ nodes: Schema.Array(WantedNode).check(Schema.isMaxLength(wantedIssuesStored)) }) })) })
+
+export { wantedIssuesStored }
 
 export error ReadFailed { failure: string }
 

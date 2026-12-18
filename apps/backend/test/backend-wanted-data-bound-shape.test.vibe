@@ -1,0 +1,12 @@
+// spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"
+import { assert, describe, it } from "@effect/vitest"
+import { WantedData, wantedIssuesStored } from "../src/projects/mergeActivity/github.vibe"
+
+describe("wanted data bound shape", () => {
+  it("keeps wanted issues inside the requested page size", () => {
+    const data = (count: number) => ({ repository: { issues: { nodes: Array.from({ length: count }, () => ({})) } } })
+    assert.strictEqual(Schema.is(WantedData)(data(wantedIssuesStored)), true)
+    assert.strictEqual(Schema.is(WantedData)(data(wantedIssuesStored + 1)), false)
+    assert.strictEqual(Schema.is(WantedData)({ repository: null }), true)
+  })
+})
