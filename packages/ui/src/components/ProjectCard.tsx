@@ -34,6 +34,8 @@ export type ProjectCardProps = {
   className?: string;
 };
 
+const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false && node !== "";
+
 const avatar = "size-14 shrink-0 rounded-avatar bg-popover";
 
 /** A project in a list, as one link to its page: its picture and name, what it is, and what it pays. */
@@ -57,14 +59,14 @@ export function ProjectCard({ children, name, image, icon, lazy = false, descrip
           <span aria-hidden className={cn(avatar, "grid place-items-center text-2xl font-extrabold")}>{initialOf(name)}</span>
         )}
         <CardTitle className="min-w-0 flex-1 text-name leading-none font-extrabold tracking-tight break-words uppercase lg:text-2xl xl:text-3xl [&_svg]:inline-block [&_svg]:align-baseline [&_svg]:text-primary-hover">
-          {icon ? <>{icon}{" "}</> : null}
+          {shown(icon) ? <>{icon}{" "}</> : null}
           {name}
         </CardTitle>
         {link ? <ArrowRight aria-hidden className="size-6 shrink-0 text-muted-foreground group-hover:translate-x-0.5 group-hover:text-primary motion-safe:transition-transform motion-safe:duration-fast motion-safe:ease-standard" /> : null}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         {description ? <p className="max-w-165 text-base leading-summary text-muted-foreground max-md:text-copy xl:text-xl">{description}</p> : null}
-        {amount || tags ? (
+        {amount || shown(tags) ? (
           <p className="mt-auto flex flex-wrap items-baseline gap-x-2 gap-y-1.5">
             {amount || unit ? <span className="min-w-0 wrap-anywhere">
               {amount ? <strong className="font-sans text-amount font-bold tracking-amount lg:text-amount-lg xl:text-4xl">{amount}</strong> : null}
@@ -74,7 +76,7 @@ export function ProjectCard({ children, name, image, icon, lazy = false, descrip
             {tags}
           </p>
         ) : null}
-        {lines ? <div className="flex flex-col gap-1 text-sm text-primary-hover">{lines}</div> : null}
+        {shown(lines) ? <div className="flex flex-col gap-1 text-sm text-primary-hover">{lines}</div> : null}
         {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
       </div>
     </Card>
