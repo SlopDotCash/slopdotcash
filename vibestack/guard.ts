@@ -273,11 +273,68 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+function clangFormatWrites(words: string[], dir: string): string[] {
+  if (!/^clang-format(?:-\d+)?$/.test(words[0] ?? "")) return [];
+  let inplace = false;
+  let dryRun = false;
+  let dumpConfig = false;
+  let replacementsXml = false;
+  let helpOrVersion = false;
+  let filesList = false;
+  let stdinOnly = false;
+  let skipFallback = false;
+  let lines = false;
+  let offsetOrLength = false;
+  const operands: string[] = [];
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "--") { operands.push(...words.slice(i + 1)); break; }
+    if (word.startsWith("@")) return [];
+    if (!word.startsWith("-") || word === "-") { operands.push(word); continue; }
+    if (word.startsWith("---")) return [];
+    const body = word.replace(/^-+/, "");
+    const eq = body.indexOf("=");
+    const name = eq === -1 ? body : body.slice(0, eq);
+    const attached = eq === -1 ? undefined : body.slice(eq + 1);
+    if (["i", "n", "dry-run", "dump-config", "output-replacements-xml", "Werror", "fail-on-incomplete-format", "sort-includes", "verbose", "help", "help-list", "version"].includes(name)) {
+      if (attached !== undefined && attached !== "true" && attached !== "false") return [];
+      const on = attached !== "false";
+      if (name === "i") inplace = on;
+      if (name === "n" || name === "dry-run") dryRun = on;
+      if (name === "dump-config") dumpConfig = on;
+      if (name === "output-replacements-xml") replacementsXml = on;
+      if (name === "help" || name === "help-list" || name === "version") helpOrVersion = on;
+      continue;
+    }
+    if (!["assume-filename", "cursor", "fallback-style", "ferror-limit", "files", "length", "lines", "offset", "qualifier-alignment", "style", "Wno-error"].includes(name)) return [];
+    let value = attached;
+    if (value === undefined) {
+      if (words[i + 1] === undefined) return [];
+      value = words[i + 1]!; i++;
+    }
+    if (value === "") return [];
+    if (["cursor", "ferror-limit", "length", "offset"].includes(name) && !/^\d+$/.test(value)) return [];
+    if (name === "lines" && !/^\d+:\d+$/.test(value)) return [];
+    if (name === "Wno-error" && value !== "unknown") return [];
+    if (name === "files") filesList = true;
+    if (name === "assume-filename" || name === "cursor") stdinOnly = true;
+    if (name === "fallback-style" && value === "none") skipFallback = true;
+    if (name === "lines") lines = true;
+    if (name === "offset" || name === "length") offsetOrLength = true;
+  }
+  if (!inplace || dryRun || dumpConfig || replacementsXml || helpOrVersion || filesList || stdinOnly || skipFallback) return [];
+  if (!operands.length || operands.some((word) => word.startsWith("-") || word.startsWith("@"))) return [];
+  if (lines && offsetOrLength) return [];
+  if ((lines || offsetOrLength) && operands.length !== 1) return [];
+  return operands.map((target) => path.resolve(dir, target));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a `clang-format -i` run edits in place, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...clangFormatWrites(command(words), dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
