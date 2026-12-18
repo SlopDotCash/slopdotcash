@@ -26,7 +26,7 @@ def validate_skill(skill_path):
         return False, "SKILL.md exceeds the 1 MiB validation limit"
 
     try:
-        content = skill_md.read_text(encoding="utf-8")
+        content = skill_md.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         return False, "SKILL.md must be valid UTF-8"
     if not content.startswith("---"):
