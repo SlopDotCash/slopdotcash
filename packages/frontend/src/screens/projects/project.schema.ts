@@ -27,7 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+}).check(Schema.makeFilter((reward) => reward.kind !== "monthly-pool" || !(reward.chain === "base" || reward.chain === "solana" || reward.chain === "robinhood" || reward.chain === "ethereum") || !/^(?:0|[1-9]\d*)$/u.test(reward.monthlyCapMinor) || BigInt(reward.monthlyCapMinor) <= (reward.chain === "solana" ? (1n << 64n) - 1n : (1n << 128n) - 1n), { expected: "the monthly pool cap fits its chain amount range still holds once more" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
