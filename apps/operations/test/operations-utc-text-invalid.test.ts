@@ -1,0 +1,12 @@
+// spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"
+import { describe, expect, it } from "vitest";
+import { utcText } from "../src/notify/utc.ts";
+
+describe("utcText", () => {
+  it("throws RangeError for an unrepresentable instant instead of returning the text Invalid Date", () => {
+    expect(() => utcText(Number.NaN)).toThrow(RangeError);
+    expect(() => utcText(Number.POSITIVE_INFINITY)).toThrow(RangeError);
+    expect(() => utcText(8_640_000_000_000_001)).toThrow(RangeError);
+    expect(utcText(0)).toBe("Thu, 01 Jan 1970 00:00:00 GMT");
+  });
+});
