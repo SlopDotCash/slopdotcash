@@ -22,6 +22,8 @@ it('reads a project where the project funding routes name supported non-overlapp
   expect(projectOf(projectOfFields({}))).toBeDefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", asset: "USDC", effectiveAt: "2026-12-01T00:00:00.000Z", network: "solana", replacedAt: null }] } }))).toBeDefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ address: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", asset: "BTC", effectiveAt: "2026-12-01T00:00:00.000Z", network: "bitcoin", replacedAt: null }] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ address: "0xAbCdEf0123456789aBcDeF0123456789AbCdEf01", asset: "USDC", effectiveAt: "2026-12-01T00:00:00.000Z", network: "base", replacedAt: null }] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ address: "0x1111111111111111111111111111111111111111", asset: "USDC", effectiveAt: "2026-12-01T00:00:00.000Z", network: "base", replacedAt: "2027-01-01T00:00:00.000Z" }, { address: "0x1111111111111111111111111111111111111111", asset: "USDC", effectiveAt: "2027-01-01T00:00:00.000Z", network: "base", replacedAt: null }] } }))).toBeDefined();
 });
 
 it('refuses a project where the project funding routes name supported non-overlapping receiving addresses still still holds does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
@@ -40,4 +42,5 @@ it('refuses a project where the project funding routes name supported non-overla
   expect(projectOf(projectOfFields({ funding: { addresses: [{ address: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", asset: "USDC", effectiveAt: "2026-12-01T00:00:00.000Z", network: "base", replacedAt: null }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ address: "11111111111111111111111111111111", asset: "USDC", effectiveAt: "2026-12-01T00:00:00.000Z", network: "solana", replacedAt: null }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ address: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdp", asset: "BTC", effectiveAt: "2026-12-01T00:00:00.000Z", network: "bitcoin", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ address: "0xEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE", asset: "USDC", effectiveAt: "2026-12-01T00:00:00.000Z", network: "base", replacedAt: null }] } }))).toBeUndefined();
 });

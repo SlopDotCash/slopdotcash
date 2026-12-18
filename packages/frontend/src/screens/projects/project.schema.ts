@@ -93,11 +93,10 @@ const FundingRoutes = Schema.Struct({ addresses: Schema.Array(FundingRoute) }).c
     ? base58Length(value) === 32 && value !== "11111111111111111111111111111111"
     : network === "bitcoin"
       ? bitcoinAddress(value)
-      : /^0x[0-9a-f]{40}$/u.test(value) && value !== "0x0000000000000000000000000000000000000000" && value !== "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+      : /^0x[0-9a-fA-F]{40}$/u.test(value) && value.toLowerCase() !== "0x0000000000000000000000000000000000000000" && value.toLowerCase() !== "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
   const routes = funding.addresses;
   if (routes.length > 32) return false;
-  const seen = new Set();
-  return routes.every((route, index) => { if (!Object.hasOwn(assets, route.network) || assets[route.network] !== route.asset || !receivingAddress(route.network, route.address)) return false; if (route.replacedAt !== null && route.replacedAt <= route.effectiveAt) return false; const key = `${route.network}:${route.asset}:${route.address}`; if (seen.has(key)) return false; seen.add(key); return routes.slice(0, index).filter((other) => other.network === route.network && other.asset === route.asset).every((other) => (other.replacedAt !== null && other.replacedAt <= route.effectiveAt) || (route.replacedAt !== null && route.replacedAt <= other.effectiveAt)); }); }, { expected: "the project funding routes name supported non-overlapping receiving addresses still still holds" }));
+  return routes.every((route, index) => { if (!Object.hasOwn(assets, route.network) || assets[route.network] !== route.asset || !receivingAddress(route.network, route.address)) return false; if (route.replacedAt !== null && route.replacedAt <= route.effectiveAt) return false; return routes.slice(0, index).filter((other) => other.network === route.network && other.asset === route.asset).every((other) => (other.replacedAt !== null && other.replacedAt <= route.effectiveAt) || (route.replacedAt !== null && route.replacedAt <= other.effectiveAt)); }); }, { expected: "the project funding routes name supported non-overlapping receiving addresses still still holds" }));
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
