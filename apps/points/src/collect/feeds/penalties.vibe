@@ -56,7 +56,10 @@ effect function penaltyRecords(projectId: string, history: boolean, allowLegacy:
       const row = try decodedFeed(PublishedRow, raw, penaltyFeed, recordRefused)
       if (row.item_node_id <= after || (nextAfter !== null && row.item_node_id > nextAfter)) try refuse("Penalty feed page is out of order")
       if (version === penaltyHistoryVersion) full.push(try historyRecord(row, projectId))
-      else active.push({ itemNodeId: row.item_node_id, authorGithubId: row.author_github_id, category: row.category, tableVersion: row.table_version, debitThirds: row.debit_thirds, period: row.period, recordedAt: row.recorded_at })
+      else {
+        if (publishedPenaltyDebitThirds(row.category, row.table_version) !== row.debit_thirds) try refuse("Penalty history breaks the published penalty table")
+        active.push({ itemNodeId: row.item_node_id, authorGithubId: row.author_github_id, category: row.category, tableVersion: row.table_version, debitThirds: row.debit_thirds, period: row.period, recordedAt: row.recorded_at })
+      }
     }
     if (nextAfter === null) return (version === penaltyHistoryVersion ? { kind: "history", records: full } : { kind: "active", records: active }) satisfies PenaltyRead
     const last = version === penaltyHistoryVersion ? full.at(-1)?.itemNodeId : active.at(-1)?.itemNodeId
