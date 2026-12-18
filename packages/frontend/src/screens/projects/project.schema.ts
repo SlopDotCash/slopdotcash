@@ -43,7 +43,7 @@ const Bounty = Schema.Struct({
 });
 
 const Participation = Schema.Union([
-  Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }),
+  Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String.check(Schema.makeFilter((id) => /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/.test(id), { expected: "the archived project successor id is a shaped project id still holds once more" })) }),
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((record) => record.participation?.state !== "archived" || record.participation.successorProjectId !== record.id, { expected: "the archived project successor id is a shaped project id still holds once more" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
