@@ -122,7 +122,8 @@ function viewedBalance(balance: FinalizedFeeWalletBalance | null): LedgerView["b
 export function ledgerView(ledger: BurnLedger): LedgerView | undefined {
   const bought = parseBaseUnits(ledger.bought);
   const burned = parseBaseUnits(ledger.burned);
-  const entries = complete(ledger.lines.map(entryOf));
+  const mapped = complete(ledger.lines.map(entryOf));
+  const entries = mapped === undefined || new Set(mapped.map((entry) => entry.id)).size !== mapped.length ? undefined : mapped;
   const legs = complete(ledger.legs.filter((leg) => leg.kind === "bridge").map(bridgeLegOf));
   if (bought === undefined || burned === undefined || entries === undefined || legs === undefined) return undefined;
   return {
