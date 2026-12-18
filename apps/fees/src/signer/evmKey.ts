@@ -14,9 +14,9 @@ export interface EvmKey {
 /** @throws {never} */
 export function evmKey(secret: string): EvmKey | undefined {
   const text = secret.trim();
-  if (!/^0x[0-9a-fA-F]{64}$/u.test(text)) return undefined;
+  if (!/^0[xX][0-9a-fA-F]{64}$/u.test(text)) return undefined;
   try {
-    const account = privateKeyToAccount(text as Hex);
+    const account = privateKeyToAccount(`0x${text.slice(2)}` as Hex);
     return {
       address: account.address.toLowerCase() as Address,
       sign: (transaction) => account.signTransaction({ type: "eip1559", ...transaction }),
