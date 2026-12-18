@@ -116,6 +116,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
   },
+  { name: "vidcli-api-key", regex: /\bvidcli_live_[0-9A-Za-z]{49}(?![0-9A-Za-z])/g },
+  { name: "pase-api-key", regex: /\bpase_[0-9a-fA-F]{8}_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "melodata-api-key", regex: /\bmelo_sk_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "nadifin-api-key", regex: /\bndf_live_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
 ];
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
