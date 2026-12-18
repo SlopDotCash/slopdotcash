@@ -9,6 +9,9 @@ describe("runs validation repository and githubUrl guards", () => {
     expect(validRepository("org/.")).toBe(false);
     expect(validRepository("./repo")).toBe(false);
     expect(validRepository("../repo")).toBe(false);
+    expect(validRepository(".../...")).toBe(false);
+    expect(validRepository("org/...")).toBe(false);
+    expect(validRepository(".../repo")).toBe(false);
 
     expect(validRepository("SlopDotCash/slopdotcash")).toBe(true);
     expect(validRepository("acme.org/widget.js")).toBe(true);
