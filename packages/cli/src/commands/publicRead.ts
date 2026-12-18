@@ -23,6 +23,9 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
   if (target.origin !== baseOrigin) {
     throw new Error(`${pathname} escapes origin ${baseOrigin}`);
   }
+  if (target.username !== "" || target.password !== "") {
+    throw new Error(`${pathname} carries credentials for origin ${baseOrigin}`);
+  }
   const signal = AbortSignal.timeout(30_000);
   let response: Response;
   for (let redirects = 0; ; redirects += 1) {
@@ -39,6 +42,9 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
     }
     if (next.origin !== baseOrigin) {
       throw new Error(`${pathname} escapes origin ${baseOrigin}`);
+    }
+    if (next.username !== "" || next.password !== "") {
+      throw new Error(`${pathname} carries credentials for origin ${baseOrigin}`);
     }
     if (redirects >= 5) {
       throw new Error(`${pathname} redirected too many times`);
