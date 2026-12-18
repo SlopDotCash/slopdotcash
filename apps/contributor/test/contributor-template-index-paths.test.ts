@@ -53,6 +53,10 @@ describe("templateIndex path validation", () => {
     "SKILL.md.",
     "references /guide.md",
     "references./guide.md",
+    "PROVENANCE.json::$DATA",
+    "project.json::$DATA",
+    "PROVENANCE.json:evil",
+    "references/guide:evil.md",
   ])("rejects unsafe template path %j in templateGroup and decodeTemplateIndex", (badPath) => {
     const files = [
       { path: "SKILL.md", bytes: bytes("skill") },
