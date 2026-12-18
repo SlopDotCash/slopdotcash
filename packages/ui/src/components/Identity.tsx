@@ -31,7 +31,7 @@ export function Identity({ login, href, avatarUrl, detail, size = "md", classNam
             login
           )}
         </Name>
-        {detail ? <span className="truncate text-xs text-muted-foreground">{detail}</span> : null}
+        {detail !== undefined && detail !== null && detail !== false && detail !== "" ? <span className="truncate text-xs text-muted-foreground">{detail}</span> : null}
       </div>
     </div>
   );
