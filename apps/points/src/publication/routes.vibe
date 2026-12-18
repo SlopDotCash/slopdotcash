@@ -20,7 +20,7 @@ effect function journalPage(query: URLSearchParams) {
   const pinned = query.get("batch")
   if (pinned !== null && pinned !== "" && pinned !== batch.digest) return refused(getPointsJournal.journalChanged)
   const limit = Math.min(journalPageSize, Math.max(0, batch.revision_count - after))
-  const page = try first(PageRows, sql`SELECT json_group_array(json(payload)) AS rows FROM (SELECT payload FROM points_revisions ORDER BY rowid LIMIT ${limit} OFFSET ${after})`)
+  const page = try first(PageRows, sql`SELECT json_group_array(json(payload)) AS rows FROM (SELECT payload FROM points_revisions WHERE rowid > ${after} AND rowid <= ${after + limit} ORDER BY rowid)`)
   const revisions: unknown = try Effect.try(() => JSON.parse(page?.rows ?? "[]") as unknown)
   const coverage: unknown = try Effect.try(() => JSON.parse(batch.coverage) as unknown)
   const count = Array.isArray(revisions) ? revisions.length : 0

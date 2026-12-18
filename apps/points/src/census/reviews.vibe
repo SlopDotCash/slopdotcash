@@ -4,6 +4,7 @@ import { type UnavailableSource, ensureEstimatedBudget, executeNodeBatch, review
 import type { Actor } from "../kernels/scoring/selection.ts"
 import { CensusBroken } from "./collect.vibe"
 import { type DirtyList, type Rereads, goneIds, leaveOutGone } from "../collect/delta/dirty.vibe"
+import { leaveOutMalformed } from "../collect/merged/wire.vibe"
 import type { HeadState, HeadVote } from "./headDecision.ts"
 
 module verified {
@@ -93,6 +94,14 @@ export effect function presentNodes(document: string, asked: ReadonlyArray<strin
   return { ids, data: undefined }
 }
 
+effect function censusEntry(value: unknown, id: string, path: string) {
+  const node = decodeNode(value) catch effect () => { throw new CensusBroken({ message: `${path} did not match the requested pull request` }) }
+  if (node.__typename !== "PullRequest" || node.id !== id) throw new CensusBroken({ message: `${path} did not match the requested pull request` })
+  if (!Number.isSafeInteger(node.reviews.totalCount) || node.reviews.totalCount < 0) throw new CensusBroken({ message: `${path}.reviews.totalCount must be a non-negative integer` })
+  if (!Number.isFinite(Date.parse(node.updatedAt))) throw new CensusBroken({ message: `${path}.updatedAt must be an ISO timestamp` })
+  return { reviewCount: node.reviews.totalCount, updatedAt: node.updatedAt } satisfies ReviewCensusEntry
+}
+
 export effect function collectReviewCensus(references: ReadonlyArray<{ readonly id: string }>, reservedPasses = 1, rereads?: Rereads) {
   const batches = chunks(references, reviewDetailBatchSize)
   try ensureEstimatedBudget(batches.length * reservedPasses)
@@ -104,12 +113,12 @@ export effect function collectReviewCensus(references: ReadonlyArray<{ readonly 
     if (!Array.isArray(nodes)) throw new CensusBroken({ message: "data.nodes must be an array" })
     if (nodes.length !== batch.length) throw new CensusBroken({ message: `GitHub returned ${nodes.length} review census nodes for ${batch.length} requested IDs` })
     for (const [index, id] of batch.entries()) {
-      const path = `data.nodes[${index}]`
-      const node = decodeNode(nodes[index]) catch effect () => { throw new CensusBroken({ message: `${path} did not match the requested pull request` }) }
-      if (node.__typename !== "PullRequest" || node.id !== id) throw new CensusBroken({ message: `${path} did not match the requested pull request` })
-      if (!Number.isSafeInteger(node.reviews.totalCount) || node.reviews.totalCount < 0) throw new CensusBroken({ message: `${path}.reviews.totalCount must be a non-negative integer` })
-      if (!Number.isFinite(Date.parse(node.updatedAt))) throw new CensusBroken({ message: `${path}.updatedAt must be an ISO timestamp` })
-      census.set(id, { reviewCount: node.reviews.totalCount, updatedAt: node.updatedAt })
+      const entry: ReviewCensusEntry | undefined = censusEntry(nodes[index], id, `data.nodes[${index}]`) catch effect (error) => {
+        if (rereads === undefined) throw error
+        try leaveOutMalformed(rereads, id, "review census entry cannot be read", error)
+        return undefined
+      }
+      if (entry !== undefined) census.set(id, entry)
     }
   }
   return census satisfies ReviewCensus

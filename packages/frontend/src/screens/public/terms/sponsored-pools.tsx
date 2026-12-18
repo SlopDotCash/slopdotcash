@@ -4,27 +4,24 @@ import type { TermsPage } from "./terms.ts";
 
 export const sponsoredPools: TermsPage = {
   title: "Sponsored pools",
-  stamp: "Terms set 18 November 2026. Terms updated 7 December 2026. Status updated 14 December 2026.",
+  stamp: "Terms set 18 November 2026. Terms updated 7 December 2026. Status updated 16 December 2026.",
   status: (
     <>
       <p>
         <strong>
-          Status: entries are closed and the proposal is filed. Nothing is
-          funded or approved.
+          Status: the first round is closed. Holders voted for no change, so
+          no pool is sponsored.
         </strong>{" "}
-        Four projects are on the ballot: SPAWN Backrooms, gocode, fly.ai and
-        Kickback. Holders vote on Tuesday 15 December 2026, from 17:00 UTC,
-        for 24 hours. There are six choices: no change, sponsor one of the four
-        projects only, or sponsor all four. A sponsored pool gets 250 USDG a
-        month for January to March 2027.
+        Four projects were on the ballot: SPAWN Backrooms, gocode, fly.ai and
+        Kickback. The vote ran for 24 hours from 15 December 2026, 17:00 UTC,
+        and closed on 16 December 2026. No treasury money moved. All four
+        projects stay on Slop Cash, and merged work on them counts as it did
+        before.
       </p>
       <p>
-        Kickback has not yet merged a pull request from an outside contributor
-        and is on the ballot as an exception; its pool would pay only for
-        outside work that is merged.
-      </p>
-      <p>
-        The link to the market will be on this page when it opens.
+        We will likely run another decision market on sponsored pools in the
+        future, and repos will be able to enter again. The dates will be on
+        this page when they are set.
       </p>
     </>
   ),

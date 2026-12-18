@@ -426,9 +426,6 @@ export function aggregateProject(pInput: unknown) {
     kind: asNullableString(r.kind),
     capDisplay: asNullableString(r.monthlyCapDisplay),
     chain: asNullableString(r.chain),
-    paymentMode: asNullableString(r.paymentMode),
-    fundingState: asNullableString(r.fundingState),
-    committedMinor: r.committedMinor ?? null,
     feeBasisPoints: r.feeBasisPoints ?? null,
     authority: asNullableString(authority?.state),
     repository: asNullableString(links?.repository),
@@ -539,7 +536,7 @@ export async function discover(fetchJson: JsonFetcher): Promise<RecordSources> {
 }
 
 export const LEADERBOARD_PARTS_FORMAT = "slop-leaderboard-parts-v1";
-export const MAX_LEADERBOARD_BYTES = 64 * 1024 * 1024;
+export const MAX_LEADERBOARD_BYTES = 256 * 1024 * 1024;
 export const MAX_LEADERBOARD_PART_BYTES = 8 * 1024 * 1024;
 export const MAX_LEADERBOARD_FILE_BYTES = 25 * 1024 * 1024;
 const HEX64 = /^[a-f0-9]{64}$/u;

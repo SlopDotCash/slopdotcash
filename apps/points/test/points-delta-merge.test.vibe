@@ -8,7 +8,7 @@ import { outboundVia } from "@repo/platform/http"
 import type { Fetcher } from "@repo/platform/bindings"
 import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { type DecodedBase, decodeBase, encodeBase } from "../src/collect/base/base.vibe"
-import { written } from "../src/collect/base/canonical.ts"
+import { written } from "./support/canonical.ts"
 import { deltaWindowOf, deltaWork, mergeWork } from "../src/collect/delta/merge.vibe"
 import { changedSince } from "../src/collect/delta/changed.vibe"
 import { dirtyList } from "../src/collect/delta/dirty.vibe"
@@ -21,7 +21,7 @@ import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { windowBounds } from "../src/window/window.vibe"
 import { acceptedReviewHistoryJson, registryOrigin, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { closeQuietly, deltaWorld, editBody, mergedPull, nodeIdOf, openItems, recordingProbes, touch } from "./support/delta/world.ts"
+import { closeQuietly, commentNodes, deltaWorld, editBody, mergedPull, nodeIdOf, openItems, recordingProbes, touch } from "./support/delta/world.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -216,6 +216,47 @@ describe(`Merge a delta into the base (${rule})`, () => {
     }
   })
 
+  it.live("a pull request whose unchanged text already named another merged pull request in the base does not read that one again and still scores as a full read does", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        try Effect.try(() => editBody(world, world.pulls.stacked, `Follows #${world.pulls.bulk}`, iso(start - 10 * minute)))
+        const base = try savedBase((try collected(world, start)).collection)
+        try Effect.try(() => touch(world, world.pulls.stacked, after(10)))
+        const cutoff = start + 60 * minute
+        const full = try collected(world, cutoff)
+        let probes: Array<ReadonlyArray<string>> = []
+        const delta = try collected(world, cutoff, { mode: "delta", base }, (fetcher) => {
+          const recording = recordingProbes(fetcher)
+          probes = recording.probes
+          return recording.fetcher
+        })
+        try check(() => {
+          assert.strictEqual(probes.length, 1)
+          assert.isFalse(probes.flat().includes(world.ids.bulk))
+          assert.deepStrictEqual(scored(delta.raw), scored(full.raw))
+        })
+      })
+    }
+  })
+
+  it.live("a changed comment deleted on GitHub beside one still there leaves the delta reading the rest", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try savedBase((try collected(world, start)).collection)
+        try Effect.try(() => touch(world, world.pulls.stacked, after(10)))
+        const cutoff = start + 60 * minute
+        const full = try collected(world, cutoff)
+        const delta = try collected(world, cutoff, { mode: "delta", base: { ...base, dirty: ["IC_live", "IC_deleted"] } }, (fetcher) => commentNodes(fetcher, "IC_live", "IC_deleted"))
+        try check(() => {
+          assert.deepStrictEqual(scored(delta.raw), scored(full.raw))
+          assert.strictEqual(delta.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt, after(10))
+        })
+      })
+    }
+  })
+
   it.live("a delta that needs more rounds or items than allowed stops and says to read everything instead", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
@@ -226,13 +267,13 @@ describe(`Merge a delta into the base (${rule})`, () => {
         const enough = try directDelta(world, base, cutoff, { rounds: 2, items: 3 })
         const rounds = try Effect.flip(directDelta(world, base, cutoff, { rounds: 1, items: 3 }))
         const items = try Effect.flip(directDelta(world, base, cutoff, { rounds: 2, items: 2 }))
-        const dirty = Array.from({ length: 5001 }, (_, index) => `PR_missing${index}`)
+        const dirty = Array.from({ length: 80_001 }, (_, index) => `PR_missing${index}`)
         const defaults = try Effect.flip(collected(world, cutoff, { mode: "delta", base: { ...base, dirty } }))
         try check(() => {
           assert.deepStrictEqual(new Set(enough.reread), new Set([world.ids.stacked, world.ids.paired, world.ids.bulk]))
           assert.deepStrictEqual([tagOf(rounds), messageOf(rounds)], ["DeltaRefused", "A delta still reached new items after 1 rounds; read everything instead"])
           assert.deepStrictEqual([tagOf(items), messageOf(items)], ["DeltaRefused", "A delta would read more than 2 items again; read everything instead"])
-          assert.deepStrictEqual([tagOf(defaults), messageOf(defaults)], ["DeltaRefused", "A delta would read more than 5000 items again; read everything instead"])
+          assert.deepStrictEqual([tagOf(defaults), messageOf(defaults)], ["DeltaRefused", "A delta would read more than 80000 items again; read everything instead"])
         })
       })
     }

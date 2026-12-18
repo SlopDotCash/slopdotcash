@@ -105,6 +105,56 @@ effect function withStalePull(world: World) {
   })
 }
 
+const originalNumber = 45
+const acceptedCopyNumber = 50
+const openMentionNumber = 60
+const laterCopyNumber = 61
+const strangerMergeNumber = 62
+const linkedFollowUpNumber = 63
+
+effect function mentionPull(world: World, number: number, author: string, path: string, state: "open" | "closed" | "merged", mergedBy = "ada") {
+  const files = { [path]: `export const value = "${path}";\n` }
+  const head = try Effect.try(() => world.fake.world.addCommit(repository, { branch: `mention-${number}`, parents: [world.base], message: `Add ${path}`, author, date: "2026-11-09T00:00:00Z", files }))
+  const merge = state !== "merged" ? undefined : try Effect.try(() => world.fake.world.addCommit(repository, { branch: `mention-merge-${number}`, parents: [world.base, head], message: `Merge pull request #${number}`, author: mergedBy, date: "2026-11-11T00:00:00Z", files }))
+  try Effect.try(() => world.fake.world.addPull({
+    repo: repository,
+    number,
+    author,
+    title: `Pull ${number}`,
+    createdAt: "2026-11-09T00:00:00Z",
+    headSha: head,
+    commits: [head],
+    files: [{ path, status: "added", additions: 1, deletions: 0, patch: `@@ -0,0 +1 @@\n+export const value = "${path}";` }],
+    ...(state === "closed" ? { state: "closed" as const, closedAt: "2026-11-10T00:00:00Z" } : {}),
+    ...(merge === undefined ? {} : { mergedAt: "2026-11-11T00:00:00Z", mergeCommit: merge }),
+  }))
+}
+
+effect function withMentionPulls(world: World) {
+  try Effect.try(() => world.fake.world.addUser({ id: 666, login: "eve" }))
+  try mentionPull(world, originalNumber, "grace", "shared.ts", "closed")
+  try mentionPull(world, acceptedCopyNumber, "ada", "shared.ts", "merged")
+  try mentionPull(world, openMentionNumber, "eve", "open.ts", "open")
+  try mentionPull(world, laterCopyNumber, "eve", "shared.ts", "closed")
+  try mentionPull(world, strangerMergeNumber, "eve", "stranger.ts", "merged", "grace")
+  try mentionPull(world, linkedFollowUpNumber, "ada", "follow.ts", "closed")
+}
+
+effect function mentionGroup(world: World, number: number, mentions: ReadonlyArray<number>) {
+  const collected = try collectEvidence({ repository, number, policy: registered(world) })
+  const pull = try Effect.try(() => world.fake.world.pull(repository, number))
+  const relatedPullRequests = try Effect.try(() => mentions.map((mention) => ({ id: world.fake.world.pull(repository, mention).nodeId, number: mention, url: `https://github.com/${repository}/pull/${mention}`, repository })))
+  const head = collected.pull.head.sha
+  const merge = collected.pull.merge_commit_sha ?? ""
+  const shape = try Effect.try(() => world.fake.represent.pull(repository, number))
+  try answerNext(world.fake, `/commits/${head}/pulls`, [shape])
+  try scriptCensus(world.fake, censusAnswer(world, [{ id: pull.nodeId, number, mergedAt: collected.pull.merged_at ?? "", baseRefOid: world.base, headRefOid: head, mergeCommit: merge, listed: [head], total: 1 }]))
+  provide groupReadsOver() {
+    const group = try collectValueGroup({ evidence: { ...collected, relatedPullRequests }, policy: { sha: world.base, text: policyText } }, startAt, [groupRepository(world), otherProject])
+    return group?.map(({ evidence }) => evidence.pull.number)
+  }
+}
+
 const laterMonthNumber = 30
 
 effect function withLaterMonthPull(world: World) {
@@ -245,6 +295,7 @@ const Started = Layer.unwrap(effect {
   try withBatchPull(world)
   try withBatchPull(world, earlyBatchNumber, "2026-11-04T23:59:56Z")
   try withStalePull(world)
+  try withMentionPulls(world)
   try withLaterMonthPull(world)
   try withLaterMonthLargePull(world)
   try withPreStartLargePull(world)
@@ -461,5 +512,19 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const carriers = try octopusCarriers(elsewhere)
 
     try same({ carriers: carriers?.map((carrier) => carrier.number).sort(), carrierReads: carrierReads() - before }, { carriers: [20, 21], carrierReads: 1 })
+  })
+
+  it.effect('A mention by a stranger never holds a group: an open pull request, a later copy of its edit and another contributor\'s merge are left out, while an earlier unmerged original and the author\'s own work still join (spec/slopbot/workUnits.md, "A mention joins two pull requests only from someone with standing")', () => effect {
+    const { world } = try Journey
+    const alone = try mentionGroup(world, acceptedCopyNumber, [])
+    const open = try mentionGroup(world, acceptedCopyNumber, [openMentionNumber])
+    const laterCopy = try mentionGroup(world, acceptedCopyNumber, [laterCopyNumber])
+    const merged = try mentionGroup(world, acceptedCopyNumber, [strangerMergeNumber])
+    const original = try mentionGroup(world, acceptedCopyNumber, [originalNumber])
+    const own = try mentionGroup(world, acceptedCopyNumber, [linkedFollowUpNumber])
+
+    try same({ alone, open, laterCopy, merged, original, own }, {
+      alone: [50], open: [50], laterCopy: [50], merged: [50], original: [50, 45], own: [50, 63],
+    })
   })
 })

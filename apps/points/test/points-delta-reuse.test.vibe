@@ -8,7 +8,7 @@ import { outboundVia } from "@repo/platform/http"
 import type { Fetcher } from "@repo/platform/bindings"
 import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { decodeBase, encodeBase } from "../src/collect/base/base.vibe"
-import { revived, written } from "../src/collect/base/canonical.ts"
+import { revived, written } from "./support/canonical.ts"
 import { implementationFacts } from "../src/collect/implementation/facts.vibe"
 import { type ImplementationMemo, emptyImplementationMemo, parseImplementationMemo } from "../src/collect/implementation/memo.vibe"
 import type { AcceptedLineProof, ProofReader } from "../src/collect/implementation/native.vibe"
@@ -231,6 +231,18 @@ function sortedEntries<V>(map: ReadonlyMap<string, V> | undefined) {
   return [...(map ?? new Map<string, V>())].sort(([left], [right]) => left.localeCompare(right))
 }
 
+describe('An accepted implementation that cannot be read stays unresolved (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => {
+  it.live("a full or delta run reads the other pull requests and marks the one unresolved; a strict run stops", () => effect {
+    const given = fixture()
+    const nodes = new Map(given.nodes).set("PR_2", { id: "PR_2", mergeCommit: "garbled", commits: { totalCount: 2 } })
+    provide Layer.mergeAll(graphOver(nodes, []), books, webCrypto) {
+      const tolerant = try facts({ ...given, nodes }, undefined, [])
+      const strict = try Effect.exit(facts({ ...given, nodes }, undefined, [], undefined, true))
+      try Effect.try(() => assert.deepStrictEqual([[...tolerant.history.unresolvedImplementationSources], Exit.isFailure(strict)], [["PR_2"], true]))
+    }
+  })
+})
+
 describe(`Reuse an unchanged item's saved answers (${rule})`, () => {
   it.live("a delta asks GitHub for the acceptance of read-again pull requests only, refuses a base without saved acceptance answers, and scores as a full read does", () => effect {
     const world = try Effect.try(() => seeded())
@@ -264,7 +276,7 @@ describe(`Reuse an unchanged item's saved answers (${rule})`, () => {
     }
   })
 
-  it.live("an item counts as unchanged only when the base holds it and the delta neither read it again nor samples it live", () => effect {
+  it.live("an item counts as unchanged only when the base holds it and the delta neither read it again nor samples it live, and a related pull request counts as unchanged whether or not the base holds it", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
       try scoped(effect {
@@ -275,6 +287,10 @@ describe(`Reuse an unchanged item's saved answers (${rule})`, () => {
           assert.isFalse(reuse.unchanged(world.ids.stacked))
           assert.isFalse(reuse.unchanged(world.ids.paired))
           assert.isFalse(reuse.unchanged("PR_unknown"))
+          assert.isTrue(reuse.relatedUnchanged("PR_unknown"))
+          assert.isTrue(reuse.relatedUnchanged(world.ids.bulk))
+          assert.isFalse(reuse.relatedUnchanged(world.ids.stacked))
+          assert.isFalse(reuse.relatedUnchanged(world.ids.paired))
         })
       })
     }

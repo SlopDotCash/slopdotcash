@@ -1,4 +1,4 @@
-// spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask"; spec/backend/intakeCap.md, "Story: Pause new contributors while the review queue is full"
+// spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask"; spec/backend/intakeCap.md, "Story: Pause new contributors while the review queue is full"
 import { assert, layer } from "@effect/vitest"
 import { FetchHttpClient } from "effect/http"
 import type { D1Database } from "@repo/platform/bindings"
@@ -423,7 +423,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
     })
   })
 
-  it.effect('An unpaid ask closes its pull request a day later and not before, a paid or reopened one stays open, work that answers a wanted issue stays open, an unreadable link waits a day, and an ask without a timer never closes (spec/slopbot/submissionFeeGate.md, "An ask still unpaid a day later closes the pull request")', () => effect {
+  it.effect('An unpaid ask closes its pull request an hour later and not before, a paid or reopened one stays open, work that answers a wanted issue stays open, an unreadable link waits a day, and an ask without a timer never closes (spec/slopbot/submissionFeeGate.md, "An ask still unpaid an hour later closes the pull request")', () => effect {
     const { fees } = try FeeWorld
     const stateOf = effect (number: number) => try Effect.try(() => fees.fake.world.pull(repo, number).state)
     const unpaidOne = try opened("Left unpaid", t0 - 1000)
@@ -433,9 +433,9 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const issue = try wantedIssue(t0 - day)
     const wanted = try opened("Wanted work", t0 - 1000, `Closes #${issue}`)
     for (const number of [unpaidOne, paidOne, older, unread, wanted]) try gated(number, t0)
-    const promised = try Effect.try(() => fees.fake.world.pull(repo, unpaidOne).comments.some((comment) => comment.body.includes("still unpaid 24 hours after this comment, Slopbot closes this pull request")))
+    const promised = try Effect.try(() => fees.fake.world.pull(repo, unpaidOne).comments.some((comment) => comment.body.includes("still unpaid 1 hour after this comment, Slopbot closes this pull request")))
     try Effect.promise(() => fees.db.prepare("UPDATE slopbot_fee_gates SET next_check_at = NULL, auto_close_at = NULL WHERE repository_id = ? AND pull_number = ?").bind(repositoryId, older).run())
-    const early = [(try refreshed(unpaidOne, t0 + hour)).outcome, try stateOf(unpaidOne)]
+    const early = [(try refreshed(unpaidOne, t0 + hour / 2)).outcome, try stateOf(unpaidOne)]
     try paidBy(paidOne, t0 + 2 * hour)
     try refreshed(paidOne, t0 + 3 * hour)
     fees.sent.length = 0
@@ -461,7 +461,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
     })
   })
 
-  it.effect('An ask without a timer that is claimed while the setting is off and then cannot be read keeps its day-long backoff and never closes, and an ask repeated after a withdrawn payment never closes either (spec/slopbot/submissionFeeGate.md, "An ask still unpaid a day later closes the pull request"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again")', () => effect {
+  it.effect('An ask without a timer that is claimed while the setting is off and then cannot be read keeps its day-long backoff and never closes, and an ask repeated after a withdrawn payment never closes either (spec/slopbot/submissionFeeGate.md, "An ask still unpaid an hour later closes the pull request"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again")', () => effect {
     const { fees } = try FeeWorld
     const stateOf = effect (number: number) => try Effect.try(() => fees.fake.world.pull(repo, number).state)
     const older = try opened("Asked before the rule, then unreadable", t0 - 1000)

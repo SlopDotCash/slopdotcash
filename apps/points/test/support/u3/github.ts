@@ -98,6 +98,13 @@ export function gatewayText(fake: GitHubFake, times: number): void {
 }
 
 /** @throws {never} */
+export function executionFailure(fake: GitHubFake, times: number): void {
+  for (let index = 0; index < times; index += 1) {
+    fake.alterNext(/^POST \/graphql$/u, () => Response.json({ data: null, errors: [{ message: "Something went wrong while executing your query on 2026-12-16T23:08:45Z. Please include `808E:E0323` when reporting this issue." }] }));
+  }
+}
+
+/** @throws {never} */
 export function withRateLimit(fake: GitHubFake, remaining: number, resetAt: number, limit = 5000): void {
   fake.alterNext(/^POST \/graphql$/u, async (response) => {
     const body = (await response.json()) as { readonly data?: Readonly<Record<string, unknown>> };

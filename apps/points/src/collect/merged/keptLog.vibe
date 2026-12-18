@@ -9,6 +9,7 @@ const eventPageLimit = 1000
 export const maxEventPages = 2000
 const maxEventPageBytes = 4 * 1024 * 1024
 const eventTimeoutMs = 30_000
+const eventRetryDelaysMs = [250, 2_000]
 
 schema LoggedPageEvent {
   readonly seq: number
@@ -69,7 +70,7 @@ effect function writeJson(path: string, value: unknown) {
   if (!placed) fs.remove(temporary, { force: true }) catch () => undefined
 }
 
-export effect function eventPage(origin: string, after: number) {
+effect function eventPageOnce(origin: string, after: number) {
   const client = try HttpClient.HttpClient
   const url = `${origin}/v1/github-events?after=${after}&limit=${eventPageLimit}`
   const read = effect {
@@ -81,6 +82,16 @@ export effect function eventPage(origin: string, after: number) {
     return Schema.decodeUnknownEffect(LoggedPage)(value) catch () => undefined
   }
   return timeout(provideService(read, FetchHttpClient.RequestInit, { redirect: "error" }), Duration.millis(eventTimeoutMs)) catch () => undefined
+}
+
+export effect function eventPage(origin: string, after: number) {
+  let answer = try eventPageOnce(origin, after)
+  for (const delayMs of eventRetryDelaysMs) {
+    if (answer !== undefined) break
+    try sleep(Duration.millis(delayMs))
+    answer = try eventPageOnce(origin, after)
+  }
+  return answer
 }
 
 export effect function newestEventSeq(origin: string = eventLogOrigin) {

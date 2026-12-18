@@ -15,7 +15,7 @@ import { type IssueRecord, type PullRequestRecord, type ReviewRecord, hydrateIss
 import { MergedRecordInvalid, type MergedOutcome, type NodeReference, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
 import { type OpenRecords, openRecords, recordedHydration } from "../run/openFacts.vibe"
 import type { Collection, OpenCollection } from "../run/pipeline.vibe"
-import { type ChangedSet, DeltaRefused, type OpenListing, relatedClosure } from "./changed.vibe"
+import { type ChangedSet, DeltaRefused, type OpenListing, carriedRelations, relatedClosure } from "./changed.vibe"
 import type { Rereads } from "./dirty.vibe"
 
 export { DeltaRefused }
@@ -46,8 +46,9 @@ const deltaNodeStatesQuery = `
   query LeaderboardDeltaNodeStates($ids: [ID!]!) {
     nodes(ids: $ids) {
       __typename
-      ... on PullRequest { id state mergedAt closedAt repository { id } }
-      ... on Issue { id state closedAt repository { id } }
+      id
+      ... on PullRequest { state mergedAt closedAt repository { id } }
+      ... on Issue { state closedAt repository { id } }
     }
     rateLimit { cost limit remaining resetAt }
   }
@@ -440,6 +441,7 @@ export effect function deltaWork<E, R>(input: DeltaInput<E, R>) {
   try withinLimits(input, 1, reread.size)
   const state = try freshState(input, repositories)
   const failed = input.rereads?.failed ?? new Set<string>()
+  const carried = carriedRelations(input.base)
   let pending: ReadonlyArray<string> = [...seeds]
   for (let round = 1; ; round += 1) {
     try withinLimits(input, round, reread.size)
@@ -447,7 +449,7 @@ export effect function deltaWork<E, R>(input: DeltaInput<E, R>) {
     const kept = new Set([...reread].filter((id) => !failed.has(id)))
     const fresh = try freshWork(input, state, kept)
     const merged = mergeWork(input.base.work, fresh.work, kept, input.window)
-    const reached = relatedClosure({ ...input.base, work: merged.work, ...openOf(merged.work) }, seeds)
+    const reached = relatedClosure({ ...input.base, work: merged.work, ...openOf(merged.work) }, seeds, carried)
     const extra = [...new Set([...merged.stale, ...fresh.missing, ...reached])].filter((id) => !reread.has(id))
     const kindChanged = [...merged.stale].some((id) => kept.has(id))
     if (extra.length === 0 && !kindChanged) {

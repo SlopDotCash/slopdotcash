@@ -26,6 +26,7 @@ schema TimelinePull { readonly id: string; readonly timelineItems: TimelineItems
 schema TimelineRepository { readonly pullRequest: TimelinePull | null }
 schema TimelineAnswer { readonly repository: TimelineRepository | null }
 
+schema PublicRepository { readonly private: boolean }
 schema ReferencedItem { readonly __typename: string; readonly id?: string; readonly number?: number; readonly url?: string }
 schema ReferencedRepository { readonly id?: string; readonly isPrivate: boolean; readonly nameWithOwner: string; readonly issueOrPullRequest: ReferencedItem | null }
 schema RateLimit { readonly cost: number; readonly limit: number; readonly remaining: number; readonly resetAt: string }
@@ -79,6 +80,13 @@ effect function renamedIdentity(owner: string, name: string) {
   const github = try GitHub
   const answer: RenamedAnswer | undefined = github.graphql(repositoryQuery, { owner, name }, RenamedAnswer) catch () => undefined
   return answer?.repository ?? undefined
+}
+
+effect function confirmedAbsent(owner: string, name: string) {
+  const found = (try GitHub).json(`/repos/${owner}/${name}`, PublicRepository) catch effect (error) => {
+    return error._tag === "NotFound" ? { private: true } : undefined
+  }
+  return found?.private === true
 }
 
 export effect function relatedPullRequests(repository: string, number: number, pullId: string, sourceTexts: ReadonlyArray<string>, completeTimeline?: ReadonlyArray<TimelineNode>) {
@@ -148,6 +156,7 @@ export effect function relatedPullRequests(repository: string, number: number, p
     }
     const found = result?.repository ?? undefined
     if (found === undefined || found.isPrivate !== false) {
+      if (found?.isPrivate === true || (try confirmedAbsent(targetOwner, targetName))) continue
       limitations.push("Outgoing reference is unavailable or private")
       continue
     }

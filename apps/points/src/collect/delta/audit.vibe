@@ -1,4 +1,4 @@
-// spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
+// spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"
 import { millisOf } from "@repo/platform/clock"
 import { auditSampled, differenceVerdict } from "../../../gen/points__census.effect.vibe"
 import { executeNodeBatch, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
@@ -90,6 +90,14 @@ function differingPaths(first: Collection, live: Collection, id: string) {
   return paths
 }
 
+function journalOf(collection: Collection, id: string) {
+  const rows = (decisions: ReadonlyArray<{ readonly sourceId: string; readonly decision: unknown }>) => decisions.filter((row) => row.sourceId === id).flatMap((row) => {
+    const { decision } = row
+    return decision !== null && typeof decision === "object" && "history" in decision && Array.isArray(decision.history) ? decision.history as ReadonlyArray<unknown> : []
+  })
+  return [rows(collection.value.valueDecisions), rows(collection.value.jointValueDecisions)]
+}
+
 effect function updatedAts(ids: ReadonlyArray<string>) {
   const found = new Map<string, string>()
   for (const batch of chunks(ids, reviewDetailBatchSize)) {
@@ -125,5 +133,6 @@ export effect function implementationVerdicts(first: Collection, live: Collectio
 
 export effect function auditVerdicts(firstRaw: unknown, liveRaw: unknown, first: Collection, live: Collection, sample: ReadonlySet<string>, sinceMs: number, excusedIds: ReadonlySet<string>) {
   const differing = [...new Set(compareScored(firstRaw, liveRaw, new Set()).map((difference) => difference.nodeId).filter((id) => sample.has(id)))].sort()
-  return try verdicts(differing, (id) => differingPaths(first, live, id), sample.size, sinceMs, excusedIds)
+  const recorded = differing.filter((id) => !same(journalOf(first, id), journalOf(live, id)))
+  return try verdicts(differing, (id) => differingPaths(first, live, id), sample.size, sinceMs, new Set([...excusedIds, ...recorded]))
 }
