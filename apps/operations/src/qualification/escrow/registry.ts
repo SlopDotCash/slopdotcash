@@ -60,12 +60,14 @@ export const reviewedRegistry: Registry = { evm: REVIEWED_FACTORIES.flatMap(evmO
 
 /** @throws {never} */
 export function reviewedEvmOf(registry: Registry, network: string): ReviewedEvm | undefined {
-  return registry.evm.find((entry) => entry.network === network);
+  const wanted = network.trim().toLowerCase();
+  return registry.evm.find((entry) => entry.network.toLowerCase() === wanted);
 }
 
 /** @throws {never} */
 export function reviewedSolanaOf(registry: Registry, network: string): ReviewedSolana | undefined {
-  return registry.solana.find((entry) => entry.network === network);
+  const wanted = network.trim().toLowerCase();
+  return registry.solana.find((entry) => entry.network.toLowerCase() === wanted);
 }
 
 /** @throws {never} */
