@@ -65,7 +65,7 @@ function payloadValue(payload: AgentPayload, prompt: string, skill: string): str
 
 /** @throws {never} */
 export function siteOrigin(origin: string): string {
-  return origin.replace(/\/$/u, "");
+  return origin.replace(/([^:\/])\/+$/u, "$1");
 }
 
 /** @throws {never} */
