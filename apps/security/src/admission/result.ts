@@ -304,6 +304,8 @@ function scanReviewOf(value: unknown, name: string): ScanReview {
   const status = oneOf(item.status, `${name}.status`, scanReviewStatuses);
   const completed = status === "completed";
   if (!completed && (item.verdict !== null || item.risk !== null)) reject(`${name}.verdict and risk must be null when the review did not run`);
+  if (!completed && item.findingCount !== 0) reject(`${name}.findingCount must be zero when the review did not run`);
+  if (completed && item.verdict === "no-findings" && item.findingCount !== 0) reject(`${name}.findingCount must be zero when the review found nothing`);
   return {
     provider: label(item.provider, `${name}.provider`),
     model: label(item.model, `${name}.model`),
