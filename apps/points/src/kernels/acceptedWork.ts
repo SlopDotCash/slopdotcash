@@ -3,6 +3,8 @@ import type { Award, Revision } from "./records/canonical.ts";
 
 const reviewPath = /^\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]*)$/iu;
 const reviewFragment = /^#(?:pullrequestreview-|discussion_r)[0-9]+$/u;
+const ownerName = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/u;
+const repositoryName = /^[A-Za-z0-9._-]{1,100}$/u;
 
 /** @throws {never} */
 export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) => string | undefined): string | undefined {
@@ -19,7 +21,8 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
     } catch {
       return undefined;
     }
-    if (!/^[A-Za-z0-9._-]+$/u.test(decoded)) return undefined;
+    if (!(segments.length === 0 ? ownerName : repositoryName).test(decoded)) return undefined;
+    if (segments.length === 1 && (decoded === "." || decoded === "..")) return undefined;
     segments.push(decoded);
   }
   const ownerRepo = `${segments[0] ?? ""}/${segments[1] ?? ""}`;
