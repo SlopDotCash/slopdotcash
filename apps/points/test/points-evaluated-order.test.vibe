@@ -1,0 +1,34 @@
+import { assert, it } from "@effect/vitest"
+import type { ScoreEvent, ScoringFacts } from "../src/score/facts.vibe"
+import { scoringOrder } from "../src/score/assemble/assemble.vibe"
+
+const evaluatedEvent = (id: string, occurredAt: string) => ({ id, occurredAt }) as unknown as ScoreEvent
+const factsWith = (evaluated: ReadonlyArray<ScoreEvent>) => ({ merged: [], evaluated }) as unknown as ScoringFacts
+
+it('Evaluated events tied on their instant are ranked by event ID code units inside scoringOrder, not by en collation (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const lower = evaluatedEvent("PR_aBc:evaluated", "2026-12-01T00:00:00.000Z")
+  const upper = evaluatedEvent("PR_Bcd:evaluated", "2026-12-01T00:00:00.000Z")
+  assert.isTrue(lower.id.localeCompare(upper.id, "en") < 0)
+  const order = scoringOrder(factsWith([lower, upper]))
+  assert.strictEqual(order.evaluated.get(upper.id), 0)
+  assert.strictEqual(order.evaluated.get(lower.id), 1)
+  const reversed = scoringOrder(factsWith([upper, lower]))
+  assert.strictEqual(reversed.evaluated.get(upper.id), 0)
+  assert.strictEqual(reversed.evaluated.get(lower.id), 1)
+})
+
+it('A newer evaluated event ranks before an older one whatever their IDs (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const older = evaluatedEvent("PR_aBc:evaluated", "2026-12-01T00:00:00.000Z")
+  const newer = evaluatedEvent("PR_zzz:evaluated", "2026-12-02T00:00:00.000Z")
+  const order = scoringOrder(factsWith([older, newer]))
+  assert.strictEqual(order.evaluated.get(newer.id), 0)
+  assert.strictEqual(order.evaluated.get(older.id), 1)
+})
+
+it('Same-case evaluated IDs keep their familiar order under code units (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const first = evaluatedEvent("PR_abc:evaluated", "2026-12-01T00:00:00.000Z")
+  const second = evaluatedEvent("PR_abd:evaluated", "2026-12-01T00:00:00.000Z")
+  const order = scoringOrder(factsWith([second, first]))
+  assert.strictEqual(order.evaluated.get(first.id), 0)
+  assert.strictEqual(order.evaluated.get(second.id), 1)
+})

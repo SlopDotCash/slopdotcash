@@ -70,7 +70,7 @@ interface Attributed {
   readonly attributionCoverage: AttributionCoverage
 }
 
-interface ScoringOrder {
+export interface ScoringOrder {
   readonly merged: ReadonlyMap<string, number>
   readonly evaluated: ReadonlyMap<string, number>
   readonly pulls: ReadonlyMap<string, number>
@@ -208,7 +208,7 @@ function rankOf(ids: ReadonlyArray<string>) {
   return new Map(ids.map((id, index) => [id, index] as const))
 }
 
-function scoringOrder(facts: ScoringFacts): ScoringOrder {
+export function scoringOrder(facts: ScoringFacts): ScoringOrder {
   const merged = (facts.acceptedImplementationDigests?.size ?? 0) > 0
     ? [...facts.merged].sort((left, right) => millisOf(left.mergedAt) - millisOf(right.mergedAt) || compareCodeUnits(left.id, right.id))
     : facts.merged
