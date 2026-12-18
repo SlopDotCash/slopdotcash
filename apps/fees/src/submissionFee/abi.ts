@@ -111,6 +111,7 @@ export function depositsCalldata(id: number): Hex {
 
 /** @throws {never} */
 export function decodeDeposit(data: Hex): ChainDeposit | undefined {
+  if (data.length !== 2 + 7 * 64) return undefined;
   try {
     const record = decodeFunctionResult({ abi: submissionDepositsAbi, functionName: "deposits", data });
     return {
