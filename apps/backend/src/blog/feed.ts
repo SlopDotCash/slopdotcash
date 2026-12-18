@@ -6,7 +6,7 @@ export const siteOrigin = "https://slop.cash";
 export const siteImage = { url: `${siteOrigin}/og-slop-cash.png`, width: 1200, height: 630 } as const;
 const blogAddress = `${siteOrigin}/blog`;
 const blogLine = "Guides, explainers and news from Slop.";
-const inlineMarks = /\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`|\[([^\]]+)\]\(https:\/\/[^\s)]+\)/gu;
+const inlineMarks = /\*\*((?:[^*]|\*(?!\*))+)\*\*|\*([^*]+)\*|`([^`]+)`|\[([^\]]+)\]\(https:\/\/(?:[^\s()]|\([^\s()]*\))+\)/gu;
 
 type ListedPost = Pick<BlogPostSummary, "slug" | "title" | "summary" | "authorName" | "publishedAt" | "updatedAt" | "cover" | "video">;
 type LivePost = ListedPost & { readonly publishedAt: string };
@@ -91,7 +91,7 @@ function feedItem(post: LivePost): string {
     `<guid isPermaLink="true">${escapedXml(address)}</guid>`,
     element("pubDate", new Date(post.publishedAt).toUTCString()),
     element("dc:creator", post.authorName),
-    element("description", escapedHtml(post.summary)),
+    element("description", post.summary),
     enclosure,
   ];
   return `    <item>${parts.join("")}</item>`;
@@ -131,6 +131,7 @@ function blockText(block: BlogBlock): string {
     case "heading":
       return plainText(block.text);
     case "quote":
+      return plainText(block.text);
     case "code":
     case "xpost":
       return block.text;
