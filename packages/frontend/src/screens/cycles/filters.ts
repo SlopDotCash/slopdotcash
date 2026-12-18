@@ -49,7 +49,7 @@ export function archiveOrder(cycles: ReadonlyArray<CycleIndexEntry>): ReadonlyAr
 
 /** @throws {never} */
 export function archiveView(all: ReadonlyArray<CycleIndexEntry> | undefined, requested: ArchiveFilter): ArchiveView {
-  const cycles = all ?? [];
+  const cycles = [...new Map((all ?? []).map((cycle) => [JSON.stringify([cycle.projectId, cycle.cycleId]), cycle])).values()];
   const records = cycles.map(recordOf);
   const filter = keptFilter(records, requested, all !== undefined);
   const distinct = (pick: (cycle: CycleIndexEntry) => string) => [...new Set(cycles.map(pick))];
