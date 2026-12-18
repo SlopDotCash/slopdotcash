@@ -144,6 +144,39 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Trunk, BankSync, Zuba and Amdahl credentials", () => {
+    const tokens = [
+      "trunk_v2_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "trunk_v2_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "bsk_A1b2C3d4E5f6G7h8I9j0K1L2m3N4o5P6",
+      "bsk_Z9y8X7w6V5u4T3s2R1q0P9O8N7m6L5k4",
+      "zk_live_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "zk_test_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "amdhl_" + "0123456789abcdef".repeat(3),
+      "amdhl_" + "fedcba9876543210".repeat(3),
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "trunk_v2_short",
+      "trunk_v2_abcdefghijklmnopqrst",
+      "trunk_v1_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "bsk_short",
+      "bsk_a3f5",
+      "bsk_abcdefghijklmnopqrst",
+      "zk_live_short",
+      "zk_prod_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "amdhl_short",
+      "amdhl_abc123de",
+      "amdhl_" + "0123456789abcdef".repeat(3) + "0",
+      "amdhl_" + "ghijklmnopqrstuv".repeat(3),
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
