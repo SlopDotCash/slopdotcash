@@ -144,6 +144,26 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Databento, Mapillary, iLovePDF and LandingAI credentials", () => {
+    const tokens = [
+      "db-A1b2C3d4E5f6G7h8I9j0K1L2M3N4O",
+      "db-Z9y8X7w6V5u4T3s2R1q0P9O8N7M6L",
+      "MLY|123456789012345|A1b2C3d4E5f6G7h8I9j0K1L2",
+      "MLY|987654321098765|Z9y8X7w6V5u4T3s2R1q0P9O8",
+      "secret_key_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "secret_key_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "land_sk_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "land_sk_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "db-short db-abcdefghijklmnopqrstuvwxyzabc db-12345678901234567890123456789 MLY|123|short MLY|abcdefghij|A1b2C3d4E5f6G7h8I9j0K1L2 project_public_A1b2C3d4E5f6G7h8I9j0K1L2 secret_key_short secret_key_abcdefghijklmnopqrst land_sk_short land_pk_A1b2C3d4E5f6G7h8I9j0K1L2";
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
