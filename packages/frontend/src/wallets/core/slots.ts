@@ -27,8 +27,10 @@ export function sessionSlots(): SlotStorage | undefined {
 export function slotWritable(storage: SlotStorage | undefined): boolean {
   if (storage === undefined) return false;
   try {
+    const previous = storage.getItem(probeKey);
     storage.setItem(probeKey, "1");
-    storage.removeItem(probeKey);
+    if (previous === null) storage.removeItem(probeKey);
+    else storage.setItem(probeKey, previous);
     return true;
   } catch {
     return false;
