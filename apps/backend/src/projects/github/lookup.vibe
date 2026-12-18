@@ -53,7 +53,8 @@ export function failed(failure: GitHubFailure): Refused {
 }
 
 export function validRepositoryPath(value: string): boolean {
-  return value.length <= 201 && repositoryPathPattern.test(value)
+  const [owner = "", repository = ""] = value.split("/")
+  return value.length <= 201 && githubLogin.test(owner) && repository.length <= 100 && repositoryPathPattern.test(value)
 }
 
 function record(value: unknown): Readonly<Record<string, unknown>> | undefined {

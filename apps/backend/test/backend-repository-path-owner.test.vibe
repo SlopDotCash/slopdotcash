@@ -1,0 +1,14 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { validRepositoryPath } from "../src/projects/github/lookup.vibe"
+
+describe("repository path owner", () => {
+  it("names a GitHub login and a bounded repository", () => {
+    assert.strictEqual(validRepositoryPath("owner/name"), true)
+    assert.strictEqual(validRepositoryPath("-owner/name"), false)
+    assert.strictEqual(validRepositoryPath("owner-/name"), false)
+    assert.strictEqual(validRepositoryPath("own_er/name"), false)
+    assert.strictEqual(validRepositoryPath(`${"o".repeat(40)}/name`), false)
+    assert.strictEqual(validRepositoryPath(`owner/${"r".repeat(101)}`), false)
+  })
+})
