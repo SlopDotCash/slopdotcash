@@ -263,6 +263,9 @@ export class TrackerDO extends DurableObject {
       return { ok: false, status: 400, error: "body must be a JSON object" };
     }
     const target = payload.target === undefined ? "tracker" : payload.target;
+    if (room.startsWith("smoke-")) {
+      await this.ctx.storage.setAlarm(Date.now() + SMOKE_TTL_MS);
+    }
     const current = this.ensureLoaded(true);
     if (target === "projects") {
       const event = Projects.parseEvent(payload.event);
