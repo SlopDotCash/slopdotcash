@@ -258,6 +258,10 @@ export const Code = ({ children, className }: { children: ReactNode; className?:
 );
 
 /** Collapsible inspector section with chevron, title, optional count/meta, and persistent toggle state. */
+export function nextCollapsibleOpen(prevDefault: boolean, defaultOpen: boolean, open: boolean): boolean {
+  return prevDefault !== defaultOpen ? defaultOpen : open;
+}
+
 export function CollapsibleSection({
   label,
   meta,
@@ -272,6 +276,11 @@ export function CollapsibleSection({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const [prevDefault, setPrevDefault] = useState(defaultOpen);
+  if (prevDefault !== defaultOpen) {
+    setPrevDefault(defaultOpen);
+    setOpen(nextCollapsibleOpen(prevDefault, defaultOpen, open));
+  }
   return (
     <section className={cn("flex flex-col", gap)}>
       <button
