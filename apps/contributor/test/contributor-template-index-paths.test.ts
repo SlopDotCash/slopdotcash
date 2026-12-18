@@ -9,6 +9,7 @@ import {
   templateGroup,
   templateSha256,
 } from "../src/render/templateIndex.ts";
+import { createInstallCommand, productionAuthority } from "../src/render/installerProgram.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -111,6 +112,20 @@ describe("templateIndex path validation", () => {
     expect(templateGroup("contributor", files)).toEqual({ kind: "unboundedTree" });
     const sortedPaths = ["SKILL.md", badPath].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     expect(decodeTemplateIndex(buildRawIndex(sortedPaths))).toEqual({ kind: "unboundedTree", role: "contributor" });
+  });
+
+  it("keeps the installer path validator in lockstep on trailing-dot, trailing-space and colon segments", () => {
+    const command = createInstallCommand({
+      artifactOrigin: "https://example.com",
+      skillsRoot: "/tmp/skills",
+      skillName: "example",
+      skillRepositoryPath: "skills/example",
+      authority: productionAuthority,
+    });
+    expect(command.kind).toBe("text");
+    if (command.kind === "text") {
+      expect(command.text).toContain('part.endswith(".") or part.endswith(" ") or ":" in part');
+    }
   });
 
   it("continues to accept valid sorted relative template paths", () => {
