@@ -95,6 +95,22 @@ function MoveMenu({ id, kind }: { id: string; kind: "story" | "rule" }) {
   );
 }
 
+/** Tab in a code box: two spaces at the cursor, or every line the selection touches indented by two. */
+export function indentTextBoxSelection(value: string, start: number, end: number): { text: string; start: number; end: number } {
+  if (start === end) return { text: `${value.slice(0, start)}  ${value.slice(end)}`, start: start + 2, end: end + 2 };
+  const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+  const touchesLastLine = value[end - 1] !== "\n";
+  const segmentEnd = touchesLastLine ? end : end - 1;
+  const segment = value.slice(lineStart, segmentEnd);
+  const lines = segment.split("\n").length;
+  const indented = segment.replace(/^/gm, "  ");
+  return {
+    text: `${value.slice(0, lineStart)}${indented}${value.slice(segmentEnd)}`,
+    start: start + 2,
+    end: end + 2 * lines,
+  };
+}
+
 /** A text box that grows with what it holds; in code, Tab indents. */
 const TextBox = ({ value, onChange, code = false, placeholder, label, className }: { value: string; onChange: (v: string) => void; code?: boolean; placeholder?: string; label: string; className?: string }) => (
   <Textarea value={value} rows={1} spellCheck={!code} placeholder={placeholder} aria-label={label}
@@ -104,7 +120,9 @@ const TextBox = ({ value, onChange, code = false, placeholder, label, className 
       if (!code || e.key !== "Tab" || e.shiftKey) return;
       e.preventDefault();
       const ta = e.currentTarget;
-      ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end");
+      const indented = indentTextBoxSelection(ta.value, ta.selectionStart, ta.selectionEnd);
+      ta.value = indented.text;
+      ta.setSelectionRange(indented.start, indented.end);
       onChange(ta.value);
     }} />
 );
