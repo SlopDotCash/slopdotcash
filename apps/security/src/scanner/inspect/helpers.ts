@@ -646,6 +646,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
           }
         } else if (!inline && stdinWords) missing(source.path);
       } else if (command.dynamic || command.value.includes("/")) include(command, "direct");
+      else if (/^(?:awk|gawk|mawk|nawk)$/u.test(name) && words.slice(offset).some((word) => /\bsystem\s*\(/u.test(word.value))) missing(source.path);
       else if (!NON_EXECUTING.has(name) && words.slice(offset).some((word) => launches(directory, word))) missing(source.path);
     }
   }
