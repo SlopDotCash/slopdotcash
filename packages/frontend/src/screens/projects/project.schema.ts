@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  modelPolicy: Schema.optional(Schema.Unknown.check(Schema.makeFilter((policy) => typeof policy === "object" && policy !== null && !Array.isArray(policy) && Object.keys(policy).sort().join() === "disclosureRequired,mode" && policy.mode === "open-declared" && policy.disclosureRequired === true, { expected: "the project model policy is open declared with required disclosure still holds once more again still" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
