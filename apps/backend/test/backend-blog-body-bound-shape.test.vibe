@@ -1,0 +1,12 @@
+// spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"
+import { assert, describe, it } from "@effect/vitest"
+import { Body } from "../src/blog/store.vibe"
+import { maxBlocks } from "../src/client/blog.vibe"
+
+describe("blog body bound shape", () => {
+  it("keeps a stored body inside its block limit", () => {
+    const body = (count: number) => Array.from({ length: count }, () => ({ kind: "paragraph", text: "x" }))
+    assert.strictEqual(Schema.is(Body)(body(maxBlocks)), true)
+    assert.strictEqual(Schema.is(Body)(body(maxBlocks + 1)), false)
+  })
+})

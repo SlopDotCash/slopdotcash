@@ -4,7 +4,7 @@ import { D1, type Statement, allChunked, decodedJson, first, list, rows, sql } f
 import type { BlogNoticePost } from "@repo/ports/backend"
 import type { NoticeState, Post } from "../../gen/backend__blog.effect.vibe"
 import { canClaimNotice, initial, maxNoticesPerRun, scheduled } from "../../gen/backend__blog.effect.vibe"
-import { BlogBlock, type BlogMedia, BlogMediaKind, BlogMediaType, BlogNotice, type BlogPost, type BlogPostFields, type BlogPostStatus, type BlogPostSummary, blogMediaUrl } from "../client/blog.vibe"
+import { BlogBlock, type BlogMedia, BlogMediaKind, BlogMediaType, BlogNotice, type BlogPost, type BlogPostFields, type BlogPostStatus, type BlogPostSummary, blogMediaUrl, maxBlocks } from "../client/blog.vibe"
 import { titled } from "./body.ts"
 
 schema PostRow {
@@ -49,7 +49,7 @@ schema PartRow {
 
 schema CountRow { readonly parts: number }
 
-const Body = Schema.Array(BlogBlock)
+export const Body = Schema.Array(BlogBlock).check(Schema.isMaxLength(maxBlocks))
 
 const notices: Readonly<Record<BlogNotice, NoticeState>> = { none: "NotAnnounced", claimed: "NoticeClaimed", sent: "NoticeSent", failed: "NoticeFailed" }
 
