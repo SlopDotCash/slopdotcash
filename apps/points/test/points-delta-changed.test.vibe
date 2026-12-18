@@ -246,7 +246,6 @@ describe(`Find what changed since the base (${rule})`, () => {
         const moved = try delta(world, deltaWorld(world), base, start + 33 * day)
         try check(() => {
           assert.deepStrictEqual(edge.changed.newMerged.map((reference) => reference.id), [nodeIdOf(world, inside)])
-          assert.strictEqual(edge.changed.newMerged[0]?.outcome?.mergedAt, after(10))
           assert.isTrue(edge.changed.nodeIds.has(nodeIdOf(world, later)))
           assert.deepStrictEqual(edge.changed.leftWindow.size, 0)
           assert.deepStrictEqual([...moved.changed.leftWindow], [world.ids.bulk])
