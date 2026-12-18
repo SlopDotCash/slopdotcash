@@ -27,6 +27,8 @@ export const typedAwardsBecomeExactMinorUnits = vectors<readonly [string, number
     [["1", -1], undefined],
     [["1", 37], undefined],
     [["1", 36], "1000000000000000000000000000000000000"],
+    [["00000000000000001", 6], "1000000"],
+    [["00,000,000,000,000,001", 6], "1000000"],
   ],
   ([text, decimals]) => decimalToMinor(text, decimals),
 );
