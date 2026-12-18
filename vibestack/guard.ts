@@ -273,11 +273,64 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const AGE_FLAGS = new Set(["-e", "--encrypt", "-d", "--decrypt", "-p", "--passphrase", "-a", "--armor"]);
+const AGE_VALUES = new Set(["-o", "-r", "-R", "-i", "-j"]);
+const AGE_EQUALS = ["--output=", "--recipient=", "--recipients-file=", "--identity="];
+
+function ageWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "age") return [];
+  let output: string | undefined, input: string | undefined;
+  let encrypt = false, decrypt = false, passphrase = false, armor = false, recipient = false, identity = false, stdinKey = false;
+  const take = (option: string, value: string) => {
+    if (option === "-o" || option === "--output=") output = value;
+    else if (option === "-r" || option === "--recipient=") recipient = true;
+    else if (option === "-R" || option === "--recipients-file=") { recipient = true; if (value === "-") stdinKey = true; }
+    else { identity = true; if (value === "-") stdinKey = true; }
+  };
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "" || word === "--version") return [];
+    if (AGE_FLAGS.has(word)) {
+      if (word === "-e" || word === "--encrypt") encrypt = true;
+      else if (word === "-d" || word === "--decrypt") decrypt = true;
+      else if (word === "-p" || word === "--passphrase") passphrase = true;
+      else armor = true;
+      continue;
+    }
+    if (AGE_VALUES.has(word)) {
+      const value = words[i + 1];
+      if (value === undefined || value === "") return [];
+      take(word, value);
+      i++;
+      continue;
+    }
+    const equals = AGE_EQUALS.find((prefix) => word.startsWith(prefix));
+    if (equals) {
+      const value = word.slice(equals.length);
+      if (value === "") return [];
+      take(equals, value);
+      continue;
+    }
+    if (word.length > 1 && word.startsWith("-")) return [];
+    if (input !== undefined) return [];
+    input = word;
+  }
+  if (encrypt && decrypt) return [];
+  if (passphrase && (recipient || identity)) return [];
+  if (decrypt && (passphrase || armor || recipient)) return [];
+  if (!decrypt && ((identity && !encrypt) || (!recipient && !passphrase && !identity))) return [];
+  if (stdinKey && input === undefined) return [];
+  if (output === undefined || output === "-" || /^\/dev\/(?:null|stdout|stderr)\/?$/.test(output)) return [];
+  return [path.resolve(dir, output)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file an age run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(ageWrites(command(words), dir));
   });
 }
 
