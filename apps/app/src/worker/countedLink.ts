@@ -7,7 +7,11 @@ const listed = new RegExp(`^/list/(${name})/(${name})/?$`, "u");
 const bet = new RegExp(`^/bet/(${source})/(${name})/(${name})/?$`, "u");
 const go = new RegExp(`^/go/(${source})(/.*)?$`, "u");
 
-function form(owner: string, repo: string, from: string): string {
+const ownerName = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/u;
+const repoName = /^[A-Za-z0-9._-]{1,100}$/u;
+
+function form(owner: string, repo: string, from: string): string | undefined {
+  if (!ownerName.test(owner) || !repoName.test(repo) || /^\.\.?$/u.test(repo)) return undefined;
   const target = new URL("/projects/new", home);
   target.search = new URLSearchParams({ repo: `${owner}/${repo}`, src: from }).toString();
   return target.href;
