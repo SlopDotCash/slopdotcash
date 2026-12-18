@@ -21,6 +21,10 @@ export function ranked<T extends Standing>(standings: ReadonlyArray<T>): Readonl
   return [...standings].sort(compareStandings).map((standing) => ({ rank: rankOf(totals, Math.round(standing.scoreThirds * 10)), standing }))
 }
 
+export function modelOrder(left: string, right: string) {
+  return compareCodeUnits(left, right)
+}
+
 export function sortedModels(models: Iterable<string>) {
-  return [...new Set(models)].sort((left, right) => left.localeCompare(right, "en"))
+  return [...new Set(models)].sort(modelOrder)
 }
