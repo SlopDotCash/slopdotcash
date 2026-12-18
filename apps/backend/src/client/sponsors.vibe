@@ -84,7 +84,7 @@ export schema SponsorProgrammeDetailAnswer {
   readonly intents: ReadonlyArray<SponsorBalanceIntent>
 }
 
-export schema CreateSponsorProgrammeBody {
+schema CreateRobinhoodSponsorProgrammeBody {
   readonly id?: string
   readonly projectId: string
   readonly sponsorName: string
@@ -92,13 +92,31 @@ export schema CreateSponsorProgrammeBody {
   readonly startMonth: string
   readonly months: number
   readonly monthlyBudgetMinor: string
-  readonly asset: SponsorAsset
-  readonly network: SponsorNetwork
+  readonly asset: "USDG"
+  readonly network: "robinhood"
   readonly rulesUrl: string
   readonly rulesSha256: string
   readonly termsVersion: string
   readonly termsSha256: string
 }
+
+schema CreateUsdcSponsorProgrammeBody {
+  readonly id?: string
+  readonly projectId: string
+  readonly sponsorName: string
+  readonly sponsorWebsite?: string | null
+  readonly startMonth: string
+  readonly months: number
+  readonly monthlyBudgetMinor: string
+  readonly asset: "USDC"
+  readonly network: "base" | "solana" | "ethereum"
+  readonly rulesUrl: string
+  readonly rulesSha256: string
+  readonly termsVersion: string
+  readonly termsSha256: string
+}
+
+export schema CreateSponsorProgrammeBody = CreateRobinhoodSponsorProgrammeBody | CreateUsdcSponsorProgrammeBody
 
 export schema CreateSponsorProgrammeAnswer {
   readonly programme: SponsorProgrammeSummary

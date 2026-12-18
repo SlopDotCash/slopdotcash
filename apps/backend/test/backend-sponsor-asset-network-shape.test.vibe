@@ -1,0 +1,13 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { CreateSponsorProgrammeBody } from "../src/client/sponsors.vibe"
+
+describe("sponsor asset network shape", () => {
+  it("pairs the asset with its network", () => {
+    const body = { projectId: "project", sponsorName: "Sponsor", startMonth: "2027-01", months: 1, monthlyBudgetMinor: "100", rulesUrl: "https://example.com/rules", rulesSha256: "a".repeat(64), termsVersion: "sponsor-programme-v1", termsSha256: "b".repeat(64) }
+    assert.strictEqual(Schema.is(CreateSponsorProgrammeBody)({ ...body, asset: "USDG", network: "robinhood" }), true)
+    assert.strictEqual(Schema.is(CreateSponsorProgrammeBody)({ ...body, asset: "USDC", network: "base" }), true)
+    assert.strictEqual(Schema.is(CreateSponsorProgrammeBody)({ ...body, asset: "USDC", network: "robinhood" }), false)
+    assert.strictEqual(Schema.is(CreateSponsorProgrammeBody)({ ...body, asset: "USDG", network: "solana" }), false)
+  })
+})
