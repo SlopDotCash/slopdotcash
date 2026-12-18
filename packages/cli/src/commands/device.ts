@@ -378,7 +378,8 @@ function resolveAppDir(rootDir: string, requested: string | undefined): { readon
 }
 
 function buildCommands(appRel: string, port: number, platform: NodeJS.Platform): readonly string[] {
-  const appFlag = appRel === DEFAULT_APP ? "" : ` --app ${appRel}`;
+  const quotedApp = /^[A-Za-z0-9_@%+=:,./-]+$/u.test(appRel) ? appRel : `'${appRel.replaceAll("'", "'\\''")}'`;
+  const appFlag = appRel === DEFAULT_APP ? "" : ` --app ${quotedApp}`;
   return [
     ...(platform === "darwin" ? [`pnpm cli device --ios${appFlag} --port ${String(port)}`] : []),
     `pnpm cli device --android${appFlag} --port ${String(port)}`,
