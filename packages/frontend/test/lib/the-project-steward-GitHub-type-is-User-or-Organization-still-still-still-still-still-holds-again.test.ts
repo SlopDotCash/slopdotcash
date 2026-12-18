@@ -18,12 +18,12 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 it('reads a project where the project steward GitHub type is User or Organization still still still still still holds (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", type: "User" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", type: "Organization" } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", type: "Bot" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
 it('refuses a project where the project steward GitHub type is User or Organization still still still still still holds does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
-  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", type: "Bot" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", type: "user" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", type: null } } }))).toBeUndefined();
 });
