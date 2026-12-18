@@ -317,15 +317,15 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const saved = try decoded(full)
       const statusOf = (inputs: ValueInputsRead) => (inputs.valueDecisions[0]?.decision as { readonly status: string }).status
       const askedAccounts: string[][] = []
-      const gone = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, [], undefined, withoutAccounts(handler, (id) => id === reviewerId, askedAccounts), open))
+      const gone = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true, relatedUnchanged: () => true } }, [], undefined, withoutAccounts(handler, (id) => id === reviewerId, askedAccounts), open))
       const legacy = try decoded(full)
       const legacyDecision = legacy.valueDecisions[0]?.decision as Record<string, unknown>
       delete legacyDecision["reviewActorNodeIds"]
-      const legacyGone = try inputsOf(try collected(world, feed, { ...census, prior: { read: legacy, unchanged: () => true } }, [], undefined, withoutAccounts(handler, (id) => id === reviewerId, []), open))
-      const recovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(gone), unchanged: () => true } }, [], undefined, handler, open))
-      const legacyRecovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(legacyGone), unchanged: () => true } }, [], undefined, handler, open))
+      const legacyGone = try inputsOf(try collected(world, feed, { ...census, prior: { read: legacy, unchanged: () => true, relatedUnchanged: () => true } }, [], undefined, withoutAccounts(handler, (id) => id === reviewerId, []), open))
+      const recovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(gone), unchanged: () => true, relatedUnchanged: () => true } }, [], undefined, handler, open))
+      const legacyRecovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(legacyGone), unchanged: () => true, relatedUnchanged: () => true } }, [], undefined, handler, open))
       const freshGone = try inputsOf(try collected(world, feed, census, [], undefined, withoutReviewUser(handler, "grace"), open))
-      const freshRecovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(freshGone), unchanged: () => true } }, [], undefined, handler, open))
+      const freshRecovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(freshGone), unchanged: () => true, relatedUnchanged: () => true } }, [], undefined, handler, open))
       try same({
         full: statusOf(full),
         gone: [statusOf(gone), gone.reused?.decisionsReused],
