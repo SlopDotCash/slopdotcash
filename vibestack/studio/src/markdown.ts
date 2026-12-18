@@ -8,7 +8,8 @@ export interface Item { quint: boolean; text: string }
 
 /** The key a story has in the review ledger, `## <title>`, and a rule's, `<story> / <heading>`. */
 export const storyKey = (title: string) => `## ${title.trim()}`;
-export const ruleKey = (story: string, title: string) => `${story.trim()} / ${title.trim()}`;
+const keyPart = (title: string) => title.trim().replace(/\\/gu, "\\\\").replace(/ \/ /gu, " \\/ ");
+export const ruleKey = (story: string, title: string) => `${keyPart(story)} / ${keyPart(title)}`;
 /** Which story or rule of which spec a node is, as the manifest and the page's origins name it. */
 export const nodeId = (file: string, key: string) => `${file}\0${key}`;
 /** The mark of each kind of change in the manifest (./doc.ts), in the prompt and on the page. */
@@ -89,11 +90,11 @@ export function textOf(o: Outline, tidy = false): string {
     text += line;
   };
   for (const s of o.stories) {
-    heading(`## ${s.title}\n`);
+    if (s.title || s.origin) heading(`## ${s.title}\n`);
     text += s.body;
     for (const r of s.rules) { heading(`### ${r.title}\n`); text += r.body; }
   }
-  return tidy ? text.replace(/\n\n+$/, "\n") : text;
+  return tidy && text ? `${text.replace(/\n+$/, "")}\n` : text;
 }
 
 /** A rule's body as alternating prose and quint code, trimmed, empty runs dropped. */
