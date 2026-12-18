@@ -45,7 +45,7 @@ export const penaltyLabels: Readonly<Record<string, string>> = {
   missing_evidence: "Missing PR evidence",
 };
 
-const avatarActor = /^https:\/\/avatars\.githubusercontent\.com\/u\/(\d+)(?:\?|$)/u;
+const avatarActor = /^https:\/\/avatars\.githubusercontent\.com\/u\/([1-9]\d*)(?:\?|$)/u;
 
 /** @throws {never} */
 export function currentActors(snapshot: LeaderboardSnapshot, views: ReadonlyArray<ProjectCycleView>, signedIn: ProfileActorSource | undefined): ReadonlyArray<ProfileActorSource> {
