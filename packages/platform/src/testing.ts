@@ -22,7 +22,7 @@ export interface MailBinding {
 
 /** @throws {never} */
 export function onlyTo<R extends ReturnType<MailSink>>(allowed: ReadonlyArray<string> | undefined, sink: (mail: SentMail) => R): (mail: SentMail) => R | string {
-  return allowed === undefined ? sink : (mail) => allowed.includes(mail.to) ? sink(mail) : `email to ${mail.to} is not an allowed destination`;
+  return allowed === undefined ? sink : (mail) => allowed.some((address) => address.toLowerCase() === mail.to.toLowerCase()) ? sink(mail) : `email to ${mail.to} is not an allowed destination`;
 }
 
 export interface QueueConsumer {
