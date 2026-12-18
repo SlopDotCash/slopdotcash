@@ -1,0 +1,11 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { ProjectList } from "../src/client/projects.vibe"
+
+describe("project list entry shape", () => {
+  it("names something in each listed project entry", () => {
+    assert.strictEqual(Schema.is(ProjectList)({ schemaVersion: "1", projects: [{ id: "project-1" }], restrictions: [] }), true)
+    assert.strictEqual(Schema.is(ProjectList)({ schemaVersion: "1", projects: [], restrictions: [] }), true)
+    assert.strictEqual(Schema.is(ProjectList)({ schemaVersion: "1", projects: [{}], restrictions: [] }), false)
+  })
+})

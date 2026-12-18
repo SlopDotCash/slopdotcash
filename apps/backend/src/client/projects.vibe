@@ -24,9 +24,11 @@ export schema RevisionReceipt {
 
 const JsonObject = Schema.Record(Schema.String, Schema.Unknown)
 
+const ProjectListEntry = JsonObject.check(Schema.makeFilter((value: Readonly<Record<string, unknown>>) => Object.keys(value).length > 0))
+
 export const ProjectList = Schema.Struct({
   schemaVersion: Schema.Literal("1"),
-  projects: Schema.Array(JsonObject),
+  projects: Schema.Array(ProjectListEntry),
   restrictions: Schema.Array(PublicRestriction),
 })
 
