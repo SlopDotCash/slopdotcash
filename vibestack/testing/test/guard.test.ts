@@ -51,3 +51,44 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites bzip3", () => {
+  it("counts the files a bzip3 run writes", () => {
+    const writes: Array<[string, string[]]> = [
+      ["bzip3 gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 -e gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 -z gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 --encode gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 -d gen/a.txt.bz3", ["/repo/gen/a.txt"]],
+      ["bunzip3 gen/a.txt.bz3", ["/repo/gen/a.txt"]],
+      ["bzip3 --decode gen/a.txt.bz3", ["/repo/gen/a.txt"]],
+      ["bzip3 gen/a.txt gen/out.bz3", ["/repo/gen/out.bz3"]],
+      ["bzip3 -d gen/a.txt.bz3 gen/out.txt", ["/repo/gen/out.txt"]],
+      ["bzip3 -f gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 -k -v gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 -b 16 gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 -b16 gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 --block=511 gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 --block 1 gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 -j 4 gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 --jobs=2 gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 gen/a.txt -f", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 -- -weird", ["/repo/-weird.bz3"]],
+      ["bzip3 --rm gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["npx bzip3 gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["pnpm exec bzip3 gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["/usr/bin/bzip3 gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["cd gen && bzip3 a.txt", ["/repo/gen/a.txt.bz3"]],
+      ["bzip3 -B gen/a.txt gen/b.txt", ["/repo/gen/a.txt.bz3", "/repo/gen/b.txt.bz3"]],
+      ["bzip3 -Bd gen/a.txt.bz3 gen/b.txt.bz3", ["/repo/gen/a.txt", "/repo/gen/b.txt"]],
+      ["bzip3 --batch gen/a.txt", ["/repo/gen/a.txt.bz3"]],
+    ];
+    for (const [line, expected] of writes) expect(shellWrites(line, "/repo")).toEqual(expected);
+  });
+
+  it("does not count bzip3 runs that write no file", () => {
+    for (const line of ["bzip3", "bzip3 -", "bzip3 -c gen/a.txt", "bz3cat gen/a.txt.bz3", "bzip3 -dc gen/a.txt.bz3", "bzip3 -t gen/a.txt.bz3", "bzip3 -h", "bzip3 -V", "bzip3 -d gen/a.txt", "bzip3 gen/a.txt gen/b.txt gen/c.txt", "bzip3 -x gen/a.txt", "bzip3 --bogus gen/a.txt", "bzip3 -b 0 gen/a.txt", "bzip3 -b 512 gen/a.txt", "bzip3 -b", "bzip3 -j 0 gen/a.txt", "bzip3 --block=x gen/a.txt", "echo bzip3 gen/a.txt"]) {
+      expect(shellWrites(line, "/repo")).toEqual([]);
+    }
+  });
+});
