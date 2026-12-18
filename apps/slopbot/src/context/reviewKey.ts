@@ -18,11 +18,11 @@ export interface ReviewKeyInput {
 
 export function joinedParts(parts: string[]): string {
   //@ requires parts.length >= 1
-  let text = parts[0];
+  let text = parts[0].length + ":" + parts[0];
   let i = 1;
   while (i < parts.length) {
     //@ invariant 1 <= i && i <= parts.length
-    text = text + "|" + parts[i];
+    text = text + "|" + parts[i].length + ":" + parts[i];
     i = i + 1;
   }
   return text;
