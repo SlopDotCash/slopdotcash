@@ -18,7 +18,9 @@ export interface CampaignTick {
 
 /** @throws {never} */
 export function actionOf(campaign: Campaign, frame: CampaignFrame): string {
-  return campaign.actions[frame.action % campaign.actions.length] ?? "";
+  const count = campaign.actions.length;
+  if (count === 0 || !Number.isFinite(frame.action)) return campaign.actions[0] ?? "";
+  return campaign.actions[((Math.floor(frame.action) % count) + count) % count] ?? "";
 }
 
 /** @throws {never} */
@@ -34,7 +36,7 @@ export function campaignTick(campaign: Campaign, frame: CampaignFrame): Campaign
     case "deleting":
       return frame.characters > 0
         ? { delayMs: heroDeleteMs, next: { ...frame, characters: frame.characters - 1 } }
-        : { delayMs: heroGapMs, next: { action: (frame.action + 1) % campaign.actions.length, characters: 0, phase: "typing" } };
+        : { delayMs: heroGapMs, next: { action: campaign.actions.length === 0 ? 0 : (frame.action + 1) % campaign.actions.length, characters: 0, phase: "typing" } };
     case "typing":
       return frame.characters < actionOf(campaign, frame).length
         ? { delayMs: heroTypeMs, next: { ...frame, characters: frame.characters + 1 } }
@@ -48,5 +50,7 @@ export function campaignTick(campaign: Campaign, frame: CampaignFrame): Campaign
 
 /** @throws {never} */
 export function animatedHeading(campaign: Campaign, frame: CampaignFrame): string {
-  return `${campaign.lead} ${actionOf(campaign, frame).slice(0, frame.characters)}`;
+  const action = actionOf(campaign, frame);
+  const shown = Number.isFinite(frame.characters) ? Math.min(action.length, Math.max(0, Math.floor(frame.characters))) : 0;
+  return `${campaign.lead} ${action.slice(0, shown)}`;
 }
