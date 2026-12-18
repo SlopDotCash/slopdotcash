@@ -2,7 +2,7 @@
 import { webStorage } from "./webStorage.ts";
 
 const key = "slop:arrival-source";
-const pattern = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const pattern = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 
 export function sourceOf(value: string | null | undefined): string | null {
   return typeof value === "string" && pattern.test(value) ? value : null;
