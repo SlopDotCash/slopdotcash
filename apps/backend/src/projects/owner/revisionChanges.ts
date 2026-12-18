@@ -26,7 +26,13 @@ export function appendedRepositories(previous: Json, next: Json): ReadonlyArray<
   const after = list(next.repositories);
   if (after.length < before.length) return undefined;
   for (let index = 0; index < before.length; index += 1) if (!same(before[index], after[index])) return undefined;
-  return after.slice(before.length).map((entry) => objectOf(entry) ?? {});
+  const appended: Json[] = [];
+  for (const entry of after.slice(before.length)) {
+    const repository = objectOf(entry);
+    if (repository === undefined) return undefined;
+    appended.push(repository);
+  }
+  return appended;
 }
 
 /** @throws {never} */
