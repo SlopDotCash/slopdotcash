@@ -7,6 +7,12 @@ const listed = new RegExp(`^/list/(${name})/(${name})/?$`, "u");
 const bet = new RegExp(`^/bet/(${source})/(${name})/(${name})/?$`, "u");
 const go = new RegExp(`^/go/(${source})(/.*)?$`, "u");
 
+const ownerShape = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/u;
+
+function namedRepository(owner: string, repo: string): boolean {
+  return ownerShape.test(owner) && repo !== "." && repo !== "..";
+}
+
 function form(owner: string, repo: string, from: string): string {
   const target = new URL("/projects/new", home);
   target.search = new URLSearchParams({ repo: `${owner}/${repo}`, src: from }).toString();
@@ -16,9 +22,9 @@ function form(owner: string, repo: string, from: string): string {
 /** @throws {never} */
 export function countedLinkTarget(pathname: string, search: string): string | undefined {
   const [, listOwner, listRepo] = listed.exec(pathname) ?? [];
-  if (listOwner !== undefined && listRepo !== undefined) return form(listOwner, listRepo, "list");
+  if (listOwner !== undefined && listRepo !== undefined && namedRepository(listOwner, listRepo)) return form(listOwner, listRepo, "list");
   const [, from, owner, repo] = bet.exec(pathname) ?? [];
-  if (from !== undefined && owner !== undefined && repo !== undefined) return form(owner, repo, from);
+  if (from !== undefined && owner !== undefined && repo !== undefined && namedRepository(owner, repo)) return form(owner, repo, from);
   const [, channel, path] = go.exec(pathname) ?? [];
   if (channel === undefined) return undefined;
   const target = new URL(home);
