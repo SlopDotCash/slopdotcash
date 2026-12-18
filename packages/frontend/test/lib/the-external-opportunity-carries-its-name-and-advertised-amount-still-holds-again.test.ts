@@ -23,4 +23,6 @@ it(`reads a project where the external opportunity carries its name and advertis
 it(`refuses a project where the external opportunity carries its name and advertised amount still holds does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { advertisedAmountDisplay: "$10,000", url: "https://example.com/prize" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "Demo Prize", url: "https://example.com/prize" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "", advertisedAmountDisplay: "$10,000" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "Demo Prize", advertisedAmountDisplay: "  " } } }))).toBeUndefined();
 });
