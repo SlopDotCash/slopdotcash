@@ -29,6 +29,7 @@ const openings = new Map<string, Opening>();
 export function editStore(initial: string | null, saver: DraftSaver): EditStore {
   let view: EditView = { edit: restoredEdit(initial), saving: false, saveFailed: false };
   let saved = editPayload(view.edit);
+  let saveSequence = 0;
   const listeners = new Set<() => void>();
   const publish = (next: EditView) => {
     view = next;
@@ -36,8 +37,12 @@ export function editStore(initial: string | null, saver: DraftSaver): EditStore 
   };
   const save = (payload: string | null) => {
     saved = payload;
+    saveSequence += 1;
+    const sequence = saveSequence;
     publish({ ...view, saving: true, saveFailed: false });
-    void Effect.runPromise(saver.save(payload)).then((shown: SaveView) => publish({ ...view, saving: shown.saving, saveFailed: shown.failed }));
+    void Effect.runPromise(saver.save(payload)).then((shown: SaveView) => {
+      if (sequence === saveSequence) publish({ ...view, saving: shown.saving, saveFailed: shown.failed });
+    });
   };
   return {
     get: () => view,
