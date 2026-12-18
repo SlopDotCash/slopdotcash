@@ -101,7 +101,8 @@ function monthlyPoolSummary(capMinor: bigint, asset: RewardAsset | undefined): R
 function summariesOf(variant: CardVariant, { reward, rewardAsset, securityBounty }: CardProject): RewardSummary[] {
   switch (variant) {
     case "ExternalPrizeCard":
-      return [{ kind: "external-prize", amount: reward.externalOpportunity?.advertisedAmountDisplay ?? null }];
+      const advertised = reward.externalOpportunity?.advertisedAmountDisplay?.trim();
+      return [{ kind: "external-prize", amount: advertised ? advertised : null }];
     case "MonthlyPoolCard":
       return [monthlyPoolSummary(reward.monthlyCapMinor, rewardAsset)];
     case "SecurityBountyCard":
