@@ -1,10 +1,11 @@
 // spec/app/index.md, "A counted link forwards to its page and passes its source on"
 
 const home = "https://slop.cash/";
-const name = "[A-Za-z0-9._-]{1,100}";
+const ownerPattern = "[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}";
+const repoPattern = "(?!\\.\\.?/?$)[A-Za-z0-9._-]{1,100}";
 const source = "[a-z0-9-]{1,32}";
-const listed = new RegExp(`^/list/(${name})/(${name})/?$`, "u");
-const bet = new RegExp(`^/bet/(${source})/(${name})/(${name})/?$`, "u");
+const listed = new RegExp(`^/list/(${ownerPattern})/(${repoPattern})/?$`, "u");
+const bet = new RegExp(`^/bet/(${source})/(${ownerPattern})/(${repoPattern})/?$`, "u");
 const go = new RegExp(`^/go/(${source})(/.*)?$`, "u");
 
 function form(owner: string, repo: string, from: string): string {
