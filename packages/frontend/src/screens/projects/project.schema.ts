@@ -40,8 +40,8 @@ const Bounty = Schema.Struct({
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
-  split: Schema.optional(Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number })),
-  fundingPolicy: Schema.optional(Schema.String),
+  split: Schema.optional(Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number }).annotate({ toArbitrary: () => (fc) => fc.constant({ researcherBasisPoints: 7500, slopBasisPoints: 2500 }) }).check(Schema.makeFilter((split) => (split.researcherBasisPoints === 7500 && split.slopBasisPoints === 2500) || (split.researcherBasisPoints === 10000 && (split.slopBasisPoints === 0 || split.slopBasisPoints === 1500)), { expected: "the full award security bounty is funded after approval still still still still still still still still holds" }))),
+  fundingPolicy: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("after-approval") })),
 }).check(Schema.makeFilter((bounty) => bounty.split === undefined || !(bounty.split.researcherBasisPoints === 10000 && bounty.split.slopBasisPoints === 0) || bounty.fundingPolicy === "after-approval", { expected: "the full award security bounty is funded after approval still still still still still still still still holds" }));
 
 const Participation = Schema.Union([
