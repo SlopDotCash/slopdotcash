@@ -27,6 +27,8 @@ export const protectedPathsKeepTheOldReasons = exactly<unknown, string | null>([
   ["/x", "Write the path relative to the repository root."],
   ["//x", "Write the path relative to the repository root."],
   ["a//b", "Write the path relative to the repository root."],
+  ["deploy/", "Write the path relative to the repository root."],
+  ["deploy/**/", "Write the path relative to the repository root."],
   [".", "Do not use '.' or '..' segments."],
   ["..", "Do not use '.' or '..' segments."],
   ["src/../secrets", "Do not use '.' or '..' segments."],
