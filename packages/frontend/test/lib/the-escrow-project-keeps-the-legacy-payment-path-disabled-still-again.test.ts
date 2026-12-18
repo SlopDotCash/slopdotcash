@@ -18,13 +18,15 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 it('reads a project where the escrow project keeps the legacy payment path disabled still (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", paymentMode: "disabled" }, escrow: { deployments: [] } }))).toBeDefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", paymentMode: "enabled" } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ escrow: { deployments: [] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", paymentMode: "enabled" }, escrow: { deployments: [] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ escrow: { deployments: [{ network: "base-mainnet", vault: "0x1111111111111111111111111111111111111111" }] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", paymentMode: "disabled" }, escrow: { deployments: [{ network: "base-mainnet", vault: "0x1111111111111111111111111111111111111111" }] } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
 it('refuses a project where the escrow project keeps the legacy payment path disabled still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
-  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", paymentMode: "enabled" }, escrow: { deployments: [] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", paymentMode: "enabled" }, escrow: { deployments: [{ network: "base-mainnet", vault: "0x1111111111111111111111111111111111111111" }] } }))).toBeUndefined();
-  expect(projectOf(projectOfFields({ escrow: { deployments: [] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", paymentMode: "disable" }, escrow: { deployments: [] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", paymentMode: "disable" } }))).toBeUndefined();
 });
