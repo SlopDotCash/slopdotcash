@@ -141,11 +141,43 @@ export schema CreateSponsorIntentAnswer {
   readonly receipt: SponsorProgrammeReceipt
 }
 
-export schema ResolveSponsorIntentAnswer {
-  readonly programme: SponsorProgrammeSummary
-  readonly intent: SponsorBalanceIntent
-  readonly receipt: SponsorProgrammeReceipt | null
+schema SponsorIntentExecuted {
+  readonly id: string
+  readonly programmeId: string
+  readonly kind: SponsorIntentKind
+  readonly amountMinor: string
+  readonly targetProjectId: string | null
+  readonly status: "executed"
+  readonly note: string
+  readonly createdAt: string
+  readonly resolvedAt: string
 }
+
+schema SponsorIntentCancelled {
+  readonly id: string
+  readonly programmeId: string
+  readonly kind: SponsorIntentKind
+  readonly amountMinor: string
+  readonly targetProjectId: string | null
+  readonly status: "cancelled"
+  readonly note: string
+  readonly createdAt: string
+  readonly resolvedAt: string
+}
+
+schema SponsorIntentExecutedAnswer {
+  readonly programme: SponsorProgrammeSummary
+  readonly intent: SponsorIntentExecuted
+  readonly receipt: SponsorProgrammeReceipt
+}
+
+schema SponsorIntentCancelledAnswer {
+  readonly programme: SponsorProgrammeSummary
+  readonly intent: SponsorIntentCancelled
+  readonly receipt: null
+}
+
+export schema ResolveSponsorIntentAnswer = SponsorIntentExecutedAnswer | SponsorIntentCancelledAnswer
 
 export const listSponsorProgrammes = route({
   method: "GET",
