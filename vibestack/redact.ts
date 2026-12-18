@@ -116,7 +116,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
   },
-];
+  { name: "umpirix-api-key", regex: /\bots_live_[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/g },
+  { name: "forhosting-kit-api-key", regex: /\bkit_live_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "celune-api-key", regex: /\bcelune_(?:live|test)_(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "spicrawl-api-key", regex: /\bspicrawl_(?:live|test)_[a-z2-7]{52}(?![a-z2-7])/g },
+  ];
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
 const RPC_PATH_KEY_RE = /^(\/(?:ws\/)?v[23]\/)([A-Za-z0-9_-]{12,})(.*)$/;
