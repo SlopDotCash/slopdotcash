@@ -7,19 +7,21 @@ export function nextAddressChange(signal: AbortSignal): Promise<void> {
       resolve();
       return;
     }
-    if (typeof window === "undefined") return;
     const stop = () => {
-      window.removeEventListener("hashchange", settle);
-      window.removeEventListener("popstate", settle);
-      signal.removeEventListener("abort", stop);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("hashchange", settle);
+        window.removeEventListener("popstate", settle);
+      }
+      signal.removeEventListener("abort", settle);
     };
     function settle() {
       stop();
       resolve();
     }
+    signal.addEventListener("abort", settle, { once: true });
+    if (typeof window === "undefined") return;
     window.addEventListener("hashchange", settle);
     window.addEventListener("popstate", settle);
-    signal.addEventListener("abort", stop, { once: true });
   });
 }
 
