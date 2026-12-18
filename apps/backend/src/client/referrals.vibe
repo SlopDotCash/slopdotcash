@@ -3,14 +3,20 @@ import { type AnyRoute, route } from "@repo/platform/route"
 
 export schema CodeFields { readonly code: Schema.Unknown }
 
-export schema ChosenCode { readonly code: string }
+const ReferralCode = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9_-]{1,30}[A-Za-z0-9]$/u))
+const GithubId = Schema.String.check(Schema.isPattern(/^[1-9]\d{0,19}$/u))
+const GithubLogin = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u))
+const ProjectId = Schema.String.check(Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u))
+const Instant = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
 
-export schema Referrer { readonly githubId: string; readonly githubLogin: string }
+export schema ChosenCode { readonly code: ReferralCode }
+
+export schema Referrer { readonly githubId: GithubId; readonly githubLogin: GithubLogin }
 
 export schema ReferredProject {
-  readonly projectId: string
+  readonly projectId: ProjectId
   readonly status: "active" | "paused"
-  readonly listedAt: string
+  readonly listedAt: Instant
   readonly referrer: Referrer
 }
 
