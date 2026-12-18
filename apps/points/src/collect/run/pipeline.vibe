@@ -325,7 +325,7 @@ export effect function valueInputs(work: MergedWork<OpenCollection>, recollectio
     attribution: work.outcomes.map(mergedCensusOutcome),
     unavailableJointSources,
     ...(historical === undefined ? {} : { historicalClosedContexts: historical.closedContexts }),
-    ...(reuse === undefined ? {} : { prior: { read: reuse.base.value, unchanged: reuse.unchanged } }),
+    ...(reuse === undefined ? {} : { prior: { read: reuse.base.value, unchanged: reuse.unchanged, relatedUnchanged: reuse.relatedUnchanged } }),
     ...(dirty === undefined ? {} : { dirty }),
     ...(live === undefined ? {} : { live }),
   }) catch effect (error) => {
@@ -646,7 +646,7 @@ effect function auditPass(request: CollectRequest, implementationRequest: Implem
   const implementation = liveRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: liveRequest, reuseLineProofs: true, ...(acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged } }) })
   if (implementation !== undefined) found.push(try implementationVerdicts(first, implementation, sample, sinceMs))
   const auditDirty = dirtyList()
-  const { value, held } = try valueInputs(work, recollection, undefined, { base: first, unchanged }, auditDirty, request.auditValues, sample)
+  const { value, held } = try valueInputs(work, recollection, undefined, { base: first, unchanged, relatedUnchanged: unchanged }, auditDirty, request.auditValues, sample)
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work), auditDirty)
   const directCommits = try collectDirectCommitInputs(work, value, bounds)
   const metadata = try collectSourceMetadata(work, held, value.heldWorkUnits, bounds.to, millisOf(first.verificationWindowFrom), "delta")
