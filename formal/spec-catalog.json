@@ -24507,7 +24507,7 @@
     },
     {
       "path": "spec/points/localGitObjects.md",
-      "sha256": "d0c24649e4f71c35cbb8470c0ce74a68883745ee45d6bee49edde086e94a8b0f",
+      "sha256": "b41823645080377efb0828a22298586e046c5631ebe81e41280424f17c8b814d",
       "module": "points__localGitObjects",
       "stories": [
         {
@@ -24548,11 +24548,11 @@
           ]
         },
         {
-          "heading": "Story: Read immutable Git objects without spending the GitHub allowance / A line proof takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give",
+          "heading": "Story: Read immutable Git objects without spending the GitHub allowance / A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give",
           "line": 99,
           "definitions": [
-            "LineSource",
-            "lineObjectSource",
+            "ProofObjectSource",
+            "proofObjectSource",
             "lawUnusableCloneAsksGithub",
             "lawMissingObjectAsksGithub",
             "lawFailedCloneFetchAsksGithub"
@@ -24560,7 +24560,7 @@
         },
         {
           "heading": "Story: Read immutable Git objects without spending the GitHub allowance / Simulation samples include exact, conditional and recursive commit reads and uncertain objects",
-          "line": 130,
+          "line": 133,
           "definitions": [
             "treeRead",
             "gitReadValues",
