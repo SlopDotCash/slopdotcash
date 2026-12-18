@@ -67,7 +67,8 @@ export const ProjectRecord = Schema.Struct({
 }).check(Schema.makeFilter((project) => {
   const privateVaults = project.securityBounty?.settlement?.deployments ?? [];
   const ordinary = project.escrow?.deployments ?? [];
-  return privateVaults.every((privateVault) => ordinary.every((deployment) => deployment.network.toLowerCase() !== privateVault.network.toLowerCase() || (privateVault.programId !== undefined ? deployment.vault !== privateVault.vault : deployment.vault.toLowerCase() !== privateVault.vault.toLowerCase())));
+  const networkOf = (network: string) => { const canonical = network.trim().toLowerCase().replace(/[-_ ]+/gu, "-").replace(/-mainnet-beta$/u, "").replace(/-mainnet$/u, ""); return canonical === "eth" ? "ethereum" : canonical === "sol" ? "solana" : canonical; };
+  return privateVaults.every((privateVault) => ordinary.every((deployment) => networkOf(deployment.network) !== networkOf(privateVault.network) || (privateVault.programId !== undefined ? deployment.vault !== privateVault.vault : deployment.vault.toLowerCase() !== privateVault.vault.toLowerCase())));
 }, { expected: "the private security bounty settles through a vault separate from the project escrow still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
