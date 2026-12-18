@@ -52,7 +52,16 @@ export function longestBacktickRun(value: string, end: number): number {
 export function branchCode(value: string): string {
   //@ ensures longestBacktickRun(value, value.length) === 0 ==> \result === "`" + value + "`"
   //@ ensures longestBacktickRun(value, value.length) > 0 ==> \result === "`".repeat(longestBacktickRun(value, value.length) + 1) + " " + value + " " + "`".repeat(longestBacktickRun(value, value.length) + 1)
-  const longest = longestBacktickRun(value, value.length);
+  let longest = 0;
+  let run = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) === 96) {
+      run += 1;
+      if (run > longest) longest = run;
+    } else {
+      run = 0;
+    }
+  }
   if (longest < 1) {
     return "`" + value + "`";
   }
