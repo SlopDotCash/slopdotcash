@@ -23,15 +23,17 @@ function clockOf(millis: () => number, nanos: () => bigint, sleep: Clock.Clock["
   };
 }
 
+const wholeMillis = (millis: number): number => (Number.isFinite(millis) ? Math.trunc(millis) : 0);
+
 /** @throws {never} */
 export function settableClock(start: number): SettableClock {
-  let now = start;
+  let now = wholeMillis(start);
   const live = Clock.Clock.defaultValue();
   const clock = clockOf(() => now, () => BigInt(now) * 1_000_000n, (duration) => live.sleep(duration));
   return {
     layer: Layer.succeed(Clock.Clock, clock),
-    set: (millis) => { now = millis; },
-    advance: (millis) => { now += millis; },
+    set: (millis) => { now = wholeMillis(millis); },
+    advance: (millis) => { now += wholeMillis(millis); },
     now: () => now,
   };
 }
