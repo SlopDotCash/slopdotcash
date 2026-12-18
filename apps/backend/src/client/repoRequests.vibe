@@ -59,10 +59,11 @@ export schema MyRepoRequest {
 }
 
 const BoundedRepos = Schema.Array(RequestedRepo).check(Schema.isMaxLength(boardLimit))
+const BoundedMine = Schema.Array(MyRepoRequest).check(Schema.isMaxLength(flagLimit))
 
 export schema RepoRequestBoard {
   readonly repos: BoundedRepos
-  readonly mine: ReadonlyArray<MyRepoRequest> | null
+  readonly mine: BoundedMine | null
 }
 
 export schema RepoRequestAnswer {

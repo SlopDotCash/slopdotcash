@@ -1,0 +1,12 @@
+// spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"
+import { assert, describe, it } from "@effect/vitest"
+import { RepoRequestBoard, flagLimit } from "../src/client/repoRequests.vibe"
+
+describe("repo request board shape", () => {
+  it("bounds the viewer's own flags by the flag limit", () => {
+    const mine = { repo: "owner/name", expiresAt: "2026-12-17T00:00:00.000Z", listedAs: null }
+    assert.strictEqual(Schema.is(RepoRequestBoard)({ repos: [], mine: [mine] }), true)
+    assert.strictEqual(Schema.is(RepoRequestBoard)({ repos: [], mine: null }), true)
+    assert.strictEqual(Schema.is(RepoRequestBoard)({ repos: [], mine: Array.from({ length: flagLimit + 1 }, () => mine) }), false)
+  })
+})
