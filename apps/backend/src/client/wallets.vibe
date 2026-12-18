@@ -20,14 +20,25 @@ export schema WalletClaimView {
 
 export schema PossessionState = "proven" | "unproven" | "not-provable-by-signature"
 
-export schema PossessionView {
+schema ProvenPossessionView {
   readonly schemaVersion: number
-  readonly state: PossessionState
-  readonly attestedAt: string | null
-  readonly challengeId: string | null
-  readonly messageDigest: string | null
-  readonly signature: string | null
+  readonly state: "proven"
+  readonly attestedAt: string
+  readonly challengeId: string
+  readonly messageDigest: string
+  readonly signature: string
 }
+
+schema UnprovenPossessionView {
+  readonly schemaVersion: number
+  readonly state: "unproven" | "not-provable-by-signature"
+  readonly attestedAt: null
+  readonly challengeId: null
+  readonly messageDigest: null
+  readonly signature: null
+}
+
+export schema PossessionView = ProvenPossessionView | UnprovenPossessionView
 
 export schema PossessionChallengeView {
   readonly kind: "slop-wallet-possession"

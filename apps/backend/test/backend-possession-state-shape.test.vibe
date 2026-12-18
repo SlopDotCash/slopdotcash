@@ -1,0 +1,14 @@
+// spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"
+import { assert, describe, it } from "@effect/vitest"
+import { PossessionView } from "../src/client/wallets.vibe"
+
+describe("possession state shape", () => {
+  it("names the attestation beside a proven state and none beside an unproven state", () => {
+    const attestation = { attestedAt: "2026-12-18T00:00:00.000Z", challengeId: "challenge", messageDigest: "a".repeat(64), signature: "signature" }
+    const none = { attestedAt: null, challengeId: null, messageDigest: null, signature: null }
+    assert.strictEqual(Schema.is(PossessionView)({ schemaVersion: 1, state: "proven", ...attestation }), true)
+    assert.strictEqual(Schema.is(PossessionView)({ schemaVersion: 1, state: "unproven", ...none }), true)
+    assert.strictEqual(Schema.is(PossessionView)({ schemaVersion: 1, state: "proven", ...none }), false)
+    assert.strictEqual(Schema.is(PossessionView)({ schemaVersion: 1, state: "not-provable-by-signature", ...attestation }), false)
+  })
+})
