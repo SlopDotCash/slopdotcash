@@ -52,8 +52,8 @@ export function selectDetailed(groups: readonly number[], reviewed: readonly boo
     //@ invariant forall(k, 0 <= k && k < i ==> selected[k] === detailed(groups, reviewed, k))
     //@ decreases groups.length - i
     const current = groups[i];
-    selected.push(reviewed[i] || (current >= 0 && counts[current] < detailedMergedPullRequestsPerMonth));
-    if (current >= 0) counts[current] = counts[current] + 1;
+    selected.push(reviewed[i] || (current >= 0 && (counts[current] ?? 0) < detailedMergedPullRequestsPerMonth));
+    if (current >= 0) counts[current] = (counts[current] ?? 0) + 1;
     i = i + 1;
   }
   return selected;
