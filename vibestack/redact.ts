@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "fr8labs-api-key", regex: /\bfr8_(?:live|test)_[0-9a-f]{12}_[A-Za-z0-9]{43}(?![A-Za-z0-9])/g },
+  { name: "crew-rivet-api-key", regex: /\bcrk_(?:live|test)_[0-9A-Za-z]{8}_[0-9A-Za-z]{49}(?![0-9A-Za-z])/g },
+  { name: "formfeed-api-key", regex: /\bff_(?:live|test)_[A-Za-z0-9]{43}(?![A-Za-z0-9])/g },
+  { name: "durum-api-key", regex: /\bdurum_sk_live_[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
