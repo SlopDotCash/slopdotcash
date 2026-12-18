@@ -250,7 +250,7 @@ function extractGlobalFlags(
 }
 
 function emitJson(io: CliIo, payload: unknown): void {
-  io.writeOut(`${JSON.stringify(payload, null, 2)}\n`);
+  io.writeOut(`${JSON.stringify(payload, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value), 2)}\n`);
 }
 
 function emitFailure(io: CliIo, json: boolean, command: string | undefined, message: string, data?: unknown): void {
