@@ -66,10 +66,14 @@ export const ProjectRecord = Schema.Struct({
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 }).check(Schema.makeFilter((project) => {
   const currency = project.reward.currency;
-  if (currency === undefined || project.reward.kind !== "monthly-pool") return true;
+  if (project.reward.kind !== "monthly-pool") return true;
+  const symbolShape = (value: string) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/u.test(value);
+  if (project.rewardAsset !== undefined && !symbolShape(project.rewardAsset.symbol)) return false;
+  if (currency !== undefined && currency !== null && !symbolShape(currency)) return false;
+  if (currency === undefined) return true;
   const assets: Record<string, string> = { base: "USDC", ethereum: "USDC", robinhood: "USDG", solana: "USDC" };
-  const chain = project.reward.chain;
-  if (project.rewardAsset !== undefined && project.rewardAsset.network !== chain) return false;
+  const chain = typeof project.reward.chain === "string" ? project.reward.chain.trim().toLowerCase() : project.reward.chain;
+  if (project.rewardAsset !== undefined && project.rewardAsset.network.trim().toLowerCase() !== chain) return false;
   const expected = project.rewardAsset?.symbol ?? (chain !== null && chain !== undefined && Object.hasOwn(assets, chain) ? assets[chain] : null);
   return currency === expected;
 }, { expected: "the monthly pool currency names its chain or asset currency still holds" }));

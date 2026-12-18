@@ -20,6 +20,8 @@ it('reads a project where the monthly pool currency names its chain or asset cur
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "robinhood", currency: "USDG" } }))).toBeDefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: null, currency: null } }))).toBeDefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", currency: "TINY" }, rewardAsset: { kind: "token", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: "TINY", decimals: 6 } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "Base", currency: "USDC" } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", currency: "TINY" }, rewardAsset: { kind: "token", network: "Base", address: "0x1111111111111111111111111111111111111111", symbol: "TINY", decimals: 6 } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
@@ -31,4 +33,8 @@ it('refuses a project where the monthly pool currency names its chain or asset c
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", currency: "USDC" }, rewardAsset: { kind: "token", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: "TINY", decimals: 6 } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", currency: "TINY" }, rewardAsset: { kind: "token", network: "solana", address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", symbol: "TINY", decimals: 6 } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", currency: "USDC" }, rewardAsset: { kind: "token", network: "solana", address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", symbol: "TINY", decimals: 6 } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", currency: "" }, rewardAsset: { kind: "token", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: "", decimals: 6 } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", currency: "bad symbol!" }, rewardAsset: { kind: "token", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: "bad symbol!", decimals: 6 } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", currency: "TINY " }, rewardAsset: { kind: "token", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: "TINY ", decimals: 6 } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "Base", currency: "USDG" } }))).toBeUndefined();
 });
