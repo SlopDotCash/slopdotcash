@@ -26,6 +26,7 @@ const Reward = Schema.Struct({
   reviewBudget: Schema.optional(Budget),
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
+  externalEvaluations: Schema.optional(Schema.Unknown.check(Schema.makeFilter((policy) => typeof policy === "object" && policy !== null && !Array.isArray(policy) && typeof policy.enabled === "boolean" && Object.keys(policy).length === 1, { expected: "the project external evaluations enabled setting is a boolean still holds once more still holds once more again" }))),
   honorSystem: Schema.optional(Schema.Boolean),
 });
 
