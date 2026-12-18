@@ -33,4 +33,11 @@ describe("runs validation repository and githubUrl guards", () => {
     }
     expect(validGithubUrl("HTTPS://github.com/o/r/pull/1")).toBe(true);
   });
+
+  it("rejects githubUrl text the URL parser would silently rewrite", () => {
+    for (const value of ["https://github.com/o/r\nSet-Cookie: x", "https://github.com/o\tr", "https://github.com/o r", "https://github.com\\o\\r"]) {
+      expect(validGithubUrl(value)).toBe(false);
+    }
+    expect(validGithubUrl("https://github.com/o/r/pull/1")).toBe(true);
+  });
 });
