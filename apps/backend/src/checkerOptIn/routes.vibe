@@ -40,11 +40,15 @@ effect function updateHandler(actor: Actor) {
   const current = try readCheckerOptIn(actor.githubId)
   if (!input.optedIn) {
     if (!canOptOut(current.optIn, member, channel)) throw refused(403, "forbidden", "Only the member may change their paid check opt-in.")
+    if (!current.optIn.optedIn) return json(stateOf(current.optIn, current.updatedAt), 200, privateHeaders)
     return json(try saveCheckerOptIn(actor.githubId, optOut(current.optIn, member, channel), try Clock.currentTimeMillis), 200, privateHeaders)
   }
   const kinds = chosenKinds(input.kinds)
   if (kinds === undefined || !canOptIn(current.optIn, member, channel, [...kinds])) {
     throw refused(400, "invalid_request", "Choose at least one kind of check you take.")
+  }
+  if (current.optIn.optedIn && current.optIn.kinds.length === kinds.length && kinds.every((kind) => current.optIn.kinds.includes(kind))) {
+    return json(stateOf(current.optIn, current.updatedAt), 200, privateHeaders)
   }
   return json(try saveCheckerOptIn(actor.githubId, optIn(current.optIn, member, channel, [...kinds]), try Clock.currentTimeMillis), 200, privateHeaders)
 }
