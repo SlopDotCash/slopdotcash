@@ -42,10 +42,13 @@ export function publishedShare(project: RegistryProject, now: Date): ShareShown 
   const period = parsePeriod(month);
   if (period === undefined) return { tag: "NoShare" };
   const reward = Result.isSuccess(decoded) ? decoded.success.reward : undefined;
-  const setting = reward?.maintainerShare ?? 0;
+  const bounded = (basisPoints: number): number | undefined =>
+    Number.isSafeInteger(basisPoints) && basisPoints >= 0 && basisPoints <= 10_000 ? basisPoints : undefined;
+  const setting = bounded(reward?.maintainerShare ?? 0) ?? 0;
   const history = (reward?.maintainerShareHistory ?? []).flatMap((entry) => {
     const throughMonth = parsePeriod(entry.throughCycle);
-    return throughMonth === undefined ? [] : [{ throughMonth, basisPoints: entry.basisPoints }];
+    const basisPoints = bounded(entry.basisPoints);
+    return throughMonth === undefined || basisPoints === undefined ? [] : [{ throughMonth, basisPoints }];
   });
   const thisMonth = monthShareOf(history, setting, period);
   const capText = reward?.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? reward?.monthlyCapMinor;
