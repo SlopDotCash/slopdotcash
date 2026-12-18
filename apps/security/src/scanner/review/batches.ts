@@ -49,8 +49,16 @@ function planned(evidence: string, items: number): PlannedCall {
 
 /** @throws {never} */
 export function callPaths(call: PlannedCall): ReadonlySet<string> {
-  const bundle = JSON.parse(call.evidence) as { readonly items: ReadonlyArray<{ readonly id: string }>; readonly sameBytesAs?: Readonly<Record<string, ReadonlyArray<string>>> };
-  return new Set([...bundle.items.map((item) => referencedPath(item.id)), ...Object.values(bundle.sameBytesAs ?? {}).flat().map(referencedPath)]);
+  try {
+    const bundle = JSON.parse(call.evidence) as { readonly items: ReadonlyArray<{ readonly id: string }>; readonly sameBytesAs?: Readonly<Record<string, ReadonlyArray<string>>> };
+    if (!Array.isArray(bundle.items)) return new Set();
+    return new Set([
+      ...bundle.items.flatMap((item) => (typeof item?.id === "string" ? [referencedPath(item.id)] : [])),
+      ...Object.values(bundle.sameBytesAs ?? {}).flatMap((paths) => (Array.isArray(paths) ? paths.flatMap((path) => (typeof path === "string" ? [referencedPath(path)] : [])) : [])),
+    ]);
+  } catch {
+    return new Set();
+  }
 }
 
 /** @throws {never} */
