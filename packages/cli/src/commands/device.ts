@@ -333,11 +333,16 @@ function parsePort(raw: string | undefined): number | undefined {
   return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : undefined;
 }
 
+function stripTrailingDot(host: string): string {
+  return host.includes(":") || host.startsWith("[") || !host.endsWith(".") ? host : host.slice(0, -1);
+}
+
 function validateHost(raw: string): string | undefined {
-  const bare = unbracketHost(raw);
-  const bracketMismatch = raw.startsWith("[") !== raw.endsWith("]");
-  const invalidIpv6 = (raw.startsWith("[") || raw.endsWith("]") || raw.includes(":")) && (bracketMismatch || !net.isIPv6(bare));
-  if (raw.length === 0 || raw.startsWith("-") || raw.length > 253 || !VALID_HOST.test(raw) || invalidIpv6) {
+  const normalized = stripTrailingDot(raw);
+  const bare = unbracketHost(normalized);
+  const bracketMismatch = normalized.startsWith("[") !== normalized.endsWith("]");
+  const invalidIpv6 = (normalized.startsWith("[") || normalized.endsWith("]") || normalized.includes(":")) && (bracketMismatch || !net.isIPv6(bare));
+  if (normalized.length === 0 || normalized.startsWith("-") || normalized.length > 253 || !VALID_HOST.test(normalized) || invalidIpv6) {
     return `Invalid host "${raw}". Provide a valid hostname or IP address without a leading "-".`;
   }
   return undefined;
@@ -445,7 +450,7 @@ export async function runDeviceWith(
   const protocol: "http" | "https" = flags.https ? "https" : "http";
   const addresses = ops.lanAddresses();
   const requestedHost = flags.host ?? (flags.ios || flags.android || addresses.length === 0 ? "127.0.0.1" : "0.0.0.0");
-  const bindHost = unbracketHost(requestedHost);
+  const bindHost = unbracketHost(stripTrailingDot(requestedHost));
   const isLoopback = isLoopbackHost(bindHost);
   const isWildcard = isWildcardHost(bindHost);
   const localHost = isWildcard ? (bindHost.includes(":") ? "[::1]" : "127.0.0.1") : urlHost(bindHost);
