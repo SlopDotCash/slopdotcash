@@ -1,0 +1,16 @@
+// spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"
+import { assert, describe, it } from "@effect/vitest"
+import { Revoked, SignedOut, XDisconnected, XUpdated } from "../src/client/accounts.vibe"
+
+describe("account answer flags shape", () => {
+  it("names the completed action", () => {
+    assert.strictEqual(Schema.is(SignedOut)({ signedOut: true }), true)
+    assert.strictEqual(Schema.is(SignedOut)({ signedOut: false }), false)
+    assert.strictEqual(Schema.is(Revoked)({ revoked: true }), true)
+    assert.strictEqual(Schema.is(Revoked)({ revoked: false }), false)
+    assert.strictEqual(Schema.is(XDisconnected)({ disconnected: true }), true)
+    assert.strictEqual(Schema.is(XDisconnected)({ disconnected: false }), false)
+    assert.strictEqual(Schema.is(XUpdated)({ updated: true }), true)
+    assert.strictEqual(Schema.is(XUpdated)({ updated: false }), false)
+  })
+})
