@@ -48,7 +48,7 @@ function parseCommandPort(command: string | undefined): number | undefined {
   return Number.isInteger(port) && port > 0 && port <= 65535 ? port : undefined;
 }
 
-const shellWord = (word: string) => (/^[\w./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
+export const shellWord = (word: string) => (/^(?![-])[\w./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 const realDir = (dir: string) => { try { return fs.realpathSync(dir); } catch { return undefined; } };
 const inside = (root: string, dir: string) => { const relative = path.relative(root, dir); return !path.isAbsolute(relative) && relative.split(path.sep)[0] !== ".."; };
 
