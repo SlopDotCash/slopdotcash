@@ -1,0 +1,43 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { mergedSourceOrder, penaltyOrder, recentEventOrder } from "../src/score/assemble/inputs.vibe"
+
+const at = "2026-12-01T10:00:00.000Z"
+const later = "2026-12-02T10:00:00.000Z"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Same-instant events order most-recent-first with ID code-unit ties, not runtime collation (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const lower = { id: "PR_aBc", occurredAt: at }
+    const upper = { id: "PR_Bcd", occurredAt: at }
+    assert.isTrue("PR_aBc".localeCompare("PR_Bcd") < 0)
+    assert.isTrue(recentEventOrder(upper, lower) < 0)
+    assert.isTrue(recentEventOrder(lower, upper) > 0)
+    assert.strictEqual(recentEventOrder(upper, upper), 0)
+    assert.deepStrictEqual([lower, upper].sort(recentEventOrder).map((item) => item.id), [upper.id, lower.id])
+    assert.isTrue(recentEventOrder({ id: "PR_zzz", occurredAt: later }, lower) < 0)
+    assert.isTrue(recentEventOrder(lower, { id: "PR_zzz", occurredAt: later }) > 0)
+  })
+
+  it.effect('Published penalties order by recording instant with ID code-unit ties, not timestamp spelling or runtime collation (spec/points/penalties.md, "Standing is the month\'s accepted-work credits minus active debits, never below zero, whatever the order"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const lower = { id: "PR_aBc:penalty", occurredAt: at }
+    const upper = { id: "PR_Bcd:penalty", occurredAt: at }
+    assert.isTrue(penaltyOrder(upper, lower) < 0)
+    assert.isTrue(penaltyOrder(lower, upper) > 0)
+    assert.strictEqual(penaltyOrder(upper, upper), 0)
+    assert.deepStrictEqual([lower, upper].sort(penaltyOrder).map((item) => item.id), [upper.id, lower.id])
+    assert.isTrue(penaltyOrder(lower, { id: "PR_zzz:penalty", occurredAt: later }) < 0)
+    assert.isTrue(penaltyOrder({ id: "PR_zzz:penalty", occurredAt: later }, lower) > 0)
+  })
+
+  it.effect('Merged coverage sources tied on instant and pull number order by pull ID code units, not runtime collation (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const lower = { id: "PR_aBc", number: 7, mergedAt: at }
+    const upper = { id: "PR_Bcd", number: 7, mergedAt: at }
+    assert.isTrue(mergedSourceOrder(upper, lower) < 0)
+    assert.isTrue(mergedSourceOrder(lower, upper) > 0)
+    assert.strictEqual(mergedSourceOrder(upper, upper), 0)
+    assert.deepStrictEqual([lower, upper].sort(mergedSourceOrder).map((item) => item.id), [upper.id, lower.id])
+    assert.isTrue(mergedSourceOrder({ id: "PR_zzz", number: 1, mergedAt: later }, lower) < 0)
+    assert.isTrue(mergedSourceOrder({ id: "PR_zzz", number: 9, mergedAt: at }, lower) < 0)
+    assert.isTrue(mergedSourceOrder(lower, { id: "PR_zzz", number: 9, mergedAt: at }) > 0)
+  })
+})
