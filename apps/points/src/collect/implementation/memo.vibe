@@ -69,7 +69,7 @@ type Row = Readonly<Record<string, unknown>>
 export const implementationMemoFormat = "slop-accepted-implementation-memo-v4"
 export const lineAuditSuffix = ":lines"
 export const implementationMemoFile = "accepted-implementation-memo.json"
-export const implementationMemoRulesDigest = "01d5a3a6d5993978056b1e5406c2f477191a60e9aa6f8545cd7439130d1a5d80"
+export const implementationMemoRulesDigest = "89c524d7c15a2ad50b3987eeac5459a2b2cbf7cf6ae9dfd1044396ab3cedb364"
 export const implementationMemoRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/points/src/collect/implementation/acceptedLines.vibe" },
   { path: "apps/points/src/collect/implementation/lineage.vibe" },
