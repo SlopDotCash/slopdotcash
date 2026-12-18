@@ -29,6 +29,7 @@ describe("publish-skill inapplicable flag validation", () => {
           ["publish-skill", "validate", "--allow-working-tree", "--json"],
           "--allow-working-tree only takes effect with publish.",
         ],
+        [["publish-skill", "validate", "--dry-run", "--json"], "--dry-run only takes effect with package or publish."],
         [["publish-skill", "package", "--registry", "clawhub", "--dry-run", "--json"], "--registry only takes effect with publish."],
         [
           ["publish-skill", "package", "--allow-working-tree", "--dry-run", "--json"],
