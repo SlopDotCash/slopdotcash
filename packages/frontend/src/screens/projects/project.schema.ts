@@ -15,7 +15,7 @@ const Asset = Schema.Struct({
   decimals: Schema.Number,
 });
 
-const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
+const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String, effectiveAt: Schema.optional(Schema.Unknown), monthlyCapMinor: Schema.optional(Schema.Unknown), paymentMode: Schema.optional(Schema.Unknown), unusedFunds: Schema.optional(Schema.Unknown) }).check(Schema.makeFilter((budget) => Object.keys(budget).sort().join(",") === "committedMinor,effectiveAt,fundingState,monthlyCapDisplay,monthlyCapMinor,paymentMode,unusedFunds", { expected: "the review budget carries its seven fields still holds once more" }));
 
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
