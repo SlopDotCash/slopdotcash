@@ -78,5 +78,6 @@ export function hopsOf(route: unknown): number | null {
 
 /** @throws {never} */
 export function buildSlippage(slippageBps: number): number {
-  return Math.max(1, Math.floor(slippageBps / 2));
+  if (!Number.isFinite(slippageBps)) return 1;
+  return Math.max(1, Math.floor(Math.min(Math.max(slippageBps, 0), 10_000) / 2));
 }
