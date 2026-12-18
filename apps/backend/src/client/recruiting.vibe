@@ -41,13 +41,25 @@ export schema RecruitingDirectoryAnswer {
   readonly projects: ReadonlyArray<string>
 }
 
-export schema RecruitingProfileStatus {
+const NoRecruitingTokens = Schema.Array(Schema.String).check(Schema.isMaxLength(0))
+
+schema OptedInRecruitingProfileStatus {
   readonly login: string
-  readonly optedIn: boolean
+  readonly optedIn: true
   readonly languages: ReadonlyArray<string>
   readonly projects: ReadonlyArray<string>
   readonly note: string
 }
+
+schema OptedOutRecruitingProfileStatus {
+  readonly login: string
+  readonly optedIn: false
+  readonly languages: NoRecruitingTokens
+  readonly projects: NoRecruitingTokens
+  readonly note: ""
+}
+
+export schema RecruitingProfileStatus = OptedInRecruitingProfileStatus | OptedOutRecruitingProfileStatus
 
 export schema RecruitingIntroBody {
   readonly targetLogin: string

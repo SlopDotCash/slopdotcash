@@ -1,0 +1,12 @@
+// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"
+import { assert, describe, it } from "@effect/vitest"
+import { RecruitingProfileStatus } from "../src/client/recruiting.vibe"
+
+describe("recruiting profile opt-in shape", () => {
+  it("names no languages, projects, or note beside an opted-out profile", () => {
+    assert.strictEqual(Schema.is(RecruitingProfileStatus)({ login: "member", optedIn: true, languages: ["en"], projects: ["project"], note: "hi" }), true)
+    assert.strictEqual(Schema.is(RecruitingProfileStatus)({ login: "member", optedIn: false, languages: [], projects: [], note: "" }), true)
+    assert.strictEqual(Schema.is(RecruitingProfileStatus)({ login: "member", optedIn: false, languages: ["en"], projects: [], note: "" }), false)
+    assert.strictEqual(Schema.is(RecruitingProfileStatus)({ login: "member", optedIn: false, languages: [], projects: [], note: "hi" }), false)
+  })
+})
