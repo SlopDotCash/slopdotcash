@@ -24,7 +24,7 @@ export function SiteFooter({ label = "Community", brand, compact = false, classN
       <div className={cn(shell, "flex flex-wrap justify-between", compact ? "items-center gap-4 py-6" : "items-end gap-8 py-12")}>
         {brand ? <div className="flex min-w-0 flex-col items-start gap-5">{brand}</div> : null}
         <nav
-          aria-label={label}
+          aria-label={label.trim() ? label : "Community"}
           className={cn(
             childFocusRing,
             childTarget,
