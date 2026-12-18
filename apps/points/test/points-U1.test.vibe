@@ -27,7 +27,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
     const evaluatedKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "evaluated-contribution", sourceId: first.award.sourceId })
     const overvalued = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: evaluatedKey, category: "evaluated-contribution", amount: 250, provisional: false } })
     const mergedKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "merged-pull-request", sourceId: first.award.sourceId })
-    const lineShare = try rewritten(first, { previous: first.id, sourceRule: "slop-score-v2", award: { ...first.award, key: mergedKey, category: "merged-pull-request", amount: 5, provisional: false } })
+    const octoberShare = try rewritten(first, { previous: first.id, sourceRule: "slop-score-v2", award: { ...first.award, key: mergedKey, category: "merged-pull-request", amount: 5, provisional: false } })
     const resolvedKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "resolved-issue", sourceId: first.award.sourceId })
     const provisionalResolved = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: resolvedKey, category: "resolved-issue", amount: 30, provisional: true } })
     const payoutSourceId = `payout:2026-01:${first.award.actor.id}`
@@ -52,7 +52,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       try outcome(text.replace(firstText, `${firstText},${moved.text}`)),
       try outcome(text.replace(firstText, `${firstText},${future.text}`)),
       try outcome(text.replace(firstText, `${firstText},${overvalued.text}`)),
-      try outcome(text.replace(firstText, `${firstText},${lineShare.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${octoberShare.text}`)),
       try outcome(text.replace(firstText, `${firstText},${provisionalResolved.text}`)),
       try outcome(text.replace(firstText, `${firstText},${zeroPayout.text}`)),
       try outcome(text.replace(firstText, `${firstText},${fullPayout.text}`)),
