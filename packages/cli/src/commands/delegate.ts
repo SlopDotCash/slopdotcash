@@ -65,8 +65,16 @@ export async function runDelegatedTool(
   if (exitCode !== 0) {
     if (!ctx.json && trimmedOut.length > 0) ctx.io.writeOut(`${trimmedOut}\n`);
     const parsedError =
-      typeof parsed === "object" && parsed !== null && "error" in parsed && typeof parsed.error === "string"
-        ? parsed.error
+      typeof parsed === "object" && parsed !== null && "error" in parsed
+        ? typeof parsed.error === "string"
+          ? parsed.error
+          : typeof parsed.error === "object" &&
+              parsed.error !== null &&
+              "message" in parsed.error &&
+              typeof parsed.error.message === "string" &&
+              parsed.error.message.trim() !== ""
+            ? parsed.error.message
+            : undefined
         : undefined;
     const message = parsedError ?? (errText || `${toolName} ${positionals[0] ?? ""} exited with code ${String(exitCode)}`.trim());
     return { ok: false, message, exitCode, ...(parsed !== undefined ? { data: parsed } : {}) };
