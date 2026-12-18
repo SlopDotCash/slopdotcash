@@ -16,5 +16,9 @@ describe("isRepositoryId", () => {
     expect(isRepositoryId("owner/.")).toBe(false);
     expect(isRepositoryId("../repo")).toBe(false);
     expect(isRepositoryId("./repo")).toBe(false);
+    expect(isRepositoryId(".../...")).toBe(false);
+    expect(isRepositoryId("owner/...")).toBe(false);
+    expect(isRepositoryId(".../repo")).toBe(false);
+    expect(isRepositoryId("..../....")).toBe(false);
   });
 });
