@@ -1,0 +1,37 @@
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { type PublishedRecord, initial } from "../gen/points__publication.ts"
+import { publicationRun } from "../src/publication/publish.vibe"
+
+const journalLength = 40_000
+const allowedMillis = 3_000
+
+function records(count: number, from = 1): ReadonlyArray<PublishedRecord> {
+  return Array.from({ length: count }, (_entry, offset) => ({ id: from + offset, digest: `digest-${from + offset}` }))
+}
+
+effect function published(visible: ReadonlyArray<PublishedRecord>, candidate: ReadonlyArray<PublishedRecord>) {
+  const run = try publicationRun({ ...initial, canonical: [...visible], visible: [...visible] })
+  const observed = Effect.as(run.send({ type: "observeCanonical", snapshot: [...candidate], verified: true }), true) catch () => false
+  if (!observed) return false
+  const staged = Effect.as(run.send({ type: "stage", candidate: [...candidate], censusPhase: "ReadyForPublication", historicalHold: false }), true) catch () => false
+  if (!staged) return false
+  const done = Effect.as(run.send({ type: "publish" }), true) catch () => false
+  return done
+}
+
+layer(NodeServices.layer, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect(`A publication of a journal of tens of thousands of records accepts its exact extension at once and still refuses a repeated or changed record (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")`, () => effect {
+    const visible = records(journalLength)
+    const extension = [...visible, ...records(99, journalLength + 1)]
+    const started = try Clock.currentTimeMillis
+    const accepted = try published(visible, extension)
+    const elapsed = (try Clock.currentTimeMillis) - started
+    assert.isTrue(accepted)
+    assert.isBelow(elapsed, allowedMillis, `publishing a ${journalLength}-record extension took ${elapsed} ms`)
+    const repeated = [...visible, { id: 7, digest: "digest-7" }]
+    assert.isFalse(try published(visible, repeated))
+    const changed = extension.map((record) => record.id === 5 ? { id: 5, digest: "changed" } : record)
+    assert.isFalse(try published(visible, changed))
+  })
+})

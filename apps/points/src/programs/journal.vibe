@@ -264,9 +264,12 @@ effect function importInto(args: ReadonlyArray<string>) {
   const mode = collectionModeOf(snapshot.label, modeNamed ? extra[1] : undefined)
   if (mode === undefined) throw refused(`The snapshot was collected in ${snapshot.label} mode; --mode may only confirm it (strict, full or delta)`)
   const candidate = try readProjection(directory)
+  try Console.error(`[points] reading the published journal to check ${candidate.revisions.length} candidate revisions against`)
   const current = try recoverPublished({ environment: "Production", bootstrap: false, wait: waitFor })
   if (current === null) throw new JournalInputInvalid({ path: origin, message: "Production Points history is unavailable" })
+  try Console.error(`[points] checking the candidate extends the ${current.revisions.length} published revisions`)
   try publishable(current, candidate, { censusPhase: snapshot.censusPhase, historicalHold: publicationHeld(try historicalHolds(current)) })
+  try Console.error("[points] candidate checked; importing into the database")
   const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
   const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
   provide d1Http({ accountId, databaseId: registryDatabases.production, token }) {
