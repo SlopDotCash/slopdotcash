@@ -1,0 +1,32 @@
+// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"
+import { assert, it } from "@effect/vitest"
+import { compareEvidenceCandidates, compareEvidenceTrust, comparePullRequestRanks, compareVerifiedArtifacts } from "../src/collect/evidence/artifacts.vibe"
+
+const pull = (id: string, mergedAt: string | null, number: number) => ({ id, mergedAt, updatedAt: "2026-12-02T10:00:00.000Z", number })
+const candidate = (id: string, sourceId: string, mergedAt: string | null, artifactCount: number) => ({ pullRequest: { id, mergedAt }, source: { id: sourceId }, artifactCount })
+
+it('Pull request evidence ranks follow merge instants, not their spellings: a fractional-second merge keeps its place behind the earlier plain-second merge (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => {
+  const plain = pull("PR_B2", "2026-12-01T10:00:00Z", 7)
+  const fractional = pull("PR_a1", "2026-12-01T10:00:00.500Z", 9)
+  assert.isTrue(comparePullRequestRanks(plain, fractional) < 0)
+  assert.isTrue(comparePullRequestRanks(fractional, plain) > 0)
+  const sameInstant = pull("PR_a1", "2026-12-01T10:00:00.000Z", 7)
+  assert.isTrue(comparePullRequestRanks(plain, sameInstant) < 0)
+  const unmerged = pull("PR_a0", null, 1)
+  assert.isTrue(comparePullRequestRanks(plain, unmerged) < 0)
+})
+
+it('Evidence trust selection breaks ties by pull request and source ID code units, so the candidate kept under the per-snapshot caps does not depend on the runtime collation (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => {
+  const lower = candidate("PR_a1", "S1", "2026-12-01T10:00:00Z", 2)
+  const upper = candidate("PR_B2", "S2", "2026-12-01T10:00:00Z", 2)
+  assert.isTrue(compareEvidenceTrust(upper, lower) < 0)
+  assert.isTrue(compareEvidenceTrust(lower, upper) > 0)
+  assert.isTrue(compareEvidenceTrust(candidate("PR_a1", "S1", "2026-12-01T10:00:00Z", 1), upper) < 0)
+  assert.isTrue(compareEvidenceCandidates(upper, lower) < 0)
+})
+
+it('Verified artifacts order by pull request, source, category and identity code units before unique-evidence selection (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => {
+  const artifact = (pullRequestId: string) => ({ pullRequestId, sourceId: "S1", category: "screenshot", artifactIdentity: "https://github.com/a" })
+  const ordered = [artifact("PR_a1"), artifact("PR_B2")].sort(compareVerifiedArtifacts)
+  assert.deepStrictEqual(ordered.map(({ pullRequestId }) => pullRequestId), ["PR_B2", "PR_a1"])
+})
