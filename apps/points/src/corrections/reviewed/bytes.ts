@@ -27,7 +27,8 @@ export function concatenated(parts: ReadonlyArray<Uint8Array>): Uint8Array {
 export function inflated(bytes: Uint8Array, compression: Compression, limit: number): Uint8Array | null {
   try {
     const options = { maxOutputLength: Math.max(1, limit) };
-    return new Uint8Array(compression === "br" ? brotliDecompressSync(bytes, options) : gunzipSync(bytes, options));
+    const out = new Uint8Array(compression === "br" ? brotliDecompressSync(bytes, options) : gunzipSync(bytes, options));
+    return out.length > limit ? null : out;
   } catch {
     return null;
   }
