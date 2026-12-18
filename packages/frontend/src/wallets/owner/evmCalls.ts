@@ -194,12 +194,12 @@ export function codeBytes(code: unknown): Uint8Array | undefined {
 
 /** @throws {never} */
 export function callPlan(from: string, chainId: bigint, call: Call): EvmCallPlan {
-  return { kind: "evmCall", from: from.toLowerCase(), chainId: hexQuantity(chainId), to: call.to.toLowerCase(), data: call.data.toLowerCase(), value: call.value };
+  return { kind: "evmCall", from: from.toLowerCase(), chainId: hexQuantity(chainId), to: call.to.toLowerCase(), data: call.data.toLowerCase(), value: call.value.toLowerCase() };
 }
 
 /** @throws {never} */
 export function batchPlan(from: string, chainId: bigint, calls: ReadonlyArray<Call>): EvmBatchPlan {
-  return { kind: "evmBatch", from: from.toLowerCase(), chainId: hexQuantity(chainId), calls: calls.map((call) => ({ to: call.to.toLowerCase(), data: call.data.toLowerCase(), value: call.value })), reference: "", transaction: "" };
+  return { kind: "evmBatch", from: from.toLowerCase(), chainId: hexQuantity(chainId), calls: calls.map((call) => ({ to: call.to.toLowerCase(), data: call.data.toLowerCase(), value: call.value.toLowerCase() })), reference: "", transaction: "" };
 }
 
 /** @throws {never} */
