@@ -21,5 +21,7 @@ const unavailable = "Merge reconstruction unavailable";
 export function rejectedStage(cause: unknown): string {
   const message = cause instanceof Error ? cause.message : "";
   if (message === unavailable) return "request";
-  return message.startsWith(`${unavailable}: `) ? message.slice(unavailable.length + 2) : "rpc";
+  if (!message.startsWith(`${unavailable}: `)) return "rpc";
+  const stage = message.slice(unavailable.length + 2).trim();
+  return stage !== "" && !/[\s\p{Cc}]/u.test(stage) ? stage : "rpc";
 }
