@@ -144,6 +144,38 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Creator Guard, Deedglass, YipYap and Attensira credentials", () => {
+    const tokens = [
+      "cg_live_Ab3dEf6hAb3dEf6hAb3dEf6hAb3dEf6hAb3dEf6hAb3",
+      "cg_test_Zy9xWv8uZy9xWv8uZy9xWv8uZy9xWv8uZy9xWv8uZy9",
+      "dg_live_Ab3dEf6h_Zy9xWv8uTs7rQp6oNm5lKj4iHg3fEd2c",
+      "dg_test_Zy9xWv8u_Ab3dEf6hIj9kLm8nOp7qRs6tUv5wXy4z",
+      "yy_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "yy_fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "atn_live_0123456789abcdef0123456789abcdef",
+      "atn_live_FEDCBA9876543210FEDCBA9876543210",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(redactPayload({ note: token })).toEqual({ note: "[REDACTED]" });
+    }
+    const benign = [
+      "cg_live_short",
+      "dg_live_short",
+      "yy_short",
+      "atn_live_short",
+      "cg_live_Ab3dEf6hAb3dEf6hAb3dEf6hAb3dEf6hAb3dEf6hAb",
+      "dg_live_Ab3dEf6h_Zy9xWv8uTs7rQp6oNm5lKj4iHg3fEd2",
+      "yy_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde",
+      "atn_live_0123456789abcdef0123456789abcde",
+    ];
+    for (const value of benign) {
+      expect(redactStringSecrets(value)).toBe(value);
+      expect(findSecrets({ note: value })).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
