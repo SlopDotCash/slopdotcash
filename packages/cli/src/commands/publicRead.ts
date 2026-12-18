@@ -92,9 +92,14 @@ export async function readJson(origin: string, pathname: string, maxBytes = maxP
 }
 
 export async function inBatches<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = [];
-  for (let start = 0; start < items.length; start += readConcurrency) {
-    results.push(...(await Promise.all(items.slice(start, start + readConcurrency).map(read))));
+  const unique = [...new Set(items)];
+  const byItem = new Map<T, R>();
+  for (let start = 0; start < unique.length; start += readConcurrency) {
+    const batch = unique.slice(start, start + readConcurrency);
+    const values = await Promise.all(batch.map(read));
+    batch.forEach((item, index) => {
+      byItem.set(item, values[index] as R);
+    });
   }
-  return results;
+  return items.map((item) => byItem.get(item) as R);
 }
