@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String), githubId: Schema.optional(Schema.String), nodeId: Schema.optional(Schema.String) });
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String), githubId: Schema.optional(Schema.String.check(Schema.makeFilter((value) => /^[1-9]\d{0,39}$/u.test(value), { expected: "the added repositories do not repeat the authority repository identity still still holds" }))), nodeId: Schema.optional(Schema.String.check(Schema.makeFilter((value) => value.length >= 1 && value.length <= 100 && /^[A-Za-z0-9_=-]+$/u.test(value), { expected: "the added repositories do not repeat the authority repository identity still still holds" }))) });
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
@@ -69,7 +69,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
   authority: Schema.optional(AuthorityIdentity),
-}).check(Schema.makeFilter((project) => project.authority === undefined || project.repositories.slice(1).every((repository) => repository.githubId !== project.authority?.repositoryId && repository.nodeId !== project.authority?.repositoryNodeId), { expected: "the added repositories do not repeat the authority repository identity still still holds" }));
+}).check(Schema.makeFilter((project) => project.authority === undefined || (project.repositories.every((repository, index) => index !== 0 || ((repository.githubId === undefined || repository.githubId === project.authority?.repositoryId) && (repository.nodeId === undefined || repository.nodeId === project.authority?.repositoryNodeId))) && project.repositories.slice(1).every((repository) => repository.githubId !== project.authority?.repositoryId && repository.nodeId !== project.authority?.repositoryNodeId)), { expected: "the added repositories do not repeat the authority repository identity still still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
