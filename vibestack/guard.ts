@@ -273,11 +273,70 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const PBZIP2_LONG = new Set(["--stdout", "--decompress", "--force", "--help", "--keep", "--loadavg", "--quiet", "--read", "--test", "--verbose", "--compress", "--fast", "--best"]);
+
+function pbzip2Writes(words: string[], dir: string): string[] {
+  if (words[0] !== "pbzip2") return [];
+  let mode = "compress";
+  let stdout = false, compressOnly = false;
+  const operands: string[] = [];
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (word.startsWith("-") && word !== "-") {
+      if (operands.length) return [];
+      if (word.startsWith("--")) {
+        if (word.startsWith("--ignore-trailing-garbage=")) {
+          if (!/^--ignore-trailing-garbage=[01]$/.test(word)) return [];
+          continue;
+        }
+        if (!PBZIP2_LONG.has(word)) return [];
+        if (word === "--help" || word === "--test") mode = "none";
+        else if (word === "--stdout") stdout = true;
+        else if (word === "--decompress") mode = "decompress";
+        else if (word === "--compress") mode = "compress";
+        else if (word === "--read" || word === "--fast" || word === "--best") compressOnly = true;
+        continue;
+      }
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        const rest = word.slice(j + 1);
+        if ("bmpS".includes(letter)) {
+          if (!/^\d+[kKmM]?$/.test(rest)) return [];
+          if (letter === "b") compressOnly = true;
+          break;
+        }
+        if (/[1-9]/.test(letter)) {
+          if (rest !== "") return [];
+          compressOnly = true;
+          break;
+        }
+        if (letter === "c") stdout = true;
+        else if (letter === "d") mode = "decompress";
+        else if (letter === "z") mode = "compress";
+        else if (letter === "h" || letter === "t" || letter === "V") mode = "none";
+        else if (letter === "r") compressOnly = true;
+        else if (!"fklqv".includes(letter)) return [];
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (stdout || mode === "none" || !operands.length || operands.some((operand) => operand === "-")) return [];
+  if (mode === "decompress") {
+    if (compressOnly) return [];
+    if (operands.some((operand) => !operand.endsWith(".bz2") || operand.length <= 4)) return [];
+    return operands.map((operand) => path.resolve(dir, operand.slice(0, -4)));
+  }
+  return operands.map((operand) => path.resolve(dir, `${operand}.bz2`));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a pbzip2 run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...pbzip2Writes(command(words), dir), ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
