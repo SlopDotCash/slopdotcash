@@ -138,7 +138,7 @@ function blockText(block: BlogBlock): string {
       return block.items.map(plainText).join("\n");
     case "image":
     case "video":
-      return block.caption;
+      return plainText(block.caption);
     default: {
       const _exhaustive: never = block;
       return _exhaustive;
