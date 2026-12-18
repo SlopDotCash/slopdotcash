@@ -146,7 +146,11 @@ export function isoOf(seconds: number): string {
 
 /** @throws {never} */
 export function isCut(parsed: ParsedGross, proposed: string): boolean {
-  return parsed.kind === "Parsed" && BigInt(parsed.base) < BigInt(proposed);
+  try {
+    return parsed.kind === "Parsed" && BigInt(parsed.base) < BigInt(proposed);
+  } catch {
+    return false;
+  }
 }
 
 const awardFacts: Readonly<Record<MonthlyAwardState, AwardFacts>> = {
