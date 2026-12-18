@@ -158,31 +158,44 @@ function relations(collection: Collection) {
   for (const [id, markers] of collection.implementation?.markers ?? []) {
     if (markers.acceptedOrdinaryCommitOid !== undefined) group(units, `oid:${markers.acceptedOrdinaryCommitOid}`, [id])
   }
-  return { owners, references, units }
+  return { held: known as ReadonlySet<string>, owners, references, units }
 }
 
-export function relatedClosure(collection: Collection, seeds: ReadonlySet<string>): ReadonlySet<string> {
-  const { owners, references, units } = relations(collection)
+export interface CarriedRelations {
+  readonly held: ReadonlySet<string>
+  readonly references: ReadonlyMap<string, ReadonlySet<string>>
+}
+
+export function carriedRelations(collection: Collection): CarriedRelations {
+  const { held, references } = relations(collection)
+  return { held, references }
+}
+
+export function relatedClosure(collection: Collection, seeds: ReadonlySet<string>, carried?: CarriedRelations): ReadonlySet<string> {
+  const { held, owners, references, units } = relations(collection)
+  const base = carried ?? { held, references }
+  const reused = (from: string, id: string) => base.held.has(id) && (base.references.get(from)?.has(id) ?? false)
   const result = new Set<string>()
   const referenced = new Set<string>()
   const grouped = new Set<string>()
   const hubs = new Set<string>()
-  const pending: Array<readonly [string, boolean]> = []
+  const pending: Array<readonly [string, string | undefined]> = []
   for (const id of seeds) {
-    pending.push([id, false])
+    pending.push([id, undefined])
     const owner = owners.get(id)
-    if (owner !== undefined) pending.push([owner, false])
+    if (owner !== undefined) pending.push([owner, undefined])
   }
   while (pending.length > 0) {
-    const [id, byReference] = pending.pop() ?? ["", true]
+    const [id, from] = pending.pop() ?? ["", undefined]
     if (id.startsWith(hub)) {
-      for (const next of units.get(id) ?? []) if (!next.startsWith(hub)) pending.push([next, false])
+      for (const next of units.get(id) ?? []) if (!next.startsWith(hub)) pending.push([next, undefined])
       continue
     }
+    if (from !== undefined && reused(from, id)) continue
     result.add(id)
-    if (!byReference && !referenced.has(id)) {
+    if (from === undefined && !referenced.has(id)) {
       referenced.add(id)
-      for (const next of references.get(id) ?? []) pending.push([next, true])
+      for (const next of references.get(id) ?? []) pending.push([next, id])
     }
     if (!grouped.has(id)) {
       grouped.add(id)
@@ -191,7 +204,7 @@ export function relatedClosure(collection: Collection, seeds: ReadonlySet<string
           if (hubs.has(next)) continue
           hubs.add(next)
         }
-        pending.push([next, false])
+        pending.push([next, undefined])
       }
     }
   }
