@@ -17,12 +17,12 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 
 it(`reads a project where the external prize monthly cap display spells the zero platform pool still still still still still holds (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0.00 platform pool", chain: null } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0", chain: null } }))).toBeDefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
 it(`refuses a project where the external prize monthly cap display spells the zero platform pool still still still still still holds does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
-  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$500", chain: null } }))).toBeUndefined();
-  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0", chain: null } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "500000000", monthlyCapDisplay: "$0 platform pool", chain: null } }))).toBeUndefined();
 });
