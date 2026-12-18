@@ -18,7 +18,9 @@ export interface CampaignTick {
 
 /** @throws {never} */
 export function actionOf(campaign: Campaign, frame: CampaignFrame): string {
-  return campaign.actions[frame.action % campaign.actions.length] ?? "";
+  if (campaign.actions.length === 0 || !Number.isFinite(frame.action)) return "";
+  const index = ((Math.trunc(frame.action) % campaign.actions.length) + campaign.actions.length) % campaign.actions.length;
+  return campaign.actions[index] ?? "";
 }
 
 /** @throws {never} */
@@ -48,5 +50,7 @@ export function campaignTick(campaign: Campaign, frame: CampaignFrame): Campaign
 
 /** @throws {never} */
 export function animatedHeading(campaign: Campaign, frame: CampaignFrame): string {
-  return `${campaign.lead} ${actionOf(campaign, frame).slice(0, frame.characters)}`;
+  const action = actionOf(campaign, frame);
+  const shown = Number.isFinite(frame.characters) ? Math.min(action.length, Math.max(0, Math.trunc(frame.characters))) : 0;
+  return `${campaign.lead} ${action.slice(0, shown)}`;
 }
