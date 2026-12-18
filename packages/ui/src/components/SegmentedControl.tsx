@@ -27,7 +27,7 @@ export function SegmentedControl({ options, value, onValueChange, disabled = fal
     <ToggleGroupPrimitive.Root
       type="single"
       value={value}
-      onValueChange={(next) => next && onValueChange(next)}
+      onValueChange={(next) => next && next !== value && onValueChange(next)}
       className={cn("inline-flex max-w-full flex-wrap gap-1 rounded-md border border-input bg-background p-1", className)}
       {...props}
       {...controlState(disabled)}
@@ -36,6 +36,7 @@ export function SegmentedControl({ options, value, onValueChange, disabled = fal
         <ToggleGroupPrimitive.Item
           key={option.value}
           value={option.value}
+          onClick={option.value === "" && value !== "" ? () => onValueChange("") : undefined}
           className={cn(
             focusRing,
             inactive,
