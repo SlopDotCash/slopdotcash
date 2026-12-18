@@ -1357,6 +1357,10 @@ function existingWarmupFiles(root: string, candidates: readonly string[]): strin
  * - Serves `/@vibestack-hmr-epoch` and checks liveness on phone wake/online without spurious reloads
  * - Pre-includes resolvable core deps in `optimizeDeps.include` and configures `server.warmup`
  */
+/** The candidates not already present, each once, in order. */
+export const missingMobileValues = (existing: readonly string[], candidates: readonly string[]): string[] =>
+  [...new Set(candidates)].filter((candidate) => !existing.includes(candidate));
+
 export function mobileHmr(options: MobileHmrOptions = {}): Plugin {
   const safeAreaOverlay = options.safeAreaOverlay ?? true;
   const wakeReconnect = options.wakeReconnect ?? true;
@@ -1374,7 +1378,7 @@ export function mobileHmr(options: MobileHmrOptions = {}): Plugin {
       const server: NonNullable<UserConfig["server"]> = {};
       if (userConfig.server?.allowedHosts !== true) {
         const existing = Array.isArray(userConfig.server?.allowedHosts) ? userConfig.server.allowedHosts : [];
-        const missing = extraHosts.filter((host) => !existing.includes(host));
+        const missing = missingMobileValues(existing, extraHosts);
         if (missing.length > 0) server.allowedHosts = missing;
       }
       if (userConfig.server?.cors === undefined) {
@@ -1383,7 +1387,7 @@ export function mobileHmr(options: MobileHmrOptions = {}): Plugin {
       if (options.warmup !== false) {
         const warmupCandidates = options.warmup ?? existingWarmupFiles(root, DEFAULT_WARMUP_FILES);
         const existingWarmup = userConfig.server?.warmup?.clientFiles ?? [];
-        const missingWarmup = warmupCandidates.filter((file) => !existingWarmup.includes(file));
+        const missingWarmup = missingMobileValues(existingWarmup, warmupCandidates);
         if (missingWarmup.length > 0) server.warmup = { clientFiles: missingWarmup };
       }
       if (Object.keys(server).length > 0) out.server = server;
@@ -1391,7 +1395,7 @@ export function mobileHmr(options: MobileHmrOptions = {}): Plugin {
       if (options.optimizeDeps !== false) {
         const depCandidates = options.optimizeDeps ?? resolvableDeps(root, CORE_OPTIMIZE_DEPS);
         const existingInclude = userConfig.optimizeDeps?.include ?? [];
-        const missingInclude = depCandidates.filter((dep) => !existingInclude.includes(dep));
+        const missingInclude = missingMobileValues(existingInclude, depCandidates);
         if (missingInclude.length > 0) out.optimizeDeps = { include: missingInclude };
       }
 
