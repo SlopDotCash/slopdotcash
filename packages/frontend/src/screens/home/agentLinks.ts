@@ -11,7 +11,7 @@ const GROK_BOT_URL_LIMIT = 2_048;
 const graphemeSegmenter = new Intl.Segmenter();
 
 function encodeLinkValue(value: string): string {
-  return encodeURIComponent(value.replace(/[\ud800-\udfff]/gu, "\ufffd"));
+  return encodeURIComponent(value.toWellFormed());
 }
 
 function graphemeLength(value: string): number {
