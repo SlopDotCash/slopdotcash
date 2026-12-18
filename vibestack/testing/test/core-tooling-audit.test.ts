@@ -144,6 +144,45 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts Dynamiq, Ultralytics, Nzyme and Tratto credentials", () => {
+    const tokens = [
+      "dynamiq_acc_" + "A1b2C3d4".repeat(8),
+      "dynamiq_acc_" + "Z9y8X7w6".repeat(8),
+      "dyn_pat_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "dyn_pat_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "ul_" + "0123456789abcdef".repeat(2) + "01234567",
+      "ul_" + "fedcba9876543210".repeat(2) + "76543210",
+      "nzk_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "nzk_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "tratto_live_" + "A1b2C3d4".repeat(4),
+      "tratto_test_" + "Z9y8X7w6".repeat(4),
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "dynamiq_acc_short",
+      "dynamiq_acc_XXX...XXX",
+      "dynamiq_acc_" + "abcdefgh".repeat(8),
+      "dynamiq_acc_" + "A1b2C3d4".repeat(8) + "E",
+      "dyn_pat_short",
+      "dyn_pat_abcdefghijklmnopqrst",
+      "ul_short",
+      "ul_a1b2c3d4",
+      "ul_" + "0123456789abcdef".repeat(2) + "012345678",
+      "ul_" + "ghijklmnopqrstuv".repeat(2) + "ghijklmn",
+      "nzk_short",
+      "nzk_abcdefghijklmnopqrst",
+      "tratto_live_short",
+      "tratto_live_xxxx...xxxx",
+      "tratto_live_" + "abcdefgh".repeat(4),
+      "tratto_live_" + "A1b2C3d4".repeat(4) + "E",
+      "tratto_prod_" + "A1b2C3d4".repeat(4),
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
