@@ -21,16 +21,26 @@ export type TokenAmountProps = Omit<ComponentProps<"div">, "children"> & {
 
 /** An exact amount of one asset, whole and selectable, with the gross and fee it came from when they matter. */
 export function TokenAmount({ value, symbol, token, gross, fee, label = "Exact amount", partLabels = { gross: "Gross", fee: "Fee" }, className, ...props }: TokenAmountProps) {
-  const parts = [[partLabels.gross, gross], [partLabels.fee, fee]].filter((part): part is [string, string] => part[1] !== undefined);
+  const unit = symbol?.trim() ? symbol : token?.trim() ? token : undefined;
+  const parts = [
+    [partLabels.gross.trim() ? partLabels.gross : "Gross", gross],
+    [partLabels.fee.trim() ? partLabels.fee : "Fee", fee],
+  ].filter((part): part is [string, string] => typeof part[1] === "string" && part[1].trim() !== "");
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)} {...props}>
-      <div role="group" aria-label={label} tabIndex={0} className={exactValue}>
-        {value} <span className="text-muted-foreground">{symbol ?? token}</span>
+      <div role="group" aria-label={label.trim() ? label : "Exact amount"} tabIndex={0} className={exactValue}>
+        {value}
+        {unit ? (
+          <>
+            {" "}
+            <span className="text-muted-foreground">{unit}</span>
+          </>
+        ) : null}
       </div>
       {parts.length ? (
         <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          {parts.map(([name, amount]) => (
-            <div key={name} className="flex gap-1">
+          {parts.map(([name, amount], index) => (
+            <div key={`${name}-${index}`} className="flex gap-1">
               <dt>{name}</dt>
               <dd className={wrappedValue}>{amount}</dd>
             </div>
