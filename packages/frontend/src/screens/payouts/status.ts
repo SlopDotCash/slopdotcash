@@ -64,5 +64,5 @@ const cycleMonth = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "
 
 /** @throws {RangeError} */
 export function formatCycleMonth(period: string): string {
-  return cycleMonth.format(new Date(`${period}-01T00:00:00.000Z`));
+  return /^\d{4}-(0[1-9]|1[0-2])$/u.test(period) ? cycleMonth.format(new Date(`${period}-01T00:00:00.000Z`)) : period;
 }
