@@ -24,6 +24,7 @@ export function parseStableDisplayToMinor(raw: string): string | undefined {
   const matched = decimalPattern.exec(trimmed);
   if (matched?.groups === undefined) return undefined;
   const whole = (matched.groups.whole ?? "").replaceAll(",", "");
+  if (whole.length > 16) return undefined;
   const fraction = (matched.groups.fraction ?? "").padEnd(stableDecimals, "0");
   const minor = BigInt(whole) * 1_000_000n + BigInt(fraction);
   return minor > 0n ? minor.toString() : undefined;
