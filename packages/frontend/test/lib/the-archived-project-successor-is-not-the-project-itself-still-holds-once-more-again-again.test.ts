@@ -22,4 +22,7 @@ it(`reads a project where the archived project successor is not the project itse
 
 it(`refuses a project where the archived project successor is not the project itself still holds once more again does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ status: "paused", participation: { state: "archived", successorProjectId: "demo" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slug: "demo-app", status: "paused", participation: { state: "archived", successorProjectId: "demo-app" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ status: "paused", participation: { state: "archived", successorProjectId: "DEMO" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ status: "paused", participation: { state: "archived", successorProjectId: " demo " } }))).toBeUndefined();
 });
