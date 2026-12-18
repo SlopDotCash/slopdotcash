@@ -51,3 +51,42 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites pigz", () => {
+  it("counts the files a pigz run writes", () => {
+    expect(shellWrites("pigz gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("pigz -kf9 gen/a.txt gen/b.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz", "/repo/gen/b.txt.gz"]);
+    expect(shellWrites("pigz --best --force gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("pigz -S .zz gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.zz"]);
+    expect(shellWrites("pigz -z gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.zz"]);
+    expect(shellWrites("pigz -K gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.zip"]);
+    expect(shellWrites("pigz -d gen/a.txt.gz", "/repo")).toEqual(["/repo/gen/a.txt"]);
+    expect(shellWrites("unpigz gen/a.txt.gz", "/repo")).toEqual(["/repo/gen/a.txt"]);
+    expect(shellWrites("pigz -d -S .zz gen/a.txt.zz", "/repo")).toEqual(["/repo/gen/a.txt"]);
+    expect(shellWrites("pigz -p 4 -b 256 gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("npx pigz gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("pnpm exec pigz gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("/usr/bin/pigz gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("cd gen && pigz a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+  });
+  it("does not count pigz runs that write no named file", () => {
+    expect(shellWrites("pigz", "/repo")).toEqual([]);
+    expect(shellWrites("pigz -", "/repo")).toEqual([]);
+    expect(shellWrites("pigz -c gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("pigz -l gen/a.txt.gz", "/repo")).toEqual([]);
+    expect(shellWrites("pigz -t gen/a.txt.gz", "/repo")).toEqual([]);
+    expect(shellWrites("pigz --help gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("pigz --version gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("pigz --bogus gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("pigz -x gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("pigz -r gen", "/repo")).toEqual([]);
+    expect(shellWrites("pigz gen/a.txt.gz", "/repo")).toEqual([]);
+    expect(shellWrites("pigz -d gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("pigz -d -N gen/a.txt.gz", "/repo")).toEqual([]);
+    expect(shellWrites("pigz -S", "/repo")).toEqual([]);
+    expect(shellWrites("pigz --suffix=.zz gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("pigz -S zz gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("unpigz -d gen/a.txt.gz", "/repo")).toEqual([]);
+    expect(shellWrites("echo pigz gen/a.txt", "/repo")).toEqual([]);
+  });
+});
