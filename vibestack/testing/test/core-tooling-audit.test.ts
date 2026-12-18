@@ -144,6 +144,26 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Canva, Method, ServerPoint and Context.dev credentials", () => {
+    const tokens = [
+      "cnvcaA1b2C3d4E5f6G7h8I9j0K1L2",
+      "cnvcaZ9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "ocs_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "oat_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "spkA1b2C3d4E5A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5F6g7H",
+      "spkZ9y8X7w6V5Z9y8X7w6V5Z9y8X7w6V5Z9y8X7w6V5U4t3S",
+      "ctxt_secret_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "ctxt_secret_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "cnvca_short cnvcaabcdefghijklmnopqrst ocs_short oat_short ocl_A1b2C3d4E5f6G7h8I9j0K1L2 spkshort ctxt_secret_short ctxt_public_A1b2C3d4E5f6G7h8I9j0K1L2";
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
