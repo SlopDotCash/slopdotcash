@@ -31,10 +31,10 @@ export const usePagination = (start: Pages = initial) => useReducer(step, start)
 export function Pagination({
   state,
   onSend,
-  label = "Pagination",
-  backLabel = "Previous page",
-  forwardLabel = "Next page",
-  pageLabel = (page, pages) => `Page ${page} of ${pages}`,
+  label,
+  backLabel,
+  forwardLabel,
+  pageLabel,
   className,
   ...props
 }: PaginationProps) {
@@ -42,6 +42,11 @@ export function Pagination({
   const forwardRef = useRef<HTMLButtonElement>(null);
   const pendingFocusRef = useRef<"back" | "forward" | null>(null);
   if (state.pages === 1) return null;
+  const navLabel = label?.trim() ? label : "Pagination";
+  const backName = backLabel?.trim() ? backLabel : "Previous page";
+  const forwardName = forwardLabel?.trim() ? forwardLabel : "Next page";
+  const status = pageLabel?.(state.page, state.pages);
+  const pageStatus = status?.trim() ? status : `Page ${state.page} of ${state.pages}`;
   const move = (event: PageEvent, target: "back" | "forward", other: RefObject<HTMLButtonElement | null>) => {
     if (!enabled(state, event)) return;
     if (!enabled(step(state, event), event)) {
@@ -51,11 +56,11 @@ export function Pagination({
     onSend(event);
   };
   return (
-    <nav aria-label={label} className={cn("flex items-center justify-center gap-4", className)} {...props}>
+    <nav aria-label={navLabel} className={cn("flex items-center justify-center gap-4", className)} {...props}>
       <Button
         variant="outline"
         size="icon"
-        aria-label={backLabel}
+        aria-label={backName}
         ref={(node) => {
           backRef.current = node;
           if (node !== null && !node.disabled && pendingFocusRef.current === "back") {
@@ -69,7 +74,7 @@ export function Pagination({
         <ArrowLeft aria-hidden />
       </Button>
       <span role="status" className="font-mono text-sm text-muted-foreground tabular-nums">
-        <span className="sr-only">{pageLabel(state.page, state.pages)}</span>
+        <span className="sr-only">{pageStatus}</span>
         <span aria-hidden>
           {state.page} / {state.pages}
         </span>
@@ -77,7 +82,7 @@ export function Pagination({
       <Button
         variant="outline"
         size="icon"
-        aria-label={forwardLabel}
+        aria-label={forwardName}
         ref={(node) => {
           forwardRef.current = node;
           if (node !== null && !node.disabled && pendingFocusRef.current === "forward") {
