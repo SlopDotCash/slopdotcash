@@ -82,7 +82,9 @@ export function usdc(minor: string): string {
 
 /** @throws {never} */
 export function sharePercent(shareBps: number): string {
-  return `${(shareBps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+  if (!Number.isFinite(shareBps)) return "—";
+  const bounded = Math.min(10_000, Math.max(0, shareBps));
+  return `${(bounded / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
 }
 
 /** @throws {never} */
