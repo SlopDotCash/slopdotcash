@@ -42,6 +42,10 @@ export const anythingButOneXProfileIsRefused = vectors<string, boolean>([
 
 export const aStoredXLinkShowsAsItsHandle = vectors<string | undefined, readonly [string | null, string]>([
   ["https://x.com/Slop_Cash_1", ["Slop_Cash_1", "@Slop_Cash_1"]],
+  ["https://x.com/slopcash/", ["slopcash", "@slopcash"]],
+  ["https://user:pass@x.com/slopcash", [null, "https://user:pass@x.com/slopcash"]],
+  ["https://x.com/slopcash?s=20", [null, "https://x.com/slopcash?s=20"]],
+  ["https://x.com/slopcash#top", [null, "https://x.com/slopcash#top"]],
   ["https://x.com/slopcash/status/1", [null, "https://x.com/slopcash/status/1"]],
   ["https://twitter.com/slopcash", [null, "https://twitter.com/slopcash"]],
   [undefined, [null, ""]],
@@ -52,6 +56,9 @@ export const aWebsiteIsAnHttpsAddressAndABareDomainGainsHttps = vectors<string, 
   ["https://1.1.1.1", { ok: true, value: "https://1.1.1.1" }],
   [" example.org/docs?lang=en ", { ok: true, value: "https://example.org/docs?lang=en" }],
   ["example.org:8443/docs", { ok: true, value: "https://example.org:8443/docs" }],
+  ["HTTPS://EXAMPLE.COM/Docs", { ok: true, value: "https://example.com/Docs" }],
+  ["https://example.com./docs", { ok: true, value: "https://example.com/docs" }],
+  ["https://münchen.example/", { ok: true, value: "https://xn--mnchen-3ya.example/" }],
   ["", none],
   ["http://example.org", { ok: false, error: "Use an https:// address." }],
   ["https://example.org/#about", { ok: false, error: "Enter an https:// address of at most 500 characters, without a #section." }],
@@ -82,6 +89,11 @@ export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors
   ["https://.example.org/docs", false],
   [`https://example.org/${"a".repeat(500)}`, false],
   ["not a site", false],
+  ["https://example.com\\@evil.example/", false],
+  ["example.com\\path", false],
+  ["https://foo_bar.example.com", false],
+  ["https://-bad-.example.com", false],
+  ["https://example.com:0/", false],
 ], (input) => normalizeWebsiteInput(input).ok);
 
 export const aWebsiteShowsAsHostAndPathWithoutScheme = vectors<string, string>([

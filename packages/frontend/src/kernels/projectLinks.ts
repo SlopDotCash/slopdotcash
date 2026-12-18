@@ -90,15 +90,33 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || /\s/u.test(value);
-  return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
+  const labels = hostname.split(".");
+  const refused =
+    !httpsAddressPattern.test(value) ||
+    value.length > maxLinkLength ||
+    value.includes("\\") ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.hash !== "" ||
+    parsed.port === "0" ||
+    !hostname.includes(".") ||
+    labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u.test(label) || label.length > 63) ||
+    hostname.length > 253 ||
+    nonPublicIpv4(hostname) ||
+    /\s/u.test(value);
+  if (refused) return { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` };
+  const authority = value.slice(value.indexOf("://") + 3);
+  const typedPath = authority.slice(authority.search(/[/?]/u) === -1 ? authority.length : authority.search(/[/?]/u));
+  const path = parsed.pathname === "/" && !typedPath.startsWith("/") ? "" : parsed.pathname;
+  return { ok: true, value: `https://${hostname}${parsed.port === "" ? "" : `:${parsed.port}`}${path}${parsed.search}` };
 }
 
 /** @throws {never} */
 export function xHandle(url: string | undefined): string | null {
   const parsed = url ? URL.parse(url) : null;
-  const name = parsed?.pathname.slice(1) ?? "";
-  return parsed?.origin === "https://x.com" && xHandlePattern.test(name) ? name : null;
+  if (parsed === null || parsed.origin !== "https://x.com" || parsed.username !== "" || parsed.password !== "" || parsed.port !== "" || parsed.search !== "" || parsed.hash !== "") return null;
+  const name = parsed.pathname.replace(/\/$/u, "").slice(1);
+  return xHandlePattern.test(name) ? name : null;
 }
 
 /** @throws {never} */
