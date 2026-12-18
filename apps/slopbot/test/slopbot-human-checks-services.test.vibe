@@ -317,7 +317,8 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const delivered = try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/deliver`, { verdict: "ReadyToSubmit", notes: "Reviewed the diff." })
     const reportDigest = String(delivered.body.reportDigest) as `0x${string}`
     const repeated = try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/deliver`, { verdict: "ReadyToSubmit", notes: "Reviewed the diff." })
-    const changed = try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/deliver`, { verdict: "NeedsChanges", notes: "Reviewed the diff again." })
+    const changedVerdict = try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/deliver`, { verdict: "NeedsChanges", notes: "Reviewed the diff." })
+    const changedNotes = try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/deliver`, { verdict: "ReadyToSubmit", notes: "Reviewed the diff again." })
     const hidden = try call(requesterId, "GET", `/api/v1/human-checks/${checkId}`)
     try send(bench.chain, bench.checker, bench.deposits, try encodeCall(bench.abi, "deliver", [depositId, reportDigest]))
     try scanned(bench)
@@ -335,7 +336,7 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         earlyDelivery: earlyDelivery.status,
         delivered: delivered.status,
         repeated: [repeated.status, repeated.body.reportDigest],
-        changed: changed.status,
+        changed: [changedVerdict.status, changedNotes.status],
         hidden: [hidden.body.phase, hidden.body.delivery],
         shown: [shown.body.phase, (shown.body.delivery as { reportDigest?: string } | null)?.reportDigest],
         final: final.body.phase,
@@ -348,7 +349,7 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         earlyDelivery: 409,
         delivered: 200,
         repeated: [200, reportDigest],
-        changed: 409,
+        changed: [409, 409],
         hidden: ["Assigned", null],
         shown: ["Delivered", reportDigest],
         final: "Released",
