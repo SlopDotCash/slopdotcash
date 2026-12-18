@@ -195,6 +195,7 @@ function parseScalar(raw: string): string | undefined {
       return undefined;
     }
   }
+  if (/^[>|](?:[+-][1-9]?|[1-9][+-]?)?(?:\s+#.*)?$/u.test(trimmed)) return undefined;
   if (trimmed.startsWith("'")) {
     const match = /^'((?:''|[^'])*)'(?:\s+#.*)?$/u.exec(trimmed);
     if (match?.[1] === undefined) return undefined;
