@@ -1,7 +1,7 @@
 // spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"; spec/frontend/presentation.md, "A row's age reads as now, minutes or hours for a day and then as its date"
 import type { NoticeAge } from "../../gen/frontend__presentation.ts";
 
-const utcMinute = new Intl.DateTimeFormat("en-US", { day: "numeric", hour: "2-digit", hour12: false, minute: "2-digit", month: "short", timeZone: "UTC", year: "numeric" });
+const utcMinute = new Intl.DateTimeFormat("en-US", { day: "numeric", hour: "2-digit", hourCycle: "h23", minute: "2-digit", month: "short", timeZone: "UTC", year: "numeric" });
 const localDay = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short" });
 const localDayOfYear = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric" });
 
