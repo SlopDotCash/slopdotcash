@@ -120,7 +120,7 @@ export interface StoryFlow<TContext = unknown> {
  */
 export const OVERFLOW_CHECK_SCRIPT = `(() => {
   const findings = [];
-  const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+  const vw = document.documentElement.clientWidth || window.innerWidth || 0;
   const docOverflow = document.documentElement.scrollWidth - vw;
   if (vw > 0 && docOverflow > 1) {
     findings.push({
