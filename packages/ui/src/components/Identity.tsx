@@ -16,6 +16,7 @@ export type IdentityProps = Omit<ComponentProps<"div">, "children"> & {
 };
 
 /** A person as the product shows them: picture, login and, optionally, one fact. */
+const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false && node !== "";
 export function Identity({ login, href, avatarUrl, detail, size = "md", className, ...props }: IdentityProps) {
   const Name = size === "lg" ? "h1" : "span";
   return (
@@ -31,7 +32,7 @@ export function Identity({ login, href, avatarUrl, detail, size = "md", classNam
             login
           )}
         </Name>
-        {detail ? <span className="truncate text-xs text-muted-foreground">{detail}</span> : null}
+        {shown(detail) ? <span className="truncate text-xs text-muted-foreground">{detail}</span> : null}
       </div>
     </div>
   );
