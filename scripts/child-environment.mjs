@@ -5,6 +5,9 @@
  */
 const INHERITED_ENVIRONMENT_NAMES = Object.freeze([
   "CI",
+  "ComSpec",
+  "PATHEXT",
+  "SystemRoot",
   "VITE_SLOP_ENVIRONMENT",
   "COLORTERM",
   "FORCE_COLOR",
