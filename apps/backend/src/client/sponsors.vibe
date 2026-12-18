@@ -66,17 +66,55 @@ export schema SponsorProgrammeReceipt {
   readonly recordedAt: string
 }
 
-export schema SponsorBalanceIntent {
+schema ReallocatePendingSponsorIntent {
   readonly id: string
   readonly programmeId: string
-  readonly kind: SponsorIntentKind
+  readonly kind: "reallocate"
   readonly amountMinor: string
-  readonly targetProjectId: string | null
-  readonly status: SponsorIntentStatus
+  readonly targetProjectId: string
+  readonly status: "pending"
   readonly note: string
   readonly createdAt: string
-  readonly resolvedAt: string | null
+  readonly resolvedAt: null
 }
+
+schema ReallocateResolvedSponsorIntent {
+  readonly id: string
+  readonly programmeId: string
+  readonly kind: "reallocate"
+  readonly amountMinor: string
+  readonly targetProjectId: string
+  readonly status: "executed" | "cancelled"
+  readonly note: string
+  readonly createdAt: string
+  readonly resolvedAt: string
+}
+
+schema RefundPendingSponsorIntent {
+  readonly id: string
+  readonly programmeId: string
+  readonly kind: "refund"
+  readonly amountMinor: string
+  readonly targetProjectId: null
+  readonly status: "pending"
+  readonly note: string
+  readonly createdAt: string
+  readonly resolvedAt: null
+}
+
+schema RefundResolvedSponsorIntent {
+  readonly id: string
+  readonly programmeId: string
+  readonly kind: "refund"
+  readonly amountMinor: string
+  readonly targetProjectId: null
+  readonly status: "executed" | "cancelled"
+  readonly note: string
+  readonly createdAt: string
+  readonly resolvedAt: string
+}
+
+export schema SponsorBalanceIntent = ReallocatePendingSponsorIntent | ReallocateResolvedSponsorIntent | RefundPendingSponsorIntent | RefundResolvedSponsorIntent
 
 export schema SponsorProgrammeDetailAnswer {
   readonly programme: SponsorProgrammeSummary

@@ -1,0 +1,15 @@
+// spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
+import { assert, describe, it } from "@effect/vitest"
+import { SponsorBalanceIntent } from "../src/client/sponsors.vibe"
+
+describe("sponsor intent pairing shape", () => {
+  it("pairs the kind and status with the target and resolution", () => {
+    const intent = { id: "intent", programmeId: "programme", amountMinor: "100", note: "", createdAt: "2026-12-18T00:00:00.000Z" }
+    assert.strictEqual(Schema.is(SponsorBalanceIntent)({ ...intent, kind: "reallocate", targetProjectId: "other", status: "pending", resolvedAt: null }), true)
+    assert.strictEqual(Schema.is(SponsorBalanceIntent)({ ...intent, kind: "refund", targetProjectId: null, status: "executed", resolvedAt: "2026-12-18T01:00:00.000Z" }), true)
+    assert.strictEqual(Schema.is(SponsorBalanceIntent)({ ...intent, kind: "reallocate", targetProjectId: null, status: "pending", resolvedAt: null }), false)
+    assert.strictEqual(Schema.is(SponsorBalanceIntent)({ ...intent, kind: "refund", targetProjectId: "other", status: "pending", resolvedAt: null }), false)
+    assert.strictEqual(Schema.is(SponsorBalanceIntent)({ ...intent, kind: "refund", targetProjectId: null, status: "pending", resolvedAt: "2026-12-18T01:00:00.000Z" }), false)
+    assert.strictEqual(Schema.is(SponsorBalanceIntent)({ ...intent, kind: "refund", targetProjectId: null, status: "cancelled", resolvedAt: null }), false)
+  })
+})
