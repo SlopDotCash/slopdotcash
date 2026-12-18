@@ -51,7 +51,7 @@ export function returnAmountOf(entry: SwapEntry, data: Hex): bigint | undefined 
 /** @throws {never} */
 export function usdMicro(value: unknown, direction: "up" | "down" = "up"): bigint | undefined {
   if (typeof value !== "string" && typeof value !== "number") return undefined;
-  const match = /^(\d+)(?:\.(\d+))?(?:e-(\d+))?$/u.exec(String(value));
+  const match = /^(\d+)(?:\.(\d+))?(?:e-(\d+))?$/u.exec(String(value).trim());
   if (!match) return undefined;
   const fraction = match[2] ?? "";
   const digits = (match[1] ?? "") + fraction;
