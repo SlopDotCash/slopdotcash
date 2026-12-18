@@ -38,17 +38,22 @@ function StoryToc({ spec }: { spec: Working }) {
   );
 }
 
+export function transitionsOf<T extends { name: string; from: string; to: string }>(edges: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return edges.filter((e) => {
+    const key = `${e.name}\0${e.from}\0${e.to}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function StateToc({ spec }: { spec: Working }) {
   const [statesOpen, setStatesOpen] = useState(true);
   const [edgesOpen, setEdgesOpen] = useState(true);
   const graph = graphOf(spec.file);
   if (!graph || !graph.nodes.length) return null;
-  const seen = new Set<string>();
-  const transitions = graph.edges.filter((e) => {
-    if (seen.has(e.name)) return false;
-    seen.add(e.name);
-    return true;
-  });
+  const transitions = transitionsOf(graph.edges);
   return (
     <div className="mt-2 flex flex-col gap-2">
       <div>
