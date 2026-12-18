@@ -7,7 +7,7 @@ import { type CommitLineLoader, completeOutcomeCommits, withCoAuthors } from "./
 import { type Rereads, goneIds, leaveOutGone, searchRangeMarker } from "../delta/dirty.vibe"
 import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
 import { selectDetailed } from "./detailSelection.ts"
-import { ActorNode, MergedRecordInvalid, itemMalformed, leaveOutMalformed, type MergedOutcome, type NodeReference, type OutcomeCommit, type OutcomeCommitIdentity, OutcomeCommitConnection, type ReferenceKind, actorOf, arrayAt, chunks, commitSha, decoded, outcomeCommitsOf, preflightQuery, readChanged, reviewedMergedNodesQuery, searchReferencesQuery } from "./wire.vibe"
+import { ActorNode, MergedRecordInvalid, itemMalformed, leaveOutMalformed, type MergedOutcome, type NodeReference, type OutcomeCommit, type OutcomeCommitIdentity, OutcomeCommitConnection, type ReferenceKind, actorOf, arrayAt, chunks, commitSha, decoded, outcomeCommitsOf, preflightQuery, readChanged, reviewedMergedNodesQuery, searchIdsQuery, searchReferencesQuery } from "./wire.vibe"
 
 export type SearchQualifier = "closed" | "merged" | "updated"
 export type KindQualifier = "is:issue is:closed" | "is:pr is:merged" | "is:pr is:closed is:unmerged" | "is:pr" | "is:issue"
@@ -267,6 +267,36 @@ export effect function collectSearchReferences<E, R>(census: SearchCensus<E, R>)
       if (census.repositoryNodeId !== null) census.rereads?.dirty.add(searchRangeMarker({ repositoryNodeId: census.repositoryNodeId, qualifier: census.qualifier, kindQualifier: census.kindQualifier, fromMs, toMs }), reason)
     } }),
   }, census.fromMs, census.toMs, (leaf) => completedReferences(leaf, census))
+}
+
+schema SearchIdNode { readonly id?: string }
+schema SearchIdsData {
+  readonly search: { readonly issueCount: number; readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null }; readonly nodes: ReadonlyArray<SearchIdNode> }
+}
+
+export effect function collectSearchIds(census: Omit<SearchCensus<never, never>, "commitLines">) {
+  const pageSize = census.pageSize ?? graphqlPageSize
+  const references: ReadonlyArray<NodeReference> = try collectSearch({
+    read: (range, after) => effect {
+      const data = try (try Graphql).execute(searchIdsQuery, { searchQuery: `repo:${census.target.owner}/${census.target.name} ${census.kindQualifier} ${census.qualifier}:${range}`, after, pageSize })
+      const { search } = try decoded(SearchIdsData, data, "data")
+      const nodes: NodeReference[] = []
+      for (const node of search.nodes) {
+        if (node.id === undefined || node.id === "") throw new MergedRecordInvalid({ message: "GitHub search result is missing its immutable node ID" })
+        census.seen?.add(node.id)
+        nodes.push({ id: node.id, kind: census.expectedKind, outcome: null, commitPage: null })
+      }
+      return { totalCount: search.issueCount, nodes, hasNextPage: search.pageInfo.hasNextPage, endCursor: search.pageInfo.endCursor }
+    },
+    id: (reference: NodeReference) => reference.id,
+    stats: census.stats,
+    ...(census.rereads === undefined ? {} : { churn: (ids: ReadonlyArray<string>, range: string, fromMs: number, toMs: number) => {
+      const reason = `search ${census.qualifier}:${range} of ${census.target.owner}/${census.target.name} changed while listing`
+      for (const id of ids) census.rereads?.dirty.add(id, reason)
+      if (census.repositoryNodeId !== null) census.rereads?.dirty.add(searchRangeMarker({ repositoryNodeId: census.repositoryNodeId, qualifier: census.qualifier, kindQualifier: census.kindQualifier, fromMs, toMs }), reason)
+    } }),
+  }, census.fromMs, census.toMs)
+  return references
 }
 
 schema ReviewedNodeRepository { readonly repository: { readonly id: string } }
