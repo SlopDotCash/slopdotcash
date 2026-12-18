@@ -55,8 +55,10 @@ export function verifyCoverage(evidence: ScannerEvidence, scope: CoverageScope):
     ...evidence,
     verifiedCoverage: verified,
     visibilityGaps: [
-      ...evidence.visibilityGaps.filter((gap) => !raw.has(gap)),
-      ...SCAN_REVIEW_AREAS.flatMap((threat) => (verified[threat] === "complete" ? [] : [`${reviewer}:${threat}:${verified[threat]}`])),
+      ...new Set([
+        ...evidence.visibilityGaps.filter((gap) => !raw.has(gap)),
+        ...SCAN_REVIEW_AREAS.flatMap((threat) => (verified[threat] === "complete" ? [] : [`${reviewer}:${threat}:${verified[threat]}`])),
+      ]),
     ],
   };
 }
