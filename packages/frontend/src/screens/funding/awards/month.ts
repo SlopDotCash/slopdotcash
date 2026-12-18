@@ -74,6 +74,7 @@ export function monthBounds(projectId: string, publicMonths: ReadonlyArray<strin
 
 /** @throws {never} */
 export function monthsBetween(first: string, last: string): ReadonlyArray<string> {
+  if (parsePeriod(first) === undefined || parsePeriod(last) === undefined) return [];
   const months: string[] = [];
   for (let month = first; month <= last && months.length < 1200; month = shiftMonth(month, 1)) {
     months.push(month);
