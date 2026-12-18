@@ -699,7 +699,7 @@ export function formatBytes(bytes: number): string {
 }
 
 const tilde = (p: string) => p.startsWith(os.homedir() + path.sep) ? `~${p.slice(os.homedir().length)}` : p;
-const age = (ms: number) => ms < DAY ? `${Math.floor(ms / HOUR)}h` : `${Math.floor(ms / DAY)}d`;
+export const age = (ms: number) => { const held = Math.max(0, ms); return held < DAY ? `${Math.floor(held / HOUR)}h` : `${Math.floor(held / DAY)}d`; };
 
 function row(w: Worktree) {
   return {
