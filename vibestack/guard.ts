@@ -273,11 +273,81 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const LZ4_LONG = new Set(["--compress", "--decompress", "--uncompress", "--test", "--list", "--best", "--single-thread", "--favor-decSpeed", "--force", "--no-force", "--stdout", "--to-stdout", "--multiple", "--frame-crc", "--no-frame-crc", "--no-crc", "--content-size", "--no-content-size", "--sparse", "--no-sparse", "--mmap", "--no-mmap", "--verbose", "--quiet", "--keep", "--rm"]);
+
+function lz4Writes(words: string[], dir: string): string[] {
+  if (words[0] !== "lz4" && words[0] !== "unlz4") return [];
+  let mode = words[0] === "unlz4" ? "decompress" : "compress";
+  let stdout = false, multiple = false, recursive = false, legacy = false, options = true;
+  const operands: string[] = [];
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.startsWith("--")) {
+      if (word === "--help" || word === "--version") return [];
+      if (/^--fast(?:=\d+)?$/.test(word) || /^--threads=\d+$/.test(word) || /^--memory=\d+[KMG]?$/.test(word)) continue;
+      if (!LZ4_LONG.has(word)) return [];
+      if (word === "--compress") mode = "compress";
+      else if (word === "--decompress" || word === "--uncompress") mode = "decompress";
+      else if (word === "--test" || word === "--list") mode = "none";
+      else if (word === "--stdout" || word === "--to-stdout") stdout = true;
+      else if (word === "--multiple") multiple = true;
+      continue;
+    }
+    if (options && word.length > 1 && word.startsWith("-")) {
+      let dictionary = false;
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        const rest = word.slice(j + 1);
+        if (/\d/.test(letter)) { if (!/^\d*$/.test(rest)) return []; break; }
+        if (letter === "z") mode = "compress";
+        else if (letter === "d") mode = "decompress";
+        else if (letter === "t") mode = "none";
+        else if (letter === "c") stdout = true;
+        else if (letter === "m") multiple = true;
+        else if (letter === "r") { recursive = true; multiple = true; }
+        else if (letter === "l") legacy = true;
+        else if ("fvqk".includes(letter)) continue;
+        else if (letter === "h" || letter === "H" || letter === "V") return [];
+        else if (letter === "B") { if (!/^(?:[4-7]|I|D|X|\d{2,})$/.test(rest)) return []; break; }
+        else if (letter === "T" || letter === "b" || letter === "e" || letter === "i") {
+          if (!/^\d+$/.test(rest)) return [];
+          if (letter !== "T") mode = "none";
+          break;
+        } else if (letter === "D") {
+          if (rest !== "" || words[i + 1] === undefined || words[i + 1] === "") return [];
+          dictionary = true;
+          break;
+        } else return [];
+      }
+      if (dictionary) i++;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (stdout || recursive || mode === "none" || (legacy && multiple)) return [];
+  if (multiple) {
+    if (!operands.length || operands.some((operand) => operand === "-")) return [];
+    if (mode === "decompress") {
+      if (operands.some((operand) => !operand.endsWith(".lz4") || operand.length <= ".lz4".length)) return [];
+      return operands.map((operand) => path.resolve(dir, operand.slice(0, -".lz4".length)));
+    }
+    return operands.map((operand) => path.resolve(dir, `${operand}.lz4`));
+  }
+  if (operands.length !== 2) return [];
+  const output = operands[1]!;
+  if (output === "-" || /^\/dev\/(?:null|stdout|stderr)\/?$/.test(output)) return [];
+  return [path.resolve(dir, output)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files an lz4 run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(lz4Writes(command(words), dir));
   });
 }
 
