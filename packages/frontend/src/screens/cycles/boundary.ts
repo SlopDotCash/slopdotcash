@@ -15,7 +15,8 @@ export function nextBoundary(nowMs: number, candidates: ReadonlyArray<number | u
 
 /** @throws {never} */
 export function staleFrom(generatedAt: string): number {
-  return Date.parse(generatedAt) + snapshotStaleAfterMs + 1;
+  const generatedMs = Date.parse(generatedAt);
+  return Number.isFinite(generatedMs) ? generatedMs + snapshotStaleAfterMs + 1 : 0;
 }
 
 export function useBoundaryTime<R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, candidates: ReadonlyArray<number | undefined>): number {
