@@ -109,7 +109,15 @@ export function writtenInParts(root: unknown, emit: (part: string) => void): str
       return value;
     }
     if (typeof value === "bigint") return { [bigintTag]: value.toString() };
-    if (value instanceof Uint8Array) return { [bytesTag]: [...value] };
+    if (ArrayBuffer.isView(value)) {
+      // Only a plain Uint8Array is bytes here. Every other view (a
+      // Buffer or subclass, another typed array, a DataView, a
+      // cross-realm Uint8Array) is refused as non-plain bytes at this
+      // guard, never walked as a record: isView reads the internal
+      // slots, so it sees views instanceof Uint8Array cannot.
+      if (Object.getPrototypeOf(value) !== Uint8Array.prototype) throw new Error(`non-plain bytes (${Object.prototype.toString.call(value)})`);
+      return { [bytesTag]: [...(value as Uint8Array)] };
+    }
     if (typeof value === "function" || typeof value === "symbol") throw new Error(`${typeof value} value`);
     if (value instanceof Map) {
       const entries = [...value.entries()].map(([key, item]) => {
@@ -168,11 +176,21 @@ export function revivedFromParts(root: unknown, parts: Iterable<unknown>): unkno
         if (!Array.isArray(held)) throw new Error("a list of parts is not a list");
         return (held as ReadonlyArray<unknown>).flatMap((number) => at(number) as ReadonlyArray<unknown>);
       }
-      if (only === setTag) return new Set(items(held));
-      return new Map(items(held).map((entry) => {
+      if (only === setTag) {
+        const set = new Set<unknown>();
+        for (const item of items(held)) {
+          if (set.has(item)) throw new Error("a set holds a repeated member");
+          set.add(item);
+        }
+        return set;
+      }
+      const map = new Map<unknown, unknown>();
+      for (const entry of items(held)) {
         const pair = entry as ReadonlyArray<unknown>;
-        return [pair[0], pair[1]] as const;
-      }));
+        if (map.has(pair[0])) throw new Error("a map holds a repeated key");
+        map.set(pair[0], pair[1]);
+      }
+      return map;
     }
     const copy: Record<string, unknown> = {};
     for (const key of keys) copy[key] = revived(value[key]);
