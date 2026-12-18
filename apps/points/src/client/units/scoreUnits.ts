@@ -25,6 +25,7 @@ function decimal(value: number): string {
 /** @throws {never} */
 export function thirdsText(points: number): string {
   //@ requires 0 <= points
+  if (!Number.isSafeInteger(points) || points < 0) return "0";
   const tenth = points % POINTS_PER_THIRD;
   const whole = decimal(Math.floor(points / POINTS_PER_THIRD));
   return tenth === 0 ? whole : whole + "." + digitText(tenth);
