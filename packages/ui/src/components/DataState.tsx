@@ -35,13 +35,14 @@ export type DataStateProps = ComponentProps<"div"> & {
  * @design design.md#design-system
  */
 // spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
-export function DataState({ status, children, onRetry, retryLabel = "Retry", skeleton, emptyAction, updatedAt, className, ...props }: DataStateProps) {
+export function DataState({ status, children, onRetry, retryLabel, skeleton, emptyAction, updatedAt, className, ...props }: DataStateProps) {
+  const retryName = retryLabel?.trim() ? retryLabel : "Retry";
   const presentation = readPresentation(status);
   const stale = status === "Stale";
   const retry = onRetry && readOffersRetry(status)
     ? stale
-      ? <Button variant="ghost" size="icon" aria-label={retryLabel} title={retryLabel} onClick={onRetry} className="size-8 [&_svg]:size-4"><RotateCcw aria-hidden /></Button>
-      : <Button variant="outline" size="sm" onClick={onRetry}>{retryLabel}</Button>
+      ? <Button variant="ghost" size="icon" aria-label={retryName} title={retryName} onClick={onRetry} className="size-8 [&_svg]:size-4"><RotateCcw aria-hidden /></Button>
+      : <Button variant="outline" size="sm" onClick={onRetry}>{retryName}</Button>
     : null;
   const notice =
     status === "Current" ? null : status === "Loading" ? (
