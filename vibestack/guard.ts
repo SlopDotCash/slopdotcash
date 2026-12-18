@@ -273,11 +273,130 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const BISON_LONG_VALUES = new Set(["--define", "--force-define", "--name-prefix", "--skeleton", "--warnings", "--feature", "--file-prefix-map", "--style"]);
+const BISON_LONG_FLAGS = new Set(["--debug", "--locations", "--no-lines", "--token-table", "--no-parser"]);
+const BISON_REPORT_THINGS = new Set(["state", "states", "itemset", "lookahead", "solved", "counterexamples", "cex", "all", "none"]);
+
+function bisonWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "bison") return [];
+  let input: string | undefined, output: string | undefined, header: string | undefined, reportFile: string | undefined;
+  let graph: string | undefined, xml: string | undefined, html: string | undefined, prefix: string | undefined, language: string | undefined;
+  let report = false, yacc = false, endOptions = false;
+  const setReport = (value: string) => {
+    const things = value.split(",");
+    if (things.some((thing) => !BISON_REPORT_THINGS.has(thing))) return false;
+    report = !(things.length === 1 && things[0] === "none");
+    return true;
+  };
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (!endOptions && word === "--") { endOptions = true; continue; }
+    if (!endOptions && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "--help" || name === "--version") return [];
+      if (name === "--verbose" && value === undefined) { report = true; continue; }
+      if ((name === "--yacc" || name === "--fixed-output-files") && value === undefined) { yacc = true; continue; }
+      if (BISON_LONG_FLAGS.has(name) && value === undefined) continue;
+      if (name === "--header" || name === "--defines" || name === "--graph" || name === "--xml" || name === "--html" || name === "--color") {
+        if (value === "") return [];
+        if (name === "--header" || name === "--defines") header = value ?? "";
+        else if (name === "--graph") graph = value ?? "";
+        else if (name === "--xml") xml = value ?? "";
+        else if (name === "--html") html = value ?? "";
+        continue;
+      }
+      if (name === "--output" || name === "--file-prefix" || name === "--report" || name === "--report-file" || name === "--language" || BISON_LONG_VALUES.has(name)) {
+        if (value === undefined) value = words[++i];
+        if (!value) return [];
+        if (name === "--output") output = value;
+        else if (name === "--file-prefix") prefix = value;
+        else if (name === "--report-file") reportFile = value;
+        else if (name === "--language") language = value;
+        else if (name === "--report" && !setReport(value)) return [];
+        continue;
+      }
+      return [];
+    }
+    if (!endOptions && word.length > 1 && word.startsWith("-") && word !== "-") {
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        if (letter === "h" || letter === "V") return [];
+        if (letter === "d") header = "";
+        else if (letter === "v") report = true;
+        else if (letter === "y") yacc = true;
+        else if ("tlkn".includes(letter)) continue;
+        else if ("Hgx".includes(letter)) {
+          const value = word.slice(j + 1);
+          if (letter === "H") header = value;
+          else if (letter === "g") graph = value;
+          else xml = value;
+          break;
+        } else if ("obrLDFpSWM".includes(letter)) {
+          const value = word.slice(j + 1) || words[++i];
+          if (!value) return [];
+          if (letter === "o") output = value;
+          else if (letter === "b") prefix = value;
+          else if (letter === "L") language = value;
+          else if (letter === "r" && !setReport(value)) return [];
+          break;
+        } else return [];
+      }
+      continue;
+    }
+    if (input !== undefined) return [];
+    input = word;
+  }
+  if (input === undefined) return [];
+  const writes: string[] = [];
+  const add = (target: string | undefined) => {
+    if (target && !/^\/dev\/(?:null|stdout|stderr)\/?$/.test(target)) writes.push(path.resolve(dir, target));
+  };
+  if (language && !/^c(?:\+\+)?$/i.test(language)) {
+    add(output); add(header || undefined); add(report ? reportFile : undefined);
+    add(graph || undefined); add(xml || undefined); add(html || undefined);
+    return writes;
+  }
+  if (input === "-" && !output) return [];
+  const base = input.slice(input.lastIndexOf("/") + 1);
+  const dot = base.lastIndexOf(".");
+  const stem = dot > 0 ? input.slice(0, input.length - (base.length - dot)) : input;
+  const ext = dot > 0 ? base.slice(dot + 1) : "y";
+  const outExt = ext.startsWith("y") ? `c${ext.slice(1)}` : "c";
+  const parser = output ?? (yacc ? "y.tab.c" : prefix ? `${prefix}.tab.${outExt}` : `${stem}.tab.${outExt}`);
+  add(parser);
+  if (header !== undefined) {
+    if (header) add(header);
+    else {
+      const headerExt = ({ c: "h", cpp: "hpp", cxx: "hxx", cc: "hh", "c++": "h++" } as Record<string, string>)[outExt] ?? "h";
+      const parserBase = parser.slice(parser.lastIndexOf("/") + 1);
+      add(parserBase.includes(".") ? `${parser.slice(0, parser.lastIndexOf("."))}.${headerExt}` : `${parser}.${headerExt}`);
+    }
+  }
+  if (report) {
+    if (reportFile) add(reportFile);
+    else {
+      const tab = parser.lastIndexOf(".tab.");
+      const parserBase = parser.slice(parser.lastIndexOf("/") + 1);
+      const reportStem = tab !== -1 ? parser.slice(0, tab) : parserBase.includes(".") ? parser.slice(0, parser.lastIndexOf(".")) : parser;
+      add(`${reportStem}.output`);
+    }
+  }
+  if (graph !== undefined) add(graph || `${stem}.gv`);
+  if (xml !== undefined) add(xml || `${stem}.xml`);
+  if (html !== undefined) add(html || `${stem}.html`);
+  return writes;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a bison run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(bisonWrites(command(words), dir));
   });
 }
 
