@@ -31,6 +31,7 @@ export function refusalDuring(error: unknown, stage: string): string | undefined
 
 /** @throws {never} */
 export function failureText(error: unknown, fields: ReadonlyArray<string> = messageFields): string {
+  if (typeof error === "string" && error.trim() !== "") return error;
   for (const key of fields) {
     const value = field(error, key);
     if (typeof value === "string" && value !== "") return value;
