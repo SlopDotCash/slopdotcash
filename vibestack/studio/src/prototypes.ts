@@ -965,7 +965,7 @@ window.addEventListener("load",function(){if(!token)notifyReady();},{once:true})
 })`;
 
 function findLastClosingTagOutsideRaw(html: string, tagName: "body" | "html"): number {
-  const tokenRe = /<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>|<style\b[^>]*>[\s\S]*?<\/style\s*>|<\/(body|html)\s*>/gi;
+  const tokenRe = /<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>|<style\b[^>]*>[\s\S]*?<\/style\s*>|<textarea\b[^>]*>[\s\S]*?<\/textarea\s*>|<title\b[^>]*>[\s\S]*?<\/title\s*>|<\/(body|html)\s*>/gi;
   let last = -1;
   for (const match of html.matchAll(tokenRe)) {
     if (match[1]?.toLowerCase() === tagName) last = match.index!;
@@ -973,7 +973,7 @@ function findLastClosingTagOutsideRaw(html: string, tagName: "body" | "html"): n
   return last;
 }
 
-function injectBridge(html: string, file: string, studioOrigin: string): string {
+export function injectBridge(html: string, file: string, studioOrigin: string): string {
   const payload = JSON.stringify({ file, studioOrigin })
     .replace(/</g, "\\u003c")
     .replace(/\u2028/g, "\\u2028")
