@@ -95,6 +95,7 @@ export function usageVerdict(u: UsageFigures): UsageVerdict {
       || u.totalTokens !== 0 || !u.costIsZero || u.sessionCount !== 0) return "UnavailableNotZero";
     return "Consistent";
   }
-  if (!u.measured || u.totalTokens === 0 || u.sessionCount === 0) return "AvailableEmpty";
+  const figures = [u.inputTokens, u.outputTokens, u.cacheCreationTokens, u.cacheReadTokens, u.totalTokens, u.sessionCount];
+  if (!u.measured || u.totalTokens === 0 || u.sessionCount === 0 || figures.some((figure) => !Number.isSafeInteger(figure) || figure < 0)) return "AvailableEmpty";
   return "Consistent";
 }
