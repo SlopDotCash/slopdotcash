@@ -353,7 +353,7 @@ interface ClientBucket {
   readonly outputTokens: number[];
 }
 
-const monthPattern = /^\d{4}-\d{2}$/u;
+const isoInstant = /^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/u;
 
 /** @throws {never} */
 function newModelBucket(): ModelBucket {
@@ -400,17 +400,27 @@ function clientOf(attribution: ModelAttribution): string | null {
 }
 
 /** @throws {never} */
-function monthOfIso(iso: string | null | undefined): string | null {
+export function outcomeMonthOf(iso: string | null | undefined): string | null {
   if (!iso) return null;
-  const month = iso.slice(0, 7);
-  return monthPattern.test(month) ? month : null;
+  const match = isoInstant.exec(iso);
+  if (match === null) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (daysInMonth === undefined || day < 1 || day > daysInMonth) return null;
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return null;
+  const date = new Date(at);
+  return `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
 /** @throws {never} */
 function availableMonthsOf(snapshot: ModelOutcomeSnapshot): ReadonlyArray<string> {
   const months = new Set<string>();
   const record = (iso: string | null | undefined) => {
-    const month = monthOfIso(iso);
+    const month = outcomeMonthOf(iso);
     if (month !== null) months.add(month);
   };
   if (snapshot.pullRequestOutcomes !== undefined) {
@@ -573,7 +583,7 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
   const availableMonths = availableMonthsOf(snapshot);
   const chosenMonth = options.month === undefined ? null : selectedOutcomeMonth([...availableMonths], options.month);
   const selectedMonth = chosenMonth === null || chosenMonth === "" ? null : chosenMonth;
-  const inMonth = (iso: string | null | undefined): boolean => selectedMonth === null || monthOfIso(iso) === selectedMonth;
+  const inMonth = (iso: string | null | undefined): boolean => selectedMonth === null || outcomeMonthOf(iso) === selectedMonth;
   const hasPullOutcomes = snapshot.pullRequestOutcomes !== undefined;
   const scopedLedger = snapshot.ledger.filter((event) => inMonth(event.occurredAt));
   const activeArtifacts = new Set(scopedLedger.filter((event) => event.category === "merged-pull-request").map((event) => event.source.id));
