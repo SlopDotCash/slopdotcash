@@ -7,26 +7,28 @@ export function nextRevalidation(signal: AbortSignal): Promise<void> {
       resolve();
       return;
     }
-    if (typeof window === "undefined" || typeof document === "undefined") return;
     const visible = () => {
-      if (document.visibilityState === "visible") settle();
+      if (typeof document !== "undefined" && document.visibilityState === "visible") settle();
     };
     const restored = (event: PageTransitionEvent) => {
       if (event.persisted) settle();
     };
     const stop = () => {
-      window.removeEventListener("focus", settle);
-      document.removeEventListener("visibilitychange", visible);
-      window.removeEventListener("pageshow", restored);
-      signal.removeEventListener("abort", stop);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", settle);
+        window.removeEventListener("pageshow", restored);
+      }
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", visible);
+      signal.removeEventListener("abort", settle);
     };
     function settle() {
       stop();
       resolve();
     }
+    signal.addEventListener("abort", settle, { once: true });
+    if (typeof window === "undefined" || typeof document === "undefined") return;
     window.addEventListener("focus", settle);
     document.addEventListener("visibilitychange", visible);
     window.addEventListener("pageshow", restored);
-    signal.addEventListener("abort", stop, { once: true });
   });
 }
