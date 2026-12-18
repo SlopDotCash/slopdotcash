@@ -18,7 +18,7 @@ export type NavTabProps = ComponentProps<"a"> & {
  * separate menu destinations: spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs".
  */
 export function NavTabs({ label, className, ...props }: NavTabsProps) {
-  return <nav aria-label={label} className={cn("flex flex-wrap items-center gap-1", className)} {...props} />;
+  return <nav aria-label={label.trim() ? label : "Navigation"} className={cn("flex flex-wrap items-center gap-1", className)} {...props} />;
 }
 
 /** One link of `NavTabs`. */
