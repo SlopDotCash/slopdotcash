@@ -25,7 +25,7 @@ function errorDetail(value: unknown): string {
   }
 }
 
-function errorText(error: unknown): string {
+export function errorText(error: unknown): string {
   if (error instanceof Error) {
     if (error.message.trim()) return error.message;
     const tag = "_tag" in error && typeof error._tag === "string" && error._tag.trim() ? error._tag.trim() : "";
@@ -38,6 +38,8 @@ function errorText(error: unknown): string {
       .join(", ");
     return details ? `${label}: ${details}` : label;
   }
+  if (typeof error === "string") return error;
+  if (error !== null && typeof error === "object") return errorDetail(error);
   return String(error);
 }
 
