@@ -61,7 +61,10 @@ export function isRecord(value: unknown): value is JsonRecord {
 /** @throws {never} */
 export function adminProjectsOf(listed: ReadonlyArray<ListedProject>): ReadonlyArray<AdminProject> | undefined {
   const projects: AdminProject[] = [];
+  const seen = new Set<string>();
   for (const project of listed) {
+    if (seen.has(project.id)) continue;
+    seen.add(project.id);
     const decoded = decodeManifest(project.manifest);
     if (!isRecord(project.manifest) || Result.isFailure(decoded)) return undefined;
     projects.push({ id: project.id, status: project.status, revision: project.revision, manifestSha256: project.manifestSha256, updatedAt: project.updatedAt, enforcement: project.enforcement, raw: project.manifest, manifest: decoded.success });
