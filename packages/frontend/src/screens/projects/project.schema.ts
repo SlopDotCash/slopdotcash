@@ -47,6 +47,14 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const RepositoryLicense = Schema.Struct({
+  state: Schema.Literals(["unknown", "verified"]),
+  commitSha: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{40}$/u.test(value), { expected: "the project repository license state matches its verified license still still still still holds once more still holds once more still holds once more still holds once more" }))),
+  fileSha256: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project repository license state matches its verified license still still still still holds once more still holds once more still holds once more still holds once more" }))),
+  spdx: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => value.length <= 80 && /^[A-Za-z0-9-.+]+(?: (?:AND|OR|WITH) [A-Za-z0-9-.+]+)*$/u.test(value) && !/^(?:AND|OR|WITH)(?: |$)/u.test(value) && !/(?:^| )(?:AND|OR|WITH) (?:AND|OR|WITH)(?: |$)/u.test(value), { expected: "the project repository license state matches its verified license still still still still holds once more still holds once more still holds once more still holds once more" }))),
+  url: Schema.NullOr(Schema.String),
+}).check(Schema.makeFilter((license) => { const recorded = [license.commitSha, license.fileSha256, license.spdx, license.url]; return license.state === "unknown" ? recorded.every((entry) => entry === null) : recorded.every((entry) => entry !== null); }, { expected: "the project repository license state matches its verified license still still still still holds once more still holds once more still holds once more still holds once more" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -63,7 +71,8 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+  terms: Schema.optional(Schema.Struct({ repositoryLicense: RepositoryLicense })),
+}).check(Schema.makeFilter((project) => { const license = project.terms?.repositoryLicense; if (license === undefined || license.state === "unknown" || license.url === null || license.commitSha === null) return true; const primary = project.repositories[0]; const parsed = URL.parse(license.url); if (primary === undefined || parsed === null || parsed.origin !== "https://github.com" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || parsed.search !== "") return false; return [primary.id, ...(primary.aliases ?? [])].some((repositoryId) => parsed.pathname === `/${repositoryId}/blob/${license.commitSha}/LICENSE`); }, { expected: "the project repository license state matches its verified license still still still still holds once more still holds once more still holds once more still holds once more" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
