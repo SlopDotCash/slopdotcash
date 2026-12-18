@@ -138,7 +138,7 @@ export const verifyLiveCommand = defineCommand({
 
     let manifestSha256: string | undefined;
     if (flags.manifest) {
-      const resolvedManifest = path.resolve(ctx.cwd, flags.manifest);
+      const resolvedManifest = path.resolve(ctx.cwd, flags.manifest.trim());
       let manifestBytes: Buffer;
       try {
         if (!fs.statSync(resolvedManifest).isFile()) {
