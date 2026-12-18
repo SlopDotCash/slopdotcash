@@ -144,6 +144,35 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts StartMessaging, Actian, FileOnion and Saaslivery credentials", () => {
+    const tokens = [
+      "sm_live_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "sm_live_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "aia_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "aia_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "fo_live_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "fo_live_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "slk_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "slk_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "sm_live_short",
+      "sm_live_abcdefghijklmnopqrst",
+      "aia_short",
+      "aia_abcdefghijklmnopqrst",
+      "fo_live_short",
+      "fo_live_abcdefghijklmnopqrst",
+      "slk_short",
+      "slk_abcdefghijklmnopqrst",
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
