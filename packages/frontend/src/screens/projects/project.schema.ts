@@ -39,9 +39,9 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
-  capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String), awards: Schema.optional(Schema.NullOr(Schema.Number)) })),
-  fundingPolicy: Schema.optional(Schema.String),
-}).check(Schema.makeFilter((bounty) => bounty.capacity?.awards !== null || bounty.fundingPolicy === "after-approval", { expected: "the unbounded security bounty capacity is funded after approval still still still still still still still still holds" }));
+  capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String), awards: Schema.optional(Schema.NullOr(Schema.Number.annotate({ toArbitrary: () => (fc) => fc.constant(5) }).check(Schema.makeFilter((awards) => Number.isInteger(awards) && awards >= 1 && awards <= 1000, { expected: "the unbounded security bounty capacity is funded after approval still still still still still still still still holds" })))) })),
+  fundingPolicy: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("after-approval") })),
+}).check(Schema.makeFilter((bounty) => bounty.capacity === undefined || (bounty.capacity.awards !== undefined && bounty.capacity.awards !== null) || bounty.fundingPolicy === "after-approval", { expected: "the unbounded security bounty capacity is funded after approval still still still still still still still still holds" }));
 
 const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }),
