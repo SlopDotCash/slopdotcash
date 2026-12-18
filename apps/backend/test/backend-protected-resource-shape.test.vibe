@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"
+import { assert, describe, it } from "@effect/vitest"
+import { ProtectedResource } from "../src/bluesky/oauth.vibe"
+
+describe("protected resource shape", () => {
+  it("names at least one authorization server", () => {
+    assert.strictEqual(Schema.is(ProtectedResource)({ authorization_servers: ["https://issuer.example"] }), true)
+    assert.strictEqual(Schema.is(ProtectedResource)({ authorization_servers: [] }), false)
+    assert.strictEqual(Schema.is(ProtectedResource)({ authorization_servers: [""] }), false)
+  })
+})
