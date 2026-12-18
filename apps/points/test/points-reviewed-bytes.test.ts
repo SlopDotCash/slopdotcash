@@ -1,6 +1,7 @@
 // spec/points/corrections.md, "Chunks are verified by digest, assembled only when complete, and applied only under the owner-reviewed digest"
+import { brotliCompressSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { base64Bytes, openedFrame, sameBytes, sealedFrame } from "../src/corrections/reviewed/bytes.ts";
+import { base64Bytes, inflated, openedFrame, sameBytes, sealedFrame } from "../src/corrections/reviewed/bytes.ts";
 
 describe("reviewed packet frame and base64 integrity", () => {
   const key = new Uint8Array(32).fill(7);
@@ -38,5 +39,12 @@ describe("reviewed packet frame and base64 integrity", () => {
     expect(base64Bytes("")).not.toBeNull();
     expect(base64Bytes("AB==")).toBeNull();
     expect(base64Bytes("AAB=")).toBeNull();
+  });
+
+  it("refuses inflated content past a zero or negative limit instead of returning one byte", () => {
+    expect(inflated(gzipSync("x"), "gzip", 0)).toBeNull();
+    expect(inflated(brotliCompressSync("x"), "br", -1)).toBeNull();
+    expect(inflated(gzipSync(""), "gzip", 0)).toEqual(new Uint8Array(0));
+    expect(inflated(gzipSync("x"), "gzip", 1)).toEqual(new Uint8Array([120]));
   });
 });
