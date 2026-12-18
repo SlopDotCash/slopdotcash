@@ -31,29 +31,48 @@ function AnchorPreview({ sel, txt }: { sel?: string; txt?: string }) {
   );
 }
 
+export async function submitNoteDraft(args: {
+  trimmed: string;
+  saving: boolean;
+  mutate: () => Promise<unknown>;
+  clear: () => void;
+  setSaving: (saving: boolean) => void;
+}): Promise<void> {
+  if (!args.trimmed || args.saving) return;
+  args.setSaving(true);
+  try {
+    const res = await args.mutate();
+    if (res) args.clear();
+  } finally {
+    args.setSaving(false);
+  }
+}
+
 function NoteComposer({ pick }: { pick: ProtoPickDraft }) {
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
 
   const submit = async () => {
     const trimmed = text.trim();
-    if (!trimmed || saving) return;
-    setSaving(true);
-    const res = await mutatePrototypeNote({
-      op: "add",
-      file: pick.file,
-      xy: pick.xy,
-      ...(pick.sel ? { sel: pick.sel } : {}),
-      ...(pick.txt ? { txt: pick.txt } : {}),
-      ...(pick.at ? { at: pick.at } : {}),
-      ...(pick.vp ? { vp: pick.vp } : {}),
-      note: trimmed,
+    await submitNoteDraft({
+      trimmed,
+      saving,
+      mutate: () => mutatePrototypeNote({
+        op: "add",
+        file: pick.file,
+        xy: pick.xy,
+        ...(pick.sel ? { sel: pick.sel } : {}),
+        ...(pick.txt ? { txt: pick.txt } : {}),
+        ...(pick.at ? { at: pick.at } : {}),
+        ...(pick.vp ? { vp: pick.vp } : {}),
+        note: trimmed,
+      }),
+      clear: () => {
+        setText("");
+        clearProtoPick();
+      },
+      setSaving,
     });
-    setSaving(false);
-    if (res) {
-      setText("");
-      clearProtoPick();
-    }
   };
 
   return (
