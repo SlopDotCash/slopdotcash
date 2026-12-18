@@ -47,10 +47,14 @@ function poolProvider(name: string, config: Extract<ProviderConfig, { kind: "ssh
       return best;
     },
     async existing(want) {
-      if (want.pinned) return { kind: "box", box: byName(want.pinned) };
-      const assigned = readState<Assignment>("assign", want.worktree.key);
-      if (assigned && config.boxes.some((box) => box.name === assigned.box)) return { kind: "box", box: byName(assigned.box) };
-      return { kind: "none" };
+      // `kind: "box"` is the reachable case of `Existing`; a recorded or
+      // pinned box that does not answer is not reported as one. Probing
+      // only: never writes an assignment or adopts another box.
+      const assigned = want.pinned ? null : readState<Assignment>("assign", want.worktree.key);
+      const name = want.pinned ?? (assigned && config.boxes.some((box) => box.name === assigned.box) ? assigned.box : null);
+      if (!name) return { kind: "none" };
+      const box = byName(name);
+      return (await freeMemory(box)) >= 0 ? { kind: "box", box } : { kind: "none" };
     },
     async recover(want, failed) {
       await sshControl(failed.ssh, "exit");

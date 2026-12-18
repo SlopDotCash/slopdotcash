@@ -42,6 +42,19 @@ describe("ssh pool provider", () => {
     });
   });
 
+  it("existing() reports none for a dead assigned or pinned box, and the box when it answers", async () => {
+    await withFakeSsh(byHost, async (cache) => {
+      write(cache, "vibestack/remote/assign/k1.json", JSON.stringify({ box: "dead" }));
+      const provider = pool([{ name: "dead", host: "dead.test" }, { name: "alive", host: "alive.test" }]);
+      expect(await provider.existing(want, false)).toEqual({ kind: "none" });
+      expect(await provider.existing({ ...want, pinned: "dead" }, false)).toEqual({ kind: "none" });
+      const found = await provider.existing({ ...want, pinned: "alive" }, false);
+      expect(found.kind === "box" && found.box.name).toBe("alive");
+      // Probing only: the recorded assignment is left as it was.
+      expect(JSON.parse(fs.readFileSync(path.join(cache, "vibestack/remote/assign/k1.json"), "utf8"))).toEqual({ box: "dead" });
+    });
+  });
+
   it("acquire() refuses when no box answers and writes no assignment", async () => {
     await withFakeSsh(byHost, async (cache) => {
       const provider = pool([{ name: "dead1", host: "dead1.test" }, { name: "dead2", host: "dead2.test" }]);
