@@ -51,3 +51,41 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites lz4", () => {
+  it("counts the files an lz4 run writes", () => {
+    expect(shellWrites("lz4 input.txt gen/input.txt.lz4", "/repo")).toEqual(["/repo/gen/input.txt.lz4"]);
+    expect(shellWrites("lz4 -zf9 input.txt gen/input.txt.lz4", "/repo")).toEqual(["/repo/gen/input.txt.lz4"]);
+    expect(shellWrites("lz4 --compress --best --force input.txt gen/input.txt.lz4", "/repo")).toEqual(["/repo/gen/input.txt.lz4"]);
+    expect(shellWrites("lz4 -d gen/input.txt.lz4 gen/input.txt", "/repo")).toEqual(["/repo/gen/input.txt"]);
+    expect(shellWrites("unlz4 gen/input.txt.lz4 gen/input.txt", "/repo")).toEqual(["/repo/gen/input.txt"]);
+    expect(shellWrites("lz4 - gen/input.txt.lz4", "/repo")).toEqual(["/repo/gen/input.txt.lz4"]);
+    expect(shellWrites("lz4 -m gen/a.txt gen/b.txt", "/repo")).toEqual(["/repo/gen/a.txt.lz4", "/repo/gen/b.txt.lz4"]);
+    expect(shellWrites("lz4 --multiple -d gen/a.txt.lz4 gen/b.txt.lz4", "/repo")).toEqual(["/repo/gen/a.txt", "/repo/gen/b.txt"]);
+    expect(shellWrites("lz4 -D dict.bin input.txt gen/input.txt.lz4", "/repo")).toEqual(["/repo/gen/input.txt.lz4"]);
+    expect(shellWrites("npx lz4 input.txt gen/input.txt.lz4", "/repo")).toEqual(["/repo/gen/input.txt.lz4"]);
+    expect(shellWrites("pnpm exec lz4 input.txt gen/input.txt.lz4", "/repo")).toEqual(["/repo/gen/input.txt.lz4"]);
+    expect(shellWrites("/usr/bin/lz4 input.txt gen/input.txt.lz4", "/repo")).toEqual(["/repo/gen/input.txt.lz4"]);
+    expect(shellWrites("cd gen && lz4 ../input.txt input.txt.lz4", "/repo")).toEqual(["/repo/gen/input.txt.lz4"]);
+  });
+  it("does not count lz4 runs that write no named file", () => {
+    expect(shellWrites("lz4 input.txt", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 -c input.txt gen/input.txt.lz4", "/repo")).toEqual([]);
+    expect(shellWrites("lz4cat gen/input.txt.lz4", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 -t gen/input.txt.lz4 gen/input.txt", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 --list gen/input.txt.lz4", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 --help input.txt gen/input.txt.lz4", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 --version input.txt gen/input.txt.lz4", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 --bogus input.txt gen/input.txt.lz4", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 -x input.txt gen/input.txt.lz4", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 input.txt gen/input.txt.lz4 extra.txt", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 -m -d gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 -r gen", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 -l -m gen/a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 input.txt -", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 input.txt /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 input.txt gen/input.txt.lz4 -D", "/repo")).toEqual([]);
+    expect(shellWrites("lz4 --threads 2 input.txt gen/input.txt.lz4", "/repo")).toEqual([]);
+    expect(shellWrites("echo lz4 input.txt gen/input.txt.lz4", "/repo")).toEqual([]);
+  });
+});
