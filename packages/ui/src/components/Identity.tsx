@@ -18,13 +18,14 @@ export type IdentityProps = Omit<ComponentProps<"div">, "children"> & {
 /** A person as the product shows them: picture, login and, optionally, one fact. */
 export function Identity({ login, href, avatarUrl, detail, size = "md", className, ...props }: IdentityProps) {
   const Name = size === "lg" ? "h1" : "span";
+  const link = href !== undefined && href.trim() !== "" ? href : undefined;
   return (
-    <div className={cn("flex min-w-0 items-center", href && "relative", size === "lg" ? "gap-4" : "gap-2", className)} {...props}>
+    <div className={cn("flex min-w-0 items-center", link && "relative", size === "lg" ? "gap-4" : "gap-2", className)} {...props}>
       <Avatar name={login} src={avatarUrl} size={size} />
       <div className="flex min-w-0 flex-col">
         <Name className={cn("min-w-0 wrap-anywhere", size === "lg" ? "text-2xl font-semibold" : "font-bold")}>
-          {href ? (
-            <a href={href} className={cn(focusRing, "rounded-sm hover:underline after:absolute after:top-1/2 after:left-0 after:h-full after:min-h-11 after:w-full after:min-w-11 after:-translate-y-1/2")}>
+          {link ? (
+            <a href={link} className={cn(focusRing, "rounded-sm hover:underline after:absolute after:top-1/2 after:left-0 after:h-full after:min-h-11 after:w-full after:min-w-11 after:-translate-y-1/2")}>
               {login}
             </a>
           ) : (
