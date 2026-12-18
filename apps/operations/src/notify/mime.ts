@@ -200,7 +200,11 @@ export function stripControls(value: string): string {
     //@ invariant 0 <= i && i <= value.length
     //@ invariant forall(k, 0 <= k && k < clean.length ==> !isControl(clean.charCodeAt(k)))
     //@ decreases value.length - i
-    if (!isControl(value.charCodeAt(i))) clean = clean + value.slice(i, i + 1);
+    const unit = value.charCodeAt(i);
+    const next = i + 1 < value.length ? value.charCodeAt(i + 1) : 0;
+    const pair = 55296 <= unit && unit <= 56319 && 56320 <= next && next <= 57343;
+    const lone = 55296 <= unit && unit <= 57343 && !pair;
+    if (!lone && !isControl(unit)) clean = clean + value.slice(i, i + 1);
     i = i + 1;
   }
   return clean;
