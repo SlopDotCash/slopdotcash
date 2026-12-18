@@ -273,11 +273,103 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const PLZIP_LONG: Record<string, string> = {
+  "--help": "h", "--version": "V", "--trailing-error": "a", "--data-size": "B",
+  "--stdout": "c", "--decompress": "d", "--force": "f", "--recompress": "F",
+  "--keep": "k", "--list": "l", "--match-length": "m", "--threads": "n",
+  "--output": "o", "--quiet": "q", "--dictionary-size": "s", "--test": "t",
+  "--verbose": "v", "--fast": "0", "--best": "9", "--loose-trailing": "a",
+  "--in-slots": "I", "--out-slots": "O", "--check-lib": "h",
+};
+
+function plzipWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "plzip") return [];
+  let mode = "compress";
+  let stdout = false, recompress = false, options = true;
+  let output: string | undefined;
+  const operands: string[] = [];
+  const setValue = (letter: string, value: string) => {
+    if (value === "") return false;
+    if (letter === "o") { output = value; return true; }
+    if (letter === "n" || letter === "I" || letter === "O") return /^(?:0[xX][0-9a-fA-F_]+|\d[\d_]*)$/.test(value);
+    return /^(?:0[xX][0-9a-fA-F_]+|\d[\d_]*)(?:[kKMGTPEZYRQ]i?B?|B)?$/.test(value);
+  };
+  const setFlag = (letter: string) => {
+    if (letter === "c") stdout = true;
+    else if (letter === "d") mode = "decompress";
+    else if (letter === "F") recompress = true;
+    else if ("hVlt".includes(letter)) mode = "none";
+  };
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const matches = Object.keys(PLZIP_LONG).filter((long) => long.startsWith(name));
+      if (matches.length !== 1) return [];
+      const letter = PLZIP_LONG[matches[0]!]!;
+      if ("BmnosIO".includes(letter)) {
+        const value = eq === -1 ? words[++i] : word.slice(eq + 1);
+        if (value === undefined || !setValue(letter, value)) return [];
+      } else if (eq !== -1) return [];
+      else setFlag(letter);
+      continue;
+    }
+    if (options && word.length > 1 && word.startsWith("-")) {
+      let consumed = false;
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        const rest = word.slice(j + 1);
+        if ("Bmnos".includes(letter)) {
+          let value = rest;
+          if (value === "") {
+            if (words[i + 1] === undefined) return [];
+            value = words[i + 1]!;
+            consumed = true;
+          }
+          if (!setValue(letter, value)) return [];
+          break;
+        }
+        if (/\d/.test(letter)) {
+          if (rest !== "") return [];
+          break;
+        }
+        if (!"acdfFhklqtvV".includes(letter)) return [];
+        setFlag(letter);
+      }
+      if (consumed) i++;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (stdout || mode === "none") return [];
+  if (output !== undefined) {
+    if (output === "-") return [];
+    const stdinOnly = operands.every((operand) => operand === "-");
+    const named = stdinOnly && mode === "compress" && !/\.(?:lz|tlz)$/.test(output) ? `${output}.lz` : output;
+    return [path.resolve(dir, named)];
+  }
+  const named = operands.filter((operand) => operand !== "-");
+  if (mode === "decompress") {
+    return named.flatMap((operand) => {
+      if (operand.endsWith(".tlz")) return operand.length > 4 ? [path.resolve(dir, `${operand.slice(0, -4)}.tar`)] : [];
+      if (operand.endsWith(".lz")) return operand.length > 3 ? [path.resolve(dir, operand.slice(0, -3))] : [];
+      return [path.resolve(dir, `${operand}.out`)];
+    });
+  }
+  return named
+    .filter((operand) => recompress || !/\.(?:lz|tlz)$/.test(operand))
+    .map((operand) => path.resolve(dir, `${operand}.lz`));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a `plzip` run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)).concat(plzipWrites(command(words), dir));
   });
 }
 
