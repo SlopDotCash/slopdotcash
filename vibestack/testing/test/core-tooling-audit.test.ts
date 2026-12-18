@@ -61,6 +61,35 @@ afterEach(() => {
 });
 
 describe("redact.ts secret leak and DAG fixes", () => {
+  it("redacts Homebox, MailJawn, Kiva and Chosen credentials", () => {
+    const tokens = [
+      "hb_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "hb_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "mj_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "mj_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "kiva_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "kiva_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "cho_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "cho_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "hb_short",
+      "hb_aaaaaaaaaaaaaaaaaaaa",
+      "mj_short",
+      "mj_aaaaaaaaaaaaaaaaaaaa",
+      "kiva_short",
+      "kiva_aaaaaaaaaaaaaaaaaaaa",
+      "cho_short",
+      "cho_aaaaaaaaaaaaaaaaaaaa",
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
+
   it("redacts numeric values under secret keys and flags them in findSecrets", () => {
     const payload = { password: 123456, credentials: { pin: 4321 }, password_digits: [1, 2, 3, 4], token_count: 42, auth: true };
     const scrubbed = redactPayload(payload);
