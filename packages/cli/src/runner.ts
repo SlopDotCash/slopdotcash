@@ -250,7 +250,19 @@ function extractGlobalFlags(
 }
 
 function emitJson(io: CliIo, payload: unknown): void {
-  io.writeOut(`${JSON.stringify(payload, null, 2)}\n`);
+  const ancestors: unknown[] = [];
+  const text = JSON.stringify(
+    payload,
+    function (this: unknown, _key: string, value: unknown): unknown {
+      if (typeof value !== "object" || value === null) return value;
+      while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) ancestors.pop();
+      if (ancestors.includes(value)) return "[Circular]";
+      ancestors.push(value);
+      return value;
+    },
+    2,
+  );
+  io.writeOut(`${text}\n`);
 }
 
 function emitFailure(io: CliIo, json: boolean, command: string | undefined, message: string, data?: unknown): void {
