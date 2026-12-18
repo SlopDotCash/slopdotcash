@@ -58,7 +58,9 @@ export schema Authority { repositoryId: string | number; repositoryNodeId: strin
 export schema RepositoryLicense { state: string; spdx: string | null; url: string | null; commitSha: string | null; fileSha256: string | null }
 export schema Terms { repositoryLicense: RepositoryLicense }
 export schema Participation { state: string }
-export schema Slopbot { automaticClosure?: boolean; closureScope?: "slop_only" | "all_prs" }
+schema SlopbotConsented { automaticClosure: true; closureScope?: "slop_only" | "all_prs" }
+schema SlopbotUnconsented { automaticClosure?: false; closureScope?: "slop_only" }
+export schema Slopbot = SlopbotConsented | SlopbotUnconsented
 export schema Contribution {
   approvedScope?: string
   contributionGuide?: string

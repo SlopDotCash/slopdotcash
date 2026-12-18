@@ -1,0 +1,13 @@
+// spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"
+import { assert, describe, it } from "@effect/vitest"
+import { Slopbot } from "../src/projects/store/rows.vibe"
+
+describe("slopbot closure scope shape", () => {
+  it("names automatic closure beside the wider scope", () => {
+    assert.strictEqual(Schema.is(Slopbot)({ automaticClosure: true, closureScope: "all_prs" }), true)
+    assert.strictEqual(Schema.is(Slopbot)({}), true)
+    assert.strictEqual(Schema.is(Slopbot)({ closureScope: "slop_only" }), true)
+    assert.strictEqual(Schema.is(Slopbot)({ closureScope: "all_prs" }), false)
+    assert.strictEqual(Schema.is(Slopbot)({ automaticClosure: false, closureScope: "all_prs" }), false)
+  })
+})
