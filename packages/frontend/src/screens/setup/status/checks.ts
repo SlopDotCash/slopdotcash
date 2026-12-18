@@ -51,14 +51,19 @@ export function checksAgain({ kind }: NextAction): boolean {
   return kind !== "none" && kind !== "restricted" && kind !== "complete_skill_fields";
 }
 
-function kindOf(network: string | null | undefined, symbol: string): AssetKind {
+function assetOf(network: string | null | undefined, symbol: string): { readonly kind: AssetKind; readonly symbol: string } {
   const chains = network !== null && network !== undefined && isChain(network) ? [network] : rewardChains.map(([chain]) => chain);
   const coins = chains.map((chain) => rewardNetwork(chain)).filter((coin) => coin !== undefined);
-  if (coins.some((coin) => coin.native.symbol === symbol)) return "native";
-  return coins.some((coin) => coin.stablecoin.symbol === symbol) ? "stablecoin" : "token";
+  const wanted = symbol.trim().toLowerCase();
+  const native = coins.find((coin) => coin.native.symbol.toLowerCase() === wanted);
+  if (native) return { kind: "native", symbol: native.native.symbol };
+  const stablecoin = coins.find((coin) => coin.stablecoin.symbol.toLowerCase() === wanted);
+  if (stablecoin) return { kind: "stablecoin", symbol: stablecoin.stablecoin.symbol };
+  return { kind: "token", symbol: symbol.trim() || symbol };
 }
 
 /** @throws {never} */
 export function fundingAmount(minor: string, decimals: number, symbol: string, network: string | null | undefined): string {
-  return `${baseUnits(minor, decimals) ?? minor} ${assetSymbol({ kind: kindOf(network, symbol), symbol }) ?? symbol}`;
+  const asset = assetOf(network, symbol);
+  return `${baseUnits(minor, decimals) ?? minor} ${assetSymbol(asset) ?? asset.symbol}`;
 }
