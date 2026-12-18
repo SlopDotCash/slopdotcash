@@ -105,13 +105,15 @@ export effect function collectSearch<R, E, Q, CE = never, CQ = never>(slicing: S
       keepMismatch: attempt > 1,
       churn: (ids, range, lower, upper) => { pending.push([ids, range, lower, upper]) },
     }
-    const collected = collectRange(current, secondAtOrAfter(from), secondAtOrAfter(to), complete) catch effect (error) => {
+    return (effect {
+      const collected = try collectRange(current, secondAtOrAfter(from), secondAtOrAfter(to), complete)
+      if (churn !== undefined) for (const args of pending) churn(...args)
+      return collected
+    }) catch effect (error) => {
       if (!(error instanceof SearchSplitMismatch)) throw error
       if (splitOutcome(attempt, error.childrenUnique, error.parentCount) !== "SplitRepeated") throw new SearchIncomplete({ message: error.message })
       return try attempted(attempt + 1)
     }
-    if (churn !== undefined) for (const args of pending) churn(...args)
-    return collected
   }
   return try attempted(1)
 }
