@@ -3,5 +3,8 @@ import { crc32 } from "node:zlib";
 
 /** @throws {never} */
 export function chunkCrc(bytes: Uint8Array, start: number, end: number): number {
-  return crc32(bytes.subarray(start, end));
+  const bound = (value: number) => (Number.isNaN(value) ? 0 : Math.min(Math.max(Math.trunc(value), 0), bytes.length));
+  const from = bound(start);
+  const to = Math.max(from, bound(end));
+  return crc32(bytes.subarray(from, to));
 }
