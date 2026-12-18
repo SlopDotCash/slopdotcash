@@ -26,6 +26,8 @@ export type CopyButtonProps = Omit<ButtonProps, "children" | "onClick" | "onCopy
   restAfter?: number;
 };
 
+const usableRestAfter = (restAfter: number) => (Number.isFinite(restAfter) && restAfter >= 0 ? Math.min(restAfter, 2_147_483_647) : 2000);
+
 const visible = (labels: CopyLabels, status: CopyStatus) => (status === "Copied" ? labels.copied : status === "CopyFailed" ? labels.failed : labels.ready);
 
 const accessibleLabel = (label: string, shown: string | undefined, iconOnly: boolean) =>
@@ -62,7 +64,7 @@ export function CopyButton({ text, onCopy = (value) => navigator.clipboard.write
     if (!canRest(next)) return;
     const controller = new AbortController();
     restingRef.current = controller;
-    const timer = AbortSignal.timeout(restAfter);
+    const timer = AbortSignal.timeout(usableRestAfter(restAfter));
     timer.addEventListener(
       "abort",
       () => {
