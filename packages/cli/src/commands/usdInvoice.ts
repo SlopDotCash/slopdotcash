@@ -382,7 +382,7 @@ export const usdInvoiceCommand = defineCommand({
     },
   },
   run: async ({ flags, positionals }) => {
-    const action = positionals[0];
+    const action = positionals[0]?.trim();
     if (positionals.length > 1) {
       return {
         ok: false,
