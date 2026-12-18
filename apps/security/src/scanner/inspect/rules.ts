@@ -528,8 +528,10 @@ export function signalExcerpt(
   matches.sort((a, b) => a[0] - b[0]);
   const windows: [number, number][] = [];
   for (const [index, length] of matches) {
-    const start = Math.max(0, index - SIGNAL_CONTEXT);
-    const end = Math.min(text.length, index + length + SIGNAL_CONTEXT);
+    let start = Math.max(0, index - SIGNAL_CONTEXT);
+    let end = Math.min(text.length, index + length + SIGNAL_CONTEXT);
+    if (start > 0 && text.charCodeAt(start) >= 0xdc00 && text.charCodeAt(start) <= 0xdfff && text.charCodeAt(start - 1) >= 0xd800 && text.charCodeAt(start - 1) <= 0xdbff) start -= 1;
+    if (end < text.length && text.charCodeAt(end - 1) >= 0xd800 && text.charCodeAt(end - 1) <= 0xdbff && text.charCodeAt(end) >= 0xdc00 && text.charCodeAt(end) <= 0xdfff) end += 1;
     const last = windows[windows.length - 1];
     if (last && start <= last[1]) last[1] = Math.max(last[1], end);
     else windows.push([start, end]);
