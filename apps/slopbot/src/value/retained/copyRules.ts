@@ -55,7 +55,10 @@ export function fileBinding(file: FileMatches): FileBinding {
   //@ ensures \result.kind === "competing" <==> (file.matches === 1 && file.prior.kind === "contested")
   //@ ensures \result.kind === "skip" <==> ((file.matches === 0 && file.octoberOriginalCredit) || (file.matches === 1 && file.prior.kind === "kept"))
   //@ ensures \result.kind === "unmatched" <==> (file.matches === 0 && !file.octoberOriginalCredit && file.acceptedSubset)
-  //@ ensures \result.kind === "ambiguous" <==> (file.matches > 1 || (file.matches === 0 && !file.octoberOriginalCredit && !file.acceptedSubset))
+  //@ ensures \result.kind === "ambiguous" <==> (file.matches < 0 || file.matches > 1 || (file.matches === 0 && !file.octoberOriginalCredit && !file.acceptedSubset))
+  // A match count that is not a whole number of matches names no binding:
+  // negative, fractional and non-finite counts are ambiguous, never a bind.
+  if (!Number.isSafeInteger(file.matches) || file.matches < 0) return { kind: "ambiguous" };
   if (file.matches === 0 && file.octoberOriginalCredit) return { kind: "skip" };
   if (file.matches === 0 && file.acceptedSubset) return { kind: "unmatched" };
   if (file.matches !== 1) return { kind: "ambiguous" };
