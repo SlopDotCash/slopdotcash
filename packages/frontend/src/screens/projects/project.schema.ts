@@ -13,7 +13,7 @@ const Asset = Schema.Struct({
   address: Schema.String,
   symbol: Schema.String,
   decimals: Schema.Number,
-});
+}).check(Schema.makeFilter((asset) => asset.kind !== "token" || /^[A-Za-z0-9$._-]{1,16}$/u.test(asset.symbol), { expected: "the token reward asset carries a bounded ticker symbol still holds once more" }));
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
 
