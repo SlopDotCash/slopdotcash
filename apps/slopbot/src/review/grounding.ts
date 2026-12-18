@@ -9,7 +9,8 @@ export interface PolicyText { path: string; text: string }
 /** @throws {never} */
 //@ pure
 export function substantive(quote: string): boolean {
-  return quote.trim().length >= minimumQuoteChars;
+  // A run of punctuation or symbols quotes nothing, however long it is.
+  return quote.trim().length >= minimumQuoteChars && /[\p{L}\p{N}]/u.test(quote);
 }
 
 /** @throws {never} */
