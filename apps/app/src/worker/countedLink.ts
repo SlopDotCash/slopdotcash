@@ -7,7 +7,7 @@ const listed = new RegExp(`^/list/(${name})/(${name})/?$`, "u");
 const bet = new RegExp(`^/bet/(${source})/(${name})/(${name})/?$`, "u");
 const go = new RegExp(`^/go/(${source})(/.*)?$`, "u");
 
-const ownerShape = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/u;
+const ownerShape = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u;
 
 function namedRepository(owner: string, repo: string): boolean {
   return ownerShape.test(owner) && repo !== "." && repo !== "..";
