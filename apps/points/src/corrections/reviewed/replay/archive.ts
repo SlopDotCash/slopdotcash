@@ -1,5 +1,5 @@
 // spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback"
-import { brotliCompressSync, inflateRawSync } from "node:zlib";
+import { brotliCompressSync, crc32, inflateRawSync } from "node:zlib";
 
 const endOfDirectory = 0x06054b50;
 const directoryEntry = 0x02014b50;
@@ -22,6 +22,7 @@ export function onlyZipEntry(archive: Uint8Array, name: string, limit: number): 
     const directory = view.getUint32(end + 16, true);
     if (view.getUint32(directory, true) !== directoryEntry) return null;
     const method = view.getUint16(directory + 10, true);
+    const crc = view.getUint32(directory + 16, true);
     const compressed = view.getUint32(directory + 20, true);
     const size = view.getUint32(directory + 24, true);
     const nameLength = view.getUint16(directory + 28, true);
@@ -34,7 +35,7 @@ export function onlyZipEntry(archive: Uint8Array, name: string, limit: number): 
     const data = archive.subarray(start, start + compressed);
     if (data.length !== compressed) return null;
     const content = method === 0 ? data : method === 8 ? new Uint8Array(inflateRawSync(data, { maxOutputLength: limit + 1 })) : null;
-    return content !== null && content.length === size ? new Uint8Array(content) : null;
+    return content !== null && content.length === size && crc32(content) === crc ? new Uint8Array(content) : null;
   } catch {
     return null;
   }
