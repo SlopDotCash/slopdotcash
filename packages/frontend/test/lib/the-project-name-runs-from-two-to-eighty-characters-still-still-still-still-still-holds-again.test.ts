@@ -18,6 +18,8 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 it(`reads a project where the project name runs from two to eighty characters still still still still still holds (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ name: "De" }))).toBeDefined();
   expect(projectOf(projectOfFields({ name: "D".repeat(80) }))).toBeDefined();
+  expect(projectOf(projectOfFields({ name: "\u{1F600}".repeat(80) }))).toBeDefined();
+  expect(projectOf(projectOfFields({ name: " De " }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
@@ -25,4 +27,6 @@ it(`refuses a project where the project name runs from two to eighty characters 
   expect(projectOf(projectOfFields({ name: "D" }))).toBeUndefined();
   expect(projectOf(projectOfFields({ name: "D".repeat(81) }))).toBeUndefined();
   expect(projectOf(projectOfFields({ name: "" }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ name: "  " }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ name: " D " }))).toBeUndefined();
 });
