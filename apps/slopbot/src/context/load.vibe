@@ -570,7 +570,10 @@ export effect function matchingOpenItem(context: ReviewContext, number: number, 
   if (!Number.isSafeInteger(number) || number <= 0 || itemKind === undefined) return undefined
   const github = try GitHub
   const base = repositoryPath(context.repository.id)
-  const other = try absentOn404(github.json(`${base}/issues/${number}`, IssueRead))
+  const other = github.json(`${base}/issues/${number}`, IssueRead) catch effect (error) => {
+    if (error._tag === "NotFound" || (error._tag === "GitHubRefused" && error.status === 410)) return undefined
+    throw error
+  }
   if (other === undefined || other.state !== "open" || other.number !== number || (other.pull_request !== undefined) !== (itemKind === "pull_request") ||
     other.node_id.length === 0 || other.node_id.length > 256 || other.node_id === context.issue.node_id ||
     !Number.isSafeInteger(other.user.id) || other.user.id <= 0 || other.user.id !== context.issue.user.id) return undefined

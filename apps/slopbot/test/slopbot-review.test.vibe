@@ -370,7 +370,7 @@ layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" 
     })
   })
 
-  it.effect('More than a page of closed identical copies does not hide the still-open original from the duplicate lookup (spec/slopbot/closure.md, "Grounding and the duplicate relation are checked by the service, never taken from the model")', () => effect {
+  it.effect('A deleted copy and more than a page of prior records do not hide the still-open original from the duplicate lookup (spec/slopbot/closure.md, "Grounding and the duplicate relation are checked by the service, never taken from the model")', () => effect {
     const area = try Area
     const { fake, providers, items } = try World
     try installed(area)
@@ -382,6 +382,8 @@ layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" 
       try area.sql("UPDATE slopbot_reviews SET created_at = '2000-01-01T00:00:00.000Z', completed_at = '2000-01-01T00:00:00.000Z' WHERE item_node_id = ?", try nodeOf(fake, copy))
     }
     const original = try reviewed(area, items.manyCopies[25] ?? 0)
+    try Effect.try(() => fake.alterNext(`GET /repositories/${repositoryId}/issues/${items.manyCopies[0]}`, () =>
+      new Response(JSON.stringify({ message: "Gone" }), { status: 410, headers: { "content-type": "application/json" } })))
     const latest = try reviewed(area, items.manyCopies[26] ?? 0)
     try same({
       original,
