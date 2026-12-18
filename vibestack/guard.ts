@@ -273,11 +273,117 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const LRZIP_LONG: Record<string, string> = {
+  "--check": "c", "--decompress": "d", "--help": "h", "--hash": "H", "--info": "i",
+  "--quiet": "q", "--very-quiet": "Q", "--recursive": "r", "--test": "t", "--verbose": "v",
+  "--version": "V", "--delete": "D", "--force": "f", "--keep-broken": "k", "--bzip2": "b",
+  "--gzip": "g", "--lzo": "l", "--no-compress": "n", "--zpaq": "z", "--threshold": "T",
+  "--ultra": "u", "--unlimited": "U", "--legacy-encrypt": "e",
+};
+const LRZIP_VALUE: Record<string, string> = {
+  "--outfile": "o", "--outdir": "O", "--suffix": "S", "--level": "L",
+  "--nice-level": "N", "--threads": "p", "--maxram": "m", "--window": "w",
+};
+function lrzipWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "lrzip" && words[0] !== "lrunzip" && words[0] !== "lrzcat") return [];
+  if (words[0] === "lrzcat") return [];
+  let mode = words[0] === "lrunzip" ? "decompress" : "compress";
+  let outfile: string | undefined, outdir: string | undefined, suffix = ".lrz";
+  let none = false, options = true;
+  const operands: string[] = [];
+  const setValue = (letter: string, value: string) => {
+    if (value === "") return false;
+    if (letter === "o") outfile = value;
+    else if (letter === "O") outdir = value;
+    else if (letter === "S") { if (value.includes("/")) return false; suffix = value; }
+    else if (letter === "L") { if (!/^[1-9]$/.test(value)) return false; }
+    else if (letter === "N") { if (!/^-?(0|[1-9]\d*)$/.test(value) || Number(value) < -20 || Number(value) > 19) return false; }
+    else if (!/^[1-9]\d*$/.test(value)) return false;
+    return true;
+  };
+  const setFlag = (letter: string) => {
+    if (letter === "d") mode = "decompress";
+    else if ("tih?Vr".includes(letter)) none = true;
+  };
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = eq === -1 ? undefined : word.slice(eq + 1);
+      const letter = LRZIP_VALUE[name];
+      if (letter !== undefined) {
+        let v = value;
+        if (v === undefined) {
+          if (words[i + 1] === undefined) return [];
+          v = words[i + 1]!;
+          i++;
+        }
+        if (!setValue(letter, v)) return [];
+      } else if (name === "--passphrase-file") {
+        if (value === undefined || value === "") return [];
+      } else if (name === "--encrypt") {
+      } else if (name === "--filter") {
+        if (value !== undefined && !["auto", "x86", "arm64", "delta1", "delta2", "delta3", "delta4", "none"].includes(value)) return [];
+      } else {
+        const flag = LRZIP_LONG[name];
+        if (flag === undefined || value !== undefined) return [];
+        setFlag(flag);
+      }
+      continue;
+    }
+    if (options && word.length > 1 && word.startsWith("-")) {
+      let consumed = false;
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        if ("oOSLNpmw".includes(letter)) {
+          let value = word.slice(j + 1);
+          if (value === "") {
+            if (words[i + 1] === undefined) return [];
+            value = words[i + 1]!;
+            consumed = true;
+          }
+          if (!setValue(letter, value)) return [];
+          break;
+        }
+        if (letter === "e") break;
+        if (!"cdh?HiqQvVDfkbglnzTuU".includes(letter)) return [];
+        setFlag(letter);
+      }
+      if (consumed) i++;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (none) return [];
+  if (outfile !== undefined && outdir !== undefined) return [];
+  if (outfile !== undefined) {
+    if (outfile === "-" || operands.length > 1) return [];
+    return [path.resolve(dir, outfile)];
+  }
+  const out: string[] = [];
+  for (const operand of operands) {
+    if (operand === "-") continue;
+    let name: string;
+    if (mode === "decompress") {
+      if (!operand.endsWith(suffix) || operand.length <= suffix.length) continue;
+      name = operand.slice(0, -suffix.length);
+    } else {
+      name = `${operand}${suffix}`;
+    }
+    if (outdir !== undefined) name = path.join(outdir, path.basename(name));
+    out.push(path.resolve(dir, name));
+  }
+  return out;
+}
+
+/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i`, `perl -i` and `lrzip`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...lrzipWrites(command([verb ?? "", ...rest]).map((word, index) => (index === 0 ? path.basename(word) : word)), dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
