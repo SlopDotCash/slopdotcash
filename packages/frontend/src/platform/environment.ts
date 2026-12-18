@@ -11,7 +11,7 @@ export function buildFlags(): BuildFlags {
   const env: ImportMetaEnv = import.meta.env;
   const tier: unknown = env.VITE_SLOP_ENVIRONMENT;
   return {
-    tier: typeof tier === "string" ? tier : undefined,
+    tier: typeof tier === "string" && tier.trim() !== "" ? tier.trim() : undefined,
     development: env.DEV,
     localBackend: env.VITE_SLOP_LOCAL_BACKEND === "1",
   };
