@@ -24,7 +24,7 @@ export interface WantedReference {
   readonly number: number
 }
 
-const referencePattern = /\/projects\/([a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?)#wanted-([1-9][0-9]{0,6})(?![0-9])/gu
+const referencePattern = /\/projects\/([a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?)#wanted-([1-9][0-9]{0,6})(?![0-9A-Za-z_-])/gu
 export const referencesRead = 10
 
 export function wantedReferences(text: string): ReadonlyArray<WantedReference> {
