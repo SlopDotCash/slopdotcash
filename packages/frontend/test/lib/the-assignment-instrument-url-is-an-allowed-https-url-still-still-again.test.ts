@@ -30,4 +30,10 @@ it(`refuses a project where the assignment instrument url is an allowed https ur
   expect(projectOf(projectOfFields({ terms: { assignment: {} } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "https://exa_mple.com/assignment.pdf" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "https://-example.com/assignment.pdf" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "https://[::1]/assignment.pdf" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "https://[fe80::1]/assignment.pdf" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "https://127.0.0.1/assignment.pdf" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "https://10.0.0.5/assignment.pdf" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "https://localhost/assignment.pdf" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "https://intranet/assignment.pdf" } } }))).toBeUndefined();
 });
