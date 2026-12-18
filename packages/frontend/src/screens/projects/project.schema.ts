@@ -7,13 +7,20 @@ import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rew
 
 const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
 
+const stablecoinByNetwork = {
+  base: { address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", decimals: 6 },
+  ethereum: { address: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", symbol: "USDC", decimals: 6 },
+  robinhood: { address: "0x5fc5360d0400a0fd4f2af552add042d716f1d168", symbol: "USDG", decimals: 6 },
+  solana: { address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", symbol: "USDC", decimals: 6 },
+} as const;
+
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
   network: Schema.Literals(["base", "ethereum", "robinhood", "solana"]),
   address: Schema.String,
   symbol: Schema.String,
   decimals: Schema.Number,
-});
+}).check(Schema.makeFilter((asset) => asset.kind !== "stablecoin" || ((asset.network === "solana" ? asset.address : asset.address.toLowerCase()) === stablecoinByNetwork[asset.network].address && asset.symbol === stablecoinByNetwork[asset.network].symbol && asset.decimals === stablecoinByNetwork[asset.network].decimals), { expected: "the stablecoin reward asset is its network stablecoin still holds once more again still" }));
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
 
