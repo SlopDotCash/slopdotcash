@@ -29,6 +29,61 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites clang-format", () => {
+  it("counts the files a clang-format -i run edits in place", () => {
+    const writes = (command: string) => shellWrites(command, "/repo");
+    expect(writes("clang-format -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format -i gen/a.cpp gen/b.cpp")).toEqual(["/repo/gen/a.cpp", "/repo/gen/b.cpp"]);
+    expect(writes("clang-format gen/a.cpp -i")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format --style=LLVM -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format -style LLVM -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format --style=file:gen/.clang-format -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format --lines=1:10 -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format -lines 1:10 -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format --offset=0 --length=10 -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format --verbose --Werror --sort-includes -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format --fail-on-incomplete-format --Wno-error=unknown -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format --qualifier-alignment=Left -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format -i=true gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format --dry-run=false -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format -i -- gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("clang-format-18 -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("npx clang-format -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("pnpm exec clang-format -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("/usr/bin/clang-format -i gen/a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+    expect(writes("cd gen && clang-format -i a.cpp")).toEqual(["/repo/gen/a.cpp"]);
+  });
+
+  it("does not count clang-format runs that write to standard output or are not claimed", () => {
+    const writes = (command: string) => shellWrites(command, "/repo");
+    expect(writes("clang-format gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format -i --dry-run gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format -i -n gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format -i")).toEqual([]);
+    expect(writes("clang-format --dump-config -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format -dump-config")).toEqual([]);
+    expect(writes("clang-format --output-replacements-xml -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format --help -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format --version -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format --files=list.txt -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format @list.txt -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format --bogus -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format --style")).toEqual([]);
+    expect(writes("clang-format --style= -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format --cursor=3 -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format --assume-filename=gen/a.cpp -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format --lines=1:2 --offset=0 -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format --lines=1:2 -i gen/a.cpp gen/b.cpp")).toEqual([]);
+    expect(writes("clang-format --lines=abc -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format --offset=-1 -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format --fallback-style=none -i gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format -i=false gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format -in gen/a.cpp")).toEqual([]);
+    expect(writes("clang-format -i -")).toEqual([]);
+    expect(writes("echo clang-format -i gen/a.cpp")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
