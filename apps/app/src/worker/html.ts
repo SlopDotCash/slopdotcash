@@ -8,7 +8,11 @@ function listed(value: string | null, token: string): boolean {
 export function documentHeaders(response: Response, perHost: boolean): Headers {
   const headers = new Headers(response.headers);
   headers.delete("content-length");
-  const present = (value: string | null): string | null => (value !== null && /[^\s,]/u.test(value) ? value : null);
+  const present = (value: string | null): string | null => {
+    if (value === null) return null;
+    const cleaned = value.replace(/^[\s,]+|[\s,]+$/gu, "");
+    return /[^\s,]/u.test(cleaned) ? cleaned : null;
+  };
   const cacheControl = present(headers.get("cache-control"));
   if (!listed(cacheControl, "no-transform")) headers.set("cache-control", cacheControl === null ? "no-transform" : `${cacheControl}, no-transform`);
   const vary = present(headers.get("vary"));
