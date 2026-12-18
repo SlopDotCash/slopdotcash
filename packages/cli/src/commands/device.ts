@@ -111,15 +111,40 @@ function canonicalIpv6Bracketed(bare: string): string | undefined {
   }
 }
 
+function numericIpv4Value(host: string): number | undefined {
+  const parts = host.split(".");
+  if (parts.length > 4) return undefined;
+  const values: number[] = [];
+  for (const part of parts) {
+    let value: number;
+    if (/^0[xX][0-9A-Fa-f]+$/u.test(part)) value = Number.parseInt(part, 16);
+    else if (/^0[0-7]*$/u.test(part)) value = Number.parseInt(part, 8);
+    else if (/^[1-9]\d*$/u.test(part)) value = Number(part);
+    else return undefined;
+    values.push(value);
+  }
+  for (let index = 0; index < values.length - 1; index += 1) {
+    if ((values[index] ?? 0) > 255) return undefined;
+  }
+  const last = values[values.length - 1] ?? 0;
+  if (last >= 256 ** (5 - values.length)) return undefined;
+  let total = last;
+  for (let index = 0; index < values.length - 1; index += 1) {
+    total += (values[index] ?? 0) * 256 ** (3 - index);
+  }
+  return total;
+}
+
 function isWildcardHost(host: string): boolean {
   const bare = unbracketHost(host);
-  return bare === "0.0.0.0" || canonicalIpv6Bracketed(bare) === "[::]";
+  return numericIpv4Value(bare) === 0 || canonicalIpv6Bracketed(bare) === "[::]";
 }
 
 function isLoopbackHost(host: string): boolean {
   const bare = unbracketHost(host).toLowerCase();
   if (bare === "localhost" || bare === "localhost.") return true;
-  if (net.isIPv4(bare)) return bare.startsWith("127.");
+  const numeric = numericIpv4Value(bare);
+  if (numeric !== undefined) return Math.floor(numeric / 256 ** 3) === 127;
   const ipv6 = canonicalIpv6Bracketed(bare);
   return ipv6 === "[::1]" || (ipv6 !== undefined && ipv6.startsWith("[::ffff:7f"));
 }
