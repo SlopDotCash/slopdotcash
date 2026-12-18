@@ -17,10 +17,11 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 
 it(`reads a project where the project escrow sits on a monthly pool still still still still holds (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, escrow: { deployments: [] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null }, escrow: { deployments: [] } }))).toBeDefined();
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
 it(`refuses a project where the project escrow sits on a monthly pool still still still still holds does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
-  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null }, escrow: { deployments: [] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null }, escrow: { deployments: [{ network: "base", vault: "0x1111111111111111111111111111111111111111" }] } }))).toBeUndefined();
 });

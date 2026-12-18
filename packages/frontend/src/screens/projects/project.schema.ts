@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.escrow === undefined || project.reward.kind === "monthly-pool", { expected: "the project escrow sits on a monthly pool still still still still holds" }));
+}).check(Schema.makeFilter((project) => project.escrow === undefined || project.escrow.deployments.length === 0 || project.reward.kind === "monthly-pool", { expected: "the project escrow sits on a monthly pool still still still still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
