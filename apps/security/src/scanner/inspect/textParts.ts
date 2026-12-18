@@ -6,7 +6,8 @@
 export function selectTextPartEnd(bytes: Uint8Array, start: number, width: number): number {
   //@ requires 0 <= start && start < bytes.length && width > 0
   //@ ensures start < \result && \result <= bytes.length && \result - start <= width
-  let end = Math.min(start + width, bytes.length);
+  const wholeWidth = width >= 1 ? Math.floor(width) : 1;
+  let end = Math.min(start + wholeWidth, bytes.length);
   if (end < bytes.length) {
     let newline = end - 1;
     while (newline > start && bytes[newline] !== 10) {
