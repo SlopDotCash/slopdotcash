@@ -21,8 +21,13 @@ function ExclusionList({ id, title, lines }: { id: string; title: string; lines:
 }
 
 export function ProgramExclusions({ scope }: ProgramExclusionsProps) {
-  const defaults = new Set(SECURITY_DEFAULT_EXCLUSIONS.map((line) => line.toLowerCase()));
-  const owner = programExclusions(scope).filter((line) => !defaults.has(line.toLowerCase()));
+  const seen = new Set(SECURITY_DEFAULT_EXCLUSIONS.map((line) => line.trim().toLowerCase()));
+  const owner = programExclusions(scope).filter((line) => {
+    const key = line.trim().toLowerCase();
+    if (key === "" || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   return (
     <>
       <ExclusionList id="security-exclusions" title="Does not qualify" lines={SECURITY_DEFAULT_EXCLUSIONS} />
