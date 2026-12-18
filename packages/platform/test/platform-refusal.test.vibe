@@ -46,6 +46,10 @@ it('A failure with its own message keeps it, and one with neither a message nor 
       tagLine: failureLine(Cause.fail({ _tag: "NotCollected" })),
       messageLine: failureLine(Cause.fail({ _tag: "CollectUsage", message: "Usage: collect <registry.json>" })),
       boundaryLine: failureLine(Cause.fail({ _tag: "CollectUsage", message: `${"x".repeat(399)}\u{1F600}tail` })),
+      blankReason: failureText({ _tag: "EvidenceRefused", reason: " \n\t " }),
+      blankTag: failureText({ _tag: "  ", reason: " " }),
+      blankMessageLine: failureLine(Cause.fail({ _tag: "CollectUsage", message: "   " })),
+      blankFieldsLine: failureLine(Cause.fail({ _tag: "ConfigInvalid", name: " ", issue: "" })),
     },
     {
       reason: "Value census repeats a source",
@@ -55,6 +59,10 @@ it('A failure with its own message keeps it, and one with neither a message nor 
       tagLine: "NotCollected",
       messageLine: "CollectUsage: Usage: collect <registry.json>",
       boundaryLine: `CollectUsage: ${"x".repeat(399)}`,
+      blankReason: "EvidenceRefused",
+      blankTag: "Failure",
+      blankMessageLine: "CollectUsage",
+      blankFieldsLine: "ConfigInvalid",
     },
   )
 })
