@@ -14,8 +14,8 @@ export error CounterInvalid
 export const windowSeconds = 60
 
 export function principalOf(headers: Readonly<Record<string, string | undefined>>) {
-  const address = headers["cf-connecting-ip"]
-  return address !== undefined && address.length <= 64 ? address : "unattributed"
+  const address = headers["cf-connecting-ip"]?.trim()
+  return address !== undefined && address !== "" && address.length <= 64 ? address : "unattributed"
 }
 
 export effect function windowKey(secret: Redacted.Redacted<string>, scope: string, principal: string) {
