@@ -17,8 +17,23 @@ export interface CampaignTick {
 }
 
 /** @throws {never} */
+function actionIndex(campaign: Campaign, action: number): number {
+  const count = campaign.actions.length;
+  if (count === 0) return 0;
+  const index = Math.trunc(action);
+  return Number.isFinite(index) ? ((index % count) + count) % count : 0;
+}
+
+/** @throws {never} */
+function shownCharacters(campaign: Campaign, frame: CampaignFrame): number {
+  const characters = Math.trunc(frame.characters);
+  const length = actionOf(campaign, frame).length;
+  return Number.isFinite(characters) ? Math.max(0, Math.min(characters, length)) : 0;
+}
+
+/** @throws {never} */
 export function actionOf(campaign: Campaign, frame: CampaignFrame): string {
-  return campaign.actions[frame.action % campaign.actions.length] ?? "";
+  return campaign.actions[actionIndex(campaign, frame.action)] ?? "";
 }
 
 /** @throws {never} */
@@ -28,17 +43,20 @@ export function firstFrameOf(campaign: Campaign): CampaignFrame {
 
 /** @throws {never} */
 export function campaignTick(campaign: Campaign, frame: CampaignFrame): CampaignTick {
+  const action = actionIndex(campaign, frame.action);
+  const characters = shownCharacters(campaign, frame);
+  const current: CampaignFrame = { action, characters, phase: frame.phase };
   switch (frame.phase) {
     case "holding":
-      return { delayMs: heroHoldMs, next: { ...frame, phase: "deleting" } };
+      return { delayMs: heroHoldMs, next: { ...current, phase: "deleting" } };
     case "deleting":
-      return frame.characters > 0
-        ? { delayMs: heroDeleteMs, next: { ...frame, characters: frame.characters - 1 } }
-        : { delayMs: heroGapMs, next: { action: (frame.action + 1) % campaign.actions.length, characters: 0, phase: "typing" } };
+      return characters > 0
+        ? { delayMs: heroDeleteMs, next: { ...current, characters: characters - 1 } }
+        : { delayMs: heroGapMs, next: { action: actionIndex(campaign, action + 1), characters: 0, phase: "typing" } };
     case "typing":
-      return frame.characters < actionOf(campaign, frame).length
-        ? { delayMs: heroTypeMs, next: { ...frame, characters: frame.characters + 1 } }
-        : { delayMs: 1, next: { ...frame, phase: "holding" } };
+      return characters < actionOf(campaign, current).length
+        ? { delayMs: heroTypeMs, next: { ...current, characters: characters + 1 } }
+        : { delayMs: 1, next: { ...current, phase: "holding" } };
     default: {
       const _exhaustive: never = frame.phase;
       return _exhaustive;
@@ -48,5 +66,5 @@ export function campaignTick(campaign: Campaign, frame: CampaignFrame): Campaign
 
 /** @throws {never} */
 export function animatedHeading(campaign: Campaign, frame: CampaignFrame): string {
-  return `${campaign.lead} ${actionOf(campaign, frame).slice(0, frame.characters)}`;
+  return `${campaign.lead} ${actionOf(campaign, frame).slice(0, shownCharacters(campaign, frame))}`;
 }
