@@ -488,7 +488,7 @@ pure def closeUnpaid(g: FeeGate, facts: FeeFacts, pull: PullFacts): FeeGate =
   { ...g, closedUnpaid: true, nextCheckAt: 0, autoCloseAt: 0, updatedAt: g.now }
 pure def stepCloseOnlyAnUnpaidDayOldAsk(before: FeeGate, via: str, after: FeeGate): bool =
   via == "closeUnpaid" implies
-    (before.gate == Asked and not(before.feeItem.paid) and before.now >= before.updatedAt + unpaidCloseSeconds and
+    (before.gate == Asked and not(before.feeItem.paid) and before.autoCloseAt > 0 and before.now >= before.autoCloseAt and
       after.feeItem == before.feeItem and after.labelNeeded == before.labelNeeded)
 pure def alwaysClosedUnpaidWasAsked(g: FeeGate): bool = g.closedUnpaid implies g.feeItem.present
 pure def sometimesClosedUnpaid(g: FeeGate): bool = g.closedUnpaid and g.gate == Asked
@@ -606,7 +606,9 @@ pure val eval_witness_sometimesReleasedReviewQueued = (
 pure val eval_witness_sometimesClosedUnpaid = (
   ("claimAsk", liveFacts),
   ("confirmAsk", 41),
-  ("elapse", 86400),
+  ("elapse", 3600),
+  ("clearCheck", liveFacts, { ...openPull, open: false, closedAt: 1793491300 }),
+  ("elapse", 60),
   ("closeUnpaid", liveFacts, openPull)
 )
 pure val eval_witness_sometimesUnreachableDeferred = (

@@ -44481,7 +44481,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "dfd28dfd0fbfe45d3287c01c4eaffa4930fdc174412a0a4f053ff7701afa6c04",
+      "sha256": "7e8ca983818bcda5816cde6c085992a74e7ade248b93251adf060e02df9bfc69",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
