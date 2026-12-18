@@ -1,7 +1,7 @@
 // spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"
 import { maxMinor, minMinor, slopShareBps, stableDecimals } from "../../gen/backend__submissionFeeTerms.ts";
 
-const digits = /^[0-9]+$/u;
+const digits = /^(?:0|[1-9][0-9]*)$/u;
 
 export const stableUnit = 10n ** BigInt(stableDecimals);
 export const minUnits = BigInt(minMinor);
