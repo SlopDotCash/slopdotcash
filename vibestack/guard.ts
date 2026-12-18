@@ -273,11 +273,83 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+function rustfmtWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "rustfmt") return [];
+  let check = false;
+  let backup = false;
+  let verbose = false;
+  let quiet = false;
+  let version = false;
+  let unstable = false;
+  let unstableUsed = false;
+  let emit: string | undefined;
+  let printConfig: string | undefined;
+  const operands: string[] = [];
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "--") { operands.push(...words.slice(i + 1)); break; }
+    if (!word.startsWith("-") || word === "-") { operands.push(word); continue; }
+    if (!word.startsWith("--")) {
+      if (!/^-[lvqV]+$/.test(word)) return [];
+      if (word.includes("v")) verbose = true;
+      if (word.includes("q")) quiet = true;
+      if (word.includes("V")) version = true;
+      continue;
+    }
+    const body = word.slice(2);
+    const eq = body.indexOf("=");
+    const name = eq === -1 ? body : body.slice(0, eq);
+    const attached = eq === -1 ? undefined : body.slice(eq + 1);
+    if (["check", "backup", "files-with-diff", "verbose", "quiet", "version", "unstable-features", "error-on-unformatted", "skip-children"].includes(name)) {
+      if (attached !== undefined) return [];
+      if (name === "check") check = true;
+      if (name === "backup") backup = true;
+      if (name === "verbose") verbose = true;
+      if (name === "quiet") quiet = true;
+      if (name === "version") version = true;
+      if (name === "unstable-features") unstable = true;
+      if (name === "error-on-unformatted" || name === "skip-children") unstableUsed = true;
+      continue;
+    }
+    if (!["emit", "config-path", "edition", "color", "print-config", "config", "style-edition", "file-lines"].includes(name)) return [];
+    let value = attached;
+    if (value === undefined) {
+      if (words[i + 1] === undefined) return [];
+      value = words[i + 1]!; i++;
+    }
+    if (value === "") return [];
+    if (name === "emit") emit = value;
+    if (name === "print-config") printConfig = value;
+    if (name === "file-lines") unstableUsed = true;
+    if ((name === "edition" || name === "style-edition") && !["2015", "2018", "2021", "2024"].includes(value)) return [];
+    if (name === "color" && !["always", "never", "auto"].includes(value)) return [];
+    if (name === "config" && (/(?:^|,)(?:emit_mode|make_backup)=/.test(value) || value.split(",").some((pair) => !pair.includes("=")))) return [];
+  }
+  if ((verbose && quiet) || (unstableUsed && !unstable)) return [];
+  if (check && emit !== undefined) return [];
+  if (emit !== undefined && !["files", "stdout", "coverage", "checkstyle", "json"].includes(emit)) return [];
+  if (operands.some((operand) => operand === "" || operand.startsWith("-"))) return [];
+  if (printConfig === "default") return operands.length > 0 ? [path.resolve(dir, operands[0]!)] : [];
+  if (printConfig === "current") return [];
+  if (printConfig !== undefined && printConfig !== "minimal") return [];
+  if (version) return [];
+  const files = printConfig === "minimal" ? operands.slice(1) : operands;
+  if (printConfig === "minimal" && files.length === 0) return [];
+  const out: string[] = [];
+  if (!check && (emit === undefined || emit === "files")) {
+    out.push(...files.map((operand) => path.resolve(dir, operand)));
+    if (backup) out.push(...files.map((operand) => path.resolve(dir, operand.replace(/(?<=[^/.])\.[^/.]*$/, "") + ".bk")));
+  }
+  if (printConfig === "minimal") out.push(path.resolve(dir, operands[0]!));
+  return out;
+}
+
+/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i` or `rustfmt`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...rustfmtWrites(command(words), dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
