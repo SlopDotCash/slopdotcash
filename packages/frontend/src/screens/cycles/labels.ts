@@ -62,7 +62,7 @@ export function pointsText(thirds: number): string {
 
 /** @throws {never} */
 export function percentText(partsPerMillion: number | bigint): string {
-  if (typeof partsPerMillion === "number" && !Number.isFinite(partsPerMillion)) return `${partsPerMillion}%`;
+  if (typeof partsPerMillion === "number" && !Number.isFinite(partsPerMillion)) return "—";
   const ppm = typeof partsPerMillion === "bigint" ? partsPerMillion : BigInt(Math.round(partsPerMillion));
   const hundredths = ppm >= 0n ? (ppm + 50n) / 100n : -((-ppm + 50n) / 100n);
   const sign = hundredths < 0n ? "-" : "";
