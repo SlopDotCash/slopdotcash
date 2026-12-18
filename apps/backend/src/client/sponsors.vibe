@@ -78,10 +78,13 @@ export schema SponsorBalanceIntent {
   readonly resolvedAt: string | null
 }
 
+const SponsorDetailReceipts = Schema.Array(SponsorProgrammeReceipt).check(Schema.isMaxLength(500))
+const SponsorDetailIntents = Schema.Array(SponsorBalanceIntent).check(Schema.isMaxLength(100))
+
 export schema SponsorProgrammeDetailAnswer {
   readonly programme: SponsorProgrammeSummary
-  readonly receipts: ReadonlyArray<SponsorProgrammeReceipt>
-  readonly intents: ReadonlyArray<SponsorBalanceIntent>
+  readonly receipts: SponsorDetailReceipts
+  readonly intents: SponsorDetailIntents
 }
 
 export schema CreateSponsorProgrammeBody {

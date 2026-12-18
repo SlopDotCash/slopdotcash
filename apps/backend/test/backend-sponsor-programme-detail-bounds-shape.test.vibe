@@ -1,0 +1,14 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { SponsorProgrammeDetailAnswer } from "../src/client/sponsors.vibe"
+
+describe("sponsor programme detail bounds shape", () => {
+  it("stays inside its receipt and intent reads", () => {
+    const programme = { id: "programme-1", projectId: "project-1", sponsorGithubId: "1", sponsorLogin: "sponsor", sponsorName: "Sponsor", sponsorWebsite: null, startMonth: "2026-12", months: 1, monthlyBudgetMinor: "100", asset: "USDC", network: "base", rulesUrl: "https://example.com/rules", rulesSha256: "abc", termsVersion: "1", termsSha256: "def", termsAcceptedAt: "2026-12-01T00:00:00.000Z", feeBasisPoints: 1000, depositedMinor: "100", spentMinor: "0", reallocatedMinor: "0", refundedMinor: "0", availableMinor: "100", outOfRotation: false, status: "active", createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z" }
+    const receipt = { id: "receipt-1", programmeId: "programme-1", kind: "refund_executed", month: null, amountMinor: "100", targetProjectId: null, txHash: null, note: "", recordedAt: "2026-12-02T00:00:00.000Z" }
+    const intent = { id: "intent-1", programmeId: "programme-1", kind: "refund", amountMinor: "100", targetProjectId: null, status: "executed", note: "", createdAt: "2026-12-01T00:00:00.000Z", resolvedAt: "2026-12-02T00:00:00.000Z" }
+    assert.strictEqual(Schema.is(SponsorProgrammeDetailAnswer)({ programme, receipts: [receipt], intents: [intent] }), true)
+    assert.strictEqual(Schema.is(SponsorProgrammeDetailAnswer)({ programme, receipts: Array.from({ length: 501 }, () => receipt), intents: [] }), false)
+    assert.strictEqual(Schema.is(SponsorProgrammeDetailAnswer)({ programme, receipts: [], intents: Array.from({ length: 101 }, () => intent) }), false)
+  })
+})
