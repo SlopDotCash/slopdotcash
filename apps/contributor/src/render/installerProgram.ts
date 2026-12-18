@@ -96,6 +96,8 @@ def canonical_relative_path(value, context):
         path.is_absolute()
         or path.as_posix() != value
         or any(part in ("", ".", "..") for part in path.parts)
+        or any(part.endswith(".") or part.endswith(" ") or ":" in part for part in path.parts)
+        or any(any(character in part for character in '<>:"|?*') or part.split(".")[0].upper() in {"CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"} for part in path.parts)
         or any(len(part.encode("utf-8")) > 255 for part in path.parts)
         or unicodedata.normalize("NFC", value) != value
     ):
