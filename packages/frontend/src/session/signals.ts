@@ -7,7 +7,8 @@ export function nextRevalidation(signal: AbortSignal): Promise<void> {
       resolve();
       return;
     }
-    if (typeof window === "undefined" || typeof document === "undefined") return;
+    const hasWindow = typeof window !== "undefined";
+    const hasDocument = typeof document !== "undefined";
     const visible = () => {
       if (document.visibilityState === "visible") settle();
     };
@@ -15,18 +16,21 @@ export function nextRevalidation(signal: AbortSignal): Promise<void> {
       if (event.persisted) settle();
     };
     const stop = () => {
-      window.removeEventListener("focus", settle);
-      document.removeEventListener("visibilitychange", visible);
-      window.removeEventListener("pageshow", restored);
-      signal.removeEventListener("abort", stop);
+      if (hasWindow) {
+        window.removeEventListener("focus", settle);
+        window.removeEventListener("pageshow", restored);
+      }
+      if (hasDocument) document.removeEventListener("visibilitychange", visible);
+      signal.removeEventListener("abort", settle);
     };
     function settle() {
       stop();
       resolve();
     }
+    signal.addEventListener("abort", settle, { once: true });
+    if (!hasWindow || !hasDocument) return;
     window.addEventListener("focus", settle);
     document.addEventListener("visibilitychange", visible);
     window.addEventListener("pageshow", restored);
-    signal.addEventListener("abort", stop, { once: true });
   });
 }
