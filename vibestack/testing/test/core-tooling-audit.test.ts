@@ -144,6 +144,35 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts EmailSendX, Hopscotch, VideoNest and Superposition credentials", () => {
+    const tokens = [
+      "esx_live_0123456789abcdef0123456789abcdef0123456789abcdef",
+      "esx_live_fedcba9876543210fedcba9876543210fedcba9876543210",
+      "ub_live_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9t0U1v",
+      "ub_live_Z9y8X7w6V5u4T3s2R1q0P9O8N7M6L5K4J3I2H1G0F9e",
+      "vn_live_0123456789abcdefghijABCDEFGHIJKL3J1F6y",
+      "vn_live_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9",
+      "sp_live_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9t0",
+      "sp_test_Z9y8X7w6V5u4T3s2R1q0P9O8N7M6L5K4J3I2H1G0",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "esx_live_short",
+      "esx_live_0123456789abcdef0123456789abcdef0123456789abcde",
+      "ub_live_short",
+      "ub_live_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9t0U1",
+      "vn_live_short",
+      "vn_live_0123456789abcdefghijABCDEFGHIJKL3J1F6",
+      "sp_live_short",
+      "sp_live_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9t",
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
