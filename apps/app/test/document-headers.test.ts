@@ -9,6 +9,9 @@ describe("document headers", () => {
     [{ "cache-control": "public", vary: "Accept-Encoding" }, "public, no-transform", "Accept-Encoding, Host"],
     [{ "cache-control": "public, no-transform", vary: "Host" }, "public, no-transform", "Host"],
     [{}, "no-transform", "Host"],
+    [{ "cache-control": "public,", vary: "Accept-Encoding," }, "public, no-transform", "Accept-Encoding, Host"],
+    [{ "cache-control": ", public", vary: ", Accept-Encoding" }, "public, no-transform", "Accept-Encoding, Host"],
+    [{ "cache-control": ", no-transform", vary: ", Host" }, "no-transform", "Host"],
   ])('Append no-transform and Host without an empty list element for %o (spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host")', (init, cacheControl, vary) => {
     const headers = documentHeaders(new Response("x", { headers: init }), true);
     expect([headers.get("cache-control"), headers.get("vary")]).toEqual([cacheControl, vary]);
