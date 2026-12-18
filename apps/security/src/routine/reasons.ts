@@ -23,7 +23,7 @@ const missingWords: Readonly<Record<MissingEvidence, string>> = {
 const appealSentence = "If you think this is wrong, you can appeal once and the project owner will review the report.";
 
 function missingText(missing: ReadonlyArray<MissingEvidence>): string {
-  const words = missing.map((word) => missingWords[word]);
+  const words = [...new Set(missing)].map((word) => missingWords[word]).filter((word) => word !== undefined);
   if (words.length === 0) return "reproduction steps or a runnable proof";
   if (words.length === 1) return words[0] ?? "";
   return `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
