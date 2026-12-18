@@ -258,9 +258,43 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
     }
     const rest = rawLine.slice(sep + 1);
     if (key === "metadata") {
-      if (rest.trim() !== "" && !/^\s+#/u.test(rest)) return { ok: false, message: "Frontmatter metadata must be a YAML mapping." };
       if (top.has("metadata")) return { ok: false, message: "Duplicate key in SKILL.md frontmatter: metadata." };
+      const flow = /^\{([\s\S]*)\}(?:\s+#.*)?$/u.exec(rest.trim());
+      if (rest.trim() !== "" && !/^\s+#/u.test(rest) && flow === null) {
+        return { ok: false, message: "Frontmatter metadata must be a YAML mapping." };
+      }
       top.set("metadata", "");
+      if (flow !== null) {
+        const inner = (flow[1] ?? "").trim();
+        const entries: string[] = [];
+        let current = "";
+        let quote: string | undefined;
+        for (let i = 0; i < inner.length; i += 1) {
+          const ch = inner[i] ?? "";
+          if (quote !== undefined) {
+            current += ch;
+            if (ch === quote && inner[i - 1] !== "\\") quote = undefined;
+            continue;
+          }
+          if (ch === '"' || ch === "'") quote = ch;
+          if (ch === "," && quote === undefined) {
+            entries.push(current);
+            current = "";
+            continue;
+          }
+          current += ch;
+        }
+        if (inner !== "") entries.push(current);
+        for (const entry of entries) {
+          const sepAt = entry.indexOf(":");
+          const entryKey = sepAt < 0 ? "" : entry.slice(0, sepAt).trim().replace(/^["']|["']$/gu, "");
+          const parsed = sepAt < 0 ? undefined : parseScalar(entry.slice(sepAt + 1));
+          if (entryKey === "" || parsed === undefined) return { ok: false, message: `Invalid metadata value for "${entryKey}".` };
+          if (metadata.has(entryKey)) return { ok: false, message: `Duplicate metadata key in SKILL.md frontmatter: ${entryKey}.` };
+          metadata.set(entryKey, parsed);
+        }
+        continue;
+      }
       inMetadata = true;
       continue;
     }
