@@ -31,4 +31,11 @@ it('refuses a project where the project steward website is a nullable allowed HT
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" }, website: "https://example.com/#team" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" }, website: "" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" }, website: 42 } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" }, website: "https://[::1]/" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" }, website: "https://[fe80::1]/" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" }, website: "https://127.0.0.1/" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" }, website: "https://192.168.1.1/" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" }, website: "https://localhost/" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" }, website: "https://intranet/" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" }, website: "https://printer.local/" } }))).toBeUndefined();
 });

@@ -47,7 +47,7 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
-const StewardWebsite = Schema.String.check(Schema.makeFilter((value) => { const parsed = URL.parse(value); return value.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(value) && parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === "" && (parsed.hostname.includes(":") || parsed.hostname.replace(/\.$/u, "").split(".").every((label) => label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/iu.test(label))); }, { expected: "the project steward website is a nullable allowed HTTPS URL still still still still holds" }));
+const StewardWebsite = Schema.String.check(Schema.makeFilter((value) => { const parsed = URL.parse(value); if (parsed === null) return false; const host = parsed.hostname.replace(/\.$/u, ""); return value.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(value) && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === "" && !host.includes(":") && host.split(".").length >= 2 && !/^\d+\.\d+\.\d+\.\d+$/u.test(host) && !host.endsWith(".localhost") && !host.endsWith(".local") && !host.endsWith(".internal") && host.split(".").every((label) => label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/iu.test(label)); }, { expected: "the project steward website is a nullable allowed HTTPS URL still still still still holds" }));
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
