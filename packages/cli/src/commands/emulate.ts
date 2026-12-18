@@ -22,7 +22,7 @@ function parsePositiveTimeout(raw: string): string | undefined {
   const trimmed = raw.trim();
   if (!/^\d+$/u.test(trimmed)) return undefined;
   const parsed = Number(trimmed);
-  return Number.isSafeInteger(parsed) && parsed >= 1 ? String(parsed) : undefined;
+  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= 2_147_483_647 ? String(parsed) : undefined;
 }
 
 export async function runEmulate(
