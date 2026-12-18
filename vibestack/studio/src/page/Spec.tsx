@@ -573,6 +573,9 @@ function HeadEditor({ headId, spec }: { headId: string; spec: Working }) {
   );
 }
 
+/** Whether the stories toggle expands: it does unless every story is already open. */
+export const storiesToggleExpands = (allOpen: boolean): boolean => !allOpen;
+
 export function Spec({ spec }: { spec: Working }) {
   const { byKey, bySpec } = failures();
   const o = spec.outline;
@@ -583,7 +586,6 @@ export function Spec({ spec }: { spec: Working }) {
   const peeked = S.peekComponent ? S.components?.components.find((c) => c.name === S.peekComponent || c.id === S.peekComponent) : undefined;
 
   const allOpen = o.stories.length > 0 && o.stories.every((s) => S.open.has(ui(spec.file, s.id)));
-  const anyOpen = o.stories.some((s) => S.open.has(ui(spec.file, s.id)));
 
   return (
     <div className="flex h-full min-h-0 flex-1 overflow-hidden">
@@ -609,10 +611,10 @@ export function Spec({ spec }: { spec: Working }) {
                     <span className="font-mono text-xs text-muted-foreground">{spec.file}</span>
                     {o.stories.length > 1 && (
                       <IconButton
-                        name={anyOpen ? "collapseAll" : "expandAll"}
-                        label={anyOpen ? "Collapse all sections" : "Expand all sections"}
+                        name={storiesToggleExpands(allOpen) ? "expandAll" : "collapseAll"}
+                        label={storiesToggleExpands(allOpen) ? "Expand all sections" : "Collapse all sections"}
                         align="right"
-                        onClick={() => setAllStoriesOpen(spec, !allOpen && !anyOpen)}
+                        onClick={() => setAllStoriesOpen(spec, storiesToggleExpands(allOpen))}
                       />
                     )}
                   </div>
