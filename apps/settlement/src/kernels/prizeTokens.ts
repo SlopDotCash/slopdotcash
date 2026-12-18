@@ -32,5 +32,5 @@ export function prizeTokenOf(network: string, address: string): PrizeToken | und
 
 /** @throws {never} */
 export function wholePrizeTokens(count: bigint, decimals: number): bigint {
-  return count * 10n ** BigInt(decimals);
+  return Number.isSafeInteger(decimals) && decimals >= 0 && decimals <= 255 ? count * 10n ** BigInt(decimals) : 0n;
 }
