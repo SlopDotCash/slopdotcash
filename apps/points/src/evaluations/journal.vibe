@@ -1,6 +1,7 @@
 // spec/points/journal.md, "An evaluated award comes only from an admitted reviewed manifest"; spec/points/journal.md, "An evaluated award changes only by a reviewed manifest decision, an omission zero or the incident recovery"; spec/points/evaluations.md, "Awards retained before retirement survive the erroneous zeroing batch"
 import type { Award, Revision as Row } from "../kernels/records/canonical.ts"
 import { instantOf } from "../kernels/records/instants.ts"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import { type Names, type Opened, type Repositories, type Store, advanceTo, command, heldMachine, hold } from "../journal/ledger.vibe"
 import { appended, commit, flush, rowsOf, sameAward, sendAll } from "../journal/rows.vibe"
 import { retainedAwards } from "../journal/retained.vibe"
@@ -123,11 +124,11 @@ export effect function applyEvaluations(store: Store, repositories: Repositories
   const supplied: Supplied[] = awards.flatMap((credited, position) => {
     const item = admitted[position]
     return item === undefined ? [] : [{ award: credited.award, item }]
-  }).sort((left, right) => left.award.key.localeCompare(right.award.key))
+  }).sort((left, right) => compareCodeUnits(left.award.key, right.award.key))
   const keys = new Set(supplied.map(({ award }) => award.key))
   const retired = try retiredAwards(store.revisions)
   const recoveries: Row[] = []
-  for (const [key, found] of [...retired].sort(([left], [right]) => left.localeCompare(right))) {
+  for (const [key, found] of [...retired].sort(([left], [right]) => compareCodeUnits(left, right))) {
     if (found.phase !== "IncidentZeroed" || keys.has(key)) continue
     try commit(store, recoveries, try recovered(store, key, found, recordedAt))
   }
