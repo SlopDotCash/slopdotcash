@@ -182,18 +182,62 @@ function sha256Hex(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+const YAML_ESCAPES: Readonly<Record<string, string>> = {
+  "0": "\0",
+  a: "\u0007",
+  b: "\b",
+  t: "\t",
+  "\t": "\t",
+  n: "\n",
+  v: "\u000B",
+  f: "\f",
+  r: "\r",
+  e: "\u001B",
+  " ": " ",
+  '"': '"',
+  "/": "/",
+  "\\": "\\",
+  N: "\u0085",
+  _: "\u00A0",
+  L: "\u2028",
+  P: "\u2029",
+};
+
+function decodeYamlDoubleQuoted(inner: string): string | undefined {
+  let decoded = "";
+  for (let i = 0; i < inner.length; i += 1) {
+    const char = inner[i] ?? "";
+    if (char !== "\\") {
+      decoded += char;
+      continue;
+    }
+    const escape = inner[i + 1];
+    if (escape === undefined) return undefined;
+    if (escape === "x" || escape === "u" || escape === "U") {
+      const digits = escape === "x" ? 2 : escape === "u" ? 4 : 8;
+      const hex = inner.slice(i + 2, i + 2 + digits);
+      if (hex.length !== digits || !/^[0-9A-Fa-f]+$/u.test(hex)) return undefined;
+      const codePoint = Number.parseInt(hex, 16);
+      if (codePoint > 0x10ffff) return undefined;
+      decoded += String.fromCodePoint(codePoint);
+      i += 1 + digits;
+      continue;
+    }
+    const replacement = YAML_ESCAPES[escape];
+    if (replacement === undefined) return undefined;
+    decoded += replacement;
+    i += 1;
+  }
+  return decoded;
+}
+
 function parseScalar(raw: string): string | undefined {
   const trimmed = raw.trim();
   if (trimmed.length === 0 || /^\s+#/u.test(raw)) return "";
   if (trimmed.startsWith('"')) {
     const match = /^"((?:\\.|[^"\\])*)"(?:\s+#.*)?$/u.exec(trimmed);
     if (!match) return undefined;
-    try {
-      const parsed: unknown = JSON.parse(`"${match[1] ?? ""}"`);
-      return typeof parsed === "string" ? parsed : undefined;
-    } catch {
-      return undefined;
-    }
+    return decodeYamlDoubleQuoted(match[1] ?? "");
   }
   if (trimmed.startsWith("'")) {
     const match = /^'((?:''|[^'])*)'(?:\s+#.*)?$/u.exec(trimmed);
