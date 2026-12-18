@@ -144,6 +144,35 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts Storyblok, Boost Security, Bread Crumbs and Altlink credentials", () => {
+    const tokens = [
+      "sb_oat_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "sb_ort_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "bse_" + "A1b2C3d4E5".repeat(12),
+      "bst_" + "Z9y8X7w6V5".repeat(12),
+      "bcak_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "bcak_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "alk_live_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "alk_live_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "sb_oat_short",
+      "sb_ort_abcdefghijklmnopqrst",
+      "sb_cpt_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "bse_short",
+      "bst_" + "a".repeat(120),
+      "bcak_short",
+      "bcak_abcdefghijklmnopqrst",
+      "alk_live_short",
+      "alk_test_A1b2C3d4E5f6G7h8I9j0K1L2",
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
