@@ -67,7 +67,8 @@ export function withBytes(raw: Uint8Array, bytes: Uint8Array, at: number): Uint8
 
 /** @throws {never} */
 export function wholeText(text: string): bigint | undefined {
-  return wholeDecimal.test(text) ? BigInt(text) : undefined;
+  const trimmed = text.trim();
+  return wholeDecimal.test(trimmed) ? BigInt(trimmed) : undefined;
 }
 
 /** @throws {never} */
@@ -102,7 +103,7 @@ export function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
 /** @throws {never} */
 export function decimalBps(value: unknown): number | undefined {
   if (typeof value !== "string" && typeof value !== "number") return undefined;
-  const match = /^(-?)(\d+)(?:\.(\d+))?(?:e-(\d+))?$/u.exec(String(value));
+  const match = /^(-?)(\d+)(?:\.(\d+))?(?:e-(\d+))?$/u.exec(String(value).trim());
   if (match === null) return undefined;
   if (match[1] === "-") return 0;
   const fraction = match[3] ?? "";
