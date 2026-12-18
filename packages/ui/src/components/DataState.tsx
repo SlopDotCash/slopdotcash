@@ -35,6 +35,8 @@ export type DataStateProps = ComponentProps<"div"> & {
  * @design design.md#design-system
  */
 // spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
+const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false && node !== "";
+
 export function DataState({ status, children, onRetry, retryLabel = "Retry", skeleton, emptyAction, updatedAt, className, ...props }: DataStateProps) {
   const presentation = readPresentation(status);
   const stale = status === "Stale";
@@ -52,7 +54,7 @@ export function DataState({ status, children, onRetry, retryLabel = "Retry", ske
       <p className="inline-flex flex-wrap items-center gap-2 text-ui font-semibold text-muted-foreground">
         <StatusIcon icon={presentation.icon} className={cn("size-3.5", tones[presentation.tone].text)} />
         {presentation.label}
-        {updatedAt ? <> · {updatedAt}</> : null}
+        {shown(updatedAt) ? <> · {updatedAt}</> : null}
         {retry}
       </p>
     ) : (
@@ -63,8 +65,8 @@ export function DataState({ status, children, onRetry, retryLabel = "Retry", ske
   return (
     <div className={cn("flex flex-col gap-4", className)} {...props}>
       <div aria-live={politeness[readAnnouncement(status)]} className={notice && status !== "Loading" ? undefined : "sr-only"}>{notice}</div>
-      {status === "Loading" && (skeleton ?? <Skeleton shape="lines" />)}
-      {readShowsRows(status) && children ? <div data-ui-reveal="" className="flex min-w-0 flex-col gap-4">{children}</div> : null}
+      {status === "Loading" && (shown(skeleton) ? skeleton : <Skeleton shape="lines" />)}
+      {readShowsRows(status) && shown(children) ? <div data-ui-reveal="" className="flex min-w-0 flex-col gap-4">{children}</div> : null}
     </div>
   );
 }
