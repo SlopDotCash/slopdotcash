@@ -21,4 +21,16 @@ describe("canonicalJson", () => {
       },
     );
   });
+
+  it("keeps non-JSON values distinct instead of collapsing or throwing", () => {
+    const circular: Record<string, unknown> = { a: 1 };
+    circular.self = circular;
+    assert.notStrictEqual(canonicalJson({ a: Number.NaN }), canonicalJson({ a: null }));
+    assert.notStrictEqual(canonicalJson({ a: Number.POSITIVE_INFINITY }), canonicalJson({ a: Number.NEGATIVE_INFINITY }));
+    assert.notStrictEqual(canonicalJson(-0), canonicalJson(0));
+    assert.notStrictEqual(canonicalJson({ a: 1n }), canonicalJson({ a: 1 }));
+    assert.notStrictEqual(canonicalJson({ a: new Date(0) }), canonicalJson({ a: {} }));
+    assert.notStrictEqual(canonicalJson({ a: new Map([["k", 1]]) }), canonicalJson({ a: {} }));
+    assert.notStrictEqual(canonicalJson(circular), canonicalJson({ a: 1, self: { a: 1 } }));
+  });
 });
