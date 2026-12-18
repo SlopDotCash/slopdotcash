@@ -144,6 +144,35 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Filmo, Scrimba, Kajiya and BusyHour credentials", () => {
+    const tokens = [
+      "fk_live_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "fk_live_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "scr_live_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "scr_live_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "kjk_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "kjk_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "bhk_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9t0U1v2W3x4",
+      "bhk_Z9y8X7w6V5u4T3s2R1q0P9O8N7M6L5K4J3h2G1f0E9d8C7b6",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "fk_live_short",
+      "fk_live_aaaaaaaaaaaaaaaaaaaa",
+      "scr_live_short",
+      "scr_live_aaaaaaaaaaaaaaaaaaaa",
+      "kjk_short",
+      "kjk_aaaaaaaaaaaaaaaaaaaa",
+      "bhk_short",
+      "bhk_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
