@@ -11,8 +11,9 @@ import { decodeBase, encodeBase } from "../src/collect/base/base.vibe"
 import { revived, written } from "./support/canonical.ts"
 import { implementationFacts } from "../src/collect/implementation/facts.vibe"
 import { type ImplementationMemo, emptyImplementationMemo, parseImplementationMemo } from "../src/collect/implementation/memo.vibe"
-import type { AcceptedLineProof, ProofReader } from "../src/collect/implementation/native.vibe"
+import { type AcceptedLineProof, ImplementationEvidenceUnavailable, type LineProofReader, type ProofReader } from "../src/collect/implementation/native.vibe"
 import type { MergedOutcome } from "../src/collect/merged/wire.vibe"
+import { readingOnly } from "../src/collect/delta/audit.vibe"
 import { deltaReuse } from "../src/collect/delta/unchanged.vibe"
 import { type Collection, type CollectRequest, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
 import { Graphql, graphqlClient } from "../src/ingestion/graphql.vibe"
@@ -200,7 +201,9 @@ function proofOf(source: { readonly headSha: string; readonly submittedOids: Rea
   return { head: source.headSha, digest: `${source.mergeSha.slice(0, 2)}${"9".repeat(62)}`, byCommit: new Map(source.submittedOids.map((oid) => [oid, { additions: 1, deletions: 0 }] as const)) }
 }
 
-effect function facts(given: Fixture, memo: ImplementationMemo | undefined, lines: string[], saved?: { readonly nodes: ReadonlyMap<string, unknown>; readonly unchanged: (id: string) => boolean }, strict = false) {
+const provable: LineProofReader = (_repository, source) => Effect.succeed(proofOf(source))
+
+effect function facts(given: Fixture, memo: ImplementationMemo | undefined, lines: string[], saved?: { readonly nodes: ReadonlyMap<string, unknown>; readonly unchanged: (id: string) => boolean }, strict = false, read = provable) {
   return try implementationFacts({
     windowFrom: "2026-11-01T00:00:00.000Z",
     recordedThrough: "2026-11-10T00:00:00.000Z",
@@ -208,9 +211,9 @@ effect function facts(given: Fixture, memo: ImplementationMemo | undefined, line
       preflight: { id: "R_widgets", updatedAt: "2026-11-10T00:00:00.000Z" }, outcomes: given.outcomes, detailed: [], reviewed: [], closedUnmerged: [], closedIssues: [] }],
     request: {
       proofs: noProofs,
-      readLines: (_repository, source) => {
+      readLines: (named, source) => {
         lines.push(source.id)
-        return Effect.succeed(proofOf(source))
+        return read(named, source)
       },
       memo,
       journal: () => Effect.succeed(null),
@@ -229,6 +232,16 @@ effect function factsOver(given: Fixture, ids: Array<ReadonlyArray<string>>, sav
 
 function sortedEntries<V>(map: ReadonlyMap<string, V> | undefined) {
   return [...(map ?? new Map<string, V>())].sort(([left], [right]) => left.localeCompare(right))
+}
+
+function recording(errors: string[]): Console.Console {
+  const ignore = () => undefined
+  return {
+    assert: ignore, clear: ignore, count: ignore, countReset: ignore, debug: ignore, dir: ignore, dirxml: ignore,
+    group: ignore, groupCollapsed: ignore, groupEnd: ignore, info: ignore, table: ignore, time: ignore, timeEnd: ignore,
+    timeLog: ignore, trace: ignore, warn: ignore, log: ignore,
+    error: (...args: ReadonlyArray<unknown>) => { errors.push(args.join(" ")) },
+  }
 }
 
 describe('An accepted implementation that cannot be read stays unresolved (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => {
@@ -352,6 +365,54 @@ describe(`Reuse an unchanged item's saved answers (${rule})`, () => {
         assert.deepStrictEqual(sortedEntries(second.history.acceptedImplementationDigests), sortedEntries(first.history.acceptedImplementationDigests))
         assert.deepStrictEqual(sortedEntries(audited.history.acceptedImplementationDigests), sortedEntries(first.history.acceptedImplementationDigests))
         assert.strictEqual([...(first.history.acceptedTextAttribution?.values() ?? [])].filter((entry) => entry !== null).length, 3)
+      })
+    }
+  })
+
+  it.effect("an audited line proof that could not be read is kept, one that differs or is no longer provable replaces only its own entry and is named, and every other saved proof stays", () => effect {
+    const given = fixture()
+    const errors: string[] = []
+    const nowMs = Date.parse("2026-11-10T01:00:00.000Z")
+    const changed = (source: Parameters<typeof proofOf>[0]) => ({ ...proofOf(source), digest: "8".repeat(64) })
+    const read = (answerOfSecond: "differs" | "not provable"): LineProofReader => (_repository, source) => effect {
+      if (source.id === "PR_1") throw new ImplementationEvidenceUnavailable({ message: "fetch failed" })
+      if (source.id !== "PR_2") return proofOf(source)
+      return answerOfSecond === "differs" ? changed(source) : undefined
+    }
+    provide Layer.mergeAll(graphOver(given.nodes, []), books, webCrypto), Console.Console = recording(errors) {
+      const memo = emptyImplementationMemo()
+      const first = try facts(given, memo, [])
+      const contents = try memo.serialize(codeDigest, "2026-11-10T00:00:00.000Z")
+      const saved = try lineRows(contents)
+      effect function audited(answerOfSecond: "differs" | "not provable") {
+        const opened = try parseImplementationMemo(contents, codeDigest, nowMs)
+        opened.auditOneIn = 1
+        const result = try facts(given, opened, [], undefined, false, read(answerOfSecond))
+        const rows = try lineRows(try opened.serialize(codeDigest, "2026-11-10T01:00:00.000Z"))
+        return { digests: result.history.acceptedImplementationDigests, rows, stats: opened.stats }
+      }
+      const differs = try audited("differs")
+      const unprovable = try audited("not provable")
+      const unsaved = try facts(given, emptyImplementationMemo(), [], undefined, false, read("differs"))
+      const strict = try facts(given, undefined, [], undefined, true, read("differs"))
+      const logged = [...errors]
+      const sampled = try parseImplementationMemo(contents, codeDigest, nowMs)
+      const sampledLines: string[] = []
+      const sample = try facts(given, readingOnly(sampled, new Set(["PR_1", "PR_2"])), sampledLines, undefined, false, read("differs"))
+      const untouched = try lineRows(try sampled.serialize(codeDigest, "2026-11-10T01:00:00.000Z"))
+      const digest = (id: string) => first.history.acceptedImplementationDigests.get(id)
+      const textOf = (row: unknown) => JSON.stringify(row)
+      try check(() => {
+        assert.deepStrictEqual(sortedEntries(differs.digests), [["PR_1", digest("PR_1")], ["PR_2", "8".repeat(64)], ["PR_3", digest("PR_3")]])
+        assert.deepStrictEqual(sortedEntries(unprovable.digests), [["PR_1", digest("PR_1")], ["PR_3", digest("PR_3")]])
+        assert.deepStrictEqual(differs.rows.map((row, index) => textOf(row) === textOf(saved[index])), [true, false, true])
+        assert.isTrue(textOf(differs.rows[1]).includes("8".repeat(64)))
+        assert.deepStrictEqual(unprovable.rows, [saved[0], saved[2]])
+        assert.deepStrictEqual([differs.stats, unprovable.stats].map(({ audited: compared, auditMismatches, linesRead }) => [compared, auditMismatches, linesRead]), [[2, 1, 3], [2, 1, 3]])
+        assert.deepStrictEqual(logged, Array(2).fill(`[slop.cash] accepted implementation memo: the saved line proof of ${repository}#2 differed from its live read; only that entry is replaced`))
+        assert.deepStrictEqual([unsaved, strict].map(({ history }) => [history.acceptedTextAttribution?.get("PR_1"), history.acceptedImplementationDigests.has("PR_3")]), [[null, true], [null, true]])
+        assert.deepStrictEqual(sortedEntries(sample.history.acceptedImplementationDigests), sortedEntries(differs.digests))
+        assert.deepStrictEqual([sampledLines.sort(), untouched], [["PR_1", "PR_2"], saved])
       })
     }
   })

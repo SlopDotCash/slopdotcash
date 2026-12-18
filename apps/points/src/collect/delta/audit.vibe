@@ -2,7 +2,7 @@
 import { millisOf } from "@repo/platform/clock"
 import { auditSampled, differenceVerdict } from "../../../gen/points__census.effect.vibe"
 import { executeNodeBatch, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
-import type { ImplementationMemo } from "../implementation/memo.vibe"
+import { type ImplementationMemo, lineAuditSuffix } from "../implementation/memo.vibe"
 import { auditSample } from "../memo/memo.vibe"
 import { arrayAt, chunks } from "../merged/wire.vibe"
 import type { Collection } from "../run/pipeline.vibe"
@@ -43,8 +43,8 @@ export function readingOnly(memo: ImplementationMemo | undefined, live: Readonly
   return {
     auditOneIn: 0,
     stats: { ...memo.stats },
-    effect audits() {
-      return false
+    effect audits(_repositoryNodeId, key) {
+      return key.endsWith(lineAuditSuffix) && live.has(key.slice(0, -lineAuditSuffix.length))
     },
     effect auditPrevious() {},
     effect auditDigest() {},
@@ -52,9 +52,9 @@ export function readingOnly(memo: ImplementationMemo | undefined, live: Readonly
     effect rememberPrevious() {},
     digest: (repositoryNodeId, source) => (live.has(source.id) ? undefined : memo.digest(repositoryNodeId, source)),
     effect rememberDigest() {},
-    lineProof: (repositoryNodeId, source) => (live.has(source.id) ? undefined : memo.lineProof(repositoryNodeId, source)),
+    lineProof: (repositoryNodeId, source) => memo.lineProof(repositoryNodeId, source),
     effect rememberLineProof() {},
-    effect auditLineProof() {},
+    auditLineProof: () => false,
     beginPass() {},
     serialize: (codeDigest, producedAt) => memo.serialize(codeDigest, producedAt),
   }

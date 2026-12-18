@@ -6,7 +6,7 @@ import { type AcceptanceMarkers, type AcceptedTextAttribution, type Implementati
 import { type AcceptedImplementationPredecessor, previousPositiveImplementationSources } from "../../score/history.vibe"
 import type { MergedRepository } from "../merged/collection.vibe"
 import type { MergedOutcome } from "../merged/wire.vibe"
-import type { ImplementationMemo, ImplementationMemoStats } from "./memo.vibe"
+import { type ImplementationMemo, type ImplementationMemoStats, lineAuditSuffix } from "./memo.vibe"
 import { type AcceptedImplementationProofs, type AcceptedLineProof, ImplementationEvidenceUnavailable, type LineProofReader, type ProofReader, type ProofRepository, emptyChangeDigest } from "./native.vibe"
 import { maxMalformedItems } from "../merged/wire.vibe"
 import { earlierImplementationPredecessor, implementationNodes, readPreviousImplementationSources } from "./previous.vibe"
@@ -127,25 +127,27 @@ function usableLineProof(proof: AcceptedLineProof, source: AcceptedLineSource) {
     proof.byCommit.size === source.submittedOids.length && source.submittedOids.every((oid) => proof.byCommit.has(oid))
 }
 
-effect function lineProof(read: LineProofReader, repository: ProofRepository, source: AcceptedLineSource, request: ImplementationRequest) {
+effect function readableLineProof(read: LineProofReader, repository: ProofRepository, source: AcceptedLineSource) {
+  const proof: AcceptedLineProof | undefined | "unread" = read(repository, source) catch () => "unread" as const
+  return proof === "unread" || (proof !== undefined && usableLineProof(proof, source)) ? proof : undefined
+}
+
+effect function lineProof(read: LineProofReader, repository: ProofRepository, source: AcceptedLineSource, request: ImplementationRequest, number: number) {
   const memo = request.memo
   const saved = memo?.lineProof(repository.node_id, source)
-  const auditing = saved !== undefined && memo !== undefined && (try memo.audits(repository.node_id, `${source.id}:lines`))
-  if (saved !== undefined && !auditing) {
-    if (memo !== undefined) memo.stats.linesReused += 1
+  if (memo !== undefined && saved !== undefined && !(try memo.audits(repository.node_id, `${source.id}${lineAuditSuffix}`))) {
+    memo.stats.linesReused += 1
     return saved
   }
   if (memo !== undefined) memo.stats.linesRead += 1
-  const live = try read(repository, source)
-  if (saved !== undefined && memo !== undefined) {
-    const differed = memo.auditLineProof(saved, live === undefined || !usableLineProof(live, source) ? undefined : live) catch effect () => {
-      if (request.onAuditMismatch !== undefined) try request.onAuditMismatch()
-      else try Console.error("[slop.cash] accepted implementation memo: a saved line proof differed from its live read; every saved entry discarded, reading evidence live")
-      return "differed" as const
-    }
-    if (differed === "differed") return live
+  const live = try readableLineProof(read, repository, source)
+  if (live === "unread") return saved
+  if (memo === undefined) return live
+  if (saved !== undefined && !memo.auditLineProof(repository.node_id, source, live)) {
+    if (request.onAuditMismatch !== undefined) try request.onAuditMismatch()
+    else try Console.error(`[slop.cash] accepted implementation memo: the saved line proof of ${repository.full_name}#${number} differed from its live read; only that entry is replaced`)
   }
-  if (memo !== undefined && live !== undefined && usableLineProof(live, source)) try memo.rememberLineProof(repository.node_id, source, live)
+  if (live !== undefined) try memo.rememberLineProof(repository.node_id, source, live)
   return live
 }
 
@@ -280,8 +282,8 @@ export effect function implementationFacts(input: ImplementationInput) {
         if ((outcome.commits?.length ?? 0) < 2) continue
         const source = acceptances.get(outcome.id)?.lineSource
         const datedSource = source === undefined ? undefined : { ...source, filterNoise: millisOf(outcome.mergedAt) >= traceDoublingFromMs }
-        const proof = datedSource === undefined ? undefined : input.reuseLineProofs === true ? (try lineProof(readLines, name, datedSource, request)) : (try readLines(name, datedSource))
-        if (source === undefined || proof === undefined || !usableLineProof(proof, source)) {
+        const proof = datedSource === undefined ? undefined : input.reuseLineProofs === true ? (try lineProof(readLines, name, datedSource, request, outcome.number)) : (try readableLineProof(readLines, name, datedSource))
+        if (proof === undefined || proof === "unread") {
           acceptedTextAttribution.set(outcome.id, null)
           continue
         }
