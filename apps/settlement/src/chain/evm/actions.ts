@@ -65,6 +65,9 @@ function pledgePeriod(period: number): number {
 export function pledgeMonthsCalldata(fromPeriod: number, count: number, gross: bigint): Hex {
   const from = pledgePeriod(fromPeriod);
   if (!Number.isSafeInteger(count) || count < 1 || count > 12) throw new RangeError("A pledge covers 1 to 12 periods");
+  const lastIndex = Math.trunc(from / 100) * 12 + (from % 100) - 1 + count - 1;
+  const last = Math.trunc(lastIndex / 12) * 100 + (lastIndex % 12) + 1;
+  if (!isPeriod(last)) throw new RangeError("A pledge cannot run past the last period");
   return encodeFunctionData({ abi: escrowAbi, functionName: "pledgeMonths", args: [from, count, amount(gross)] });
 }
 
