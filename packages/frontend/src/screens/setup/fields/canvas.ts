@@ -17,7 +17,9 @@ export async function squareImage(file: Blob, maxLength: number): Promise<string
     const webp = canvas.toDataURL("image/webp", 0.8);
     const format = webp.startsWith("data:image/webp;") ? "image/webp" : "image/jpeg";
     const image = format === "image/webp" ? webp : canvas.toDataURL(format, 0.8);
-    return image.length > maxLength ? canvas.toDataURL(format, 0.5) : image;
+    const fitted = image.length > maxLength ? canvas.toDataURL(format, 0.5) : image;
+    if (fitted.length > maxLength) throw new Error("Choose a smaller image.");
+    return fitted;
   } finally {
     bitmap.close();
   }
