@@ -1,0 +1,10 @@
+// spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"
+import { assert, describe, it } from "@effect/vitest"
+import { BlueskySignedOut } from "../src/client/bluesky.vibe"
+
+describe("bluesky signed out shape", () => {
+  it("names sign-out", () => {
+    assert.strictEqual(Schema.is(BlueskySignedOut)({ signedOut: true }), true)
+    assert.strictEqual(Schema.is(BlueskySignedOut)({ signedOut: false }), false)
+  })
+})

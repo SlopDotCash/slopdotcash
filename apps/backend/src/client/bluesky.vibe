@@ -5,7 +5,7 @@ import { FeedReply } from "./projects.vibe"
 export schema BlueskyAccount { readonly handle: string; readonly did: string }
 export schema BlueskyStart { readonly returnTo: string; readonly handle: string }
 export schema BlueskyStarted { readonly authorizationUrl: string }
-export schema BlueskySignedOut { readonly signedOut: boolean }
+export schema BlueskySignedOut { readonly signedOut: true }
 export schema ProjectFeedReply { readonly postUrl: string; readonly text: string }
 export schema ProjectFeedReplied { readonly url: string; readonly reply: FeedReply }
 
