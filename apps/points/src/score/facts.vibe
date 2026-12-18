@@ -584,5 +584,5 @@ export function isBot(actor: Actor | null) {
 }
 
 export function sameActor(left: Actor | null, right: Actor | null) {
-  return left !== null && right !== null && (left.id === right.id || left.login.toLowerCase() === right.login.toLowerCase())
+  return left !== null && right !== null && ((left.id !== "" && left.id === right.id) || (left.login !== "" && left.login.toLowerCase() === right.login.toLowerCase()))
 }
