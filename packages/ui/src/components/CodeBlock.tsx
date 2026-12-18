@@ -19,22 +19,23 @@ export type CodeBlockProps = Omit<ComponentProps<"pre">, "children"> & {
 // spec/frontend/projections.md, "Interface capability requirements survive responsive and accessibility modes"
 export function CodeBlock({ code, label, kind = "code", className, ...props }: CodeBlockProps) {
   const id = useId();
+  const named = label !== undefined && label.trim() !== "" ? label : undefined;
   const block = (
     <pre
       role="group"
       tabIndex={0}
-      aria-labelledby={label === undefined ? undefined : id}
+      aria-labelledby={named === undefined ? undefined : id}
       className={cn(focusRing, "max-h-96 min-w-0 overflow-auto rounded-md border border-border bg-muted p-4 text-sm text-foreground", kinds[kind], className)}
       {...props}
     >
       {kind === "code" ? <code>{code}</code> : code}
     </pre>
   );
-  if (label === undefined) return block;
+  if (named === undefined) return block;
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <span id={id} className="text-sm font-medium text-foreground">
-        {label}
+        {named}
       </span>
       {block}
     </div>
