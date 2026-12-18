@@ -26,7 +26,8 @@ export function prizeTokensOf(network: PrizeNetworkKey): ReadonlyArray<PrizeToke
 export function prizeTokenOf(network: string, address: string): PrizeToken | undefined {
   if (!Object.hasOwn(PROJECT_TOKENS, network)) return undefined;
   const key = network as PrizeNetworkKey;
-  const wanted = key === "solana-mainnet" ? address : address.toLowerCase();
+  const trimmed = address.trim();
+  const wanted = key === "solana-mainnet" ? trimmed : trimmed.toLowerCase();
   return prizeTokensOf(key).find((token) => token.address === wanted);
 }
 
