@@ -117,8 +117,9 @@ export function statements(source: string): string[] {
       while (j < source.length && /\w/.test(source[j])) j++;
       const word = source.slice(i, j).toUpperCase();
       if (word === "TRIGGER" && /^\s*CREATE\s+(TEMP\s+|TEMPORARY\s+)?$/i.test(current)) trigger = true;
-      if (trigger && (word === "BEGIN" || word === "CASE")) depth++;
-      if (trigger && word === "END") depth--;
+      const assigned = /^\s*=(?!=)/u.test(source.slice(j));
+      if (trigger && !assigned && (word === "BEGIN" || word === "CASE")) depth++;
+      if (trigger && !assigned && word === "END") depth--;
       current += source.slice(i, j);
       i = j;
       continue;
