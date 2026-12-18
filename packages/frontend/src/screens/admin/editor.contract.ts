@@ -96,11 +96,13 @@ export const feeTotalsShowExactAmountsAndRobinhoodIsNotConverted = vectors<strin
     ["report", [["Base", "USDC", [{ token: "0x4200000000000000000000000000000000000006", tokenPreview: "0x4200…0006", amountIn: "1000000000000000000", converted: "3,150.25 USDC", conversions: 2 }], false], ["Ethereum", "USDC", [], true], ["Robinhood Chain", "Not converted", [], false]]],
     ["negative count", false],
     ["leading zero", false],
+    ["duplicate route", false],
   ],
   (name) => {
     const [total] = feeReport.totals;
     if (name === "negative count" && total) return wellFormedReport({ ...feeReport, totals: [{ ...total, conversions: 0 }] });
     if (name === "leading zero" && total) return wellFormedReport({ ...feeReport, totals: [{ ...total, amountIn: "01" }] });
+    if (name === "duplicate route") return wellFormedReport({ ...feeReport, routes: [...feeReport.routes, { network: "base", targetToken: null, status: "not_converted" }] });
     return networkConversions(feeReport).map((network) => [network.name, network.target, network.totals, network.none]);
   },
 );
