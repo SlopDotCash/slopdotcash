@@ -105,8 +105,8 @@ export function formatRewardMinor(minor: bigint, asset?: RewardAmountAsset): str
 export function formatRewardCapDisplay(display: string, asset?: AssetTicker): string {
   const ticker = asset && asset.kind !== "stablecoin" ? assetSymbol(asset) : undefined;
   if (ticker === undefined) return display;
-  const trimmed = display.trimEnd();
-  return /\S\s+\S+$/u.test(trimmed) ? trimmed.replace(/\S+$/u, () => ticker) : display;
+  const parts = display.trim().split(/\s+/u);
+  return parts.length === 2 ? `${parts[0]} ${ticker}` : display;
 }
 
 /** @throws {never} */
