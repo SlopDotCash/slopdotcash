@@ -631,6 +631,7 @@ export const publishSkillCommand = defineCommand({
       ["--token-env", flags["token-env"] !== undefined, "publish"],
       ["--out", flags.out !== undefined, "package or publish"],
       ["--allow-working-tree", flags["allow-working-tree"], "publish"],
+      ["--dry-run", flags["dry-run"], "package or publish"],
     ] as const) {
       if (present && !applies.split(" or ").includes(rawAction)) {
         return { ok: false, message: `${name} only takes effect with ${applies}.`, exitCode: 2 };
