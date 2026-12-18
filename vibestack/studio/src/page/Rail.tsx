@@ -11,6 +11,9 @@ import { Dot, Icon, IconButton, type Mark } from "./text.tsx";
 
 const DOCS = "https://vibestack.fun/docs";
 
+/** A story's rail label: its title without the `Story:` prefix, however it was capitalised. */
+export const storyTocLabel = (title: string) => title.replace(/^Story:\s*/i, "").trim() || "Untitled";
+
 function StoryToc({ spec }: { spec: Working }) {
   if (!spec.outline.stories.length) return null;
   const jump = (storyId: number) => {
@@ -24,7 +27,7 @@ function StoryToc({ spec }: { spec: Working }) {
       {spec.outline.stories.map((story) => {
         const id = ui(spec.file, story.id);
         const open = S.open.has(id);
-        const label = story.title.replace(/^Story:\s*/, "").trim() || "Untitled";
+        const label = storyTocLabel(story.title);
         return (
           <button key={story.id} type="button" onClick={() => jump(story.id)}
             className={cn(focusRing, "flex items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs transition-colors duration-fast hover:bg-accent",
