@@ -101,6 +101,39 @@ function extractFlags<F extends FlagSpecs>(
   return parsed as FlagValues<F>;
 }
 
+function expandShortFlagEquals<F extends FlagSpecs>(flags: F, argv: readonly string[]): readonly string[] {
+  const shortStringFlags = new Map<string, string>();
+  const stringFlagTokens = new Set<string>();
+  for (const [name, spec] of Object.entries(flags)) {
+    if (spec.kind !== "string") continue;
+    stringFlagTokens.add(`--${name}`);
+    if (spec.short) {
+      shortStringFlags.set(spec.short, name);
+      stringFlagTokens.add(`-${spec.short}`);
+    }
+  }
+  const expanded: string[] = [];
+  let passthrough = false;
+  let expectFlagValue = false;
+  for (const token of argv) {
+    if (passthrough || expectFlagValue) {
+      expectFlagValue = false;
+      expanded.push(token);
+      continue;
+    }
+    if (token === "--") {
+      passthrough = true;
+      expanded.push(token);
+      continue;
+    }
+    if (stringFlagTokens.has(token)) expectFlagValue = true;
+    const shortEquals = /^-([A-Za-z])=(.*)$/su.exec(token);
+    const longName = shortEquals?.[1] === undefined ? undefined : shortStringFlags.get(shortEquals[1]);
+    expanded.push(longName === undefined ? token : `--${longName}=${shortEquals?.[2] ?? ""}`);
+  }
+  return expanded;
+}
+
 export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
   spec: CommandSpec<F>,
 ): RegisteredCommand {
@@ -115,7 +148,7 @@ export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
       let parsed: ReturnType<typeof parseArgs>;
       try {
         parsed = parseArgs({
-          args: [...argv],
+          args: [...expandShortFlagEquals(flags, argv)],
           options: parseConfig,
           allowPositionals: true,
           strict: true,
