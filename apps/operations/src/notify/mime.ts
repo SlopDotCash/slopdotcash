@@ -204,8 +204,13 @@ export function stripControls(value: string): string {
     const next = i + 1 < value.length ? value.charCodeAt(i + 1) : 0;
     const pair = 55296 <= unit && unit <= 56319 && 56320 <= next && next <= 57343;
     const lone = 55296 <= unit && unit <= 57343 && !pair;
-    if (!lone && !isControl(unit)) clean = clean + value.slice(i, i + 1);
-    i = i + 1;
+    if (pair) {
+      clean = clean + value.slice(i, i + 2);
+      i = i + 2;
+    } else {
+      if (!lone && !isControl(unit)) clean = clean + value.slice(i, i + 1);
+      i = i + 1;
+    }
   }
   return clean;
 }
