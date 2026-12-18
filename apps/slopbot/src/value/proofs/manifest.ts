@@ -20,7 +20,6 @@ export interface ManifestCommit {
 }
 
 const tokenPattern = /"(?:\\.|[^"\\])*"|[{}[\],:]|[^\s{}[\],:]+/gu;
-const packageName = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
 const manifestPath = /(^|\/)package\.json$/u;
 
 class DuplicateKey extends Error {}
@@ -46,9 +45,8 @@ export function exactJsonIdentity(source: string): string | null {
         cursor++;
         const ordered = [...entries];
         if (
-          path.length === 1 &&
-          path[0] === "overrides" &&
-          ordered.every(([key, entry]) => packageName.test(key) && Array.isArray(entry) && entry[0] === "string")
+          ((path.length === 1 && path[0] === "overrides") || (path.length === 2 && path[0] === "pnpm" && path[1] === "overrides")) &&
+          ordered.every(([, entry]) => Array.isArray(entry) && entry[0] === "string")
         )
           ordered.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
         return ["object", ordered];
