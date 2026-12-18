@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Bird, Gladia, Ecwid and Convex credentials", () => {
+    const tokens = [
+      "bk_us1_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "bk_eu1_Z9y8-X7w6_V5u4T3s2R1q0P9",
+      "acme_live_sk_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "my-workspace_live_pk_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "secret_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "secret_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "prod:qualified-jaguar-123|eyJ2A1b2C3d4E5f6G7h8I9j0=",
+      "preview:team-slug:project-slug|eyJ2Z9y8X7w6V5u4T3s2R1q0P9=",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "bk_us1_short bk_eu1_abcdefghijklmnopqrst bk_us1_12345678901234567890 bk_ap1_A1b2C3d4E5f6G7h8I9j0K1L2 acme_live_sk_short acme_live_sk_abcdefghijklmnopqrst acme_test_sk_A1b2C3d4E5f6G7h8I9j0K1L2 live_sk_A1b2C3d4E5f6G7h8I9j0K1L2 secret_short secret_abcdefghijklmnopqrst secret_12345678901234567890 public_A1b2C3d4E5f6G7h8I9j0K1L2 prod:qualified-jaguar-123 prod:qualified-jaguar-123|short dev:joyful-jaguar-123|abcdefghijklmnopqrst";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
