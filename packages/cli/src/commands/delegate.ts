@@ -64,12 +64,15 @@ export async function runDelegatedTool(
   const trimmedOut = outText.replace(/\n$/, "");
   if (exitCode !== 0) {
     if (!ctx.json && trimmedOut.length > 0) ctx.io.writeOut(`${trimmedOut}\n`);
-    const parsedError =
-      typeof parsed === "object" && parsed !== null && "error" in parsed && typeof parsed.error === "string"
-        ? parsed.error
+    const parsedErr = ctx.json ? parseJsonOrUndefined(errText) : undefined;
+    const errorField = (value: unknown): string | undefined =>
+      typeof value === "object" && value !== null && "error" in value && typeof value.error === "string"
+        ? value.error
         : undefined;
+    const parsedError = errorField(parsed) ?? errorField(parsedErr);
     const message = parsedError ?? (errText || `${toolName} ${positionals[0] ?? ""} exited with code ${String(exitCode)}`.trim());
-    return { ok: false, message, exitCode, ...(parsed !== undefined ? { data: parsed } : {}) };
+    const data = parsed ?? parsedErr;
+    return { ok: false, message, exitCode, ...(data !== undefined ? { data } : {}) };
   }
   if (errText.length > 0) {
     ctx.io.writeErr(rawErr.endsWith("\n") ? rawErr : `${rawErr}\n`);
