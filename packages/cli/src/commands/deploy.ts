@@ -98,10 +98,10 @@ function extractDeployedUrl(output: string): string | undefined {
   const sanitized = sanitizeLogOutput(output);
   const keyed = [
     ...sanitized.matchAll(
-      /(?:^|[^A-Za-z0-9_$-])["']?url["']?\s*[:=]\s*["']?(https?:\/\/[^\s"'<>`\\]+)["']?(\s*,\s*["']?method["']?\s*:)?/gu,
+      /(?:^|[^A-Za-z0-9_$-])["']?url["']?\s*[:=]\s*["']?(https?:\/\/[^\s"'<>`\\]+)["']?(\s*,\s*["']?method["']?\s*:)?/giu,
     ),
   ];
-  const matches = sanitized.match(/https?:\/\/[^\s"'<>`\\]+/gu);
+  const matches = sanitized.match(/https?:\/\/[^\s"'<>`\\]+/giu);
   for (const allowNonRootPath of [false, true]) {
     for (const match of keyed.toReversed()) {
       if (match[2] !== undefined) continue;
