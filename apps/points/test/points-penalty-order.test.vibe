@@ -24,7 +24,7 @@ it('Penalties apply oldest first by instant, and same-instant ties break by pena
   assert.isTrue(comparePublishedPenaltyOrder(plain, later) < 0)
 })
 
-it('The per-penalty applied debit follows the instant order when the month credits cover only part of the debits (spec/points/penalties.md, "Standing is the month\'s accepted-work credits minus active debits, never below zero, whatever the order")', () => {
+it(`The per-penalty applied debit follows the instant order when the month credits cover only part of the debits (spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order")`, () => {
   const registry = {
     byId: new Map([["owner/repo", { projectId: "project-1" }]]),
     targets: [],
@@ -39,4 +39,20 @@ it('The per-penalty applied debit follows the instant order when the month credi
   assert.strictEqual(deductions.byPenalty.get("PR_kwDOB2"), 2)
   assert.strictEqual(deductions.byPenalty.get("PR_kwDOa1"), 1)
   assert.strictEqual(deductions.byActor.get("U_actor"), 3)
+})
+
+it('A penalty whose timestamp spelling names no instant sorts after every penalty that names one, on both penalty paths, so the applied order never depends on the input order (spec/points/penalties.md, "Story: Debit an eligible author once per pull request")', () => {
+  const unreadable = published("not-a-timestamp", "PR_kwDOm1")
+  const earlier = published("2026-12-01T10:00:10Z", "PR_kwDOz2")
+  const later = published("2026-12-01T10:00:20Z", "PR_kwDOa3")
+  assert.isTrue(comparePublishedPenaltyOrder(earlier, unreadable) < 0)
+  assert.isTrue(comparePublishedPenaltyOrder(unreadable, later) > 0)
+  assert.isTrue(comparePenaltyOrder(scored("not-a-timestamp", "PR_kwDOa1"), scored("2026-12-01T10:00:10Z", "PR_kwDOz2")) > 0)
+  assert.isTrue(comparePublishedPenaltyOrder(published("also-not-a-timestamp", "PR_kwDOb1"), published("not-a-timestamp", "PR_kwDOa1")) > 0)
+  const orders = [
+    [unreadable, earlier, later],
+    [later, unreadable, earlier],
+    [earlier, later, unreadable],
+  ]
+  for (const order of orders) assert.deepStrictEqual([...order].sort(comparePublishedPenaltyOrder).map(({ id }) => id), ["PR_kwDOz2", "PR_kwDOa3", "PR_kwDOm1"])
 })

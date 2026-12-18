@@ -35,3 +35,19 @@ it('Reviews submitted at the same instant order by review ID code units whatever
   const missing = review("R_0", null)
   assert.deepStrictEqual(orderedReviews([plainSpelling, missing]).map(({ id }) => id), ["R_0", "R_a"])
 })
+
+it('A credit whose instant cannot be read sequences after every credit that names one, and two unreadable credits tie by event ID code units (spec/points/journal.md, "One current accepted unit is credited once with its whole value")', () => {
+  const readable = timedEvent("PR_kwDOz2:retained", 1_000)
+  const unreadable = timedEvent("PR_kwDOa1:retained", Number.NaN)
+  assert.isTrue(compareCreditOrder(readable, unreadable) < 0)
+  assert.isTrue(compareCreditOrder(unreadable, readable) > 0)
+  assert.isTrue(compareCreditOrder(timedEvent("PR_kwDOb1:retained", Number.NaN), timedEvent("PR_kwDOa1:retained", Number.POSITIVE_INFINITY)) > 0)
+})
+
+it('A review whose submission spelling names no instant keeps its place behind every review that names one, and a missing submission time still sorts first (spec/points/reviews.md, "Review records preserve first qualification and highest band")', () => {
+  const readable = review("R_z", "2026-12-01T10:00:00Z")
+  const unreadable = review("R_a", "not-a-timestamp")
+  const missing = review("R_m", null)
+  assert.deepStrictEqual(orderedReviews([unreadable, readable, missing]).map(({ id }) => id), ["R_m", "R_z", "R_a"])
+  assert.deepStrictEqual(orderedReviews([readable, missing, unreadable]).map(({ id }) => id), ["R_m", "R_z", "R_a"])
+})

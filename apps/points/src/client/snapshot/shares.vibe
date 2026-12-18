@@ -30,7 +30,11 @@ export function eventThirds(event: { readonly scoreThirds?: number; readonly poi
 }
 
 export function comparePenaltyOrder(left: PublishedPenalty, right: PublishedPenalty): number {
-  return millis(left.occurredAt) - millis(right.occurredAt) || compareCodeUnits(left.id, right.id)
+  const leftAt = millis(left.occurredAt)
+  const rightAt = millis(right.occurredAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return leftAt - rightAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return compareCodeUnits(left.id, right.id)
 }
 
 export function penaltyDeductions(registry: Registry, events: ReadonlyArray<ScoreEvent>, penalties: ReadonlyArray<PublishedPenalty>): PenaltyDeductions {
