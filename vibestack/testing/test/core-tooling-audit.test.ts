@@ -144,6 +144,35 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Venice, Epidemic Sound, LanderLab and Macha credentials", () => {
+    const tokens = [
+      "VENICE_INFERENCE_KEY_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9t0U1",
+      "VENICE_ADMIN_KEY_Z9y8X7w6V5u4T3s2R1q0P9O8N7M6L5K4J3h2G1f0E9",
+      "epidemic_live_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "epidemic_live_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "ll_live_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "ll_live_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+      "mka_live_A1b2C3d4E5f6G7h8I9j0K1L2",
+      "mka_live_Z9y8X7w6V5u4T3s2R1q0P9O8N7",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "VENICE_INFERENCE_KEY_short",
+      "VENICE_ADMIN_KEY_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "epidemic_live_short",
+      "epidemic_live_aaaaaaaaaaaaaaaaaaaa",
+      "ll_live_short",
+      "ll_live_aaaaaaaaaaaaaaaaaaaa",
+      "mka_live_short",
+      "mka_live_aaaaaaaaaaaaaaaaaaaa",
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
