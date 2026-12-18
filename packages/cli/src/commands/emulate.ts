@@ -61,6 +61,12 @@ export async function runEmulate(
       return { ok: false, message: `${name} must not be empty.`, exitCode: 2 };
     }
   }
+  for (const header of flags.header) {
+    const colon = header.indexOf(":");
+    if (colon <= 0 || header.slice(0, colon).trim() === "" || /\s/u.test(header.slice(0, colon).trim())) {
+      return { ok: false, message: `--header must be in Key: Value form (got ${header}).`, exitCode: 2 };
+    }
+  }
   let normalizedTimeout: string | undefined;
   if (flags.timeout !== undefined) {
     normalizedTimeout = parsePositiveTimeout(flags.timeout);
