@@ -478,7 +478,7 @@ function pullSource(pull: Source) {
 }
 
 export function outcomeOrder(left: Timed, right: Timed) {
-  return right.at - left.at || right.pull.number - left.pull.number || left.pull.id.localeCompare(right.pull.id, "en")
+  return right.at - left.at || right.pull.number - left.pull.number || compareCodeUnits(left.pull.id, right.pull.id)
 }
 
 effect function checkedRatification(pull: MergedPull, sharesOutcome: (who: Actor) => boolean) {
