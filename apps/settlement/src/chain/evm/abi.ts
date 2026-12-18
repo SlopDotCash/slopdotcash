@@ -248,6 +248,7 @@ export function decodeBinding(data: string): BindingState | undefined {
   if (words === undefined) return undefined;
   const [destination, version, activatesAt, cancelled] = [wordAddress(words[0]), wordUint(words[1], U64_MAX), wordUint(words[3], U64_MAX), wordBool(words[4])];
   if (destination === undefined || version === undefined || activatesAt === undefined || cancelled === undefined) return undefined;
+  if (isZero(destination) && version > 0n && !cancelled) return undefined;
   return { destination, version, claimDigest: wordBytes32(words[2]), activatesAt, cancelled };
 }
 
