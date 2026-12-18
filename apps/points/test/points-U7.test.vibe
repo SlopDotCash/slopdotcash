@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import { type Actor, type Assessment, type AutomatedReview, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type JointClaim, type JointDecision, type JointUnit, type LeaderEntry, type MergedPull, type Ratification, type Review, type ReviewValue, type ScoringFacts } from "../src/score/facts.vibe"
-import { compareStandings } from "../src/score/ranks.vibe"
+import { compareStandings, sortedModelsLegacy } from "../src/score/ranks.vibe"
 import { leadersOf, scoreSnapshot } from "../src/score/snapshot.vibe"
 import { type Published, plain, published } from "./support/u7/published.ts"
 import { oldBuilderReplay } from "./support/u7/replay.ts"
@@ -152,7 +152,7 @@ effect function credited(input: ScoringFacts) {
 
 function replayed(name: string, cycle: Published) {
   const activity = new Map(cycle.leaders.map((leader) => [leader.actor.id, { rawActivity: leader.rawActivity, models: leader.reportedModels }]))
-  const leaders = leadersOf(cycle.ledger, new Map(), activity)
+  const leaders = leadersOf(cycle.ledger, new Map(), activity, sortedModelsLegacy)
   const unranked = (leader: LeaderEntry) => JSON.stringify({ ...leader, rank: 0 })
   const historical = new Map(cycle.leaders.map((leader) => [leader.actor.id, unranked(leader)]))
   return {

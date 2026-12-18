@@ -324,7 +324,7 @@ function rebuiltLeaders(legacyLeaders: ReadonlyArray<unknown>, ledger: ReadonlyA
       pointThirds,
       acceptedOutcomes,
       rawActivity: legacy.rawActivity,
-      reportedModels: [...(models.get(id) ?? [])].sort((left, right) => left.localeCompare(right)),
+      reportedModels: [...(models.get(id) ?? [])].sort(compareCodeUnits),
     })
   }
   return rankedLeaders(leaders)

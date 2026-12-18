@@ -28,3 +28,11 @@ export function modelOrder(left: string, right: string) {
 export function sortedModels(models: Iterable<string>) {
   return [...new Set(models)].sort(modelOrder)
 }
+
+export function legacyModelOrder(left: string, right: string) {
+  return left.localeCompare(right, "en")
+}
+
+export function sortedModelsLegacy(models: Iterable<string>) {
+  return [...new Set(models)].sort(legacyModelOrder)
+}

@@ -1,6 +1,8 @@
 import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
-import { modelOrder, sortedModels } from "../src/score/ranks.vibe"
+import { validateSnapshot } from "../src/client/snapshot/validate.vibe"
+import { modelOrder, sortedModels, sortedModelsLegacy } from "../src/score/ranks.vibe"
+import { publishedFixture } from "./support/published.ts"
 
 layer(webCrypto, { excludeTestServices: true })((it) => {
   it.effect('Reported models order by code units, not runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history")', () => effect {
@@ -13,5 +15,19 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
     assert.deepStrictEqual(sortedModels(["alpha", "alpha", "beta"]), ["alpha", "beta"])
     assert.deepStrictEqual(sortedModels(["gamma", "alpha", "beta"]), ["alpha", "beta", "gamma"])
     assert.deepStrictEqual(sortedModels([]), [])
+    assert.deepStrictEqual(sortedModelsLegacy(["model-Bcd", "model-aBc"]), ["model-aBc", "model-Bcd"])
+    assert.deepStrictEqual(sortedModelsLegacy(["gamma", "alpha", "beta"]), ["alpha", "beta", "gamma"])
+  })
+
+  it.effect('The snapshot reader accepts the model lists emitted by the scorer and the published legacy order, and still refuses an untraceable list (spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history")', () => effect {
+    const { leaderboard, registry } = try promise(() => publishedFixture())
+    const snapshot = leaderboard.snapshot
+    const outcomeOf = (leaders: typeof snapshot.leaders) => Effect.as(validateSnapshot({ ...snapshot, leaders }, registry), "accepted") catch (error) =>
+      error.message.endsWith("has untraceable reported models") ? "untraceable reported models" : error.message
+    assert.strictEqual(try outcomeOf(snapshot.leaders), "accepted")
+    const rescored = snapshot.leaders.map((leader) => ({ ...leader, reportedModels: sortedModels(leader.reportedModels) }))
+    assert.strictEqual(try outcomeOf(rescored), "accepted")
+    const tampered = snapshot.leaders.map((leader, index) => index === 0 ? { ...leader, reportedModels: [...leader.reportedModels, "bogus/model-x"] } : leader)
+    assert.strictEqual(try outcomeOf(tampered), "untraceable reported models")
   })
 })

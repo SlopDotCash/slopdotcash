@@ -990,7 +990,9 @@ function attributionsProblem(registry: Registry, snapshot: LeaderboardSnapshot, 
     models.set(attribution.actor.id, identifiers)
   }
   for (const leader of snapshot.leaders) {
-    if (uniqueSorted(models.get(leader.actor.id) ?? []).join("\0") !== leader.reportedModels.join("\0")) return aboutActor(snapshot, leader.actor.id, `snapshot.leaders actor ${leader.actor.login} has untraceable reported models`)
+    const traced = models.get(leader.actor.id) ?? []
+    const reported = leader.reportedModels.join("\0")
+    if (uniqueSorted(traced).join("\0") !== reported && [...new Set(traced)].sort(compareCodeUnits).join("\0") !== reported) return aboutActor(snapshot, leader.actor.id, `snapshot.leaders actor ${leader.actor.login} has untraceable reported models`)
   }
   const markers = each(snapshot.invalidAttributionMarkers, (marker, index) => {
     const path = `snapshot.invalidAttributionMarkers[${index}]`
