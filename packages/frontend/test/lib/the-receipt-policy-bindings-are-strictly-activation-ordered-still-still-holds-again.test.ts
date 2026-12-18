@@ -26,4 +26,9 @@ it(`refuses a project where the receipt policy bindings are strictly activation 
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ activatedAt: "2026-01-01T00:00:00.000Z" }, { activatedAt: "2026-01-01T00:00:00.000Z" }] } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{}] } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ activatedAt: "not-a-time" }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ activatedAt: "2026-01-01" }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ activatedAt: "01/01/2026" }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ activatedAt: "2026-01-01T00:00:00Z" }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ activatedAt: "2026-01-01T00:00:00.000+00:00" }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ activatedAt: "2026-01-01T00:00:00.000Z" }, { activatedAt: "2026-02-01" }] } } }))).toBeUndefined();
 });
