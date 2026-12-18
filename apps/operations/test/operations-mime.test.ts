@@ -92,4 +92,28 @@ describe("inboxMime", () => {
       expect(code === 10 || code === 13 || (code >= 32 && code <= 126)).toBe(true);
     }
   });
+
+  it("strips a lone surrogate from headers but still encodes a paired one in the subject", () => {
+    const raw = inboxMime({
+      from: "notify\uD800@slop.cash",
+      to: "user\uDC00@example.com",
+      subject: "Payout \u{1F389}",
+      date: "Sat, 05 Dec 2026 00:00:00 +0000",
+      deliveryId: "del\uD800-1",
+      attempt: 1,
+      text: "Hello",
+      unsubscribeUrl: "https://slop.cash/unsub\uDFFF",
+    });
+    const [headers] = raw.split("\r\n\r\n");
+    expect(headers).toContain("From: notify@slop.cash");
+    expect(headers).toContain("To: user@example.com");
+    expect(headers).toContain("Message-ID: <slop-notice-del-1-1@slop.cash>");
+    expect(headers).toContain("List-Unsubscribe: <https://slop.cash/unsub>");
+    for (let i = 0; i < (headers ?? "").length; i++) {
+      const code = (headers ?? "").charCodeAt(i);
+      expect(code < 55296 || code > 57343).toBe(true);
+    }
+    const words = [...(headers ?? "").matchAll(/=\?UTF-8\?B\?([A-Za-z0-9+/=]+)\?=/gu)].map((match) => match[1] ?? "");
+    expect(words.map((word) => Buffer.from(word, "base64").toString("utf8")).join("")).toBe("Payout \u{1F389}");
+  });
 });
