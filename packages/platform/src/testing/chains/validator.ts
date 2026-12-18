@@ -257,6 +257,10 @@ export async function solanaValidator(options: ValidatorOptions = {}): Promise<V
     if (!isPublicKey(id)) throw new RangeError(`Program id ${id} is not a base58 public key`);
     if (!isAbsolute(soPath)) throw new RangeError(`Program file ${soPath} must be an absolute path`);
   }
+  const programIds = [...programs, ...upgradeable].map(({ id }) => id);
+  if (new Set(programIds).size !== programIds.length) throw new RangeError("Validator programs must not name the same program twice");
+  const accountAddresses = accounts.map(({ address }) => address);
+  if (new Set(accountAddresses).size !== accountAddresses.length) throw new RangeError("Validator accounts must not name the same account twice");
   for (const { address, jsonPath } of accounts) {
     if (!isPublicKey(address)) throw new RangeError(`Account ${address} is not a base58 public key`);
     if (!isAbsolute(jsonPath)) throw new RangeError(`Account file ${jsonPath} must be an absolute path`);
