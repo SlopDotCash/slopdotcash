@@ -32,8 +32,8 @@ function messageOf(tag: string, error: unknown): string {
 /** @throws {never} */
 export function failureLine(cause: Cause.Cause<unknown>): string {
   const error = Cause.squash(cause);
-  const tag = tagOf(error);
-  const capped = (messageOf(tag, error) || (stepRefusal(error) ?? "")).slice(0, messageLimit);
+  const tag = tagOf(error).replace(/[\r\n\u2028\u2029]+/gu, " ");
+  const capped = (messageOf(tag, error) || (stepRefusal(error) ?? "")).replace(/[\r\n\u2028\u2029]+/gu, " ").slice(0, messageLimit);
   const last = capped.charCodeAt(capped.length - 1);
   const message = last >= 0xd800 && last <= 0xdbff ? capped.slice(0, -1) : capped;
   return message === "" ? tag : `${tag}: ${message}`;
