@@ -5,7 +5,7 @@ const utcMinute = new Intl.DateTimeFormat("en-US", { day: "numeric", hour: "2-di
 const localDay = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short" });
 const localDayOfYear = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric" });
 
-const isoInstant = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/u;
+const isoInstant = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|([+-])(\d{2}):(\d{2})))?$/u;
 
 /** @throws {never} */
 function storedInstant(value: string): Date | undefined {
@@ -18,6 +18,7 @@ function storedInstant(value: string): Date | undefined {
   const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   if (daysInMonth === undefined || day < 1 || day > daysInMonth) return undefined;
   if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return undefined;
+  if (match[8] !== undefined && (Number(match[10]) > 59 || Number(match[9]) > 14 || (Number(match[9]) === 14 && Number(match[10]) > 0))) return undefined;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
