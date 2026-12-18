@@ -60,11 +60,11 @@ lemma PieceFacts(t: string, i: int)
   requires 0 <= i < |t|
   ensures (t[i] as int) == 64 ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 64 && (piece(t, i)[1] as int) == 8203
   ensures (t[i] as int) == 60 ==> |piece(t, i)| == 4 && (piece(t, i)[0] as int) == 38 && (piece(t, i)[1] as int) == 108 && (piece(t, i)[2] as int) == 116 && (piece(t, i)[3] as int) == 59
-  ensures (t[i] as int) == 93 && i + 1 < |t| && ((t[i + 1] as int) == 40 || (t[i + 1] as int) == 58) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 93 && (piece(t, i)[1] as int) == 32
+  ensures (t[i] as int) == 93 && i + 1 < |t| && ((t[i + 1] as int) == 40 || (t[i + 1] as int) == 58 || (t[i + 1] as int) == 91) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 93 && (piece(t, i)[1] as int) == 32
   ensures (t[i] as int) == 58 && i + 2 < |t| && (t[i + 1] as int) == 47 && (t[i + 2] as int) == 47 ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 58 && (piece(t, i)[1] as int) == 8203
   ensures wwwDotAt(t, i) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 8203 && (piece(t, i)[1] as int) == 46
   ensures (t[i] as int) != 64 && (t[i] as int) != 60
-    && !((t[i] as int) == 93 && i + 1 < |t| && ((t[i + 1] as int) == 40 || (t[i + 1] as int) == 58))
+    && !((t[i] as int) == 93 && i + 1 < |t| && ((t[i + 1] as int) == 40 || (t[i + 1] as int) == 58 || (t[i + 1] as int) == 91))
     && !((t[i] as int) == 58 && i + 2 < |t| && (t[i + 1] as int) == 47 && (t[i + 2] as int) == 47)
     && !wwwDotAt(t, i)
     ==> |piece(t, i)| == 1 && (piece(t, i)[0] as int) == (t[i] as int)
@@ -80,7 +80,7 @@ lemma PieceFacts(t: string, i: int)
     assert ("&lt;"[1] as int) == 108;
     assert ("&lt;"[2] as int) == 116;
     assert ("&lt;"[3] as int) == 59;
-  } else if c == 93 && i + 1 < |t| && ((t[i + 1] as int) == 40 || (t[i + 1] as int) == 58) {
+  } else if c == 93 && i + 1 < |t| && ((t[i + 1] as int) == 40 || (t[i + 1] as int) == 58 || (t[i + 1] as int) == 91) {
     assert piece(t, i) == "] ";
     assert ("] "[0] as int) == 93;
     assert ("] "[1] as int) == 32;
@@ -208,7 +208,7 @@ lemma NeutralizedFromFacts(t: string, i: int)
           if c == 93 && |n| > 1 {
             assert i + 1 < |t|;
             assert n[1] == r[0];
-            assert (t[i + 1] as int) != 40 && (t[i + 1] as int) != 58;
+            assert (t[i + 1] as int) != 40 && (t[i + 1] as int) != 58 && (t[i + 1] as int) != 91;
           }
           if c == 58 && |n| > 2 && (n[1] as int) == 47 {
             assert n[1] == r[0];
