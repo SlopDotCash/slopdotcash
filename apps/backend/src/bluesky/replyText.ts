@@ -10,6 +10,7 @@ const otherLineEnds = String.fromCodePoint(0x0b, 0x0c, 0x85, 0x2028, 0x2029);
 const joiners = String.fromCodePoint(0x200c, 0x200d);
 const lineEnds = new RegExp(`\\r\\n?|[${otherLineEnds}]`, "gu");
 const hidden = new RegExp(`(?!\\n)\\p{Cc}|[\\p{Co}\\p{Cs}]|(?![${joiners}])\\p{Cf}`, "u");
+const stackedMarks = /\p{M}{5}/u;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** @throws {never} */
@@ -26,7 +27,7 @@ export function replyTextOf(input: unknown): ReplyText {
   const text = input.replace(lineEnds, "\n").replaceAll("\t", " ").trim();
   const length = graphemeCount(text);
   const bytes = new TextEncoder().encode(text).length;
-  const concealed = hidden.test(text);
+  const concealed = hidden.test(text) || stackedMarks.test(text);
   if (replyTextAccepted(length, bytes, concealed)) return { kind: "accepted", text };
   if (length === 0) return { kind: "refused", reason: "empty" };
   return { kind: "refused", reason: concealed ? "hidden" : "tooLong" };
