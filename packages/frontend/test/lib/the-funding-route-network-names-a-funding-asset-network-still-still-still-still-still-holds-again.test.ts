@@ -33,4 +33,10 @@ it(`refuses a project where the funding route network names a funding asset netw
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "toString" }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "__proto__" }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "constructor", asset: "USDC" }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "base", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "base", asset: "USDC", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "base", asset: "USDC", address: "not-an-address", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "base", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }, { network: "base", asset: "USDC", address: "0x2222222222222222222222222222222222222222", effectiveAt: "2026-06-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "base", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }, { network: "base", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
 });
