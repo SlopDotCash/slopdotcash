@@ -61,7 +61,26 @@ export function calendarDate(iso: string): CalendarDate | undefined {
 
 /** @throws {RangeError} */
 export function isoOfDate(date: CalendarDate): string {
-  return new Date(Date.UTC(date.year, date.month - 1, date.day) + date.millis).toISOString();
+  const { year, month, day, millis } = date;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (
+    ![year, month, day, millis].every(Number.isInteger) ||
+    year < 0 ||
+    year > 9999 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > (daysInMonth[month - 1] ?? 0) ||
+    millis < 0 ||
+    millis >= DAY_MILLIS
+  ) {
+    throw new RangeError("A calendar date names a real day and a time within it");
+  }
+  const instant = new Date(0);
+  instant.setUTCHours(0, 0, 0, 0);
+  instant.setUTCFullYear(year, month - 1, day);
+  return new Date(instant.getTime() + millis).toISOString();
 }
 
 /** @throws {never} */
