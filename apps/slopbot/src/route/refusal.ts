@@ -80,15 +80,23 @@ function walk(value: unknown, schema: JsonSchema, path: string): string | undefi
   return undefined;
 }
 
+function boundedDetail(detail: string): string {
+  if (detail.length <= detailLimit) return detail;
+  const cut = detail.slice(0, detailLimit);
+  const last = cut.charCodeAt(detailLimit - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+
 /** @throws {never} */
 export function schemaMismatch(value: unknown, schema: JsonSchema): string | undefined {
-  return walk(value, schema, "")?.slice(0, detailLimit);
+  const detail = walk(value, schema, "");
+  return detail === undefined ? undefined : boundedDetail(detail);
 }
 
 /** @throws {never} */
 export function rejectionDetail(value: unknown, schema: JsonSchema, explain?: Explain): string {
   const detail = schemaMismatch(value, schema) ?? explain?.(value) ?? "matches the schema but fails a stricter check";
-  return detail.slice(0, detailLimit);
+  return boundedDetail(detail);
 }
 
 /** @throws {never} */
