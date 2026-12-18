@@ -273,11 +273,78 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+function pixzWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "pixz") return [];
+  let mode = "compress";
+  let none = false, extract = false, options = true;
+  let input: string | undefined, output: string | undefined;
+  const operands: string[] = [];
+  const setValue = (letter: string, value: string) => {
+    if (value === "") return false;
+    if (letter === "x") extract = true;
+    else if (letter === "i") { if (input !== undefined) return false; input = value; }
+    else if (letter === "o") { if (output !== undefined) return false; output = value; }
+    else if (letter === "p") { if (!/^[1-9]\d*$/.test(value)) return false; }
+    else if (!/^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(value) || Number(value) <= 0) return false;
+    return true;
+  };
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.startsWith("--")) return [];
+    if (options && word.length > 1 && word.startsWith("-")) {
+      let consumed = false;
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        if ("xiopfq".includes(letter)) {
+          let value = word.slice(j + 1);
+          if (value === "") {
+            if (words[i + 1] === undefined) return [];
+            value = words[i + 1]!;
+            consumed = true;
+          }
+          if (!setValue(letter, value)) return [];
+          break;
+        }
+        if (letter === "d") mode = "decompress";
+        else if ("lh".includes(letter)) none = true;
+        else if (!"te0123456789".includes(letter)) return [];
+      }
+      if (consumed) i++;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (none) return [];
+  if (extract) return output !== undefined && output !== "-" ? [path.resolve(dir, output)] : [];
+  if (output !== undefined) {
+    if (output === "-" || operands.length > 1 || (input !== undefined && operands.length > 0)) return [];
+    return [path.resolve(dir, output)];
+  }
+  if (input === undefined && operands.length === 2) {
+    return operands[1] === "-" ? [] : [path.resolve(dir, operands[1]!)];
+  }
+  if (operands.length > 1 || (input !== undefined && operands.length > 0)) return [];
+  const source = input ?? operands[0];
+  if (source === undefined || source === "-") return [];
+  let name: string;
+  if (mode === "decompress") {
+    if (source.endsWith(".tpxz") && source.length > 5) name = `${source.slice(0, -5)}.tar`;
+    else if (source.endsWith(".pxz") && source.length > 4) name = source.slice(0, -4);
+    else return [];
+  } else {
+    name = source.endsWith(".tar") && source.length > 4 ? `${source.slice(0, -4)}.tpxz` : `${source}.pxz`;
+  }
+  return [path.resolve(dir, name)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the output of `pixz`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...pixzWrites(command(words), dir), ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
