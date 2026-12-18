@@ -165,6 +165,11 @@ effect function depositHandler(programmeId: string, actor: Actor) {
   if (amount === undefined) throw badRequest("amountMinor must be a positive integer string.")
   const month = input.month === undefined || input.month === null || input.month === "" ? null : input.month
   if (month !== null && !monthPattern.test(month)) throw badRequest("month must be YYYY-MM.")
+  if (month !== null) {
+    const monthIndex = (text: string) => Number(text.slice(0, 4)) * 12 + Number(text.slice(5, 7))
+    const offset = monthIndex(month) - monthIndex(row.start_month)
+    if (offset < 0 || offset >= row.months) throw badRequest("month must be a month the programme covers.")
+  }
   const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
   if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
   const note = (input.note ?? "").trim()
