@@ -117,7 +117,9 @@ export schema AccountAppeals { appeals: ReadonlyArray<AccountAppealView> }
 
 export schema PublicAccountBan { githubId: string; bannedAt: string }
 
-export schema PublicAccountBans { schemaVersion: "slop-account-bans:v1"; bans: ReadonlyArray<PublicAccountBan> }
+const PublicAccountBanList = Schema.Array(PublicAccountBan).check(Schema.makeFilter((value: ReadonlyArray<PublicAccountBan>) => new Set(value.map((ban) => ban.githubId)).size === value.length))
+
+export schema PublicAccountBans { schemaVersion: "slop-account-bans:v1"; bans: PublicAccountBanList }
 
 const publicProjectCache = { browserSeconds: 0, edgeSeconds: 30 } as const
 const projectContract = { "x-slop-project-api-contract": "project-registry-v1" } as const
