@@ -30,7 +30,7 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
     if (![301, 302, 303, 307, 308].includes(response.status)) break;
     const location = response.headers.get("location");
     await response.body?.cancel().catch(() => undefined);
-    if (location === null) break;
+    if (location === null || location.trim() === "") break;
     let next: URL;
     try {
       next = new URL(location, target);
