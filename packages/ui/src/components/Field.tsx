@@ -11,8 +11,9 @@ import { StatusIcon } from "./Status.tsx";
 // spec/ui/controls.md, "An invalid field is described by its error, then its hint"
 export function useDescription(error?: ReactNode, hint?: ReactNode) {
   const id = useId();
-  const invalid = Boolean(error);
-  const parts = describedBy({ invalid, hasError: invalid, hasHint: Boolean(hint) });
+  const present = (value: ReactNode) => value !== undefined && value !== null && value !== false && value !== "";
+  const invalid = present(error);
+  const parts = describedBy({ invalid, hasError: invalid, hasHint: present(hint) });
   const ids = parts.map((part) => `${id}-${part}`);
   return {
     id,
