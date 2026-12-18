@@ -18,10 +18,14 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 it(`reads a project where the project description runs from twenty four to six hundred characters still still still still still holds (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ description: "D".repeat(24) }))).toBeDefined();
   expect(projectOf(projectOfFields({ description: "D".repeat(600) }))).toBeDefined();
+  expect(projectOf(projectOfFields({ description: "\u{1F600}".repeat(600) }))).toBeDefined();
+  expect(projectOf(projectOfFields({ description: `  ${"D".repeat(24)}  ` }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
 it(`refuses a project where the project description runs from twenty four to six hundred characters still still still still still holds does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ description: "Demo project" }))).toBeUndefined();
   expect(projectOf(projectOfFields({ description: "D".repeat(601) }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ description: " ".repeat(24) }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ description: `  ${"D".repeat(22)}  ` }))).toBeUndefined();
 });
