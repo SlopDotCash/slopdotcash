@@ -31,7 +31,7 @@ export function Checklist({ items, className, ...props }: ChecklistProps) {
       {items.map(({ id, label, status, value }) => (
         <li key={id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="text-sm font-medium text-foreground">{label}</span>
-          {value != null && <span className={cn(wrappedValue, "min-w-0 flex-1 text-sm text-muted-foreground")}>{value}</span>}
+          {value != null && value !== false && value !== true && value !== "" && <span className={cn(wrappedValue, "min-w-0 flex-1 text-sm text-muted-foreground")}>{value}</span>}
           <Status presentation={setupPresentation(status)} className="ml-auto" />
         </li>
       ))}
