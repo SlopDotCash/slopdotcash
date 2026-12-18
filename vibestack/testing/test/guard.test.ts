@@ -51,3 +51,37 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites age", () => {
+  it("counts the file an age run writes", () => {
+    expect(shellWrites("age -r age1recipient -o gen/secret.txt.age secret.txt", "/repo")).toEqual(["/repo/gen/secret.txt.age"]);
+    expect(shellWrites("age --output=gen/secret.txt.age -R recipients.txt secret.txt", "/repo")).toEqual(["/repo/gen/secret.txt.age"]);
+    expect(shellWrites("age -p -a -o gen/secret.txt.age secret.txt", "/repo")).toEqual(["/repo/gen/secret.txt.age"]);
+    expect(shellWrites("age --encrypt --passphrase --armor --output=gen/secret.txt.age secret.txt", "/repo")).toEqual(["/repo/gen/secret.txt.age"]);
+    expect(shellWrites("age -d -i key.txt -o gen/secret.txt secret.txt.age", "/repo")).toEqual(["/repo/gen/secret.txt"]);
+    expect(shellWrites("age -e -i key.txt -o gen/secret.txt.age secret.txt", "/repo")).toEqual(["/repo/gen/secret.txt.age"]);
+    expect(shellWrites("age -e -j yubikey -o gen/secret.txt.age secret.txt", "/repo")).toEqual(["/repo/gen/secret.txt.age"]);
+    expect(shellWrites("age -r age1recipient -o gen/first.age -o gen/second.age secret.txt", "/repo")).toEqual(["/repo/gen/second.age"]);
+    expect(shellWrites("npx age -r age1recipient -o gen/secret.txt.age secret.txt", "/repo")).toEqual(["/repo/gen/secret.txt.age"]);
+    expect(shellWrites("pnpm exec age -r age1recipient -o gen/secret.txt.age secret.txt", "/repo")).toEqual(["/repo/gen/secret.txt.age"]);
+    expect(shellWrites("/usr/bin/age -r age1recipient -o gen/secret.txt.age secret.txt", "/repo")).toEqual(["/repo/gen/secret.txt.age"]);
+    expect(shellWrites("cd gen && age -r age1recipient -o secret.txt.age ../secret.txt", "/repo")).toEqual(["/repo/gen/secret.txt.age"]);
+  });
+  it("does not count age runs that write no file", () => {
+    expect(shellWrites("age -r age1recipient secret.txt", "/repo")).toEqual([]);
+    expect(shellWrites("age -r age1recipient -o - secret.txt", "/repo")).toEqual([]);
+    expect(shellWrites("age -r age1recipient -o /dev/null secret.txt", "/repo")).toEqual([]);
+    expect(shellWrites("age --version -r age1recipient -o gen/secret.txt.age secret.txt", "/repo")).toEqual([]);
+    expect(shellWrites("age --bogus -r age1recipient -o gen/secret.txt.age secret.txt", "/repo")).toEqual([]);
+    expect(shellWrites("age -r age1recipient secret.txt -o", "/repo")).toEqual([]);
+    expect(shellWrites("age -o gen/secret.txt.age secret.txt", "/repo")).toEqual([]);
+    expect(shellWrites("age -i key.txt -o gen/secret.txt.age secret.txt", "/repo")).toEqual([]);
+    expect(shellWrites("age -p -r age1recipient -o gen/secret.txt.age secret.txt", "/repo")).toEqual([]);
+    expect(shellWrites("age -d -r age1recipient -o gen/secret.txt secret.txt.age", "/repo")).toEqual([]);
+    expect(shellWrites("age -r age1recipient -o gen/secret.txt.age one.txt two.txt", "/repo")).toEqual([]);
+    expect(shellWrites("age -R - -o gen/secret.txt.age", "/repo")).toEqual([]);
+    expect(shellWrites("age -r age1recipient --output gen/secret.txt.age secret.txt", "/repo")).toEqual([]);
+    expect(shellWrites("age -r age1recipient -ogen/secret.txt.age secret.txt", "/repo")).toEqual([]);
+    expect(shellWrites("echo age -r age1recipient -o gen/secret.txt.age secret.txt", "/repo")).toEqual([]);
+  });
+});
