@@ -45,7 +45,6 @@ function ruleFits(revision: Revision): boolean {
 
 function amountFits(award: Award): boolean {
   if (award.category === "evaluated-contribution") return award.amount >= 0 && award.amount <= 240 && award.amount % 30 === 0;
-  if (award.category === "merged-pull-request") return award.amount === 0 || award.amount >= 10;
   return award.category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0;
 }
 
