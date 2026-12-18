@@ -31,8 +31,14 @@ export interface SplitList {
 
 /** @throws {never} */
 export function rankedWeights(weights: ReadonlyArray<SplitWeight>, excluded: ReadonlySet<string>): ReadonlyArray<SplitWeight> {
-  return weights
-    .filter((weight) => weight.points > 0 && Number.isSafeInteger(weight.points) && /^[1-9][0-9]{0,19}$/u.test(weight.githubId) && Number.isSafeInteger(Number(weight.githubId)) && !excluded.has(weight.githubId))
+  const byId = new Map<string, SplitWeight>();
+  for (const weight of weights) {
+    if (!(weight.points > 0 && Number.isSafeInteger(weight.points) && /^[1-9][0-9]{0,19}$/u.test(weight.githubId) && Number.isSafeInteger(Number(weight.githubId)) && !excluded.has(weight.githubId))) continue;
+    const known = byId.get(weight.githubId);
+    byId.set(weight.githubId, known === undefined ? weight : { ...known, points: known.points + weight.points });
+  }
+  return [...byId.values()]
+    .filter((weight) => Number.isSafeInteger(weight.points))
     .sort((left, right) => right.points - left.points || (BigInt(left.githubId) < BigInt(right.githubId) ? -1 : BigInt(left.githubId) > BigInt(right.githubId) ? 1 : 0));
 }
 
