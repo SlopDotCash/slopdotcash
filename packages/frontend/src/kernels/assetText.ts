@@ -128,7 +128,8 @@ function listedAssets(network: NetworkKey, assetAddress: string): readonly Liste
       : [EVM_NATIVE_ASSET, EVM_ROUTER_NATIVE_ASSET].map((address) => ({ kind: "native", address, symbol: "ETH", decimals: 18 }));
   const reviewed = policy.assets.map((asset): ListedAsset => ({ kind: "stablecoin", address: asset.address, symbol: asset.symbol, decimals: asset.decimals }));
   const project: readonly ListedAsset[] = network === MAINNETS.robinhood ? [{ kind: "token", address: SLOP_TOKEN, symbol: "SLOP", decimals: 18 }] : [];
-  const same = (address: string) => (policy.family === "evm" ? address.toLowerCase() === assetAddress.toLowerCase() : address === assetAddress);
+  const recorded = assetAddress.trim();
+  const same = (address: string) => (policy.family === "evm" ? address.toLowerCase() === recorded.toLowerCase() : address === recorded);
   return [...natives, ...reviewed, ...project].filter((asset) => same(asset.address));
 }
 
@@ -151,7 +152,7 @@ export function knownAssetSymbol(payment: PaymentAsset): string | undefined {
 }
 
 function sameAssetAddress(network: string, left: string, right: string): boolean {
-  return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
+  return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.trim().toLowerCase() === right.trim().toLowerCase() : left.trim() === right.trim();
 }
 
 /** @throws {never} */
@@ -165,6 +166,7 @@ export function paymentAssetSymbol(asset: PaymentAsset, named?: NamedRewardAsset
 
 /** @throws {RangeError} */
 export function formatAssetAmount(value: bigint, asset: PaymentAsset, named?: NamedRewardAsset): string {
-  const label = paymentAssetSymbol(asset, named) ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
+  const recorded = asset.assetAddress.trim();
+  const label = paymentAssetSymbol(asset, named) ?? `token ${recorded.slice(0, 6)}…${recorded.slice(-4)}`;
   return `${formatBaseUnits({ value, decimals: asset.assetDecimals })} ${label}`;
 }
