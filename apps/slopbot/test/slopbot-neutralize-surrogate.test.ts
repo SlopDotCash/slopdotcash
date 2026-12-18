@@ -17,6 +17,12 @@ describe("neutralized echoed text cut to the echo limit", () => {
     expect(echoed.isWellFormed()).toBe(true);
   });
 
+  it("breaks a reference-style link, not only an inline one", () => {
+    expect(neutralize("see [the docs][guide] now")).toBe("see [the docs] [guide] now");
+    expect(neutralize("see [the docs][] now")).toBe("see [the docs] [] now");
+    expect(isNeutral(neutralize("[x][y]"))).toBe(true);
+  });
+
   it("still neutralizes mentions in short echoed text with astral characters", () => {
     expect(neutralize("hi @slop \u{1f600}")).toBe("hi @\u200bslop \u{1f600}");
   });
