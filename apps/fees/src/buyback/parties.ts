@@ -32,7 +32,7 @@ export function orderParties(data: Hex, wallets: FeeWallets): OrderParties | und
       beneficiary: named(order.allowedCancelBeneficiarySrc, wallets.source),
       externalCall: order.externalCall !== "0x",
       affiliateFeeBytes: (affiliateFee.length - 2) / 2,
-      reservedTaker: order.allowedTakerDst === "0x" ? "" : order.allowedTakerDst.toLowerCase(),
+      reservedTaker: /^0x0{40}$/iu.test(order.allowedTakerDst) || order.allowedTakerDst === "0x" ? "" : order.allowedTakerDst.toLowerCase(),
     };
   } catch {
     return undefined;
