@@ -44,7 +44,8 @@ function recordOf(cycle: CycleIndexEntry): CycleRecord {
 
 /** @throws {never} */
 export function archiveOrder(cycles: ReadonlyArray<CycleIndexEntry>): ReadonlyArray<CycleIndexEntry> {
-  return [...cycles].sort((left, right) => right.cycleId.localeCompare(left.cycleId) || left.projectId.localeCompare(right.projectId));
+  const byCodeUnit = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+  return [...cycles].sort((left, right) => byCodeUnit(right.cycleId, left.cycleId) || byCodeUnit(left.projectId, right.projectId));
 }
 
 /** @throws {never} */
