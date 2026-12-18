@@ -70,7 +70,7 @@ export const ProjectRecord = Schema.Struct({
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
   authority: Schema.optional(AuthorityStateOnly),
   terms: Schema.optional(ReceiptStateOnly),
-}).check(Schema.makeFilter((project) => project.status !== "active" || project.authority === undefined || project.authority.state === "verified" || (project.terms?.receiptPolicy.state === "pending-authority-activation" && project.reward.paymentMode === "disabled"), { expected: "the active project without verified authority keeps pending receipts and disabled payments still still holds" }));
+}).check(Schema.makeFilter((project) => project.status !== "active" || project.authority?.state === "verified" || (project.terms?.receiptPolicy.state === "pending-authority-activation" && project.reward.paymentMode === "disabled") || (project.authority === undefined && project.terms?.receiptPolicy.state !== "active" && project.reward.paymentMode !== "enabled"), { expected: "the active project without verified authority keeps pending receipts and disabled payments still still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
