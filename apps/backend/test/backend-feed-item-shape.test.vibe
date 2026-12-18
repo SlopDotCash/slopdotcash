@@ -1,0 +1,12 @@
+// spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning"
+import { assert, describe, it } from "@effect/vitest"
+import { FeedItem } from "../src/projects/feed/bluesky.vibe"
+
+describe("feed item shape", () => {
+  it("names a reply object when a reply is present", () => {
+    const post = { uri: "at://did:plc:example/app.bsky.feed.post/abc", author: { did: "did:plc:example" }, record: {}, indexedAt: "2026-12-17T00:00:00.000Z" }
+    assert.strictEqual(Schema.is(FeedItem)({ post }), true)
+    assert.strictEqual(Schema.is(FeedItem)({ post, reply: { root: {}, parent: {} } }), true)
+    assert.strictEqual(Schema.is(FeedItem)({ post, reply: null }), false)
+  })
+})

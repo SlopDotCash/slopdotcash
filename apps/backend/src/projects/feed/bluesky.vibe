@@ -13,7 +13,7 @@ error FeedUnreadable { stage: "posts" }
 const Labels = Schema.optionalKey(Schema.Array(Schema.Unknown))
 const Author = Schema.Struct({ did: Schema.String, handle: Schema.optionalKey(Schema.Unknown), labels: Labels })
 const PostView = Schema.Struct({ uri: Schema.String, cid: Schema.optionalKey(Schema.String), author: Author, record: Schema.Struct({ text: Schema.optionalKey(Schema.Unknown), reply: Schema.optionalKey(Schema.Unknown) }), indexedAt: Schema.String, labels: Labels })
-const FeedItem = Schema.Struct({ post: PostView, reply: Schema.optionalKey(Schema.Unknown) })
+export const FeedItem = Schema.Struct({ post: PostView, reply: Schema.optionalKey(Schema.Struct({})) })
 const AuthorFeed = Schema.Struct({ feed: Schema.Array(Schema.Unknown) })
 const ThreadReply = Schema.Struct({ post: PostView })
 const PostThread = Schema.Struct({ thread: Schema.Struct({ replies: Schema.optionalKey(Schema.Array(Schema.Unknown)) }) })
