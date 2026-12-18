@@ -23,6 +23,7 @@ export type SegmentedControlProps = Omit<ComponentProps<typeof ToggleGroupPrimit
  * One of a few views of the same content, such as a period: exactly one is always chosen.
  */
 export function SegmentedControl({ options, value, onValueChange, disabled = false, className, ...props }: SegmentedControlProps) {
+  const name = props["aria-label"].trim() === "" ? "Options" : props["aria-label"];
   return (
     <ToggleGroupPrimitive.Root
       type="single"
@@ -30,6 +31,7 @@ export function SegmentedControl({ options, value, onValueChange, disabled = fal
       onValueChange={(next) => next && onValueChange(next)}
       className={cn("inline-flex max-w-full flex-wrap gap-1 rounded-md border border-input bg-background p-1", className)}
       {...props}
+      aria-label={name}
       {...controlState(disabled)}
     >
       {options.map((option) => (
@@ -43,7 +45,7 @@ export function SegmentedControl({ options, value, onValueChange, disabled = fal
             "h-10 rounded-sm px-3 text-sm text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground data-[state=on]:bg-secondary data-[state=on]:font-semibold data-[state=on]:text-secondary-foreground motion-reduce:transition-none",
           )}
         >
-          {option.label}
+          {option.label.trim() === "" ? option.value.trim() || "Option" : option.label}
         </ToggleGroupPrimitive.Item>
       ))}
     </ToggleGroupPrimitive.Root>
