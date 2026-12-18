@@ -55,7 +55,7 @@ export effect function linkOf(githubId: string) {
 }
 
 export effect function allLinks() {
-  return (try rows(LinkRow, sql`SELECT ${columns} FROM tangled_links ORDER BY linked_at, github_id`)).map(linkOfRow)
+  return (try rows(LinkRow, sql`SELECT ${columns} FROM tangled_links ORDER BY linked_at, CAST(github_id AS INTEGER), github_id`)).map(linkOfRow)
 }
 
 export effect function holderOf(did: string) {
