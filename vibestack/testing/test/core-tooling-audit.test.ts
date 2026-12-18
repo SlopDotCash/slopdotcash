@@ -657,4 +657,35 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     });
     expect(isFreshDist(root)).toBe(false);
   });
+  it("redacts Mem0, Notte, Finta and Sharingtools credentials", () => {
+    const suffixes = ["A1b2C3d4E5f6G7h8I9j0K1L2", "Z9y8X7w6V5u4T3s2R1q0P9O8N7"];
+    const tokens = [
+      ...suffixes.map((suffix) => `m0-${suffix}`),
+      ...suffixes.map((suffix) => `nat_${suffix}`),
+      ...suffixes.map((suffix) => `finta_${suffix}`),
+      ...suffixes.map((suffix) => `finta_oat_${suffix}`),
+      `sht_${"0123456789abcdef".repeat(4)}`,
+      `sht_${"fedcba9876543210".repeat(4)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "m0-short",
+      "m0-abcdefghijklmnopqrst",
+      "nat_short",
+      "nat_abcdefghijklmnopqrst",
+      "finta_short",
+      "finta_abcdefghijklmnopqrst",
+      "finta_oat_short",
+      "finta_oat_abcdefghijklmnopqrst",
+      "sht_short",
+      `sht_${"0123456789abcdef".repeat(4).slice(0, 63)}`,
+      `sht_${"0123456789abcdef".repeat(4)}0`,
+      `sht_${"ghijklmnopqrstuv".repeat(4)}`,
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
