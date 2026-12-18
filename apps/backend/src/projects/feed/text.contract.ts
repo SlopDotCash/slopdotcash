@@ -6,7 +6,7 @@ import { cleanText, handleOf, type Lines, unknownHandle } from "./text.ts";
 
 const unsafe = /[\p{Cc}\p{Co}\p{Cs}]|(?![\u200c\u200d])\p{Cf}/u;
 const unsafeButNewline = /(?!\n)[\p{Cc}\p{Co}\p{Cs}]|(?![\u200c\u200d])\p{Cf}/u;
-const fiveMarks = /\p{M}{5}/u;
+const fiveMarks = /(?:\p{M}[\u200c\u200d]?){5}/u;
 const doubledBlank = /[^\S\n]{2}|\n{3}/u;
 const length = (text: string) => Array.from(text).length;
 
@@ -46,6 +46,7 @@ export const hiddenAndDirectionCharactersAreRemoved = exactly<readonly [unknown,
   [["lone\ud800surrogate", "joined"], "lonesurrogate"],
   [["family \u{1f468}\u200d\u{1f469}\u200d\u{1f467}", "joined"], "family \u{1f468}\u200d\u{1f469}\u200d\u{1f467}"],
   [["z\u0301\u0302\u0303\u0304\u0305\u0306\u0307algo", "joined"], "z\u0301\u0302\u0303\u0304algo"],
+  [["z\u0301\u200d\u0302\u200d\u0303\u200d\u0304\u200d\u0305\u200d\u0306algo", "joined"], "z\u0301\u0302\u0303\u0304algo"],
   [["<script>alert(1)</script>", "joined"], "<script>alert(1)</script>"],
   [["a".repeat(feedTextLimit), "joined"], "a".repeat(feedTextLimit)],
   [["a".repeat(feedTextLimit + 1), "joined"], `${"a".repeat(feedTextLimit - 1)}\u2026`],
