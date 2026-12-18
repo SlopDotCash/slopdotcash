@@ -17,7 +17,7 @@ interface RouteRecord {
 
 const homeTitle = staticTitle("Home");
 
-const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
+const text = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 
 const bountyOnly = ({ securityBounty }: RegistryProject) =>
   typeof securityBounty === "object" && securityBounty !== null && "rewardMode" in securityBounty && securityBounty.rewardMode === "bounty-only";
@@ -50,11 +50,11 @@ export interface PrizeRecord {
 
 function prizeRecord(route: Route, pot: PrizeRecord | null | undefined): RouteRecord | null | undefined {
   if (pot === undefined) return null;
-  return pot === null ? undefined : { name: `${pot.title} · Prize`, segments: { prize: route.prizeId } };
+  return pot === null || pot.title.trim() === "" ? undefined : { name: `${pot.title} · Prize`, segments: { prize: route.prizeId } };
 }
 
 export function documentHead(route: Route, boot: RegistryBoot | undefined, pot?: PrizeRecord | null): DocumentHead | undefined {
-  const record = route.kind === "Profile" ? { name: route.login, segments: { login: route.login } }
+  const record = route.kind === "Profile" ? (route.login.trim() === "" ? undefined : { name: route.login, segments: { login: route.login } })
     : route.kind === "Prize" ? prizeRecord(route, pot)
     : !recordKind(route.kind) ? undefined : boot === undefined ? null : projectRecord(route, projectOf(route, boot));
   if (record === null) return undefined;
