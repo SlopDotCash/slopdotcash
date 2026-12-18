@@ -23,3 +23,37 @@ describe("waiting on an already-aborted signal", () => {
     expect(addEventListener).not.toHaveBeenCalled();
   }, 1000);
 });
+
+describe("aborting a wait already in progress", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("nextAddressChange resolves when the signal aborts mid-wait", async () => {
+    const listeners = new Map<string, () => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
+      removeEventListener: (type: string) => listeners.delete(type),
+    });
+    const controller = new AbortController();
+    const waiting = nextAddressChange(controller.signal);
+    controller.abort();
+    await waiting;
+    expect(listeners.size).toBe(0);
+  }, 1000);
+
+  it("nextRevalidation resolves when the signal aborts mid-wait", async () => {
+    const listeners = new Map<string, () => void>();
+    const stub = {
+      addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
+      removeEventListener: (type: string) => listeners.delete(type),
+    };
+    vi.stubGlobal("window", stub);
+    vi.stubGlobal("document", { ...stub, visibilityState: "hidden" });
+    const controller = new AbortController();
+    const waiting = nextRevalidation(controller.signal);
+    controller.abort();
+    await waiting;
+    expect(listeners.size).toBe(0);
+  }, 1000);
+});
