@@ -116,4 +116,29 @@ describe("inboxMime", () => {
     const words = [...(headers ?? "").matchAll(/=\?UTF-8\?B\?([A-Za-z0-9+/=]+)\?=/gu)].map((match) => match[1] ?? "");
     expect(words.map((word) => Buffer.from(word, "base64").toString("utf8")).join("")).toBe("Payout \u{1F389}");
   });
+
+  it("keeps both halves of a paired surrogate in a stripped header field", () => {
+    const raw = inboxMime({
+      from: "\u{1F389}@slop.cash",
+      to: "user@example.com",
+      subject: "Hello",
+      date: "Sat, 05 Dec 2026 00:00:00 +0000",
+      deliveryId: "del-4",
+      attempt: 1,
+      text: "Hello",
+      unsubscribeUrl: "",
+    });
+    const [headers] = raw.split("\r\n\r\n");
+    expect(headers).toContain("From: \u{1F389}@slop.cash");
+    for (let i = 0; i < (headers ?? "").length; i++) {
+      const code = (headers ?? "").charCodeAt(i);
+      const next = (headers ?? "").charCodeAt(i + 1);
+      if (code >= 55296 && code <= 56319) {
+        expect(next >= 56320 && next <= 57343).toBe(true);
+        i++;
+      } else {
+        expect(code < 56320 || code > 57343).toBe(true);
+      }
+    }
+  });
 });
