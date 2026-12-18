@@ -68,20 +68,25 @@ const mergedQuery = `query($q:String!,$after:String){
 schema Actor { __typename?: string }
 schema Associated { authorAssociation?: string; author?: Actor | null }
 schema PageInfo { hasNextPage: boolean; endCursor: string | null }
-schema Responses { pageInfo: PageInfo; nodes: ReadonlyArray<Associated> }
+const ResponseNodes = Schema.Array(Associated).check(Schema.isMaxLength(60))
+export schema Responses { pageInfo: PageInfo; nodes: ResponseNodes }
 schema OpenNode { number: number; createdAt: string; isDraft: boolean; authorAssociation?: string; author?: Actor | null; reviews: Responses; comments: Responses }
-schema OpenConnection { pageInfo: PageInfo; nodes: ReadonlyArray<OpenNode> }
+const OpenNodes = Schema.Array(OpenNode).check(Schema.isMaxLength(openPageSize))
+export schema OpenConnection { pageInfo: PageInfo; nodes: OpenNodes }
 schema MergedNode { createdAt?: string; mergedAt?: string | null; authorAssociation?: string; author?: Actor | null }
-schema Latest { nodes: ReadonlyArray<MergedNode> }
+const LatestNodes = Schema.Array(MergedNode).check(Schema.isMaxLength(10))
+export schema Latest { nodes: LatestNodes }
 schema OpenRepository { pullRequests: OpenConnection; latest: Latest }
 schema OpenData { repository: OpenRepository | null }
 schema ResponsePull { reviews: Responses; comments: Responses }
 schema ResponseRepository { pullRequest: ResponsePull | null }
 schema ResponseData { repository: ResponseRepository | null }
-schema SearchConnection { pageInfo: PageInfo; nodes: ReadonlyArray<MergedNode> }
+const SearchNodes = Schema.Array(MergedNode).check(Schema.isMaxLength(mergedPageSize))
+export schema SearchConnection { pageInfo: PageInfo; nodes: SearchNodes }
 schema MergedData { search: SearchConnection }
 schema CountNode { isDraft: boolean; authorAssociation?: string; author?: Actor | null }
-schema CountConnection { pageInfo: PageInfo; nodes: ReadonlyArray<CountNode> }
+const CountNodes = Schema.Array(CountNode).check(Schema.isMaxLength(countPageSize))
+export schema CountConnection { pageInfo: PageInfo; nodes: CountNodes }
 schema CountRepository { pullRequests: CountConnection }
 schema CountData { repository: CountRepository | null }
 

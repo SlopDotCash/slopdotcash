@@ -1,0 +1,13 @@
+// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
+import { assert, describe, it } from "@effect/vitest"
+import { Latest, Responses } from "../src/projects/mergeActivity/github.vibe"
+
+describe("merge activity page bounds shape", () => {
+  it("keeps pages inside their requested sizes", () => {
+    const pageInfo = { hasNextPage: false, endCursor: null }
+    assert.strictEqual(Schema.is(Responses)({ pageInfo, nodes: Array.from({ length: 60 }, () => ({})) }), true)
+    assert.strictEqual(Schema.is(Responses)({ pageInfo, nodes: Array.from({ length: 61 }, () => ({})) }), false)
+    assert.strictEqual(Schema.is(Latest)({ nodes: Array.from({ length: 10 }, () => ({})) }), true)
+    assert.strictEqual(Schema.is(Latest)({ nodes: Array.from({ length: 11 }, () => ({})) }), false)
+  })
+})
