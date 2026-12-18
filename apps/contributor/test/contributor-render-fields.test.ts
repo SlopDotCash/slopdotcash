@@ -17,4 +17,11 @@ describe("isRepositoryId", () => {
     expect(isRepositoryId("../repo")).toBe(false);
     expect(isRepositoryId("./repo")).toBe(false);
   });
+
+  it("rejects a segment of only dots and keeps dotted names", () => {
+    expect(isRepositoryId(".../...")).toBe(false);
+    expect(isRepositoryId("owner/...")).toBe(false);
+    expect(isRepositoryId(".../repo")).toBe(false);
+    expect(isRepositoryId("acme.org/widget.js")).toBe(true);
+  });
 });
