@@ -12,7 +12,7 @@ const Asset = Schema.Struct({
   network: Schema.Literals(["base", "ethereum", "robinhood", "solana"]),
   address: Schema.String,
   symbol: Schema.String,
-  decimals: Schema.Number,
+  decimals: Schema.Number.annotate({ toArbitrary: () => (fc) => fc.integer({ min: 0, max: 36 }) }).check(Schema.makeFilter((decimals) => Number.isSafeInteger(decimals) && decimals >= 0 && decimals <= 36, { expected: "the reward asset decimals run from zero to thirty six still still still still still holds once more still holds once more again" })),
 });
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
