@@ -109,4 +109,13 @@ describe("publicRead origin confinement and error stream cleanup", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(payload, { status: 200 }))));
     await expect(readJson("https://slop.cash", "/data/seasons.json")).resolves.toEqual({ theme: "赛季" });
   });
+
+  test("an empty redirect location is answered, not followed in a loop", async () => {
+    for (const location of ["", "   "]) {
+      const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 302, headers: { location } })));
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(readText("https://slop.cash", "/data.json", 1024)).rejects.toThrow("/data.json answered 302");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  });
 });
