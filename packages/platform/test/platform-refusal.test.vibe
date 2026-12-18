@@ -58,3 +58,49 @@ it('A failure with its own message keeps it, and one with neither a message nor 
     },
   )
 })
+
+it('A failure whose fields cannot be read still answers from the fields that can (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")', () => {
+  const unreadableMessage = {
+    _tag: "EvidenceRefused",
+    get message(): string {
+      throw new Error("unreadable")
+    },
+  }
+  const unreadableEvent = {
+    get event(): unknown {
+      throw new Error("unreadable")
+    },
+    state: { phase: "Open" },
+  }
+  const unreadablePhase = {
+    event: { type: "close" },
+    state: {
+      get phase(): string {
+        throw new Error("unreadable")
+      },
+      _tag: "Open",
+    },
+  }
+  const unreadable = new Proxy(
+    {},
+    {
+      get() {
+        throw new Error("unreadable")
+      },
+    },
+  )
+  assert.deepStrictEqual(
+    {
+      message: failureText(unreadableMessage),
+      event: stepRefusal(unreadableEvent),
+      phase: stepRefusal(unreadablePhase),
+      proxy: failureText(unreadable),
+    },
+    {
+      message: "EvidenceRefused",
+      event: undefined,
+      phase: "event close in state Open",
+      proxy: "Failure",
+    },
+  )
+})
