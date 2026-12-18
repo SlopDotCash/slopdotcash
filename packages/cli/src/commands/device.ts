@@ -425,8 +425,9 @@ export async function runDeviceWith(
   if (port === undefined) {
     return { ok: false, message: `Invalid port "${flags.port ?? ""}". Provide an integer from 1 to 65535.`, exitCode: 2 };
   }
-  if (flags.host !== undefined) {
-    const hostError = validateHost(flags.host);
+  const host = flags.host?.trim();
+  if (host !== undefined) {
+    const hostError = validateHost(host);
     if (hostError !== undefined) {
       return { ok: false, message: hostError, exitCode: 2 };
     }
@@ -444,7 +445,7 @@ export async function runDeviceWith(
 
   const protocol: "http" | "https" = flags.https ? "https" : "http";
   const addresses = ops.lanAddresses();
-  const requestedHost = flags.host ?? (flags.ios || flags.android || addresses.length === 0 ? "127.0.0.1" : "0.0.0.0");
+  const requestedHost = host ?? (flags.ios || flags.android || addresses.length === 0 ? "127.0.0.1" : "0.0.0.0");
   const bindHost = unbracketHost(requestedHost);
   const isLoopback = isLoopbackHost(bindHost);
   const isWildcard = isWildcardHost(bindHost);
