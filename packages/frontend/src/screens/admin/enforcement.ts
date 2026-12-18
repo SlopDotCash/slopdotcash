@@ -63,7 +63,7 @@ export function availableActions(enforcement: Enforcement): ReadonlyArray<Enforc
   const projectAppeal = enforcement.projectAppeal === "requested";
   const accountActions: ReadonlyArray<EnforcementAction> = enforcement.bannedMaintainers.length > 0 ? (enforcement.appeal === "requested" ? ["reinstate_accounts"] : ["request_reinstatement"]) : [];
   if (enforcement.state === "clear") return [...accountActions, "quarantine", "ban"];
-  if (enforcement.decisionRequired) return projectAppeal ? ["ban", "reinstate"] : ["ban", "request_reinstatement"];
+  if (enforcement.decisionRequired) return [...new Set([...accountActions, "ban", projectAppeal ? "reinstate" : "request_reinstatement"] as const)];
   const escalate: ReadonlyArray<EnforcementAction> = enforcement.state === "quarantined" ? ["ban"] : [];
   const projectActions: ReadonlyArray<EnforcementAction> = [projectAppeal ? "reinstate" : "request_reinstatement", ...(enforcement.appeal === "requested" ? (["deny_reinstatement"] as const) : [])];
   return [...new Set([...accountActions, ...escalate, ...projectActions])];
