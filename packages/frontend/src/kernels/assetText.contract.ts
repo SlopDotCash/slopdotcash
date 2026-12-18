@@ -63,6 +63,7 @@ export const monthlyPoolLabelsNameTheirFunding = vectors<readonly [PoolCommitmen
   [[{ committedMinor: 0n, fundingState: "pledged", monthlyCapDisplay: "1 ETH" }, eth], "1 ETH monthly · not funded"],
   [[{ committedMinor: 0n, fundingState: "pledged", monthlyCapDisplay: "1,000.5 CREDIT" }, credit], "1,000.5 $CREDIT monthly · not funded"],
   [[{ committedMinor: 0n, fundingState: "committed", monthlyCapDisplay: "$250" }, usdc], "$250 monthly · not funded"],
+  [[{ committedMinor: -1n, fundingState: "committed", monthlyCapDisplay: "$250" }, usdc], "$250 monthly · not funded"],
 ], ([reward, asset]) => monthlyPoolLabel(reward, asset));
 
 export const paymentAmountsNameOnlyReviewedAssets = vectors<readonly [bigint, PaymentAsset], string>([
