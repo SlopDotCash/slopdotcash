@@ -273,11 +273,80 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const LBZIP2_LONG: Record<string, string> = {
+  "--keep": "k", "--stdout": "c", "--test": "t", "--decompress": "d", "--compress": "z",
+  "--fast": "1", "--best": "9", "--force": "f", "--small": "s", "--sequential": "u",
+  "--verbose": "v", "--quiet": "q", "--repetitive-fast": "q", "--repetitive-best": "q",
+  "--exponential": "q", "--help": "h", "--license": "L", "--version": "V",
+};
+function lbzip2Writes(words: string[], dir: string): string[] {
+  if (words[0] !== "lbzip2" && words[0] !== "lbunzip2" && words[0] !== "lbzcat") return [];
+  let mode = words[0] === "lbzcat" ? "stdout" : words[0] === "lbunzip2" ? "decompress" : "compress";
+  let stdout = false, test = false, options = true;
+  const seen = new Set<string>();
+  const operands: string[] = [];
+  const setFlag = (letter: string) => {
+    if (letter === "c") stdout = true;
+    else if (letter === "t") test = true;
+    else if (letter === "d") { if (seen.has("z")) return false; mode = "decompress"; }
+    else if (letter === "z") { if (seen.has("d")) return false; mode = "compress"; }
+    else if ("hLV".includes(letter)) mode = "none";
+    seen.add(letter);
+    return true;
+  };
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.startsWith("--")) {
+      if (word.includes("=")) return [];
+      const letter = LBZIP2_LONG[word];
+      if (letter === undefined || !setFlag(letter)) return [];
+      continue;
+    }
+    if (options && word.length > 1 && word.startsWith("-")) {
+      let consumed = false;
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        if (letter === "n") {
+          let value = word.slice(j + 1);
+          if (value === "") { if (words[i + 1] === undefined) return []; value = words[i + 1]!; consumed = true; }
+          if (!/^[1-9]\d*$/.test(value)) return [];
+          break;
+        }
+        if (/\d/.test(letter)) { if (letter === "0") return []; continue; }
+        if (!"kctdzfsuvSqhLV".includes(letter) || !setFlag(letter)) return [];
+      }
+      if (consumed) i++;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (stdout || test || mode === "stdout" || mode === "none") return [];
+  const out: string[] = [];
+  for (const operand of operands) {
+    if (operand === "-") continue;
+    let name: string;
+    if (mode === "decompress") {
+      const tar = [".tbz2", ".tbz", ".tz2"].find((s) => operand.endsWith(s) && operand.length > s.length);
+      if (operand.endsWith(".bz2") && operand.length > 4) name = operand.slice(0, -4);
+      else if (tar !== undefined) name = `${operand.slice(0, -tar.length)}.tar`;
+      else name = `${operand}.out`;
+    } else {
+      if ([".bz2", ".tbz", ".tbz2", ".tz2"].some((s) => operand.endsWith(s))) continue;
+      name = `${operand}.bz2`;
+    }
+    out.push(path.resolve(dir, name));
+  }
+  return out;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files an `lbzip2` run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...lbzip2Writes(command(words), dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
