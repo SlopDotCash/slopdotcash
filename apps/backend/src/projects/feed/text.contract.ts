@@ -66,6 +66,8 @@ export const onlyAPlainDomainNameIsShownAsAHandle = exactly<unknown, string>([
   ["charter.slop.cash", "charter.slop.cash"],
   ["someone-1.bsky.social", "someone-1.bsky.social"],
   ["handle.invalid", unknownHandle],
+  ["foo.handle.invalid", unknownHandle],
+  ["alice.invalid", unknownHandle],
   ["Upper.Case.Example", unknownHandle],
   ["no-dot", unknownHandle],
   ["evil\u202e.example", unknownHandle],
