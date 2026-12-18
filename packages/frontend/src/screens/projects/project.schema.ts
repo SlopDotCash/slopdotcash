@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((record) => record.slug === record.id && record.id.trim() !== "", { expected: "the project slug matches its project id still holds once more still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
