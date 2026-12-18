@@ -71,15 +71,37 @@ export function collectOwnerFiles(
   skipDirs: ReadonlySet<string>,
   predicate: (name: string) => boolean,
   out: string[] = [],
+  seen: Set<string> = new Set(),
 ): string[] {
   if (!fs.existsSync(dir)) return out;
-  const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  let real: string;
+  try {
+    real = fs.realpathSync(dir);
+  } catch {
+    return out;
+  }
+  if (seen.has(real)) return out;
+  seen.add(real);
+  const entries = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .sort((a, b) => Number(a.isSymbolicLink()) - Number(b.isSymbolicLink()) || a.name.localeCompare(b.name));
   for (const item of entries) {
     if (skipDirs.has(item.name)) continue;
     const full = path.join(dir, item.name);
-    if (item.isDirectory()) {
-      collectOwnerFiles(full, skipDirs, predicate, out);
-    } else if (item.isFile() && predicate(item.name)) {
+    let isDirectory = item.isDirectory();
+    let isFile = item.isFile();
+    if (item.isSymbolicLink()) {
+      try {
+        const stat = fs.statSync(full);
+        isDirectory = stat.isDirectory();
+        isFile = stat.isFile();
+      } catch {
+        continue;
+      }
+    }
+    if (isDirectory) {
+      collectOwnerFiles(full, skipDirs, predicate, out, seen);
+    } else if (isFile && predicate(item.name)) {
       out.push(full);
     }
   }
