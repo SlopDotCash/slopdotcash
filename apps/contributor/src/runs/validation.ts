@@ -24,7 +24,7 @@ export function validIdentifier(value: unknown): value is string {
 export function validRepository(value: unknown): value is string {
   if (typeof value !== "string" || !repositoryPattern.test(value)) return false;
   const [owner, repo] = value.split("/");
-  return owner !== "." && owner !== ".." && repo !== "." && repo !== "..";
+  return owner !== undefined && repo !== undefined && !/^\.+$/u.test(owner) && !/^\.+$/u.test(repo);
 }
 
 /** @throws {never} */
