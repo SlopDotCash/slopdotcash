@@ -138,8 +138,9 @@ export function computeBudgetWithin(instructions: readonly BudgetInstruction[], 
   }
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function chainSeed(chainId: bigint): Uint8Array {
+  if (chainId < 0n || chainId >= 1n << 256n) throw new RangeError("DLN take chain id is outside the uint256 seed");
   const seed = new Uint8Array(32);
   let value = chainId;
   for (let i = 31; i >= 0; i--) {
