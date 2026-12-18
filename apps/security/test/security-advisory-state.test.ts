@@ -14,6 +14,13 @@ describe("advisoryGithubLine", () => {
     });
   });
 
+  it("reads a state spelled with capitals and padding as that state", () => {
+    expect(advisoryGithubLine({ githubState: " Triage ", receiptState: " Duplicate ", maintainer: true })).toEqual({
+      label: "Open, in triage",
+      closeOnGithub: true,
+    });
+  });
+
   it("returns null for unknown states including Object.prototype property names", () => {
     expect(advisoryGithubLine({ githubState: "toString", receiptState: "duplicate", maintainer: true })).toBeNull();
     expect(advisoryGithubLine({ githubState: "constructor", receiptState: "rejected", maintainer: false })).toBeNull();
