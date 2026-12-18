@@ -1,6 +1,8 @@
 // spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
+import { millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { ProjectDetail, TangledLinkEntry, TangledLinks, publicProject, tangledLinks } from "@repo/backend/client"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import { FeedRefused, decodedFeed, feedJson, feedTimeoutMs } from "../collect/feeds/authoritative.vibe"
 import { snapshotRegistry } from "../evaluations/offline.vibe"
 import { repositoriesOf } from "../journal/build.vibe"
@@ -76,9 +78,17 @@ function xrpc(method: string, params: Readonly<Record<string, string>>) {
   return `${tangledApi}/${method}?${new URLSearchParams(params).toString()}`
 }
 
+export function comparePatchOrder(left: Patch, right: Patch): number {
+  const leftAt = millisOf(left.value.createdAt)
+  const rightAt = millisOf(right.value.createdAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return rightAt - leftAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return compareCodeUnits(left.value.head.oid, right.value.head.oid)
+}
+
 effect function newestHead(uri: string) {
   const page = try decodedFeed(PatchPage, try json("Tangled patches", xrpc("org.tangled.temp.review.listPatches", { ticket: uri })), "Tangled patches", "Tangled patches have an unexpected shape")
-  const newest = [...page.items].sort((left, right) => right.value.createdAt.localeCompare(left.value.createdAt))[0]
+  const newest = [...page.items].sort(comparePatchOrder)[0]
   return newest?.value.head.oid
 }
 
