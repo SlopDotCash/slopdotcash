@@ -108,7 +108,8 @@ export function needsLinkFallback(submissions: ReadonlyArray<SubmissionView>): b
 
 /** @throws {never} */
 export function shownSubmissions(submissions: ReadonlyArray<SubmissionView>, focusId: string | null): ReadonlyArray<SubmissionView> {
-  return submissions.filter((entry) => entry.state !== "abandoned" || entry.id === focusId);
+  const shown = submissions.filter((entry) => entry.state !== "abandoned" || entry.id === focusId);
+  return [...new Map(shown.map((entry) => [entry.id, entry])).values()];
 }
 
 /** @throws {never} */
