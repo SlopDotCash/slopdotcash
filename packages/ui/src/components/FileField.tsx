@@ -31,7 +31,9 @@ export type FileFieldProps = Omit<ComponentProps<"input">, "type" | "children" |
 /**
  * A file picker with the chosen file's preview and a remove action. Name it with a `Field`, a `Label` or `aria-label`.
  */
-export function FileField({ onFiles, file, preview, onRemove, chooseLabel = "Choose file", icon = <ImageUp aria-hidden className="size-4" />, removeLabel = "Remove", removeVisible = false, loading = false, invalid = false, disabled = false, className, ...props }: FileFieldProps) {
+export function FileField({ onFiles, file, preview, onRemove, chooseLabel, icon = <ImageUp aria-hidden className="size-4" />, removeLabel, removeVisible = false, loading = false, invalid = false, disabled = false, className, ...props }: FileFieldProps) {
+  const chooseName = chooseLabel?.trim() ? chooseLabel : "Choose file";
+  const removeName = removeLabel?.trim() ? removeLabel : "Remove";
   return (
     <div className={cn("flex flex-wrap items-center gap-4", className)}>
       {preview ? <div className="size-16 shrink-0 overflow-hidden rounded-md border border-border bg-muted *:size-full *:object-cover">{preview}</div> : null}
@@ -50,7 +52,7 @@ export function FileField({ onFiles, file, preview, onRemove, chooseLabel = "Cho
           {...controlState(disabled, loading)}
         />
         {loading ? <StatusIcon icon="Spinner" /> : icon}
-        {chooseLabel}
+        {chooseName}
       </label>
       <span role="status" className="min-w-0 text-sm break-all text-foreground">
         {file}
@@ -59,12 +61,12 @@ export function FileField({ onFiles, file, preview, onRemove, chooseLabel = "Cho
         <Button
           variant={removeVisible ? "outline" : "ghost"}
           size={removeVisible ? "md" : "icon"}
-          aria-label={removeVisible ? undefined : removeLabel}
+          aria-label={removeVisible ? undefined : removeName}
           disabled={disabled || loading}
           onClick={onRemove}
         >
           <X aria-hidden className="size-4" />
-          {removeVisible ? removeLabel : null}
+          {removeVisible ? removeName : null}
         </Button>
       ) : null}
     </div>
