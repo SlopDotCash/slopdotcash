@@ -2,6 +2,7 @@
 import { sha256Hex } from "@repo/platform/crypto"
 import type { Journal, Revision } from "../../kernels/records/canonical.ts"
 import { pointKey } from "../../kernels/records/ids.vibe"
+import { compareCodeUnits } from "../../client/snapshot/checks.vibe"
 
 export const correctionRule = "historical-implementation-allocation-v1"
 
@@ -97,7 +98,7 @@ export effect function inventoryCorrectionPools(journal: Journal, projects: Read
   }
   const pools: CorrectionPool[] = []
   for (const [key, rows] of groups) {
-    rows.sort((left, right) => left.award.key.localeCompare(right.award.key))
+    rows.sort((left, right) => compareCodeUnits(left.award.key, right.award.key))
     const totalPoints = rows.reduce((sum, row) => sum + row.award.amount, 0)
     if (totalPoints <= 0) continue
     if (!Number.isSafeInteger(totalPoints)) throw new InventoryInvalid({ message: "Recorded pool total overflows" })
@@ -125,5 +126,5 @@ export effect function inventoryCorrectionPools(journal: Journal, projects: Read
       },
     })
   }
-  return pools.sort((left, right) => left.candidate.id.localeCompare(right.candidate.id))
+  return pools.sort((left, right) => compareCodeUnits(left.candidate.id, right.candidate.id))
 }
