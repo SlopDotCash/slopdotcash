@@ -273,11 +273,56 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The files a bzip3-family run writes: the `.bz3` it makes, the file it restores, or its second filename. */
+function bzip3Writes(words: string[], dir: string): string[] {
+  const verb = words[0];
+  if (verb !== "bzip3" && verb !== "bunzip3" && verb !== "bz3cat") return [];
+  let mode = verb === "bzip3" ? "encode" : "decode";
+  let batch = false, stdout = verb === "bz3cat", none = false, options = true;
+  const operands: string[] = [];
+  const validValue = (letter: string, value: string) => /^\d+$/.test(value) && (letter === "j" ? Number(value) > 0 : Number(value) >= 1 && Number(value) <= 511);
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.startsWith("--")) {
+      const eq = word.indexOf("="); const name = eq === -1 ? word.slice(2) : word.slice(2, eq); const inline = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "block" || name === "jobs") { let value = inline; if (value === undefined) { if (words[i + 1] === undefined) return []; value = words[++i]!; } if (!validValue(name === "jobs" ? "j" : "b", value)) return []; }
+      else if (inline !== undefined) return [];
+      else if (name === "batch") batch = true;
+      else if (name === "stdout") stdout = true;
+      else if (name === "decode") mode = "decode";
+      else if (name === "encode") mode = "encode";
+      else if (name === "help" || name === "version" || name === "test") none = true;
+      else if (!["force", "rm", "keep", "verbose"].includes(name)) return [];
+      continue;
+    }
+    if (options && word.length > 1 && word.startsWith("-")) {
+      let consumed = false;
+      for (let j = 1; j < word.length; j++) { const letter = word[j]!;
+        if (letter === "b" || letter === "j") { let value = word.slice(j + 1); if (value === "") { if (words[i + 1] === undefined) return []; value = words[i + 1]!; consumed = true; } if (!validValue(letter, value)) return []; break; }
+        if (letter === "B") batch = true; else if (letter === "c") stdout = true; else if (letter === "d") mode = "decode"; else if (letter === "e" || letter === "z") mode = "encode"; else if ("hVt".includes(letter)) none = true; else if (!"fkv".includes(letter)) return [];
+      }
+      if (consumed) i++; continue;
+    }
+    operands.push(word);
+  }
+  if (none || stdout || operands.length === 0) return [];
+  const named = (input: string) => mode === "encode" ? input + ".bz3" : input.endsWith(".bz3") && input.length > 4 ? input.slice(0, -4) : undefined;
+  if (batch) return operands.flatMap((input) => { if (input === "-") return []; const name = named(input); return name === undefined ? [] : [path.resolve(dir, name)]; });
+  if (operands.length === 2) return operands[1] === "-" ? [] : [path.resolve(dir, operands[1]!)];
+  if (operands.length !== 1 || operands[0] === "-") return [];
+  const name = named(operands[0]!); return name === undefined ? [] : [path.resolve(dir, name)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the output of a bzip3 run, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const argv = command(words);
+    const bzip3 = bzip3Writes(argv.map((word, index) => (index === 0 ? word.split("/").pop()! : word)), dir);
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)).concat(bzip3);
   });
 }
 
