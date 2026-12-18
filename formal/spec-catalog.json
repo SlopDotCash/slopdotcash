@@ -25356,7 +25356,7 @@
     },
     {
       "path": "spec/points/publication.md",
-      "sha256": "3cd3d0da9b5420d807c50ae65493d0e5bd0e5332d48181701cc088a05004590d",
+      "sha256": "ad40ee8bb08a13ca86468e1c642b08a9638a47762ee62d90ccc95d1bbf7b5eee",
       "module": "points__publication",
       "stories": [
         {
@@ -25365,7 +25365,7 @@
         },
         {
           "heading": "Story: See when the published Points last took in new work",
-          "line": 115
+          "line": 122
         }
       ],
       "rules": [
@@ -25377,6 +25377,7 @@
             "PublicationPhase",
             "Publication",
             "PrefixCheck",
+            "OrderCheck",
             "firstRecord",
             "secondRecord",
             "thirdRecord",
@@ -25388,7 +25389,7 @@
         },
         {
           "heading": "Story: Keep published history stable when imports race or fail / An admissible candidate preserves every public record in exact order",
-          "line": 38,
+          "line": 39,
           "definitions": [
             "exactPrefix",
             "uniqueRecords",
@@ -25403,7 +25404,7 @@
         },
         {
           "heading": "Story: Keep published history stable when imports race or fail / Refusal and interruption leave the public history untouched",
-          "line": 72,
+          "line": 79,
           "definitions": [
             "canReject",
             "reject",
@@ -25422,7 +25423,7 @@
         },
         {
           "heading": "Story: Keep published history stable when imports race or fail / Directed witnesses exercise the exact-prefix and publication race guards",
-          "line": 92,
+          "line": 99,
           "definitions": [
             "snapshotValues",
             "candidateValues",
@@ -25438,7 +25439,7 @@
         },
         {
           "heading": "Story: See when the published Points last took in new work / The published Points name the newest instant their collected work reaches",
-          "line": 121,
+          "line": 128,
           "definitions": [
             "collectedThrough",
             "lawNoEndIsAfterCollectedThrough",
