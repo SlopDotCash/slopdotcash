@@ -1,0 +1,13 @@
+// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"
+import { assert, describe, it } from "@effect/vitest"
+import { BlogMedia } from "../src/client/blog.vibe"
+
+describe("blog media kind shape", () => {
+  it("pairs the kind with its content type", () => {
+    const media = { id: "a".repeat(32), sizeBytes: 10, width: 2, height: 2, url: "/api/v1/blog/media/x" }
+    assert.strictEqual(Schema.is(BlogMedia)({ ...media, kind: "video", contentType: "video/mp4" }), true)
+    assert.strictEqual(Schema.is(BlogMedia)({ ...media, kind: "image", contentType: "image/png" }), true)
+    assert.strictEqual(Schema.is(BlogMedia)({ ...media, kind: "video", contentType: "image/png" }), false)
+    assert.strictEqual(Schema.is(BlogMedia)({ ...media, kind: "image", contentType: "video/webm" }), false)
+  })
+})

@@ -29,15 +29,27 @@ export schema BlogBlock =
   | { readonly kind: "video"; readonly mediaId: string; readonly caption: string }
   | { readonly kind: "xpost"; readonly url: string; readonly author: string; readonly text: string }
 
-export schema BlogMedia {
+schema BlogVideoMedia {
   readonly id: string
-  readonly kind: BlogMediaKind
-  readonly contentType: BlogMediaType
+  readonly kind: "video"
+  readonly contentType: "video/mp4" | "video/webm"
   readonly sizeBytes: number
   readonly width: number
   readonly height: number
   readonly url: string
 }
+
+schema BlogImageMedia {
+  readonly id: string
+  readonly kind: "image"
+  readonly contentType: "image/png" | "image/jpeg" | "image/webp"
+  readonly sizeBytes: number
+  readonly width: number
+  readonly height: number
+  readonly url: string
+}
+
+export schema BlogMedia = BlogVideoMedia | BlogImageMedia
 
 export schema BlogPostSummary {
   readonly id: string
