@@ -28,6 +28,11 @@ function pickLayoutRoot(spec: Working | undefined, index: ComponentIndex, hierar
     ?? index.components[0];
 }
 
+/** The inspected component's name: the remembered one only while it is the root or one of its descendants. */
+export function inspectedNameFor(rootName: string, descendantNames: readonly string[], selectedName: string | undefined, defaultName: string | undefined): string | undefined {
+  return selectedName !== undefined && (selectedName === rootName || descendantNames.includes(selectedName)) ? selectedName : defaultName;
+}
+
 export function SplitView({
   spec,
   graph,
@@ -61,7 +66,7 @@ export function SplitView({
   const [lastAction, setLastAction] = useState<string>();
 
   const inspectedName = layoutRoot && selectedByRoot?.rootId === layoutRoot.id
-    ? selectedByRoot.name
+    ? inspectedNameFor(layoutRoot.name, descendants.map((c) => c.name), selectedByRoot.name, defaultInspected?.name)
     : defaultInspected?.name;
   const inspected = (inspectedName && hierarchy?.byName.get(inspectedName)) ?? layoutRoot;
 
