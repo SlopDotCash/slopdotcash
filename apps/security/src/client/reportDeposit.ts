@@ -70,5 +70,5 @@ export function depositAmountText(baseUnits: string): string {
 
 /** @throws {never} */
 export function reportDepositPayPath(caseId: string): string {
-  return `/fee/report/${caseId}`;
+  return `/fee/report/${encodeURIComponent(caseId)}`;
 }
