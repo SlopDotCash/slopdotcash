@@ -3,7 +3,7 @@ import { evaluationTiming } from "@repo/contributor/client"
 import { millisOf } from "@repo/platform/clock"
 import { RegistryManifests } from "@repo/ports/backend"
 import type { RetainedCommitCredit } from "@repo/ports/points"
-import { type Registry, findRepository, registryOf, repositoryIdFromUrl } from "../../client/snapshot/checks.vibe"
+import { type Registry, compareCodeUnits, findRepository, registryOf, repositoryIdFromUrl } from "../../client/snapshot/checks.vibe"
 import type { PublishedPenalty } from "../../client/snapshot/schema.vibe"
 import { valueScoringApprovedHistoryFrom } from "../../client/snapshot/schema.vibe"
 import { categories as penaltyCategories } from "../../collect/feeds/penalties.vibe"
@@ -151,7 +151,7 @@ effect function traceBindings(collection: Collection) {
 const evaluationFeedMissing = "Accepted or closed sources from December 2026 need the complete evaluation pull request feed"
 
 function evaluationKey(pullRequestNodeId: string, githubUserId: string, projectId: string) {
-  return `${pullRequestNodeId}\u0000${githubUserId}\u0000${projectId}`
+  return `${pullRequestNodeId}^@${githubUserId}^@${projectId}`
 }
 
 effect function evaluationEvidence(collection: Collection) {
@@ -230,7 +230,7 @@ export function traceBindingsByActor(
 }
 
 function reservationKey(repository: string, number: number, actorId: string) {
-  return `${repository}\u0000${number}\u0000${actorId}`
+  return `${repository}^@${number}^@${actorId}`
 }
 
 effect function automatedReviewsOf(record: ReviewRecord, sources: ReadonlyArray<PullTextSource>, repository: string, reserved: ReadonlySet<string>, context: AttributionContext) {
@@ -250,7 +250,7 @@ effect function automatedReviewsOf(record: ReviewRecord, sources: ReadonlyArray<
 }
 
 function retainedKey(pullRequestId: string, commitSha: string) {
-  return `${pullRequestId}\u0000${commitSha}`
+  return `${pullRequestId}^@${commitSha}`
 }
 
 function secondsOf(iso: string) {
@@ -366,7 +366,7 @@ effect function evaluatedSources(collection: Collection, reviewed: ReadonlyArray
   const openIssues = firstById(collection.openIssues)
   const openPullRequests = firstById(collection.openPullRequests)
   const artifacts = new Set<string>()
-  for (const artifact of [...reviewed, ...openPullRequests, ...resolved, ...openIssues]) artifacts.add(`${repositoryIdFromUrl(registry, artifact.url)}\u0000${artifact.number}`)
+  for (const artifact of [...reviewed, ...openPullRequests, ...resolved, ...openIssues]) artifacts.add(`${repositoryIdFromUrl(registry, artifact.url)}^@${artifact.number}`)
   const texts = new Map<string, PullTextSource>()
   for (const source of [...reviewed.flatMap(pullRequestTextSources), ...openPullRequests.flatMap(pullRequestTextSources), ...resolved.flatMap(issueTextSources), ...openIssues.flatMap(issueTextSources)]) {
     const existing = texts.get(source.id)
@@ -374,6 +374,14 @@ effect function evaluatedSources(collection: Collection, reviewed: ReadonlyArray
     texts.set(source.id, source)
   }
   return { texts, artifacts }
+}
+
+export function compareAssembledEventOrder(left: { readonly occurredAt: string; readonly id: string }, right: { readonly occurredAt: string; readonly id: string }): number {
+  return millisOf(right.occurredAt) - millisOf(left.occurredAt) || compareCodeUnits(left.id, right.id)
+}
+
+export function comparePenaltyFeedOrder(left: { readonly occurredAt: string; readonly id: string }, right: { readonly occurredAt: string; readonly id: string }): number {
+  return millisOf(left.occurredAt) - millisOf(right.occurredAt) || compareCodeUnits(left.id, right.id)
 }
 
 function admissionRefusal(error: { readonly _tag: string }) {
@@ -421,7 +429,7 @@ effect function evaluatedContributions(collection: Collection, reviewed: Readonl
     if (kind === "comment" || kind === "review") {
       const text = texts.get(event.source.id)
       if ((text !== undefined && (text.kind !== kind || text.url !== event.source.url || text.author?.id !== event.actor.id || millisOf(text.createdAt) !== occurredAt))
-        || (text === undefined && artifacts.has(`${event.repository}\u0000${event.source.number}`))) {
+        || (text === undefined && artifacts.has(`${event.repository}^@${event.source.number}`))) {
         throw new AssemblyRefused({ message: `Evaluated contribution ${event.id} does not match its exact GitHub ${kind}` })
       }
     }
@@ -429,8 +437,8 @@ effect function evaluatedContributions(collection: Collection, reviewed: Readonl
   }
   const reserved = new Set<string>()
   const sourceKeys = new Set<string>()
-  for (const event of [...selected].sort((left, right) => millisOf(right.occurredAt) - millisOf(left.occurredAt) || left.id.localeCompare(right.id))) {
-    const sourceKey = `${event.repository}\u0000${event.source.id}`
+  for (const event of [...selected].sort(compareAssembledEventOrder)) {
+    const sourceKey = `${event.repository}^@${event.source.id}`
     if (sourceKeys.has(sourceKey)) continue
     sourceKeys.add(sourceKey)
     if (event.source.kind !== "review") continue
@@ -473,8 +481,7 @@ effect function publishedPenalties(collection: Collection, closed: ReadonlyArray
     published.push({ id, actor: author, repository, occurredAt, category: record.category, tableVersion: record.tableVersion, debitThirds: record.debitThirds, source: { id: pull.id, kind: "pull-request", number: pull.number, title: pull.title, url: pull.url } })
     scored.push({ id, actor: author, repository, occurredAt, category, tableVersion: Number(version[1]), debitThirds: record.debitThirds })
   }
-  const order = (left: { readonly occurredAt: string; readonly id: string }, right: { readonly occurredAt: string; readonly id: string }) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id)
-  return { published: published.sort(order), scored: scored.sort(order) }
+  return { published: published.sort(comparePenaltyFeedOrder), scored: scored.sort(comparePenaltyFeedOrder) }
 }
 
 function count(activity: Map<string, { comments: number; reviews: number; commits: number; additions: number; deletions: number }>, actor: Actor | null, field: "comments" | "reviews" | "commits" | "additions" | "deletions", amount: number) {
@@ -515,7 +522,7 @@ effect function retainedReviews(collection: Collection) {
   const collected = new Set(collection.work.collections.map((repository) => repository.target.id))
   const events = collection.acceptedReviewHistory.value.events
     .filter((event) => collected.has(event.repository))
-    .sort((left, right) => millisOf(right.occurredAt) - millisOf(left.occurredAt) || left.id.localeCompare(right.id))
+    .sort(compareAssembledEventOrder)
   const reviews: ScoreEvent[] = []
   for (const [index, event] of events.entries()) {
     if (event.category !== "substantive-review" || event.source.kind !== "review") throw new AssemblyRefused({ message: `retainedReviewEvents[${index}] must be a formal substantive review` })
@@ -685,7 +692,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   for (const read of reads) if (!spansPolicyStart(read.decision) && !jointSpansMonths(read.decision)) currentMembers(read, joint, hydrated) catch effect (error) => { refusals.push(error) }
   if (refusals.length > 0) throw gathered(refusals)
   const penalties = try publishedPenalties(collection, closedRecords, repositoryOf)
-  const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || left.id.localeCompare(right.id))
+  const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || compareCodeUnits(left.id, right.id))
   const sources: CoverageSource[] = [
     ...ordered.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.mergedAt, merged: pull, author: pull.author, closedBy: null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
     ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined, author: pull.author, closedBy: pull.closedBy ?? null, reviews: pull.reviews, externalPrize: pull.externalPrize, ...(pull.feeUnpaid === true ? { feeUnpaid: true } : {}) })),
