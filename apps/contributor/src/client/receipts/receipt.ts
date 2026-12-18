@@ -81,13 +81,16 @@ const declared = (valid: (value: unknown) => value is string, value: unknown, pa
   valid(value) ? value : refuse(`${path} must be an exact non-placeholder identifier`);
 
 function projectNamed(registry: ReceiptRegistry, id: unknown) {
-  return typeof id === "string" ? registry.findLast((project) => project.id === id) : undefined;
+  if (typeof id !== "string") return undefined;
+  const matches = registry.filter((project) => project.id === id);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 function projectOfRepository(registry: ReceiptRegistry, repositoryId: unknown) {
   if (typeof repositoryId !== "string") return undefined;
   const key = repositoryId.toLowerCase();
-  return registry.findLast((project) => project.repositories.some((repository) => repository.toLowerCase() === key));
+  const matches = registry.filter((project) => project.repositories.some((repository) => repository.toLowerCase() === key));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 const USAGE_REFUSALS: Record<Exclude<UsageVerdict, "Consistent">, string> = {
