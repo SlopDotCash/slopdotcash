@@ -75,7 +75,8 @@ export function bootstrapPrompt(origin: string, skillPath: string = siteSkillPat
 
 /** @throws {never} */
 export function projectSkillPath(slug: string): string {
-  return `/projects/${encodeLinkValue(slug)}/SKILL.md`;
+  const segment = slug === "." || slug === ".." ? slug.replaceAll(".", "%2E") : encodeLinkValue(slug);
+  return `/projects/${segment}/SKILL.md`;
 }
 
 /** @throws {never} */
