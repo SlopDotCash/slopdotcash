@@ -22,7 +22,7 @@ const Budget = Schema.Struct({
   monthlyCapMinor: Schema.optional(Schema.String.check(Schema.makeFilter((value) => /^(?:0|[1-9]\d*)$/u.test(value), { expected: "the review budget policy names shaped amounts mode and effective time still still holds" }))),
   effectiveAt: Schema.optional(Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "the review budget policy names shaped amounts mode and effective time still still holds" }))),
   paymentMode: Schema.optional(Schema.Literals(["disabled", "enabled"])),
-  unusedFunds: Schema.optional(Schema.String),
+  unusedFunds: Schema.optional(Schema.Literal("rollover-without-cap-increase")),
 });
 
 const Reward = Schema.Struct({
