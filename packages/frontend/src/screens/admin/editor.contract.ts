@@ -2,7 +2,7 @@
 import { vectors } from "../../kernels/vectors.ts";
 import { builtManifest, changedFields, editorMessages, initialDraft, type ManifestDraft, withProjectField } from "./editor.ts";
 import { appealLabel, availableActions, resultLabel, stateLabel } from "./enforcement.ts";
-import { networkConversions, wellFormedReport } from "./feeReport.ts";
+import { convertedAmount, networkConversions, wellFormedReport } from "./feeReport.ts";
 import { clearEnforcement, decisionEnforcement, feeReport, projects } from "./fixtures.ts";
 import { adminAddressOf } from "./projects.ts";
 
@@ -118,3 +118,10 @@ export const enforcementLabelsNameOnlyKnownStates = vectors<string, string>(
   ],
   (name) => name.startsWith("result:") ? resultLabel(name.slice(7)) : name.startsWith("appeal:") ? appealLabel(name.slice(7)) : stateLabel(name),
 );
+
+export const convertedAmountsRefuseANonCanonicalAmount = vectors<readonly [string, string, string], string>([
+  [["base", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "1500000"], "1.5 USDC"],
+  [["base", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "abc"], "abc base units of token 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"],
+  [["base", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "-5"], "-5 base units of token 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"],
+  [["base", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "0x10"], "0x10 base units of token 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"],
+], ([network, targetToken, amount]) => convertedAmount(network, targetToken, amount));
