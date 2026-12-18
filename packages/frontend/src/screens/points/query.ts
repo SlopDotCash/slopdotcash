@@ -5,6 +5,11 @@ const listeners = new Set<() => void>();
 
 const subscribe = (notify: () => void) => {
   listeners.add(notify);
+  if (typeof addEventListener === "undefined") {
+    return () => {
+      listeners.delete(notify);
+    };
+  }
   addEventListener("popstate", notify);
   addEventListener("hashchange", notify);
   return () => {
@@ -14,7 +19,7 @@ const subscribe = (notify: () => void) => {
   };
 };
 
-const address = () => `${location.search}${location.hash}`;
+const address = () => (typeof location === "undefined" ? "" : `${location.search}${location.hash}`);
 
 /** @throws {never} */
 export function useQuery(): { readonly params: URLSearchParams; readonly hash: string } {
@@ -25,6 +30,7 @@ export function useQuery(): { readonly params: URLSearchParams; readonly hash: s
 
 /** @throws {never} */
 export function writeQuery(values: Readonly<Record<string, string>>, notify = true): void {
+  if (typeof location === "undefined" || typeof history === "undefined") return;
   const url = new URL(location.href);
   for (const [key, value] of Object.entries(values)) {
     if (value) url.searchParams.set(key, value);
