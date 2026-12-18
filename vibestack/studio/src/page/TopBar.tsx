@@ -36,6 +36,13 @@ function pipelineHeadline(steps: PipelineStep[]): { text: string; state: StageSt
   return { text: "In step", state: "idle" };
 }
 
+/** The search string for switching project, keeping the page's other parameters. */
+export function projectSearch(search: string, project: string): string {
+  const params = new URLSearchParams(search);
+  params.set("project", project);
+  return `?${params.toString()}`;
+}
+
 /** The 48px Top Bar: sidebar toggle, project switcher, active lens switcher, compact status stepper, and icon actions. */
 export function TopBar({ onPublish, onDiscard }: { onPublish: () => void; onDiscard: () => void }) {
   const snap = S.snap;
@@ -67,7 +74,7 @@ export function TopBar({ onPublish, onDiscard }: { onPublish: () => void; onDisc
           <span aria-hidden className="grid size-6 flex-none place-items-center rounded-sm bg-primary text-xs font-bold text-primary-foreground">S</span>
           {S.projects.length > 1 ? (
             <select aria-label="Project" value={S.project}
-              onChange={(e) => { location.search = `?project=${encodeURIComponent(e.target.value)}`; }}
+              onChange={(e) => { location.search = projectSearch(location.search, e.target.value); }}
               className={cn(focusRing, "max-w-36 truncate rounded-md border border-transparent bg-transparent py-1 pr-2 text-sm font-semibold text-foreground hover:bg-accent")}>
               {S.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
