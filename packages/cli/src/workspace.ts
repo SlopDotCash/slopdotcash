@@ -9,7 +9,10 @@ export function workspaceGlobs(rootDir: string): readonly string[] {
 }
 
 export function workspaceDirs(rootDir: string, globs: readonly string[]): readonly string[] {
-  const manifest = (glob: string) => `${glob.replace(/^(?:\.\/)+/, "").replace(/\/+$/, "")}/package.json`;
+  const manifest = (glob: string) => {
+    const dir = glob.replace(/^(?:\.\/|\/)+/, "").replace(/\/+$/, "");
+    return dir === "" || dir === "." ? "package.json" : `${dir}/package.json`;
+  };
   const include = globs.filter((glob) => !glob.startsWith("!")).map(manifest);
   if (include.length === 0) return [];
   const exclude = ["**/node_modules/**", ...globs.filter((glob) => glob.startsWith("!")).map((glob) => manifest(glob.slice(1)))];
