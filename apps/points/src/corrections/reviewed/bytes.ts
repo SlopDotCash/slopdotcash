@@ -42,7 +42,7 @@ export function base64urlKey(text: string): Uint8Array | null {
 
 /** @throws {never} */
 export function packetNonce(key: Uint8Array, aad: string, plainDigest: string): Uint8Array {
-  return new Uint8Array(createHmac("sha256", key).update(`slop-packet-nonce-v1\0${aad}\0${plainDigest}`).digest().subarray(0, 12));
+  return new Uint8Array(createHmac("sha256", key).update(`slop-packet-nonce-v2\0${Buffer.byteLength(aad)}\0${aad}\0${Buffer.byteLength(plainDigest)}\0${plainDigest}`).digest().subarray(0, 12));
 }
 
 /** @throws {never} */
