@@ -198,7 +198,9 @@ effect function admitted(facts: ScoringFacts, windowFrom: number, windowTo: numb
 }
 
 export function compareCreditOrder(left: { readonly event: ScoreEvent; readonly at: number }, right: { readonly event: ScoreEvent; readonly at: number }) {
-  return right.at - left.at || compareCodeUnits(left.event.id, right.event.id)
+  if (Number.isFinite(left.at) && Number.isFinite(right.at) && left.at !== right.at) return right.at - left.at
+  if (Number.isFinite(left.at) !== Number.isFinite(right.at)) return Number.isFinite(left.at) ? -1 : 1
+  return compareCodeUnits(left.event.id, right.event.id)
 }
 
 effect function creditRetained(retained: ReadonlyArray<ScoreEvent>, excluded: ReadonlySet<string>, ledger: LedgerBook, windowFrom: number, windowTo: number) {

@@ -58,8 +58,11 @@ function compareReviews(left: Review, right: Review) {
     if (left.submittedAt === right.submittedAt) return compareCodeUnits(left.id, right.id)
     return left.submittedAt === null ? -1 : 1
   }
-  const delta = millisOf(left.submittedAt) - millisOf(right.submittedAt)
-  return Number.isFinite(delta) && delta !== 0 ? delta : compareCodeUnits(left.id, right.id)
+  const leftAt = millisOf(left.submittedAt)
+  const rightAt = millisOf(right.submittedAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return leftAt - rightAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return compareCodeUnits(left.id, right.id)
 }
 
 export function orderedReviews(reviews: ReadonlyArray<Review>) {
