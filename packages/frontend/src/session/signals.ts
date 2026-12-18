@@ -7,7 +7,10 @@ export function nextRevalidation(signal: AbortSignal): Promise<void> {
       resolve();
       return;
     }
-    if (typeof window === "undefined" || typeof document === "undefined") return;
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      signal.addEventListener("abort", () => resolve(), { once: true });
+      return;
+    }
     const visible = () => {
       if (document.visibilityState === "visible") settle();
     };
@@ -27,6 +30,6 @@ export function nextRevalidation(signal: AbortSignal): Promise<void> {
     window.addEventListener("focus", settle);
     document.addEventListener("visibilitychange", visible);
     window.addEventListener("pageshow", restored);
-    signal.addEventListener("abort", stop, { once: true });
+    signal.addEventListener("abort", settle, { once: true });
   });
 }
