@@ -81,6 +81,8 @@ export const cardsShowOneVariantPerPolicy = vectors<CardProject, RewardSummary[]
     [{ kind: "external-prize", amount: "$50,000" }, { kind: "security-bounty", amount: "$10k", status: "open", eligibility: "critical-loss-of-funds" }],
   ],
   [{ ...pointsProject, securityBounty: undefined, reward: { kind: "external-prize-share", monthlyCapMinor: 0n } }, [{ kind: "external-prize", amount: null }]],
+  [{ ...pointsProject, securityBounty: undefined, reward: { kind: "external-prize-share", monthlyCapMinor: 0n, externalOpportunity: { advertisedAmountDisplay: "   " } } }, [{ kind: "external-prize", amount: null }]],
+  [{ ...pointsProject, securityBounty: undefined, reward: { kind: "external-prize-share", monthlyCapMinor: 0n, externalOpportunity: { advertisedAmountDisplay: " $50,000 " } } }, [{ kind: "external-prize", amount: "$50,000" }]],
   [bountyOnly("open"), [{ kind: "security-bounty", amount: "$10k", status: "open", eligibility: "critical-loss-of-funds" }]],
 ], projectRewardSummaries);
 
