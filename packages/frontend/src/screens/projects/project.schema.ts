@@ -40,7 +40,8 @@ const Bounty = Schema.Struct({
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
-});
+  fundingPolicy: Schema.optional(Schema.String),
+}).check(Schema.makeFilter((bounty) => bounty.status !== "open" || bounty.fundingPolicy === "after-approval" || bounty.funding.state === "verified-available", { expected: "the open security bounty is verified funded or after approval still holds once more" }));
 
 const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }),
