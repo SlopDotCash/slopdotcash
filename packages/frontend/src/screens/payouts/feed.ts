@@ -27,14 +27,16 @@ function feedOf<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, key
   const listeners = new Set<() => void>();
   let stop: (() => void) | undefined;
   let held = false;
+  let generation = 0;
   const show = (next: Fed<A>) => {
     feed.shown = next;
     for (const listener of listeners) listener();
   };
   const start = () => {
-    const fiber = runtime.runFork(follow((value) => Effect.sync(() => show({ value, settled: true, failed: false })), () => feed.shown.value));
+    const mine = ++generation;
+    const fiber = runtime.runFork(follow((value) => Effect.sync(() => { if (mine === generation) show({ value, settled: true, failed: false }); }), () => feed.shown.value));
     fiber.addObserver((exit) => {
-      if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) show({ ...feed.shown, settled: true, failed: true });
+      if (mine === generation && Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) show({ ...feed.shown, settled: true, failed: true });
     });
     stop = () => fiber.interruptUnsafe();
   };
@@ -46,6 +48,7 @@ function feedOf<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, key
       return () => {
         listeners.delete(notify);
         if (listeners.size === 0) {
+          generation++;
           stop?.();
           stop = undefined;
           held = false;
@@ -53,6 +56,7 @@ function feedOf<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, key
       };
     },
     restart: () => {
+      generation++;
       stop?.();
       stop = undefined;
       held = false;
@@ -60,9 +64,10 @@ function feedOf<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, key
       if (listeners.size > 0) start();
     },
     publish: (value) => {
+      generation++;
       stop?.();
       stop = undefined;
-      held = true;
+      held = listeners.size > 0;
       show({ value, settled: true, failed: false });
     },
   };
