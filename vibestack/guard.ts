@@ -273,11 +273,61 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const RAGEL_LONG_FLAGS = new Set(["--asm", "--gas-x86-64-sys-v", "--nfa-term-check"]);
+
+function ragelWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "ragel") return [];
+  let output: string | undefined, input: string | undefined, graphviz = false;
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (RAGEL_LONG_FLAGS.has(name) && value === undefined) continue;
+      if (name === "--error-format" && (value === "gnu" || value === "msvc")) continue;
+      if (/^--nfa-(?:conds-depth|intermed-state-limit|final-state-limit)$/.test(name) && value !== undefined && /^\d+$/.test(value)) continue;
+      if ((name === "--nfa-breadth-check" || name === "--input-histogram") && value) continue;
+      return [];
+    }
+    if (word.length > 1 && word.startsWith("-") && word !== "-") {
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        if ("hH?v".includes(letter)) return [];
+        if ("sdnmlexVpLCDZJRAOUYKP".includes(letter)) {
+          if (letter === "V") graphviz = true;
+          continue;
+        }
+        if ("TFG".includes(letter)) {
+          if (!/^[0-2]$/.test(word[j + 1] ?? "") || j + 2 !== word.length) return [];
+          break;
+        }
+        if ("oISM".includes(letter)) {
+          const value = word.slice(j + 1) || words[++i];
+          if (!value) return [];
+          if (letter === "o") output = value;
+          break;
+        }
+        return [];
+      }
+      continue;
+    }
+    if (input !== undefined) return [];
+    input = word;
+  }
+  if (input === undefined) return [];
+  const target = output ?? (!graphviz && input.endsWith(".rh") ? `${input.slice(0, -3)}.h` : undefined);
+  if (!target || target === "-" || /^\/dev\/(?:null|stdout|stderr)\/?$/.test(target)) return [];
+  return [path.resolve(dir, target)];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)).concat(ragelWrites(command(words), dir));
   });
 }
 
