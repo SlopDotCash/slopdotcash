@@ -273,11 +273,103 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** re2c's long options that take no value: a run with one still writes its usual output. */
+const RE2C_LONG_FLAGS = new Set([
+  "--bit-vectors", "--captures", "--leftmost-captures", "--captvars", "--leftmost-captvars",
+  "--case-insensitive", "--case-inverted", "--case-ranges", "--computed-gotos",
+  "--computed-gotos-relative", "--conditions", "--start-conditions", "--ebcdic", "--ecb",
+  "--flex-syntax", "--goto-label", "--invert-captures", "--loop-switch", "--computed-continue",
+  "--nested-ifs", "--no-debug-info", "--no-generation-date", "--no-version", "--no-unsafe",
+  "--posix-captures", "--posix-captvars", "--recursive-functions", "--reusable", "--skeleton",
+  "--storable-state", "--tags", "--ucs2", "--wide-chars", "--utf8", "--utf-8", "--utf16", "--utf-16",
+  "--utf32", "--unicode", "--verbose", "--single-pass", "--debug-output", "--dump-adfa", "--dump-cfg",
+  "--dump-closure-stats", "--dump-dfa-det", "--dump-dfa-min", "--dump-dfa-tagopt", "--dump-dfa-tree",
+  "--dump-dfa-raw", "--dump-interf", "--dump-nfa", "--emit-dot", "--eager-skip", "--no-lookahead",
+  "--no-optimize-tags", "--stadfa",
+]);
+/** re2c's long options whose value names no output file. */
+const RE2C_LONG_VALUES = new Set([
+  "--api", "--empty-class", "--encoding-policy", "--input", "--input-encoding", "--lang",
+  "--location-format", "--syntax", "--dfa-minimization", "--posix-closure", "--posix-prectable",
+  "--fixed-tags",
+]);
+
+/**
+ * The files a re2c run writes: the `-o` output, plus any header and depfile it was asked for.
+ * Without `-o` the scanner goes to stdout and is not counted, but an explicit header or depfile
+ * still is. `--help`/`--version`/`--vernum`, an unrecognized option, a missing or empty value, a
+ * depfile without an output, or anything but exactly one input means nothing we can name.
+ */
+const re2cWrites = (words: string[], dir: string): string[] => {
+  const verb = path.basename(words[0] ?? "");
+  if (verb !== "re2c" && verb !== "re2go" && verb !== "re2rust") return [];
+  let output: string | undefined;
+  let header: string | undefined;
+  let depfile: string | undefined;
+  let inputs = 0;
+  const args = words.slice(1);
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (word === "--") {
+      inputs += args.length - i - 1;
+      break;
+    }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const inline = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "--help" || name === "--version" || name === "--vernum") return [];
+      if (RE2C_LONG_FLAGS.has(name)) {
+        if (inline !== undefined) return [];
+      } else if (
+        name === "--output" ||
+        name === "--header" ||
+        name === "--type-header" ||
+        name === "--depfile" ||
+        RE2C_LONG_VALUES.has(name)
+      ) {
+        const taken = inline ?? args[++i];
+        if (!taken) return [];
+        if (name === "--output") output = taken;
+        else if (name === "--header" || name === "--type-header") header = taken;
+        else if (name === "--depfile") depfile = taken;
+      } else return [];
+    } else if (word === "-") inputs++;
+    else if (word.startsWith("-")) {
+      if (/^-W(?:error-?|no-(?:error-)?)?[a-z0-9_-]*$/.test(word)) continue;
+      for (let j = 1; j < word.length; j++) {
+        const flag = word[j]!;
+        if (flag === "h" || flag === "v" || flag === "V" || flag === "?") return [];
+        else if ("bcdeDfgPrSTuwx81i".includes(flag)) continue;
+        else if ("Iot".includes(flag)) {
+          let taken = word.slice(j + 1);
+          if (taken.startsWith("=")) taken = taken.slice(1);
+          if (!taken) taken = args[++i] ?? "";
+          if (!taken) return [];
+          if (flag === "o") output = taken;
+          else if (flag === "t") header = taken;
+          break;
+        } else return [];
+      }
+    } else inputs++;
+  }
+  if (inputs !== 1) return [];
+  if (depfile && !output) return [];
+  return [output, header, depfile]
+    .filter((target): target is string => Boolean(target))
+    .filter((target) => !["-", "/dev/null", "/dev/stdout", "/dev/stderr", "stdout", "stderr"].includes(target))
+    .map((target) => path.resolve(dir, target));
+};
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])]
+      .filter(Boolean)
+      .map((target) => path.resolve(dir, target))
+      .concat(re2cWrites(command(words), dir));
   });
 }
 
