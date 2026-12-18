@@ -401,8 +401,8 @@ function attributionProblem(registry: Registry, attribution: ModelAttribution, r
     ?? (attribution.status === "self-reported" ? undefined : `${path}.status must be self-reported`)
 }
 
-function compareOmittedCredits(left: OmittedReviewCredit, right: OmittedReviewCredit) {
-  return left.pullRequestId.localeCompare(right.pullRequestId, "en") || left.reviewId.localeCompare(right.reviewId, "en")
+export function compareOmittedCredits(left: OmittedReviewCredit, right: OmittedReviewCredit) {
+  return compareCodeUnits(left.pullRequestId, right.pullRequestId) || compareCodeUnits(left.reviewId, right.reviewId)
 }
 
 function omittedReviewCreditProblem(registry: Registry, credit: OmittedReviewCredit, raw: unknown, path: string, repositoryIds: ReadonlyArray<string>): Problem {
@@ -687,12 +687,12 @@ export function ranksProblem(leaders: ReadonlyArray<LeaderboardEntry>, allowLega
   return competition || legacy ? undefined : "snapshot.leaders must use equal-score competition ranks"
 }
 
-function compareExclusions(left: ReviewExclusion, right: ReviewExclusion): number {
-  return left.pullRequestId.localeCompare(right.pullRequestId, "en") || left.reviewId.localeCompare(right.reviewId, "en")
+export function compareExclusions(left: ReviewExclusion, right: ReviewExclusion): number {
+  return compareCodeUnits(left.pullRequestId, right.pullRequestId) || compareCodeUnits(left.reviewId, right.reviewId)
 }
 
-function compareOpportunities(left: ScoreOpportunity, right: ScoreOpportunity): number {
-  return millis(right.occurredAt) - millis(left.occurredAt) || left.source.number - right.source.number || left.id.localeCompare(right.id)
+export function compareOpportunities(left: ScoreOpportunity, right: ScoreOpportunity): number {
+  return millis(right.occurredAt) - millis(left.occurredAt) || left.source.number - right.source.number || compareCodeUnits(left.id, right.id)
 }
 
 const actionabilityRank: Readonly<Record<string, number>> = { actionable: 0, blocked: 1, draft: 2 }
