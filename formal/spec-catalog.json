@@ -22407,7 +22407,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "eb8d05eb972756f846fd3c297db8a4080b4d565a56e89010f638083b620c640c",
+      "sha256": "5cffe6b914ff90da560e8028f038e195f9e64e3cd615757943b2890fffee5d80",
       "module": "points__census",
       "stories": [
         {
@@ -22726,12 +22726,17 @@
             "lawRelatedReadAgainIsNeverUnchanged",
             "decisionReused",
             "lawChangedRowsRecompute",
-            "lawMemberReadAgainRecomputes"
+            "lawMemberReadAgainRecomputes",
+            "AuditedEntry",
+            "auditedEntry",
+            "lawUnreadAuditKeepsTheEntry",
+            "lawADifferenceNeverKeepsTheEntry",
+            "lawUnprovableEntryIsDropped"
           ]
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 916,
+          "line": 923,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -22745,7 +22750,7 @@
         },
         {
           "heading": "Story: Delta collection / A full read is saved before its last steps, and a later run finishes from it",
-          "line": 982,
+          "line": 989,
           "definitions": [
             "savedReadMaxAgeMs",
             "ResumeVerdict",
@@ -22757,7 +22762,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 1031,
+          "line": 1038,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22770,7 +22775,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently",
-          "line": 1070,
+          "line": 1077,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -22814,11 +22819,11 @@
         },
         {
           "target": "./collectionMemo.md",
-          "line": 921
+          "line": 928
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 922
+          "line": 929
         }
       ]
     },

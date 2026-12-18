@@ -44,13 +44,15 @@ export function readingOnly(memo: ImplementationMemo | undefined, live: Readonly
     auditOneIn: 0,
     stats: { ...memo.stats },
     effect audits(_repositoryNodeId, key) {
-      return key.endsWith(lineAuditSuffix) && live.has(key.slice(0, -lineAuditSuffix.length))
+      return live.has(key.endsWith(lineAuditSuffix) ? key.slice(0, -lineAuditSuffix.length) : key)
     },
-    effect auditPrevious() {},
-    effect auditDigest() {},
+    effect auditPrevious() {
+      return false
+    },
+    auditDigest: () => false,
     previous: (repositoryNodeId, prior) => memo.previous(repositoryNodeId, prior),
     effect rememberPrevious() {},
-    digest: (repositoryNodeId, source) => (live.has(source.id) ? undefined : memo.digest(repositoryNodeId, source)),
+    digest: (repositoryNodeId, source) => memo.digest(repositoryNodeId, source),
     effect rememberDigest() {},
     lineProof: (repositoryNodeId, source) => memo.lineProof(repositoryNodeId, source),
     effect rememberLineProof() {},
