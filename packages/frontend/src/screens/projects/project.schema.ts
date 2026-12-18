@@ -27,6 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
+  fundingState: Schema.optional(Schema.Literals(["pledged", "committed", "external-opportunity"])),
 });
 
 const Bounty = Schema.Struct({
@@ -63,7 +64,9 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => {
+  return project.reward.fundingState !== "committed" && project.reward.reviewBudget?.fundingState !== "committed";
+}, { expected: "the project reward does not claim committed funding still holds once more still holds once more still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
