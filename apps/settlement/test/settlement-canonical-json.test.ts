@@ -21,4 +21,18 @@ describe("canonicalJson", () => {
       },
     );
   });
+
+  it("never throws on bigint or circular values, which have no JSON form", () => {
+    const circular: Record<string, unknown> = { a: 1 };
+    circular.self = circular;
+    assert.deepStrictEqual(
+      {
+        bigint: canonicalJson(1n),
+        nestedBigint: canonicalJson({ a: 1n, b: 2 }),
+        listBigint: canonicalJson([1n, 2]),
+        circular: canonicalJson(circular),
+      },
+      { bigint: "undefined", nestedBigint: '{"b":2}', listBigint: "[null,2]", circular: '{"a":1}' },
+    );
+  });
 });
