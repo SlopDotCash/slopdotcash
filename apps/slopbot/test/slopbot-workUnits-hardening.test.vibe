@@ -482,10 +482,12 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     }))
   })
 
-  it.effect(`Revert verification reads every changed-file page before judging overlap with a large target pull (spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order")`, () => effect {
+  it.effect(`Revert verification reads every available changed-file page and refuses incomplete file evidence (spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order")`, () => effect {
     const targetFiles = Array.from({ length: 150 }, (_, index) => ({ filename: `src/f${index}.ts` }))
+    const cappedFiles = Array.from({ length: 3_000 }, (_, index) => ({ filename: `src/capped${index}.ts` }))
     const filesByPull = new Map([
       [7, targetFiles],
+      [10, cappedFiles],
       [8, targetFiles.slice(0, 60)],
       [9, targetFiles.slice(60)],
     ])
@@ -524,6 +526,11 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
         return try verifiedRevertPull("ada/core", 9, revertPull(9))
       }
     })
-    try Effect.try(() => assert.deepStrictEqual({ partial, wide }, { partial: false, wide: true }))
+    const capped = try (effect {
+      provide fakeGitHub {
+        return try verifiedRevertPull("ada/core", 10, revertPull(10))
+      }
+    })
+    try Effect.try(() => assert.deepStrictEqual({ partial, wide, capped }, { partial: false, wide: true, capped: false }))
   })
 })

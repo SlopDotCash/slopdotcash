@@ -181,7 +181,8 @@ function bodyMentionsSha(body: string, shas: ReadonlyArray<string>): boolean {
 
 effect function pullFilePaths(repository: string, number: number) {
   const paths = new Set<string>()
-  for (let page = 1; ; page += 1) {
+  // GitHub lists at most 3,000 files. A full final page cannot establish completeness.
+  for (let page = 1; page <= 30; page += 1) {
     const files = (try GitHub).json(`/repos/${repository}/pulls/${number}/files?per_page=100&page=${page}`, Schema.Array(PullFileName)) catch () => undefined
     if (files === undefined) return undefined
     for (const file of files) {
@@ -190,6 +191,7 @@ effect function pullFilePaths(repository: string, number: number) {
     }
     if (files.length < 100) return paths
   }
+  return undefined
 }
 
 export effect function verifiedRevertPull(repository: string, pullNumber: number, pull: typeof PullState.Type) {
