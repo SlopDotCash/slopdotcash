@@ -1,0 +1,11 @@
+// spec/backend/email.md, "Unsubscribe withdraws both categories only for the destination version its token was issued for"
+import { assert, describe, it } from "@effect/vitest"
+import { Unsubscribed } from "../src/client/email.vibe"
+
+describe("unsubscribed shape", () => {
+  it("names both categories withdrawn", () => {
+    assert.strictEqual(Schema.is(Unsubscribed)({ enabled: false, securityEnabled: false }), true)
+    assert.strictEqual(Schema.is(Unsubscribed)({ enabled: true, securityEnabled: false }), false)
+    assert.strictEqual(Schema.is(Unsubscribed)({ enabled: false, securityEnabled: true }), false)
+  })
+})

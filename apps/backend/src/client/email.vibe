@@ -20,7 +20,7 @@ export schema ConsentSaved { readonly enabled: boolean; readonly securityEnabled
 export schema VerificationRequest { readonly email: string; readonly enabled: boolean; readonly idempotencyKey: string; readonly securityEnabled: boolean }
 export schema VerifyRequest { readonly token: string }
 export schema UnsubscribeRequest { readonly token: string }
-export schema Unsubscribed { readonly enabled: boolean; readonly securityEnabled: boolean }
+export schema Unsubscribed { readonly enabled: false; readonly securityEnabled: false }
 
 const email = { access: "public", limitKib: 2, rejected: "email_unavailable", cache: "private" } as const
 
