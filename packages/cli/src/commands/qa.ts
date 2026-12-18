@@ -52,11 +52,11 @@ export async function runQa(
     positionals: resolvedPositionals,
     strings: [
       ["--base", flags.base],
-      ["--story", flags.story],
+      ["--story", flags.story?.trim()],
       ["--status", flags.status],
       ["--evidence", flags.evidence],
       ["--note", flags.note],
-      ["--branch", flags.branch],
+      ["--branch", flags.branch?.trim()],
     ],
     booleans: [
       ["--changed", flags.changed],
