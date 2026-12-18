@@ -144,6 +144,17 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts HODL, Kourify, Passmint and HASP credentials", () => {
+    const tokens = ["hodl_live_A1b2C3d4E5f6G7h8I9j0K1L2", "hodl_sbx_Z9y8X7w6V5u4T3s2R1q0P9O8N7", "krf_live_a1b2c3d4.X9y8W7v6U5t4S3r2Q1p0O9n8M7l6K5j4", "krf_test_z9y8x7w6.A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6", "pmk_live_A1b2C3d4E5f6G7h8I9j0K1L2", "pmk_test_Z9y8X7w6V5u4T3s2R1q0P9O8N7", "hasp_api_live_7K9M2P4Q8R3T5V6W9X2Y4Z7A3B5C8D6E", "hasp_agt_test_3F6H9K2M5P8R4T7V9X3Y6Z2A5B8C4D7E"];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = ["hodl_live_short", "hodl_sbx_aaaaaaaaaaaaaaaaaaaa", "krf_live_short", "krf_live_a1b2c3d4.A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1B", "pmk_live_short", "pmk_test_aaaaaaaaaaaaaaaaaaaa", "hasp_api_live_short", "hasp_api_live_aaaaaaaaaaaaaaaaaaaa"].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
