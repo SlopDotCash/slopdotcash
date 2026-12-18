@@ -24,4 +24,5 @@ it(`refuses a project where the project links x entry is an x profile url still 
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", x: "https://x.com/demo?ref=1" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", x: "https://example.com/demo" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", x: "https://x.com/demo/status/1" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", x: 123 } }))).toBeUndefined();
 });
