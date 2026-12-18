@@ -273,11 +273,117 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const LZOP_LONG: Record<string, string> = {
+  "--fast": "1", "--best": "9", "--decompress": "d", "--uncompress": "d", "--extract": "x",
+  "--test": "t", "--list": "l", "--info": "i", "--sysinfo": "I", "--license": "L",
+  "--help": "h", "--version": "V", "--stdout": "c", "--to-stdout": "c", "--output": "o",
+  "--path": "p", "--force": "f", "--no-checksum": "F", "--no-name": "n", "--name": "N",
+  "--no-mode": "M", "--no-time": "T", "--suffix": "S", "--keep": "k", "--unlink": "U",
+  "--delete": "U", "--crc32": "R", "--no-warn": "W", "--ignore-warn": "G", "--quiet": "q",
+  "--silent": "q", "--verbose": "v", "--no-stdin": "E", "--filter": "A", "--checksum": "C",
+  "--no-color": "O", "--mono": "O", "--color": "O", "--ls": "J",
+};
+
+function lzopWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "lzop") return [];
+  let mode = "compress", stdout = false, options = true, stored = false, force = 0;
+  let suffix = ".lzo";
+  let output: string | undefined, outDir: string | undefined;
+  const operands: string[] = [];
+  const setValue = (letter: string, value: string) => {
+    if (value === "") return false;
+    if (letter === "o") { output = value; return true; }
+    if (letter === "S") {
+      if (!/^\.[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value)) return false;
+      suffix = value; return true;
+    }
+    if (letter === "A") return /^(?:[1-9]|1[0-6])$/.test(value);
+    if (letter === "J") return /^[FGQ]*$/.test(value);
+    return true;
+  };
+  const setFlag = (letter: string) => {
+    if (letter === "c") stdout = true;
+    else if (letter === "d") mode = "decompress";
+    else if (letter === "x") { mode = "decompress"; stored = true; }
+    else if ("tlhHILViJ".includes(letter)) mode = "none";
+    else if (letter === "f") force++;
+    else if (letter === "N" || letter === "P") stored = true;
+  };
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const letter = LZOP_LONG[eq === -1 ? word : word.slice(0, eq)];
+      if (letter === undefined) return [];
+      if ("oSA".includes(letter)) {
+        const value = eq === -1 ? words[++i] : word.slice(eq + 1);
+        if (value === undefined || !setValue(letter, value)) return [];
+      } else if (letter === "p") {
+        if (eq !== -1 && word.slice(eq + 1) === "") return [];
+        outDir = eq === -1 ? "" : word.slice(eq + 1);
+      } else if (letter === "J") {
+        if (eq !== -1 && !setValue(letter, word.slice(eq + 1))) return [];
+        setFlag(letter);
+      } else if (eq !== -1) return [];
+      else setFlag(letter);
+      continue;
+    }
+    if (options && word.length > 1 && word.startsWith("-")) {
+      let consumed = false;
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        const rest = word.slice(j + 1);
+        if (letter === "o" || letter === "S") {
+          let value = rest;
+          if (value === "") {
+            if (words[i + 1] === undefined) return [];
+            value = words[i + 1]!;
+            consumed = true;
+          }
+          if (!setValue(letter, value)) return [];
+          break;
+        }
+        if (letter === "p") { outDir = rest; break; }
+        if (/\d/.test(letter)) { if (letter === "0") return []; continue; }
+        if (!"dxtlhHILVqvcfFnNPkUC".includes(letter)) return [];
+        setFlag(letter);
+      }
+      if (consumed) i++;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (stdout || mode === "none") return [];
+  if (output !== undefined) return [path.resolve(dir, output)];
+  if (mode === "decompress" && stored) return [];
+  const out: string[] = [];
+  for (const operand of operands) {
+    if (operand === "-") continue;
+    let name: string;
+    if (mode === "decompress") {
+      if (operand.endsWith(suffix) && operand.length > suffix.length) name = operand.slice(0, -suffix.length);
+      else if (suffix === ".lzo" && operand.endsWith(".tzo") && operand.length > 4) name = `${operand.slice(0, -4)}.tar`;
+      else continue;
+    } else {
+      if (operand.endsWith(suffix) && force < 2) continue;
+      name = `${operand}${suffix}`;
+    }
+    out.push(outDir === undefined ? path.resolve(dir, name) : path.resolve(dir, outDir, path.basename(name)));
+  }
+  return out;
+}
+
+/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i`, `perl -i` or lzop, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])]
+      .filter(Boolean)
+      .map((target) => path.resolve(dir, target))
+      .concat(lzopWrites(command(words), dir));
   });
 }
 
