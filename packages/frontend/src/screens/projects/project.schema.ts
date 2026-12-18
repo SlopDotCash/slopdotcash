@@ -51,7 +51,7 @@ const fundingRouteAssets: Record<string, string> = { base: "USDC", bitcoin: "BTC
 
 function fundingBase58Length(value: string): number | undefined {
   const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  if (value.length < 32 || value.length > 44 || !/^[1-9A-HJ-NP-Za-km-z]+$/u.test(value)) return undefined;
+  if (value.length < 26 || value.length > 44 || !/^[1-9A-HJ-NP-Za-km-z]+$/u.test(value)) return undefined;
   let number = 0n;
   for (const character of value) number = number * 58n + BigInt(alphabet.indexOf(character));
   let bytes = 0;
@@ -95,8 +95,8 @@ function fundingBitcoinAddress(value: string): boolean {
 
 function fundingAddressValid(network: string, address: string): boolean {
   if (network === "solana") return address !== "11111111111111111111111111111111" && fundingBase58Length(address) === 32;
-  if (network === "bitcoin") return fundingBitcoinAddress(address);
-  return /^0x[0-9a-f]{40}$/u.test(address) && address !== "0x0000000000000000000000000000000000000000";
+  if (network === "bitcoin") return fundingBitcoinAddress(address) || (/^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/u.test(address) && fundingBase58Length(address) === 25);
+  return /^0x[0-9a-fA-F]{40}$/u.test(address) && !/^0x0{40}$/u.test(address);
 }
 
 const FundingRouteTime = Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "a project funding route is a supported receiving route" }));
@@ -104,7 +104,7 @@ const FundingRouteTime = Schema.String.check(Schema.makeFilter((value) => /^\d{4
 const FundingRoute = Schema.Struct({ network: Schema.String, asset: Schema.String, address: Schema.String, effectiveAt: FundingRouteTime, replacedAt: Schema.NullOr(FundingRouteTime) }).check(Schema.makeFilter((route) => fundingRouteAssets[route.network] === route.asset && fundingAddressValid(route.network, route.address) && (route.replacedAt === null || route.replacedAt > route.effectiveAt), { expected: "a project funding route is a supported receiving route" }));
 
 const FundingAddresses = Schema.Array(FundingRoute).check(Schema.makeFilter((routes) => {
-  if (routes.length > 32) return false;
+  if (routes.length === 0 || routes.length > 32) return false;
   const seen = new Set<string>();
   const histories = new Map<string, Array<{ readonly effectiveAt: string; readonly replacedAt: string | null }>>();
   for (const route of routes) {
