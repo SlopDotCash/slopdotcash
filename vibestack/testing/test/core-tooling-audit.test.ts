@@ -144,6 +144,38 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Vidcli, PASE, MeloData and NadiFin credentials", () => {
+    const tokens = [
+      "vidcli_live_Ab3dEf6hAb3dEf6hAb3dEf6hAb3dEf6hAb3dEf6hAb3dEf6hA",
+      "vidcli_live_Zy9xWv8uZy9xWv8uZy9xWv8uZy9xWv8uZy9xWv8uZy9xWv8uZ",
+      "pase_0123abcd_0123456789abcdef0123456789abcdef0123456789abcdef",
+      "pase_fedcba98_fedcba9876543210fedcba9876543210fedcba9876543210",
+      "melo_sk_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "melo_sk_fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "ndf_live_89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567",
+      "ndf_live_76543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba98",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(redactPayload({ note: token })).toEqual({ note: "[REDACTED]" });
+    }
+    const benign = [
+      "vidcli_live_short",
+      "pase_short",
+      "melo_sk_short",
+      "ndf_live_short",
+      "vidcli_live_Ab3dEf6hAb3dEf6hAb3dEf6hAb3dEf6hAb3dEf6hAb3dEf6h",
+      "pase_0123abcd_0123456789abcdef0123456789abcdef0123456789abcde",
+      "melo_sk_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde",
+      "ndf_live_89abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456",
+    ];
+    for (const value of benign) {
+      expect(redactStringSecrets(value)).toBe(value);
+      expect(findSecrets({ note: value })).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
