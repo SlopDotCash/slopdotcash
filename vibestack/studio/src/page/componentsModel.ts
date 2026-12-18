@@ -160,11 +160,11 @@ export function isLayoutComponent(component: Component, hierarchy: Hierarchy): b
   return isLayoutContainer(component, hierarchy.byName) || hierarchy.parentOf.has(component.name);
 }
 
-function modelPropName(component: Component): string | undefined {
+export function modelPropName(component: Component): string | undefined {
   if (!component.model) return undefined;
   const mod = component.model.module.toLowerCase();
   const st = component.model.state.toLowerCase();
-  const exact = component.props.find((p) => p.name.toLowerCase() === mod || p.name.toLowerCase() === st);
+  const exact = component.props.find((p) => p.kind === "object" && (p.name.toLowerCase() === mod || p.name.toLowerCase() === st));
   if (exact) return exact.name;
   const modelStory = component.stories.find((s) => s.kind === "model");
   if (modelStory) {
