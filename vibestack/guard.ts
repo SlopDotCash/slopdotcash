@@ -273,11 +273,59 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const CWEBP_FLAGS = new Set(["-lossless", "-mt", "-low_memory", "-af", "-jpeg_like", "-strong", "-nostrong", "-sharp_yuv", "-v", "-print_psnr", "-print_ssim", "-print_lsim", "-progress", "-quiet", "-short", "-exact", "-noalpha", "-noasm"]);
+const CWEBP_VALUES: Record<string, number> = {
+  "-o": 1, "-near_lossless": 1, "-q": 1, "-z": 1, "-alpha_q": 1, "-preset": 1, "-m": 1,
+  "-size": 1, "-psnr": 1, "-pass": 1, "-f": 1, "-sharpness": 1, "-sns": 1, "-segments": 1,
+  "-partition_limit": 1, "-map": 1, "-pre": 1, "-alpha_filter": 1, "-alpha_method": 1,
+  "-blend_alpha": 1, "-hint": 1, "-metadata": 1, "-resize": 2, "-s": 2, "-crop": 4,
+};
+const CWEBP_ENUMS: Record<string, Set<string>> = {
+  "-preset": new Set(["default", "photo", "picture", "drawing", "icon", "text"]),
+  "-alpha_filter": new Set(["none", "fast", "best"]),
+  "-hint": new Set(["photo", "picture", "graph"]),
+};
+
+function cwebpWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "cwebp") return [];
+  let output: string | undefined, input: string | undefined;
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "") return [];
+    if (word === "--") {
+      if (input !== undefined || i + 1 >= words.length) return [];
+      input = words[i + 1];
+      break;
+    }
+    if (word.length > 1 && word.startsWith("-")) {
+      if (word === "-h" || word === "-help" || word === "-H" || word === "-longhelp" || word === "-version") return [];
+      if (CWEBP_FLAGS.has(word)) continue;
+      const arity = CWEBP_VALUES[word];
+      if (arity === undefined) return [];
+      const values = words.slice(i + 1, i + 1 + arity);
+      if (values.length < arity || values.some((value) => value === "")) return [];
+      if (word === "-o") output = values[0];
+      else if (CWEBP_ENUMS[word] && !CWEBP_ENUMS[word]!.has(values[0]!)) return [];
+      else if (word === "-metadata" && !values[0]!.split(",").every((part) => ["all", "none", "exif", "icc", "xmp"].includes(part))) return [];
+      else if (!CWEBP_ENUMS[word] && word !== "-metadata" && word !== "-blend_alpha" && !values.every((value) => /^-?\d+(?:\.\d+)?$/.test(value))) return [];
+      i += arity;
+      continue;
+    }
+    if (input !== undefined) return [];
+    input = word;
+  }
+  if (input === undefined || output === undefined) return [];
+  if (output === "-" || /^\/dev\/(?:null|stdout|stderr)\/?$/.test(output)) return [];
+  return [path.resolve(dir, output)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a cwebp run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(cwebpWrites(command(words), dir));
   });
 }
 
