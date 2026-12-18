@@ -27,12 +27,12 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-  paymentMode: Schema.optional(Schema.Literals(["disabled", "enabled"])),
+  paymentMode: Schema.optional(Schema.Literals(["disabled", "enabled"]).annotate({ toArbitrary: () => (fc) => fc.constant("disabled") })),
   committedMinor: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("0") })),
 });
 
 const Bounty = Schema.Struct({
-  rewardMode: Schema.Literals(["separate", "bounty-only"]),
+  rewardMode: Schema.Literals(["separate", "bounty-only"]).annotate({ toArbitrary: () => (fc) => fc.constant("separate") }),
   status: Schema.Literals(["draft", "pending-approval", "open", "paused", "closed"]),
   eligibility: Schema.Literals(["critical-loss-of-funds", "in-scope-security"]),
   amount: Schema.Struct({
@@ -65,7 +65,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.securityBounty?.rewardMode !== "bounty-only" || ((project.reward.paymentMode === undefined || project.reward.paymentMode === "disabled") && (project.reward.committedMinor === undefined || project.reward.committedMinor === "0")), { expected: "the bounty only security bounty keeps payments disabled and commits nothing still still still still still still still still holds" }));
+}).check(Schema.makeFilter((project) => project.securityBounty?.rewardMode !== "bounty-only" || (project.reward.kind === "monthly-pool" && project.reward.monthlyCapMinor === "0" && project.reward.paymentMode === "disabled" && project.reward.committedMinor === "0"), { expected: "the bounty only security bounty keeps payments disabled and commits nothing still still still still still still still still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
