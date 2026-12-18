@@ -85,6 +85,8 @@ function wireOf(text: string): { readonly model?: unknown; readonly max_tokens?:
 }
 
 /** @throws {never} */
+const claimedGates = new WeakSet<WireGate>();
+
 export function boundedFetch(gate: WireGate, dryRun: boolean, spentMicroUsd: number, send: typeof fetch): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
@@ -92,16 +94,22 @@ export function boundedFetch(gate: WireGate, dryRun: boolean, spentMicroUsd: num
       gate.stop = reason;
       throw new Error(reason);
     };
-    if (request.url !== screeningEndpoint || request.method !== "POST" || gate.sent) stop("request-bound");
-    const body = await request.text();
-    const wire = wireOf(body);
-    if (wire?.model !== screeningModel || wire.max_tokens !== outputTokens) stop("request-bound");
-    const bytes = new TextEncoder().encode(body).byteLength;
-    if (bytes > maximumRequestBytes) stop("request-bound");
-    if (priceBoundMicroUsd(bytes) > maximumMicroUsd) stop("price-bound");
-    if (spentMicroUsd + maximumMicroUsd > totalMaximumMicroUsd) stop("total-over-budget");
-    if (dryRun) stop("dry-run");
-    gate.sent = true;
-    return send(request.url, { method: "POST", headers: request.headers, body, redirect: "manual", signal: request.signal });
+    if (claimedGates.has(gate)) stop("request-bound");
+    claimedGates.add(gate);
+    try {
+      if (request.url !== screeningEndpoint || request.method !== "POST" || gate.sent) stop("request-bound");
+      const body = await request.text();
+      const wire = wireOf(body);
+      if (wire?.model !== screeningModel || wire.max_tokens !== outputTokens) stop("request-bound");
+      const bytes = new TextEncoder().encode(body).byteLength;
+      if (bytes > maximumRequestBytes) stop("request-bound");
+      if (priceBoundMicroUsd(bytes) > maximumMicroUsd) stop("price-bound");
+      if (spentMicroUsd + maximumMicroUsd > totalMaximumMicroUsd) stop("total-over-budget");
+      if (dryRun) stop("dry-run");
+      gate.sent = true;
+      return await send(request.url, { method: "POST", headers: request.headers, body, redirect: "manual", signal: request.signal });
+    } finally {
+      claimedGates.delete(gate);
+    }
   };
 }
