@@ -99,7 +99,7 @@ function feedItem(post: LivePost): string {
 
 /** @throws {never} */
 export function feedXml(posts: ReadonlyArray<ListedPost>, limit: number): string {
-  const live = posts.filter(isLive).slice(0, limit);
+  const live = posts.filter(isLive).slice(0, Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : 0);
   const changed = newest(live);
   const channel = [
     element("title", "Slop blog"),
