@@ -108,7 +108,9 @@ export schema Checked { readonly setup: SetupStatus }
 export schema MyApplications { readonly applications: ReadonlyArray<PublicApplication> }
 export schema Cancelled { readonly application: PublicApplication }
 export schema OwnedRepository { readonly repository: string; readonly description: string | null }
-export schema OwnedRepositories { readonly repositories: ReadonlyArray<OwnedRepository> }
+const OwnedRepositoryList = Schema.Array(OwnedRepository).check(Schema.isMaxLength(2000)).check(Schema.makeFilter((value: ReadonlyArray<OwnedRepository>) => new Set(value.map((entry) => entry.repository)).size === value.length))
+
+export schema OwnedRepositories { readonly repositories: OwnedRepositoryList }
 export schema RepositoryOwner { readonly login: string; readonly actorId: string; readonly nodeId: string; readonly kind: "individual" | "organization" }
 export schema VerifiedLicense { readonly state: "verified"; readonly spdx: string; readonly commitSha: string; readonly fileSha256: string }
 export schema UnknownLicense { readonly state: "unknown"; readonly reason: string }

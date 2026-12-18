@@ -1,0 +1,12 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { OwnedRepositories } from "../src/client/projectSetup.vibe"
+
+describe("owned repositories bound shape", () => {
+  it("bounds the list and names each repository once", () => {
+    const entry = (repository: string) => ({ repository, description: null })
+    assert.strictEqual(Schema.is(OwnedRepositories)({ repositories: [entry("owner/one"), entry("owner/two")] }), true)
+    assert.strictEqual(Schema.is(OwnedRepositories)({ repositories: [entry("owner/one"), entry("owner/one")] }), false)
+    assert.strictEqual(Schema.is(OwnedRepositories)({ repositories: Array.from({ length: 2001 }, (_, index) => entry(`owner/repo-${index}`)) }), false)
+  })
+})
