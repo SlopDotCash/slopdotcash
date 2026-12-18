@@ -64,6 +64,6 @@ export function isIntegrationBranch(value: unknown): value is string {
       const code = character.charCodeAt(0);
       return code > 32 && code !== 127;
     }) &&
-    value.split("/").every((part) => part !== "" && !part.startsWith(".") && !part.endsWith(".lock"))
+    value.split("/").every((part) => part !== "" && !part.startsWith(".") && !part.endsWith(".") && !part.endsWith(".lock"))
   );
 }
