@@ -144,6 +144,17 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Fr8Labs, Crew Rivet, Formfeed and DURUM credentials", () => {
+    const tokens = ["fr8_live_0123456789ab_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9t0U1v", "fr8_test_fedcba987654_Z9y8X7w6V5u4T3s2R1q0P9O8N7M6L5K4J3I2H1G0F9e", "crk_live_Ab12Cd34_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9t0U1v2W3x4Y", "crk_test_Zy98Xw76_Z9y8X7w6V5u4T3s2R1q0P9O8N7M6L5K4J3I2H1G0F9e8D7c6B", "ff_live_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9t0U1v", "ff_test_Z9y8X7w6V5u4T3s2R1q0P9O8N7M6L5K4J3I2H1G0F9e", "durum_sk_live_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6", "durum_sk_live_Z9y8X7w6V5u4T3s2R1q0P9O8N7M6L5K4"];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = ["fr8_live_short", "fr8_live_0123456789ab_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9t0U1", "crk_live_short", "crk_live_Ab12Cd34_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p6Q7r8S9t0U1v2W3x4", "ff_live_short", "ff_test_Z9y8X7w6V5u4T3s2R1q0P9O8N7M6L5K4J3I2H1G0F9", "durum_sk_live_short", "durum_sk_live_A1b2C3d4E5f6G7h8I9j0K1L2M3n4O5p"].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
