@@ -52,6 +52,7 @@ export function decodePrizeSplit(split: Hex, chunks: Hex): PrizeSplitState | und
   try {
     const [, , , round, proposedAt, objected, committed] = decodeFunctionResult({ abi: stateAbi, functionName: "split", data: split });
     const [count, committedChunks, voided] = decodeFunctionResult({ abi: stateAbi, functionName: "splitChunks", data: chunks });
+    if (committedChunks > count) return undefined;
     return { round, proposedAt, chunks: count, objected, committed, committedChunks, voided };
   } catch {
     return undefined;
