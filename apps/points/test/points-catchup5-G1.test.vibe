@@ -214,6 +214,31 @@ effect function unsplittableSearch(tolerant: boolean, totalCount: number, return
   return { collected: typeof collected === "string" ? collected : collected.map((node) => node.id), left }
 }
 
+effect function minimumSliceWithinRetry(reconciles: boolean) {
+  const stats = { searchSliceCount: 0 }
+  const parent = try searchRange(from, from + 2_000)
+  const left = try searchRange(from, from + 1_000)
+  const markers: string[] = []
+  let parentReads = 0
+  function read(range: string): SearchPage<Reference> {
+    if (range === parent) {
+      parentReads += 1
+      return { totalCount: 950, nodes: [], hasNextPage: false, endCursor: null }
+    }
+    const ids = range === left
+      ? ["A", "B", reconciles && parentReads === 2 ? "C" : "A"]
+      : Array.from({ length: 947 }, (_, index) => `R_${index}`)
+    return { totalCount: ids.length, nodes: ids.map((id) => ({ id })), hasNextPage: false, endCursor: null }
+  }
+  const result = try collectSearch({
+    read: (range) => Effect.sync(() => read(range)),
+    id: (node: Reference) => node.id,
+    stats,
+    churn: (_ids, range) => { markers.push(range) },
+  }, from, from + 2_000)
+  return { count: result.length, parentReads, markers }
+}
+
 it.effect('A split Search range whose children disagree with the parent is repeated once and a second disagreement refuses the snapshot (spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
   const reconciled = try driftingSplitSearch(true)
   const drifting = try driftingSplitSearch(false)
@@ -232,6 +257,8 @@ it.effect('A split Search range whose children disagree with the parent is repea
       cappedKept: try unsplittableSearch(true, 1001, 1000),
       cappedStrict: try unsplittableSearch(false, 1001, 1000),
       cappedComplete: try unsplittableSearch(true, 960, 960),
+      nestedReconciled: try minimumSliceWithinRetry(true),
+      nestedKept: try minimumSliceWithinRetry(false),
     },
     {
       reconciled: { collected: Array.from({ length: 587 }, (_, index) => `I_${index}`), parentStarts: 2, slices: 4, queries: 19, left: [] },
@@ -242,6 +269,8 @@ it.effect('A split Search range whose children disagree with the parent is repea
       cappedKept: { collected: Array.from({ length: 1000 }, (_, index) => `I_${index}`), left: [{ ids: 0, range: secondRange }] },
       cappedStrict: { collected: capped, left: [] },
       cappedComplete: { collected: Array.from({ length: 960 }, (_, index) => `I_${index}`), left: [] },
+      nestedReconciled: { count: 950, parentReads: 2, markers: [] },
+      nestedKept: { count: 949, parentReads: 2, markers: [secondRange, try searchRange(from, from + 2_000)] },
     },
   )
 })

@@ -469,14 +469,16 @@ whatever millisecond the collection time carries (the old collector got the
 same ranges by truncating its collection time to a whole second,
 `parseIsoDate`). A range whose first page reports a
 `totalCount` of 950 or more, or whose cursor pages deduplicate by node ID to a
-count other than that `totalCount`, is split at its midpoint into two halves,
-each collected the same way; a range of one second (1,000 ms) or less is never
-split, and refuses the snapshot in a `strict` collection. The deduplicated
-union of the two halves must equal the parent's `totalCount`. The first such
-mismatch, at any depth, discards every reference of that attempt and repeats
-the original range the collection asked for once, with the same client (its
-request accounting, cutoff and completeness checks carry over). A mismatch in
-the repeat refuses
+count other than that `totalCount`, is split at its midpoint into two halves
+when the range can be split. A minimum-size range (1,000 ms or less)
+cannot split. In a `strict` collection it refuses the snapshot if the first
+count meets the split threshold or the final unique count disagrees. In
+`full` and `delta` the minimum-size range reads the cursor chain even at
+the threshold. A complete count is kept without a marker.
+The deduplicated union of the two halves must equal the parent's
+`totalCount`. The first such mismatch, at any depth, discards the references
+and dirty markers of that attempt and repeats the original range once using
+the same client and request accounting. A mismatch in the repeat refuses
 the snapshot (`Split GitHub Search returned <n> unique references but parent
 reported <m> for <range>`). Any other failure is not repeated, and a count
 that changes between the cursor pages of one range refuses the snapshot in
@@ -514,7 +516,7 @@ pure def lawReconciledSplitCollected(attempt: int, parentCount: int): bool =
 pure def lawLargeRangeSplits(parentCount: int, cursorUnique: int): bool =
   parentCount >= searchSafeResultLimit implies splitNeeded(parentCount, cursorUnique)
 pure def lawMinimumRangeNeverSplits(rangeMs: int): bool = rangeMs <= minimumSearchSliceMs implies not(splitAllowed(rangeMs))
-type RangeOutcome = RangeCollected | RangeSplit | RangeRefused
+type RangeOutcome = RangeCollected | RangeSplit | RangeRefused | RangeKeptDirty
 pure def rangeOutcome(rangeMs: int, parentCount: int, cursorUnique: int, pageCountChanged: bool): RangeOutcome =
   if (parentCount < searchSafeResultLimit and pageCountChanged) RangeRefused
   else if (not(splitNeeded(parentCount, cursorUnique))) RangeCollected
@@ -527,6 +529,10 @@ pure def lawPageCountChangeRefused(rangeMs: int, parentCount: int, cursorUnique:
   parentCount < searchSafeResultLimit implies rangeOutcome(rangeMs, parentCount, cursorUnique, true) == RangeRefused
 pure def lawReconciledRangeCollected(rangeMs: int, parentCount: int): bool =
   parentCount < searchSafeResultLimit implies rangeOutcome(rangeMs, parentCount, parentCount, false) == RangeCollected
+pure def tolerantMinimumRangeOutcome(parentCount: int, cursorUnique: int): RangeOutcome =
+  if (cursorUnique == parentCount) RangeCollected else RangeKeptDirty
+pure def lawTolerantMinimumRangeTracksMismatch(parentCount: int, cursorUnique: int): bool =
+  (tolerantMinimumRangeOutcome(parentCount, cursorUnique) == RangeKeptDirty) == (cursorUnique != parentCount)
 pure def secondAtOrAfter(ms: int): int = if (ms % 1000 == 0) ms else (ms / 1000 + 1) * 1000
 pure def splitMidpoint(fromMs: int, toMs: int): int =
   fromMs + (if ((toMs - fromMs) / 2000 > 1) (toMs - fromMs) / 2000 else 1) * 1000
@@ -741,7 +747,14 @@ one, and the item that owns a changed review or comment. Every item the
 closure reaches through a group, and every changed item, is followed one
 reference step (what its own text and links name, and what names it); an
 item reached only through a reference is not followed further by
-reference. An event-log record that carries a repository node id is matched
+reference. An item the base holds that the closure reaches only through a
+reference the base's own records already hold is carried from the base and
+not read again: its own update time, head and state did not change, or a
+source above would have named it, and a mention that was already in the
+base is already in its record. A mention a changed item's new text adds, and
+a link to an item the base does not hold, are still read (operator decision,
+17 December 2026: of 38,123 ids one delta read, 13,519 were pull requests
+reached only through such a mention). An event-log record that carries a repository node id is matched
 to a registered repository by that id alone; a record without one is
 matched by the registered name or an alias, because a wrong match can only
 cause more reading. When a relation
@@ -789,7 +802,9 @@ merged set, with the base's review counts for carried pull requests and new
 counts for those read again; a carried pull request whose kind of record
 changes is read again, and so is a closed issue a merged pull request newly
 closes. The relation closure is applied again to the merged records, and
-every item it newly reaches is read too, until nothing new is reached. Each
+every item it newly reaches is read too, until nothing new is reached; a
+reference the base's records already held still carries an item the base
+holds. Each
 later round reads only the items newly reached, and those read earlier whose
 kind of record changed, and adds them to what was already read. A delta reads
 at most six rounds and at most 80,000 items again; past either limit it stops
@@ -840,13 +855,19 @@ collection no item is unchanged. For an unchanged merged pull request the
 delta takes from the base the saved acceptance answer of its merge, and its
 value decision while the Slopbot journal rows for it are exactly the base's
 rows and every pull request its evidence relates to, including a carrier
-that merged it, is unchanged too. A decision whose evidence named a reference
+that merged it, is unchanged too. A pull request a saved decision relates
+to, as opposed to the decided pull request or a joint member, counts as
+unchanged when the delta did not read it again, whether or not the base holds
+it (operator decision, 17 December 2026). A decision whose evidence named a reference
 that could not be read, or rests on an observed branch state, is never taken
 from the base. A joint decision is taken from the base only while its own
 journal rows, the latest record of every member's value history and the
 availability of every member outside the window are what the base saw, and
 no member and no pull request a member's evidence relates to was read again;
-one member read again recomputes the decision for every member. A saved
+one member read again recomputes the decision for every member. The newest
+sequence of the whole joint journal is not part of that comparison, because any
+record for any other group advances it; a reused joint decision carries the
+current one (operator decision, 17 December 2026). A saved
 attribution answer is reused without checking its fences again only when its
 pull request, every pull request it read and every reference it resolved in a
 registered repository are unchanged and it recorded no other read; any other
@@ -864,7 +885,7 @@ read again next run. A `strict` collection reads every line proof live and
 neither reuses nor saves one (operator decision, 12 December 2026), so its
 reads and its result are those of a collection from before modes existed,
 whatever the memo holds. A delta can differ from a full read at the same
-cutoff in six known ways, each corrected by the weekly full read: a mention
+cutoff in seven known ways, each corrected by the weekly full read: a mention
 of an unchanged pull request from outside the window that does not change
 its update time; a commit email that GitHub links to another account; an
 item that changed but that search, the event log and the open list all
@@ -872,14 +893,19 @@ missed; a reused value decision whose context file or recovery source, read
 at a pinned commit, would no longer be readable or would read differently;
 an item whose own pages kept changing while the delta read it again, which
 keeps the base's version for that run and is on the dirty list for the next;
-and an acceptance answer, saved in the base or reused on the value side,
+an acceptance answer, saved in the base or reused on the value side,
 for an unchanged pull request whose base branch history was rewritten
-afterwards, which a full read would read again.
+afterwards, which a full read would read again; and a reused value decision
+that relates to a pull request the base does not hold and that changed
+without search, the event log or the open list finding it.
 
 ```quint
 pure def reusesSaved(delta: bool, inBase: bool, readAgain: bool): bool = delta and inBase and not(readAgain)
 pure def lawStrictAndFullNeverReuse(inBase: bool, readAgain: bool): bool = not(reusesSaved(false, inBase, readAgain))
 pure def lawReadAgainIsNeverReused(delta: bool, inBase: bool): bool = not(reusesSaved(delta, inBase, true))
+pure def relatedUnchanged(delta: bool, readAgain: bool): bool = delta and not(readAgain)
+pure def lawStrictAndFullNeverTrustRelated(readAgain: bool): bool = not(relatedUnchanged(false, readAgain))
+pure def lawRelatedReadAgainIsNeverUnchanged(delta: bool): bool = not(relatedUnchanged(delta, true))
 pure def decisionReused(unchangedItem: bool, sameRows: bool, memberReadAgain: bool): bool =
   unchangedItem and sameRows and not(memberReadAgain)
 pure def lawChangedRowsRecompute(unchangedItem: bool, memberReadAgain: bool): bool =

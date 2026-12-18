@@ -191,7 +191,7 @@ describe(`Find what changed since the base (${rule})`, () => {
     }
   })
 
-  it.live("editing one member of a joint unit pulls in all members and what an unchanged member reverts, and a changed pull request pulls in a merge whose body reverts it", () => effect {
+  it.live("editing one member of a joint unit pulls in all members, and a pull request the base holds that only a mention links to a changed one is carried, not read again", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
       try scoped(effect {
@@ -208,10 +208,28 @@ describe(`Find what changed since the base (${rule})`, () => {
         try check(() => {
           assert.isTrue(viaJoint.changed.nodeIds.has(world.ids.bulk))
           assert.isFalse(viaJoint.changed.nodeIds.has(world.ids.stacked))
-          assert.isTrue(viaMember.changed.nodeIds.has(world.ids.stacked))
-          assert.isTrue(viaRevert.changed.nodeIds.has(world.ids.bulk))
+          assert.isTrue(viaMember.changed.nodeIds.has(world.ids.bulk))
+          assert.isFalse(viaMember.changed.nodeIds.has(world.ids.stacked))
+          assert.isFalse(viaRevert.changed.nodeIds.has(world.ids.bulk))
           assert.isFalse(plain.changed.nodeIds.has(world.ids.bulk))
           assert.isTrue(plain.changed.nodeIds.has(world.ids.closed))
+        })
+      })
+    }
+  })
+
+  it.live("a changed pull request's links to an item the base does not hold are read, and its links to an unchanged item the base holds are not", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const collected = try collectedBase(world)
+        const { work } = collected.collection
+        const linking = { ...collected, dirty: [world.ids.bulk], collection: { ...collected.collection, work: { ...work, mergedPullRequests: work.mergedPullRequests.map((pull) => pull.id === world.ids.bulk ? { ...pull, closingIssueIds: ["I_unheld", world.ids.stacked] } : pull) } } }
+        const { changed } = try delta(world, deltaWorld(world), linking)
+        try check(() => {
+          assert.isTrue(changed.nodeIds.has(world.ids.bulk))
+          assert.isTrue(changed.nodeIds.has("I_unheld"))
+          assert.isFalse(changed.nodeIds.has(world.ids.stacked))
         })
       })
     }

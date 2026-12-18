@@ -127,6 +127,7 @@ interface Run {
 
 interface SavedValue {
   readonly unchanged: (id: string) => boolean
+  readonly relatedUnchanged: (id: string) => boolean
   readonly decisions: ReadonlyMap<string, unknown>
   readonly joint: ReadonlyMap<string, unknown>
   readonly legacy: ReadonlyMap<string, { readonly members: ReadonlyMap<string, string | null>; readonly dependsOn: ReadonlyArray<string> }>
@@ -777,6 +778,7 @@ function savedValueOf(prior: ValuePrior | undefined): SavedValue | undefined {
   for (const credit of prior.read.retainedCommitCredits) credits.set(credit.pullRequestId, [...(credits.get(credit.pullRequestId) ?? []), credit])
   return {
     unchanged: prior.unchanged,
+    relatedUnchanged: prior.relatedUnchanged,
     credits,
     holds: new Map(prior.read.attributionHolds.map((hold) => [hold.sourceId, hold] as const)),
     decisions: new Map(prior.read.valueDecisions.map((row) => [row.sourceId, row.decision] as const)),
@@ -793,7 +795,7 @@ effect function savedDecision(run: Run, outcome: CensusOutcome, history: History
   const dependsOn = prior?.sources.get(outcome.id)
   if (prior === undefined || fields === undefined || dependsOn === undefined || !prior.unchanged(outcome.id)) return undefined
   const rows = try singleRows(run, history, outcome.number, identity.node_id, first, reading)
-  const dependencyReadAgain = dependsOn.some((id) => !prior.unchanged(id))
+  const dependencyReadAgain = dependsOn.some((id) => !prior.relatedUnchanged(id))
   if (rows === undefined || !decisionReused(true, sameRows(fields["history"], rows), dependencyReadAgain)) return undefined
   const actors = fields["implementationActorNodeIds"]
   if (fields["status"] === "assessed" && !(try hydrateActors(run, Array.isArray(actors) ? actors.filter((id): id is string => typeof id === "string") : []))) return undefined
@@ -811,10 +813,10 @@ effect function savedJointDecision(run: Run, graph: JointHistory, digest: string
   if (legacy === undefined || saved === undefined || legacy.members.size !== bindings.length) return undefined
   for (const member of bindings) {
     const fields = fieldsOf(prior.joint.get(member.pullRequestNodeId))
-    if (fields === undefined || !legacy.members.has(member.pullRequestNodeId) || fields["latestDigest"] !== digest || fields["throughSequence"] !== graph.throughSequence || fields["status"] !== fieldsOf(saved)?.["status"] ||
+    if (fields === undefined || !legacy.members.has(member.pullRequestNodeId) || fields["latestDigest"] !== digest || fields["status"] !== fieldsOf(saved)?.["status"] ||
       !sameRows(fields["history"], graph.read.rows)) return undefined
   }
-  const readAgain = [...bindings.map((member) => member.pullRequestNodeId), ...legacy.dependsOn].some((id) => !prior.unchanged(id))
+  const readAgain = bindings.some((member) => !prior.unchanged(member.pullRequestNodeId)) || legacy.dependsOn.some((id) => !prior.relatedUnchanged(id))
   if (!decisionReused(true, true, readAgain)) return undefined
   for (const member of bindings) {
     const { identity, history } = try registered(run, member.repository)
@@ -825,7 +827,7 @@ effect function savedJointDecision(run: Run, graph: JointHistory, digest: string
     if (legacy.members.get(member.pullRequestNodeId) !== latest) return undefined
   }
   run.reused.jointDecisionsReused += 1
-  return saved as JointDecision
+  return { ...(saved as JointDecision), throughSequence: graph.throughSequence } satisfies JointDecision
 }
 
 effect function legacyDigestOf(run: Run, collected: WorkUnitSource, reading: ReadAhead) {

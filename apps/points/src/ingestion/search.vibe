@@ -1,6 +1,6 @@
 // spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"
 import { isoAt } from "@repo/platform/clock"
-import { listingOutcome, searchSafeResultLimit, splitAllowed, splitNeeded, splitOutcome } from "../../gen/points__census.effect.vibe"
+import { listingOutcome, searchSafeResultLimit, splitAllowed, splitNeeded, splitOutcome, tolerantMinimumRangeOutcome } from "../../gen/points__census.effect.vibe"
 
 export error SearchIncomplete { message: string }
 export error SearchCountChanged { message: string; from: number; to: number; range: string }
@@ -90,19 +90,28 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
   }
   const deduped = try dedupedByNodeId(references, slicing.id)
   if (changed) slicing.churn?.(deduped.map(slicing.id), range, from, to)
-  if (changed || !splitNeeded(first.totalCount, deduped.length) || deduped.length === first.totalCount) return try complete(deduped)
+  if (changed || !splitNeeded(first.totalCount, deduped.length)) return try complete(deduped)
   if (splitAllowed(to - from) || slicing.churn === undefined) return try split()
-  slicing.churn([], range, from, to)
+  if (tolerantMinimumRangeOutcome(first.totalCount, deduped.length) === "RangeKeptDirty") slicing.churn([], range, from, to)
   return try complete(deduped)
 }
 
 export effect function collectSearch<R, E, Q, CE = never, CQ = never>(slicing: SearchSlicing<R, E, Q>, from: number, to: number, complete: LeafCompletion<R, CE, CQ> = (leaf) => Effect.succeed(leaf)): ReadonlyArray<R>!(E | CE | SearchIncomplete | SearchCountChanged)!(Q | CQ) {
   effect function attempted(attempt: number): ReadonlyArray<R>!(E | CE | SearchIncomplete | SearchCountChanged)!(Q | CQ) {
-    return collectRange(attempt === 1 || slicing.churn === undefined ? slicing : { ...slicing, keepMismatch: true }, secondAtOrAfter(from), secondAtOrAfter(to), complete) catch effect (error) => {
+    const churn = slicing.churn
+    const pending: [ReadonlyArray<string>, string, number, number][] = []
+    const current: SearchSlicing<R, E, Q> = churn === undefined ? slicing : {
+      ...slicing,
+      keepMismatch: attempt > 1,
+      churn: (ids, range, lower, upper) => { pending.push([ids, range, lower, upper]) },
+    }
+    const collected = collectRange(current, secondAtOrAfter(from), secondAtOrAfter(to), complete) catch effect (error) => {
       if (!(error instanceof SearchSplitMismatch)) throw error
       if (splitOutcome(attempt, error.childrenUnique, error.parentCount) !== "SplitRepeated") throw new SearchIncomplete({ message: error.message })
       return try attempted(attempt + 1)
     }
+    if (churn !== undefined) for (const args of pending) churn(...args)
+    return collected
   }
   return try attempted(1)
 }
