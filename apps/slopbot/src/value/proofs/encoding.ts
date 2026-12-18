@@ -20,7 +20,10 @@ export function base64Text(bytes: Uint8Array): string {
 /** @throws {never} */
 export function contentsPath(repository: string, path: string, ref: string): string | undefined {
   try {
-    return `/repos/${repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`;
+    const repositoryParts = repository.split("/");
+    const pathParts = path.split("/");
+    if (repositoryParts.length !== 2 || [...repositoryParts, ...pathParts].some((part) => part === "" || part === "." || part === "..")) return undefined;
+    return `/repos/${repositoryParts.map(encodeURIComponent).join("/")}/contents/${pathParts.map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`;
   } catch {
     return undefined;
   }
