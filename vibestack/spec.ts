@@ -29,7 +29,7 @@ const fastDir = (args: string[], allowed: readonly string[]): { root: string; fl
   }
   return { root, flags: cleaned };
 };
-const DEVICE_USAGE = "usage: vibestack device [<dir>] [--capacitor|--tauri|--uniffi] [--ios|--android] [--target <id>] [--simulator <id>] [--scheme <name>] [--bundle-id <id>] [--activity <component>] [--crate-dir <dir>] [--library <name>] [--port <n>] [--host <h>] [--url <url>] [--allow-exposure] [--json]";
+const DEVICE_USAGE = "usage: vibestack device [<dir>] [--app <dir>] [--capacitor|--tauri|--uniffi] [--ios|--android] [--target <id>] [--simulator <id>] [--scheme <name>] [--bundle-id <id>] [--activity <component>] [--crate-dir <dir>] [--library <name>] [--port <n>] [--host <h>] [--url <url>] [--allow-exposure] [--json]";
 
 interface ParsedDeviceArgs {
   readonly help: boolean;
@@ -48,7 +48,21 @@ interface ParsedDeviceArgs {
   readonly url?: string;
   readonly appDir?: string;
   readonly allowExposure: boolean;
+  readonly given?: readonly string[];
   readonly error?: string;
+}
+
+const DEVICE_MODE_OPTIONS: Readonly<Record<string, readonly string[]>> = {
+  web: ["--target", "--simulator", "--port", "--host", "--url", "--app"],
+  capacitor: ["--target", "--simulator", "--port", "--host", "--url", "--app", "--allow-exposure"],
+  tauri: ["--target", "--simulator", "--port", "--app"],
+  uniffi: ["--target", "--simulator", "--scheme", "--bundle-id", "--activity", "--crate-dir", "--library", "--app"],
+};
+
+function deviceModeOptionError(given: readonly string[], mode: string): string | undefined {
+  const allowed = DEVICE_MODE_OPTIONS[mode] ?? [];
+  const irrelevant = given.find((flag) => !allowed.includes(flag));
+  return irrelevant === undefined ? undefined : `${irrelevant} does not apply to ${mode} device mode`;
 }
 
 function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
@@ -68,6 +82,8 @@ function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
   let host: string | undefined;
   let url: string | undefined;
   let appDir: string | undefined;
+  const seen = new Map<string, string>();
+  const given: string[] = [];
 
   if (help) return { help, json, allowExposure };
   const fail = (error: string): ParsedDeviceArgs => ({ help, json, allowExposure, error });
@@ -85,7 +101,7 @@ function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
   for (let i = 0; i < argv.length; i++) {
     const raw = argv[i];
     if (raw === "--" || raw === "--json") continue;
-    if (raw === "--allow-exposure") { allowExposure = true; continue; }
+    if (raw === "--allow-exposure") { allowExposure = true; if (!given.includes(raw)) given.push(raw); continue; }
     if (raw === "--capacitor" || raw === "--tauri" || raw === "--uniffi") {
       const nextMode = raw.slice(2) as "capacitor" | "tauri" | "uniffi";
       if (mode && mode !== nextMode) return fail("pass at most one of --capacitor, --tauri, or --uniffi");
@@ -105,6 +121,11 @@ function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
       const taken = takeValue(flag, inline, argv[i + 1]);
       if (taken.error || taken.value === undefined) return fail(taken.error ?? `${flag} requires a value`);
       if (taken.consumed) i++;
+      if (taken.value.trim() === "") return fail(`${flag} requires a non-blank value`);
+      const prior = seen.get(flag);
+      if (prior !== undefined && prior !== taken.value) return fail(`pass ${flag} once, not conflicting values`);
+      seen.set(flag, taken.value);
+      if (!given.includes(flag)) given.push(flag);
       if (flag === "--port") {
         const parsed = Number(taken.value);
         if (!Number.isInteger(parsed) || parsed <= 0 || parsed >= 65536) return fail(`--port takes a port number, not "${taken.value}"`);
@@ -128,20 +149,29 @@ function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
       } else if (flag === "--url") {
         url = taken.value;
       } else {
+        if (appDir !== undefined && appDir !== taken.value) return fail("pass the app directory once, not conflicting values");
         appDir = taken.value;
       }
       continue;
     }
     if (raw.startsWith("-")) return fail(`unknown option: ${raw}`);
-    if (appDir !== undefined) return fail(`unexpected argument: ${raw}`);
+    if (raw.trim() === "") return fail("the app directory must not be blank");
+    if (appDir !== undefined && appDir !== raw) return fail(`unexpected argument: ${raw}`);
     appDir = raw;
   }
 
   if (target && simulator && target !== simulator) {
     return fail("pass either --target or --simulator, not conflicting values");
   }
+  if (url !== undefined && (port !== undefined || host !== undefined)) {
+    return fail("pass either --url or --port/--host, not both: --url already names the server");
+  }
+  if (mode !== undefined) {
+    const irrelevant = deviceModeOptionError(given, mode);
+    if (irrelevant !== undefined) return fail(irrelevant);
+  }
 
-  return { help, json, mode, platform, target, simulator, scheme, bundleId, activity, crateDir, library, port, host, url, appDir, allowExposure };
+  return { help, json, mode, platform, target, simulator, scheme, bundleId, activity, crateDir, library, port, host, url, appDir, allowExposure, given };
 }
 
 function findLocalCapBin(startDir: string): string | undefined {
@@ -176,6 +206,8 @@ async function runDeviceCommand(argv: readonly string[], cwd: string): Promise<n
 
   const native = await import("./device-native.ts");
   const mode = parsed.mode ?? native.detectNativeMode(appDir);
+  const irrelevant = deviceModeOptionError(parsed.given ?? [], mode);
+  if (irrelevant !== undefined) return emitError("INVALID_OPTION", irrelevant, 2);
   const hostForUrl = parsed.host ?? "127.0.0.1";
   const bracketedHost = hostForUrl.includes(":") && !hostForUrl.startsWith("[") ? `[${hostForUrl}]` : hostForUrl;
   const serverUrl = mode === "capacitor" ? (parsed.url ?? `http://${bracketedHost}:${String(parsed.port ?? 5173)}`) : parsed.url;
