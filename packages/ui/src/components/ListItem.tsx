@@ -32,7 +32,7 @@ export function ListItem({ title, leading, detail, trailing, actions, unread = f
           ) : null}
           <span className="min-w-0 wrap-anywhere">{title}</span>
         </div>
-        {detail ? <div className="min-w-0 text-sm wrap-anywhere text-muted-foreground">{detail}</div> : null}
+        {detail !== undefined && detail !== null && detail !== false && detail !== "" ? <div className="min-w-0 text-sm wrap-anywhere text-muted-foreground">{detail}</div> : null}
       </div>
       {trailing ? <div className="max-w-full shrink-0 text-right">{trailing}</div> : null}
       {actions ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
