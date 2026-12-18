@@ -6,8 +6,7 @@ import type { RepositoryRegistry } from "../../client/snapshot/schema.vibe"
 import type { SearchStats } from "../../ingestion/search.vibe"
 import type { WindowBounds } from "../../window/window.vibe"
 import type { DecodedBase } from "../base/base.vibe"
-import { type KindQualifier, type SearchQualifier, type SearchTarget, collectSearchReferences, preflightRepository } from "../merged/census.vibe"
-import { commitLineLoader } from "../merged/commits.vibe"
+import { type KindQualifier, type SearchQualifier, type SearchTarget, collectSearchIds, preflightRepository } from "../merged/census.vibe"
 import { eventLogOrigin, eventPage, maxEventPages } from "../merged/keptLog.vibe"
 import type { NodeReference, ReferenceKind } from "../merged/wire.vibe"
 import type { Collection } from "../run/pipeline.vibe"
@@ -238,7 +237,7 @@ effect function listedOpen(repository: Repository, kind: "IssueItem" | "PullRequ
 
 effect function searched(target: SearchTarget, repositoryNodeId: string, stats: SearchStats, rereads: Rereads | undefined, fromMs: number, toMs: number, qualifier: SearchQualifier, kindQualifier: KindQualifier, expectedKind: ReferenceKind) {
   const seen = new Set<string>()
-  const references: ReadonlyArray<NodeReference> = try collectSearchReferences({ target, fromMs, toMs, qualifier, kindQualifier, expectedKind, stats, commitLines: commitLineLoader(), repositoryNodeId, seen, ...(rereads === undefined ? {} : { rereads }) })
+  const references: ReadonlyArray<NodeReference> = try collectSearchIds({ target, fromMs, toMs, qualifier, kindQualifier, expectedKind, stats, repositoryNodeId, seen, ...(rereads === undefined ? {} : { rereads }) })
   return { references, seen } satisfies Searched
 }
 
