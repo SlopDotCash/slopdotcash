@@ -63,8 +63,28 @@ function QrCode({ text, qr }: { text: string; qr: QrModules }) {
 const DEVICE_NAMES: Record<DeviceCommand["device"], string> = { phone: "Phone on this Wi-Fi", ios: "iOS Simulator", android: "Android emulator" };
 
 /** Where a phone, simulator or emulator opens the app: its address on the network, or the commands that serve it there. */
+export async function copyText(
+  text: string,
+  copied: string,
+  clipboard: { writeText(text: string): Promise<void> } | undefined,
+  notify: (message: string) => void,
+): Promise<boolean> {
+  if (!clipboard?.writeText) {
+    notify("Could not copy");
+    return false;
+  }
+  try {
+    await clipboard.writeText(text);
+    notify(copied);
+    return true;
+  } catch {
+    notify("Could not copy");
+    return false;
+  }
+}
+
 function Devices({ device }: { device: DeviceView }) {
-  const copy = (command: string) => { navigator.clipboard.writeText(command).then(() => toast("Command copied"), () => toast("Could not copy")); };
+  const copy = (command: string) => { void copyText(command, "Command copied", navigator.clipboard, toast); };
   if (!device.network && device.commands.length === 0) return null;
   return (
     <div role="group" aria-label="On a device" className="flex flex-col gap-2">
@@ -183,7 +203,7 @@ export function BuildDrawer() {
   const blocking = failing(check?.results);
   const review = snap.review.length;
   const steps = pipelineSteps();
-  const copyPrompt = () => { navigator.clipboard.writeText(snap.prompt).then(() => toast("Sync prompt copied"), () => toast("Could not copy")); };
+  const copyPrompt = () => { void copyText(snap.prompt, "Sync prompt copied", navigator.clipboard, toast); };
   const appUrl = (snap.session.previewing ? snap.app.url : undefined) ?? S.device?.local ?? S.device?.network?.urls[0];
   const elsewhere = !snap.session.previewing && appUrl !== undefined;
 
