@@ -21,6 +21,8 @@ it(`reads a project where the project slopbot all prs closure scope requires aut
   expect(projectOf(projectOfFields({ slopbot: {} }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
   expect(projectOf(projectOfFields({ slopbot: { closureScope: "slop_only", automaticClosure: false } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { wantedIssues: true } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { automaticClosure: false, wantedIssues: true } }))).toBeDefined();
 });
 
 it(`refuses a project where the project slopbot all prs closure scope requires automatic closure still holds once more again does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
@@ -29,4 +31,8 @@ it(`refuses a project where the project slopbot all prs closure scope requires a
   expect(projectOf(projectOfFields({ slopbot: { closureScope: "everything", automaticClosure: true } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { closureScope: "slop_only", automaticClosure: "yes" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { closureScope: "all_prs", automaticClosure: "yes" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { closureScope: "ALL_PRS", automaticClosure: true } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: null }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: [] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { automaticClosure: 1 } }))).toBeUndefined();
 });
