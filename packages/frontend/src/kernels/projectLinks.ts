@@ -109,7 +109,7 @@ export function xInputValue(url: string | undefined): string {
 
 /** @throws {never} */
 export function withOwnerLinks(links: Readonly<Record<string, string>>, website: string | null, x: string | null): Record<string, string> {
-  const rest = Object.entries(links).filter(([name]) => name !== "website" && name !== "x");
+  const rest = Object.entries(links).filter(([name]) => name.toLowerCase() !== "website" && name.toLowerCase() !== "x");
   return Object.fromEntries<string>([...rest, ...(website ? ([["website", website]] as const) : []), ...(x ? ([["x", x]] as const) : [])]);
 }
 
