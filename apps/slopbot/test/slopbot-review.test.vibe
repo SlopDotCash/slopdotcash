@@ -383,7 +383,7 @@ layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" 
     }
     const original = try reviewed(area, items.manyCopies[25] ?? 0)
     try Effect.try(() => fake.alterNext(`GET /repositories/${repositoryId}/issues/${items.manyCopies[0]}`, () =>
-      new Response(JSON.stringify({ message: "Gone" }), { status: 410, headers: { "content-type": "application/json" } })))
+      HttpServerResponse.toWeb(HttpServerResponse.jsonUnsafe({ message: "Gone" }, { status: 410 }))))
     const latest = try reviewed(area, items.manyCopies[26] ?? 0)
     try same({
       original,
