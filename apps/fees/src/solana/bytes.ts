@@ -61,6 +61,7 @@ export function joined(parts: ReadonlyArray<Uint8Array>): Uint8Array {
 /** @throws {never} */
 export function withBytes(raw: Uint8Array, bytes: Uint8Array, at: number): Uint8Array {
   const copy = raw.slice();
+  if (!Number.isInteger(at) || at < 0 || at + bytes.length > raw.length) return copy;
   copy.set(bytes, at);
   return copy;
 }
