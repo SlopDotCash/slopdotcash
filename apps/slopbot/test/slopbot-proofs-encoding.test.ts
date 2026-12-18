@@ -10,6 +10,17 @@ describe("slopbot proof encoding helpers", () => {
     expect(contentsPath("acme/widget", "README.md", "\uD800")).toBeUndefined();
   });
 
+  it("refuses a repository or path that would climb out of the contents route", () => {
+    expect(contentsPath("acme/widget", "../secret.ts", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget", "src/../../secret.ts", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget", "/etc/passwd", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget", "src//a.ts", "main")).toBeUndefined();
+    expect(contentsPath("../../etc", "x.ts", "main")).toBeUndefined();
+    expect(contentsPath("acme", "x.ts", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget/extra", "x.ts", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget", "src/.hidden/a.ts", "main")).toBe("/repos/acme/widget/contents/src/.hidden/a.ts?ref=main");
+  });
+
   it('orders response-signature keys by UTF-16 code units, not by locale (spec/slopbot/valueEvidence.md, "A blob, tree or binary claim counts only when its git object hash matches the bytes read")', () => {
     const path = "/repos/acme/widget/contents/src/a.ts?ref=abc";
     expect(responseSignature(path, { a: 1, B: 2, _: 3 })).toBe("373984de82e6e8b85886804f31fcf8b35d64dfac47433461618e4caebeeb24a7");
