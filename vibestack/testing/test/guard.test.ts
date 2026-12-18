@@ -52,7 +52,6 @@ describe("shell comments", () => {
   });
 });
 
-
 describe("shellWrites ragel", () => {
   it("counts the file a ragel run writes", () => {
     expect(shellWrites("ragel -o gen/lex.c lex.rl", "/repo")).toEqual(["/repo/gen/lex.c"]);
