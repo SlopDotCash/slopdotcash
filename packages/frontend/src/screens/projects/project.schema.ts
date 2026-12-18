@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Schema.Struct({ readyLabel: Schema.optional(Schema.Struct({ maxChangedLines: Schema.Unknown }).check(Schema.makeFilter((readyLabel) => Number.isSafeInteger(readyLabel.maxChangedLines) && readyLabel.maxChangedLines >= 1 && readyLabel.maxChangedLines <= 5000, { expected: "the project slopbot ready label max changed lines count runs from one to five thousand still holds once more still holds once more still holds" }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
