@@ -37,6 +37,7 @@ import { buildTree, type Leaf } from "../workers/referral-accrual/merkle";
  * endpoint that refuses the range fails the run; it never skips blocks.
  */
 const WATCH_SCAN_PAGE_BLOCKS = 1_000_000n;
+const MAX_PUBLIC_BYTES = 16 * 1024 * 1024;
 
 const POSTED = parseAbiItem(
   "event RootPosted(uint256 indexed epoch, bytes32 root, uint256 total, uint64 claimableAt)",
@@ -135,12 +136,55 @@ async function readPublic(url: string, fetcher: ReferralWatchFetch) {
     signal: AbortSignal.timeout(30_000),
   });
   requireEvidence(response.ok, "referral_public_data_unavailable");
-  const text = await response.text();
+  const declared =
+    response.headers.get("content-encoding") === null
+      ? response.headers.get("content-length")?.trim()
+      : undefined;
   requireEvidence(
-    text.length <= 16 * 1024 * 1024,
+    declared === undefined ||
+      !/^\d+$/u.test(declared) ||
+      Number(declared) <= MAX_PUBLIC_BYTES,
     "referral_public_data_oversized",
   );
-  return { text, digest: response.headers.get("x-slop-sha256") };
+  const body = response.body;
+  if (body === null) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    requireEvidence(
+      bytes.byteLength <= MAX_PUBLIC_BYTES,
+      "referral_public_data_oversized",
+    );
+    return {
+      text: new TextDecoder().decode(bytes),
+      digest: response.headers.get("x-slop-sha256"),
+    };
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_PUBLIC_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new WatchError("referral_public_data_oversized");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const joined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return {
+    text: new TextDecoder().decode(joined),
+    digest: response.headers.get("x-slop-sha256"),
+  };
 }
 
 export async function checkReferralFiles(options: {
