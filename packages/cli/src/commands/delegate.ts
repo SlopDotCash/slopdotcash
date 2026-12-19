@@ -61,7 +61,7 @@ export async function runDelegatedTool(
   const rawErr = errChunks.join("");
   const errText = rawErr.trim();
   const parsed = ctx.json ? parseJsonOrUndefined(outText) : undefined;
-  const trimmedOut = outText.replace(/\n$/, "");
+  const trimmedOut = outText.replace(/\r?\n$/, "");
   if (exitCode !== 0) {
     if (!ctx.json && trimmedOut.length > 0) ctx.io.writeOut(`${trimmedOut}\n`);
     const parsedError =
@@ -77,6 +77,6 @@ export async function runDelegatedTool(
   return {
     ok: true,
     data: parsed ?? { exitCode, output: trimmedOut },
-    ...(outText.length > 0 ? { lines: trimmedOut.split("\n") } : {}),
+    ...(outText.length > 0 ? { lines: trimmedOut.split(/\r?\n/u) } : {}),
   };
 }
