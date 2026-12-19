@@ -280,18 +280,29 @@ function madgeWrites(words: string[], dir: string): string[] {
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
     if (word === "--") break;
+    const next = () => (args[at + 1] !== undefined && !args[at + 1]!.startsWith("-") ? args[++at] : undefined);
+    if (/^-[^-]/.test(word)) {
+      for (let char = 1; char < word.length; char++) {
+        const flag = word[char]!;
+        if (flag === "h" || flag === "V") return [];
+        if (!"bdxli".includes(flag)) continue;
+        const value = char + 1 < word.length ? word.slice(char + 1) : next();
+        if (flag === "i") output = value;
+        break;
+      }
+      continue;
+    }
     const eq = word.indexOf("=");
-    const name = (eq === -1 ? word : word.slice(0, eq)).toLowerCase();
+    const name = eq === -1 ? word : word.slice(0, eq);
     const inline = eq === -1 ? undefined : word.slice(eq + 1);
-    const value = () => inline ?? (args[at + 1] !== undefined && !args[at + 1]!.startsWith("-") ? args[++at] : undefined);
-    if (name === "--help" || name === "-h" || name === "--version") return [];
-    else if (name === "--image") output = value();
-    else if (inline === undefined && MADGE_VALUES.has(name)) value();
+    if (name === "--help" || name === "--version") return [];
+    else if (name === "--image") output = inline ?? next();
+    else if (inline === undefined && MADGE_VALUES.has(name)) next();
   }
   return output ? [path.resolve(dir, output)] : [];
 }
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the graph image of madge's `--image`/`-i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words, dir, writes }) => {
     const [verb, ...rest] = words;

@@ -64,6 +64,11 @@ describe("shellWrites madge", () => {
     expect(shellWrites("madge --exclude '^(foo|bar)\\.js$' --image gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
     expect(shellWrites("madge --depends wheels.js --image gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
     expect(shellWrites("madge --image /repo/gen/graph.svg src", "/elsewhere")).toEqual(["/repo/gen/graph.svg"]);
+    expect(shellWrites("madge -i gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
+    expect(shellWrites("madge -igen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
+    expect(shellWrites("madge -ci gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
+    expect(shellWrites("pnpm exec madge -i gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
+    expect(shellWrites("madge -x '^foo' -b . -i gen/graph.svg src", "/repo")).toEqual(["/repo/gen/graph.svg"]);
   });
   it("does not count madge runs that write no graph image", () => {
     expect(shellWrites("madge --circular src", "/repo")).toEqual([]);
@@ -77,5 +82,9 @@ describe("shellWrites madge", () => {
     expect(shellWrites("madge --image --circular src", "/repo")).toEqual([]);
     expect(shellWrites("madge --exclude=--image src", "/repo")).toEqual([]);
     expect(shellWrites("madge --image= src", "/repo")).toEqual([]);
+    expect(shellWrites("madge -xi src", "/repo")).toEqual([]);
+    expect(shellWrites("madge -h -i gen/graph.svg", "/repo")).toEqual([]);
+    expect(shellWrites("madge -V -i gen/graph.svg", "/repo")).toEqual([]);
+    expect(shellWrites("madge --IMAGE gen/graph.svg src", "/repo")).toEqual([]);
   });
 });
