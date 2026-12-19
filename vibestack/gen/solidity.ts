@@ -82,7 +82,7 @@ function aliasBaseName(ir: ModuleIR, t: Json): string | undefined {
   return raw.includes("::") ? raw.split("::").pop() : raw;
 }
 
-export function resolveBoundedInt(ir: ModuleIR, t: Json): string | undefined {
+function resolveBoundedInt(ir: ModuleIR, t: Json): string | undefined {
   if (!t || typeof t !== "object") return undefined;
   if (t.kind === "const") {
     const base = aliasBaseName(ir, t);
@@ -95,7 +95,7 @@ export function resolveBoundedInt(ir: ModuleIR, t: Json): string | undefined {
   return undefined;
 }
 
-export function resolveSpecialStr(ir: ModuleIR, t: Json): string | undefined {
+function resolveSpecialStr(ir: ModuleIR, t: Json): string | undefined {
   if (!t || typeof t !== "object" || t.kind !== "const") return undefined;
   const base = aliasBaseName(ir, t);
   if (base && specialStrType(base)) return specialStrType(base);
