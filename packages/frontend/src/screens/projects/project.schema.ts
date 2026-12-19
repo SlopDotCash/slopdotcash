@@ -2,6 +2,7 @@
 import type { ProjectEvent } from "@repo/settlement/kernels/eventPool";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Result, Schema } from "effect";
+import { proofBindsRepository } from "../../../gen/frontend__projections.ts";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
@@ -47,6 +48,21 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const AuthorityProof = Schema.Struct({ url: Schema.optional(Schema.String), commitSha: Schema.optional(Schema.String) });
+
+const proofPath = /^\/([^/]+\/[^/]+)\/blob\/([^/]+)\/(.+)$/u;
+
+function authorityProofBound(project: { readonly repositories: ReadonlyArray<typeof Repository.Type>; readonly authority?: { readonly proof?: typeof AuthorityProof.Type | null } }): boolean {
+  const proof = project.authority?.proof;
+  if (proof === undefined || proof === null) return true;
+  const primary = project.repositories[0];
+  const address = URL.parse(proof.url ?? "");
+  const parts = proofPath.exec(address?.pathname ?? "");
+  if (primary === undefined || address === null || parts === null || proof.commitSha === undefined) return false;
+  const [, repository = "", ref = "", file = ""] = parts;
+  return proofBindsRepository({ origin: address.origin, repository, ref, file, commitSha: proof.commitSha, commitIsHex40: /^[0-9a-f]{40}$/u.test(proof.commitSha) }, [primary.id, ...(primary.aliases ?? [])]);
+}
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,9 +78,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
-  authority: Schema.optional(Schema.Struct({ proof: Schema.optional(Schema.NullOr(Schema.Struct({ url: Schema.optional(Schema.String), commitSha: Schema.optional(Schema.String) }))) })),
+  authority: Schema.optional(Schema.Struct({ proof: Schema.optional(Schema.NullOr(AuthorityProof)) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.authority?.proof === undefined || project.authority.proof === null || (typeof project.authority.proof.commitSha === "string" && /^[0-9a-f]{40}$/u.test(project.authority.proof.commitSha) && project.repositories.some((repository) => [repository.id, ...(repository.aliases ?? [])].some((repositoryId) => project.authority?.proof?.url === `https://github.com/${repositoryId}/blob/${project.authority.proof.commitSha}/.github/slop-project.json`))), { expected: "the authority proof url binds the repository commit and proof file or null" }));
+}).check(Schema.makeFilter((project) => authorityProofBound(project), { expected: "an authority proof that names the proof file at its commit in the primary repository" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 

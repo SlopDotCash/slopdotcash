@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"
+// spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "A project's authority proof names the proof file at its commit in the primary repository"
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -85,5 +85,36 @@ describe("A prize vault recorded beside the escrow is never read as the project'
       prizeOnly: "",
       otherAssetPrize: '<p class="text-foreground">Chain: Base (USDC)</p>',
     });
+  });
+});
+
+describe("A project's authority proof names the proof file at its commit in the primary repository", () => {
+  const sha = "a".repeat(40);
+  const proven = (proof: unknown, repositories: ReadonlyArray<Readonly<Record<string, unknown>>> = [{ id: "slopdotcash/slop", aliases: ["slopdotcash/old-slop"] }, { id: "slopdotcash/other" }]) =>
+    projectOf({ ...manifest([escrowVault]), repositories, authority: { proof } }) !== undefined;
+  const at = (path: string) => ({ commitSha: sha, url: `https://github.com${path}` });
+
+  it("reads the registry's proofs, compared by their parsed path, and an unverified project", () => {
+    expect({
+      exact: proven(at(`/slopdotcash/slop/blob/${sha}/.github/slop-project.json`)),
+      alias: proven(at(`/slopdotcash/old-slop/blob/${sha}/.github/slop-project.json`)),
+      query: proven(at(`/slopdotcash/slop/blob/${sha}/.github/slop-project.json?plain=1`)),
+      dotSegment: proven(at(`/slopdotcash/slop/blob/${sha}/docs/../.github/slop-project.json`)),
+      nullProof: proven(null),
+      absent: projectOf(manifest([escrowVault])) !== undefined,
+    }).toEqual({ exact: true, alias: true, query: true, dotSegment: true, nullProof: true, absent: true });
+  });
+
+  it("refuses a proof for another repository, ref, file, host or commit", () => {
+    expect({
+      secondRepository: proven(at(`/slopdotcash/other/blob/${sha}/.github/slop-project.json`)),
+      foreign: proven(at(`/other/other/blob/${sha}/.github/slop-project.json`)),
+      branch: proven(at("/slopdotcash/slop/blob/main/.github/slop-project.json")),
+      otherFile: proven(at(`/slopdotcash/slop/blob/${sha}/README.md`)),
+      otherHost: proven({ commitSha: sha, url: `https://example.com/slopdotcash/slop/blob/${sha}/.github/slop-project.json` }),
+      shortCommit: proven({ commitSha: "a".repeat(7), url: `https://github.com/slopdotcash/slop/blob/${"a".repeat(7)}/.github/slop-project.json` }),
+      noCommit: proven({ url: `https://github.com/slopdotcash/slop/blob/${sha}/.github/slop-project.json` }),
+      empty: proven({}),
+    }).toEqual({ secondRepository: false, foreign: false, branch: false, otherFile: false, otherHost: false, shortCommit: false, noCommit: false, empty: false });
   });
 });

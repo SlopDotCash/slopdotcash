@@ -30,6 +30,27 @@ pure val pValues = Set(
 )
 ```
 
+### A project's authority proof names the proof file at its commit in the primary repository
+
+A published project whose authority carries a proof reads only when that proof
+binds the registry's own check
+([project owners](../backend/projects.md)): its commit is 40 lowercase hex
+digits, and its URL, read as a GitHub address, is
+`/<repository>/blob/<commit>/.github/slop-project.json`, where the repository
+is the project's first repository or one of that repository's aliases. Only the
+parsed path is compared, as the registry compares it, so a query string or a
+dot segment the registry accepted still reads. A missing or null proof (an
+unverified project) reads. A proof that fails the binding refuses the record.
+
+```quint
+type AuthorityProofView = { origin: str, repository: str, ref: str, file: str, commitSha: str, commitIsHex40: bool }
+pure def proofBindsRepository(proof: AuthorityProofView, identities: Set[str]): bool =
+  proof.origin == "https://github.com" and proof.commitIsHex40 and proof.ref == proof.commitSha and
+  proof.file == ".github/slop-project.json" and identities.contains(proof.repository)
+pure def lawProofNamesItsOwnCommitAndFile(proof: AuthorityProofView, identities: Set[str]): bool =
+  proofBindsRepository(proof, identities) implies proof.ref == proof.commitSha and proof.file == ".github/slop-project.json" and identities.contains(proof.repository)
+```
+
 ### Ordinary public payment rows require finalized evidence and a public account
 
 Private-case amounts, counts and revealing totals never enter ordinary pages.
