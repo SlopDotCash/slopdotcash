@@ -234,8 +234,22 @@ export effect function projected(rows: Loaded, release: Release, now: number) {
     if (event.evidence_reference !== null) interned(references, event.evidence_reference)
   }
   for (const row of rows.references) interned(references, row.evidence_reference)
-  const eventsOf = (delivery: Delivery | undefined) => delivery === undefined ? [] : rows.events.filter((event) => event.channel === delivery.channel && event.delivery_id === delivery.id)
-  const positionOf = (outboxId: string | null) => outboxId === null ? 0 : rows.notices.findIndex((row) => row.channel === "security" && row.outbox_id === outboxId) + 1
+  const eventsByDelivery = new Map<string, Map<string, EventRow[]>>()
+  for (const event of rows.events) {
+    let byId = eventsByDelivery.get(event.channel)
+    if (byId === undefined) eventsByDelivery.set(event.channel, byId = new Map())
+    const held = byId.get(event.delivery_id)
+    if (held === undefined) byId.set(event.delivery_id, [event])
+    else held.push(event)
+  }
+  const eventsOf = (delivery: Delivery | undefined) => delivery === undefined ? [] : eventsByDelivery.get(delivery.channel)?.get(delivery.id) ?? []
+  const securityPosition = new Map<string, number>()
+  const escalatedIds = new Set<string>()
+  for (const [index, row] of rows.notices.entries()) {
+    if (row.channel === "security" && row.outbox_id !== null && !securityPosition.has(row.outbox_id)) securityPosition.set(row.outbox_id, index + 1)
+    if (row.escalation_of !== null) escalatedIds.add(row.escalation_of)
+  }
+  const positionOf = (outboxId: string | null) => outboxId === null ? 0 : securityPosition.get(outboxId) ?? 0
   const keys: string[] = []
   const notices: Notice[] = []
   for (const [index, row] of rows.notices.entries()) {
@@ -266,7 +280,7 @@ export effect function projected(rows: Loaded, release: Release, now: number) {
       digest: digestNumber(row.destination_digest, versions, pilots),
       providerSuppressed: state === "Suppressed" && events.some((event) => event.state === "suppressed" && event.evidence_reference !== null),
       escalationOf,
-      escalated: row.channel === "security" && rows.notices.some((other) => other.escalation_of !== null && other.escalation_of === row.outbox_id),
+      escalated: row.channel === "security" && row.outbox_id !== null && escalatedIds.has(row.outbox_id),
     })
   }
   const inbox = try decodeState({
