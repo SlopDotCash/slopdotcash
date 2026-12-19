@@ -1,0 +1,18 @@
+// spec/slopbot/jobQueue.md, "A due maintainer hold or appeal is sent when due and again after a day without resolution"
+import { assert, it } from "@effect/vitest"
+import { parseDueRows } from "../src/jobs/due.vibe"
+
+const good = JSON.stringify({ kind: "appeal_due", appealKey: "appeal:1", deliveryId: "appeal-due:appeal:1", installationId: 1, repositoryId: 2, owner: "o", repo: "r", itemKind: "pull_request", number: 3 })
+
+it.live("an unreadable due job row does not block the readable due jobs behind it (spec/slopbot/jobQueue.md, \"A due maintainer hold or appeal is sent when due and again after a day without resolution\")", () => effect {
+  const jobs = try parseDueRows([
+    { key: "poison", job_json: "{not json" },
+    { key: "stale-schema", job_json: JSON.stringify({ kind: "appeal_due" }) },
+    { key: "good", job_json: good },
+  ])
+  try Effect.try(() => {
+    assert.equal(jobs.length, 1)
+    assert.equal(jobs[0]?.key, "good")
+    assert.equal(jobs[0]?.job.kind, "appeal_due")
+  })
+})
