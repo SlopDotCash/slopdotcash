@@ -159,6 +159,11 @@ describe("redact.ts secret leak and DAG fixes", () => {
       `eyJpdiI6${"IkFiM2RlZjZoaWpr".repeat(7)}`,
       `U2FsdGVkX1${"+AbCdEfGh".repeat(8)}`,
       `2.${"AbCdEfGh".repeat(4)}|${"xY9wVuTs".repeat(8)}|${"mN8bVcXz".repeat(5)}`,
+      `3.${"AbCdEfGh".repeat(43)}`,
+      `4.${"xY9wVuTs".repeat(43)}`,
+      `7.${"mN8bVcXz".repeat(20)}`,
+      `$ANSIBLE_VAULT;1.1;AES256 ${hex.repeat(4)}\n${hex.repeat(4)}`,
+      `ENC[AES256_GCM,iv:${"xY9wVuTs".repeat(5)},tag:${"mN8bVcXz".repeat(4)},data:${"aB3dEf6h".repeat(8)},type:str]`,
       JSON.stringify({ iv: "Ab3dEf6h".repeat(5), value: "xY9wVuTs".repeat(9), mac: hex.repeat(2), tag: "" }),
       JSON.stringify({ data: "AbCdEfGh".repeat(11), iv: "xY9wVuTs".repeat(4), salt: "mN8bVcXz".repeat(5) }),
     ];
@@ -245,6 +250,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     for (const payload of lookalikes) {
       expect(redactPayload(payload)).toEqual(payload);
       expect(findSecrets(payload)).toEqual([]);
+    }
+    // Adjacent unrelated records are not one envelope: a ciphertext field in
+    // one record and a tag field in the next stay byte-identical.
+    const records = JSON.stringify([
+      { ciphertext: "0123456789abcdef", status: "copy complete" },
+      { tag: "release-candidate", status: "published" },
+    ]);
+    expect(redactStringSecrets(records)).toBe(records);
+    expect(findSecrets(records)).toEqual([]);
+    expect(redactHeaders({ "x-display-metadata": records })).toEqual({
+      "x-display-metadata": records,
+    });
+    expect(redactPayload({ consoleMessage: records })).toEqual({ consoleMessage: records });
+    // A truncated age/PGP block redacts its envelope lines only; the prose
+    // after it survives.
+    for (const head of ["AGE ENCRYPTED FILE", "PGP MESSAGE"]) {
+      const truncated = `-----BEGIN ${head}-----\n${"aB3dEf6h".repeat(15)}\nthe meeting moved to friday afternoon`;
+      const scrubbed = redactStringSecrets(truncated);
+      expect(scrubbed).toContain("the meeting moved to friday afternoon");
+      expect(scrubbed).not.toContain("aB3dEf6h".repeat(15));
+      expect(findSecrets(truncated).length).toBeGreaterThan(0);
     }
   });
 });
