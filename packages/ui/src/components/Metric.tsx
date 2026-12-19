@@ -22,14 +22,17 @@ export type MetricGridProps = ComponentProps<"dl">;
  * @design design.md#design-system
  */
 export function Metric({ label, value, tone = "Neutral", icon, detail, className, ...props }: MetricProps) {
+  const shownLabel = typeof label === "string" && label.trim() ? label.trim() : "Value";
+  const shownValue = typeof value === "string" ? value.trim() || "—" : value;
+  const shownDetail = typeof detail === "string" ? detail.trim() || undefined : detail;
   return (
     <div className={cn("flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-4", className)} {...props}>
-      <dt className="text-xs leading-summary font-bold text-muted-foreground">{label}</dt>
+      <dt className="text-xs leading-summary font-bold text-muted-foreground">{shownLabel}</dt>
       <dd className="flex items-center gap-2 font-mono text-lg leading-snug font-bold wrap-anywhere tabular-nums lg:text-metric">
         {icon ? <span aria-hidden className={cn("[&_svg]:size-5", tones[tone].text)}>{icon}</span> : null}
-        {value}
+        {shownValue}
       </dd>
-      {detail ? <dd className="text-xs text-muted-foreground">{detail}</dd> : null}
+      {shownDetail ? <dd className="text-xs text-muted-foreground">{shownDetail}</dd> : null}
     </div>
   );
 }
