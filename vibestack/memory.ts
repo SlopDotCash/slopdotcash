@@ -9,6 +9,7 @@ import { addAbortListener } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { workingSet } from "./remote/project.ts";
 
 export { workingSet };
@@ -386,15 +387,99 @@ function liveLeases(where: Domain): Array<LeaseRecord & { file: string }> {
 /** Whether something limits this process's memory, so leases are taken at all. */
 export const memoryLimited = (): boolean => domain() !== null;
 
+/**
+ * How Node reads `NODE_OPTIONS`, which is not how a shell reads a command line: options are separated by
+ * spaces alone (a tab or newline is an ordinary character), and a double quote anywhere in an option groups
+ * the spaces up to the next quote, with a backslash inside the quotes escaping the character after it. So
+ * `--title="my app"`, `--import "./setup.mjs"` and `--import=/opt/my" vs"/preload.ts` are each one or two
+ * options whose text a plain split on whitespace would tear apart, and a value that merely mentions
+ * `--import=<url>` inside quotes is not an import of anything. The tokens come back exactly as written, so
+ * whatever is kept can be rejoined without changing what Node will make of it.
+ */
+function nodeOptionTokens(options: string): string[] {
+  const tokens: string[] = [];
+  let token = "";
+  let quoted = false;
+  for (let at = 0; at < options.length; at++) {
+    const char = options[at]!;
+    if (quoted && char === "\\" && at + 1 < options.length) {
+      token += char + options[++at];
+    } else if (char === '"') {
+      quoted = !quoted;
+      token += char;
+    } else if (char === " " && !quoted) {
+      if (token) tokens.push(token);
+      token = "";
+    } else {
+      token += char;
+    }
+  }
+  if (token) tokens.push(token);
+  return tokens;
+}
+
+/** One option's value as Node reads it: the grouping quotes gone, and each escape inside them resolved. */
+function unquoted(value: string): string {
+  let read = "";
+  let quoted = false;
+  for (let at = 0; at < value.length; at++) {
+    const char = value[at]!;
+    if (quoted && char === "\\" && at + 1 < value.length) read += value[++at];
+    else if (char === '"') quoted = !quoted;
+    else read += char;
+  }
+  return read;
+}
+
+/** The file a `file:` address names, its query and fragment aside, or none where it names no local file. */
+function fileOf(address: string): string | undefined {
+  try {
+    return fileURLToPath(address);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether a module specifier names the module at `url`, however it is spelled: the address with or without
+ * its query, percent-encoded or with the spaces written out, the plain path, or a path relative to here.
+ * A percent-encoded plain path is a different file, a bare name is a package, and another scheme is another
+ * module, so none of those is this one.
+ */
+function sameModule(specifier: string, url: string): boolean {
+  const target = fileOf(url);
+  if (target === undefined) return specifier === url;
+  if (/^file:/i.test(specifier)) return fileOf(specifier) === target;
+  if (!/^(?:\/|\.\/|\.\.\/)/.test(specifier) && !/^[A-Za-z]:[\\/]/.test(specifier)) return false;
+  return path.resolve(specifier) === target;
+}
+
+/** The options that load a module before the program, each taking its specifier after `=` or as the next option. */
+const MODULE_LOADERS = ["--import", "--require", "-r"] as const;
+
 /** Pure. The environment a turbo run's tasks start with where memory is limited: `preload` imported into each task's first Node process. */
 export function withPreload(env: NodeJS.ProcessEnv, preload: string): NodeJS.ProcessEnv {
-  return { ...env, NODE_OPTIONS: [env.NODE_OPTIONS, `--import=${preload}`].filter(Boolean).join(" ") };
+  // One import of the preload, spelled as given: an import of the same module already there, however it is
+  // spelled, would load it a second time as a second module, without the address that says where memory is kept.
+  const kept = withoutPreload(env.NODE_OPTIONS, preload);
+  return { ...env, NODE_OPTIONS: [kept, `--import=${preload}`].filter(Boolean).join(" ") };
 }
 
 /** Pure. `NODE_OPTIONS` without the import of the module at `url`, so the processes a task starts do not load it again. */
 export function withoutPreload(options: string | undefined, url: string): string | undefined {
-  const path = (specifier: string) => { try { return new URL(specifier).pathname; } catch { return specifier; } };
-  const kept = (options ?? "").split(/\s+/).filter((option) => option && !(option.startsWith("--import=") && path(option.slice("--import=".length)) === path(url)));
+  const tokens = nodeOptionTokens(options ?? "");
+  const kept: string[] = [];
+  for (let at = 0; at < tokens.length; at++) {
+    const token = tokens[at]!;
+    const joined = MODULE_LOADERS.find((loader) => loader !== "-r" && token.startsWith(`${loader}=`));
+    if (joined && sameModule(unquoted(token.slice(joined.length + 1)), url)) continue;
+    const next = tokens[at + 1];
+    if (MODULE_LOADERS.includes(token as (typeof MODULE_LOADERS)[number]) && next !== undefined && sameModule(unquoted(next), url)) {
+      at++;
+      continue;
+    }
+    kept.push(token);
+  }
   return kept.length ? kept.join(" ") : undefined;
 }
 
