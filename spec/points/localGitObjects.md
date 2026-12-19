@@ -118,6 +118,14 @@ because its id fixes its content. A line proof that could not be read is
 reported apart from one that shows the lines cannot be proved, and a digest
 whose objects could not be read is unavailable.
 
+The recovery of file bytes for a retained attribution, when GitHub leaves a
+diff out, reads its objects the same way: it fetches only the commits its
+requests name, at depth 1 and without blobs, and then only the blobs those
+paths hold, so it never downloads the repository's history. The Git version, the object checks, each blob's hash and
+the 256 MiB expansion limit are as before, a fetch GitHub refuses is tried
+three times, and a recovery that still cannot be made holds the attribution.
+A merge reconstruction needs the history and still fetches it from GitHub.
+
 ```quint
 type ProofObjectSource = FromClone | FromGithub
 pure def proofObjectSource(cloneUsable: bool, held: bool, cloneFetched: bool): ProofObjectSource =
