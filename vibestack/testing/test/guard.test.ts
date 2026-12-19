@@ -29,6 +29,50 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites optipng", () => {
+  it("counts the PNG files an optipng run rewrites in place, under -dir, or as -out", () => {
+    expect(shellWrites("optipng gen/a.png", "/repo")).toEqual(["/repo/gen/a.png"]);
+    expect(shellWrites("optipng -o2 -quiet gen/a.png gen/b.png", "/repo")).toEqual(["/repo/gen/a.png", "/repo/gen/b.png"]);
+    expect(shellWrites("optipng -o 3 -f0-5 -zc6-9 a.png", "/repo")).toEqual(["/repo/a.png"]);
+    expect(shellWrites("optipng a.png -quiet", "/repo")).toEqual(["/repo/a.png"]);
+    expect(shellWrites("optipng -strip all -force a.png", "/repo")).toEqual(["/repo/a.png"]);
+    expect(shellWrites("optipng -out gen/out.png a.png", "/repo")).toEqual(["/repo/gen/out.png"]);
+    expect(shellWrites("optipng -out=gen/out.png photo.gif", "/repo")).toEqual(["/repo/gen/out.png"]);
+    expect(shellWrites("optipng -dir gen a.png sub/b.png", "/repo")).toEqual(["/repo/gen/a.png", "/repo/gen/b.png"]);
+    expect(shellWrites("optipng -clobber -dir=gen a.png", "/repo")).toEqual(["/repo/gen/a.png"]);
+    expect(shellWrites("optipng -- -weird.png", "/repo")).toEqual(["/repo/-weird.png"]);
+    expect(shellWrites("npx optipng gen/a.png", "/repo")).toEqual(["/repo/gen/a.png"]);
+    expect(shellWrites("pnpm exec optipng a.png", "/repo")).toEqual(["/repo/a.png"]);
+    expect(shellWrites("/usr/bin/optipng a.png", "/repo")).toEqual(["/repo/a.png"]);
+    expect(shellWrites("cd gen && optipng a.png", "/repo")).toEqual(["/repo/gen/a.png"]);
+  });
+
+  it("does not count simulation, help, backup, external-format, or unrecognized optipng forms", () => {
+    for (const command of [
+      "optipng -simulate a.png",
+      "optipng -simulate -out out.png a.png",
+      "optipng -help",
+      "optipng -version",
+      "optipng",
+      "echo optipng a.png",
+      "optipng -backup a.png",
+      "optipng -keep a.png",
+      "optipng photo.gif",
+      "optipng -dir gen photo.gif",
+      "optipng -out out.png a.png b.png",
+      "optipng -bogus a.png",
+      "optipng --out out.png a.png",
+      "optipng *.png",
+      "optipng $FILE.png",
+      "optipng ~/a.png",
+      "optipng -dir",
+      "optipng -o a.png",
+      "optipng -strip exif a.png",
+      "optipng -strip all",
+    ]) expect(shellWrites(command, "/repo")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
