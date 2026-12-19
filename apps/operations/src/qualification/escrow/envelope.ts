@@ -132,6 +132,7 @@ interface Fields {
 }
 
 function decoded(fields: Fields): Envelope {
+  if (fields.chainId === 0n) return { kind: "malformed", issue: "the transaction chain id is zero" };
   const nonce = integer(fields.nonce, 8);
   const fee = integer(fields.fee);
   const gas = integer(fields.gas, 8);
