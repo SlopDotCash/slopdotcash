@@ -122,7 +122,7 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ note: benign })).toEqual([]);
   });
 
-it("scans contentType on response-shape-like objects", () => {
+  it("scans contentType on response-shape-like objects", () => {
     const shape = {
       contentType: "application/json; token=ghp_1234567890abcdef1234567890abcdef1234",
       body: { kind: "object", properties: {} },
