@@ -273,11 +273,99 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The output file an `oggenc` run writes, when its documented options name one audio input and one `-o` output; nothing for help, version, a `-n` naming pattern, or anything unrecognized. */
+function oggencWrites(args: string[]): string[] {
+  const flags = new Set(["raw", "utf8", "skeleton", "ignorelength", "quiet", "managed", "downmix", "discard-comments"]);
+  const short: Record<string, string> = {
+    B: "raw-bits", C: "raw-chan", R: "raw-rate", b: "bitrate", m: "min-bitrate", M: "max-bitrate",
+    q: "quality", s: "serial", o: "output", c: "comment", a: "artist", G: "genre", d: "date",
+    N: "tracknum", t: "title", l: "album", L: "lyrics", Y: "lyrics-language",
+  };
+  const unclaimable = (value: string) => !value || value === "-" || ["/dev/null", "/dev/stdout", "/dev/stderr"].includes(value)
+    || value.startsWith("~") || /[*?[\]{}$`]/.test(value) || value.endsWith("/") || [".", ".."].includes(path.basename(value));
+  const positiveInt = (value: string) => /^\d+$/.test(value) && Number(value) > 0;
+  let output: string | undefined;
+  let raw = false;
+  let minBitrate: number | undefined;
+  let maxBitrate: number | undefined;
+  const take = (name: string, value: string): boolean => {
+    if (!value || /[$`]/.test(value)) return false;
+    if (name === "output") {
+      if (output !== undefined || unclaimable(value)) return false;
+      output = value;
+      return true;
+    }
+    if (name === "quality") return /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) && Number(value) >= -1 && Number(value) <= 10;
+    if (name === "bitrate" || name === "resample" || name === "raw-bits" || name === "raw-chan" || name === "raw-rate" || name === "tracknum") return positiveInt(value);
+    if (name === "min-bitrate" || name === "max-bitrate") {
+      if (!positiveInt(value)) return false;
+      if (name === "min-bitrate") minBitrate = Number(value); else maxBitrate = Number(value);
+      return true;
+    }
+    if (name === "raw-endianness") return value === "0" || value === "1";
+    if (name === "serial") return /^-?\d+$/.test(value);
+    if (name === "comment") return /^[^=\s]+=[^\s].*$/.test(value);
+    if (name === "advanced-encode-option") return value === "disable_coupling" || /^[a-z_]+=[^\s]+$/.test(value);
+    if (name === "lyrics-language") return value.length <= 15 && /^[A-Za-z]{2,3}(?:[_-][A-Za-z0-9]+)?$/.test(value);
+    if (name === "lyrics") return !unclaimable(value);
+    return ["artist", "genre", "date", "title", "album"].includes(name);
+  };
+  const positional: string[] = [];
+  let rest = false;
+  for (let at = 0; at < args.length; at++) {
+    const arg = args[at]!;
+    if (rest || arg === "-" || !arg.startsWith("-")) { positional.push(arg); continue; }
+    if (arg === "--") { rest = true; continue; }
+    const nextValue = (): string | undefined => {
+      const next = args[at + 1];
+      if (next === undefined || (next.startsWith("-") && next !== "-" && !/^-(\d|\.\d)/.test(next))) return undefined;
+      at++;
+      return next;
+    };
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+      const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+      if (name === "help" || name === "version" || name === "names" || name === "name-remove" || name === "name-replace") return [];
+      if (flags.has(name)) {
+        if (inline !== undefined) return [];
+        if (name === "raw") raw = true;
+        continue;
+      }
+      const value = inline ?? nextValue();
+      if (value === undefined || !take(name, value)) return [];
+      continue;
+    }
+    const letters = arg.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (letter === "h" || letter === "V" || letter === "n" || letter === "X" || letter === "P") return [];
+      if (letter === "r" || letter === "k" || letter === "Q") {
+        if (letter === "r") raw = true;
+        continue;
+      }
+      const name = short[letter];
+      if (!name) return [];
+      const attached = letters.slice(i + 1);
+      const value = attached ? (attached.startsWith("=") ? undefined : attached) : nextValue();
+      if (value === undefined || !take(name, value)) return [];
+      break;
+    }
+  }
+  if (output === undefined || positional.length !== 1) return [];
+  if (minBitrate !== undefined && maxBitrate !== undefined && minBitrate > maxBitrate) return [];
+  const input = positional[0]!;
+  if (input !== "-" && (unclaimable(input) || (!raw && !/\.(?:wav|wave|aif|aiff|flac|ogg|oga)$/i.test(input)))) return [];
+  return [output];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and an `oggenc` output file, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const encoded = verb === "oggenc" ? oggencWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...encoded].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
