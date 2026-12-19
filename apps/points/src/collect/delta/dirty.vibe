@@ -41,6 +41,7 @@ export function deferredRereads(rereads: Rereads) {
   return {
     held,
     settle: () => {
+      for (const id of held.malformed) rereads.malformed.add(id)
       for (const id of held.failed) rereads.failed.add(id)
       for (const [nodeId, reason] of reasons) rereads.dirty.add(nodeId, reason)
     },
