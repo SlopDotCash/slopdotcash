@@ -153,7 +153,7 @@ export function simple(words: string[]): string[] {
 }
 
 /** One simple command of a shell line: its words with quotes taken off, where it runs, the files its redirections write, and its heredoc bodies. */
-export interface Segment { words: string[]; dir: string; writes: string[]; input: string }
+export interface Segment { words: string[]; dir: string; writes: string[]; input: string; heredoc?: boolean }
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
@@ -246,7 +246,7 @@ export function segments(command: string, cwd: string): Segment[] {
             if (line.replace(/^\t+/, "") === tag || eol === -1) break;
             j = eol + 1;
           }
-          if (seg >= 0) out[seg]!.input += command.slice(at, j);
+          if (seg >= 0) { out[seg]!.input += command.slice(at, j); out[seg]!.heredoc = true; }
           i = eol === -1 ? command.length : eol;
           at = i + 1;
         }
@@ -296,8 +296,11 @@ const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe]
  * unified, context and git headers (renames and copies count both ends, a creation or deletion counts the
  * surviving end, a binary patch counts its `diff --git` pair); one operand parser reads `--name=value`,
  * attached and clustered short values, unambiguous long abbreviations, `--`, and an input redirection.
- * The patch text comes from a named file, an input redirection, a heredoc or a here-string; a patch arriving
- * on a pipe names no file this guard can read, so only an explicit target or output file counts then.
+ * The patch text comes from a named file, an input redirection, a heredoc or a here-string. When a patch
+ * actually applies but its source cannot be read in full here — a pipe, a process substitution, a file an
+ * earlier command in the same line writes, a missing or oversized file — the plan is unknown and the guard
+ * asks, rather than counting no writes and allowing it. A dry run, a report and an index-only application
+ * write nothing either way, so they stay allowed however their patch arrives.
  */
 interface PatchTool {
   /** Long options taking a value, by the name the plan reads them under. */
@@ -320,44 +323,47 @@ const PATCH_TOOLS: Record<string, PatchTool> = {
   apply: {
     values: { exclude: "exclude", include: "include", directory: "directory", whitespace: "whitespace", "build-fake-ancestor": "ancestor" },
     letters: { p: "strip", C: "context" },
-    flags: ["stat", "numstat", "summary", "check", "index", "intent-to-add", "cached", "unsafe-paths", "apply", "3way", "ignore-space-change", "ignore-whitespace", "reverse", "unidiff-zero", "reject", "allow-overlap", "verbose", "quiet", "inaccurate-eof", "recount", "allow-empty", "no-add", "add"],
+    flags: ["help", "stat", "numstat", "summary", "check", "index", "intent-to-add", "cached", "unsafe-paths", "apply", "3way", "ignore-space-change", "ignore-whitespace", "reverse", "unidiff-zero", "reject", "allow-overlap", "verbose", "quiet", "inaccurate-eof", "recount", "allow-empty", "no-add", "add"],
     strip: 1,
   },
   am: {
     values: { directory: "directory", exclude: "exclude", include: "include", whitespace: "whitespace", "patch-format": "format", resolvemsg: "resolvemsg", "quoted-cr": "quotedCr", empty: "empty" },
     letters: { p: "strip", C: "context" },
-    flags: ["interactive", "no-verify", "verify", "3way", "quiet", "signoff", "utf8", "keep", "keep-non-patch", "message-id", "keep-cr", "scissors", "ignore-space-change", "ignore-whitespace", "reject", "continue", "resolved", "skip", "abort", "quit", "show-current-patch", "allow-empty", "committer-date-is-author-date", "ignore-date", "rerere-autoupdate", "gpg-sign"],
+    flags: ["help", "interactive", "no-verify", "verify", "3way", "quiet", "signoff", "utf8", "keep", "keep-non-patch", "message-id", "keep-cr", "scissors", "ignore-space-change", "ignore-whitespace", "reject", "continue", "resolved", "skip", "abort", "quit", "show-current-patch", "allow-empty", "committer-date-is-author-date", "ignore-date", "rerere-autoupdate", "gpg-sign"],
     strip: 1,
   },
   import: {
     values: { strip: "strip", base: "base", message: "message", logfile: "logfile", date: "date", user: "user", repository: "repository", cwd: "cwd" },
     letters: { s: "strip", b: "base", m: "message", l: "logfile", d: "date", u: "user", R: "repository" },
-    flags: ["bypass", "partial", "force", "edit", "secret", "no-commit"],
+    flags: ["help", "bypass", "partial", "force", "edit", "secret", "no-commit"],
     strip: 1,
   },
   svnPatch: {
     values: { strip: "strip", "patch-cmd": "patchCmd", "diff3-cmd": "diff3Cmd", "config-dir": "configDir", "config-option": "configOption" },
     letters: {},
-    flags: ["dry-run", "reverse-diff", "ignore-whitespace", "non-interactive", "trust-server-cert"],
+    flags: ["help", "dry-run", "reverse-diff", "ignore-whitespace", "non-interactive", "trust-server-cert"],
     strip: 0,
   },
 };
 
-interface PatchArgs { opts: Map<string, string[]>; flags: Set<string>; pos: string[]; stdinFile?: string; stdinText?: string }
+interface PatchArgs { opts: Map<string, string[]>; flags: Set<string>; pos: string[]; stdinFile?: string; stdinText?: string; stdinUnknown?: boolean }
 
 /** A patch tool's arguments: options and their values, operands, and where its standard input comes from. */
 function patchArgs(rest: string[], tool: PatchTool): PatchArgs {
   const opts = new Map<string, string[]>(), flags = new Set<string>(), pos: string[] = [];
-  let stdinFile: string | undefined, stdinText: string | undefined, options = true;
+  let stdinFile: string | undefined, stdinText: string | undefined, stdinUnknown = false, options = true;
   const put = (name: string, value: string) => opts.set(name, [...(opts.get(name) ?? []), value]);
+  // A process substitution is split by its spaces into several words; the ones after `<(` are inside it, not operands.
+  const skipSubstitution = (at: number) => { while (at < rest.length && !rest[at]!.includes(")")) at++; return at; };
   for (let at = 0; at < rest.length; at++) {
     const word = rest[at]!;
+    if (word.startsWith("<(") || word.startsWith(">(")) { pos.push(word); at = skipSubstitution(at); continue; }
     if (/^[1-9]\d*</.test(word)) { if (/^[1-9]\d*<$/.test(word)) at++; continue; }
     const input = /^(?:0)?<(<<)?(.*)$/.exec(word);
     if (input && !word.startsWith("<<<(")) {
       const target = input[2] || rest[++at] || "";
       if (input[1]) stdinText = target;
-      else if (target.startsWith("<(")) { while (at < rest.length && !rest[at]!.includes(")")) at++; }
+      else if (target.startsWith("<(") || target.startsWith(">(")) { stdinUnknown = true; while (at < rest.length && !rest[at]!.includes(")")) at++; }
       else if (target) stdinFile = target;
       continue;
     }
@@ -372,7 +378,9 @@ function patchArgs(rest: string[], tool: PatchTool): PatchArgs {
       const named = known.includes(bare) ? bare : known.filter((name) => name.startsWith(bare));
       const name = Array.isArray(named) ? (named.length === 1 ? named[0] : undefined) : named;
       if (name !== undefined && Object.hasOwn(tool.values, name)) {
-        put(tool.values[name]!, eq === -1 ? (rest[++at] ?? "") : word.slice(eq + 1));
+        const value = eq === -1 ? (rest[++at] ?? "") : word.slice(eq + 1);
+        put(tool.values[name]!, value);
+        if ((value.startsWith("<(") || value.startsWith(">(")) && !value.includes(")")) at = skipSubstitution(at);
       } else if (name !== undefined) {
         if (negated) flags.delete(name); else flags.add(name);
       }
@@ -383,13 +391,15 @@ function patchArgs(rest: string[], tool: PatchTool): PatchArgs {
       const name = tool.letters[cluster[i]!];
       if (name) {
         const attached = cluster.slice(i + 1).replace(/^=/, "");
-        put(name, attached || (rest[++at] ?? ""));
+        const value = attached || (rest[++at] ?? "");
+        put(name, value);
+        if ((value.startsWith("<(") || value.startsWith(">(")) && !value.includes(")")) at = skipSubstitution(at);
         break;
       }
       flags.add(cluster[i]!);
     }
   }
-  return { opts, flags, pos, stdinFile, stdinText };
+  return { opts, flags, pos, stdinFile, stdinText, stdinUnknown };
 }
 
 /** A header name as written: a quoted name unescaped, a timestamp or revision note after a tab taken off. */
@@ -462,32 +472,113 @@ function stripped(name: string, strip: number, base: string): string | undefined
   return absolute && strip === 0 ? path.resolve("/", rest) : path.resolve(base, rest);
 }
 
-/** Whether a `--include` or `--exclude` pattern matches a stripped header name. */
-const globbed = (pattern: string, name: string) =>
-  new RegExp("^" + pattern.split("").map((c, i, all) =>
-    c === "*" ? (all[i + 1] === "*" ? ".*" : "[^/]*") : c === "?" ? "[^/]" : c.replace(/[.+^${}()|[\]\\]/g, "\\$&")).join("") + "$").test(name);
+/** POSIX character classes git's wildmatch understands inside a bracket expression. */
+const POSIX_CLASSES: Record<string, string> = {
+  alnum: "A-Za-z0-9", alpha: "A-Za-z", blank: " \\t", cntrl: "\\x00-\\x1f\\x7f", digit: "0-9",
+  graph: "!-~", lower: "a-z", print: " -~", punct: "!-/:-@\\[-`{-~", space: "\\s", upper: "A-Z", xdigit: "A-Fa-f0-9",
+};
 
-/** The text of a patch source a segment names, or nothing when it cannot be read here. */
-function patchText(source: string, dir: string): string | undefined {
+/**
+ * Whether a `--include` or `--exclude` pattern matches a stripped header name, as git's wildmatch reads it:
+ * `*` and `?` stop at a slash, `**` crosses it, and a bracket expression is a character class — `[s]pec/*`
+ * names `spec/…`, `[!a-z]` and `[^a-z]` negate, a `]` first is literal, `[:alpha:]` is a POSIX class — so
+ * escaping the brackets away would count no writes for a pattern git does apply. A class never matches `/`.
+ */
+function globbed(pattern: string, name: string): boolean {
+  let out = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i]!;
+    if (c === "*") {
+      if (pattern[i + 1] === "*") { out += ".*"; i++; } else out += "[^/]*";
+    } else if (c === "?") out += "[^/]";
+    else if (c === "\\" && i + 1 < pattern.length) out += pattern[++i]!.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    else if (c === "[") {
+      let j = i + 1, negated = false;
+      if (pattern[j] === "!" || pattern[j] === "^") { negated = true; j++; }
+      let body = "";
+      if (pattern[j] === "]") { body += "\\]"; j++; }
+      let closed = false;
+      for (; j < pattern.length; j++) {
+        if (pattern[j] === "]") { closed = true; break; }
+        const posix = /^\[:([a-z]+):\]/.exec(pattern.slice(j));
+        if (posix && POSIX_CLASSES[posix[1]!]) { body += POSIX_CLASSES[posix[1]!]; j += posix[0].length - 1; continue; }
+        if (pattern[j] === "\\" && j + 1 < pattern.length) { body += pattern[++j]!.replace(/[\]\\^-]/g, "\\$&"); continue; }
+        body += pattern[j] === "^" ? "\\^" : pattern[j];
+      }
+      if (!closed || body === "") out += "\\[";
+      else { out += "(?![/])[" + (negated ? "^" : "") + body + "]"; i = j; }
+    } else out += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  try { return new RegExp("^" + out + "$").test(name); } catch { return false; }
+}
+
+/** How much of a patch source is read before its targets are no longer fully known. */
+const PATCH_LIMIT = 8_000_000;
+
+/** A patch source's text, and whether all of it was read: a truncated or partly unreadable source is incomplete. */
+interface PatchText { text: string; complete: boolean }
+
+/** One regular file's text up to the limit; incomplete when the file runs past it. */
+function fileText(file: string): PatchText {
+  const size = fs.statSync(file).size;
+  const fd = fs.openSync(file, "r");
   try {
-    const file = path.resolve(dir, source);
-    if (fs.statSync(file).isDirectory()) {
+    const buffer = Buffer.alloc(Math.min(size, PATCH_LIMIT));
+    const read = fs.readSync(fd, buffer, 0, buffer.length, 0);
+    return { text: buffer.subarray(0, read).toString("utf8"), complete: size <= PATCH_LIMIT && read === size };
+  } finally { fs.closeSync(fd); }
+}
+
+/**
+ * The text of a patch source a segment names, or nothing when it cannot be read here at all: a missing file,
+ * a name the shell still has to expand, a pipe or device. A directory (a maildir) reads its entries, and is
+ * incomplete when there are more of them than are read, or one cannot be read in full.
+ */
+function patchText(source: string, dir: string): PatchText | undefined {
+  if (/[$`]/.test(source) || source.startsWith("<(") || source.startsWith(">(")) return undefined;
+  if (source === "/dev/null") return { text: "", complete: true };
+  try {
+    const file = path.resolve(dir, source.replace(/^~(?=$|\/)/, os.homedir()));
+    const stat = fs.statSync(file);
+    if (stat.isDirectory()) {
       const boxes = ["cur", "new"].map((box) => path.join(file, box)).filter((box) => fs.existsSync(box));
-      const entries = (boxes.length ? boxes : [file]).flatMap((box) =>
-        fs.readdirSync(box).sort().slice(0, 50).map((entry) => path.join(box, entry)));
-      return entries.map((entry) => { try { return fs.readFileSync(entry, "utf8").slice(0, 8_000_000); } catch { return ""; } }).join("\n");
+      let complete = true;
+      const entries = (boxes.length ? boxes : [file]).flatMap((box) => {
+        const names = fs.readdirSync(box).sort();
+        if (names.length > 50) complete = false;
+        return names.slice(0, 50).map((entry) => path.join(box, entry));
+      });
+      const texts = entries.map((entry) => {
+        try {
+          if (!fs.statSync(entry).isFile()) { complete = false; return ""; }
+          const read = fileText(entry);
+          if (!read.complete) complete = false;
+          return read.text;
+        } catch { complete = false; return ""; }
+      });
+      return { text: texts.join("\n"), complete };
     }
-    return fs.readFileSync(file, "utf8").slice(0, 8_000_000);
+    if (!stat.isFile()) return undefined;
+    return fileText(file);
   } catch { return undefined; }
 }
 
-/** The files one patch-application segment writes, resolved where it runs. */
-function patchWrites(words: string[], dir: string, input: string): string[] {
+/** What one patch-application segment writes, and whether its patch source could not be read in full. */
+interface PatchPlan { writes: string[]; unknown: boolean }
+const NO_PATCH: PatchPlan = { writes: [], unknown: false };
+const UNKNOWN_PATCH: PatchPlan = { writes: [], unknown: true };
+
+/**
+ * The files one patch-application segment writes, resolved where it runs. `prior` is every file an earlier
+ * segment of the same command line writes: a patch source among them is read here before that command runs,
+ * so its current contents (or absence) say nothing about what will be applied, and the plan is unknown.
+ */
+function patchPlan(words: string[], dir: string, input: string, heredoc: boolean, prior: Set<string>): PatchPlan {
   const [verb, ...rest] = words;
-  const fromText = (text: string | undefined, strip: number, base: string, args?: PatchArgs) => {
-    if (text === undefined) return [];
+  const fromText = (read: PatchText | undefined, strip: number, base: string, args?: PatchArgs): PatchPlan => {
+    if (read === undefined) return UNKNOWN_PATCH;
     const includes = args?.opts.get("include") ?? [], excludes = args?.opts.get("exclude") ?? [];
-    return [...new Set(patchTargets(text).flatMap(({ name, strip: applies }) => {
+    const writes = [...new Set(patchTargets(read.text).flatMap(({ name, strip: applies }) => {
       const target = stripped(name, applies ? strip : 0, base);
       if (!target) return [];
       const relative = path.relative(base, target).split(path.sep).join("/");
@@ -495,45 +586,72 @@ function patchWrites(words: string[], dir: string, input: string): string[] {
       if (excludes.some((pattern) => globbed(pattern, relative))) return [];
       return [target];
     }))];
+    return { writes, unknown: !read.complete };
   };
-  const fromSources = (sources: string[], strip: number, base: string, args: PatchArgs, sourceDir = dir) =>
-    sources.flatMap((source) => fromText(
-      source === "-" ? (args.stdinFile ? patchText(args.stdinFile, sourceDir) : args.stdinText ?? (input || undefined)) : patchText(source, sourceDir), strip, base, args));
+  const fromSource = (source: string, strip: number, base: string, args: PatchArgs, sourceDir: string): PatchPlan => {
+    if (source === "-") {
+      if (args.stdinUnknown) return UNKNOWN_PATCH;
+      if (args.stdinFile) return fromSource(args.stdinFile, strip, base, args, sourceDir);
+      if (args.stdinText !== undefined) {
+        return /[$`]/.test(args.stdinText) ? UNKNOWN_PATCH : fromText({ text: args.stdinText, complete: true }, strip, base, args);
+      }
+      // A heredoc body is in the command line; anything else on standard input — a pipe, a terminal — is not.
+      return heredoc ? fromText({ text: input, complete: true }, strip, base, args) : UNKNOWN_PATCH;
+    }
+    if (source.startsWith("<(") || source.startsWith(">(") || source === "/dev/stdin" || source.startsWith("/dev/fd/")) return UNKNOWN_PATCH;
+    if (prior.has(path.resolve(sourceDir, source.replace(/^~(?=$|\/)/, os.homedir())))) return UNKNOWN_PATCH;
+    return fromText(patchText(source, sourceDir), strip, base, args);
+  };
+  const fromSources = (sources: string[], strip: number, base: string, args: PatchArgs, sourceDir = dir): PatchPlan => {
+    const plans = sources.map((source) => fromSource(source, strip, base, args, sourceDir));
+    return { writes: [...new Set(plans.flatMap((plan) => plan.writes))], unknown: plans.some((plan) => plan.unknown) };
+  };
   const stdinSource = (args: PatchArgs) => args.stdinFile ? [args.stdinFile] : ["-"];
   const stripOf = (args: PatchArgs, tool: PatchTool) => {
     const value = Number(args.opts.get("strip")?.at(-1));
     return Number.isInteger(value) && value >= 0 ? value : tool.strip;
   };
+  const help = (args: PatchArgs) => args.flags.has("help") || args.flags.has("version") || args.flags.has("h");
 
   if (verb === "patch") {
     const tool = PATCH_TOOLS.patch!, args = patchArgs(rest, tool);
-    if (args.flags.has("dry-run")) return [];
+    if (args.flags.has("dry-run") || help(args)) return NO_PATCH;
     const base = args.opts.get("directory")?.at(-1) ? path.resolve(dir, args.opts.get("directory")!.at(-1)!) : dir;
     const reject = args.opts.get("reject")?.at(-1);
-    const extra = reject ? [path.resolve(base, reject)] : [];
+    const extra = reject && reject !== "-" ? [path.resolve(base, reject)] : [];
     const output = args.opts.get("output")?.at(-1);
-    if (output) return [path.resolve(base, output), ...extra];
-    const named = args.opts.get("input") ?? (args.pos[1] ? [args.pos[1]] : stdinSource(args));
-    const targets = fromSources(named, stripOf(args, tool), base, args, base);
-    return [...(args.pos[0] ? [path.resolve(base, args.pos[0])] : targets), ...extra];
+    // An output file, or the one file named to patch, is written whatever the patch says; nothing else is.
+    if (output) return { writes: [...(output === "-" ? [] : [path.resolve(base, output)]), ...extra], unknown: false };
+    if (args.pos[0]) {
+      return args.pos[0] === "-"
+        ? { writes: extra, unknown: true }
+        : { writes: [path.resolve(base, args.pos[0]), ...extra], unknown: false };
+    }
+    const named = args.opts.get("input") ?? stdinSource(args);
+    const plan = fromSources(named, stripOf(args, tool), base, args, base);
+    return { writes: [...plan.writes, ...extra], unknown: plan.unknown };
   }
 
   if (verb === "quilt") {
     const sub = rest.find((word, i) => !word.startsWith("-") && rest[i - 1] !== "--quiltrc");
-    if (sub !== "push" && sub !== "pop") return [];
+    if (sub !== "push" && sub !== "pop") return NO_PATCH;
     const at = rest.indexOf(sub);
     const args = rest.slice(at + 1);
+    if (args.some((word) => word === "--dry-run" || word === "--help" || word === "-h")) return NO_PATCH;
     const patchesDir = path.join(dir, "patches");
+    if (prior.has(path.join(patchesDir, "series"))) return UNKNOWN_PATCH;
     const series = patchText(path.join(patchesDir, "series"), dir);
-    if (series === undefined) return [];
-    const entries = series.split("\n").map((line) => line.replace(/#.*$/, "").trim()).filter(Boolean)
+    if (series === undefined || !series.complete) return UNKNOWN_PATCH;
+    const entries = series.text.split("\n").map((line) => line.replace(/#.*$/, "").trim()).filter(Boolean)
       .map((line) => {
         const [name, ...options] = line.split(/\s+/);
         const strip = options.map((option) => /^-p(\d+)$/.exec(option)?.[1]).find(Boolean);
         return { name: name!, strip: strip === undefined ? 1 : Number(strip) };
       });
-    const applied = (patchText(path.join(dir, ".pc", "applied-patches"), dir) ?? "")
-      .split("\n").map((line) => line.trim()).filter(Boolean);
+    const appliedFile = path.join(dir, ".pc", "applied-patches");
+    const appliedRead = fs.existsSync(appliedFile) ? patchText(appliedFile, dir) : { text: "", complete: true };
+    if (appliedRead === undefined || !appliedRead.complete || prior.has(appliedFile)) return UNKNOWN_PATCH;
+    const applied = appliedRead.text.split("\n").map((line) => line.trim()).filter(Boolean);
     const operand = args.find((word) => !word.startsWith("-"));
     const all = args.some((word) => /^-[a-z]*a/.test(word));
     let chosen: typeof entries;
@@ -545,12 +663,20 @@ function patchWrites(words: string[], dir: string, input: string): string[] {
         : entries.filter((entry) => entry.name === operand || entry.name.replace(/\.patch$/, "") === operand);
     } else {
       const stack = applied.map((name) => entries.find((entry) => entry.name === name) ?? { name, strip: 1 });
+      const found = operand === undefined || /^\d+$/.test(operand) ? -1
+        : stack.findIndex((entry) => entry.name === operand || entry.name.replace(/\.patch$/, "") === operand);
+      if (operand !== undefined && !/^\d+$/.test(operand) && found === -1) return UNKNOWN_PATCH;
       chosen = all ? stack
         : operand === undefined ? stack.slice(-1)
         : /^\d+$/.test(operand) ? stack.slice(-Number(operand))
-        : stack.slice(stack.findIndex((entry) => entry.name === operand || entry.name.replace(/\.patch$/, "") === operand) + 1);
+        : stack.slice(found + 1);
     }
-    return chosen.flatMap((entry) => fromText(patchText(path.join(patchesDir, entry.name), dir), entry.strip, dir));
+    if (operand !== undefined && !/^\d+$/.test(operand) && chosen.length === 0 && sub === "push") return UNKNOWN_PATCH;
+    const plans = chosen.map((entry) => {
+      const file = path.join(patchesDir, entry.name);
+      return prior.has(file) ? UNKNOWN_PATCH : fromText(patchText(file, dir), entry.strip, dir);
+    });
+    return { writes: [...new Set(plans.flatMap((plan) => plan.writes))], unknown: plans.some((plan) => plan.unknown) };
   }
 
   if (verb === "git" || verb === "hg" || verb === "svn") {
@@ -573,16 +699,17 @@ function patchWrites(words: string[], dir: string, input: string): string[] {
       : verb === "git" && sub === "am" ? PATCH_TOOLS.am!
       : verb === "hg" && sub === "import" ? PATCH_TOOLS.import!
       : verb === "svn" && sub === "patch" ? PATCH_TOOLS.svnPatch! : undefined;
-    if (!tool) return [];
+    if (!tool) return NO_PATCH;
     const args = patchArgs(rest.slice(at + 1), tool);
+    if (help(args)) return NO_PATCH;
     if (sub === "apply") {
-      if (args.flags.has("cached")) return [];
+      if (args.flags.has("cached")) return NO_PATCH;
       const reporting = ["check", "stat", "numstat", "summary"].some((flag) => args.flags.has(flag));
-      if (reporting && !args.flags.has("apply")) return [];
+      if (reporting && !args.flags.has("apply")) return NO_PATCH;
     }
-    if (sub === "am" && ["abort", "skip", "quit", "show-current-patch"].some((flag) => args.flags.has(flag))) return [];
-    if (sub === "import" && args.flags.has("bypass")) return [];
-    if (sub === "patch" && args.flags.has("dry-run")) return [];
+    if (sub === "am" && ["abort", "skip", "quit", "show-current-patch"].some((flag) => args.flags.has(flag))) return NO_PATCH;
+    if (sub === "import" && args.flags.has("bypass")) return NO_PATCH;
+    if (sub === "patch" && args.flags.has("dry-run")) return NO_PATCH;
     const repository = args.opts.get("repository")?.at(-1) ?? args.opts.get("cwd")?.at(-1);
     if (repository) base = path.resolve(dir, repository);
     const directory = args.opts.get("directory")?.at(-1);
@@ -592,17 +719,54 @@ function patchWrites(words: string[], dir: string, input: string): string[] {
       : args.pos.length ? args.pos : stdinSource(args);
     return fromSources(sources, stripOf(args, tool), targetBase, args, sourceDir);
   }
+  return NO_PATCH;
+}
+
+/** A file an earlier segment makes, beyond the writes counted below: the destination of a copy, move, install or link, a `dd` output, a download's output file. Only used to tell that a later patch source is not the file now on disk. */
+function madeFiles(words: string[], dir: string): string[] {
+  const [verb, ...rest] = words;
+  const operands = rest.filter((word) => !word.startsWith("-"));
+  if ((verb === "cp" || verb === "mv" || verb === "install" || verb === "ln") && operands.length > 1) {
+    return [path.resolve(dir, operands.at(-1)!)];
+  }
+  if (verb === "dd") {
+    const of = rest.find((word) => word.startsWith("of="));
+    return of ? [path.resolve(dir, of.slice(3))] : [];
+  }
+  if (verb === "curl" || verb === "wget") {
+    const at = rest.findIndex((word) => /^(?:-o|--output|-O|--output-document)$/.test(word));
+    const attached = rest.find((word) => /^(?:--output|--output-document)=/.test(word));
+    const target = at !== -1 ? rest[at + 1] : attached?.slice(attached.indexOf("=") + 1);
+    return target && target !== "-" ? [path.resolve(dir, target)] : [];
+  }
   return [];
+}
+
+/**
+ * What a shell command line writes, segment by segment in the order it runs, and whether a patch it applies
+ * has a source that cannot be read in full here. Each segment's writes join the files made so far, so a
+ * patch source an earlier segment writes is unknown rather than read stale.
+ */
+function shellPlan(line: string, cwd: string): PatchPlan {
+  const prior = new Set<string>();
+  const writes: string[] = [];
+  let unknown = false;
+  for (const { words, dir, writes: redirects, input, heredoc } of segments(line, cwd)) {
+    const [verb, ...rest] = words;
+    const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
+    const own = [...redirects, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean)
+      .map((target) => path.resolve(dir, target));
+    const plan = patchPlan(words, dir, input, heredoc === true, new Set([...prior, ...own]));
+    writes.push(...own, ...plan.writes);
+    unknown = unknown || plan.unknown;
+    for (const file of [...own, ...plan.writes, ...madeFiles(words, dir)]) prior.add(file);
+  }
+  return { writes, unknown };
 }
 
 /** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the header targets of a patch application, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words, dir, writes, input }) => {
-    const [verb, ...rest] = words;
-    const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean)
-      .map((target) => path.resolve(dir, target)).concat(patchWrites(words, dir, input));
-  });
+  return shellPlan(line, cwd).writes;
 }
 
 /** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
@@ -629,6 +793,7 @@ const TEMPORARY = /^(?:\/tmp|\/private\/(?:tmp|var\/folders)|\/var\/folders)(?:\
 const TEMPORARY_WORD = /^(?:\$\{?TMPDIR\b|\$\(\s*mktemp\b|`\s*mktemp\b)/;
 const TEMPORARY_REASON = "No worktree in a temporary directory: it vanishes on reboot and vibestack clean cannot find it. Put it in the repository's .worktrees/ (see the worktrees skill).";
 const REMOTE_REASON = "Setting up remote boxes changes this machine, and gc --yes or destroy may delete another machine's live sandboxes: run it only when the user asked.";
+const UNKNOWN_PATCH_REASON = "This applies a patch whose source cannot be read in full here (a pipe, a process substitution, a file made earlier in the same command, or a missing or oversized patch), so the files it writes cannot be checked against the owned files and recorded evidence. Apply it from a patch file that already exists, or confirm the patch writes neither.";
 const UNPROVED_REASON = "accept unproved lowers obligations from proved to simulated; run it only when the user asked.";
 
 /** Where `git … worktree add` puts its worktree, and the directory git runs in; undefined when the segment adds none. */
@@ -664,11 +829,13 @@ function decideCommand(line: string, cwd: string): Verdict {
       if (TEMPORARY_WORD.test(worktree.target) || (TEMPORARY.test(target) && !inside)) return { kind: "deny", reason: TEMPORARY_REASON };
     }
   }
-  for (const target of shellWrites(line, cwd)) {
+  const plan = shellPlan(line, cwd);
+  for (const target of plan.writes) {
     const owned = ownedReason(target);
     if (owned) return { kind: "deny", reason: `Not editable: ${owned}.` };
     if (EVIDENCE.test(target)) return { kind: "ask", reason: EVIDENCE_REASON };
   }
+  if (plan.unknown) return { kind: "ask", reason: UNKNOWN_PATCH_REASON };
   for (const file of shellDeletes(line, cwd)) {
     if (EVIDENCE.test(file)) return { kind: "ask", reason: EVIDENCE_REASON };
     const root = projectOf(file);
