@@ -1,0 +1,25 @@
+// spec/points/profiles.md, "A renamed repository is followed by its permanent registry identity"
+import { assert, describe, it } from "@effect/vitest"
+import { repositoryIdentity } from "../src/profiles/identity.vibe"
+
+describe("repository identity", () => {
+  it("does not resolve a name two repositories claim to whichever came last", () => {
+    const identity = repositoryIdentity([
+      { repositories: [{ id: "acme/widgets", aliases: ["acme/old"] }] },
+      { repositories: [{ id: "other/gadgets", aliases: ["acme/old"] }] },
+    ])
+    assert.strictEqual(identity.canonical("acme/old"), undefined)
+    assert.strictEqual(identity.canonical("ACME/OLD"), undefined)
+    assert.strictEqual(identity.historical("acme/old"), true)
+    assert.strictEqual(identity.canonical("acme/widgets"), "registry:acme/widgets")
+    assert.strictEqual(identity.canonical("other/gadgets"), "registry:other/gadgets")
+  })
+
+  it("still resolves a name claimed twice by the same repository", () => {
+    const identity = repositoryIdentity([
+      { repositories: [{ id: "acme/widgets", aliases: ["acme/widgets", "acme/old"] }] },
+      { repositories: [{ id: "acme/widgets", aliases: ["acme/old"] }] },
+    ])
+    assert.strictEqual(identity.canonical("acme/old"), "registry:acme/widgets")
+  })
+})
