@@ -109,16 +109,30 @@ function endOfSubstitution(s: string, i: number): number {
 }
 
 /**
- * Words that run the command after them: each wrapper's options that take the next word as their value, and whether it
- * takes options at all. Keywords such as `then` take none; `--` ends any wrapper's options.
+ * Words that run the command after them: each wrapper's options that take the next word as their value, whether it
+ * takes options at all, and how many plain operands stand between its options and the command (`timeout 5 rm …`,
+ * `taskset 0x3 rm …` — unless an option such as `taskset -c` already named that operand). Keywords such as `then`
+ * take none; `--` ends any wrapper's options. A wrapper whose command is a quoted string or is picked from its
+ * operands (`bash -c`, `xargs`, `flock`, `su -c` …) is a delegator instead, expanded in `segments` below.
  */
-const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string }> = {
+interface Wrapper { options: boolean; values: Set<string>; letters: string; operands?: number; operandsUnless?: string[] }
+const WRAPPERS: Record<string, Wrapper> = {
   env: { options: true, values: new Set(["--unset", "--chdir", "--split-string"]), letters: "uCS" },
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
   exec: { options: true, values: new Set(), letters: "a" },
-  ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
-  ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
+  timeout: { options: true, values: new Set(["--kill-after", "--signal"]), letters: "ks", operands: 1 },
+  stdbuf: { options: true, values: new Set(["--input", "--output", "--error"]), letters: "ioe" },
+  ionice: { options: true, values: new Set(["--class", "--classdata", "--pid"]), letters: "cnp" },
+  chrt: { options: true, values: new Set(["--sched-runtime", "--sched-period", "--sched-deadline", "--pid"]), letters: "TPDp", operands: 1 },
+  taskset: { options: true, values: new Set(["--cpu-list", "--pid"]), letters: "cp", operands: 1, operandsUnless: ["-c", "--cpu-list"] },
+  doas: { options: true, values: new Set(), letters: "uC" },
+  pkexec: { options: true, values: new Set(["--user"]), letters: "" },
+  nsenter: { options: true, values: new Set(["--target", "--setuid", "--setgid"]), letters: "tSG" },
+  unshare: { options: true, values: new Set(["--map-user", "--map-group", "--map-users", "--map-groups", "--setuid", "--setgid", "--propagation"]), letters: "" },
+  "systemd-run": { options: true, values: new Set(["--unit", "--description", "--slice", "--service-type", "--property", "--setenv", "--uid", "--gid", "--working-directory", "--timer-property", "--on-calendar", "--on-active", "--on-boot", "--on-startup", "--on-unit-active", "--on-unit-inactive"]), letters: "pE" },
+  ...Object.fromEntries(["command", "time", "nohup", "setsid", "builtin"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
+  ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{", "coproc", "noglob", "nocorrect"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
 
 /**
@@ -137,19 +151,195 @@ export function simple(words: string[]): string[] {
   let at = 0;
   for (;;) {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
-    const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
+    const name = path.basename(words[at] ?? "");
+    const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name]! : undefined;
     if (!wrapper) break;
+    // `command -v rm` only asks where rm is, and `env -S 'rm …'` carries its command as a string: neither is
+    // stripped here, so the first stays an unknown verb and the second reaches the delegator expansion whole.
+    const ahead: string[] = [];
+    for (let i = at + 1; i < words.length && (words[i]!.startsWith("-") || /^[A-Za-z_]\w*=/.test(words[i]!)); i++) ahead.push(words[i]!);
+    if (name === "command" && ahead.some((word) => /^-[a-zA-Z]*[vV]/.test(word) && !word.startsWith("--"))) break;
+    if (name === "env" && ahead.some((word) => /^-[a-zA-Z]*S/.test(word) || word.startsWith("--split-string"))) break;
+    const seen: string[] = [];
     for (at++; at < words.length; at++) {
       const word = words[at]!;
       if (/^[A-Za-z_]\w*=/.test(word)) continue;
       if (!wrapper.options || !word.startsWith("-")) break;
       if (word === "--") { at++; break; }
+      seen.push(word);
       if (takesValue(word, wrapper)) at++;
     }
+    const operands = wrapper.operandsUnless?.some((option) => seen.some((word) => word === option || word.startsWith(`${option}=`) || (option.length === 2 && word.startsWith(option)))) ? 0 : wrapper.operands ?? 0;
+    at = Math.min(words.length, at + operands);
   }
   const rest = words.slice(at);
   if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
   return rest;
+}
+
+/** Shells whose `-c` string is a command line of its own. */
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "fish", "pwsh", "powershell"]);
+
+/** A word as one shell word, for putting a known operand back into a payload being re-read: bare when it is plain, single-quoted otherwise. */
+const quoted = (word: string) => /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
+
+/**
+ * A `-c` payload with its positional parameters filled in from the words after it (`bash -c 'rm "$1"' _ file`):
+ * `$0` is the first, `$1`… the rest, `$@`/`$*` all of them. Without words after it they are empty, as they run.
+ */
+function fillPositional(payload: string, rest: string[]): string {
+  const [zero = "", ...args] = rest;
+  return payload.replace(/\$(?:\{(\d+)\}|(\d)|([@*]))/g, (_all, braced: string | undefined, digit: string | undefined, star: string | undefined) => {
+    if (star) return args.map(quoted).join(" ");
+    const at = Number(braced ?? digit);
+    return quoted(at === 0 ? zero : args[at - 1] ?? "");
+  });
+}
+
+/**
+ * The command lines and rewritten commands a delegator segment runs: a shell's `-c` string, `eval`, `env -S`,
+ * `su`/`runuser`/`flock`/`script`/`tmux run-shell` command strings, and the command `xargs`, `parallel`, `watch`,
+ * `flock file …`, a multicall binary (`busybox rm …`) or `pnpm exec` puts in front of its own operands. Operands
+ * only known from stdin (`printf … | xargs rm`) stay unknown; the literal words are what is read. Each result is
+ * either a payload to parse as a shell line or words to read as one simple command.
+ */
+function delegated(words: string[]): { payload?: string; words?: string[] }[] {
+  const [verb = "", ...args] = words;
+  const out: { payload?: string; words?: string[] }[] = [];
+  /** Scan options: value letters/long names consume the next word; returns the first plain operand's index. */
+  const scan = (letters: string, longs: Set<string>, stopAtOperand = true) => {
+    let at = 0;
+    for (; at < args.length; at++) {
+      const word = args[at]!;
+      if (word === "--") return at + 1;
+      if (!word.startsWith("-") || word === "-") { if (stopAtOperand) break; else continue; }
+      if (word.startsWith("--")) { if (longs.has(word) && !word.includes("=")) at++; continue; }
+      const cluster = word.slice(1);
+      const valued = [...cluster].findIndex((letter) => letters.includes(letter));
+      if (valued !== -1 && valued === cluster.length - 1) at++;
+    }
+    return at;
+  };
+  const commandString = (letters: string, longs: Set<string>) => {
+    for (let at = 0; at < args.length; at++) {
+      const word = args[at]!;
+      if (word.startsWith("--")) {
+        const [name, attached] = word.split(/=(.*)/s) as [string, string | undefined];
+        if (longs.has(name)) return attached ?? args[at + 1];
+        continue;
+      }
+      if (/^-[a-zA-Z]+$/.test(word) && [...word.slice(1)].some((letter) => letters.includes(letter))) return args[at + 1];
+      if (!word.startsWith("-")) continue;
+    }
+    return undefined;
+  };
+  if (SHELLS.has(verb)) {
+    for (let at = 0; at < args.length; at++) {
+      const word = args[at]!;
+      if (word === "--") break;
+      if (word.startsWith("--")) { if (/^--(rcfile|init-file)$/.test(word)) at++; continue; }
+      if (!/^-[a-zA-Z]+$/.test(word)) break;
+      if (word.includes("c") || (verb.startsWith("p") && /^-[cC]/.test(word))) {
+        const payload = args[at + 1];
+        if (payload !== undefined) out.push({ payload: fillPositional(payload, args.slice(at + 2)) });
+        break;
+      }
+      if (/[oO]$/.test(word)) at++;
+    }
+  } else if (verb === "eval") {
+    if (args.length) out.push({ payload: args.join(" ") });
+  } else if (verb === "env") {
+    let payload: string | undefined;
+    let at = 0;
+    for (; at < args.length; at++) {
+      const word = args[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      const split = /^--split-string(?:=(.*))?$/s.exec(word) ?? /^-[a-zA-Z]*S(.*)$/s.exec(word);
+      if (split) { payload = split[1] ? split[1] : args[++at]; continue; }
+      if (word === "--") { at++; break; }
+      if (!word.startsWith("-")) break;
+      if (takesValue(word, WRAPPERS.env!)) at++;
+    }
+    if (payload !== undefined) out.push({ payload: [payload, ...args.slice(at).map(quoted)].join(" ") });
+  } else if (verb === "xargs") {
+    const at = scan("ILnPs dEaJ".replace(" ", ""), new Set(["--replace", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--delimiter", "--eof", "--arg-file", "--process-slot-var"]));
+    out.push({ words: at < args.length ? args.slice(at) : ["echo"] });
+  } else if (verb === "parallel") {
+    if (!args.includes("--dry-run")) {
+      const at = scan("jSPdnL", new Set(["--jobs", "--sshlogin", "--colsep", "--delay", "--timeout", "--delimiter", "--max-args", "--max-lines", "--halt", "--results", "--joblog"]));
+      const rest = args.slice(at);
+      const split = rest.findIndex((word) => word === ":::" || word === "::::");
+      const template = split === -1 ? rest : rest.slice(0, split);
+      const inputs = split === -1 || rest[split] === "::::" ? [] : rest.slice(split + 1).filter((word) => word !== ":::" && word !== "::::").slice(0, 50);
+      if (template.length && !inputs.length) out.push({ words: template });
+      for (const input of inputs) {
+        if (template.length === 1 && /[\s{}]/.test(template[0]!)) out.push({ payload: template[0]!.replaceAll("{}", quoted(input)) });
+        else out.push({ words: template.some((word) => word.includes("{}")) ? template.map((word) => word.replaceAll("{}", input)) : [...template, input] });
+      }
+    }
+  } else if (verb === "flock") {
+    const payload = commandString("c", new Set(["--command"]));
+    if (payload !== undefined) out.push({ payload });
+    else {
+      const at = scan("wE", new Set(["--timeout", "--conflict-exit-code"]));
+      if (args.length > at + 1) out.push({ words: args.slice(at + 1) });
+    }
+  } else if (verb === "su" || verb === "runuser") {
+    const payload = commandString("c", new Set(["--command", "--session-command"]));
+    if (payload !== undefined) out.push({ payload });
+    else if (verb === "runuser") {
+      const at = scan("ugGs", new Set(["--user", "--group", "--supp-group", "--shell"]));
+      if (at < args.length) out.push({ words: args.slice(at) });
+    }
+  } else if (verb === "watch") {
+    const at = scan("n", new Set(["--interval"]));
+    const rest = args.slice(at);
+    if (rest.length === 1) out.push({ payload: rest[0] });
+    else if (rest.length) out.push({ words: rest });
+  } else if (verb === "script") {
+    const payload = commandString("c", new Set(["--command"]));
+    if (payload !== undefined) out.push({ payload });
+  } else if (verb === "tmux") {
+    const [sub = "", ...rest] = args;
+    if (/^(run-shell|run|new-session|new|split-window|splitw)$/.test(sub)) {
+      let at = 0;
+      for (; at < rest.length; at++) {
+        const word = rest[at]!;
+        if (!word.startsWith("-")) break;
+        if (/^-[tsnc]$/.test(word)) at++;
+      }
+      const command = rest.slice(at);
+      if (command.length === 1 && /\s/.test(command[0]!)) out.push({ payload: command[0] });
+      else if (command.length) out.push({ words: command });
+    }
+  } else if (verb === "screen") {
+    if (!args.includes("-X")) {
+      const at = scan("Sstch", new Set());
+      if (at < args.length) out.push({ words: args.slice(at) });
+    }
+  } else if (verb === "busybox" || verb === "toybox" || verb === "coreutils") {
+    if (args.length && !args[0]!.startsWith("-")) out.push({ words: args });
+  } else if (verb === "pnpm" || verb === "yarn") {
+    let at = 0;
+    for (; at < args.length && args[at]!.startsWith("-"); at++) if (RUNNER_VALUES.has(args[at]!)) at++;
+    if (args[at] === "exec" && at + 1 < args.length) out.push({ words: args.slice(at + 1) });
+  }
+  return out;
+}
+
+/** The `$(…)` and backtick command lines inside a double-quoted body or an unquoted heredoc body, where they run. */
+function substitutions(body: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === "\\") { i++; continue; }
+    if (body[i] === "`") { const close = endOfBackticks(body, i); out.push(body.slice(i + 1, close)); i = close; }
+    else if (body[i] === "$" && body[i + 1] === "(" && body[i + 2] !== "(") {
+      const close = endOfSubstitution(body, i + 1);
+      out.push(body.slice(i + 2, close));
+      i = close;
+    }
+  }
+  return out;
 }
 
 /** One simple command of a shell line: its words with quotes taken off, where it runs, and the files its redirections write. */
@@ -157,11 +347,16 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
- * and backticks kept inside their word, and each command's directory after the `cd`s before it, a subshell's `cd` kept inside it.
+ * and backticks kept inside their word, and each command's directory after the `cd`s before it, a subshell's `cd` kept
+ * inside it. Commands that run other commands are read through: a delegator's payload (`bash -c '…'`, `eval …`,
+ * `xargs rm …`, `flock lock rm …`) and every substitution that runs (`$(…)`, backticks, `<(…)`, `>(…)`, and those in
+ * double quotes and unquoted heredoc bodies; single-quoted and quoted-heredoc ones are literal text) contribute their
+ * own segments, in the directory the outer command runs in.
  */
-export function segments(command: string, cwd: string): Segment[] {
-  const out: Segment[] = [];
-  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
+export function segments(command: string, cwd: string, depth = 0): Segment[] {
+  const records: { segment: Segment; nested: string[] }[] = [];
+  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false;
+  let heredocs: { tag: string; quoted: boolean }[] = [], nested: string[] = [];
   const subshells: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
@@ -172,7 +367,7 @@ export function segments(command: string, cwd: string): Segment[] {
   const endSegment = () => {
     endWord();
     words = simple(words);
-    if (words.length || writes.length) out.push({ words, dir, writes });
+    if (words.length || writes.length || nested.length) records.push({ segment: { words, dir, writes }, nested });
     if (words[0] === "cd") {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
@@ -184,7 +379,7 @@ export function segments(command: string, cwd: string): Segment[] {
       const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
       if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
     }
-    words = []; writes = [];
+    words = []; writes = []; nested = [];
   };
   for (let i = 0; i < command.length; i++) {
     const c = command[i]!;
@@ -192,13 +387,23 @@ export function segments(command: string, cwd: string): Segment[] {
     if (c === "'" || c === '"') {
       const close = c === "'" ? endOfSingle(command, i) : endOfDouble(command, i);
       const body = command.slice(i + 1, close);
+      if (c === '"') nested.push(...substitutions(body));
       word += c === '"' ? body.replace(/\\(["\\$`])/g, "$1") : body;
       quoted = true;
       i = close;
       continue;
     }
+    if ((c === "<" || c === ">") && command[i + 1] === "(") {
+      const close = endOfSubstitution(command, i + 1);
+      nested.push(command.slice(i + 2, close));
+      if (word === "" && !quoted) word = "/dev/fd/63";
+      i = close;
+      continue;
+    }
     if (c === "`" || (c === "$" && command[i + 1] === "(")) {
       const close = c === "`" ? endOfBackticks(command, i) : endOfSubstitution(command, i + 1);
+      if (c === "`") nested.push(command.slice(i + 1, close));
+      else if (command[i + 2] !== "(") nested.push(command.slice(i + 2, close));
       word += command.slice(i, close + 1);
       i = close;
       continue;
@@ -206,7 +411,7 @@ export function segments(command: string, cwd: string): Segment[] {
     if (c === "<" && command[i + 1] === "<" && command[i + 2] !== "<") {
       endWord();
       const tag = /^<<-?\s*(['"]?)([\w.-]+)\1/.exec(command.slice(i));
-      if (tag) { heredocs.push(tag[2]!); i += tag[0].length - 1; }
+      if (tag) { heredocs.push({ tag: tag[2]!, quoted: tag[1] !== "" }); i += tag[0].length - 1; }
       continue;
     }
     if (c === ">") {
@@ -233,7 +438,11 @@ export function segments(command: string, cwd: string): Segment[] {
       if (c === "&" && command[i + 1] === "&") i++;
       if (c === "|" && (command[i + 1] === "|" || command[i + 1] === "&")) i++;
       if (c === "\n" && heredocs.length) {
-        for (const tag of heredocs) i = endOfHeredoc(command, i + 1, tag);
+        for (const heredoc of heredocs) {
+          const bodyEnd = endOfHeredoc(command, i + 1, heredoc.tag);
+          if (!heredoc.quoted && records.length) records.at(-1)!.nested.push(...substitutions(command.slice(i + 1, bodyEnd)));
+          i = bodyEnd;
+        }
         heredocs = [];
       }
       continue;
@@ -248,7 +457,23 @@ export function segments(command: string, cwd: string): Segment[] {
     word += c;
   }
   endSegment();
-  return out;
+  if (depth >= 6) return records.map(({ segment }) => segment);
+  return records.flatMap(({ segment, nested: payloads }) => [
+    segment,
+    ...payloads.flatMap((payload) => segments(payload, segment.dir, depth + 1)),
+    ...delegated(segment.words).flatMap(({ payload, words: inner }) => payload !== undefined
+      ? segments(payload, segment.dir, depth + 1)
+      : expandWords(inner!, segment.dir, depth + 1)),
+  ]);
+}
+
+/** One rewritten command (`xargs rm file` read as `rm file`) as segments, wrappers and delegators read through again. */
+function expandWords(words: string[], dir: string, depth: number): Segment[] {
+  const segment: Segment = { words: simple(words), dir, writes: [] };
+  if (depth >= 6 || !segment.words.length) return [segment];
+  return [segment, ...delegated(segment.words).flatMap(({ payload, words: inner }) => payload !== undefined
+    ? segments(payload, dir, depth + 1)
+    : expandWords(inner!, dir, depth + 1))];
 }
 
 /** A package runner's options that take the next word as their value. */
