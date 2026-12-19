@@ -13,7 +13,9 @@ export function objectOf(value: unknown): Json | undefined {
 
 /** @throws {never} */
 export function same(left: unknown, right: unknown): boolean {
-  return canonical(left ?? null) === canonical(right ?? null);
+  if (left === undefined || right === undefined) return left === right;
+  if ((typeof left === "number" && !Number.isFinite(left)) || (typeof right === "number" && !Number.isFinite(right))) return Object.is(left, right);
+  return canonical(left) === canonical(right);
 }
 
 function list(value: unknown): ReadonlyArray<unknown> {
