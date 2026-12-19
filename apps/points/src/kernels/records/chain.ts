@@ -53,12 +53,21 @@ function provisionalFits(award: Award): boolean {
 }
 
 function nonBlank(text: string): boolean {
+  // Blank means blank in Unicode, not just ASCII: an id of only a
+  // non-breaking space (U+00A0), an em space (U+2003) or an ideographic
+  // space (U+3000) is as empty as one of plain spaces. The set is the
+  // JavaScript whitespace set: TAB..CR, space, NBSP, OGHAM SPACE MARK,
+  // U+2000..U+200A, LINE/PARAGRAPH SEPARATOR, NARROW NBSP, MEDIUM
+  // MATHEMATICAL SPACE, IDEOGRAPHIC SPACE and ZERO WIDTH NO-BREAK SPACE.
   let i = 0;
   while (i < text.length) {
     //@ invariant 0 <= i && i <= text.length
     //@ decreases text.length - i
     const code = text.charCodeAt(i);
-    if (code !== 32 && code !== 9 && code !== 10 && code !== 11 && code !== 12 && code !== 13) return true;
+    const blank = code === 32 || (code >= 9 && code <= 13) || code === 160 || code === 5760
+      || (code >= 8192 && code <= 8202) || code === 8232 || code === 8233 || code === 8239
+      || code === 8287 || code === 12288 || code === 65279;
+    if (!blank) return true;
     i = i + 1;
   }
   return false;

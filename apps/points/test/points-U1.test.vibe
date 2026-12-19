@@ -42,6 +42,9 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
     const blankSourceKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "merged-pull-request", sourceId: " " })
     const blankSource = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: blankSourceKey, category: "merged-pull-request", amount: 30, sourceId: " ", provisional: false } })
     const blankWorkUnit = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: mergedKey, category: "merged-pull-request", amount: 30, workUnitId: " \t", provisional: false } })
+    const nbspSourceKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "merged-pull-request", sourceId: "\u00a0" })
+    const nbspSource = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: nbspSourceKey, category: "merged-pull-request", amount: 30, sourceId: "\u00a0", provisional: false } })
+    const emSpaceWorkUnit = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: mergedKey, category: "merged-pull-request", amount: 30, workUnitId: "\u2003\u3000", provisional: false } })
     const provisionalMerged = try rewritten(first, { previous: first.id, sourceRule: "slop-score-v2", award: { ...first.award, key: mergedKey, category: "merged-pull-request", amount: 5, provisional: true } })
     const reviewKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "substantive-review", sourceId: first.award.sourceId })
     const provisionalReview = try rewritten(first, { previous: first.id, sourceRule: "slop-score-v2", award: { ...first.award, key: reviewKey, category: "substantive-review", amount: 10, provisional: true } })
@@ -67,6 +70,8 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       try outcome(text.replace(firstText, `${firstText},${emptyWorkUnit.text}`)),
       try outcome(text.replace(firstText, `${firstText},${blankSource.text}`)),
       try outcome(text.replace(firstText, `${firstText},${blankWorkUnit.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${nbspSource.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${emSpaceWorkUnit.text}`)),
       try outcome(text.replace(firstText, `${firstText},${provisionalMerged.text}`)),
       try outcome(text.replace(firstText, `${firstText},${provisionalReview.text}`)),
     ]
@@ -100,6 +105,8 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
         `RevisionMismatch ${emptyWorkUnit.id} award`,
         `RevisionMismatch ${blankSource.id} award`,
         `RevisionMismatch ${blankWorkUnit.id} award`,
+        `RevisionMismatch ${nbspSource.id} award`,
+        `RevisionMismatch ${emSpaceWorkUnit.id} award`,
         "accepted",
         "accepted",
       ],
