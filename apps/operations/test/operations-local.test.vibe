@@ -222,6 +222,7 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
     provide NodeHttpServer.layerTest {
       const address = (try HttpServer.HttpServer).address
       const origin = `http://127.0.0.1:${"port" in address ? address.port : 0}`
+      try fs.writeFileString(path.join(scratch, ".dev.vars"), "export SLOP_DEV_EXPORT_PROBE=probe-value\n")
       const vars = try localVars(scratch, data, origin)
       const persistence = path.join(data, "state")
       const strayStart = tryPromise({
@@ -305,6 +306,7 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
           enrollment: [verification.status, enrolled.status, enrolled.text.includes(enrolling), enrolled.text.includes(`href="${origin}/inbox#verify-email=`), enrolled.text.includes(`${stagingInbox}#verify-email=`)],
           view: [posted.status, anonymous.status, own.status, own.cache, own.robots, own.text.includes("seven@example.test"), own.text.includes("eight@example.test"), own.text.includes(`href="${origin}/inbox"`), own.text.includes("href=\"https://evil.example")],
           bridge: [[foreign.status, try parsed(foreign.text)], [wrongAudience.status, try parsed(wrongAudience.text)], [unknownFlow.status, try parsed(unknownFlow.text)], missing.status],
+          varsProbe: vars.SLOP_DEV_EXPORT_PROBE,
           privacy: try devRouteHolders(),
         }, {
           start: ["Every local deployable must bind the slop-staging database that identity.IDENTITY_DB names; these do not: site.SLOP_DB"],
@@ -327,6 +329,7 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
           enrollment: [202, 200, true, true, false],
           view: [405, 401, 200, "private, no-store", "noindex", true, false, true, false],
           bridge: [[403, { error: "origin_forbidden" }], [400, { error: "invalid_audience" }], [410, { error: "flow_expired" }], 404],
+          varsProbe: "probe-value",
           privacy: ["apps/operations/src/local/dev/serve.vibe"],
         })
       }
