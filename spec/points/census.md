@@ -804,7 +804,10 @@ decision, 19 December 2026: GitHub gave up on queries of 100 that ask for
 every pull request's line counts, and one at a time they took an hour). The
 answers are joined in the order asked, and what a query found gone or
 unreadable is recorded in that order too, so the result does not depend on
-which answer came first. Each round says in one line how many ids were
+which answer came first. What was accepted for a merged pull request, and for
+an earlier rewarded one, is asked the same way, 25 to a query and at most four
+at a time, joined in the order asked (operator decision, 19 December 2026:
+two of three queries of 100 got no answer within GitHub's ten seconds). Each round says in one line how many ids were
 merged, open or closed pull requests, issues or none of these, and how many
 of the merged ones carry the `updatedAt` the base holds. A merged pull request,
 closed pull request or closed issue whose merge or close time is now before
@@ -1104,7 +1107,15 @@ first pass except the sample's, which it reads live through every path that
 reuses a saved answer: the saved acceptance answer, the attribution memo
 entry, the single and joint value decisions, the saved line proof and the saved
 implementation digest, the last two of which stand when their live read could
-not be made (operator decision, 18 December 2026). It
+not be made (operator decision, 18 December 2026). The first pass's
+answers include the ones that proved nothing: an implementation digest, a line
+proof or an earlier pull request that could not be proved, and, kept apart from
+it, one that could not be read, so an unsampled pull request is never computed
+again. What a sampled pull request needs is read live with it and is never
+carried: every pull request of the window with the same counts of files, added
+and deleted lines, which duplicate checking compares it with, and every
+earlier pull request with those counts or that owns one of its commits
+(operator decision, 19 December 2026). It
 assembles both and compares each sampled item's scored result. A difference
 on an item GitHub reports updated since the time the delta looked back to is
 excused, and so is a difference on an item whose value history has other rows
@@ -1141,6 +1152,9 @@ audits are unchanged.
 ```quint
 pure val deltaAuditOneIn = 50
 pure def auditSampled(sample: int): bool = sample % deltaAuditOneIn == 0
+pure def answerCarried(neededBySample: bool, answered: bool): bool = answered and not(neededBySample)
+pure def lawSampledEvidenceIsNeverCarried(answered: bool): bool = not(answerCarried(true, answered))
+pure def lawAnsweredUnsampledIsCarried(answered: bool): bool = answerCarried(false, answered) == answered
 pure def lawUnfinishedAuditSavesNoBase(succeeded: bool): bool = not(baseSaved(succeeded, false))
 pure def lawUpdatedItemIsExcused(differs: bool): bool = differenceVerdict(differs, true) != Differs
 pure val sampleValues = Set(0, 1, 49, 50, 100)

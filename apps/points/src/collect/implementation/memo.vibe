@@ -68,7 +68,7 @@ type Row = Readonly<Record<string, unknown>>
 export const implementationMemoFormat = "slop-accepted-implementation-memo-v4"
 export const lineAuditSuffix = ":lines"
 export const implementationMemoFile = "accepted-implementation-memo.json"
-export const implementationMemoRulesDigest = "f2357a4e3abe9d3e80d033b0b58c7b29884daf87a305ad5b80a539e1ebdb5075"
+export const implementationMemoRulesDigest = "9543315866925ebfb4203e909f7f9f0188514740e8499d16bebc341a77dd6050"
 export const implementationMemoRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/points/src/collect/implementation/acceptedLines.vibe" },
   { path: "apps/points/src/collect/implementation/lineage.vibe" },
@@ -195,7 +195,7 @@ function writtenLineSource(source: AcceptedLineSource) {
   return { id: source.id, headSha: source.headSha, mergeSha: source.mergeSha, mergeParentShas: [...source.mergeParentShas], mergeTreeSha: source.mergeTreeSha, firstParentTreeSha: source.firstParentTreeSha, submittedOids: [...source.submittedOids], filterNoise: source.filterNoise === true }
 }
 
-function lineKey(repositoryNodeId: string, source: AcceptedLineSource) {
+export function lineKey(repositoryNodeId: string, source: AcceptedLineSource) {
   return JSON.stringify([repositoryNodeId, source.id, source.headSha, source.mergeSha, source.mergeParentShas, source.mergeTreeSha, source.firstParentTreeSha, source.submittedOids, source.filterNoise === true])
 }
 
@@ -203,11 +203,11 @@ function sameLineProof(left: AcceptedLineProof, right: AcceptedLineProof | undef
   return right !== undefined && JSON.stringify(writtenLineProof(left)) === JSON.stringify(writtenLineProof(right))
 }
 
-function previousKey(repositoryNodeId: string, prior: AcceptedImplementationPredecessor) {
+export function previousKey(repositoryNodeId: string, prior: AcceptedImplementationPredecessor) {
   return JSON.stringify([repositoryNodeId, prior.id, prior.number, prior.url, prior.mergedAt])
 }
 
-function digestKey(repositoryNodeId: string, source: AcceptedImplementationSource) {
+export function digestKey(repositoryNodeId: string, source: AcceptedImplementationSource) {
   return JSON.stringify([repositoryNodeId, source.id, source.headSha, source.mergeSha, source.mergeParentShas, source.mergeTreeSha, source.firstParentTreeSha])
 }
 
