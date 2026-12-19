@@ -270,14 +270,166 @@ const command = (words: string[]) => {
   return words.slice(at);
 };
 
-/** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
-const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
+/**
+ * The tools that rewrite their file operands in place: formatters, fixers, in-place editors and search-and-replace
+ * tools. Each row says how the tool is read: the options that take the next word as their value (`values`, and the
+ * short `letters` among them), the subcommands it writes under and whether each writes as it stands (`always`) or
+ * only with a gate option (`gated`), the gate and stop options, and how many leading operands are an expression,
+ * script or pattern rather than a file (`skip`, waived when a `script` option supplies it instead). A tool with no
+ * `sub` writes under its own name; `bare` lets a subcommand tool write without one. `single` tools spell long
+ * options with one dash (`terraform fmt -check`). A rewrite whose target the command line does not name — a patch's
+ * files, an editor buffer saved under another name, operands read from stdin — stays unknown, as with `xargs`.
+ */
+interface Rewriter {
+  values?: string[];
+  letters?: string;
+  sub?: Record<string, "always" | "gated">;
+  subOptional?: string[];
+  bare?: boolean;
+  gate?: string[];
+  stop?: string[];
+  gateValue?: [string[], string];
+  stopValue?: [string[], string];
+  require?: string[];
+  skip?: number;
+  script?: string[];
+  single?: boolean;
+  payload?: RegExp;
+  assignments?: boolean;
+}
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const REWRITERS: Record<string, Rewriter> = {
+  // Formatters and fixers that print to stdout until a gate option sends the result back into the file.
+  prettier: { gate: ["--write", "-w"], stop: ["--stdin-filepath"], values: ["--config", "--parser", "--plugin", "--ignore-path", "--stdin-filepath", "--tab-width", "--print-width", "--trailing-comma", "--arrow-parens", "--prose-wrap", "--html-whitespace-sensitivity", "--end-of-line", "--quote-props", "--embedded-language-formatting", "--log-level", "--cache-location", "--vue-indent-script-and-style"] },
+  eslint: { gate: ["--fix"], stop: ["--fix-dry-run", "--stdin"], values: ["--config", "-c", "--ext", "--ignore-path", "--ignore-pattern", "--rule", "--parser", "--plugin", "--env", "--global", "--resolve-plugins-relative-to", "--output-file", "-o", "--format", "-f", "--max-warnings", "--cache-location", "--cache-strategy", "--stdin-filename", "--fix-type", "--flag"], letters: "cof" },
+  stylelint: { gate: ["--fix"], values: ["--config", "--ignore-path", "--ignore-pattern", "--formatter", "-f", "--output-file", "-o", "--max-warnings", "--cache-location", "--stdin-filename", "--custom-syntax"], letters: "fo" },
+  oxlint: { gate: ["--fix", "--fix-suggestions", "--fix-dangerously"], values: ["--config", "-c", "--ignore-pattern", "--format", "-f", "--max-warnings", "--threads"], letters: "cf" },
+  biome: { sub: { check: "gated", format: "gated", lint: "gated" }, gate: ["--write", "--apply", "--fix"], stop: ["--stdin-file-path"], values: ["--config-path", "--stdin-file-path", "--log-level", "--max-diagnostics", "--diagnostic-level", "--only", "--skip", "--formatter-indent-style", "--formatter-indent-width", "--formatter-line-width", "--javascript-formatter-quote-style", "--json-formatter-indent-style"] },
+  buf: { sub: { format: "gated" }, gate: ["--write", "-w"], values: ["--path", "--exclude-path", "--config", "--error-format", "--output", "-o"], letters: "o" },
+  gofmt: { gate: ["-w"], values: ["-r", "-cpuprofile"], letters: "r" },
+  goimports: { gate: ["-w"], values: ["-local", "-srcdir"], letters: "" },
+  "clang-format": { gate: ["-i", "--in-place"], values: ["--style", "--fallback-style", "--assume-filename", "--cursor", "--lines", "--offset", "--length", "-style", "-fallback-style", "-assume-filename", "-cursor", "-lines", "-offset", "-length"] },
+  shfmt: { gate: ["--write", "-w"], values: ["--indent", "-i", "--filename", "--language-dialect"], letters: "i" },
+  yapf: { gate: ["--in-place", "-i"], values: ["--style", "--exclude", "--lines", "--parallel", "-p"], letters: "p" },
+  autopep8: { gate: ["--in-place", "-i"], values: ["--max-line-length", "--select", "--ignore", "--exclude", "--jobs", "-j"], letters: "j" },
+  ktlint: { gate: ["--format", "-F"], values: ["--editorconfig", "--ruleset", "-R", "--reporter", "--log-level", "--code"], letters: "R" },
+  "swift-format": { sub: { format: "gated" }, bare: true, gate: ["--in-place", "-i"], values: ["--configuration"] },
+  "cmake-format": { gate: ["--in-place", "-i"], values: ["--config-file", "-c", "--config", "--command-line-width"], letters: "c" },
+  rubocop: { gate: ["--auto-correct", "-a", "--auto-correct-all", "-A"], values: ["--config", "-c", "--only", "--except", "--require", "-r", "--format", "-f", "--out", "-o", "--parallel", "-P"], letters: "crfoP" },
+  standardrb: { gate: ["--fix"], values: ["--config", "--format", "-f", "--out", "-o", "--only", "--except", "--require", "-r", "--parallel", "-P"], letters: "forP" },
+  "ast-grep": { subOptional: ["run", "scan"], gate: ["--update-all", "-U"], skip: 0, values: ["--pattern", "-p", "--rewrite", "-r", "--lang", "-l", "--config", "-c", "--selector", "--strictness", "--globs", "--context", "-C", "--threads", "-j"], letters: "prlcCj" },
+  sg: { subOptional: ["run", "scan"], gate: ["--update-all", "-U"], values: ["--pattern", "-p", "--rewrite", "-r", "--lang", "-l", "--config", "-c", "--selector", "--strictness", "--globs", "--context", "-C", "--threads", "-j"], letters: "prlcCj" },
+  comby: { single: true, gate: ["-in-place"], skip: 2, values: ["-matcher", "-timeout", "-extensions", "-exclude-dir", "-exclude", "-rule", "-templates"] },
+  ruplacer: { gate: ["--go"], skip: 2, values: ["--type", "--glob", "--color"] },
+  // Formatters that rewrite in place as they stand, until a check, diff or dry-run option says otherwise.
+  black: { stop: ["--check", "--diff"], values: ["--line-length", "-l", "--config", "--target-version", "-t", "--exclude", "--extend-exclude", "--force-exclude", "--include", "--workers", "-W", "--required-version", "--stdin-filename", "--code"], letters: "ltW" },
+  isort: { stop: ["--check", "--check-only", "--diff", "--df", "--stdout"], values: ["--profile", "--line-length", "-l", "--src", "--settings-path", "--settings-file", "--skip", "--extend-skip", "--known-first-party", "--known-third-party", "--known-local-folder", "--virtual-env", "--conda-env", "--jobs", "-j", "--filename"], letters: "lj" },
+  rustfmt: { stop: ["--check"], stopValue: [["--emit"], "stdout"], values: ["--edition", "--config-path", "--config", "--emit", "--file-lines", "--color", "--print-config", "--unstable-features"] },
+  stylua: { stop: ["--check", "--stdin-filepath"], values: ["--config-path", "-f", "--stdin-filepath", "--range-start", "--range-end", "--indent-type", "--indent-width", "--quote-style", "--call-parentheses", "--line-endings", "--column-width", "--sort-requires"], letters: "f" },
+  swiftformat: { stop: ["--lint", "--dryrun", "--dry-run"], values: ["--config", "--swiftversion", "--indent", "--rules", "--disable", "--enable", "--exclude", "--header", "--output", "--cache", "--exclude-patterns"] },
+  buildifier: { single: true, stop: ["-mode=check", "-mode=diff", "-mode=print"], values: ["-mode", "-type", "-lint", "-warnings", "-build_file_name", "-workspace_file_name", "-v", "-r"] },
+  dprint: { sub: { fmt: "always" }, stop: ["--stdin"], values: ["--config", "-c", "--stdin", "--log-level", "--plugins"], letters: "c" },
+  deno: { sub: { fmt: "always" }, stop: ["--check"], values: ["--config", "-c", "--line-width", "--indent-width", "--prose-wrap", "--ext", "--ignore"], letters: "c" },
+  ruff: { sub: { check: "gated", format: "always" }, bare: true, gate: ["--fix"], stop: ["--check", "--diff", "--fix-only"], values: ["--config", "--select", "--ignore", "--extend-select", "--extend-ignore", "--target-version", "--line-length", "--exclude", "--extend-exclude", "--output-format", "--stdin-filename", "--cache-dir", "--respect-gitignore"] },
+  terraform: { sub: { fmt: "always" }, single: true, stop: ["-check"], stopValue: [["-write"], "false"], values: ["-chdir"] },
+  tofu: { sub: { fmt: "always" }, single: true, stop: ["-check"], stopValue: [["-write"], "false"], values: ["-chdir"] },
+  mix: { sub: { format: "always" }, stop: ["--check-formatted"], values: ["--dot-formatter", "--migrate"] },
+  gleam: { sub: { format: "always" }, stop: ["--check"], values: ["--stdin"] },
+  zig: { sub: { fmt: "always" }, stop: ["--check", "--stdin"], values: [] },
+  "php-cs-fixer": { sub: { fix: "always" }, stop: ["--dry-run"], values: ["--config", "--rules", "--path-mode", "--using-cache", "--allow-risky", "--format", "--cache-file", "--show-progress"] },
+  taplo: { sub: { fmt: "always" }, stop: ["--check"], values: ["--config", "-c", "--option", "--colors", "--diff"], letters: "c" },
+  fastmod: { stop: ["--dry-run"], skip: 2, values: ["--extensions", "-e", "--dir", "--exclude-dirs"], letters: "e" },
+  // Editors and stream tools whose operand, or whose expression's following operands, are rewritten in place.
+  sponge: { values: [] },
+  sd: { stop: ["--preview", "-p"], skip: 2, values: ["--flags", "-f", "--color"], letters: "f" },
+  yq: { subOptional: ["eval", "e", "eval-all", "ea"], gate: ["--inplace", "--in-place", "-i"], skip: 1, values: ["--output-format", "-o", "--input-format", "-p", "--indent", "-I", "--expression"], letters: "opI" },
+  awk: { gateValue: [["-i", "--include"], "inplace"], skip: 1, script: ["-f", "--file", "--source"], assignments: true, values: ["--field-separator", "-F", "--assign", "-v", "--file", "-f", "--include", "-i", "--source", "--exec", "-E"], letters: "FvfiE" },
+  gawk: { gateValue: [["-i", "--include"], "inplace"], skip: 1, script: ["-f", "--file", "--source"], assignments: true, values: ["--field-separator", "-F", "--assign", "-v", "--file", "-f", "--include", "-i", "--source", "--exec", "-E"], letters: "FvfiE" },
+  sed: { gate: ["--in-place", "-i"], skip: 1, script: ["-e", "-f", "--expression", "--file"], values: ["--expression", "-e", "--file", "-f", "--line-length", "-l"], letters: "efl" },
+  perl: { gate: ["-i"], skip: 1, script: ["-e", "-E"], values: ["-e", "-E", "-M", "-m", "-I", "-F", "-C", "-D"], letters: "eEMmIFCD" },
+  ruby: { gate: ["-i"], require: ["-e"], values: ["-e", "-I", "-r", "-C", "-E", "--encoding"], letters: "eIrCE" },
+  ...Object.fromEntries(["vim", "nvim", "vi", "ex"].map((name) => [name, {
+    payload: /(?:^|[\s|:])\s*(?:w|write|wq|wqa|wqall|wall|xa|xit|update|up)(?:!|\s|$|:)/,
+    values: ["-c", "--cmd", "-u", "-S", "--servername", "--startuptime"],
+    letters: "cuS",
+  } as Rewriter])),
+};
+
+/** The files one in-place rewriter segment rewrites, read as its options are read: value options consume their value, a short cluster ends at a letter that takes the rest, `--` ends the options, and `-` is stdin, not a file. */
+function rewriterFiles(row: Rewriter, rest: string[]): string[] {
+  const options: { name: string; value?: string }[] = [];
+  const operands: string[] = [];
+  const payloads: string[] = [];
+  let mode: "always" | "gated" | undefined = row.sub ? undefined : row.gate || row.gateValue || row.payload ? "gated" : "always";
+  let first = true;
+  const takes = (name: string) => row.values?.includes(name) ?? false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (row.payload && word.startsWith("+") && word.length > 1) { payloads.push(word.slice(1)); continue; }
+    const long = word.startsWith("--") && word.length > 2 ? word.slice(2) : row.single && /^-[a-z][a-z-]{2,}/.test(word) ? word.slice(1) : undefined;
+    if (long !== undefined) {
+      const eq = long.indexOf("=");
+      const name = `${row.single && !word.startsWith("--") ? "-" : "--"}${eq === -1 ? long : long.slice(0, eq)}`;
+      const value = eq === -1 ? (takes(name) ? rest[++at] : undefined) : long.slice(eq + 1);
+      options.push({ name, value });
+      if (row.payload && (name === "-c" || name === "--cmd") && value) payloads.push(value);
+      continue;
+    }
+    if (/^-[a-zA-Z]/.test(word)) {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if (!/[a-zA-Z0-9]/.test(letter)) break;
+        const name = `-${letter}`;
+        if (takes(name) || row.letters?.includes(letter)) {
+          const attached = word.slice(i + 1).replace(/^=/, "");
+          const value = attached || rest[++at];
+          options.push({ name, value });
+          if (row.payload && name === "-c" && value) payloads.push(value);
+          break;
+        }
+        options.push({ name });
+      }
+      continue;
+    }
+    if (first && row.sub) {
+      first = false;
+      const sub = row.sub[word];
+      if (sub) { mode = sub; continue; }
+      if (!row.bare) return [];
+      mode = "gated";
+    } else if (first && row.subOptional?.includes(word)) {
+      first = false;
+      continue;
+    }
+    first = false;
+    operands.push(word);
+  }
+  if (!mode) return [];
+  const named = (names: string[] | undefined) => names?.some((entry) => {
+    const eq = entry.indexOf("=");
+    return options.some(({ name, value }) => eq === -1 ? name === entry && value !== "false" : name === entry.slice(0, eq) && value === entry.slice(eq + 1));
+  }) ?? false;
+  if (named(row.stop)) return [];
+  if (row.stopValue && options.some(({ name, value }) => row.stopValue![0].includes(name) && value === row.stopValue![1])) return [];
+  if (row.require && !named(row.require)) return [];
+  if (mode === "gated") {
+    const gated = row.payload ? payloads.some((payload) => row.payload!.test(payload))
+      : row.gateValue ? options.some(({ name, value }) => row.gateValue![0].includes(name) && value === row.gateValue![1])
+      : named(row.gate);
+    if (!gated) return [];
+  }
+  let skip = row.script && named(row.script) ? 0 : row.skip ?? 0;
+  if (skip > 0 && operands[0] === "") skip++;
+  return operands.slice(skip).filter((word) => word !== "" && word !== "-" && !word.startsWith("!") && !word.includes("://")
+    && !(row.assignments && /^[A-Za-z_]\w*=/.test(word)));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, and what the in-place rewriters put back into their file operands, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
-    const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const rewritten = verb !== undefined && Object.hasOwn(REWRITERS, verb) ? rewriterFiles(REWRITERS[verb]!, rest) : [];
+    return [...writes, ...(verb === "tee" ? rest.filter((word) => !word.startsWith("-")) : []), ...rewritten].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
