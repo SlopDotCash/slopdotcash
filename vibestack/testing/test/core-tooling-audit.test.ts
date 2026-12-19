@@ -198,6 +198,8 @@ describe("redact.ts secret leak and DAG fixes", () => {
       `ssh://git:${value}@github.com/org/repo.git`,
       `myapp://host.internal/open?x-api-key=${value}&tab=profile`,
       `myapp://host.internal/open#access_token=${value}`,
+      "https://my_secret_api_key_12345678:[REDACTED]@api.example.com/v1",
+      "rtsp://my_secret_api_key_12345678:[REDACTED]@cam.internal/live",
     ];
     for (const sample of variants) {
       const scrubbed = redactStringSecrets(sample);
@@ -241,6 +243,10 @@ describe("redact.ts secret leak and DAG fixes", () => {
       "note: something://else entirely",
       "rtsp://[REDACTED]:[REDACTED]@cam.internal/live",
       "postgres://[REDACTED]:[REDACTED]@db.internal:5432/prod",
+      "https://[REDACTED]:[REDACTED]@host.example/users/alice@example.com",
+      "https://[REDACTED]:[REDACTED]@host.example/@org/pkg",
+      "rtsp://[REDACTED]:[REDACTED]@cam.internal/live?contact=alice@example.com",
+      "postgres://[REDACTED]:[REDACTED]@db.internal/prod#owner@team",
     ];
     for (const sample of benign) {
       expect(redactStringSecrets(sample)).toBe(sample);

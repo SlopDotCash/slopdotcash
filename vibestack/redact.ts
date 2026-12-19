@@ -339,16 +339,28 @@ function isRedactedToken(value: string): boolean {
   }
 }
 
-function urlUserinfoPasswordIsRedacted(matchedUrl: string): boolean {
+function urlUsernameIsSecret(username: string, scheme: string): boolean {
+  if (!username || isRedactedToken(username)) return false;
+  if (PUBLIC_URL_USERNAMES.has(decodeUrlComponent(username).toLowerCase())) return false;
+  return LEGACY_INLINE_SCHEMES.has(scheme) || isCredentialLikeUsername(username);
+}
+
+function urlUserinfoIsRedacted(matchedUrl: string): boolean {
   const authorityStart = matchedUrl.indexOf("//");
   if (authorityStart < 0) return false;
   const rest = matchedUrl.slice(authorityStart + 2);
-  const at = rest.lastIndexOf("@");
+  // The authority ends at the first path/query/fragment delimiter; an "@"
+  // past it (…/users/alice@example.com, /@org/pkg) is not userinfo.
+  const authorityEnd = rest.search(/[/?#]/);
+  const authority = authorityEnd < 0 ? rest : rest.slice(0, authorityEnd);
+  const at = authority.lastIndexOf("@");
   if (at < 0) return false;
-  const userinfo = rest.slice(0, at);
+  const userinfo = authority.slice(0, at);
   const colon = userinfo.indexOf(":");
   if (colon < 0) return false;
-  return isRedactedToken(userinfo.slice(colon + 1));
+  if (!isRedactedToken(userinfo.slice(colon + 1))) return false;
+  // A redacted password does not clear a live credential in the username.
+  return !urlUsernameIsSecret(userinfo.slice(0, colon), urlSchemeOf(matchedUrl));
 }
 
 function redactPatternMatches(text: string): string {
@@ -357,7 +369,7 @@ function redactPatternMatches(text: string): string {
     pattern.regex.lastIndex = 0;
     if (pattern.name === "url-userinfo") {
       out = out.replace(pattern.regex, (matched) =>
-        urlUserinfoPasswordIsRedacted(matched) ? matched : REDACTED,
+        urlUserinfoIsRedacted(matched) ? matched : REDACTED,
       );
     } else {
       out = out.replace(pattern.regex, REDACTED);
@@ -457,10 +469,9 @@ function urlSchemeOf(rawUrl: string): string {
  */
 function parsedUrlUserinfoIsSecret(parsed: URL, scheme: string): boolean {
   if (parsed.password && !isRedactedToken(parsed.password)) return true;
-  if (parsed.password) return false;
-  if (!parsed.username || isRedactedToken(parsed.username)) return false;
-  if (PUBLIC_URL_USERNAMES.has(decodeUrlComponent(parsed.username).toLowerCase())) return false;
-  return LEGACY_INLINE_SCHEMES.has(scheme) || isCredentialLikeUsername(parsed.username);
+  // Even with the password already redacted, a live credential sitting in
+  // the username (https://my_secret_api_key_12345678:[REDACTED]@…) counts.
+  return urlUsernameIsSecret(parsed.username, scheme);
 }
 
 function parsedUrlHasSecretParams(parsed: URL): boolean {
@@ -694,7 +705,7 @@ function matchStringSecretPatterns(text: string): string[] {
     pattern.regex.lastIndex = 0;
     if (pattern.name === "url-userinfo") {
       for (const match of text.matchAll(pattern.regex)) {
-        if (!urlUserinfoPasswordIsRedacted(match[0])) {
+        if (!urlUserinfoIsRedacted(match[0])) {
           reasons.push(pattern.name);
           break;
         }
