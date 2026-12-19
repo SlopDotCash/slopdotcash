@@ -118,6 +118,230 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
 ];
 
+/**
+ * Sensitive financial/identity identifiers: payment-card PANs, IBANs, US SSNs,
+ * Canadian SINs, Aadhaar numbers, and UK National Insurance numbers. One table
+ * of candidate shapes plus one checksum/structure predicate per kind, so the
+ * whole family is judged the same way on every string surface. Candidates that
+ * fail their checksum (Luhn, IBAN mod-97, Verhoeff) or structural rules are
+ * left byte-identical, which keeps order references, IMEIs, ISBNs, phone
+ * numbers, and dates intact.
+ */
+interface SensitiveIdentifierPattern {
+  readonly name: string;
+  readonly regex: RegExp;
+  /** Length of the longest valid identifier prefix of the match, or 0. */
+  readonly validPrefixLength: (match: string) => number;
+}
+
+function luhnValid(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    let digit = digits.charCodeAt(digits.length - 1 - i) - 48;
+    if (i % 2 === 1) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+  }
+  return digits.length > 0 && sum % 10 === 0;
+}
+
+/** Card networks as [prefix length, lowest prefix, highest prefix] IIN ranges plus allowed PAN lengths. */
+const PAN_NETWORKS: readonly {
+  readonly name: string;
+  readonly iin: readonly (readonly [number, number, number])[];
+  readonly lengths: readonly number[];
+}[] = [
+  { name: "visa", iin: [[1, 4, 4]], lengths: [13, 16, 19] },
+  { name: "mastercard", iin: [[2, 51, 55], [4, 2221, 2720]], lengths: [16] },
+  { name: "amex", iin: [[2, 34, 34], [2, 37, 37]], lengths: [15] },
+  {
+    name: "discover",
+    iin: [[4, 6011, 6011], [2, 65, 65], [3, 644, 649], [6, 622126, 622925]],
+    lengths: [16, 19],
+  },
+  { name: "diners", iin: [[3, 300, 305], [2, 36, 36], [2, 38, 39]], lengths: [14] },
+  { name: "jcb", iin: [[4, 3528, 3589]], lengths: [16, 17, 18, 19] },
+  { name: "unionpay", iin: [[2, 62, 62]], lengths: [16, 17, 18, 19] },
+  {
+    name: "maestro",
+    iin: [
+      [4, 5018, 5018],
+      [4, 5020, 5020],
+      [4, 5038, 5038],
+      [4, 5893, 5893],
+      [4, 6304, 6304],
+      [4, 6759, 6759],
+      [4, 6761, 6763],
+    ],
+    lengths: [12, 13, 14, 15, 16, 17, 18, 19],
+  },
+  { name: "mir", iin: [[4, 2200, 2204]], lengths: [16, 17, 18, 19] },
+];
+
+function isPaymentCardNumber(digits: string): boolean {
+  if (!luhnValid(digits)) return false;
+  return PAN_NETWORKS.some(
+    (network) =>
+      network.lengths.includes(digits.length) &&
+      network.iin.some(([prefixLength, low, high]) => {
+        const prefix = Number(digits.slice(0, prefixLength));
+        return prefix >= low && prefix <= high;
+      }),
+  );
+}
+
+/** IBAN total length by country code (ISO 13616 registry subset). */
+const IBAN_LENGTHS: Readonly<Record<string, number>> = {
+  AD: 24, AE: 23, AL: 28, AT: 20, AZ: 28, BA: 20, BE: 16, BG: 22, BH: 22,
+  BR: 29, BY: 28, CH: 21, CR: 22, CY: 28, CZ: 24, DE: 22, DK: 18, DO: 28,
+  EE: 20, EG: 29, ES: 24, FI: 18, FO: 18, FR: 27, GB: 22, GE: 22, GI: 23,
+  GL: 18, GR: 27, GT: 28, HR: 21, HU: 28, IE: 22, IL: 23, IQ: 23, IS: 26,
+  IT: 27, JO: 30, KW: 30, KZ: 20, LB: 28, LC: 32, LI: 21, LT: 20, LU: 20,
+  LV: 21, MC: 27, MD: 24, ME: 22, MK: 19, MR: 27, MT: 31, MU: 30, NL: 18,
+  NO: 15, PK: 24, PL: 28, PS: 29, PT: 25, QA: 29, RO: 24, RS: 22, SA: 24,
+  SC: 31, SD: 18, SE: 24, SI: 19, SK: 24, SM: 27, ST: 25, SV: 28, TL: 23,
+  TN: 24, TR: 26, UA: 29, VA: 22, VG: 24, XK: 20,
+};
+
+function isIban(compact: string): boolean {
+  const expectedLength = IBAN_LENGTHS[compact.slice(0, 2)];
+  if (expectedLength === undefined || compact.length !== expectedLength) return false;
+  const rearranged = compact.slice(4) + compact.slice(0, 4);
+  let remainder = 0;
+  for (const char of rearranged) {
+    const value = char >= "A" && char <= "Z" ? String(char.charCodeAt(0) - 55) : char;
+    for (const digit of value) remainder = (remainder * 10 + (digit.charCodeAt(0) - 48)) % 97;
+  }
+  return remainder === 1;
+}
+
+const VERHOEFF_D = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+  [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+  [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+  [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
+  [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+  [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
+  [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+  [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+  [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+];
+const VERHOEFF_P = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+  [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+  [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+  [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
+  [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+  [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
+  [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+];
+
+function verhoeffValid(digits: string): boolean {
+  let check = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    const digit = digits.charCodeAt(digits.length - 1 - i) - 48;
+    check = VERHOEFF_D[check]![VERHOEFF_P[i % 8]![digit]!]!;
+  }
+  return check === 0;
+}
+
+/**
+ * Try the whole match, then progressively shorter separator-boundary prefixes,
+ * so a trailing neighbour group (expiry year, amount) cannot shield the
+ * identifier in front of it. Returns the valid prefix length, or 0.
+ */
+function validGroupedPrefixLength(match: string, validate: (compact: string) => boolean): number {
+  let candidate = match;
+  while (candidate.length > 0) {
+    if (validate(candidate.replace(/[ -]/g, "").toUpperCase())) return candidate.length;
+    const cut = Math.max(candidate.lastIndexOf(" "), candidate.lastIndexOf("-"));
+    if (cut <= 0) return 0;
+    candidate = candidate.slice(0, cut);
+  }
+  return 0;
+}
+
+const SENSITIVE_IDENTIFIER_PATTERNS: readonly SensitiveIdentifierPattern[] = [
+  {
+    name: "iban",
+    regex: /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?: ?[A-Za-z0-9]{4}){2,7}(?: ?[A-Za-z0-9]{1,3})?(?![A-Za-z0-9])/g,
+    validPrefixLength: (match) => validGroupedPrefixLength(match, isIban),
+  },
+  {
+    name: "aadhaar",
+    regex: /(?<![0-9A-Za-z])[2-9]\d{3}[ -]\d{4}[ -]\d{4}(?![0-9A-Za-z])/g,
+    validPrefixLength: (match) => (verhoeffValid(match.replace(/[ -]/g, "")) ? match.length : 0),
+  },
+  {
+    name: "us-ssn",
+    regex: /(?<![0-9A-Za-z])\d{3}[- ]\d{2}[- ]\d{4}(?![0-9A-Za-z])/g,
+    validPrefixLength: (match) => {
+      const [area, group, serial] = match.split(/[- ]/).map(Number) as [number, number, number];
+      const valid =
+        area >= 1 && area <= 899 && area !== 666 && group >= 1 && serial >= 1;
+      return valid ? match.length : 0;
+    },
+  },
+  {
+    name: "ca-sin",
+    regex: /(?<![0-9A-Za-z])\d{3}[- ]\d{3}[- ]\d{3}(?![0-9A-Za-z])/g,
+    validPrefixLength: (match) => {
+      const digits = match.replace(/[- ]/g, "");
+      return "12345679".includes(digits[0]!) && luhnValid(digits) ? match.length : 0;
+    },
+  },
+  {
+    name: "uk-ni-number",
+    regex: /(?<![A-Za-z0-9])[A-Za-z]{2}(?: ?\d{2}){3} ?[A-Za-z](?![A-Za-z0-9])/g,
+    validPrefixLength: (match) => {
+      const compact = match.replace(/ /g, "").toUpperCase();
+      const [first, second] = [compact[0]!, compact[1]!];
+      const valid =
+        !"DFIQUV".includes(first) &&
+        !"DFIOQUV".includes(second) &&
+        !["BG", "GB", "KN", "NK", "NT", "TN", "ZZ"].includes(compact.slice(0, 2)) &&
+        "ABCD".includes(compact.at(-1)!);
+      return valid ? match.length : 0;
+    },
+  },
+  {
+    name: "payment-card",
+    regex:
+      /(?<![0-9A-Za-z])(?:\d{4}[ -]\d{6}[ -]\d{4,5}|\d{4}(?:[ -]\d{4}){2,4}(?:[ -]\d{1,3})?|\d{12,19})(?![0-9A-Za-z])/g,
+    validPrefixLength: (match) => validGroupedPrefixLength(match, isPaymentCardNumber),
+  },
+];
+
+function redactSensitiveIdentifiers(text: string): string {
+  let out = text;
+  for (const pattern of SENSITIVE_IDENTIFIER_PATTERNS) {
+    pattern.regex.lastIndex = 0;
+    out = out.replace(pattern.regex, (match) => {
+      const validLength = pattern.validPrefixLength(match);
+      return validLength === 0 ? match : REDACTED + match.slice(validLength);
+    });
+  }
+  return out;
+}
+
+function matchSensitiveIdentifiers(text: string): string[] {
+  const reasons: string[] = [];
+  for (const pattern of SENSITIVE_IDENTIFIER_PATTERNS) {
+    pattern.regex.lastIndex = 0;
+    for (const match of text.matchAll(pattern.regex)) {
+      if (pattern.validPrefixLength(match[0]) > 0) {
+        reasons.push(pattern.name);
+        break;
+      }
+    }
+  }
+  return reasons;
+}
+
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
 const RPC_PATH_KEY_RE = /^(\/(?:ws\/)?v[23]\/)([A-Za-z0-9_-]{12,})(.*)$/;
 const ANKR_PATH_KEY_RE = /^(\/(?:premium-(?:http|ws)\/)?[a-z0-9_-]+\/(?:ws\/)?)[0-9a-fA-F]{64}(?![0-9A-Za-z_-])/;
@@ -234,6 +458,25 @@ export function isSecretKeyName(key: string): boolean {
   const normalized = words.join("_");
   if (SAFE_TELEMETRY_KEYS.has(normalized)) return false;
   if (normalized === "session" || normalized === "session_id" || normalized === "sid") return true;
+  // Sensitive financial/identity identifier fields. Display-safe neighbours
+  // (card_last4, card_brand, iban_last4, ssn_last4) stay readable.
+  if (/^(?:card|iban|ssn|sin|aadhaar|ni)_(?:last4|last_4|masked|brand|type|count)$/.test(normalized)) {
+    return false;
+  }
+  if (
+    normalized === "card_number" ||
+    normalized === "credit_card" ||
+    normalized === "debit_card" ||
+    normalized === "payment_card" ||
+    normalized === "security_code" ||
+    normalized === "social_security_number" ||
+    normalized === "social_insurance_number" ||
+    normalized === "national_insurance_number" ||
+    normalized === "ni_number" ||
+    words.some((word) => word === "ssn" || word === "iban" || word === "cvv" || word === "cvc" || word === "aadhaar")
+  ) {
+    return true;
+  }
   for (const word of words) {
     if (
       word === "secret" ||
@@ -305,7 +548,7 @@ function isRedactedToken(value: string): boolean {
 }
 
 function redactPatternMatches(text: string): string {
-  let out = text;
+  let out = redactSensitiveIdentifiers(text);
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
@@ -504,7 +747,10 @@ function redactValueInner(
     return hasEvmKeyContext(currentKey, inheritedSecretKey) ? redactContextualEvmPrivateKeys(scrubbed) : scrubbed;
   }
   if (typeof value === "number" || typeof value === "bigint") {
-    return inheritedSecretKey !== undefined ? REDACTED : value;
+    if (inheritedSecretKey !== undefined) return REDACTED;
+    // A bare numeric PAN under a non-secret key is still a payment card.
+    const digits = typeof value === "bigint" ? value.toString() : Number.isSafeInteger(value) ? String(value) : "";
+    return /^\d{12,19}$/.test(digits) && isPaymentCardNumber(digits) ? REDACTED : value;
   }
   if (value === null || typeof value !== "object") return value;
   if (seen.has(value)) return "[Circular]";
@@ -557,7 +803,7 @@ export function redactPayload<T>(value: T): T {
 }
 
 function matchStringSecretPatterns(text: string): string[] {
-  const reasons: string[] = [];
+  const reasons: string[] = matchSensitiveIdentifiers(text);
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     if (pattern.regex.test(text)) reasons.push(pattern.name);
@@ -684,6 +930,11 @@ function scanSecretsInner(
   if (typeof value === "number" || typeof value === "bigint") {
     if (inheritedSecretKey !== undefined) {
       out.push({ path: currentPath, reason: `unredacted-secret-field:${inheritedSecretKey}` });
+    } else {
+      const digits = typeof value === "bigint" ? value.toString() : Number.isSafeInteger(value) ? String(value) : "";
+      if (/^\d{12,19}$/.test(digits) && isPaymentCardNumber(digits)) {
+        out.push({ path: currentPath, reason: "payment-card" });
+      }
     }
     return;
   }

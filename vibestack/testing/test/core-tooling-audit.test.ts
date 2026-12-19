@@ -144,6 +144,138 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts the sensitive financial/identity identifier family through checksum predicates", () => {
+    const leaks: readonly (readonly [string, string])[] = [
+      ["charge card 4111111111111111 approved", "4111111111111111"],
+      ["visa 4111 1111 1111 1111 on file", "4111 1111"],
+      ["visa13 4222222222222", "4222222222222"],
+      ["visa19 4111-1111-1111-1111-110", "4111-1111"],
+      ["mc 5555 5555 5555 4444", "5555 5555"],
+      ["mc2 2223000048400011", "2223000048400011"],
+      ["amex 3782 822463 10005", "3782 822463"],
+      ["discover 6011-1111-1111-1117", "6011-1111"],
+      ["diners 3056 930902 5904", "3056 930902"],
+      ["jcb 3530111333300000", "3530111333300000"],
+      ["unionpay 6200 0000 0000 0005", "6200 0000"],
+      ["maestro 6759649826438453", "6759649826438453"],
+      ["maestro12 6759 6498 2648", "6759 6498"],
+      ["mir 2200000000000004", "2200000000000004"],
+      ["payout iban DE89370400440532013000", "DE89370400440532013000"],
+      ["iban DE89 3704 0044 0532 0130 00", "DE89 3704"],
+      ["iban GB29 NWBK 6016 1331 9268 19", "GB29 NWBK"],
+      ["iban FR1420041010050500013M02606", "FR1420041010050500013M02606"],
+      ["iban CH93 0076 2011 6238 5295 7", "CH93 0076"],
+      ["iban ES9121000418450200051332", "ES9121000418450200051332"],
+      ["iban IT60 X054 2811 1010 0000 0123 456", "IT60 X054"],
+      ["iban NL91ABNA0417164300", "NL91ABNA0417164300"],
+      ["iban be68 5390 0754 7034", "be68 5390"],
+      ["iban PL61109010140000071219812874", "PL61109010140000071219812874"],
+      ["ssn 123-45-6789 verified", "123-45-6789"],
+      ["ssn 001 01 0001", "001 01 0001"],
+      ["sin 130-692-544", "130-692-544"],
+      ["sin 130 692 544", "130 692 544"],
+      ["aadhaar 2345 6789 0124", "2345 6789"],
+      ["aadhaar 5123-4567-8903", "5123-4567"],
+      ["ni AB123456C", "AB123456C"],
+      ["ni AB 12 34 56 C", "AB 12 34"],
+      ["two cards 4111111111111111 and 5555555555554444", "5555555555554444"],
+    ];
+    for (const [text, chunk] of leaks) {
+      const scrubbed = redactStringSecrets(text);
+      expect(scrubbed).not.toContain(chunk);
+      expect(findSecrets(text).length).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed)).toEqual([]);
+    }
+    // A trailing neighbour group cannot shield the identifier in front of it.
+    expect(redactStringSecrets("card 4111 1111 1111 1111 2028")).toBe("card [REDACTED] 2028");
+    expect(redactStringSecrets("iban DE89 3704 0044 0532 0130 00 1234")).toBe("iban [REDACTED] 1234");
+  });
+
+  it("keeps checksum-failing and display-safe identifier neighbours byte-identical", () => {
+    const benign = [
+      "card 4111111111111112 declined",
+      "ref 1234567812345670 shipped",
+      "order 4111 1111 1111 1112",
+      "imei 353095051716654 registered",
+      "isbn 9783161484100 in catalogue",
+      "isbn 978-3-16-148410-0 in catalogue",
+      "iban DE88 3704 0044 0532 0130 00",
+      "iban GB29 NWBK 6016 1331 9268 18",
+      "ref XX89370400440532013000 unknown",
+      "ssn 000-12-3456 invalid",
+      "ssn 666-12-3456 invalid",
+      "ssn 900-12-3456 invalid",
+      "ssn 123-00-6789 invalid",
+      "ssn 123-45-0000 invalid",
+      "sin 130-692-545",
+      "aadhaar 2345 6789 0125",
+      "aadhaar 1234 5678 9012",
+      "ni QQ123456C invalid",
+      "ni AB123456E invalid",
+      "ni BG123456C invalid",
+      "call +1 415-555-0132 tomorrow",
+      "date 2026-12-19 21:30 WIB",
+      "order ORD-123456789012 confirmed",
+      "uuid 550e8400-e29b-41d4-a716-446655440000",
+      "sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tracking 1Z999AA10123456784 delivered",
+      "price 4111.11 total 5555.55",
+      "coords -6.2088, 106.8456 jakarta",
+      "version 4111.1111.1111 build",
+      "card ending 1111 expires 12/28",
+      "account ****6789 balance shown",
+      "batch 12345678901234567890 rows",
+      "hex deadbeef4111111111111111cafe",
+    ];
+    for (const text of benign) {
+      expect(redactStringSecrets(text)).toBe(text);
+      expect(findSecrets(text)).toEqual([]);
+    }
+  });
+
+  it("redacts identifier payload keys, numeric PANs, headers, and URL surfaces", () => {
+    const payload = {
+      card_number: "4111 1111 1111 1111",
+      cvv: "123",
+      ssn: "123-45-6789",
+      iban: "DE89370400440532013000",
+      card_last4: "1111",
+      card_brand: "visa",
+      iban_last4: "3000",
+      ssn_last4: "6789",
+      note: "paid with 5555 5555 5555 4444 ok",
+      amount: 4111111111111111,
+      order_total: 1234567812345670,
+      token_count: 42,
+    };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.card_number).toBe("[REDACTED]");
+    expect(scrubbed.cvv).toBe("[REDACTED]");
+    expect(scrubbed.ssn).toBe("[REDACTED]");
+    expect(scrubbed.iban).toBe("[REDACTED]");
+    expect(scrubbed.card_last4).toBe("1111");
+    expect(scrubbed.card_brand).toBe("visa");
+    expect(scrubbed.iban_last4).toBe("3000");
+    expect(scrubbed.ssn_last4).toBe("6789");
+    expect(scrubbed.note).not.toContain("5555");
+    expect(scrubbed.amount).toBe("[REDACTED]");
+    expect(scrubbed.order_total).toBe(1234567812345670);
+    expect(scrubbed.token_count).toBe(42);
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(6);
+    expect(findSecrets(scrubbed)).toEqual([]);
+
+    const headers = redactHeaders({ "x-note": "iban DE89 3704 0044 0532 0130 00", "x-request-id": "req-123" });
+    expect(headers["x-note"]).not.toContain("DE89");
+    expect(headers["x-request-id"]).toBe("req-123");
+
+    const url = redactUrl(
+      "https://pay.example.test/cards/4111111111111111?ref=DE89370400440532013000&page=2#ssn=123-45-6789",
+    );
+    expect(url).not.toContain("4111111111111111");
+    expect(url).not.toContain("DE89370400440532013000");
+    expect(url).not.toContain("123-45-6789");
+    expect(url).toContain("page=2");
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
