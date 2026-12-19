@@ -200,7 +200,12 @@ describe("redact.ts secret leak and DAG fixes", () => {
       `sgp_${"0123456789abcdef".repeat(2)}01234567`,
       `bkua_${"0123456789abcdef".repeat(2)}01234567`,
       `ATATT3xFfGF0${"a".repeat(40)}`,
-      `sdk-${"0123456789abcdef".repeat(2)}01234567`,
+      `sdk-${"01234567-89ab-cdef-0123-456789abcdef"}`,
+      `api-${"123e4567-e89b-12d3-a456-426614174000"}`,
+      `mob-${"123e4567-e89b-12d3-a456-426614174000"}`,
+      `/services/T00000000/B00000000/${"X".repeat(24)}`,
+      `/triggers/1733030400/${"a".repeat(16)}`,
+      `/api/webhooks/123456789012345678/${"A".repeat(64)}`,
       `rubygems${"0123456789abcdef".repeat(3)}`,
     ];
     for (const credential of credentials) {
@@ -223,9 +228,16 @@ describe("redact.ts secret leak and DAG fixes", () => {
       "glpat-short",
       "SG.short.short",
       "key-1234",
+      "https://catalog.example.com/services/platform/billing/paymentreconciliationflow",
+      "https://catalog.example.com/services/platform/payments/paymentreconciliationflow",
+      "https://automation.example.com/triggers/1733030400/buildcompleted",
+      "https://docs.example.com/api/webhooks/123456789012345678/payment-reconciliation-flow",
+      `sdk-${"0123456789abcdef".repeat(2)}01234567`,
     ];
     for (const value of kept) {
       expect(redactStringSecrets(value)).toBe(value);
+      expect(redactPayload({ url: value })).toEqual({ url: value });
+      expect(findSecrets({ url: value })).toEqual([]);
     }
   });
 });

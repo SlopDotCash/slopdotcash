@@ -125,12 +125,12 @@ const PROVIDER_CREDENTIAL_PATTERNS: readonly SecretPattern[] = [
   { name: "slack-app-token", regex: /\bxapp-[0-9]-[A-Za-z0-9-]{10,}(?![A-Za-z0-9-])/g },
   {
     name: "slack-webhook-url",
-    regex: /\/(?:services|workflows)\/[A-Z0-9]{8,}\/[A-Z0-9]{8,}\/[A-Za-z0-9]{24,}(?![A-Za-z0-9])/gi,
+    regex: /(?:\bhooks\.slack\.com|(?<![A-Za-z0-9.-]))\/(?:services|workflows)\/[A-Z0-9]{8,}\/[A-Z0-9]{8,}\/[A-Za-z0-9]{24,}(?![A-Za-z0-9])/gi,
   },
-  { name: "slack-trigger-url", regex: /\/triggers\/[0-9]{10,}\/[A-Za-z0-9]{10,}(?![A-Za-z0-9])/gi },
+  { name: "slack-trigger-url", regex: /(?:\bhooks\.slack\.com|(?<![A-Za-z0-9.-]))\/triggers\/[0-9]{10,}\/[A-Za-z0-9]{10,}(?![A-Za-z0-9])/gi },
   {
     name: "discord-webhook-url",
-    regex: /\/(?:api\/(?:v[0-9]+\/)?)?webhooks\/[0-9]{17,20}\/[A-Za-z0-9_-]{26,}(?![A-Za-z0-9_-])/g,
+    regex: /(?:\b(?:discord|discordapp)\.com|(?<![A-Za-z0-9.-]))\/(?:api\/(?:v[0-9]+\/)?)?webhooks\/[0-9]{17,20}\/[A-Za-z0-9_-]{26,}(?![A-Za-z0-9_-])/gi,
   },
   { name: "age-secret-key", regex: /\bAGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]{58}(?![0-9A-Z])/g },
   { name: "tailscale-key", regex: /\btskey-(?:auth|api|client|scim)-[A-Za-z0-9-]{10,}(?![A-Za-z0-9-])/g },
@@ -148,7 +148,7 @@ const PROVIDER_CREDENTIAL_PATTERNS: readonly SecretPattern[] = [
   { name: "sourcegraph-token", regex: /\bsgp_(?:[0-9a-f]{16}_)?[0-9a-f]{40}(?![0-9a-f])/g },
   { name: "buildkite-token", regex: /\bbkua_[0-9a-f]{40}(?![0-9a-f])/g },
   { name: "atlassian-token", regex: /\b(?:ATATT3xFfGF0|ATBB)[A-Za-z0-9_=-]{20,}(?![A-Za-z0-9_=-])/g },
-  { name: "launchdarkly-key", regex: /\b(?:sdk|api|mob)-[0-9a-f]{40}(?![0-9a-f])/g },
+  { name: "launchdarkly-key", regex: /\b(?:sdk|api|mob)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])/gi },
   { name: "rubygems-key", regex: /\brubygems[0-9a-f]{48}(?![0-9a-f])/g },
 ];
 
@@ -371,9 +371,24 @@ function isRedactedToken(value: string): boolean {
   }
 }
 
-function redactPatternMatches(text: string): string {
+/**
+ * Webhook path shapes are credentials only on the provider host (or in a
+ * relative URL, which carries no host to contradict them): the same path on a
+ * public catalog, automation or documentation host is a public URL. The
+ * table regexes anchor absolute URLs to the host; a parsed pathname has lost
+ * that context, so redactParsedUrl passes the hostname through here.
+ */
+function webhookPatternApplies(name: string, hostname: string | undefined): boolean {
+  if (hostname === undefined) return true;
+  if (name.startsWith("slack-")) return hostname === "hooks.slack.com";
+  if (name === "discord-webhook-url") return /(?:^|\.)discord(?:app)?\.com$/.test(hostname);
+  return true;
+}
+
+function redactPatternMatches(text: string, hostname?: string): string {
   let out = text;
   for (const pattern of SECRET_VALUE_PATTERNS) {
+    if (!webhookPatternApplies(pattern.name, hostname)) continue;
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
   }
@@ -466,7 +481,7 @@ function redactParsedUrl(rawUrl: string): string | undefined {
       const frag = parsed.hash.slice(1);
       parsed.hash = `#${redactParamString(frag)}`;
     }
-    let pathname = redactPatternMatches(parsed.pathname);
+    let pathname = redactPatternMatches(parsed.pathname, isAbsolute ? parsed.hostname : undefined);
     if (isAbsolute && RPC_PATH_HOST_RE.test(parsed.hostname)) {
       pathname = pathname.replace(RPC_PATH_KEY_RE, `$1${REDACTED}$3`);
     }
