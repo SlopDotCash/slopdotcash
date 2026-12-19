@@ -107,10 +107,6 @@ effect function windowOf(period: Period) {
   return { opensAt, closesAt }
 }
 
-function sameRow(award: SnapshotAward, row: FundedRow, network: string, vault: string) {
-  return row.github_user_id === award.githubUserId && row.gross_base === award.grossBase && row.fee_base === award.feeBase && row.source_digest === award.sourceDigest && row.network === network && row.vault === vault
-}
-
 effect function evmMessage(network: string, vault: string, period: Period, entries: ReadonlyArray<SnapshotAward>) {
   const key = isNetworkKey(network) ? NETWORKS[network] : undefined
   const domainVault = evmAddress(vault)
@@ -239,12 +235,14 @@ export effect function preparePlan(request: AttestationRequest, options: PlanOpt
   }
   if (JSON.stringify(rebuilt) !== run.snapshot) throw refuse("invalid_allocation", "The frozen allocation is not canonical.")
   const omitted = try rows(ExcludedRow, sql`SELECT github_user_id, source_digest, network, vault FROM monthly_payment_exclusions WHERE project_id = ${request.projectId} AND period = ${request.period}`)
-  if (omitted.some((row) => row.network !== request.network || row.vault !== deployment.vault || !snapshot.awards.some((award) => award.githubUserId === row.github_user_id && award.sourceDigest === row.source_digest))) throw refuse("obligations_changed", "An exclusion does not match the frozen allocation.")
+  const awardKeys = new Set(snapshot.awards.map((award) => `${award.githubUserId}\0${award.sourceDigest}`))
+  if (omitted.some((row) => row.network !== request.network || row.vault !== deployment.vault || !awardKeys.has(`${row.github_user_id}\0${row.source_digest}`))) throw refuse("obligations_changed", "An exclusion does not match the frozen allocation.")
   const omittedSources = new Set(omitted.map((row) => row.source_digest))
   const eligible = snapshot.awards.filter((award) => !omittedSources.has(award.sourceDigest))
   if (eligible.length === 0) throw refuse("empty_allocation", "No eligible award needs a chain commitment.")
   const funded = try rows(FundedRow, sql`SELECT github_user_id, gross_base, fee_base, source_digest, network, vault FROM monthly_payment_obligations WHERE project_id = ${request.projectId} AND period = ${request.period}`)
-  if (funded.length !== eligible.length || eligible.some((award) => !funded.some((row) => sameRow(award, row, request.network, deployment.vault)))) throw refuse("obligations_changed", "The funded obligations do not match the frozen allocation.")
+  const fundedKeys = new Set(funded.filter((row) => row.network === request.network && row.vault === deployment.vault).map((row) => `${row.github_user_id}\0${row.gross_base}\0${row.fee_base}\0${row.source_digest}`))
+  if (funded.length !== eligible.length || eligible.some((award) => !fundedKeys.has(`${award.githubUserId}\0${award.grossBase}\0${award.feeBase}\0${award.sourceDigest}`))) throw refuse("obligations_changed", "The funded obligations do not match the frozen allocation.")
   const others = try rows(PublishedRow, sql`SELECT authorization FROM monthly_payment_authorizations WHERE project_id = ${request.projectId} AND network = ${request.network} AND period <> ${request.period}`)
   const sources = new Set(eligible.map((award) => award.sourceDigest.toLowerCase()))
   for (const other of others) {
