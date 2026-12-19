@@ -292,7 +292,7 @@ export async function runCli(options: RunCliOptions): Promise<number> {
   if (first === "help") {
     const targetName = tail[0] ?? "";
     if (tail.length > 1) {
-      emitFailure(options.io, json, "help", `Unexpected positional argument "${tail[1] ?? ""}". Pass one command name to "help".`);
+      emitFailure(options.io, json, "help", `Unexpected positional argument "${tail[1]}". Pass one command name to "help".`);
       return 2;
     }
     const target = byName.get(targetName);

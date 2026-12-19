@@ -70,9 +70,7 @@ describe("project CLI", () => {
         },
       },
     });
-  });
 
-  test("help names one command and refuses a second positional", async () => {
     const named = createRecorder();
     expect(await runCli({ argv: ["help", "status", "--help"], commands, rootDir: templateRoot, cwd: templateRoot, io: named.io })).toBe(0);
     expect(named.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
