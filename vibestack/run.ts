@@ -31,8 +31,8 @@ const COMPUTING_TOOLS = new Set(["dafny"]);
 const ACCOUNTING_TIMEOUT = 5_000;
 
 /** The executable named `name` that the PATH finds first. */
-export const onPath = (name: string) => (process.env.PATH ?? "").split(path.delimiter).filter(Boolean)
-  .flatMap((dir) => (WINDOWS ? [".exe", ".cmd", ""] : [""]).map((ext) => path.join(dir, name + ext))).find((file) => {
+export const onPath = (name: string) => (process.env.PATH === undefined ? [] : process.env.PATH.split(path.delimiter))
+  .flatMap((dir) => (WINDOWS ? [".exe", ".cmd", ""] : [""]).map((ext) => (dir === "" ? name + ext : path.join(dir, name + ext)))).find((file) => {
     try { fs.accessSync(file, fs.constants.X_OK); return fs.statSync(file).isFile(); } catch { return false; }
   });
 
