@@ -10,9 +10,13 @@ import { accessCheckOf, heldNotice } from "./prepare.vibe"
 
 const escalationBatch = 100
 
-function backupOf(release: Release, recipient: string): string | undefined {
-  const backup = release.routes.find((route) => route.recipientGithubId === recipient)?.backupGithubId
-  return backup !== undefined && backup !== recipient && release.routes.some((route) => route.recipientGithubId === backup) ? backup : undefined
+export function backupOf(release: Release, recipient: string): string | undefined {
+  for (const route of release.routes) {
+    if (route.recipientGithubId !== recipient) continue
+    const backup = route.backupGithubId
+    if (backup !== undefined && backup !== recipient && release.routes.some((other) => other.recipientGithubId === backup)) return backup
+  }
+  return undefined
 }
 
 effect function currentAccess(caseId: string, githubId: string) {
