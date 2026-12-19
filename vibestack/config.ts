@@ -933,22 +933,24 @@ function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => b
       scalarStart = true;
     } else if (ch === ":" && (text[i + 1] === undefined || /[\s[{]/u.test(text[i + 1]!))) {
       scalarStart = true;
-    } else if (ch === "-" && scalarStart) {
-      scalarStart = true;
-    } else if (!/\s/u.test(ch)) {
+    } else if (!/\s/u.test(ch) && !(ch === "-" && scalarStart)) {
       scalarStart = false;
     }
   }
 }
 
-function stripYamlComment(line: string): string {
+function stripYamlComment(line: string, inFlow = false): string {
   let cut = line.length;
-  scanYamlUnquoted(line, (ch, i) => {
-    if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
-      cut = i;
-      return true;
-    }
-  });
+  scanYamlUnquoted(
+    line,
+    (ch, i) => {
+      if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
+        cut = i;
+        return true;
+      }
+    },
+    inFlow,
+  );
   return line.slice(0, cut);
 }
 
@@ -1003,7 +1005,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   let flowBuffer = "";
 
   for (const rawLine of lines) {
-    const line = stripYamlComment(rawLine);
+    const line = stripYamlComment(rawLine, inFlow);
     if (!inPackages) {
       const header = /^packages\s*:(.*)$/.exec(line);
       if (!header) continue;
