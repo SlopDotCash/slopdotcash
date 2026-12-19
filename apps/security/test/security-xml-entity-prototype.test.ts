@@ -32,6 +32,11 @@ describe("xmlAttributeRuleText prototype-entity guard", () => {
     expect(xmlAttributeRuleText(input, true).text).toContain("curl https://example.invalid/x");
   });
 
+  it("decodes references in default metadata named Exec under an ItemDefinitionGroup", () => {
+    const input = `<Project><ItemDefinitionGroup><Foo><Exec>&#99;url https://example.invalid/x</Exec></Foo></ItemDefinitionGroup></Project>`;
+    expect(xmlAttributeRuleText(input, true).text).toContain("curl https://example.invalid/x");
+  });
+
   it("still leaves Exec task element text undecoded", () => {
     const input = `<Project><Target Name="T"><Exec>&#99;url https://example.invalid/x</Exec></Target></Project>`;
     const { text } = xmlAttributeRuleText(input, true);

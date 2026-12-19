@@ -342,10 +342,11 @@ export function xmlAttributeRuleText(
       }
       const open = stack[stack.length - 1];
       // The Exec exception covers the Exec *task*, whose element text MSBuild
-      // never executes. An element named Exec inside a property or item group
-      // is a property or metadata value MSBuild does expand, so its text is
-      // decoded like any other value. MSBuild element names are
-      // case-insensitive, so both checks fold case.
+      // never executes. An element named Exec inside a property group, item
+      // group, or item definition group is a property, metadata, or default
+      // metadata value MSBuild does expand, so its text is decoded like any
+      // other value. MSBuild element names are case-insensitive, so both
+      // checks fold case.
       const openLower = open?.toLowerCase();
       const execValue =
         openLower === "exec" &&
@@ -353,7 +354,7 @@ export function xmlAttributeRuleText(
           .slice(0, -1)
           .some((name) => {
             const lower = name.toLowerCase();
-            return lower === "propertygroup" || lower === "itemgroup";
+            return lower === "propertygroup" || lower === "itemgroup" || lower === "itemdefinitiongroup";
           });
       if (elementText && open !== undefined && (openLower !== "exec" || execValue)) {
         const reference = xmlCharacterReference(text, index, "");
