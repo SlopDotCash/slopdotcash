@@ -22407,7 +22407,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "ac25d913172d983d71c8026fd3f5e41377537262d85195312f05b642c3f23797",
+      "sha256": "1ba66acb3d3c3b58c7751e9a16f47829cbf56bdd1532adf36542cee08a882041",
       "module": "points__census",
       "stories": [
         {
@@ -22716,7 +22716,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
-          "line": 863,
+          "line": 866,
           "definitions": [
             "reusesSaved",
             "lawStrictAndFullNeverReuse",
@@ -22736,7 +22736,7 @@
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 943,
+          "line": 946,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -22750,7 +22750,7 @@
         },
         {
           "heading": "Story: Delta collection / A full read is saved before its last steps, and a later run finishes from it",
-          "line": 1009,
+          "line": 1012,
           "definitions": [
             "savedReadMaxAgeMs",
             "ResumeVerdict",
@@ -22762,7 +22762,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 1058,
+          "line": 1061,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22775,10 +22775,13 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently",
-          "line": 1097,
+          "line": 1100,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
+            "answerCarried",
+            "lawSampledEvidenceIsNeverCarried",
+            "lawAnsweredUnsampledIsCarried",
             "lawUnfinishedAuditSavesNoBase",
             "lawUpdatedItemIsExcused",
             "sampleValues",
@@ -22819,11 +22822,11 @@
         },
         {
           "target": "./collectionMemo.md",
-          "line": 948
+          "line": 951
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 949
+          "line": 952
         }
       ]
     },
@@ -24512,7 +24515,7 @@
     },
     {
       "path": "spec/points/localGitObjects.md",
-      "sha256": "1e4e0e92d9b54e2701bfe6e5326dd38e011a0884aa4436a9f709479a808ac5e4",
+      "sha256": "93fdcee52ee8cba9cffdac5c0566929afc986380e414d85973c2d113af0d41d0",
       "module": "points__localGitObjects",
       "stories": [
         {
@@ -24565,7 +24568,7 @@
         },
         {
           "heading": "Story: Read immutable Git objects without spending the GitHub allowance / Simulation samples include exact, conditional and recursive commit reads and uncertain objects",
-          "line": 141,
+          "line": 154,
           "definitions": [
             "treeRead",
             "gitReadValues",

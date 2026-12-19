@@ -86,6 +86,23 @@ export function mergedPull(world: Seeded, title: string, mergedAt: string): numb
   return world.fake.world.addPull({ repo: repository, author: "grace", title, mergedAt, commits: [world.commits.grace], headSha: world.commits.grace, headRef: title.toLowerCase().replaceAll(" ", "-") });
 }
 
+/** @throws {Error} */
+export function branchedPull(world: Seeded, branch: string, lines: number, mergedAt: string): string {
+  const fake = world.fake.world;
+  const listed = fake.repo(repository);
+  const base = listed.branches.get(listed.defaultBranch) ?? "";
+  const path = `src/${branch}.ts`;
+  const text = (count: number) => Array.from({ length: count }, (_, index) => `${branch} ${index}\n`).join("");
+  const patch = fake.addCommit(repository, { branch, parents: [base], author: "grace", files: { [path]: text(1) } });
+  const tested = fake.addCommit(repository, { branch, parents: [patch], author: "grace", files: { [path]: text(lines) } });
+  const accepted = fake.addCommit(repository, { parents: [base, tested], author: "ada", files: { [path]: text(lines) } });
+  const number = fake.addPull({
+    repo: repository, author: "grace", title: `Submit ${branch}`, mergedAt, commits: [patch, tested], headSha: tested, headRef: branch, mergeCommit: accepted,
+    files: [{ path, additions: lines, deletions: 0, status: "added" }],
+  });
+  return fake.pull(repository, number).nodeId;
+}
+
 /** @throws {never} */
 export function nodeIdOf(world: Seeded, number: number): string {
   return world.fake.world.findRepo(repository)?.items.get(number)?.nodeId ?? "";
