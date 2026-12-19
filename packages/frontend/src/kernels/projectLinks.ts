@@ -96,7 +96,7 @@ function nonPublicIpv6(hostname: string): boolean {
   if (first === 0x64 && second === 0xff9b && third === 0 && groups[3] === 0 && groups[4] === 0 && sixth === 0) return nonPublicIpv4(embedded);
   if (first === 0x2002) return nonPublicIpv4(`${second >> 8}.${second & 255}.${third >> 8}.${third & 255}`);
   if ((first & 0xe000) !== 0x2000) return true;
-  if (first === 0x2001 && (second === 0 || second === 0xdb8 || (second === 0x2 && third === 0) || (second & 0xfff0) === 0x10 || (second & 0xfff0) === 0x20)) return true;
+  if (first === 0x2001 && (second === 0 || second === 0xdb8 || second === 0x5 || (second & 0xfff0) === 0x30 || (second === 0x2 && third === 0) || (second & 0xfff0) === 0x10 || (second & 0xfff0) === 0x20)) return true;
   return first === 0x3fff && (second & 0xf000) === 0;
 }
 
