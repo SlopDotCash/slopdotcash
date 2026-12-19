@@ -229,4 +229,21 @@ describe("status workspace discovery and --package path normalization", () => {
       }
     }
   });
+
+  test("falls back to default discovery when pnpm-workspace.yaml is not a readable file", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-status-ws-dir-"));
+    try {
+      fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ name: "probe-root" }));
+      fs.mkdirSync(path.join(scratch, "pnpm-workspace.yaml"));
+      fs.mkdirSync(path.join(scratch, "apps", "app"), { recursive: true });
+      fs.writeFileSync(path.join(scratch, "apps", "app", "package.json"), JSON.stringify({ name: "@repo/app" }));
+
+      const rec = createRecorder();
+      expect(await runCli({ argv: ["status", "--json"], commands, rootDir: scratch, cwd: scratch, io: rec.io })).toBe(0);
+      const payload = JSON.parse(rec.out()) as StatusPayload;
+      expect(payload.data?.packages.map((pkg) => pkg.path)).toEqual(["apps/app"]);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });
