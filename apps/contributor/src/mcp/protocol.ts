@@ -181,10 +181,11 @@ export const mcpTools: ReadonlyArray<McpToolDefinition> = [
 
 /** @throws {never} */
 export function negotiateProtocolVersion(requested: string | undefined): string {
-  if (requested !== undefined && supportedProtocolVersions.some((version) => version === requested)) {
+  if (requested === undefined) return defaultProtocolVersion;
+  if (supportedProtocolVersions.some((version) => version === requested)) {
     return requested;
   }
-  return defaultProtocolVersion;
+  return supportedProtocolVersions[0];
 }
 
 /** @throws {never} */
