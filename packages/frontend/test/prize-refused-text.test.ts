@@ -37,5 +37,8 @@ describe("Solana prize step refusal text", () => {
     expect(prizeExplorer("solana-mainnet", address)).toBe(`https://explorer.solana.com/address/${address}`);
     expect(prizeExplorer("base-mainnet", `0x${"ab".repeat(20)}`)).toBe(`https://basescan.org/address/0x${"ab".repeat(20)}`);
     expect(prizeExplorer("robinhood-mainnet", `0x${"ab".repeat(20)}`)).toBe(`https://robinhoodchain.blockscout.com/address/0x${"ab".repeat(20)}`);
+    expect(prizeExplorer("ethereum", `0x${"ab".repeat(20)}`)).toBe("");
+    expect(prizeExplorer("base-sepolia", `0x${"ab".repeat(20)}`)).toBe("");
+    expect(prizeExplorer("base-mainnet", "a/b?x=1")).toBe("https://basescan.org/address/a%2Fb%3Fx%3D1");
   });
 });
