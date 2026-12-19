@@ -352,6 +352,14 @@ const SECRET_PATH_TRIGGER_SEGMENTS = new Set([
   "passwd",
   "passwordless",
   "login-link",
+  "passwordreset",
+  "resetpassword",
+  "magiclink",
+  "verifyemail",
+  "emailverify",
+  "emailconfirmation",
+  "accountactivation",
+  "acceptinvite",
   "signin-link",
   "sign-in-link",
   "opt-out",
@@ -440,6 +448,7 @@ function isCredentialLikePathSegment(segment: string): boolean {
   const classes = [hasDigit, hasLower, hasUpper, hasSymbol].filter(Boolean).length;
   if (core.length >= 20 && classes >= 2) return true;
   if (core.length >= 16 && hasDigit && (hasUpper || hasSymbol)) return true;
+  if (core.length >= 12 && /^[a-z0-9]+$/.test(core) && (core.match(/\d/g) ?? []).length >= 3) return true;
   return hasDigit && hasLower && hasUpper;
 }
 
