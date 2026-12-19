@@ -51,3 +51,37 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites pngcrush", () => {
+  it("counts the files a pngcrush run writes", () => {
+    expect(shellWrites("pngcrush gen/in.png gen/out.png", "/repo")).toEqual(["/repo/gen/out.png"]);
+    expect(shellWrites("pngcrush -brute -rem alla -reduce gen/in.png gen/out.png", "/repo")).toEqual(["/repo/gen/out.png"]);
+    expect(shellWrites("pngcrush -m 7 -f 0 -c 6 gen/in.png gen/out.png", "/repo")).toEqual(["/repo/gen/out.png"]);
+    expect(shellWrites("pngcrush -e _pc.png gen/a.png gen/b.png", "/repo")).toEqual(["/repo/gen/a_pc.png", "/repo/gen/b_pc.png"]);
+    expect(shellWrites("pngcrush -e .new gen/a.png", "/repo")).toEqual(["/repo/gen/a.new"]);
+    expect(shellWrites("pngcrush -d gen/crushed gen/a.png other/b.png", "/repo")).toEqual(["/repo/gen/crushed/a.png", "/repo/gen/crushed/b.png"]);
+    expect(shellWrites("pngcrush -directory gen/crushed/ gen/a.png", "/repo")).toEqual(["/repo/gen/crushed/a.png"]);
+    expect(shellWrites("pngcrush -ow gen/a.png", "/repo")).toEqual(["/repo/gen/a.png"]);
+    expect(shellWrites("pngcrush -overwrite -q gen/a.png", "/repo")).toEqual(["/repo/gen/a.png"]);
+    expect(shellWrites("/usr/bin/pngcrush gen/in.png gen/out.png", "/repo")).toEqual(["/repo/gen/out.png"]);
+    expect(shellWrites("npx pngcrush gen/in.png gen/out.png", "/repo")).toEqual(["/repo/gen/out.png"]);
+    expect(shellWrites("cd gen && pngcrush in.png out.png", "/repo")).toEqual(["/repo/gen/out.png"]);
+    expect(shellWrites("pngcrush gen/in.png /tmp/out.png", "/repo")).toEqual(["/tmp/out.png"]);
+  });
+
+  it("claims nothing for -n, help, unknown or late options, bad values, and unexpandable operands", () => {
+    for (const line of [
+      "pngcrush", "pngcrush gen/in.png", "pngcrush gen/a.png gen/b.png gen/c.png",
+      "pngcrush -h gen/a.png gen/b.png", "pngcrush -help gen/a.png gen/b.png",
+      "pngcrush -n -v gen/a.png gen/b.png", "pngcrush -bogus gen/a.png gen/b.png",
+      "pngcrush -m gen/a.png gen/b.png", "pngcrush -m 201 gen/a.png gen/b.png",
+      "pngcrush -c 3 gen/a.png gen/b.png", "pngcrush -f 6 gen/a.png gen/b.png",
+      "pngcrush -e _pc.png", "pngcrush -d gen/crushed",
+      "pngcrush -e _pc.png -d gen/crushed gen/a.png", "pngcrush -ow gen/a.png gen/tmp.png",
+      "pngcrush gen/a.png -brute gen/b.png", "pngcrush gen/*.png gen/b.png",
+      "pngcrush gen/a.png ~/b.png", "pngcrush gen/a.png $OUT",
+      "pngcrush - gen/b.png", "pngcrush gen/a.png -",
+      "pngcrush -rem toolongchunk gen/a.png gen/b.png",
+    ]) expect(shellWrites(line, "/repo")).toEqual([]);
+  });
+});
