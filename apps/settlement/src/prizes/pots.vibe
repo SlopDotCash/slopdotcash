@@ -494,21 +494,26 @@ effect function freeOf(row: PotRow & { readonly vault: string }, review: PrizeRe
 
 const rewritable = (list: PicksListRow) => list.status === "refused" && list.refusal !== "already_signed"
 
-effect function pickMatches(entry: StoredPick, pick: PrizePick | undefined) {
+effect function pickMatches(entry: StoredPick, pick: PrizePick | undefined, resolvedByLogin: Map<string, string | undefined>) {
   if (pick === undefined || pick.amount !== entry.gross || pick.reason.trim() !== (entry.reason ?? "")) return false
   if (entry.login !== undefined && entry.login.toLowerCase() === pick.login.trim().toLowerCase()) return true
-  const resolved = pickActor(pick.login.trim()) catch () => undefined
-  return resolved?.actorId === entry.actorId
+  const login = pick.login.trim()
+  if (!resolvedByLogin.has(login)) {
+    const resolved = pickActor(login) catch () => undefined
+    resolvedByLogin.set(login, resolved?.actorId)
+  }
+  return resolvedByLogin.get(login) === entry.actorId
 }
 
 effect function samePicks(list: PicksListRow, picks: ReadonlyArray<PrizePick>, ordered: boolean) {
   const stored = try Schema.decodeUnknownEffect(StoredPicks)(list.entries)
   if (stored.length !== picks.length) return false
   const unused = new Set(picks.keys())
+  const resolvedByLogin = new Map<string, string | undefined>()
   for (const [index, entry] of stored.entries()) {
     let found: number | undefined = undefined
     for (const candidate of ordered ? [index] : [...unused]) {
-      if (found === undefined && (try pickMatches(entry, picks[candidate]))) found = candidate
+      if (try pickMatches(entry, picks[candidate], resolvedByLogin)) { found = candidate; break }
     }
     if (found === undefined) return false
     unused.delete(found)
