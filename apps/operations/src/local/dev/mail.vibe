@@ -94,10 +94,12 @@ export effect function mailPage(directory: string, origin: string, githubId: str
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
   try fs.makeDirectory(directory, { recursive: true, mode: 0o700 })
-  const names = (try fs.readDirectory(directory)).filter((name) => name.startsWith(`${githubId}-`) && captureName.test(name)).sort().reverse().slice(0, viewLimit)
+  const names = (try fs.readDirectory(directory)).filter((name) => name.startsWith(`${githubId}-`) && captureName.test(name)).sort().reverse()
   const entries: string[] = []
   for (const name of names) {
-    const text = try fs.readFileString(path.join(directory, name))
+    if (entries.length >= viewLimit) break
+    const text = fs.readFileString(path.join(directory, name)) catch () => undefined
+    if (text === undefined) continue
     const parsed = Effect.try((): unknown => JSON.parse(text)) catch () => undefined
     const message = Schema.decodeUnknownEffect(StoredMail)(parsed) catch () => undefined
     if (message === undefined || message.githubId !== githubId) continue
