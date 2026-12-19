@@ -24,6 +24,7 @@ export schema MarketplaceAccountRow {
   readonly on_free_trial: number
   readonly cancelled_at: string | null
   readonly effective_at: number
+  readonly pending_effective_at: number
   readonly next_billing_date: string | null
   readonly created_at: string
   readonly updated_at: string
@@ -120,12 +121,12 @@ function ids(deliveries: NonEmpty<NumberedDelivery>) {
 }
 
 function subscriptionVersion(accountId: number, deliveries: NonEmpty<NumberedDelivery>): Statement {
-  return sql`(coalesce((SELECT account_login || ':' || account_type || ':' || plan_tier || ':' || pending_plan_tier || ':' || coalesce(cancelled_at, '-') || ':' || effective_at FROM slopbot_marketplace_accounts WHERE account_id = ${accountId}), '') || '|' || coalesce((SELECT group_concat(delivery_id, ',') FROM (SELECT delivery_id FROM slopbot_marketplace_deliveries WHERE delivery_id IN ${ids(deliveries)} ORDER BY rowid)), ''))`
+  return sql`(coalesce((SELECT account_login || ':' || account_type || ':' || plan_tier || ':' || pending_plan_tier || ':' || coalesce(cancelled_at, '-') || ':' || effective_at || ':' || pending_effective_at FROM slopbot_marketplace_accounts WHERE account_id = ${accountId}), '') || '|' || coalesce((SELECT group_concat(delivery_id, ',') FROM (SELECT delivery_id FROM slopbot_marketplace_deliveries WHERE delivery_id IN ${ids(deliveries)} ORDER BY rowid)), ''))`
 }
 
 function subscriptionReads(accountId: number, deliveries: NonEmpty<NumberedDelivery>): ReadonlyArray<Statement> {
   return [
-    sql`SELECT account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, next_billing_date, created_at, updated_at FROM slopbot_marketplace_accounts WHERE account_id = ${accountId}`,
+    sql`SELECT account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, pending_effective_at, next_billing_date, created_at, updated_at FROM slopbot_marketplace_accounts WHERE account_id = ${accountId}`,
     sql`SELECT delivery_id FROM slopbot_marketplace_deliveries WHERE delivery_id IN ${ids(deliveries)} ORDER BY rowid`,
   ]
 }
@@ -143,6 +144,7 @@ effect function subscriptionOf(rows: ReadonlyArray<Rows>, deliveries: ReadonlyAr
     accountType,
     cancelled: row.cancelled_at !== null,
     effectiveAt: row.effective_at,
+    pendingEffectiveAt: row.pending_effective_at,
     processed,
     failures: 0,
   } satisfies Subscription
@@ -152,8 +154,8 @@ function upsertActive(account: MarketplaceAccount, plan: MarketplacePlan, effect
   const tier = planToStored[plan]
   const trial = meta.onFreeTrial ? 1 : 0
   return sql`INSERT INTO slopbot_marketplace_accounts
-      (account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, next_billing_date, created_at, updated_at)
-    VALUES (${account.id}, ${account.login}, ${account.type}, ${meta.planId}, ${meta.planName}, ${tier}, 'none', ${meta.billingCycle}, ${meta.unitCount}, ${trial}, NULL, ${effectiveAt}, ${meta.nextBillingDate}, ${at}, ${at})
+      (account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, pending_effective_at, next_billing_date, created_at, updated_at)
+    VALUES (${account.id}, ${account.login}, ${account.type}, ${meta.planId}, ${meta.planName}, ${tier}, 'none', ${meta.billingCycle}, ${meta.unitCount}, ${trial}, NULL, ${effectiveAt}, 0, ${meta.nextBillingDate}, ${at}, ${at})
     ON CONFLICT(account_id) DO UPDATE SET
       account_login = excluded.account_login,
       account_type = excluded.account_type,
@@ -166,18 +168,20 @@ function upsertActive(account: MarketplaceAccount, plan: MarketplacePlan, effect
       on_free_trial = excluded.on_free_trial,
       cancelled_at = NULL,
       effective_at = excluded.effective_at,
+      pending_effective_at = 0,
       next_billing_date = excluded.next_billing_date,
       updated_at = excluded.updated_at
     WHERE slopbot_marketplace_accounts.effective_at < excluded.effective_at
        OR (slopbot_marketplace_accounts.effective_at = excluded.effective_at
            AND slopbot_marketplace_accounts.cancelled_at IS NULL
-           AND slopbot_marketplace_accounts.pending_plan_tier = excluded.plan_tier)`
+           AND slopbot_marketplace_accounts.pending_plan_tier = excluded.plan_tier
+           AND slopbot_marketplace_accounts.pending_effective_at = excluded.effective_at)`
 }
 
 function upsertCancelled(account: MarketplaceAccount, effectiveAt: number, at: string) {
   return sql`INSERT INTO slopbot_marketplace_accounts
-      (account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, next_billing_date, created_at, updated_at)
-    VALUES (${account.id}, ${account.login}, ${account.type}, NULL, NULL, 'none', 'none', NULL, 0, 0, ${at}, ${effectiveAt}, NULL, ${at}, ${at})
+      (account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, pending_effective_at, next_billing_date, created_at, updated_at)
+    VALUES (${account.id}, ${account.login}, ${account.type}, NULL, NULL, 'none', 'none', NULL, 0, 0, ${at}, ${effectiveAt}, 0, NULL, ${at}, ${at})
     ON CONFLICT(account_id) DO UPDATE SET
       account_login = excluded.account_login,
       plan_id = NULL,
@@ -186,17 +190,22 @@ function upsertCancelled(account: MarketplaceAccount, effectiveAt: number, at: s
       pending_plan_tier = 'none',
       cancelled_at = excluded.cancelled_at,
       effective_at = excluded.effective_at,
+      pending_effective_at = 0,
       next_billing_date = NULL,
       updated_at = excluded.updated_at
     WHERE slopbot_marketplace_accounts.effective_at < excluded.effective_at
        OR (slopbot_marketplace_accounts.effective_at = excluded.effective_at AND slopbot_marketplace_accounts.cancelled_at IS NULL)`
 }
 
-function updatePending(accountId: number, login: string, pendingPlan: MarketplacePlan, effectiveAt: number, at: string) {
+function updatePending(accountId: number, login: string, pendingPlan: MarketplacePlan, effectiveAt: number, at: string, cancelledPlan: MarketplacePlan | undefined) {
   const tier = planToStored[pendingPlan]
+  const cancelledTier = cancelledPlan === undefined ? null : planToStored[cancelledPlan]
   return sql`UPDATE slopbot_marketplace_accounts
-    SET account_login = ${login}, pending_plan_tier = ${tier}, effective_at = ${effectiveAt}, updated_at = ${at}
+    SET account_login = ${login}, pending_plan_tier = ${tier},
+      pending_effective_at = CASE WHEN ${tier} = 'none' THEN 0 ELSE ${effectiveAt} END, updated_at = ${at}
     WHERE account_id = ${accountId} AND cancelled_at IS NULL AND effective_at <= ${effectiveAt}
+      AND (${tier} = 'none' OR pending_effective_at <= ${effectiveAt})
+      AND (${cancelledTier} IS NULL OR pending_plan_tier = ${cancelledTier})
       AND NOT (${tier} <> 'none' AND effective_at = ${effectiveAt} AND plan_tier = ${tier})`
 }
 
@@ -210,9 +219,9 @@ function purchaseWrites(change: PurchaseChange, before: Subscription, at: string
     case "Cancelled":
       return [upsertCancelled(account, event.effectiveAt, at)]
     case "PendingChange":
-      return [updatePending(account.id, account.login, event.pendingPlan, event.effectiveAt, at)]
+      return [updatePending(account.id, account.login, event.pendingPlan, event.effectiveAt, at, undefined)]
     case "PendingChangeCancelled":
-      return [updatePending(account.id, account.login, "NoPlan", event.effectiveAt, at)]
+      return [updatePending(account.id, account.login, "NoPlan", event.effectiveAt, at, event.pendingPlan)]
     case "OtherPurchaseAction":
       return []
   }
@@ -270,7 +279,7 @@ export effect function activeMarketplaceInstalls() {
 }
 
 export effect function accountSubscription(accountId: number) {
-  const row = try first(MarketplaceAccountRow, sql`SELECT account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, next_billing_date, created_at, updated_at FROM slopbot_marketplace_accounts WHERE account_id = ${accountId}`)
+  const row = try first(MarketplaceAccountRow, sql`SELECT account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, pending_effective_at, next_billing_date, created_at, updated_at FROM slopbot_marketplace_accounts WHERE account_id = ${accountId}`)
   return try subscriptionOf([row === undefined ? [] : [row]], [])
 }
 

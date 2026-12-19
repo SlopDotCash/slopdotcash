@@ -43081,7 +43081,7 @@
     },
     {
       "path": "spec/slopbot/marketplace.md",
-      "sha256": "01e79dae2cbebcaf7c4fd72ee119e44ab77d508d27fcb8a92737c9cf0efd29a0",
+      "sha256": "b5d2a96a3575e3d61351987b6899f6a1cf9404e0d5e623bcb4a54ff51a863bd8",
       "module": "slopbot__marketplace",
       "stories": [
         {
@@ -43090,7 +43090,7 @@
         },
         {
           "heading": "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points",
-          "line": 149
+          "line": 162
         }
       ],
       "rules": [
@@ -43126,10 +43126,12 @@
             "alwaysCancelledHasNoPlan",
             "alwaysPaidPlanBelongsToOrg",
             "alwaysCountersNonNegative",
+            "alwaysPendingScheduleIsConsistent",
             "stepEffectiveTimeNeverRewinds",
             "lawOlderPurchaseIgnored",
             "lawTieCancelWins",
             "lawPendingChangeKeepsActivePlan",
+            "lawPendingCancellationNamesRecordedPlan",
             "lawOtherPurchaseActionChangesNothing",
             "sometimesFreeActive",
             "sometimesPaidOrgActive",
@@ -43140,7 +43142,7 @@
         },
         {
           "heading": "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points / A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration",
-          "line": 155,
+          "line": 168,
           "definitions": [
             "effectivePlan",
             "gateOnlyScope",
@@ -43183,7 +43185,7 @@
         },
         {
           "target": "./repositoryScope.md",
-          "line": 159
+          "line": 172
         }
       ]
     },
