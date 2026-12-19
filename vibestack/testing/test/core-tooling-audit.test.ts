@@ -193,6 +193,11 @@ describe("redact.ts secret leak and DAG fixes", () => {
     // Benign neighbours around an encoded credential survive.
     expect(redactStringSecrets("next=%2Fcb%3Fapi_key%3Dsupersecretvalue123")).toBe("next=%2Fcb[REDACTED]");
     expect(redactStringSecrets("token%3Dsupersecretvalue123%26page%3D2")).toBe("[REDACTED]%26page%3D2");
+    // A comma delimits trace fields just as %26 does: the public field survives on either side.
+    expect(redactStringSecrets("status%3Dok,token%3Dsupersecretvalue123")).toBe("status%3Dok,[REDACTED]");
+    expect(redactStringSecrets("token%3Dsupersecretvalue123,status%3Dok")).toBe("[REDACTED],status%3Dok");
+    expect(redactStringSecrets("status%3Dok%2Ctoken%3Dsupersecretvalue123")).toBe("status%3Dok%2C[REDACTED]");
+    expect(redactStringSecrets("token%3Dsupersecretvalue123%2Cstatus%3Dok")).toBe("[REDACTED]%2Cstatus%3Dok");
   });
 
   it("leaves benign encoded text byte-identical and unflagged", () => {
