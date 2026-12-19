@@ -51,3 +51,51 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites webpmux", () => {
+  it("counts the output file a webpmux run writes", () => {
+    for (const [line, want] of [
+      ["webpmux -get icc in.webp -o gen/profile.icc", "/repo/gen/profile.icc"],
+      ["webpmux -get frame 2 anim.webp -o gen/frame.webp", "/repo/gen/frame.webp"],
+      ["webpmux -get frame 0 anim.webp -o gen/frame.webp", "/repo/gen/frame.webp"],
+      ["webpmux -set icc profile.icc in.webp -o gen/out.webp", "/repo/gen/out.webp"],
+      ["webpmux -set loop 10 in.webp -o gen/out.webp", "/repo/gen/out.webp"],
+      ["webpmux -set bgcolor 255,0,128,255 in.webp -o gen/out.webp", "/repo/gen/out.webp"],
+      ["webpmux -strip exif in.webp -o gen/out.webp", "/repo/gen/out.webp"],
+      ["webpmux -frame 1.webp +100 -frame 2.webp +100+50+50 -frame 3.webp +100+50+50+1+b -loop 10 -bgcolor 255,255,255,255 -o gen/anim.webp", "/repo/gen/anim.webp"],
+      ["webpmux -duration 100 in.webp -o gen/out.webp", "/repo/gen/out.webp"],
+      ["webpmux -duration 100,2,0 -duration 50,1 in.webp -o gen/out.webp", "/repo/gen/out.webp"],
+      ["/usr/bin/webpmux -strip icc in.webp -o gen/out.webp", "/repo/gen/out.webp"],
+      ["npx webpmux -strip xmp in.webp -o gen/out.webp", "/repo/gen/out.webp"],
+      ["cd gen && webpmux -strip icc ../in.webp -o out.webp", "/repo/gen/out.webp"],
+      ["webpmux -set icc profile.icc -o gen/out.webp -- ---in.webp", "/repo/gen/out.webp"],
+      ["webpmux -strip icc in.webp -o /tmp/out.webp", "/tmp/out.webp"],
+    ] as const) expect(shellWrites(line, "/repo")).toEqual([want]);
+  });
+
+  it("claims nothing for info, help, no -o, mixed or unknown operations, bad values, and unexpandable operands", () => {
+    for (const line of [
+      "webpmux -info in.webp", "webpmux args.txt", "webpmux -h", "webpmux -help", "webpmux -version",
+      "webpmux -strip icc in.webp", "webpmux -strip icc in.webp -o -", "webpmux -strip icc in.webp -o /dev/null",
+      "webpmux -bogus in.webp -o gen/out.webp",
+      "webpmux -get bogus in.webp -o gen/out.webp",
+      "webpmux -get frame soon in.webp -o gen/out.webp",
+      "webpmux -set loop 65536 in.webp -o gen/out.webp",
+      "webpmux -set bgcolor 255,0,256,255 in.webp -o gen/out.webp",
+      "webpmux -set icc in.webp -o gen/out.webp",
+      "webpmux -strip bogus in.webp -o gen/out.webp",
+      "webpmux -frame 1.webp -o gen/anim.webp",
+      "webpmux -frame 1.webp +100+50 -o gen/anim.webp",
+      "webpmux -frame 1.webp +100 -loop 65536 -o gen/anim.webp",
+      "webpmux -duration -5 in.webp -o gen/out.webp",
+      "webpmux -duration 100,2,3,4 in.webp -o gen/out.webp",
+      "webpmux -strip icc in.webp extra.webp -o gen/out.webp",
+      "webpmux -strip icc -o gen/a.webp -o gen/b.webp in.webp",
+      "webpmux -strip icc in.webp -o gen/*.webp",
+      "webpmux -strip icc in.webp -o ~/out.webp",
+      "webpmux -strip icc in.webp -o $OUT",
+      "webpmux -get icc -set loop 1 in.webp -o gen/out.webp",
+      "echo webpmux -strip icc in.webp -o gen/out.webp",
+    ]) expect(shellWrites(line, "/repo")).toEqual([]);
+  });
+});
