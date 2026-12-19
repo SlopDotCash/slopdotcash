@@ -2,18 +2,18 @@
 import { Arbitrary } from "effect";
 import { type Contract, contract } from "vibestack/testing";
 
-function tagged(value: unknown): unknown {
+function tagged(value: unknown, ancestors: ReadonlySet<object> = new Set()): unknown {
   if (typeof value === "bigint") return { $bigint: String(value) };
   if (value === undefined) return { $undefined: true };
   if (typeof value === "number" && !Number.isFinite(value)) return { $number: String(value) };
   if (Object.is(value, -0)) return { $number: "-0" };
   if (value instanceof Date) return { $date: Number.isNaN(value.getTime()) ? "invalid" : value.toISOString() };
-  if (value instanceof Map) return { $map: [...value].map(([key, entry]) => [tagged(key), tagged(entry)]) };
-  if (value instanceof Set) return { $set: [...value].map(tagged) };
-  if (typeof value === "function") return { $function: value.name };
-  if (typeof value === "symbol") return { $symbol: value.description ?? "" };
-  if (Array.isArray(value)) return value.map(tagged);
-  if (value !== null && typeof value === "object") {
+  if (value instanceof Map || value instanceof Set || Array.isArray(value) || (value !== null && typeof value === "object")) {
+    if (ancestors.has(value)) return { $circular: true };
+    const seen = new Set(ancestors).add(value);
+    if (value instanceof Map) return { $map: [...value].map(([key, entry]) => [tagged(key, seen), tagged(entry, seen)]) };
+    if (value instanceof Set) return { $set: [...value].map((entry) => tagged(entry, seen)) };
+    if (Array.isArray(value)) return value.map((entry) => tagged(entry, seen));
     const prototype: unknown = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) {
       const payload =
@@ -22,7 +22,7 @@ function tagged(value: unknown): unknown {
           : value instanceof Error
             ? `${value.name}:${value.message}`
             : value instanceof Number || value instanceof String || value instanceof Boolean || value instanceof Symbol || value instanceof BigInt
-              ? tagged(value.valueOf())
+              ? tagged(value.valueOf(), seen)
               : ArrayBuffer.isView(value)
                 ? [...new Uint8Array(value.buffer, value.byteOffset, value.byteLength)]
                 : value instanceof ArrayBuffer
@@ -32,12 +32,14 @@ function tagged(value: unknown): unknown {
         $nonPlain: {
           name: (value as { constructor?: { name?: string } }).constructor?.name ?? "Object",
           payload,
-          entries: Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, tagged(entry)])),
+          entries: Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, tagged(entry, seen)])),
         },
       };
     }
-    return { $object: Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, tagged(entry)])) };
+    return { $object: Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, tagged(entry, seen)])) };
   }
+  if (typeof value === "function") return { $function: value.name };
+  if (typeof value === "symbol") return { $symbol: value.description ?? "" };
   return value;
 }
 
