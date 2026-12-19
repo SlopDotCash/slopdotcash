@@ -302,11 +302,19 @@ function delegated(words: string[]): { payload?: string; words?: string[] }[] {
   } else if (verb === "tmux") {
     const [sub = "", ...rest] = args;
     if (/^(run-shell|run|new-session|new|split-window|splitw)$/.test(sub)) {
+      // Each subcommand's options that take the next word as their value
+      // (`split-window -p 30`, `-l 10`, `-e NAME=value`, attached or not);
+      // a value left unconsumed would be read as the command verb.
+      const values = /^(run-shell|run)$/.test(sub) ? "cdt" : /^(new-session|new)$/.test(sub) ? "ceFnstxy" : "ceFlpt";
       let at = 0;
       for (; at < rest.length; at++) {
         const word = rest[at]!;
-        if (!word.startsWith("-")) break;
-        if (/^-[tsnc]$/.test(word)) at++;
+        if (!word.startsWith("-") || word === "-") break;
+        for (let k = 1; k < word.length; k++) {
+          if (!values.includes(word[k]!)) continue;
+          if (k === word.length - 1) at++;
+          break;
+        }
       }
       const command = rest.slice(at);
       if (command.length === 1 && /\s/.test(command[0]!)) out.push({ payload: command[0] });
@@ -333,7 +341,12 @@ function substitutions(body: string): string[] {
   for (let i = 0; i < body.length; i++) {
     if (body[i] === "\\") { i++; continue; }
     if (body[i] === "`") { const close = endOfBackticks(body, i); out.push(body.slice(i + 1, close)); i = close; }
-    else if (body[i] === "$" && body[i + 1] === "(" && body[i + 2] !== "(") {
+    else if (body[i] === "$" && body[i + 1] === "(" && body[i + 2] === "(") {
+      // Arithmetic runs its substitutions too: `$(( $(rm x) + 1 ))`.
+      const close = endOfSubstitution(body, i + 1);
+      out.push(...substitutions(body.slice(i + 3, Math.max(i + 3, close - 1))));
+      i = close;
+    } else if (body[i] === "$" && body[i + 1] === "(") {
       const close = endOfSubstitution(body, i + 1);
       out.push(body.slice(i + 2, close));
       i = close;
@@ -403,7 +416,8 @@ export function segments(command: string, cwd: string, depth = 0): Segment[] {
     if (c === "`" || (c === "$" && command[i + 1] === "(")) {
       const close = c === "`" ? endOfBackticks(command, i) : endOfSubstitution(command, i + 1);
       if (c === "`") nested.push(command.slice(i + 1, close));
-      else if (command[i + 2] !== "(") nested.push(command.slice(i + 2, close));
+      else if (command[i + 2] === "(") nested.push(...substitutions(command.slice(i + 3, Math.max(i + 3, close - 1))));
+      else nested.push(command.slice(i + 2, close));
       word += command.slice(i, close + 1);
       i = close;
       continue;
