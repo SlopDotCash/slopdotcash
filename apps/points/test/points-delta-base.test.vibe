@@ -181,10 +181,12 @@ it.effect('A saved read comes back with its stage, and one missing what its stag
   const everything = joined(try encodeSavepoint({ stage: "everything", collection }, saving))
   const read = try decodeSavepoint(bytesOf(everything))
   const wrong = try Effect.exit(decodeSavepoint(bytesOf(everything.replace('"stage":"everything"', '"stage":"evidence"'))))
+  const mismatched = try Effect.exit(decodeSavepoint(bytesOf(JSON.stringify({ format: "slop-collection-savepoint-v1", stage: "everything", producedAt: meta.producedAt, cutoffAt: meta.cutoffAt, mode: "full", codeDigest: "code-1", rulesDigest: "rules-1", registryDigest: "registry-1", eventLogSeq: 42, dirty: [], collection: { stage: "evidence", collection: {} } }))))
   try Effect.try(() => {
     expect(read.read).toEqual({ stage: "everything", collection })
     assert.strictEqual(read.mode, "full")
     assert.isTrue(Exit.isFailure(wrong))
+    assert.isTrue(Exit.isFailure(mismatched))
   })
 })
 
