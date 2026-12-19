@@ -83,7 +83,7 @@ effect function commandHelper(program: URL, { execArgv = [], grace = Duration.mi
       const id = next
       const entry: Waiting = { answer: try Deferred.make<Answer>(), pid: undefined }
       waiting.set(id, entry)
-      helper.send({ kind: "run", id, command })
+      if (!helper.send({ kind: "run", id, command })) settle(id, "gone")
       const answer = restore(answered(entry, Duration.sum(Duration.seconds(command.seconds), grace)))
       const stopped = Effect.onInterrupt(answer, () => effect {
         helper.send({ kind: "stop", id })
