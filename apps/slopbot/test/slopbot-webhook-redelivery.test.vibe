@@ -30,6 +30,7 @@ module host {
   export interface Wire {
     entries: Entry[]
     pageSize: number
+    onRefusedCursor: (() => Promise<void>) | undefined
     readonly posts: string[]
     readonly reads: string[]
   }
@@ -39,7 +40,7 @@ module host {
   }
   /** @throws {never} */
   export function handlerOf(wire: Wire): Handler {
-    return (request) => {
+    return async (request) => {
       const url = new URL(request.url)
       if (url.origin !== "https://api.github.test" || request.headers.get("authorization") !== "Bearer app-jwt") return new WorkerResponse("{\"message\":\"Bad credentials\"}", { status: 401 })
       const posted = /^\/app\/hook\/deliveries\/(\d+)\/attempts$/u.exec(url.pathname)
@@ -47,7 +48,11 @@ module host {
         wire.posts.push(posted[1] ?? "")
         return new WorkerResponse("{}", { status: 202, headers: { "content-type": "application/json" } })
       }
-      if (request.method !== "GET" || url.pathname !== "/app/hook/deliveries" || url.searchParams.get("cursor") === "v1_broken") return new WorkerResponse("{\"message\":\"Not Found\"}", { status: 404 })
+      if (request.method === "GET" && url.pathname === "/app/hook/deliveries" && url.searchParams.get("cursor") === "v1_broken") {
+        await wire.onRefusedCursor?.()
+        return new WorkerResponse("{\"message\":\"Not Found\"}", { status: 404 })
+      }
+      if (request.method !== "GET" || url.pathname !== "/app/hook/deliveries") return new WorkerResponse("{\"message\":\"Not Found\"}", { status: 404 })
       wire.reads.push(`${url.pathname}${url.search}`)
       const size = Math.min(wire.pageSize, Number(url.searchParams.get("per_page") ?? "30"))
       const ordered = [...wire.entries].sort((a, b) => (BigInt(b.id) > BigInt(a.id) ? 1 : BigInt(b.id) < BigInt(a.id) ? -1 : 0))
@@ -99,7 +104,7 @@ const World = Layer.effect(RedeliveryWorld, effect {
   const failed = applied.find((applying) => applying.error !== undefined)
   if (failed !== undefined) return try Effect.die(new Error(`migration ${failed.file} failed`))
   const db = try Effect.promise(() => database(mf, "REDELIVERY"))
-  const world: Redeliveries = { db, clock: settableClock(t0), entries: [], pageSize: 3, posts: [], reads: [] }
+  const world: Redeliveries = { db, clock: settableClock(t0), entries: [], pageSize: 3, onRefusedCursor: undefined, posts: [], reads: [] }
   return { world, services: servicesOf(world) }
 })
 
@@ -245,5 +250,23 @@ layer(World, { timeout: "120 seconds" })((it) => {
     const staleRest = try run(staleBase + 20 * minute)
     const staleAfter = try run(staleBase + 25 * minute)
     try same({ paused: stalePaused.posts, resumed: staleResumed.posts.length, rest: staleRest.posts, after: staleAfter.posts }, { paused: [], resumed: 100, rest: [big(19900), big(19899), big(19898), big(19897), big(19896)], after: [] })
+
+    try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_pending")]))
+    world.pageSize = 2
+    const overlapBase = t0 + 1500 * minute
+    world.entries = Array.from({ length: 105 }, (_, index) => entry(30000 - index, `burst-${index}`, 503, overlapBase - index * minute))
+    const overlapPaused = try run(overlapBase + 10 * minute)
+    try Effect.promise(() => world.db.prepare("UPDATE slopbot_webhook_redelivery_scan SET walk_cursor = '/app/hook/deliveries?per_page=100&cursor=v1_broken'").run())
+    world.onRefusedCursor = async () => {
+      await world.db.batch([
+        world.db.prepare("UPDATE slopbot_webhook_redelivery_scan SET examined = ?, walk_top = NULL, walk_cursor = NULL").bind(overlapBase),
+        world.db.prepare("DELETE FROM slopbot_webhook_redelivery_pending"),
+        ...Array.from({ length: 5 }, (_, index) => world.db.prepare("INSERT INTO slopbot_webhook_redelivery_pending (guid, delivery_id, delivered_order, status_code, updated_at) VALUES (?, ?, ?, 503, ?)").bind(`burst-${100 + index}`, big(29900 - index), overlapBase - (100 + index) * minute, iso(overlapBase))),
+      ])
+    }
+    const overlapRefused = try run(overlapBase + 15 * minute)
+    world.onRefusedCursor = undefined
+    const overlapRest = try run(overlapBase + 20 * minute)
+    try same({ paused: overlapPaused.posts, refused: overlapRefused.posts, rest: overlapRest.posts }, { paused: [], refused: [], rest: [big(29900), big(29899), big(29898), big(29897), big(29896)] })
   })
 })

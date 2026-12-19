@@ -272,7 +272,10 @@ resumes from its saved cursor, and a cursor GitHub refuses drops the
 aborted walk's pending candidates (those newer than the examined time,
 whose unread tail was never checked for acceptance) and starts a new walk,
 which recollects what is still listed; candidates a finished walk left
-past the per-run cap stay pending.
+past the per-run cap stay pending. The drop and the cursor reset apply
+only while the stored scan still holds the walk that was resumed, in one
+batch, so a late refusal from an overlapping run cannot drop the
+candidates a finished walk left past the cap.
 
 An entry is failed when its status code is 0 or at least 500; a 4xx answer
 is a refusal that a resend would repeat. An accepted redelivery (status 2xx)

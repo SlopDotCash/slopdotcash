@@ -130,8 +130,13 @@ effect function forgetCandidates(guids: ReadonlyArray<string>) {
   }
 }
 
-effect function forgetPendingAfter(examined: number) {
-  try (try D1).run(sql`DELETE FROM slopbot_webhook_redelivery_pending WHERE delivered_order > ${examined}`)
+effect function forgetAbortedWalk(scan: ScanRow, at: string) {
+  try (try D1).batch([
+    sql`DELETE FROM slopbot_webhook_redelivery_pending WHERE delivered_order > ${scan.examined}
+      AND EXISTS (SELECT 1 FROM slopbot_webhook_redelivery_scan WHERE id = 'github' AND examined = ${scan.examined} AND walk_top IS ${scan.walk_top} AND walk_cursor IS ${scan.walk_cursor})`,
+    sql`UPDATE slopbot_webhook_redelivery_scan SET walk_top = NULL, walk_cursor = NULL, updated_at = ${at}
+      WHERE id = 'github' AND examined = ${scan.examined} AND walk_top IS ${scan.walk_top} AND walk_cursor IS ${scan.walk_cursor}`,
+  ])
 }
 
 effect function walkDeliveries(summary: RedeliverySummary) {
@@ -143,7 +148,7 @@ effect function walkDeliveries(summary: RedeliverySummary) {
   const at = try isoAt(nowMillis)
   const scan = try scanState()
   const resumed = scan.walk_top !== null && scan.walk_cursor !== null && cursorPath.test(scan.walk_cursor)
-  if (scan.walk_top !== null && !resumed) try forgetPendingAfter(scan.examined)
+  if (scan.walk_top !== null && !resumed) try forgetAbortedWalk(scan, at)
   let walk: Walk = resumed ? { top: scan.walk_top, url: scan.walk_cursor ?? firstPage } : { top: null, url: firstPage }
   const acceptedLater = new Set<string>()
   const candidates = try pendingCandidates()
@@ -152,8 +157,7 @@ effect function walkDeliveries(summary: RedeliverySummary) {
     const bearer = Redacted.make(try app.appJwt())
     const answer = exchanged(exchange, { method: "GET", url: `${authority}${url}`, accept: githubJson, bearer }, pageLimitBytes) catch effect (error) => {
       if (url !== firstPage && (error._tag === "GitHubRefused" || error._tag === "NotFound" || error._tag === "GitHubMalformed")) {
-        try forgetPendingAfter(scan.examined)
-        try saveScan(scan.examined, undefined, at)
+        try forgetAbortedWalk(scan, at)
       }
       throw error
     }
