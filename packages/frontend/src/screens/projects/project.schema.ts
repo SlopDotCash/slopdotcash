@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
+// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"
 import type { ProjectEvent } from "@repo/settlement/kernels/eventPool";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Result, Schema } from "effect";
@@ -27,7 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-}).check(Schema.makeFilter((reward) => reward.kind !== "external-prize-share" || reward.monthlyCapMinor === "0", { expected: "the external prize monthly cap stays zero still still still still still holds" }));
+}).check(Schema.makeFilter((reward) => reward.kind !== "external-prize-share" || reward.monthlyCapMinor === "0", { expected: "an external prize reward has a monthly cap of 0" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
