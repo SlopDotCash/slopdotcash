@@ -144,6 +144,38 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts UGA HOST, Beezifi, MisarBlog and Ionhour credentials", () => {
+    const tokens = [
+      "ugahost_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "ugahost_fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "bzf_0123456789abcdef0123456789abcdef0123456789abcdef",
+      "bzf_fedcba9876543210fedcba9876543210fedcba9876543210",
+      "mbk_89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567",
+      "mbk_76543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba98",
+      "ionh_0123456789abcdef0123456789abcdef",
+      "ionh_fedcba9876543210fedcba9876543210",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(redactPayload({ note: token })).toEqual({ note: "[REDACTED]" });
+    }
+    const benign = [
+      "ugahost_short",
+      "bzf_short",
+      "mbk_short",
+      "ionh_short",
+      "ugahost_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde",
+      "bzf_0123456789abcdef0123456789abcdef0123456789abcde",
+      "mbk_89abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456",
+      "ionh_0123456789abcdef0123456789abcde",
+    ];
+    for (const value of benign) {
+      expect(redactStringSecrets(value)).toBe(value);
+      expect(findSecrets({ note: value })).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
