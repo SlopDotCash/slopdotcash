@@ -66,7 +66,10 @@ export function deploymentOf(value: unknown): Deployment | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
   const { network, vault, owner, asset, codeSha256, factory, factoryCodeSha256, registrar, feeRecipient, bindingDelaySeconds, evmUpgrade } = value as Record<string, unknown>;
   if (typeof network !== "string" || typeof vault !== "string" || typeof owner !== "string" || typeof asset !== "string") return undefined;
+  const optional = [codeSha256, factory, factoryCodeSha256, registrar, feeRecipient, bindingDelaySeconds];
+  if (optional.some((field) => field !== undefined && field !== null && typeof field !== "string")) return undefined;
   const upgrade = deploymentUpgradeOf(evmUpgrade);
+  if (evmUpgrade !== undefined && evmUpgrade !== null && upgrade === undefined) return undefined;
   return {
     network,
     vault,
