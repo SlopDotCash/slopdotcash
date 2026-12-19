@@ -24,7 +24,7 @@ const linkClass = "text-primary underline underline-offset-4 hover:decoration-2"
 
 /** @throws {never} */
 function testNetwork(network: string): boolean {
-  return /test/iu.test(networkLabel(network));
+  return /\btest(?:net)?\b/iu.test(networkLabel(network));
 }
 
 export function PayoutRow({ chain, network, projectId, amount, note, status, statusTitle, statusHref, explorerUrl, explorerLabel = "View transaction", children }: PayoutRowProps) {
