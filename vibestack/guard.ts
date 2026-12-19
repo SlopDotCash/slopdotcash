@@ -273,11 +273,92 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The output file an `rsvg-convert` run writes, when its documented options name exactly one; nothing for stdout, help, version or completion forms, or anything unrecognized. */
+function rsvgConvertWrites(args: string[]): string[] {
+    const formats = new Set(["png", "pdf", "pdf1.4", "pdf1.5", "pdf1.6", "pdf1.7", "ps", "eps", "svg"]);
+    const lengths = new Map([["page-width", true], ["page-height", true], ["top", false], ["left", false], ["width", true], ["height", true]]);
+    const numbers = new Set(["dpi-x", "dpi-y", "x-zoom", "y-zoom", "zoom"]);
+    const flags = new Set(["keep-aspect-ratio", "keep-image-data", "no-keep-image-data", "unlimited", "testing"]);
+    const short: Record<string, string> = { f: "format", o: "output", w: "width", h: "height", d: "dpi-x", p: "dpi-y", x: "x-zoom", y: "y-zoom", z: "zoom", b: "background-color", s: "stylesheet", l: "accept-language", i: "export-id" };
+    const unclaimable = (value: string) => !value || value === "-" || ["/dev/null", "/dev/stdout", "/dev/stderr"].includes(value)
+      || value.startsWith("~") || /[*?[\]{}$`]/.test(value) || value.endsWith("/") || [".", ".."].includes(path.basename(value));
+    let output: string | undefined;
+    let pageWidth = false, pageHeight = false, rest = false;
+         const take = (name: string, value: string): boolean => {
+      if (name === "output") {
+        if (output !== undefined || unclaimable(value)) return false;
+        output = value;
+      } else if (name === "format") {
+        if (!formats.has(value)) return false;
+      } else if (lengths.has(name)) {
+        const length = /^(\d+(?:\.\d+)?)(?:px|in|cm|mm|pt|pc)?$/.exec(value);
+        if (!length || (lengths.get(name) && Number(length[1]) <= 0)) return false;
+        if (name === "page-width") pageWidth = true;
+        if (name === "page-height") pageHeight = true;
+      } else if (numbers.has(name)) {
+        if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) || Number(value) <= 0) return false;
+      } else if (name === "background-color") {
+        const hex = /^#([0-9a-fA-F]+)$/.exec(value);
+        if (!/^[A-Za-z]+$/.test(value) && !(hex && [3, 4, 6, 8].includes(hex[1]!.length)) && !/^(?:rgb|rgba|hsl|hsla)\([\d.,%\s/]+\)$/.test(value)) return false;
+      } else if (name === "stylesheet") {
+        if (unclaimable(value)) return false;
+      } else if (name === "accept-language") {
+        if (!/^[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*(?:,[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*)*$/.test(value)) return false;
+      } else if (name === "export-id") {
+        if (!/^[\w.-]+$/.test(value)) return false;
+      } else return false;
+      return true;
+    };
+  for (let at = 0; at < args.length; at++) {
+      const arg = args[at]!;
+      if (rest || arg === "-" || !arg.startsWith("-")) {
+        if (arg !== "-" && (arg.startsWith("~") || /[*?[\]{}$`]/.test(arg))) return [];
+        continue;
+      }
+      if (arg === "--") { rest = true; continue; }
+      const nextValue = (): string | undefined => {
+        const next = args[at + 1];
+        if (next === undefined || (next.startsWith("-") && next !== "-" && !/^-\d/.test(next))) return undefined;
+        at++;
+        return next;
+      };
+      if (arg.startsWith("--")) {
+        const eq = arg.indexOf("=");
+        const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+        const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+        if (name === "help" || name === "version" || name === "completion") return [];
+        if (flags.has(name)) {
+          if (inline !== undefined) return [];
+          continue;
+        }
+        const value = inline ?? nextValue();
+        if (value === undefined || !take(name, value)) return [];
+          continue;
+        }
+      const letters = arg.slice(1);
+      for (let i = 0; i < letters.length; i++) {
+        const letter = letters[i]!;
+        if (letter === "a" || letter === "u") continue;
+        if (letter === "v" || letter === "?") return [];
+        const name = short[letter];
+        if (!name) return [];
+        const attached = letters.slice(i + 1);
+        const value = attached ? (attached.startsWith("=") ? undefined : attached) : nextValue();
+        if (value === undefined || !take(name, value)) return [];
+        break;
+      }
+    }
+    if (output === undefined || pageWidth !== pageHeight) return [];
+    return [output];
+  }
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and an `rsvg-convert` output file, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const rendered = verb === "rsvg-convert" ? rsvgConvertWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...rendered].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
