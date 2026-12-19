@@ -46,15 +46,17 @@ export function paymentStatus(payment: Pick<AccountPayment, "deliveryState" | "s
 export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccount["wallets"]): { status: Presentation; statusTitle?: string; statusHref?: string } {
   const status = paymentStatus(payment);
   if (payment.deliveryState !== "needs_wallet") return { status };
-  if (payment.walletAuthorization === "automatic-v1" && payment.state === "reserved" && payment.vault !== "" && isNetworkKey(payment.network)) {
-    const claim = wallets.find((wallet) => wallet.chain === payment.chain && wallet.authorized);
+  if (payment.walletAuthorization === "automatic-v1" && payment.state === "reserved" && payment.vault.trim() !== "" && isNetworkKey(payment.network)) {
+    const claim = wallets.find((wallet) => wallet.chain.trim().toLowerCase() === payment.chain.trim().toLowerCase() && wallet.authorized);
     if (claim) return { status: automaticWalletPresentation(claim.publicReuse === true) };
   }
-  return { status, statusTitle: `Awaiting wallet: add or confirm your ${CHAIN_NAMES[payment.chain]} wallet`, statusHref: "/account#wallets" };
+  const chainName = Object.hasOwn(CHAIN_NAMES, payment.chain) ? CHAIN_NAMES[payment.chain] : undefined;
+  return { status, statusTitle: chainName === undefined ? "Awaiting wallet: add or confirm your wallet" : `Awaiting wallet: add or confirm your ${chainName} wallet`, statusHref: "/account#wallets" };
 }
 
 /** @throws {never} */
 export function awardStatus(award: Pick<AccountMonthlyAward, "state">): { readonly presentation: Presentation; readonly title: string } {
+  if (!Object.hasOwn(unreserved, award.state)) return { presentation: presented({ ...approved, held: true }), title: "Approved, status unknown" };
   return { presentation: presented(unreserved[award.state]), title: unreservedTitles[award.state] };
 }
 
@@ -62,7 +64,8 @@ export const receivedStatus: Presentation = { tone: "Positive", icon: "Check", l
 
 const cycleMonth = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC", year: "numeric" });
 
-/** @throws {RangeError} */
+/** @throws {never} */
 export function formatCycleMonth(period: string): string {
-  return cycleMonth.format(new Date(`${period}-01T00:00:00.000Z`));
+  const month = period.trim();
+  return /^\d{4}-(0[1-9]|1[0-2])$/u.test(month) ? cycleMonth.format(new Date(`${month}-01T00:00:00.000Z`)) : "Unknown month";
 }
