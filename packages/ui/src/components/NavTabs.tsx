@@ -18,7 +18,8 @@ export type NavTabProps = ComponentProps<"a"> & {
  * separate menu destinations: spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs".
  */
 export function NavTabs({ label, className, ...props }: NavTabsProps) {
-  return <nav aria-label={label} className={cn("flex flex-wrap items-center gap-1", className)} {...props} />;
+  const shownLabel = typeof label === "string" && label.trim() ? label.trim() : "Pages";
+  return <nav {...props} aria-label={shownLabel} className={cn("flex flex-wrap items-center gap-1", className)} />;
 }
 
 /** One link of `NavTabs`. */
@@ -26,7 +27,6 @@ export function NavTab({ current = false, asChild = false, className, ...props }
   const Comp = asChild ? Slot : "a";
   return (
     <Comp
-      aria-current={current ? "page" : undefined}
       className={cn(
         focusRing,
         target,
@@ -34,6 +34,7 @@ export function NavTab({ current = false, asChild = false, className, ...props }
         className,
       )}
       {...props}
+      aria-current={current ? "page" : undefined}
     />
   );
 }
