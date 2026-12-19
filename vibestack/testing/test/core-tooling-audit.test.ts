@@ -170,6 +170,10 @@ describe("redact.ts secret leak and DAG fixes", () => {
       [`GET /reset/${hex40} HTTP/1.1 200`, hex40],
       [`/verify/${uuid}`, uuid],
       [`https://app.example.test/cb?next=/reset/${hex40}&page=2`, hex40],
+      [`https://app.example.test/cb?next=%2Freset%2F${hex40}&page=2`, hex40],
+      [`https://app.example.test/#/cb?next=%2Freset%2F${hex40}`, hex40],
+      [`https://app.example.test/#next=%2Freset%2F${hex40}`, hex40],
+      [`https://app.example.test/#/cb?next=%67hp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8`, "ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"],
     ];
     for (const [sample, token] of samples) {
       const scrubbed = redactStringSecrets(sample);
