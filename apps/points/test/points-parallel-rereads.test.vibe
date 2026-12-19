@@ -124,6 +124,17 @@ describe(`Requests in flight share one budget (${budget})`, () => {
     }
   })
 
+  it.live("an unreadable answer charges the unreported failure beside the next requests", () => effect {
+    const github = parallelGithub({ remaining: 501, status: (_ids, request) => request === 1 ? "unreadable" : "answer", delayMs: (request) => request >= 2 ? 30 : 0 })
+    provide client(github) {
+      try (try Graphql).execute(nodes, { ids: ["PR_1"] })
+      const refused = try Effect.exit((try Graphql).execute(nodes, { ids: ["PR_2"] }))
+      github.recent = 0
+      const answers = try together(2)
+      try same({ refused: Exit.isFailure(refused), together: github.recent, answers: answers.length }, { refused: true, together: 1, answers: 2 })
+    }
+  })
+
   it.live("gateway failures are counted with the time they cost", () => effect {
     const github = parallelGithub({ status: (_ids, request) => request === 0 ? "gateway" : "answer" })
     provide client(github) {
