@@ -144,6 +144,23 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts Splat3D and Unmarkdown and MisarMail and HashAnchor API keys and flags them in findSecrets", () => {
+    const hex64 = "0123456789abcdef".repeat(4);
+    const cases: [string, string][] = [
+      ["s3d_" + "0123456789abcdef".repeat(2), "splat3d-api-key"],
+      ["um_" + hex64, "unmarkdown-api-key"],
+      ["msk_" + hex64, "misarmail-api-key"],
+      ["ha_" + hex64, "hashanchor-api-key"],
+    ];
+    for (const [token, reason] of cases) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token })).toEqual([{ path: "$.note", reason }]);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `prefixes s3d_ um_ msk_ ha_ lookalikes s3d_${"a".repeat(31)} s3d_${"a".repeat(33)} um_${"b".repeat(63)} um_${"b".repeat(65)} msk_${"c".repeat(63)} ha_${"d".repeat(65)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
