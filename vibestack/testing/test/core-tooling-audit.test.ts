@@ -146,6 +146,20 @@ describe("redact.ts secret leak and DAG fixes", () => {
   });
 });
 
+describe("redact.ts fixed-prefix API keys", () => {
+  it("redacts NueForm and Lettr and VOLT and Jetrack API keys and flags them in findSecrets", () => {
+    const hex = "0123456789abcdef".repeat(4);
+    for (const token of [`nf_${hex}`, `lttr_${hex}`, `vsk_${hex}`, `bj_live_${hex}`]) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `prefixes nf_ lttr_ vsk_ bj_live_ short nf_${"a".repeat(63)} long lttr_${"b".repeat(65)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+});
+
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
   it("catches machine/casts intersection, index-type, and branded-alias bypasses and blocks src/gen exemption", async () => {
     const { ESLint, js, tseslint } = await loadEslintTools();
