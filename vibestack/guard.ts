@@ -273,24 +273,126 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The commands that put a file at a destination: what each writes is its destination (or, when the destination is a
+ * directory, each source's name inside it), and `mv` and `rsync --remove-source-files` also delete their sources.
+ * One table for the family: the long options that take a value, the short letters that do, every long option (so an
+ * unambiguous abbreviation reads as the option it names), and the letters and long names that change the shape —
+ * `-T`/`--no-target-directory`, install's `-d`, rsync's dry run and `--delete`.
+ */
+interface Placement {
+  values: Set<string>;
+  letters: string;
+  longs: string[];
+  moves?: boolean;
+  links?: boolean;
+  directories?: boolean;
+  sync?: boolean;
+}
+const PLACEMENT_LONGS = ["archive", "attributes-only", "backup", "compare", "context", "copy-contents", "debug", "dereference", "directory", "force", "help", "interactive", "link", "logical", "mode", "no-clobber", "no-dereference", "no-preserve", "no-target-directory", "one-file-system", "owner", "group", "parents", "physical", "preserve", "preserve-timestamps", "recursive", "reflink", "relative", "remove-destination", "sparse", "strip", "strip-program", "strip-trailing-slashes", "suffix", "symbolic-link", "target-directory", "update", "verbose", "version"];
+const RSYNC_LONGS = ["address", "append", "append-verify", "archive", "backup", "backup-dir", "block-size", "bwlimit", "checksum", "checksum-choice", "chmod", "chown", "compare-dest", "compress", "compress-choice", "compress-level", "config", "contimeout", "copy-dest", "copy-dirlinks", "copy-links", "copy-unsafe-links", "debug", "delete", "delete-after", "delete-before", "delete-delay", "delete-during", "delete-excluded", "delete-missing-args", "devices", "dirs", "dry-run", "early-input", "exclude", "exclude-from", "executability", "existing", "fake-super", "files-from", "filter", "force", "fuzzy", "group", "groupmap", "hard-links", "help", "human-readable", "iconv", "ignore-errors", "ignore-existing", "ignore-missing-args", "ignore-times", "include", "include-from", "info", "inplace", "itemize-changes", "keep-dirlinks", "link-dest", "links", "list-only", "log-file", "log-file-format", "max-delete", "max-size", "min-size", "modify-window", "munge-links", "no-implied-dirs", "numeric-ids", "omit-dir-times", "omit-link-times", "one-file-system", "only-write-batch", "open-noatime", "out-format", "outbuf", "owner", "partial", "partial-dir", "password-file", "perms", "port", "preallocate", "progress", "protocol", "prune-empty-dirs", "quiet", "read-batch", "recursive", "relative", "remote-option", "remove-source-files", "rsh", "rsync-path", "safe-links", "size-only", "skip-compress", "sockopts", "sparse", "specials", "stats", "suffix", "super", "temp-dir", "timeout", "times", "update", "usermap", "verbose", "version", "whole-file", "write-batch", "xattrs"];
+const PLACEMENTS: Record<string, Placement> = {
+  cp: { values: new Set(["target-directory", "suffix", "sparse", "no-preserve"]), letters: "tS", longs: PLACEMENT_LONGS },
+  mv: { values: new Set(["target-directory", "suffix"]), letters: "tS", longs: PLACEMENT_LONGS, moves: true },
+  install: { values: new Set(["target-directory", "suffix", "mode", "owner", "group", "strip-program"]), letters: "tSmog", longs: PLACEMENT_LONGS, directories: true },
+  ln: { values: new Set(["target-directory", "suffix"]), letters: "tS", longs: PLACEMENT_LONGS, links: true },
+  rsync: { values: new Set(["address", "backup-dir", "block-size", "bwlimit", "checksum-choice", "chmod", "chown", "compare-dest", "compress-choice", "compress-level", "config", "contimeout", "copy-dest", "debug", "early-input", "exclude", "exclude-from", "files-from", "filter", "groupmap", "iconv", "include", "include-from", "info", "link-dest", "log-file", "log-file-format", "max-delete", "max-size", "min-size", "modify-window", "only-write-batch", "out-format", "outbuf", "partial-dir", "password-file", "port", "protocol", "read-batch", "remote-option", "rsh", "rsync-path", "skip-compress", "sockopts", "suffix", "temp-dir", "timeout", "usermap", "write-batch"]), letters: "eTBfM", longs: RSYNC_LONGS, sync: true },
+};
+for (const alias of ["gcp", "gmv", "ginstall", "gln"]) PLACEMENTS[alias] = PLACEMENTS[alias.slice(1)]!;
+
+/** Whether an rsync operand is on another host (`host:path`, `host::module`, `rsync://…`), so no local file is written. */
+const remoteOperand = (word: string) => /^[a-z][\w+.-]*:\/\//i.test(word) || /^[^/]*:/.test(word);
+
+/** What one placement command writes and deletes, as written; empty for any other verb. */
+function placement(words: string[], dir: string): { writes: string[]; deletes: string[] } {
+  const spec = words[0] !== undefined && Object.hasOwn(PLACEMENTS, words[0]) ? PLACEMENTS[words[0]]! : undefined;
+  if (!spec) return { writes: [], deletes: [] };
+  const operands: string[] = [], extra: string[] = [];
+  let target: string | undefined, suffix = "~", backup = false, noTarget = false, directories = false, dry = false, prune = false, removeSources = false, options = true;
+  const note = (name: string, value: string | undefined) => {
+    if (name === "target-directory") target = value;
+    else if (name === "suffix" && value !== undefined) suffix = value;
+    else if (name === "backup") backup = true;
+    else if (name === "no-target-directory") noTarget = true;
+    else if (name === "directory") directories = true;
+    else if (name === "dry-run" || name === "list-only") dry = true;
+    else if (name.startsWith("delete")) prune = true;
+    else if (name === "remove-source-files") removeSources = true;
+    else if ((name === "log-file" || name === "write-batch" || name === "only-write-batch") && value !== undefined) extra.push(value);
+  };
+  for (let at = 1; at < words.length; at++) {
+    const word = words[at]!;
+    if (!options || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { options = false; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const written = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const named = spec.longs.includes(written) ? written : spec.longs.filter((long) => long.startsWith(written));
+      const name = typeof named === "string" ? named : named.length === 1 ? named[0]! : written;
+      if (name === "help" || name === "version") return { writes: [], deletes: [] };
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (value === undefined && spec.values.has(name)) value = words[++at];
+      note(name, value);
+      continue;
+    }
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if (spec.letters.includes(letter)) {
+        const value = i + 1 < word.length ? word.slice(i + 1) : words[++at];
+        if (letter === "t") target = value;
+        else if (letter === "S" && value !== undefined) suffix = value;
+        break;
+      }
+      if (letter === "b") backup = true;
+      else if (letter === "T" && !spec.sync) noTarget = true;
+      else if (letter === "d" && spec.directories) directories = true;
+      else if (letter === "n" && spec.sync) dry = true;
+    }
+  }
+  if (dry) return { writes: [], deletes: [] };
+  const inside = (into: string, sources: string[]) => sources.map((source) => path.join(into, path.basename((spec.sync ? source.replace(/^(?:[a-z][\w+.-]*:\/\/[^/]*|[^/]*:)/i, "") : source).replace(/\/+$/, ""))));
+  let writes: string[] = [], deletes: string[] = [];
+  if (directories && spec.directories) writes = operands;
+  else if (target !== undefined) {
+    writes = inside(target, operands);
+    if (spec.moves || removeSources) deletes = operands;
+  } else if (operands.length >= 2) {
+    const dest = operands.at(-1)!, sources = operands.slice(0, -1);
+    if (!(spec.sync && remoteOperand(dest))) {
+      let destIsDir: boolean | undefined;
+      try { destIsDir = fs.statSync(path.resolve(dir, dest)).isDirectory(); } catch { destIsDir = undefined; }
+      writes = noTarget || destIsDir === false ? [dest] : dest.endsWith("/") || destIsDir ? inside(dest, sources) : [dest, ...inside(dest, sources)];
+      if (prune) deletes.push(dest);
+    }
+    if (spec.moves) deletes.push(...sources);
+    else if (removeSources) deletes.push(...sources.filter((source) => !remoteOperand(source)));
+  } else if (operands.length === 1 && spec.links) writes = [path.basename(operands[0]!.replace(/\/+$/, ""))];
+  writes = [...new Set([...writes, ...extra])];
+  if (backup) writes = [...writes, ...writes.map((write) => write + suffix)];
+  return { writes, deletes: [...new Set(deletes)] };
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the destinations of `cp`, `mv`, `install`, `ln` and `rsync`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap((segment) => {
+    const { words: [verb, ...rest], dir, writes } = segment;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...placement(segment.words, dir).writes].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
-/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
+/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, the sources `mv` and `rsync --remove-source-files` remove, and the destination `rsync --delete` prunes, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
+  return segments(line, cwd).flatMap((segment) => {
+    const { words: [verb, ...rest], dir } = segment;
+    const placed = placement(segment.words, dir).deletes.map((target) => path.resolve(dir, target));
     let base = dir, args = rest;
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
-      if (args[0] !== "rm") return [];
+      if (args[0] !== "rm") return placed;
       args = args.slice(1);
-    } else if (verb !== "rm" && verb !== "unlink") return [];
-    return args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(base, target));
+    } else if (verb !== "rm" && verb !== "unlink") return placed;
+    return [...placed, ...args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(base, target))];
   });
 }
 
