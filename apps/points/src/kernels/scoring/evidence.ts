@@ -181,7 +181,8 @@ export function sortRanked(artifacts: RankedArtifact[]): RankedArtifact[] {
 /** @throws {never} */
 export function claimedEarlier(kept: VerifiedArtifact[], artifact: VerifiedArtifact): boolean {
   for (const earlier of kept) {
-    if (earlier.artifactIdentity === artifact.artifactIdentity || earlier.contentSha256 === artifact.contentSha256) return true;
+    if ((artifact.artifactIdentity !== "" && earlier.artifactIdentity === artifact.artifactIdentity)
+      || (artifact.contentSha256 !== "" && earlier.contentSha256 === artifact.contentSha256)) return true;
   }
   return false;
 }
