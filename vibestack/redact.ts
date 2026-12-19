@@ -111,7 +111,7 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
-{ name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
   { name: "upapi-api-key", regex: /\bupapi_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
   { name: "oruel-api-key", regex: /\boruel_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
   { name: "esportsodds-api-key", regex: /\beo_live_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
