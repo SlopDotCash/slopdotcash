@@ -1,3 +1,4 @@
+// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"
 import { expect, it } from "vitest";
 import { projectOf } from "../../src/screens/projects/project.schema.ts";
 
@@ -15,13 +16,20 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
-it(`reads a project where the retired project listing stays paused (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
+const withoutListingTier = (status: string) => {
+  const { listingTier: _listingTier, ...rest } = projectOfFields({ status });
+  return rest;
+};
+
+it("reads a retired project that stays paused, and a project with no listing tier that stays paused", () => {
   expect(projectOf(projectOfFields({ listingTier: "retired", status: "paused" }))).toBeDefined();
+  expect(projectOf(withoutListingTier("paused"))).toBeDefined();
   expect(projectOf(projectOfFields({ listingTier: "featured", status: "active" }))).toBeDefined();
   expect(projectOf(projectOfFields({ listingTier: "community", status: "paused" }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
-it(`refuses a project where the retired project listing stays paused does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
+it("refuses a retired project that is active, and a project with no listing tier that is active", () => {
   expect(projectOf(projectOfFields({ listingTier: "retired", status: "active" }))).toBeUndefined();
+  expect(projectOf(withoutListingTier("active"))).toBeUndefined();
 });
