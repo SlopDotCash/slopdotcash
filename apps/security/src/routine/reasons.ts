@@ -23,7 +23,7 @@ const missingWords: Readonly<Record<MissingEvidence, string>> = {
 const appealSentence = "If you think this is wrong, you can appeal once and the project owner will review the report.";
 
 function missingText(missing: ReadonlyArray<MissingEvidence>): string {
-  const words = missing.map((word) => missingWords[word]);
+  const words = [...new Set(missing.map((word) => missingWords[word]).filter((word) => word !== undefined))];
   if (words.length === 0) return "reproduction steps or a runnable proof";
   if (words.length === 1) return words[0] ?? "";
   return `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
@@ -36,8 +36,11 @@ export function routineReason(facts: ReasonFacts): string {
       return `Slop's screening closed this report as a duplicate of an earlier report to the same program. Only the first report of a finding is considered. ${appealSentence}`;
     case "does-not-qualify":
       return `Slop's screening closed this report because it matches the program's published "Does not qualify" list: "${facts.exclusionLine ?? ""}". ${appealSentence}`;
-    case "needs-proof":
-      return `Slop's screening did not find ${missingText(facts.missing)} in this report. Add this to your saved report by ${facts.proofDueAt?.slice(0, 10)} (UTC). If no new version arrives by then, the report closes as no proof received.`;
+    case "needs-proof": {
+      const dueDay = facts.proofDueAt?.slice(0, 10);
+      const due = dueDay !== undefined && /^\d{4}-\d{2}-\d{2}$/u.test(dueDay) && !Number.isNaN(Date.parse(dueDay)) ? ` by ${dueDay} (UTC)` : "";
+      return `Slop's screening did not find ${missingText(facts.missing)} in this report. Add this to your saved report${due}. If no new version arrives by then, the report closes as no proof received.`;
+    }
     case "no-proof-received":
       return `No new version of this report arrived within 14 days of the request for proof, so it is closed as no proof received. ${appealSentence}`;
     default:
