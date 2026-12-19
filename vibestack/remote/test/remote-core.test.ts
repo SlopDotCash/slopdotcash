@@ -229,6 +229,9 @@ describe("project", () => {
     expect(parseRemoteProject({ memoryGB: 8, memoryGb: 4 }, "x", "lenient")).toEqual({ memoryGb: 4 });
     expect(() => parseRemoteProject({ env: ["NOT VALID"] }, "x", "strict")).toThrow(/env/);
     expect(() => parseRemoteProject({ include: ["../secrets"] }, "x", "strict")).toThrow(/include/);
+    for (const glob of ["..\\secret", "C:\\secret", "C:/secret", "C:secret", "docs\\[draft\\].md"])
+      expect(() => parseRemoteProject({ include: [glob] }, "x", "strict"), glob).toThrow(/include/);
+    expect(parseRemoteProject({ include: ["**/.env", "docs/[draft].md"] }, "x", "strict").include).toEqual(["**/.env", "docs/[draft].md"]);
     expect(() => parseRemoteProject({ node: "26" }, "x", "strict")).toThrow(/node must be an exact version/);
     expect(parseRemoteProject({ node: "26.14.0", start: ["db up"] }, "x", "strict")).toEqual({ node: "26.14.0", start: ["db up"] });
     const limits = { timeoutMinutes: 600, commands: { check: { timeoutMinutes: 2880, stallMinutes: 120 } } };

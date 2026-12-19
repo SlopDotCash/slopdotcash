@@ -14,7 +14,7 @@ import {
   BOAT_TYPES, cacheDir, EXIT_UNAVAILABLE, findWorktree, loadMachine, readMarker, readProjectLayers, readState, remoteOff, runLocal, saveMachine, withLocalLock, writeMarker, writeState,
   type BoatType, type MachineConfig, type ProviderConfig, type RepoMarker, type Worktree,
 } from "./machine.ts";
-import { BOX_SHARE, boxRequirements, parseRemoteProject, requirementsFor, route, SHIMMED, type Tool } from "./project.ts";
+import { BOX_SHARE, boxRequirements, parseRemoteProject, relativeGlob, requirementsFor, route, SHIMMED, type Tool } from "./project.ts";
 import type { RunRecord } from "./wire.ts";
 
 const dim = (text: string) => (process.stderr.isTTY ? `\u001b[2m${text}\u001b[0m` : text);
@@ -792,7 +792,7 @@ async function cancel(args: string[], cwd: string): Promise<number> {
 /** `vsr pull [glob...]`: the globs are relative to the current directory, as a shell's are. */
 async function pull(args: string[], cwd: string): Promise<number> {
   const worktree = remoteWorktree(cwd);
-  const bad = args.find((glob) => glob.startsWith("/") || glob.split("/").includes(".."));
+  const bad = args.find((glob) => !relativeGlob(glob));
   if (bad) throw new Error(`pull takes globs relative to this directory, inside the worktree, not ${bad}`);
   const here = path.relative(fs.realpathSync(worktree.path), fs.realpathSync(cwd)).split(path.sep).join("/");
   const { pullOutputs } = await import("./client.ts");
