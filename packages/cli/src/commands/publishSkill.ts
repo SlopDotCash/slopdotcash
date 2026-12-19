@@ -237,10 +237,25 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
     const isIndented = rawLine.startsWith(" ") || rawLine.startsWith("\t");
     if (isIndented) {
       if (!inMetadata) return { ok: false, message: `Unexpected indented frontmatter line: ${rawLine.trim()}` };
-      const sep = rawLine.indexOf(":");
+      const entry = rawLine.trim();
+      let sep = -1;
+      if (entry.startsWith('"') || entry.startsWith("'")) {
+        const quote = entry[0] ?? "";
+        for (let i = 1; i < entry.length; i += 1) {
+          if (quote === '"' && entry[i] === "\\") i += 1;
+          else if (entry[i] === quote && quote === "'" && entry[i + 1] === "'") i += 1;
+          else if (entry[i] === quote) {
+            const rest = entry.slice(i + 1).trimStart();
+            if (rest.startsWith(":")) sep = entry.length - rest.length;
+            break;
+          }
+        }
+      } else {
+        sep = entry.indexOf(":");
+      }
       if (sep < 0) return { ok: false, message: `Invalid metadata entry: ${rawLine.trim()}` };
-      const key = rawLine.slice(0, sep).trim();
-      const parsed = parseScalar(rawLine.slice(sep + 1));
+      const key = parseScalar(entry.slice(0, sep)) ?? "";
+      const parsed = parseScalar(entry.slice(sep + 1));
       if (key === "" || parsed === undefined) return { ok: false, message: `Invalid metadata value for "${key}".` };
       if (metadata.has(key)) return { ok: false, message: `Duplicate metadata key in SKILL.md frontmatter: ${key}.` };
       metadata.set(key, parsed);
