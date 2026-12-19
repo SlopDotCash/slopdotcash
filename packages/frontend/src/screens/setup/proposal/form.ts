@@ -311,8 +311,7 @@ function linkError(input: LinkInput): string | undefined {
 }
 
 const pledgePattern = /^(\d{1,3})(?:\.(\d{1,2}))?$/u;
-const localMinutePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u;
-const localSecondPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/u;
+const instantPattern = /^\d{4}-\d{2}-\d{2}(?:(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:\d{2})?)?$/u;
 
 /** @throws {never} */
 export function parsePledgeBasisPoints(value: string): number | undefined {
@@ -348,9 +347,9 @@ function validCalendarDay(value: string): boolean {
 /** @throws {never} */
 export function parseUtcInstant(value: string): string | undefined {
   const trimmed = value.trim();
-  const shaped = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/u.test(trimmed);
-  if (trimmed === "" || !shaped || !validCalendarDay(trimmed)) return undefined;
-  const candidate = localMinutePattern.test(trimmed) ? `${trimmed}:00.000Z` : localSecondPattern.test(trimmed) ? `${trimmed}.000Z` : trimmed;
+  const match = instantPattern.exec(trimmed);
+  if (match === null || !validCalendarDay(trimmed)) return undefined;
+  const candidate = match[1] !== undefined && match[2] === undefined ? `${trimmed}Z` : trimmed;
   const ms = Date.parse(candidate);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
 }

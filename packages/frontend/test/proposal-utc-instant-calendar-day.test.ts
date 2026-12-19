@@ -17,7 +17,19 @@ describe("parseUtcInstant calendar day", () => {
     ["2026-12-01T00:00", "2026-12-01T00:00:00.000Z"],
     ["2026-12-15T00:00:30", "2026-12-15T00:00:30.000Z"],
     ["2026-12-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z"],
+    ["2026-01-01", "2026-01-01T00:00:00.000Z"],
+    ["2026-01-01T00:00:00.5", "2026-01-01T00:00:00.500Z"],
+    ["2026-01-01T05:00:00+05:00", "2026-01-01T00:00:00.000Z"],
   ])("keeps the valid UTC instant %j", (value, expected) => {
     expect(parseUtcInstant(value)).toBe(expected);
+  });
+
+  it.each([
+    "Jan 1, 2026",
+    "2026-01-01T05:00:00+0500",
+    "2026-01-01T05:00-0500",
+    "",
+  ])("names no UTC instant for the unshaped date text %j", (value) => {
+    expect(parseUtcInstant(value)).toBeUndefined();
   });
 });
