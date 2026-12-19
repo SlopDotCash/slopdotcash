@@ -2,6 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { type Store } from "../src/journal/ledger.vibe"
 import { flush } from "../src/journal/rows.vibe"
+import { candidateOrder } from "../src/journal/penalties.vibe"
 import { type Revision as Row } from "../src/kernels/records/canonical.ts"
 
 const row = (key: string) => ({ award: { key } }) as unknown as Row
@@ -20,5 +21,23 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
     const store = { revisions: [] } as unknown as Store
     flush(store, [row("f00d"), row("0a1b"), row("9f2c"), row("10ab")])
     assert.deepStrictEqual(store.revisions.map((item) => item.award.key), ["0a1b", "10ab", "9f2c", "f00d"])
+  })
+
+  it.effect('Penalty candidates order by occurredAt instant, not its spelling (spec/points/journal.md, "History is append-only, chained and never moves an occurrence time")', () => effect {
+    const candidate = (occurredAt: string, workUnitId: string) => ({ award: { occurredAt, workUnitId } }) as never
+    assert.isTrue("2026-12-18T10:00:00+07:00".localeCompare("2026-12-18T08:00:00Z") > 0)
+    const ordered = [
+      candidate("2026-12-18T08:00:00Z", "w1"),
+      candidate("2026-12-18T10:00:00+07:00", "w2"),
+      candidate("2026-12-18T04:00:00Z", "w3"),
+    ].sort(candidateOrder)
+    assert.deepStrictEqual(ordered.map((item) => item.award.workUnitId), ["w2", "w3", "w1"])
+    // Same instant, different spellings: spelling by code units, then
+    // workUnitId by code units (not the runtime collation).
+    const tied = [
+      candidate("2026-12-18T10:00:00+07:00", "w_a"),
+      candidate("2026-12-18T03:00:00Z", "w_B"),
+    ].sort(candidateOrder)
+    assert.deepStrictEqual(tied.map((item) => item.award.workUnitId), ["w_B", "w_a"])
   })
 })
