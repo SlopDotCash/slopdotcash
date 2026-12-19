@@ -112,6 +112,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "brigly-api-key", regex: /\bbrigly_(?:live|vendor)_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "lumisreach-api-key", regex: /\blumisreach_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "opentype-api-key", regex: /\botsk_[0-9a-f]{64}(?![0-9a-fA-F])/g },
+  { name: "dstash-api-key", regex: /\bdstash_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
