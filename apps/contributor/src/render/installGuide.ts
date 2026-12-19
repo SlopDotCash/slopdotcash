@@ -1,4 +1,5 @@
 // spec/contributor/publication.md, "The bootstrap's renderer contract names files that exist byte-identical at the build commit"; spec/contributor/skillAuthority.md, "Only the exact GitHub API authority receives the optional credential"
+import { isProjectId } from "./fields.ts";
 import { productionAuthority, createInstallCommand } from "./installerProgram.ts";
 
 export const installClients = ["codex", "claude-code", "cursor", "hermes", "manual"] as const;
@@ -27,7 +28,7 @@ export interface GuideRequest {
 
 export type InstallGuide = { readonly kind: "guide"; readonly text: string } | { readonly kind: "refused"; readonly message: string };
 
-const originPattern = /^https:\/\/slop\.cash\/projects\/[a-z0-9-]+$/u;
+const originPrefix = "https://slop.cash/projects/";
 const skillPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const templateSourcePattern = /^skills\/project-(contributor|reviewer)-template$/u;
 
@@ -42,7 +43,8 @@ export function renderInstallGuide({ artifactOrigin, client, skillName, skillRep
   if (!skillPattern.test(skillName)) return { kind: "refused", message: "skill name is invalid" };
   if (skillRepositoryPath !== `skills/${skillName}` && !templateSourcePattern.test(skillRepositoryPath))
     return { kind: "refused", message: "skill source path must match its name" };
-  if (!originPattern.test(artifactOrigin)) return { kind: "refused", message: "artifact origin must be a canonical slop.cash project URL" };
+  if (!artifactOrigin.startsWith(originPrefix) || !isProjectId(artifactOrigin.slice(originPrefix.length)))
+    return { kind: "refused", message: "artifact origin must be a canonical slop.cash project URL" };
   const { skillsRoot, clientName } = clientConfig[client];
   const command = createInstallCommand({ artifactOrigin, skillsRoot, skillName, skillRepositoryPath, authority: productionAuthority });
   if (command.kind === "refused") return command;
