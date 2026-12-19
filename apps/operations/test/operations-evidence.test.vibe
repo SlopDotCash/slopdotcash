@@ -463,6 +463,60 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     }))
   }))
 
+  it.effect('Only the next full production run with unchanged December 14 client inputs can omit both client matrices (spec/operations/release.md, "Every required check binds the same source and built artifact"; spec/operations/releaseCoverage.md, "Source-bound receipts satisfy only the lanes they actually ran")', () => scoped(effect {
+    const fs = try FileSystem.FileSystem
+    const files = try Path.Path
+    const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-client-scope-" })
+    const repository = files.join(directory, "repository")
+    try fs.makeDirectory(repository, { recursive: true })
+    try testGit(repository, ["init", "-q", "-b", "main"])
+    const prior = try committed(repository, "README.md", "first", "Before approval")
+    const approved = try committed(repository, "skills/slop/SKILL.md", "approved", "Approve the skill")
+    const later = try committed(repository, "README.md", "later", "Unrelated main update")
+    const live = "b92fa755e68fb881f27bacc4649f4e343a56bcd7"
+    const both = ["slop-skill", "contributor-skill"] as const
+    const event = files.join(directory, "dispatch.json")
+    const dispatch = (inputs: Readonly<Record<string, string>>) => written(event, JSON.stringify({ repository: { full_name: "SlopDotCash/slopdotcash" }, inputs }))
+    const values = {
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: "workflow_dispatch",
+      GITHUB_EVENT_PATH: event,
+      GITHUB_REF: "refs/heads/main",
+      GITHUB_REPOSITORY: "SlopDotCash/slopdotcash",
+      GITHUB_WORKFLOW_REF: "SlopDotCash/slopdotcash/.github/workflows/deploy.yml@refs/heads/main",
+      GITHUB_JOB: "production",
+      GITHUB_SHA: later,
+    }
+    const covered = (overrides: Readonly<Record<string, string>>) => configured(coveredByDecember14(repository, approved, live, both), { ...values, ...overrides })
+    try dispatch({ use_published_data: "true" })
+    const accepted = try covered({})
+    try Effect.try(() => assert.strictEqual(accepted, true))
+    const refused = [
+      try covered({ GITHUB_SHA: prior }),
+      try covered({ GITHUB_SHA: "f".repeat(40) }),
+      try covered({ GITHUB_JOB: "staging" }),
+      try covered({ GITHUB_REF: "refs/heads/develop" }),
+      try covered({ GITHUB_ACTIONS: "false" }),
+      try covered({ GITHUB_WORKFLOW_REF: "other" }),
+      try configured(coveredByDecember14(repository, approved, undefined, both), values),
+      try configured(coveredByDecember14(repository, approved, later, both), values),
+      try configured(coveredByDecember14(repository, approved, live, ["slop-skill"]), values),
+      try configured(coveredByDecember14(repository, approved, live, ["contributor-skill"]), values),
+    ]
+    for (const path of ["skills/slop/SKILL.md", "skills/slop-contributor/SKILL.md", "apps/contributor/src/render/templateIndex.ts", "apps/backend/src/index.ts", "apps/operations/src/index.ts", "packages/platform/src/index.ts", "packages/ports/src/index.ts", "packages/design-system/tokens.json", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/deploy.yml"]) {
+      try testGit(repository, ["checkout", "-q", "--detach", later])
+      const changed = try committed(repository, path, "changed", "Change a protected input")
+      refused.push(try covered({ GITHUB_SHA: changed }))
+    }
+    for (const option of ["skip_tests", "skip_browser_tests", "skip_proofs"]) {
+      try dispatch({ [option]: "true" })
+      refused.push(try covered({}))
+    }
+    try fs.remove(event)
+    refused.push(try covered({}))
+    try Effect.try(() => assert.deepStrictEqual(refused, Array.from({ length: 26 }, () => false)))
+  }))
+
   it.effect('Release without agent-client records, which stay pull-request evidence (spec/operations/release.md, "Every required check binds the same source and built artifact"; spec/operations/releaseCoverage.md, "Pull requests select affected work and nightly verification always runs in full")', () => scoped(effect {
     const fs = try FileSystem.FileSystem
     const files = try Path.Path
@@ -523,28 +577,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       noMatchingHistory,
     ], [true, false, false, false, false, false, "the agent-client records must be a non-empty regular file within 1 MiB"]))
     const liveDecember14 = "b92fa755e68fb881f27bacc4649f4e343a56bcd7"
-    const parentDecember14 = "53ded646443f09d52b49e569f96234ecb8d7fc76"
-    const memoDecember14 = "246ed213afaefa9a9fc18b61dab14fa84b84f4a6"
-    const filesDecember14 = ["docs/migration.md", "apps/points/src/collect/memo/memo.vibe", "apps/operations/test/operations-evidence.test.vibe", "apps/operations/src/release/evidence/agentClients.vibe"]
-    const both = ["slop-skill", "contributor-skill"] as const
     served.revision = liveDecember14
-    const differentRelease = try gate(head)
-    try Effect.try(() => assert.deepStrictEqual([
-      coveredByDecember14(liveDecember14, parentDecember14, both, filesDecember14, memoDecember14),
-      coveredByDecember14(liveDecember14, "69bf4ec8056d4d6dfcfba8e920e32b56b372226d", both, filesDecember14, memoDecember14),
-      coveredByDecember14(liveDecember14, parentDecember14, both, filesDecember14, ""),
-      coveredByDecember14(liveDecember14, parentDecember14, both, filesDecember14, head),
-      coveredByDecember14(liveDecember14, "0d947ae32f4052e6d730ba6603fdc1fea6480121", both, filesDecember14, memoDecember14),
-      coveredByDecember14(undefined, parentDecember14, both, filesDecember14, memoDecember14),
-      coveredByDecember14(prior, parentDecember14, both, filesDecember14, memoDecember14),
-      coveredByDecember14(liveDecember14, head, both, filesDecember14, memoDecember14),
-      coveredByDecember14(liveDecember14, parentDecember14, ["slop-skill"], filesDecember14, memoDecember14),
-      coveredByDecember14(liveDecember14, parentDecember14, ["contributor-skill"], filesDecember14, memoDecember14),
-      coveredByDecember14(liveDecember14, parentDecember14, both, filesDecember14.slice(1), memoDecember14),
-      coveredByDecember14(liveDecember14, parentDecember14, both, [...filesDecember14.slice(1), "README.md"], memoDecember14),
-      coveredByDecember14(liveDecember14, parentDecember14, both, [...filesDecember14, "skills/slop/SKILL.md"], memoDecember14),
-      differentRelease,
-    ], [true, false, false, false, false, false, false, false, false, false, false, false, false, "the agent-client records must be a non-empty regular file within 1 MiB"]))
+    const skippedDecember14 = try gate(head)
+    try Effect.try(() => assert.strictEqual(skippedDecember14, "ok"))
     served.revision = head
     const nothingChanged = try gate(unrelated)
     const dependencyChanged = try gate(dependencyOnly)
