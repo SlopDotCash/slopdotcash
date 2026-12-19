@@ -1,0 +1,52 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { compareAssembledEventOrder, compareMergedOutcomeOrder, comparePenaltyFeedOrder, evaluationKey, reservationKey, retainedKey } from "../src/score/assemble/inputs.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Assembled events tied on an instant order by id code units, not the runtime collation (spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order")', () => effect {
+    const lower = { occurredAt: "2026-12-10T00:00:00.000Z", id: "PR_aBc" }
+    const upper = { occurredAt: "2026-12-10T00:00:00.000Z", id: "PR_Bcd" }
+    assert.isTrue("PR_aBc".localeCompare("PR_Bcd", "en") < 0)
+    assert.deepStrictEqual([lower, upper].sort(compareAssembledEventOrder).map((event) => event.id), ["PR_Bcd", "PR_aBc"])
+    assert.isTrue(compareAssembledEventOrder({ occurredAt: "2026-12-11T00:00:00.000Z", id: "PR_z" }, upper) < 0)
+  })
+
+  it.effect('Penalty feed rows tied on an instant order by penalty id code units, not the runtime collation (spec/points/penalties.md, "Standing is the month\'s accepted-work credits minus active debits, never below zero, whatever the order")', () => effect {
+    const lower = { occurredAt: "2026-12-10T00:00:00.000Z", id: "PR_aBc:penalty" }
+    const upper = { occurredAt: "2026-12-10T00:00:00.000Z", id: "PR_Bcd:penalty" }
+    assert.deepStrictEqual([lower, upper].sort(comparePenaltyFeedOrder).map((row) => row.id), ["PR_Bcd:penalty", "PR_aBc:penalty"])
+    assert.isTrue(comparePenaltyFeedOrder({ occurredAt: "2026-12-09T00:00:00.000Z", id: "PR_z:penalty" }, upper) < 0)
+  })
+
+  it.effect('Unreadable instants sort after readable rows, never by silent id fallback (spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order")', () => effect {
+    const readable = { occurredAt: "2026-12-10T00:00:00.000Z", id: "PR_a" }
+    const unreadable = { occurredAt: "not-an-instant", id: "PR_0" }
+    assert.isTrue(compareAssembledEventOrder(readable, unreadable) < 0)
+    assert.isTrue(compareAssembledEventOrder(unreadable, readable) > 0)
+    assert.isTrue(comparePenaltyFeedOrder(readable, unreadable) < 0)
+    assert.isTrue(comparePenaltyFeedOrder(unreadable, readable) > 0)
+    const newer = { occurredAt: "2026-12-11T00:00:00.000Z", id: "PR_b" }
+    const permutations = [[newer, unreadable, readable], [unreadable, readable, newer], [readable, newer, unreadable]]
+    for (const rows of permutations) {
+      assert.deepStrictEqual([...rows].sort(compareAssembledEventOrder).map((row) => row.id), ["PR_b", "PR_a", "PR_0"])
+      assert.deepStrictEqual([...rows].sort(comparePenaltyFeedOrder).map((row) => row.id), ["PR_a", "PR_b", "PR_0"])
+    }
+    assert.isTrue(compareMergedOutcomeOrder({ mergedAt: "not-an-instant", number: 99, id: "PR_0" }, { mergedAt: "2026-12-10T00:00:00.000Z", number: 1, id: "PR_a" }) > 0)
+    assert.isTrue(compareMergedOutcomeOrder({ mergedAt: "2026-12-10T00:00:00.000Z", number: 2, id: "PR_a" }, { mergedAt: "2026-12-10T00:00:00.000Z", number: 1, id: "PR_b" }) < 0)
+  })
+
+  it.effect('Ordering survives more distinct timestamps than the parse cache holds (spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order")', () => effect {
+    const rows = Array.from({ length: 5000 }, (_, index) => ({ occurredAt: new Date(Date.UTC(2026, 11, 10, 0, 0, index)).toISOString(), id: `PR_${index}` }))
+    const sorted = [...rows].reverse().sort(compareAssembledEventOrder)
+    assert.strictEqual(sorted.length, 5000)
+    assert.strictEqual(sorted[0]?.id, "PR_4999")
+    assert.strictEqual(sorted[4999]?.id, "PR_0")
+    assert.deepStrictEqual([...rows].sort(compareAssembledEventOrder).map((row) => row.id), sorted.map((row) => row.id))
+  })
+
+  it.effect('Composite keys stay distinct at component boundaries (spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together")', () => effect {
+    assert.notStrictEqual(evaluationKey("PR_1", "23", "alpha"), evaluationKey("PR_12", "3", "alpha"))
+    assert.notStrictEqual(reservationKey("ada/widgets", 1, "23"), reservationKey("ada/widgets", 12, "3"))
+    assert.notStrictEqual(retainedKey("PR_1", "a23"), retainedKey("PR_1a", "23"))
+  })
+})
