@@ -279,6 +279,9 @@ is a recorded read like any other. A text reference to a number that does not ex
 repository, confirmed as the evidence code confirms it, is recorded as a read
 of that same question and asked again with it. Evidence collected for an earlier answer of the same collection
 carries the reads it was collected with into every later answer that uses it.
+The closed originals of one answer are collected three at a time, each with its
+own record, and the records join the answer's in the order the references are
+listed, so the record is the one a single reader would keep.
 A hold whose reads were all fenced follows from those reads alone, so it is
 recorded with its limitations like any other answer. The deferred retained
 attribution follows from the run's settings rather than its reads, and the

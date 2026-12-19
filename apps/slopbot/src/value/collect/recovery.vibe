@@ -1,7 +1,7 @@
 // spec/slopbot/valueEvidence.md, "A blob, tree or binary claim counts only when its git object hash matches the bytes read"; spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
 import { type PublicMergeRepository, collectVerifiedMergeResolutions, recoverFiles, withPublicGitObjects } from "@repo/platform/git"
-import { type MergeRecipe, mergeRecipe, validMergeRecipe } from "@repo/platform/git/evidence"
-import { canonicalJson } from "@repo/points/collect"
+import { type FileRequest, type MergeRecipe, mergeRecipe, validMergeRecipe } from "@repo/platform/git/evidence"
+import { canonicalJson, withPublicSnapshots } from "@repo/points/collect"
 import { collectEvidence } from "../evidence/collect.vibe"
 import { EvidenceRefused, type RegisteredRepository, sourceMatchesRegistration } from "../evidence/types.vibe"
 import { fileRecoveryCapture, recoveredFiles } from "../proofs/recovery.vibe"
@@ -42,7 +42,16 @@ function recordedPath(source: WorkUnitSource, repository: PublicMergeRepository,
   return policy === null ? current.toLowerCase() === source.evidence.repository.toLowerCase() : sourceMatchesRegistration(policy, current, repository.node_id)
 }
 
-export effect function recoverValueSourceFiles(source: WorkUnitSource, repository: PublicMergeRepository, directory: string, policy: RegisteredRepository | null, negotiatedDiff = false) {
+effect function snapshotFiles(repository: PublicMergeRepository, requests: ReadonlyArray<FileRequest>) {
+  const refs = [...new Set(requests.map((request) => request.ref))]
+  const snapshots = withPublicSnapshots({ ...repository, full_name: repository.full_name ?? "" }, refs, (directory, fetchBlobs) => recoverFiles(directory, requests, fetchBlobs))
+  return snapshots catch effect (error) => {
+    if (error._tag === "ImplementationEvidenceUnavailable") throw refused(error.message)
+    throw error
+  }
+}
+
+export effect function recoverValueSourceFiles(source: WorkUnitSource, repository: PublicMergeRepository, directory: string | undefined, policy: RegisteredRepository | null, negotiatedDiff = false) {
   const { evidence } = source
   if (repository.private !== false || repository.id !== evidence.repositoryDatabaseId || repository.node_id !== evidence.repositoryNodeId || !recordedPath(source, repository, policy))
     throw refused("Immutable file recovery repository differs")
@@ -50,7 +59,8 @@ export effect function recoverValueSourceFiles(source: WorkUnitSource, repositor
   const listing = { repository: evidence.repository, number: evidence.pull.number, policy, negotiatedDiff }
   const listed = try Effect.provide(collectEvidence(listing), capture.layer)
   const requests = try capture.requests([listed])
-  const recovered = try recoveredFiles(requests, try recoverFiles(directory, requests))
+  const recovery = directory === undefined ? try snapshotFiles(repository, requests) : try recoverFiles(directory, requests)
+  const recovered = try recoveredFiles(requests, recovery)
   const recollected = try collectEvidence({ ...listing, recovered })
   if (comparedFields.some((field) => canonicalJson(recollected[field]) !== canonicalJson(evidence[field]))) throw refused("Source changed during immutable file recovery")
   const context = evidence.contextFiles
@@ -66,9 +76,9 @@ export effect function hydrateValueMergeSource(source: WorkUnitSource, recipe: M
   const needsFiles = needsFileRecovery(source)
   if (recipe === undefined && !needsFiles) return source
   if (recipe !== undefined && !needsFiles && !sameRecipeInput(source, recipe)) throw refused(recipeDiffers)
+  if (recipe === undefined) return try recoverValueSourceFiles(source, repository, undefined, policy, negotiatedDiff)
   return try withPublicGitObjects(repository, requiredObjects(source), (directory) => effect {
     const complete = needsFiles ? try recoverValueSourceFiles(source, repository, directory, policy, negotiatedDiff) : source
-    if (recipe === undefined) return complete
     if (!sameRecipeInput(complete, recipe)) throw refused(recipeDiffers)
     const mergeResolutions = try collectVerifiedMergeResolutions(mergeInputOf(complete.evidence), directory, recipe.profile)
     return { ...complete, evidence: { ...complete.evidence, mergeResolutions }, mergeRecipe: recipe } satisfies WorkUnitSource

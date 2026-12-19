@@ -1,0 +1,203 @@
+// spec/slopbot/historyReadAhead.md, "With the copy, pull request evidence is collected a few reads ahead of the in-order reader, which alone decides"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, describe, it } from "@effect/vitest"
+import { Response as WebResponse } from "miniflare"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { systemGit } from "@repo/platform/git"
+import { github } from "@repo/platform/github"
+import { outboundVia } from "@repo/platform/http"
+import { type Handler, internet } from "@repo/platform/testing/internet"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { graphqlClient } from "@repo/points/collect"
+import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
+import { historyOrigin, workUnitHistoryPath } from "@repo/ports/slopbot"
+import { collectValueInputs } from "../src/value/collect/inputs.vibe"
+import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
+import { historyIdentity, journalUnserved, recordedConsole } from "./support/collectWorld.vibe"
+import { type Seeded, acceptanceRecorder, bindingOf, mergedAt, outcomeOf, policyOf, producer, recordOf, repository, seeded } from "./support/evidenceWorker.vibe"
+import { type Overlap, overlapped } from "./support/overlapped.ts"
+
+const rule = `spec/slopbot/historyReadAhead.md, "With the copy, pull request evidence is collected a few reads ahead of the in-order reader, which alone decides"`
+const feedHost = new URL(historyOrigin).host
+const extra = [6, 7, 8, 9, 10, 11, 12, 13, 14] as const
+
+interface FeedRow { readonly sequence: number; readonly record_digest: string; readonly record_json: string; readonly recorded_at: string }
+
+interface Feed { readonly joint: ReadonlyMap<number, ReadonlyArray<FeedRow>>; readonly single: ReadonlyMap<number, ReadonlyArray<FeedRow>> }
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function rowsOf(histories: ReadonlyMap<number, ReadonlyArray<FeedRow>>) {
+  return [...new Map([...histories.values()].flat().map((row) => [row.record_digest, row] as const)).values()].sort((left, right) => left.sequence - right.sequence)
+}
+
+function feedOver(feed: Feed, whole: boolean): Handler {
+  return (request) => {
+    const url = new URL(request.url)
+    const unserved = whole ? undefined : journalUnserved(url)
+    if (unserved !== undefined) return unserved
+    const joint = url.pathname === workUnitHistoryPath
+    const journal = url.searchParams.has("journal")
+    const kind = `slop-${joint ? "work-unit" : "value"}-${journal ? "journal" : "history"}:v1`
+    const histories = joint ? feed.joint : feed.single
+    const pull = Number(url.searchParams.get("pull"))
+    const records = journal ? rowsOf(histories) : histories.get(pull) ?? []
+    const through = rowsOf(feed.joint).length
+    return WebResponse.json({
+      schemaVersion: kind,
+      ...historyIdentity(url),
+      ...(journal ? {} : { pullRequestNumber: pull }),
+      records: url.searchParams.get("after") === "0" ? records : [],
+      nextAfter: null,
+      ...(journal ? { throughSequence: joint ? through : records[records.length - 1]?.sequence ?? 0, totalRecords: records.length } : joint ? { throughSequence: through, totalRecords: records.length } : {}),
+    })
+  }
+}
+
+effect function rowOf(json: string, sequence: number) {
+  return { sequence, record_digest: try sha256Hex(json), record_json: json, recorded_at: "2026-11-12T00:00:00.000Z" } satisfies FeedRow
+}
+
+effect function valueRow(world: Seeded, outcome: CensusOutcome, sequence: number) {
+  return try rowOf(JSON.stringify({
+    schemaVersion: "slop-value-record:v1", projectId: policyOf(world).projectId, repository, repositoryNodeId: world.repositoryNodeId, repositoryDatabaseId: 7397,
+    pullRequestNodeId: outcome.id, pullRequestNumber: outcome.number, headSha: world.head, mergeSha: world.merge, occurredAt: mergedAt, policySha: world.base,
+    sourceDigest: "f".repeat(64), rubricVersion: valueRubricVersion, assessedAt: "2026-11-11T00:00:00.000Z", ...producer, supersedes: null, revisionReason: null,
+    assessment: { status: "unresolved", tier: null, rationale: "No separate value evidence", dimensions: { alignment: "unknown", impact: "unknown", complexity: "unknown", verification: "unknown", maintenance: "unknown", overlap: "unknown" }, evidenceUrls: [], relatedPullRequests: [], limitations: ["Unrated"], reviews: [] },
+  }), sequence)
+}
+
+interface World { readonly world: Seeded; readonly feed: Feed; readonly outcomes: ReadonlyArray<CensusOutcome> }
+
+effect function recordedWorld() {
+  const world = try seeded()
+  const outcomes = [try outcomeOf(world, 1)]
+  for (const number of extra) {
+    try Effect.try(() => world.fake.world.addPull({ repo: repository, number, author: "grace", title: `Widgets ${number}`, createdAt: "2026-11-09T11:00:00Z", headSha: world.head, commits: [world.head], mergedAt, mergeCommit: world.merge, files: [] }))
+    outcomes.push(try outcomeOf(world, number))
+  }
+  const idOf = (number: number) => outcomes.find((outcome) => outcome.number === number)?.id ?? ""
+  const group = try rowOf(JSON.stringify(recordOf(world, [bindingOf(world, idOf(7), 7), bindingOf(world, idOf(10), 10)])), 1)
+  const single = new Map<number, ReadonlyArray<FeedRow>>()
+  let sequence = 0
+  for (const outcome of outcomes) {
+    if ([7, 10, 12].includes(outcome.number)) continue
+    sequence += 1
+    single.set(outcome.number, [try valueRow(world, outcome, sequence)])
+  }
+  return { world, feed: { joint: new Map([[7, [group]], [10, [group]]]), single }, outcomes } satisfies World
+}
+
+interface Options { readonly held?: boolean; readonly census?: ReadonlyArray<CensusOutcome>; readonly probe?: ReadonlyArray<string> }
+
+effect function decided({ world, feed, outcomes }: World, whole: boolean, overlap: Overlap, { held = false, census = outcomes, probe }: Options = {}) {
+  const net = internet({ github: overlap.handler, hosts: { [feedHost]: feedOver(feed, whole) } })
+  const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
+  const rest = Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound)
+  const services = Layer.mergeAll(rest, Layer.provide(graphqlClient({ token: Redacted.make(world.token) }), outbound), acceptanceRecorder().layer)
+  const errors: string[] = []
+  const dirty: string[] = []
+  const input: ValueCensus = {
+    value: census,
+    attribution: held ? census.map((outcome) => ({ ...outcome, commits: [] })) : [],
+    ...(held ? { dirty: { add: (id: string, reason: string) => { dirty.push(`${id} ${reason}`) } } } : {}),
+    ...(probe === undefined ? {} : { unavailableJointSources: (ids: ReadonlyArray<string>) => Effect.succeed(ids.filter((id) => probe.includes(id))) }),
+  }
+  provide Layer.provide(collectValueInputs({ repositories: [policyOf(world)] }), Layer.mergeAll(services, outbound, webCrypto, systemGit, NodeServices.layer)), Console.Console = recordedConsole(errors) {
+    const read: unknown = Effect.map((try ValueInputs).load(input), (inputs) => inputs as unknown) catch (error) => ({ kind: error._tag, message: error.message })
+    return { read: JSON.stringify(read), dirty, lines: errors.filter((line) => !line.includes("value_history_journal")) }
+  }
+}
+
+function overlapOf({ world }: World, inner: Handler = world.fake.handler) {
+  return overlapped(inner, (pull) => pull === 0 ? 1 : 400 * (20 - pull))
+}
+
+function failingPulls(world: Seeded, numbers: ReadonlyArray<number>): Handler {
+  return (request) => {
+    const path = new URL(request.url).pathname
+    return numbers.some((number) => path === `/repos/${repository}/pulls/${number}/reviews`) ? WebResponse.json({ message: "gone" }, { status: 410 }) : world.fake.handler(request)
+  }
+}
+
+function count(overlap: Overlap, pattern: RegExp) {
+  return overlap.paths.filter((path) => pattern.test(path)).length
+}
+
+describe(`Collect pull request evidence beside the in-order reader (${rule})`, () => {
+  it.live("evidence that arrives out of order gives the decisions, actors, dependencies and diagnostics of reading one pull request at a time, with at most four requests in flight", () => effect {
+    provide webCrypto {
+      const recorded = try recordedWorld()
+      const inOrder = overlapOf(recorded)
+      const sequential = try decided(recorded, false, inOrder)
+      const beside = overlapOf(recorded)
+      const ahead = try decided(recorded, true, beside)
+      const sorted = [...beside.finished].sort((left, right) => left - right)
+      const reading = try Effect.try(() => JSON.parse(ahead.read) as { readonly valueDecisions: ReadonlyArray<unknown>; readonly jointValueDecisions: ReadonlyArray<unknown> })
+      const comparable = (value: string) => value.replaceAll(/"collectedAt":"[^"]+"/gu, "")
+      try same({
+        decisions: [reading.valueDecisions.length, reading.jointValueDecisions.length],
+        read: comparable(ahead.read) === comparable(sequential.read),
+        lines: ahead.lines,
+        pullReads: count(beside, /\/pulls\/\d+$/u),
+        bounded: [beside.peak, beside.together > 1],
+        order: [inOrder.finished.length, beside.finished.length, JSON.stringify(beside.finished) === JSON.stringify(inOrder.finished), JSON.stringify(sorted) === JSON.stringify([...inOrder.finished].sort((left, right) => left - right))],
+      }, {
+        decisions: [8, 2],
+        read: true,
+        lines: sequential.lines,
+        pullReads: count(inOrder, /\/pulls\/\d+$/u),
+        bounded: [4, true],
+        order: [9, 9, false, true],
+      })
+    }
+  }, 90_000)
+
+  it.live("the first failure in outcome order stops a strict run, and a tolerant run holds the same pull requests with the same lines, although a later one failed first", () => effect {
+    provide webCrypto {
+      const recorded = try recordedWorld()
+      const failing = failingPulls(recorded.world, [8, 14])
+      const strict = [try decided(recorded, false, overlapOf(recorded, failing)), try decided(recorded, true, overlapOf(recorded, failing))]
+      const member = failingPulls(recorded.world, [10, 9])
+      const sequentialReads = overlapOf(recorded, member)
+      const aheadReads = overlapOf(recorded, member)
+      const many = { held: true } satisfies Options
+      const sequential = try decided(recorded, false, sequentialReads, many)
+      const ahead = try decided(recorded, true, aheadReads, many)
+      try same({ strict: strict[1], held: [ahead.dirty, ahead.lines], read: ahead.read.replaceAll(/"collectedAt":"[^"]+"/gu, "") }, { strict: strict[0], held: [sequential.dirty, sequential.lines], read: sequential.read.replaceAll(/"collectedAt":"[^"]+"/gu, "") })
+      try Effect.try(() => assert.match(strict[1]?.read ?? "", /ValueEvidenceRefused/u))
+    }
+  }, 90_000)
+
+  it.live("a joint record with a member outside the census is read only after the probe confirms it, and one the probe holds is never read", () => effect {
+    provide webCrypto {
+      const recorded = try recordedWorld()
+      const census = recorded.outcomes.filter((outcome) => [1, 6, 7].includes(outcome.number))
+      const absent = recorded.outcomes.find((outcome) => outcome.number === 10)?.id ?? ""
+      const heldReads = overlapOf(recorded)
+      const held = try decided(recorded, true, heldReads, { census, probe: [absent] })
+      const sequentialHeld = try decided(recorded, false, overlapOf(recorded), { census, probe: [absent] })
+      const openReads = overlapOf(recorded)
+      const open = try decided(recorded, true, openReads, { census, probe: [] })
+      const sequentialReads = overlapOf(recorded)
+      const sequentialOpen = try decided(recorded, false, sequentialReads, { census, probe: [] })
+      const plain = (value: string) => value.replaceAll(/"collectedAt":"[^"]+"/gu, "")
+      try same({
+        held: plain(held.read) === plain(sequentialHeld.read), heldReads: count(heldReads, /\/pulls\/(?:7|10)(?:\/|$)/u),
+        open: plain(open.read) === plain(sequentialOpen.read), openReads: count(openReads, /\/pulls\/(?:7|10)$/u),
+        overlapped: openReads.together > 1,
+      }, { held: true, heldReads: 0, open: true, openReads: count(sequentialReads, /\/pulls\/(?:7|10)$/u), overlapped: true })
+    }
+  }, 90_000)
+
+  it.live("one stage reads a repository's identity once and no ordinary merge commit's header a second time", () => effect {
+    provide webCrypto {
+      const recorded = try recordedWorld()
+      const reads = overlapOf(recorded)
+      try decided(recorded, true, reads)
+      try same({ identity: count(reads, /^\/repos\/ada\/widgets$/u), header: count(reads, /\/commits\/[a-f0-9]{40}\?per_page=1$/u) }, { identity: 1, header: 0 })
+    }
+  }, 90_000)
+})
