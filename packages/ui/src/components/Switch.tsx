@@ -12,7 +12,7 @@ export type SwitchProps = Omit<ComponentProps<typeof SwitchPrimitive.Root>, "chi
 /**
  * A setting that is on or off and takes effect at once. Name it with a `Label` or `aria-label`.
  */
-export function Switch({ loading = false, disabled = false, className, ...props }: SwitchProps) {
+export function Switch({ loading = false, disabled = false, className, "aria-label": ariaLabel, ...props }: SwitchProps) {
   return (
     <SwitchPrimitive.Root
       className={cn(
@@ -23,6 +23,7 @@ export function Switch({ loading = false, disabled = false, className, ...props 
         className,
       )}
       {...props}
+      aria-label={ariaLabel?.trim() ? ariaLabel.trim() : undefined}
       {...controlState(disabled, loading)}
     >
       <SwitchPrimitive.Thumb className="flex size-4.5 items-center justify-center rounded-full bg-foreground text-background transition-transform duration-fast ease-standard data-[state=checked]:translate-x-5 data-[state=checked]:bg-primary-foreground data-[state=checked]:text-primary motion-reduce:transition-none">
