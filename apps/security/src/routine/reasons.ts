@@ -37,7 +37,7 @@ export function routineReason(facts: ReasonFacts): string {
     case "does-not-qualify":
       return `Slop's screening closed this report because it matches the program's published "Does not qualify" list: "${facts.exclusionLine ?? ""}". ${appealSentence}`;
     case "needs-proof":
-      return `Slop's screening did not find ${missingText(facts.missing)} in this report. Add this to your saved report by ${facts.proofDueAt?.slice(0, 10)} (UTC). If no new version arrives by then, the report closes as no proof received.`;
+      return `Slop's screening did not find ${missingText(facts.missing)} in this report. Add this to your saved report${facts.proofDueAt === null ? "" : ` by ${facts.proofDueAt.slice(0, 10)} (UTC)`}. If no new version arrives by then, the report closes as no proof received.`;
     case "no-proof-received":
       return `No new version of this report arrived within 14 days of the request for proof, so it is closed as no proof received. ${appealSentence}`;
     default:
