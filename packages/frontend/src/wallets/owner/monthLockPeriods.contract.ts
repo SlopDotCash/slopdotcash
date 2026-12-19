@@ -40,9 +40,14 @@ export const aLockRollsDecemberIntoJanuary = vectors<readonly [number, number], 
 export const aMonthIsNamedInWords = vectors<number, string>([
   [202612, "December 2026"],
   [202701, "January 2027"],
+  [202613, "—"],
+  [202600, "—"],
+  [20261, "—"],
 ], monthName);
 
 export const anUnreservedMonthIsReleasableFromTheFourthOfTheSecondMonthAfterIt = vectors<number, string>([
   [202612, "February 4, 2027"],
   [202611, "January 4, 2027"],
+  [202613, "—"],
+  [202600, "—"],
 ], releaseDay);
