@@ -17,7 +17,7 @@ export function substantive(quote: string): boolean {
 export function evidenceFound(evidence: string[], itemText: string): boolean {
   //@ ensures \result ==> evidence.length > 0
   //@ ensures \result ==> forall(k, 0 <= k && k < evidence.length ==> itemText.includes(evidence[k]))
-  return evidence.some((quote) => substantive(quote)) && evidence.every((quote) => itemText.includes(quote));
+  return evidence.length > 0 && evidence.every((quote) => substantive(quote) && itemText.includes(quote));
 }
 
 /** @throws {never} */
