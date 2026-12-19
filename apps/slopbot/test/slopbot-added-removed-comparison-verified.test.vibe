@@ -1,0 +1,30 @@
+// spec/slopbot/valueEvidence.md, "Line counts come from the exact patch or from hash-verified file text, and must sum to the commit's totals"
+import { assert, it } from "@effect/vitest"
+import { gitObjectId, textBytes } from "@repo/platform/git/bytes"
+import { type FileChange, hasCompleteValuePatch, valueAdditionCount, valueDeletionCount, valuePatch } from "../src/value/proofs/changes.vibe"
+
+const side = (text: string) => ({ blobSha: gitObjectId("blob", textBytes(text)), text })
+const forged = (text: string) => ({ blobSha: gitObjectId("blob", textBytes("real\n")), text })
+
+it.live("an added or removed comparison whose text does not hash to its blob counts no lines (spec/slopbot/valueEvidence.md, \"Line counts come from the exact patch or from hash-verified file text, and must sum to the commit's totals\")", () => effect {
+  const added: FileChange = {
+    filename: "fix.ts", status: "added", additions: 0, deletions: 0, blob_url: null,
+    addedComparison: { baseSha: "a".repeat(40), headSha: "b".repeat(40), after: side("one\ntwo\n") },
+  }
+  const addedForged: FileChange = { ...added, addedComparison: { baseSha: "a".repeat(40), headSha: "b".repeat(40), after: forged("forged\n".repeat(500)) } }
+  const removed: FileChange = {
+    filename: "gone.ts", status: "removed", additions: 0, deletions: 0, blob_url: null,
+    removedComparison: { baseSha: "a".repeat(40), headSha: "b".repeat(40), before: side("one\ntwo\n") },
+  }
+  const removedForged: FileChange = { ...removed, removedComparison: { baseSha: "a".repeat(40), headSha: "b".repeat(40), before: forged("forged\n".repeat(500)) } }
+  try Effect.try(() => {
+    assert.equal(valueAdditionCount(added), 2)
+    assert.equal(valueAdditionCount(addedForged), 0)
+    assert.equal(valuePatch(addedForged), undefined)
+    assert.equal(hasCompleteValuePatch(addedForged), false)
+    assert.equal(valueDeletionCount(removed), 2)
+    assert.equal(valueDeletionCount(removedForged), 0)
+    assert.equal(valuePatch(removedForged), undefined)
+    assert.equal(hasCompleteValuePatch(removedForged), false)
+  })
+})
