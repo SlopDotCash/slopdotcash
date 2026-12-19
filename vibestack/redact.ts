@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "neverbounce-api-key", regex: /\bsecret_[A-Za-z0-9]{32}(?![A-Za-z0-9])/g },
+  { name: "jumpcloud-api-key", regex: /\bjca_(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "trello-token", regex: /\bATTA[0-9a-f]{64}[0-9A-F]{8}(?![0-9A-Za-z])/g },
+  { name: "intercom-access-token", regex: /\bdG9r[A-Za-z0-9+/=_-]{24,}(?![A-Za-z0-9+/=_-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
