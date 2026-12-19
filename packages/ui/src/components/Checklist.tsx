@@ -28,9 +28,9 @@ export type ChecklistProps = Omit<ComponentProps<"ul">, "children"> & {
 export function Checklist({ items, className, ...props }: ChecklistProps) {
   return (
     <ul className={cn("flex flex-col gap-3", className)} {...props}>
-      {items.map(({ id, label, status, value }) => (
+      {items.map(({ id, label, status, value }, index) => (
         <li key={id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="text-sm font-medium text-foreground">{label}</span>
+          <span className="text-sm font-medium text-foreground">{label.trim() ? label.trim() : `Check ${index + 1}`}</span>
           {value != null && <span className={cn(wrappedValue, "min-w-0 flex-1 text-sm text-muted-foreground")}>{value}</span>}
           <Status presentation={setupPresentation(status)} className="ml-auto" />
         </li>
