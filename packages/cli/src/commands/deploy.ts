@@ -17,11 +17,21 @@ interface DeploySummary {
   readonly receipt?: DeploymentReceipt;
 }
 
+function isExecutableFile(candidate: string): boolean {
+  try {
+    if (!fs.statSync(candidate).isFile()) return false;
+    if (process.platform !== "win32") fs.accessSync(candidate, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function findAlchemyBin(rootDir: string): string | undefined {
   const name = process.platform === "win32" ? "alchemy.cmd" : "alchemy";
   for (let dir = path.resolve(rootDir); ; ) {
     const candidate = path.join(dir, "node_modules", ".bin", name);
-    if (fs.existsSync(candidate)) return candidate;
+    if (isExecutableFile(candidate)) return candidate;
     const parent = path.dirname(dir);
     if (parent === dir) return undefined;
     dir = parent;
