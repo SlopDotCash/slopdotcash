@@ -68,6 +68,32 @@ pure val policyValues = Set(
 )
 ```
 
+### An open security bounty reads closed from its exact UTC close time, and a close time that is not one closes it without hiding the project
+
+A published security program's capacity either never closes (`closesAt` null
+or absent) or closes at an exact UTC instant written
+`YYYY-MM-DDTHH:MM:SS.mmmZ`, the only form its
+[publication](../security/program.md) accepts. The shell reads the close time
+at its boundary: no close time, that instant in milliseconds, or unreadable
+when the text is anything else (a date alone, no milliseconds, an offset, or
+a day the calendar lacks). An open program still reads open before its
+instant and closed from it on. An unreadable close time cannot be the
+published one, so the program reads closed: no card, list or offer
+advertises it as open. Only the program's status changes; the project stays
+listed by its other rules and its page opens as before. Programs that are
+not open keep their status.
+
+```quint
+type BountyClose = NeverCloses | ClosesAt({ ms: int }) | UnreadableClose
+pure def stillOpenAt(close: BountyClose, nowMs: int): bool =
+  match close { | NeverCloses => true | ClosesAt(c) => nowMs < c.ms | UnreadableClose => false }
+pure def lawUnreadableCloseReadsClosed(nowMs: int): bool = not(stillOpenAt(UnreadableClose, nowMs))
+pure def lawNoCloseStaysOpen(nowMs: int): bool = stillOpenAt(NeverCloses, nowMs)
+pure def lawOpenUntilItsInstant(ms: int, nowMs: int): bool = stillOpenAt(ClosesAt({ ms: ms }), nowMs) iff nowMs < ms
+pure val nowMsValues = Set(0, 1000, 2000)
+pure val msValues = Set(1000, 1500)
+```
+
 ### A published maintainer share shows this month's share, and next month's while a change waits
 
 The project page, the home card and /sponsors show the project's

@@ -91,8 +91,13 @@ export const onlyBountyOnlyProgramsReplaceOrdinaryWork = vectors<CardProject, bo
   [ethPool, false],
 ], hasBountyOverview);
 
-// spec/security/program.md, "Receipt terms come only from the open published revision"
+// spec/security/program.md, "Receipt terms come only from the open published revision"; spec/frontend/views.md, "An open security bounty reads closed from its exact UTC close time, and a close time that is not one closes it without hiding the project"
 export const anOpenBountyPastItsCloseReadsClosed = vectors<CardProject, RewardSummary[]>([
+  [bountyAt("open", "2999-01-01"), [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "critical-loss-of-funds" }]],
+  [bountyAt("open", "2999-01-01T00:00:00Z"), [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "critical-loss-of-funds" }]],
+  [bountyAt("open", "2999-01-01T00:00:00.000+00:00"), [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "critical-loss-of-funds" }]],
+  [bountyAt("open", "2999-02-30T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "critical-loss-of-funds" }]],
+  [bountyAt("paused", "2999-01-01"), [{ kind: "security-bounty", amount: "$10k", status: "paused", eligibility: "critical-loss-of-funds" }]],
   [bountyAt("open", "2999-01-01T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "open", eligibility: "critical-loss-of-funds" }]],
   [bountyAt("open", null), [{ kind: "security-bounty", amount: "$10k", status: "open", eligibility: "critical-loss-of-funds" }]],
   [bountyAt("open", "2000-01-01T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "critical-loss-of-funds" }]],

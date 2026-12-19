@@ -1,9 +1,10 @@
-// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"; spec/security/program.md, "Receipt terms come only from the open published revision"
+// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"; spec/security/program.md, "Receipt terms come only from the open published revision"; spec/frontend/views.md, "An open security bounty reads closed from its exact UTC close time, and a close time that is not one closes it without hiding the project"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import type { Chain } from "@repo/settlement/kernels/networks";
-import { type BountyMode, bountyOverview, type CardPolicy, type CardVariant, cardNamesBounty, cardVariants } from "../../gen/frontend__views.ts";
+import { type BountyClose, type BountyMode, bountyOverview, type CardPolicy, type CardVariant, cardNamesBounty, cardVariants, stillOpenAt } from "../../gen/frontend__views.ts";
 import { type AssetKind, assetSymbol } from "./assetText.ts";
 import { assetUrl } from "./explorers.ts";
+import { isExactUtc } from "./instant.ts";
 
 export type SecurityProgramStatus = "draft" | "pending-approval" | "open" | "paused" | "closed";
 
@@ -62,9 +63,9 @@ function compactWhole(value: string): string {
 
 /** @throws {never} */
 export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "closesAt">, nowMs: number = Date.now()): SecurityProgramStatus {
-  if (bounty.status !== "open" || bounty.closesAt == null) return bounty.status;
-  const closesAtMs = Date.parse(bounty.closesAt);
-  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : bounty.status;
+  if (bounty.status !== "open") return bounty.status;
+  const close: BountyClose = bounty.closesAt == null ? { tag: "NeverCloses" } : isExactUtc(bounty.closesAt) ? { tag: "ClosesAt", ms: Date.parse(bounty.closesAt) } : { tag: "UnreadableClose" };
+  return stillOpenAt(close, nowMs) ? "open" : "closed";
 }
 
 /** @throws {never} */

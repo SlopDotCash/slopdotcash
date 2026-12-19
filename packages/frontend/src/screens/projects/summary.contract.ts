@@ -4,7 +4,7 @@ import { projectRewardSummaries, type RewardSummary } from "../../kernels/reward
 import { vectors } from "../../kernels/vectors.ts";
 import { listedThisMonth } from "../../../gen/frontend__poolListing.ts";
 import { bountyProject, project, unpromised } from "./fixtures.ts";
-import type { ShownProject } from "./project.schema.ts";
+import { projectOf, type ShownProject } from "./project.schema.ts";
 import { projectFunding, projectListing, shownPool } from "./summary.ts";
 
 interface Case {
@@ -57,3 +57,29 @@ export const theInstallPanelReadsAProgramPastItsCloseAsClosed = vectors<ShownPro
     networkPays: () => true,
     nowMs: decemberMs,
   })));
+
+const listedRecord = (closesAt: string | null) => ({
+  id: "demo",
+  slug: "demo",
+  name: "Demo",
+  description: "Demo project",
+  status: "active",
+  listingTier: "community",
+  steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" } },
+  links: { repository: "https://github.com/demo/demo" },
+  repositories: [{ id: "demo/demo" }],
+  reward: { kind: "monthly-pool", monthlyCapMinor: "0", monthlyCapDisplay: "$0" },
+  securityBounty: { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "10000000000" }, funding: { state: "pledged" }, capacity: { closesAt } },
+});
+
+// spec/frontend/views.md, "An open security bounty reads closed from its exact UTC close time, and a close time that is not one closes it without hiding the project"
+export const anUnreadableCloseTimeClosesTheBountyAndKeepsTheProject = vectors<string | null, RewardSummary[] | undefined>([
+  ["2999-01-01T00:00:00.000Z", [{ kind: "security-bounty", amount: "$10k", status: "open", eligibility: "in-scope-security" }]],
+  [null, [{ kind: "security-bounty", amount: "$10k", status: "open", eligibility: "in-scope-security" }]],
+  ["2999-01-01", [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "in-scope-security" }]],
+  ["2999-01-01T00:00:00Z", [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "in-scope-security" }]],
+  ["2999-02-30T00:00:00.000Z", [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "in-scope-security" }]],
+], (closesAt) => {
+  const shown = projectOf(listedRecord(closesAt));
+  return shown && projectRewardSummaries(shown);
+});

@@ -14,6 +14,7 @@ import { defaultMinor, maxMinor, minMinor, type RepositoryLookup, stableDecimals
 import type { IntegrationBranchChoice, StoredRepository } from "../../../flows/projects/github.vibe";
 import { boundedContribution, boundedText, type FundingChoice, type MonthlyPoolValue, monthlyCapDisplay, monthlyPoolValue, type RewardAssetKind, rewardFields, validRepositoryPath } from "../../../flows/projects/proposal.ts";
 import { type AssetKind, assetSymbol, formatRewardCapDisplay } from "../../../kernels/assetText.ts";
+import { isExactUtc } from "../../../kernels/instant.ts";
 import { contributionLabels, type SkillRuleField, skillRuleFields } from "../fields/contribution.ts";
 import { type LinkInput, normalizeWebsiteInput, normalizeXInput, withOwnerLinks, xInputValue } from "../../../kernels/projectLinks.ts";
 import { rewardNetwork, tokenProblem } from "../fields/rewardAsset.ts";
@@ -302,16 +303,11 @@ interface Entries {
 }
 
 const catchUpMaxDays = 14;
-const isoInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
-
-function isIsoInstant(value: unknown): value is string {
-  return typeof value === "string" && isoInstant.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
-}
 
 /** @throws {never} */
 export function catchUpEnd(manifest: Pick<ManagedManifest, "slopbot">, now: Date): string | null {
   const until = manifest.slopbot?.catchUpUntil;
-  return isIsoInstant(until) && Date.parse(until) > now.getTime() ? until : null;
+  return isExactUtc(until) && Date.parse(until) > now.getTime() ? until : null;
 }
 
 /** @throws {never} */
@@ -681,7 +677,7 @@ function capSummary(slopbot: unknown): string {
 
 function catchUpSummary(slopbot: unknown, nowMs: number): string {
   const until = recordOf(slopbot).catchUpUntil;
-  if (!isIsoInstant(until) || Date.parse(until) <= nowMs) return "Off";
+  if (!isExactUtc(until) || Date.parse(until) <= nowMs) return "Off";
   return `Until ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(until))}`;
 }
 
