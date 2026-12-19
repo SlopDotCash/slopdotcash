@@ -2,6 +2,7 @@
 import type { LeaderboardSnapshot } from "../client/snapshot/schema.vibe"
 import type { Award, Penalty, Revision as Row } from "../kernels/records/canonical.ts"
 import { pointKey } from "../kernels/records/ids.vibe"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import { type Repositories, type Store, command, countsFromDay, instant, projectOf, ruleOf, workCounts } from "./ledger.vibe"
 import { appended, commit, flush, rowsOf, samePenalty, sendAll } from "./rows.vibe"
 import { type PenaltyEvidence, penaltyAmount } from "../../gen/points__journal.effect.vibe"
@@ -64,7 +65,7 @@ effect function candidatesOf(store: Store, repositories: Repositories, snapshot:
     candidates.set(prior.award.key, { ...prior, penalty: { ...prior.penalty, reversedAt: evidence.reversedAt, reversal: evidence.reversal } })
   }
   return [...candidates.values()].sort((left, right) =>
-    left.award.occurredAt.localeCompare(right.award.occurredAt) || left.award.workUnitId.localeCompare(right.award.workUnitId))
+    compareCodeUnits(left.award.occurredAt, right.award.occurredAt) || compareCodeUnits(left.award.workUnitId, right.award.workUnitId))
 }
 
 effect function recordCandidate(store: Store, repositories: Repositories, candidate: Candidate, digest: string, recordedAt: string) {
