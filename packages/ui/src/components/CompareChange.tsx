@@ -23,22 +23,24 @@ export type CompareChangeProps = Omit<ComponentProps<"dl">, "children"> & {
 
 /** What a change replaces: each value now beside the value proposed. */
 export function CompareChange({ changes, currentLabel = "Current", proposedLabel = "Proposed", className, ...props }: CompareChangeProps) {
+  const currentName = currentLabel.trim() || "Current";
+  const proposedName = proposedLabel.trim() || "Proposed";
   const value = (exact: boolean | undefined) => (exact ? { tabIndex: 0, className: exactValue } : { className: "min-w-0 wrap-anywhere" });
   return (
     <dl className={cn("grid grid-cols-1 gap-x-4 gap-y-3 text-sm sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] sm:items-baseline sm:gap-y-2", className)} {...props}>
-      {changes.map(({ label, current, proposed, exact }) => (
-        <div key={label} className="flex flex-col gap-1 border-b border-border pb-2 last:border-0 last:pb-0 sm:col-span-3 sm:grid sm:grid-cols-subgrid sm:items-baseline sm:border-0 sm:pb-0">
+      {changes.map(({ label, current, proposed, exact }, index) => (
+        <div key={`${label}-${index}`} className="flex flex-col gap-1 border-b border-border pb-2 last:border-0 last:pb-0 sm:col-span-3 sm:grid sm:grid-cols-subgrid sm:items-baseline sm:border-0 sm:pb-0">
           <dt className="text-muted-foreground">{label}</dt>
           <dd className="flex min-w-0 text-muted-foreground">
             <span {...value(exact)}>
-              <span className="sr-only">{currentLabel}: </span>
+              <span className="sr-only">{currentName}: </span>
               {current}
             </span>
           </dd>
           <dd className="flex min-w-0 items-center gap-2 font-medium text-foreground sm:gap-3">
             <ArrowRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             <span {...value(exact)}>
-              <span className="sr-only">{proposedLabel}: </span>
+              <span className="sr-only">{proposedName}: </span>
               {proposed}
             </span>
           </dd>
