@@ -29,6 +29,53 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites cscope", () => {
+  it("counts the cross-reference files a cscope -b run writes", () => {
+    expect(shellWrites("cscope -b", "/repo")).toEqual(["/repo/cscope.out"]);
+    expect(shellWrites("cscope -bR", "/repo")).toEqual(["/repo/cscope.out"]);
+    expect(shellWrites("cscope -b *.c", "/repo")).toEqual(["/repo/cscope.out"]);
+    expect(shellWrites("cscope -b -f gen/cscope.out src/main.c", "/repo")).toEqual(["/repo/gen/cscope.out"]);
+    expect(shellWrites("cscope -bfgen/cscope.out src/main.c", "/repo")).toEqual(["/repo/gen/cscope.out"]);
+    expect(shellWrites("cscope -b -f old.out -f gen/cscope.out src/main.c", "/repo")).toEqual(["/repo/gen/cscope.out"]);
+    expect(shellWrites("cscope -bq", "/repo")).toEqual(["/repo/cscope.out", "/repo/cscope.in.out", "/repo/cscope.po.out"]);
+    expect(shellWrites("cscope -b -q -f gen/xyz src/main.c", "/repo")).toEqual(["/repo/gen/xyz", "/repo/gen/xyz.in", "/repo/gen/xyz.po"]);
+    expect(shellWrites("cscope -b -q -f gen/cscope.out src/main.c", "/repo")).toEqual(["/repo/gen/cscope.out"]);
+    expect(shellWrites("cscope -b -I include -i cscope.files -s src -p 2 -k -u -v", "/repo")).toEqual(["/repo/cscope.out"]);
+    expect(shellWrites("cscope -b -i -", "/repo")).toEqual(["/repo/cscope.out"]);
+    expect(shellWrites("npx cscope -b -f gen/cscope.out", "/repo")).toEqual(["/repo/gen/cscope.out"]);
+    expect(shellWrites("pnpm exec cscope -b -f gen/cscope.out", "/repo")).toEqual(["/repo/gen/cscope.out"]);
+    expect(shellWrites("/usr/bin/cscope -b -f gen/cscope.out", "/repo")).toEqual(["/repo/gen/cscope.out"]);
+    expect(shellWrites("cd gen && cscope -b", "/repo")).toEqual(["/repo/gen/cscope.out"]);
+  });
+
+  it("does not count interactive, no-update, remove-on-exit or help forms", () => {
+    for (const command of [
+      "cscope",
+      "cscope src/main.c",
+      "cscope -R src/main.c",
+      "cscope -d -b",
+      "cscope -b -X",
+      "cscope -l",
+      "cscope -L -0main",
+      "cscope -h",
+      "cscope -V",
+      "cscope --help",
+      "cscope --version",
+      "cscope -b -- src/main.c",
+      "cscope -b -z src/main.c",
+      "cscope -b -f",
+      "cscope -b -f -ugly src/main.c",
+      "cscope -b -f gen/* src/main.c",
+      "cscope -b -p two",
+      "cscope -b $FILES",
+      "cscope src/main.c -b",
+      "echo cscope -b",
+    ]) {
+      expect(shellWrites(command, "/repo")).toEqual([]);
+    }
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
