@@ -10,23 +10,32 @@ export interface RepositoryIdentity {
 export function repositoryIdentity(projects: ReadonlyArray<{ readonly repositories: ReadonlyArray<Pick<RegistryRepository, "id" | "aliases">> }>): RepositoryIdentity {
   const byName = new Map<string, string>()
   const byLegacy = new Map<string, string>()
+  const ambiguousNames = new Set<string>()
+  const ambiguousLegacy = new Set<string>()
+  const claim = (map: Map<string, string>, ambiguous: Set<string>, key: string, identity: string) => {
+    const known = map.get(key)
+    if (known !== undefined && known !== identity) ambiguous.add(key)
+    else map.set(key, identity)
+  }
   for (const project of projects) {
     for (const repository of project.repositories) {
       const identity = `registry:${repository.id.toLowerCase()}`
       for (const name of [repository.id, ...(repository.aliases ?? [])]) {
-        byName.set(name.toLowerCase(), identity)
+        claim(byName, ambiguousNames, name.toLowerCase(), identity)
         const holder = legacyHolder(name)
-        if (holder !== undefined) byLegacy.set(holder, identity)
+        if (holder !== undefined) claim(byLegacy, ambiguousLegacy, holder, identity)
       }
     }
   }
   return {
     historical: (repository) => byName.has(repository.toLowerCase()) || legacyHolder(repository) !== undefined,
     canonical: (repository) => {
+      if (ambiguousNames.has(repository.toLowerCase())) return undefined
       const registered = byName.get(repository.toLowerCase())
       if (registered !== undefined) return registered
       const holder = legacyHolder(repository)
-      return holder === undefined ? undefined : byLegacy.get(holder) ?? `legacy:${holder}`
+      if (holder === undefined || ambiguousLegacy.has(holder)) return undefined
+      return byLegacy.get(holder) ?? `legacy:${holder}`
     },
   }
 }
