@@ -304,6 +304,206 @@ function isRedactedToken(value: string): boolean {
   }
 }
 
+/**
+ * Path segments that announce the following segment is a credential: the
+ * password-reset / email-verify / invite / magic-link / webhook / unsubscribe
+ * link family, where the secret rides in the path instead of a query
+ * parameter, a header, or userinfo. Judged by segment word, so
+ * `password-reset-confirm`, `email_verify` and `accept-invite` all count.
+ */
+const SECRET_PATH_TRIGGER_WORDS = new Set([
+  "reset",
+  "verify",
+  "verification",
+  "confirm",
+  "confirmation",
+  "activate",
+  "activation",
+  "invite",
+  "invitation",
+  "magic",
+  "unsubscribe",
+  "recovery",
+  "webhook",
+  "webhooks",
+  "hooks",
+]);
+
+/** Whole-segment triggers whose bare word is too common to match inside a compound segment. */
+const SECRET_PATH_TRIGGER_SEGMENTS = new Set([
+  "token",
+  "access-token",
+  "refresh-token",
+  "auth-token",
+  "api-token",
+  "download-token",
+  "file-token",
+  "share-token",
+  "secret",
+  "hook",
+  "session",
+  "auth",
+  "login",
+  "join",
+  "claim",
+  "redeem",
+  "recover",
+  "password",
+  "passwd",
+  "passwordless",
+  "login-link",
+  "signin-link",
+  "sign-in-link",
+  "opt-out",
+  "otp",
+  "totp",
+  "validate",
+  "validation",
+]);
+
+/** Segment words that follow a trigger in documentation/navigation, never an id before a token. */
+const PATH_NAVIGATION_SEGMENTS = new Set([
+  "docs",
+  "doc",
+  "help",
+  "guide",
+  "guides",
+  "examples",
+  "example",
+  "settings",
+  "events",
+  "event",
+  "login",
+  "logout",
+  "callback",
+  "confirm",
+  "accept",
+  "decline",
+  "success",
+  "complete",
+  "done",
+  "expired",
+  "invalid",
+  "new",
+  "edit",
+  "list",
+  "history",
+  "price",
+  "prices",
+]);
+
+const PATH_SEGMENT_EXTENSION_RE = /\.(?:html?|php|aspx?|jsp|json|txt)$/i;
+
+function decodePathSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/** Normalised trigger name for a path segment, or undefined when the segment announces no credential. */
+function secretPathTrigger(segment: string): string | undefined {
+  const normalized = decodePathSegment(segment)
+    .split(";")[0]!
+    .replace(PATH_SEGMENT_EXTENSION_RE, "")
+    .toLowerCase()
+    .replaceAll("_", "-");
+  if (SECRET_PATH_TRIGGER_SEGMENTS.has(normalized)) return normalized;
+  for (const word of normalized.split("-")) {
+    if (SECRET_PATH_TRIGGER_WORDS.has(word)) return normalized;
+  }
+  return undefined;
+}
+
+/**
+ * Whether a path segment looks like an opaque credential rather than a slug:
+ * long enough, drawn from more than one character class (or hex/UUID/numeric),
+ * and not a hyphenated word slug such as `how-to-reset-your-password`.
+ */
+function isCredentialLikePathSegment(segment: string): boolean {
+  if (isRedactedToken(segment)) return false;
+  const core = decodePathSegment(segment).replace(PATH_SEGMENT_EXTENSION_RE, "");
+  if (core.length < 10) return false;
+  if (/^(?:[a-z]+|\d+)(?:-[a-z]+)+(?:-\d+)?$/.test(core)) return false;
+  if (/^[a-z]+$/.test(core)) return false;
+  if (/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(core)) return true;
+  if (/^\d+$/.test(core)) return core.length >= 16;
+  if (!/^[A-Za-z0-9._~+/=-]+$/.test(core)) return false;
+  const hasDigit = /\d/.test(core);
+  const hasLower = /[a-z]/.test(core);
+  const hasUpper = /[A-Z]/.test(core);
+  const hasSymbol = /[-._~+/=]/.test(core);
+  if (/^[0-9a-fA-F]+$/.test(core) && core.length >= 16 && hasDigit && (hasLower || hasUpper || core.length >= 32)) {
+    return true;
+  }
+  const classes = [hasDigit, hasLower, hasUpper, hasSymbol].filter(Boolean).length;
+  if (core.length >= 20 && classes >= 2) return true;
+  if (core.length >= 16 && hasDigit && (hasUpper || hasSymbol)) return true;
+  return hasDigit && hasLower && hasUpper;
+}
+
+/** Whether a segment can be the id half of an `<id>/<token>` pair (webhook id, reset uid). */
+function isPathIdSegment(segment: string): boolean {
+  const core = decodePathSegment(segment);
+  if (!core || core.length > 32 || isRedactedToken(core)) return false;
+  if (PATH_NAVIGATION_SEGMENTS.has(core.toLowerCase())) return false;
+  return /^[A-Za-z0-9._~-]+$/.test(core);
+}
+
+/**
+ * Indexes of credential segments in a split path, mapped to their trigger.
+ * Covers both `/reset/<token>` and the `<id>/<token>` shape
+ * (`/webhooks/<id>/<token>`, `/reset/<uid>/<token>`).
+ */
+function secretPathSegmentIndexes(segments: readonly string[]): Map<number, string> {
+  const found = new Map<number, string>();
+  for (let i = 0; i < segments.length; i += 1) {
+    const trigger = secretPathTrigger(segments[i]!);
+    if (!trigger) continue;
+    const next = segments[i + 1];
+    if (next === undefined) continue;
+    if (isCredentialLikePathSegment(next)) found.set(i + 1, trigger);
+    const afterNext = segments[i + 2];
+    if (
+      afterNext !== undefined &&
+      isPathIdSegment(next) &&
+      decodePathSegment(afterNext).replace(PATH_SEGMENT_EXTENSION_RE, "").length >= 16 &&
+      isCredentialLikePathSegment(afterNext)
+    ) {
+      found.set(i + 2, trigger);
+    }
+  }
+  return found;
+}
+
+function redactPathSegment(segment: string): string {
+  const ext = PATH_SEGMENT_EXTENSION_RE.exec(decodePathSegment(segment));
+  return ext ? `${REDACTED}${ext[0]}` : REDACTED;
+}
+
+/** Redact credential segments from a slash-separated path, preserving every other segment. */
+function redactSecretPathSegments(path: string): string {
+  if (!path.includes("/")) return path;
+  const segments = path.split("/");
+  const secret = secretPathSegmentIndexes(segments);
+  if (secret.size === 0) return path;
+  return segments.map((segment, i) => (secret.has(i) ? redactPathSegment(segment) : segment)).join("/");
+}
+
+const INLINE_PATH_RE = /(?:\/[A-Za-z0-9._~%+=-]+){2,}/g;
+
+/** Redact path credentials in free text: log lines, bare relative paths, scheme-less links. */
+function redactInlinePathCredentials(text: string): string {
+  INLINE_PATH_RE.lastIndex = 0;
+  return text.replace(INLINE_PATH_RE, (matched) => {
+    const trailing = /[.,;:!?]+$/.exec(matched);
+    const core = trailing ? matched.slice(0, -trailing[0].length) : matched;
+    if (!core.includes("/")) return matched;
+    return redactSecretPathSegments(core) + (trailing ? trailing[0] : "");
+  });
+}
+
 function redactPatternMatches(text: string): string {
   let out = text;
   for (const pattern of SECRET_VALUE_PATTERNS) {
@@ -321,7 +521,7 @@ function redactParamString(raw: string): string {
     if (isSecretParamName(k)) {
       next.append(k, v === "" ? "" : REDACTED);
     } else {
-      next.append(k, redactPatternMatches(v));
+      next.append(k, redactPatternMatches(redactInlinePathCredentials(v)));
     }
   }
   return next.toString().replaceAll("%5BREDACTED%5D", REDACTED);
@@ -372,7 +572,7 @@ function redactInlineParamsAndPatterns(text: string): string {
   const scrubbed = text.replace(INLINE_SECRET_PARAM_RE, (full, sep: string, param: string, val: string) =>
     isRedactedToken(val) ? full : `${sep}${param}=${REDACTED}`,
   );
-  return redactPatternMatches(scrubbed);
+  return redactPatternMatches(redactInlinePathCredentials(scrubbed));
 }
 
 function redactParsedUrl(rawUrl: string): string | undefined {
@@ -389,7 +589,7 @@ function redactParsedUrl(rawUrl: string): string | undefined {
         if (isSecretParamName(key)) {
           nextParams.append(key, value === "" ? "" : REDACTED);
         } else {
-          nextParams.append(key, redactPatternMatches(value));
+          nextParams.append(key, redactPatternMatches(redactInlinePathCredentials(value)));
         }
       }
       const serialized = nextParams.toString().replaceAll("%5BREDACTED%5D", REDACTED);
@@ -397,9 +597,19 @@ function redactParsedUrl(rawUrl: string): string | undefined {
     }
     if (parsed.hash && parsed.hash.length > 1) {
       const frag = parsed.hash.slice(1);
-      parsed.hash = `#${redactParamString(frag)}`;
+      if (frag.startsWith("/")) {
+        // Hash-routed magic/reset links: #/reset/<token>?next=…
+        const q = frag.indexOf("?");
+        const fragPath = q === -1 ? frag : frag.slice(0, q);
+        const fragQuery = q === -1 ? "" : frag.slice(q + 1);
+        parsed.hash = `#${redactPatternMatches(redactSecretPathSegments(fragPath))}${
+          fragQuery ? `?${redactParamString(fragQuery)}` : ""
+        }`;
+      } else {
+        parsed.hash = `#${redactPatternMatches(redactInlinePathCredentials(redactParamString(frag)))}`;
+      }
     }
-    let pathname = redactPatternMatches(parsed.pathname);
+    let pathname = redactPatternMatches(redactSecretPathSegments(parsed.pathname));
     if (isAbsolute && RPC_PATH_HOST_RE.test(parsed.hostname)) {
       pathname = pathname.replace(RPC_PATH_KEY_RE, `$1${REDACTED}$3`);
     }
@@ -587,9 +797,20 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
         }
       }
     }
+    scanSecretPathSegments(parsed.pathname, currentPath, out);
     if (parsed.hash && parsed.hash.length > 1) {
       const frag = parsed.hash.slice(1);
-      if (frag.includes("=")) {
+      if (frag.startsWith("/")) {
+        const q = frag.indexOf("?");
+        scanSecretPathSegments(q === -1 ? frag : frag.slice(0, q), currentPath, out);
+        if (q !== -1) {
+          for (const [fragKey, fragVal] of new URLSearchParams(frag.slice(q + 1))) {
+            if (!isRedactedToken(fragVal) && isSecretParamName(fragKey)) {
+              out.push({ path: `${currentPath}#${fragKey}`, reason: `unredacted-secret-fragment:${fragKey}` });
+            }
+          }
+        }
+      } else if (frag.includes("=")) {
         for (const [fragKey, fragVal] of new URLSearchParams(frag)) {
           if (isRedactedToken(fragVal)) continue;
           if (isSecretParamName(fragKey)) {
@@ -605,6 +826,34 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
     return true;
   } catch {
     return false;
+  }
+}
+
+function pushPathSecretMatch(trigger: string, currentPath: string, out: SecretMatch[]): void {
+  const matchPath = `${currentPath}/${trigger}`;
+  const reason = `unredacted-secret-path:${trigger}`;
+  if (!out.some((m) => m.path === matchPath && m.reason === reason)) {
+    out.push({ path: matchPath, reason });
+  }
+}
+
+function scanSecretPathSegments(path: string, currentPath: string, out: SecretMatch[]): void {
+  if (!path.includes("/")) return;
+  const segments = path.split("/");
+  for (const [index, trigger] of secretPathSegmentIndexes(segments)) {
+    // A segment already matching a known credential shape is reported by the pattern scan.
+    if (matchStringSecretPatterns(decodePathSegment(segments[index]!)).length === 0) {
+      pushPathSecretMatch(trigger, currentPath, out);
+    }
+  }
+}
+
+function scanInlinePathCredentials(value: string, currentPath: string, out: SecretMatch[]): void {
+  INLINE_PATH_RE.lastIndex = 0;
+  for (const m of value.matchAll(INLINE_PATH_RE)) {
+    const trailing = /[.,;:!?]+$/.exec(m[0]);
+    const core = trailing ? m[0].slice(0, -trailing[0].length) : m[0];
+    scanSecretPathSegments(core, currentPath, out);
   }
 }
 
@@ -646,6 +895,7 @@ function scanHeaderValue(headerName: string, headerVal: unknown, childPath: stri
     }
   }
   scanInlineSecretParams(headerVal, childPath, out);
+  scanInlinePathCredentials(headerVal, childPath, out);
   for (const reason of matchStringSecretPatterns(headerVal)) {
     out.push({ path: childPath, reason });
   }
@@ -676,6 +926,7 @@ function scanSecretsInner(
       }
     }
     scanInlineSecretParams(value, currentPath, out);
+    scanInlinePathCredentials(value, currentPath, out);
     if (patterns.length === 0 && !sawEvmPrivateKey && inheritedSecretKey !== undefined) {
       out.push({ path: currentPath, reason: `unredacted-secret-field:${inheritedSecretKey}` });
     }

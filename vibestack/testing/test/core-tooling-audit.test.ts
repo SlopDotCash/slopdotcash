@@ -144,6 +144,77 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts credentials carried in a URL path segment, not just query, header, or userinfo", () => {
+    const hex40 = "a94f8c2d71b64e09f3a5c8d1e6b2407f9a3c5d8e";
+    const hex32 = "9f2c41ab07d84e6f9a1b3c5d7e8f0a12";
+    const b64url = "k7F9xQ2mZ8pL4vN6rT1wY3sD5gH0jK_aB-cE";
+    const uuid = "3f9a1c2e-7b4d-4e8a-9c1f-2d5e6a7b8c9d";
+    const samples: Array<[string, string]> = [
+      [`https://app.example.test/reset-password/${hex40}`, hex40],
+      [`https://app.example.test/password/reset/${b64url}`, b64url],
+      [`https://app.example.test/verify-email/${uuid}`, uuid],
+      [`https://app.example.test/email/confirm/${hex32}`, hex32],
+      [`https://app.example.test/activate/${b64url}`, b64url],
+      [`https://app.example.test/invite/aB3dEf7Gh9Jk`, "aB3dEf7Gh9Jk"],
+      [`https://app.example.test/accept-invite/${hex32}`, hex32],
+      [`https://app.example.test/magic-link/${b64url}`, b64url],
+      [`https://chat.example.test/hooks/xK9mQ2wZ8pL4vN6rT1wY3sD5`, "xK9mQ2wZ8pL4vN6rT1wY3sD5"],
+      [`https://app.example.test/webhooks/123456789/xK9mQ2wZ8pL4vN6rT1wY3sD5`, "xK9mQ2wZ8pL4vN6rT1wY3sD5"],
+      [`https://app.example.test/reset/MQ/${hex40}`, hex40],
+      [`https://app.example.test/unsubscribe/${b64url}`, b64url],
+      [`https://app.example.test/recovery/${hex32}`, hex32],
+      [`https://app.example.test/token/${hex40}`, hex40],
+      [`https://app.example.test/session/${hex32}`, hex32],
+      [`https://app.example.test/#/reset/${hex40}`, hex40],
+      [`GET /reset/${hex40} HTTP/1.1 200`, hex40],
+      [`/verify/${uuid}`, uuid],
+      [`https://app.example.test/cb?next=/reset/${hex40}&page=2`, hex40],
+    ];
+    for (const [sample, token] of samples) {
+      const scrubbed = redactStringSecrets(sample);
+      expect(scrubbed).not.toContain(token);
+      expect(findSecrets(sample).length).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed)).toEqual([]);
+    }
+    // Neighbouring ids, parameters, and extensions survive.
+    expect(redactStringSecrets(`https://app.example.test/webhooks/123456789/xK9mQ2wZ8pL4vN6rT1wY3sD5`)).toContain(
+      "123456789",
+    );
+    expect(redactStringSecrets(`https://app.example.test/reset/${hex40}?page=2`)).toContain("page=2");
+    expect(redactStringSecrets(`https://app.example.test/reset/${hex40}.html`)).toContain("[REDACTED].html");
+    // Payload, header, and redactUrl surfaces share the predicate.
+    const payload = { url: `https://app.example.test/reset/${hex40}`, note: `/invite/aB3dEf7Gh9Jk` };
+    expect(JSON.stringify(redactPayload(payload))).not.toContain(hex40);
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(2);
+    expect(redactHeaders({ location: `https://app.example.test/magic-link/${b64url}` }).location).not.toContain(b64url);
+    expect(redactUrl(`/reset/${hex40}`)).not.toContain(hex40);
+  });
+
+  it("leaves slug and navigation path segments after credential triggers untouched", () => {
+    const benign = [
+      "https://app.example.test/reset-password/how-to-reset-your-password",
+      "https://app.example.test/verify-email/getting-started",
+      "https://app.example.test/invite/team-alpha",
+      "https://app.example.test/webhooks/docs-and-examples",
+      "https://app.example.test/webhooks/123456789/events",
+      "https://app.example.test/token/price-history",
+      "https://app.example.test/users/3f9a1c2e-7b4d-4e8a-9c1f-2d5e6a7b8c9d",
+      "https://app.example.test/session/2026-spring-schedule",
+      "https://app.example.test/auth/login",
+      "https://app.example.test/confirm/order-12345678",
+      "https://app.example.test/magic/kingdom-tickets",
+      "https://app.example.test/join/team-alpha-2026",
+      "https://app.example.test/password/policy",
+      "GET /health/check HTTP/1.1 200",
+      "/usr/local/bin/reset-tool",
+      "https://app.example.test/reset/[REDACTED]",
+    ];
+    for (const sample of benign) {
+      expect(redactStringSecrets(sample)).toBe(sample);
+      expect(findSecrets(sample)).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
