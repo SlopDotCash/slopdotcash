@@ -23,7 +23,7 @@ function repositoryDescription(p: Proposal): string {
 }
 
 function signedAt(value: string): string {
-  return value === "" || Number.isNaN(Date.parse(value)) ? "" : new Date(value).toISOString();
+  return parseUtcInstant(value) ?? "";
 }
 
 function validLink(input: LinkInput): string | null {
