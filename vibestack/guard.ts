@@ -275,10 +275,11 @@ const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe]
 
 /**
  * The file-placement verbs: each one's options that take the next word as their value, and how its operands name
- * what it writes. `dest` verbs write their last operand (or, with several sources or a trailing slash, each source's
- * name inside it; with `-t`/`--target-directory`, each source's name inside that directory). `each` verbs write
- * every operand. `install -d` is `each` though plain `install` is `dest`, and `ln` with one operand writes that
- * name in the current directory.
+ * what it writes. `dest` verbs write their last operand and, since the command line alone cannot say whether that
+ * operand is a file or an existing directory (`cp lock.json spec` writes `spec/lock.json`), each source's name
+ * inside it too — over-approximating is the safe direction for a guard; with `-t`/`--target-directory`, each
+ * source's name inside that directory. `each` verbs write every operand. `install -d` is `each` though plain
+ * `install` is `dest`, and `ln` with one operand writes that name in the current directory.
  */
 const PLACEMENT: Record<string, { values: Set<string>; letters: string; kind: "dest" | "each"; target?: boolean }> = {
   cp: { values: new Set(["--target-directory", "--suffix"]), letters: "tS", kind: "dest", target: true },
@@ -327,7 +328,7 @@ function placement(verb: string, rest: string[]): string[] {
   if (operands.length < 2) return [];
   const dest = operands.at(-1)!, sources = operands.slice(0, -1);
   if (verb === "rsync" && /^(?:rsync:\/\/|(?:[\w.-]+@)?[\w.-]+::?)/.test(dest)) return [];
-  return sources.length > 1 || dest.endsWith("/") ? inside(dest, sources.filter((source) => !source.endsWith("/"))).concat(sources.some((source) => source.endsWith("/")) ? [dest] : []) : [dest];
+  return sources.length > 1 || dest.endsWith("/") ? inside(dest, sources.filter((source) => !source.endsWith("/"))).concat(sources.some((source) => source.endsWith("/")) ? [dest] : []) : [dest, ...inside(dest, sources)];
 }
 
 /** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and what the file-placement verbs (`cp`, `mv`, `ln`, `install`, `touch`, `mkdir`, `rsync`) put down, each resolved where it runs. */
