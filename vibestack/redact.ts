@@ -114,7 +114,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
   {
     name: "url-userinfo",
-    regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
+    regex: /\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
+  },
+  {
+    name: "url-userinfo",
+    regex: /(?<![\w/:])\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/g,
   },
 ];
 
@@ -125,7 +129,38 @@ const EVM_PRIVATE_KEY_CONTEXT_RE = /(?:private|signer|deployer|mnemonic|seed|sec
 const EVM_PRIVATE_KEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
 const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
 
-const INLINE_ABSOLUTE_URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s"'`<>()]+/gi;
+const INLINE_URL_RE = /(?:\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/|(?<![\w/:])\/\/)[^\s"'`<>()]+/gi;
+// Schemes whose inline URLs were always parsed and rewritten; every other
+// scheme (rtsp, socks5, nats, bolt, pop3, custom app schemes, ...) is only
+// rewritten when it actually carries a credential, so benign custom-scheme
+// and protocol-relative URLs stay byte-identical.
+const LEGACY_INLINE_SCHEMES = new Set([
+  "http",
+  "https",
+  "ws",
+  "wss",
+  "postgres",
+  "postgresql",
+  "mysql",
+  "mariadb",
+  "mongodb",
+  "mongodb+srv",
+  "redis",
+  "rediss",
+  "amqp",
+  "amqps",
+  "ftp",
+  "ftps",
+  "sftp",
+  "ldap",
+  "ldaps",
+  "smtp",
+  "smtps",
+]);
+// Username-only userinfo that is a public convention, never a credential
+// (ssh://git@github.com/..., ftp://anonymous@...). A password after any of
+// these is still redacted.
+const PUBLIC_URL_USERNAMES = new Set(["git", "anonymous", "ftp", "public", "guest"]);
 const INLINE_SECRET_PARAM_RE =
   /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|jwt|private[_-]?key|session[_-]?id|session|sid|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
 
@@ -304,11 +339,29 @@ function isRedactedToken(value: string): boolean {
   }
 }
 
+function urlUserinfoPasswordIsRedacted(matchedUrl: string): boolean {
+  const authorityStart = matchedUrl.indexOf("//");
+  if (authorityStart < 0) return false;
+  const rest = matchedUrl.slice(authorityStart + 2);
+  const at = rest.lastIndexOf("@");
+  if (at < 0) return false;
+  const userinfo = rest.slice(0, at);
+  const colon = userinfo.indexOf(":");
+  if (colon < 0) return false;
+  return isRedactedToken(userinfo.slice(colon + 1));
+}
+
 function redactPatternMatches(text: string): string {
   let out = text;
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
-    out = out.replace(pattern.regex, REDACTED);
+    if (pattern.name === "url-userinfo") {
+      out = out.replace(pattern.regex, (matched) =>
+        urlUserinfoPasswordIsRedacted(matched) ? matched : REDACTED,
+      );
+    } else {
+      out = out.replace(pattern.regex, REDACTED);
+    }
   }
   return out;
 }
@@ -328,7 +381,7 @@ function redactParamString(raw: string): string {
 }
 
 function isRelativeUrlString(value: string): boolean {
-  return value.startsWith("/") && (value.includes("?") || value.includes("#"));
+  return value.startsWith("/") && !value.startsWith("//") && (value.includes("?") || value.includes("#"));
 }
 
 function isUrlHeaderName(lowerKey: string): boolean {
@@ -375,6 +428,53 @@ function redactInlineParamsAndPatterns(text: string): string {
   return redactPatternMatches(scrubbed);
 }
 
+function decodeUrlComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function isCredentialLikeUsername(username: string): boolean {
+  const decoded = decodeUrlComponent(username);
+  if (PUBLIC_URL_USERNAMES.has(decoded.toLowerCase())) return false;
+  if (decoded.length >= 24) return true;
+  return decoded.length >= 12 && /[0-9]/.test(decoded) && /[A-Za-z]/.test(decoded);
+}
+
+function urlSchemeOf(rawUrl: string): string {
+  const match = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//.exec(rawUrl);
+  return match ? match[1]!.toLowerCase() : "";
+}
+
+/**
+ * Whether the userinfo of a parsed URL carries a credential: any real
+ * password, or a username-only token. Public usernames (git, anonymous)
+ * never count on their own; on non-legacy schemes a short plain username
+ * (rtsp://admin@cam) does not count either, while legacy schemes keep
+ * treating every non-public username as a credential.
+ */
+function parsedUrlUserinfoIsSecret(parsed: URL, scheme: string): boolean {
+  if (parsed.password && !isRedactedToken(parsed.password)) return true;
+  if (parsed.password) return false;
+  if (!parsed.username || isRedactedToken(parsed.username)) return false;
+  if (PUBLIC_URL_USERNAMES.has(decodeUrlComponent(parsed.username).toLowerCase())) return false;
+  return LEGACY_INLINE_SCHEMES.has(scheme) || isCredentialLikeUsername(parsed.username);
+}
+
+function parsedUrlHasSecretParams(parsed: URL): boolean {
+  for (const [key, value] of parsed.searchParams) {
+    if (value !== "" && !isRedactedToken(value) && isSecretParamName(key)) return true;
+  }
+  if (parsed.hash.length > 1 && parsed.hash.includes("=")) {
+    for (const [key, value] of new URLSearchParams(parsed.hash.slice(1))) {
+      if (value !== "" && !isRedactedToken(value) && isSecretParamName(key)) return true;
+    }
+  }
+  return false;
+}
+
 function redactParsedUrl(rawUrl: string): string | undefined {
   const isAbsolute = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(rawUrl);
   const isRelative = !isAbsolute && (rawUrl.startsWith("/") || rawUrl.startsWith("?") || rawUrl.startsWith("#"));
@@ -407,7 +507,13 @@ function redactParsedUrl(rawUrl: string): string | undefined {
       pathname = pathname.replace(ANKR_PATH_KEY_RE, `$1${REDACTED}`);
     }
     parsed.pathname = pathname;
-    const full = parsed.toString();
+    const full = parsed
+      .toString()
+      .replaceAll("%5BREDACTED%5D:", `${REDACTED}:`)
+      .replaceAll("%5BREDACTED%5D@", `${REDACTED}@`);
+    if (rawUrl.startsWith("//")) {
+      return full.replace(/^https?:\/\//, "//");
+    }
     if (!isAbsolute && full.startsWith(RELATIVE_URL_SENTINEL_ORIGIN)) {
       const stripped = full.slice(RELATIVE_URL_SENTINEL_ORIGIN.length);
       if (rawUrl.startsWith("?") || rawUrl.startsWith("#")) {
@@ -435,8 +541,34 @@ export function redactStringSecrets(text: string): string {
     const parsed = redactParsedUrl(text);
     if (parsed !== undefined) return redactInlineParamsAndPatterns(parsed);
   }
-  INLINE_ABSOLUTE_URL_RE.lastIndex = 0;
-  const out = text.replace(INLINE_ABSOLUTE_URL_RE, (matchedUrl) => redactParsedUrl(matchedUrl) ?? redactInlineParamsAndPatterns(matchedUrl));
+  INLINE_URL_RE.lastIndex = 0;
+  const out = text.replace(INLINE_URL_RE, (matchedUrl) => {
+    const scheme = urlSchemeOf(matchedUrl);
+    let parsed: URL;
+    try {
+      parsed = scheme ? new URL(matchedUrl) : new URL(matchedUrl, RELATIVE_URL_SENTINEL_ORIGIN);
+    } catch {
+      return redactInlineParamsAndPatterns(matchedUrl);
+    }
+    if (
+      !LEGACY_INLINE_SCHEMES.has(scheme) &&
+      !parsedUrlUserinfoIsSecret(parsed, scheme) &&
+      !parsedUrlHasSecretParams(parsed)
+    ) {
+      return matchedUrl;
+    }
+    const redacted = redactParsedUrl(matchedUrl) ?? redactInlineParamsAndPatterns(matchedUrl);
+    // Keep a public username (git@, anonymous@) when only a secret
+    // parameter forced the rewrite and there was no password.
+    if (
+      !parsed.password &&
+      parsed.username &&
+      PUBLIC_URL_USERNAMES.has(decodeUrlComponent(parsed.username).toLowerCase())
+    ) {
+      return redacted.replace(`${REDACTED}@`, `${parsed.username}@`);
+    }
+    return redacted;
+  });
   return redactInlineParamsAndPatterns(out);
 }
 
@@ -560,7 +692,16 @@ function matchStringSecretPatterns(text: string): string[] {
   const reasons: string[] = [];
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
-    if (pattern.regex.test(text)) reasons.push(pattern.name);
+    if (pattern.name === "url-userinfo") {
+      for (const match of text.matchAll(pattern.regex)) {
+        if (!urlUserinfoPasswordIsRedacted(match[0])) {
+          reasons.push(pattern.name);
+          break;
+        }
+      }
+    } else if (pattern.regex.test(text)) {
+      reasons.push(pattern.name);
+    }
   }
   return reasons;
 }
@@ -571,10 +712,7 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
   if (!isAbsolute && !isRelative) return false;
   try {
     const parsed = isAbsolute ? new URL(rawUrl) : new URL(rawUrl, RELATIVE_URL_SENTINEL_ORIGIN);
-    if (
-      (parsed.username && !isRedactedToken(parsed.username)) ||
-      (parsed.password && !isRedactedToken(parsed.password))
-    ) {
+    if (parsedUrlUserinfoIsSecret(parsed, urlSchemeOf(rawUrl))) {
       out.push({ path: currentPath, reason: "unredacted-url-userinfo" });
     }
     for (const [paramKey, paramVal] of parsed.searchParams) {
@@ -640,8 +778,8 @@ function scanHeaderValue(headerName: string, headerVal: unknown, childPath: stri
   }
   const parsedWhole = isUrlHeaderName(headerName) && scanUrlSecrets(headerVal, childPath, out);
   if (!parsedWhole) {
-    INLINE_ABSOLUTE_URL_RE.lastIndex = 0;
-    for (const m of headerVal.matchAll(INLINE_ABSOLUTE_URL_RE)) {
+    INLINE_URL_RE.lastIndex = 0;
+    for (const m of headerVal.matchAll(INLINE_URL_RE)) {
       scanUrlSecrets(m[0]!, childPath, out);
     }
   }
@@ -670,8 +808,8 @@ function scanSecretsInner(
     const parsedWhole = (Boolean(currentKey && URL_LIKE_KEY.test(currentKey)) || isRelativeUrlString(value))
       && scanUrlSecrets(value, currentPath, out);
     if (!parsedWhole) {
-      INLINE_ABSOLUTE_URL_RE.lastIndex = 0;
-      for (const m of value.matchAll(INLINE_ABSOLUTE_URL_RE)) {
+      INLINE_URL_RE.lastIndex = 0;
+      for (const m of value.matchAll(INLINE_URL_RE)) {
         scanUrlSecrets(m[0]!, currentPath, out);
       }
     }

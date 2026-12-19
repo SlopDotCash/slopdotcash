@@ -144,6 +144,109 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts userinfo credentials in every URL scheme, not an allowlist", () => {
+    const value = "hunter2secret99";
+    const schemes = [
+      "rtsp",
+      "socks5",
+      "nats",
+      "bolt",
+      "neo4j",
+      "pop3",
+      "imap",
+      "ssh",
+      "kafka",
+      "clickhouse",
+      "couchdb",
+      "elasticsearch",
+      "cassandra",
+      "memcached",
+      "irc",
+      "sip",
+      "turn",
+      "rtmp",
+      "grpc",
+      "etcd",
+      "consul",
+      "vault",
+      "docker",
+      "mqtt",
+      "smb",
+      "vnc",
+      "telnet",
+      "odbc",
+      "myapp",
+      "custom-scheme.v2",
+    ];
+    for (const scheme of schemes) {
+      const sample = `connect ${scheme}://admin:${value}@host.internal:1234/path failed`;
+      const scrubbed = redactStringSecrets(sample);
+      expect(scrubbed).not.toContain(value);
+      expect(scrubbed).toContain("host.internal:1234/path");
+      expect(findSecrets(sample).length).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed)).toEqual([]);
+    }
+    const variants = [
+      `//admin:${value}@host.internal/path`,
+      `stream //admin:${value}@cam.internal/live now`,
+      `nats://${value}@nats.internal:4222`,
+      `RTSP://admin:${value}@cam.internal/live`,
+      `svn+ssh://admin:${value}@svn.internal/repo`,
+      `[cam](rtsp://admin:${value}@cam.internal/live)`,
+      `rtsp://:${value}@cam.internal/live`,
+      `ssh://git:${value}@github.com/org/repo.git`,
+      `myapp://host.internal/open?x-api-key=${value}&tab=profile`,
+      `myapp://host.internal/open#access_token=${value}`,
+    ];
+    for (const sample of variants) {
+      const scrubbed = redactStringSecrets(sample);
+      expect(scrubbed).not.toContain(value);
+      expect(findSecrets(sample).length).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed)).toEqual([]);
+    }
+    expect(redactStringSecrets(`connect rtsp://admin:${value}@cam.internal/live failed`)).toBe(
+      "connect rtsp://[REDACTED]:[REDACTED]@cam.internal/live failed",
+    );
+    expect(redactStringSecrets(`postgres://admin:${value}@db.internal:5432/prod`)).toBe(
+      "postgres://[REDACTED]:[REDACTED]@db.internal:5432/prod",
+    );
+    const payload = { note: `rtsp://admin:${value}@cam.internal/live`, count: 3 };
+    expect(redactPayload(payload).note).not.toContain(value);
+    expect(findSecrets(payload).length).toBeGreaterThan(0);
+    expect(findSecrets(redactPayload(payload))).toEqual([]);
+  });
+
+  it("leaves benign custom-scheme, protocol-relative, and public-username URLs byte-identical", () => {
+    const benign = [
+      "see https://docs.example.com/guide?page=2&sort=asc",
+      "mailto:someone@example.com",
+      "tel:+62-812-3456-7890",
+      "urn:isbn:9780132350884",
+      "file:///home/user/documents/report.pdf",
+      "vscode://file/home/user/project/src/index.ts:10:5",
+      "myapp://open/settings?tab=profile&theme=dark",
+      "//cdn.example.com/assets/app.js?v=123",
+      "postgres://db.internal:5432/prod?sslmode=require",
+      "ssh://git@github.com/org/repo.git",
+      "https://git@github.com/org/repo.git",
+      "ftp://anonymous@ftp.example.com/pub/file.txt",
+      "custom://host/path?sort=asc&page=2#section-2",
+      "spotify://track/4uLU6hMCjMI75M1A2tKUQC",
+      "slack://channel?team=T123&id=C456",
+      "chrome://extensions/",
+      "ws://localhost:3000/socket?room=lobby",
+      "rtsp://cam.internal/live?channel=1",
+      "rtsp://admin@cam.internal/live",
+      "note: something://else entirely",
+      "rtsp://[REDACTED]:[REDACTED]@cam.internal/live",
+      "postgres://[REDACTED]:[REDACTED]@db.internal:5432/prod",
+    ];
+    for (const sample of benign) {
+      expect(redactStringSecrets(sample)).toBe(sample);
+      expect(findSecrets(sample)).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
