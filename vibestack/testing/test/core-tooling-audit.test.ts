@@ -146,6 +146,20 @@ describe("redact.ts secret leak and DAG fixes", () => {
   });
 });
 
+describe("redact.ts fixed-prefix API keys", () => {
+  it("redacts LinkForty and ReputeCast and MailCop and WriteHuman API keys and flags them in findSecrets", () => {
+    const hex = "0123456789abcdef".repeat(4);
+    for (const token of [`dl_${hex}`, `rc_live_${hex}`, `rc_test_${hex}`, `rc_smtp_${hex}`, `rc_agent_${hex}`, `tm_live_${hex}`, `wh_live_${hex}`]) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `prefixes dl_ rc_live_ tm_live_ wh_live_ short dl_${"a".repeat(63)} long wh_live_${"b".repeat(65)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+});
+
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
   it("catches machine/casts intersection, index-type, and branded-alias bypasses and blocks src/gen exemption", async () => {
     const { ESLint, js, tseslint } = await loadEslintTools();
