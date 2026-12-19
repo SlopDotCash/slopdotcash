@@ -31,6 +31,22 @@ export function rereadsOf(dirty: DirtyList | undefined): Rereads | undefined {
   return dirty === undefined ? undefined : { dirty, failed: new Set(), malformed: new Set() }
 }
 
+export function deferredRereads(rereads: Rereads) {
+  const reasons: Array<readonly [string, string]> = []
+  const held: Rereads = {
+    dirty: { add: (nodeId, reason) => { reasons.push([nodeId, reason]) }, ids: () => reasons.map(([nodeId]) => nodeId) },
+    failed: new Set(),
+    malformed: new Set(),
+  }
+  return {
+    held,
+    settle: () => {
+      for (const id of held.failed) rereads.failed.add(id)
+      for (const [nodeId, reason] of reasons) rereads.dirty.add(nodeId, reason)
+    },
+  }
+}
+
 export function goneIds(error: unknown): ReadonlySet<string> | undefined {
   if (typeof error !== "object" || error === null || !("_tag" in error)) return undefined
   if (error._tag === "SourceNodeUnavailable" && "sources" in error && Array.isArray(error.sources)) return new Set(error.sources.map((source: { readonly nodeId: string }) => source.nodeId))

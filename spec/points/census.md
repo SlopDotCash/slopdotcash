@@ -394,6 +394,17 @@ wrong while executing your query". That is a failure of GitHub's own and not a
 refusal (operator decision, 16 December 2026): the client sends the query
 again like a gateway error, at most five times in all with a smaller page each
 time, and a batch that still fails is split like one the gateway cannot build.
+A request that shares the client with others in flight must fit beside them
+(operator decision, 19 December 2026): its own point, 200 points for each
+other one, which is what GitHub has charged a query it gave up on without
+reporting it, and 200 more for each such failure that no later answer has
+accounted for yet. When that does not fit, or no limit has been reported yet,
+it waits for another to finish; alone, it follows the rule above, so only a
+request that is alone waits for a reset. An answer is accounted before its
+place is given up. An answer that another one overtook never raises the
+remaining points of its window and never reopens an earlier window. While one
+request waits out a secondary rate limit none starts, and after it they go one
+at a time for the rest of the run; a primary REST limit holds only REST.
 Publication is outside the retry. The [ingestion read](./ingestion.md) is a
 separate REST transport with no budget of its own.
 
@@ -787,7 +798,15 @@ Operator decision, 12 December 2026. A delta reads its changed set again with
 the hydration code a full read uses and merges the result into the base. An
 item read again replaces the base's record of the same node id; if the read
 finds it no longer merged, closed or open within the window, it is dropped.
-Every base item not read again is carried unchanged. A merged pull request,
+Every base item not read again is carried unchanged. Merged pull requests are
+read again by id 25 to a query and at most four queries at a time (operator
+decision, 19 December 2026: GitHub gave up on queries of 100 that ask for
+every pull request's line counts, and one at a time they took an hour). The
+answers are joined in the order asked, and what a query found gone or
+unreadable is recorded in that order too, so the result does not depend on
+which answer came first. Each round says in one line how many ids were
+merged, open or closed pull requests, issues or none of these, and how many
+of the merged ones carry the `updatedAt` the base holds. A merged pull request,
 closed pull request or closed issue whose merge or close time is now before
 the window's start, or not before its end, leaves the merge, exactly as a
 full read at the same cutoff would leave it out. Which merged pull requests
