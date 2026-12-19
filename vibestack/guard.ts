@@ -358,6 +358,10 @@ const OUTPUTS: Record<string, OutputTool> = {
   // Compilers and bundlers: the output file or directory option.
   ...Object.fromEntries(["gcc", "g++", "cc", "c++", "clang", "clang++"].map((name) => [name, {
     out: ["-o", "-MF"], stop: ["-fsyntax-only"],
+    // Value-taking short options terminate the cluster, so the "o" in -Dfoo or -Wno-unused
+    // is never read as -o; multi-letter value forms (-std, -include, -target) match whole.
+    values: ["-D", "-I", "-W", "-x", "-B", "-b", "-V", "-L", "-l", "-u", "-e", "-m", "-std", "-include", "-isystem", "-iquote", "-idirafter", "-imacros", "-MT", "-MQ", "-MJ", "-aux-info", "-dumpbase", "-dumpdir", "-specs", "-wrapper", "-target", "--target", "-arch", "-isysroot", "--sysroot"],
+    letters: "DIWxBbVLluem",
   } as OutputTool])),
   rustc: { out: ["-o"], dir: ["--out-dir"] },
   go: { sub: ["build"], out: ["-o"], pre: ["-C"], preLetters: "C", chdir: ["-C"] },
@@ -452,12 +456,18 @@ function parseOutput(row: OutputTool, rest: string[]): ParsedOutput | undefined 
       continue;
     }
     if (/^-\d+$/.test(word)) { options.push({ name: word }); continue; }
-    const multi = [...(row.out ?? []), ...(row.dir ?? []), ...(row.chdir ?? []), ...(beforeSub ? row.pre ?? [] : row.values ?? [])]
+    const multi = [...(row.out ?? []), ...(row.dir ?? []), ...(row.chdir ?? []), ...(beforeSub ? row.pre ?? [] : row.values ?? []), ...(row.stop ?? [])]
       .find((name) => name.startsWith("-") && !name.startsWith("--") && name.length > 2 && word.startsWith(name));
     if (multi) {
-      const attached = word.slice(multi.length).replace(/^=/, "");
-      options.push({ name: multi, value: attached || rest[++at] });
-      continue;
+      // A multi-letter stop spelling (-fsyntax-only) is a flag: it takes no value, so the
+      // operand after it stays an operand. Matched whole, never as a prefix of a longer word.
+      if (row.stop?.includes(multi) && !takes(multi, beforeSub)) {
+        if (word === multi || word.startsWith(`${multi}=`)) { options.push({ name: multi }); continue; }
+      } else {
+        const attached = word.slice(multi.length).replace(/^=/, "");
+        options.push({ name: multi, value: attached || rest[++at] });
+        continue;
+      }
     }
     if (/^-[a-zA-Z]/.test(word)) {
       const letters = beforeSub ? row.preLetters ?? "" : row.letters ?? "";
@@ -549,7 +559,9 @@ function outputFiles(verb: string, rest: string[]): string[] {
   }
   const parsed = parseOutput(row, rest);
   if (!parsed) return [];
-  if (hasOption(parsed, ["--help", "--version", ...(row.stop ?? [])]) || row.stop?.some((spelling) => rest.includes(spelling))) return [];
+  // Stop spellings count only as parsed options: a "--help" consumed as -A's value, or a
+  // "--spider" consumed as --header's, is data, and the write it rides along with still counts.
+  if (hasOption(parsed, ["--help", "--version", ...(row.stop ?? [])])) return [];
   if (row.requireOperand && parsed.operands[0] !== row.requireOperand) return [];
   if (row.createOperandSub && parsed.sub === row.createOperandSub) {
     return parsed.operands[0] === "create" && parsed.operands[1] && namedTarget(parsed.operands[1]) ? [parsed.operands[1]] : [];
