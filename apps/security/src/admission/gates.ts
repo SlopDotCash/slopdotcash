@@ -71,7 +71,7 @@ export function dispositionProven(disposition: string, confirmed: boolean, surfa
   //@ ensures disposition === "malicious" ==> (\result <==> confirmed)
   //@ ensures disposition === "malicious" && !confirmed ==> !\result
   //@ ensures disposition === "incomplete" ==> (\result <==> !confirmed)
-  //@ ensures disposition === "clean" ==> (\result <==> !confirmed && forall(k, 0 <= k && k < surfaces.length ==> surfaces[k] === "complete") && forall(k, 0 <= k && k < checks.length ==> checks[k] !== "not-run"))
+  //@ ensures disposition === "clean" ==> (\result <==> !confirmed && surfaces.length > 0 && checks.length > 0 && forall(k, 0 <= k && k < surfaces.length ==> surfaces[k] === "complete") && forall(k, 0 <= k && k < checks.length ==> checks[k] !== "not-run"))
   //@ ensures disposition !== "clean" && disposition !== "incomplete" && disposition !== "malicious" ==> !\result
   if (disposition === "malicious") return confirmed;
   if (confirmed) return false;
@@ -79,5 +79,5 @@ export function dispositionProven(disposition: string, confirmed: boolean, surfa
   if (disposition !== "clean") return false;
   const complete = allAre(surfaces, "complete");
   const run = noneAre(checks, "not-run");
-  return complete && run;
+  return surfaces.length > 0 && checks.length > 0 && complete && run;
 }
