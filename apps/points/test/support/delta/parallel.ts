@@ -13,6 +13,7 @@ export interface Script {
   readonly cost?: number;
   readonly delayMs?: (request: number) => number;
   readonly status?: (ids: ReadonlyArray<string>, request: number) => "answer" | "gateway" | "secondary";
+  readonly rateLimit?: Partial<{ cost: number; limit: number; remaining: number; resetAt: string }>;
   readonly gone?: ReadonlySet<string>;
   readonly malformed?: ReadonlySet<string>;
 }
@@ -63,7 +64,7 @@ export function parallelGithub(script: Script = {}): Parallel {
         const verdict = script.status?.(ids, index) ?? "answer";
         if (verdict === "answer") state.remaining -= cost;
         state.lowest = Math.min(state.lowest, state.remaining);
-        const rateLimit = { cost, limit, remaining: state.remaining, resetAt: new Date(state.resetAt).toISOString() };
+        const rateLimit = { cost, limit, remaining: state.remaining, resetAt: new Date(state.resetAt).toISOString(), ...script.rateLimit };
         await Effect.runPromise(Effect.sleep(script.delayMs?.(index) ?? 5));
         state.inFlight -= 1;
         if (verdict === "gateway") return new Response("<html>502</html>", { status: 502, headers: { "content-type": "text/html" } });
