@@ -42,8 +42,12 @@ export function CopyButton({ text, onCopy = (value) => navigator.clipboard.write
   const restingRef = useRef<AbortController | null>(null);
   const failed = state.status === "CopyFailed";
   const copied = state.status === "Copied";
+  const shownLabel = label.trim() || "Copy";
+  const shownLabels = labels
+    ? { ready: labels.ready.trim() || "Copy", copied: labels.copied.trim() || "Copied", failed: labels.failed.trim() || "Failed" }
+    : undefined;
   const iconOnly = variant === "icon" && !labels;
-  const shown = labels ? visible(labels, state.status) : undefined;
+  const shown = shownLabels ? visible(shownLabels, state.status) : undefined;
 
   const bindRoot = useCallback((node: HTMLSpanElement | null) => {
     mountedRef.current = node !== null;
@@ -77,15 +81,15 @@ export function CopyButton({ text, onCopy = (value) => navigator.clipboard.write
       <Button
         variant={tone === "primary" ? "primary" : iconOnly ? "ghost" : "outline"}
         size={tone === "primary" ? "md" : iconOnly ? "icon" : "sm"}
-        aria-label={accessibleLabel(label, shown, iconOnly)}
+        {...props}
+        aria-label={accessibleLabel(shownLabel, shown, iconOnly)}
         data-copy={state.status}
         className={cn(tone === "primary" && copied && "bg-ok text-primary-foreground hover:bg-ok", className)}
         onClick={() => void press()}
-        {...props}
         {...controlState(disabled, state.status === "Copying")}
       >
         {failed ? <StatusIcon icon="Alert" className={tone === "primary" ? undefined : "text-destructive"} /> : copied ? <StatusIcon icon="Check" /> : <Clipboard aria-hidden />}
-        {shown !== undefined ? <span data-copy-label>{shown}</span> : variant === "labeled" && label}
+        {shown !== undefined ? <span data-copy-label>{shown}</span> : variant === "labeled" && shownLabel}
       </Button>
       <span role="status" className={failed && !labels ? "text-xs text-destructive" : "sr-only"}>
         {copyAnnouncement(state)}
