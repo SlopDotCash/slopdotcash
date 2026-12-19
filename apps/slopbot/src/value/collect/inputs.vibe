@@ -52,6 +52,7 @@ export interface ValueInputsOptions {
   readonly deferRetainedAttribution?: boolean
   readonly feedConcurrency?: number
   readonly journalCopy?: boolean
+  readonly histories?: HistoryPages
 }
 
 schema PublicRepository { readonly id: number; readonly node_id: string; readonly private: boolean; readonly full_name?: string }
@@ -1096,7 +1097,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     jointDecisions: new Map(),
     held: [],
     legacy: new Map(),
-    histories: historyPages(options.journalCopy !== false),
+    histories: options.histories ?? historyPages(options.journalCopy !== false),
     prior: savedValueOf(input.prior),
     jointLegacy: [],
     decisionSources: [],
