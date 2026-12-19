@@ -27,12 +27,20 @@ runs:
           ' "${summaries[@]}" | xargs -r touch -c --
         fi
         find .turbo/cache -type f ! -newer "$SINCE" -delete
+        populated=
         for archive in .turbo/cache/*.tar.zst; do
+          [[ -f "$archive" ]] || continue
+          hash=$(basename "$archive" .tar.zst)
           metadata="${archive%.tar.zst}-meta.json"
-          [[ -f "$archive" && -s "$archive" && -f "$metadata" && -s "$metadata" ]] || continue
-          echo "populated=true" >> "$GITHUB_OUTPUT"
-          break
+          if [[ ! -s "$archive" || ! -f "$metadata" || ! -s "$metadata" ]] || ! jq -e --arg hash "$hash" '.hash == $hash' "$metadata" >/dev/null 2>&1; then
+            rm -f "$archive" "$metadata" ".turbo/cache/$hash-manifest.json"
+            continue
+          fi
+          populated=true
         done
+        if [[ -n "$populated" ]]; then
+          echo "populated=true" >> "$GITHUB_OUTPUT"
+        fi
     - if: steps.prune.outputs.populated == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
