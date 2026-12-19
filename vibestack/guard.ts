@@ -273,11 +273,93 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+function djxlWrites(args: string[]): string[] {
+  const safe = (word: string) => word !== "" && !/[*?[\]~$`]/.test(word) && !word.endsWith("/") && ![".", ".."].includes(path.basename(word)) && !word.startsWith("/dev/");
+  const formats = new Set(["png", "apng", "jpg", "jpeg", "npy", "pgx", "pam", "pgm", "ppm", "pnm", "pfm", "exr", "exif", "xmp", "xml", "jumb", "jumbf"]);
+  const side: string[] = [];
+  const positionals: string[] = [];
+  let format: string | undefined, jpeg = false, ended = false;
+  const valueOk = (name: string, value: string): boolean => {
+    switch (name) {
+      case "output_format": format = value.toLowerCase(); return formats.has(format);
+      case "num_threads": return /^-?\d+$/.test(value) && Number(value) >= -1;
+      case "bits_per_sample": return /^-?\d+$/.test(value) && Number(value) >= -1;
+      case "display_nits": return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value);
+      case "color_space": return /^[A-Za-z0-9_]+$/.test(value);
+      case "downsampling": return ["1", "2", "4", "8"].includes(value);
+      case "jpeg_quality": jpeg = true; return /^\d+$/.test(value);
+      case "num_reps": return /^[1-9]\d*$/.test(value);
+      case "preview_out": case "icc_out": case "orig_icc_out": case "metadata_out":
+        if (!safe(value) || value === "-") return false;
+        if (!side.includes(value)) side.push(value);
+        return true;
+      case "background": return ["black", "white"].includes(value) || /^#[0-9a-fA-F]{6}$/.test(value);
+      default: return false;
+    }
+  };
+  const longValues = new Set(["output_format", "num_threads", "bits_per_sample", "display_nits", "color_space", "downsampling", "jpeg_quality", "num_reps", "preview_out", "icc_out", "orig_icc_out", "metadata_out", "background"]);
+  const longFlags = new Set(["quiet", "verbose", "allow_partial_files", "output_extra_channels", "output_frames", "norender_spotcolors", "no_coalescing", "alpha_blend", "print_read_bytes"]);
+  const shortValues: Record<string, string> = { s: "downsampling", q: "jpeg_quality" };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!ended && word === "--") { ended = true; continue; }
+    if (!ended && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const attached = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "help" || name === "version" || name === "disable_output") return [];
+      if (name === "pixels_to_jpeg" || name === "reconstruct_jpeg" || name === "use_sjpeg") {
+        if (attached !== undefined) return [];
+        jpeg = true;
+        continue;
+      }
+      if (longFlags.has(name)) {
+        if (attached !== undefined) return [];
+        continue;
+      }
+      if (!longValues.has(name)) return [];
+      const value = attached ?? args[++at];
+      if (value === undefined || value === "" || !valueOk(name, value)) return [];
+      continue;
+    }
+    if (!ended && word.startsWith("-") && word !== "-") {
+      if (word === "-h" || word === "-V") return [];
+      const letters = word.slice(1);
+      let ok = true;
+      for (let i = 0; i < letters.length && ok; i++) {
+        const letter = letters[i]!;
+        if (letter === "v") continue;
+        if (letter === "j" || letter === "J") { jpeg = true; continue; }
+        const name = shortValues[letter];
+        if (!name) { ok = false; break; }
+        const rest = letters.slice(i + 1);
+        const value = rest !== "" ? rest : args[++at];
+        ok = value !== undefined && value !== "" && valueOk(name, value);
+        break;
+      }
+      if (!ok) return [];
+      continue;
+    }
+    positionals.push(word);
+  }
+  if (positionals.length !== 2) return [];
+  const [input, output] = positionals as [string, string];
+  if (input !== "-" && (!safe(input) || !/\.jxl$/i.test(input) || input.includes("://"))) return [];
+  if (output === "-" || !safe(output) || output === input) return [];
+  const ext = path.extname(output).slice(1).toLowerCase();
+  if (format === undefined && !formats.has(ext)) return [];
+  if (jpeg && !["jpg", "jpeg"].includes(format ?? ext)) return [];
+  return [output, ...side.filter((file) => file !== output)];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
+    const [tool, ...args] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const djxl = tool === "djxl" ? djxlWrites(args) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...djxl].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
