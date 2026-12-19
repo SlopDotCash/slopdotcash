@@ -273,11 +273,97 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The PNG files a pngquant run writes: each input with the default `-fs8.png` suffix (`-or8.png` with
+ * `--nofs`/`--ordered`, `-ie-…` with `--posterize`), the `--ext` suffix instead, or the single `--output`
+ * path. Only the documented option forms before the operands are claimed, and only for `.png` inputs;
+ * help, version, stdin/stdout (`-`), a non-PNG operand, an option after an operand, `--ext` with
+ * `--output`, `--output` with several inputs, wildcards, `~`, unknown options and bad values claim nothing.
+ * `--speed 11` and `--floyd` change dithering, so without `--ext`/`--output` their suffix is not claimed.
+ */
+function pngquantWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "pngquant") return [];
+  const plain = (word: string) => word !== "" && !/[*?~$`]/.test(word);
+  let output: string | undefined, ext: string | undefined, ordered = false, posterize = false, ditherChanged = false;
+  let at = 1, separated = false;
+  for (; at < words.length; at++) {
+    const word = words[at]!;
+    if (word === "--") { separated = true; at++; break; }
+    if (!word.startsWith("-") || word === "-") break;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const attached = eq === -1 ? undefined : word.slice(eq + 1);
+      const value = () => attached ?? words[++at];
+      if (attached === undefined && ["force", "nofs", "ordered", "skip-if-larger", "strip", "transbug", "verbose", "quiet"].includes(name)) {
+        if (name === "nofs" || name === "ordered") ordered = true;
+      } else if (name === "floyd" && (attached === undefined || /^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(attached))) {
+        ditherChanged = true;
+      } else if (name === "output" || name === "ext") {
+        const v = value();
+        if (v === undefined || !plain(v) || v === "-") return [];
+        if (name === "output") { if (output !== undefined) return []; output = v; }
+        else { if (ext !== undefined || v.includes("/")) return []; ext = v; }
+      } else if (name === "speed") {
+        const v = value();
+        if (v === undefined || !/^(?:[1-9]|1[01])$/.test(v)) return [];
+        if (v === "11") ditherChanged = true;
+      } else if (name === "quality") {
+        const v = value();
+        const m = v === undefined ? null : /^(\d{1,3})-(\d{1,3})$/.exec(v);
+        if (!m || Number(m[1]) > 100 || Number(m[2]) > 100 || Number(m[1]) > Number(m[2])) return [];
+      } else if (name === "posterize") {
+        const v = value();
+        if (v === undefined || !/^[0-7]$/.test(v)) return [];
+        posterize = true;
+      } else return [];
+      continue;
+    }
+    const cluster = word.slice(1);
+    let used = false;
+    for (let i = 0; i < cluster.length; i++) {
+      const letter = cluster[i]!;
+      if (letter === "f" || letter === "v") continue;
+      if (letter !== "o" && letter !== "s" && letter !== "Q") return [];
+      const v = cluster.slice(i + 1) || words[++at];
+      if (v === undefined || v === "") return [];
+      if (letter === "o") {
+        if (!plain(v) || v === "-" || output !== undefined) return [];
+        output = v;
+      } else if (letter === "s") {
+        if (!/^(?:[1-9]|1[01])$/.test(v)) return [];
+        if (v === "11") ditherChanged = true;
+      } else {
+        const m = /^(\d{1,3})-(\d{1,3})$/.exec(v);
+        if (!m || Number(m[1]) > 100 || Number(m[2]) > 100 || Number(m[1]) > Number(m[2])) return [];
+      }
+      used = true;
+      break;
+    }
+    if (!used && cluster === "") return [];
+  }
+  if (output !== undefined && ext !== undefined) return [];
+  const operands = words.slice(at);
+  if (!separated && operands.length && /^\d+$/.test(operands[0]!)) {
+    const ncolors = Number(operands[0]);
+    if (ncolors < 2 || ncolors > 256) return [];
+    operands.shift();
+  }
+  if (!operands.length || operands.some((word) => !plain(word) || word.startsWith("-") || !/\.png$/i.test(word))) return [];
+  if (output !== undefined) return operands.length === 1 ? [path.resolve(dir, output)] : [];
+  if (ext === undefined && ditherChanged) return [];
+  const suffix = ext ?? `${posterize ? "-ie" : ""}-${ordered ? "or8" : "fs8"}.png`;
+  return operands.map((word) => path.resolve(dir, word.replace(/\.png$/i, "") + suffix));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the PNG files pngquant writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean)
+      .map((target) => path.resolve(dir, target))
+      .concat(pngquantWrites(command(words), dir));
   });
 }
 
