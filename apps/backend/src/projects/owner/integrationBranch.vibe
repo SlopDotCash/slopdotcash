@@ -26,21 +26,32 @@ export function selectionOf(value: unknown): Selection | "unexpected" | undefine
   return { name, commitSha }
 }
 
+function present(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== ""
+}
+
 export function declarationMatches(value: unknown, current: Json, repository: string, branch: string): boolean {
   const declaration = objectOf(value)
   const target = objectOf(declaration?.repository)
   const steward = objectOf(declaration?.steward)
   if (declaration === undefined || target === undefined || steward === undefined) return false
   const github = objectOf(objectOf(current.steward)?.github) ?? {}
+  const policyRevision = objectOf(current.terms)?.revision
+  const repositoryId = objectOf(current.authority)?.repositoryId
   return (
     declaration.kind === "slop-project-authority" &&
     declaration.schemaVersion === "1" &&
+    present(declaration.projectId) &&
     declaration.projectId === current.id &&
-    declaration.policyRevision === objectOf(current.terms)?.revision &&
+    present(declaration.policyRevision) &&
+    declaration.policyRevision === policyRevision &&
     target.fullName === repository &&
-    target.id === objectOf(current.authority)?.repositoryId &&
+    present(target.id) &&
+    target.id === repositoryId &&
     target.integrationBranch === branch &&
+    present(steward.actorId) &&
     steward.actorId === github.actorId &&
+    present(steward.nodeId) &&
     steward.nodeId === github.nodeId
   )
 }
