@@ -8,19 +8,11 @@ import { latestOf } from "./replay/latest.vibe"
 
 const instant = (value: string) => value === "" ? Number.NEGATIVE_INFINITY : millisOf(value)
 
-// Ordering key for mergedAt values: an unparseable timestamp reads as
-// +Infinity (unreadable last, the family convention), never NaN. A NaN
-// key would satisfy neither <= nor > against the cutoff and silently
-// drop the source from both partitions below; the old string
-// comparison always placed it in one.
 const order = (value: string) => {
   const millis = instant(value)
   return Number.isNaN(millis) ? Number.POSITIVE_INFINITY : millis
 }
 
-/** Split bound earlier sources at the terminal cutoff: every source
- * lands in exactly one side, unparseable mergedAt included (it reads
- * as later than any readable cutoff). */
 export function earlierPartition(bound: ReadonlyArray<NativeCarrierEarlierSource>, through: string) {
   const cutoff = order(through)
   return {
