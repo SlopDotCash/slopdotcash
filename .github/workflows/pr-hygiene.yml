@@ -26,11 +26,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           SELF_RUN: ${{ github.run_id }}
         run: |
           set -euo pipefail
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Missing pull request head commit."; exit 1; }
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Missing pull request number."; exit 1; }
           err_file="$(mktemp)"
+          # The same head commit can be the head of another open pull request
+          # (for example a fork and an internal branch). Runs are listed by
+          # head SHA alone below, so cancelling them would also cancel that
+          # open pull request's CI; leave every run alone in that case.
+          if ! shared="$(gh api --paginate "repos/$GH_REPO/commits/$HEAD_SHA/pulls?per_page=100" \
+            --jq ".[] | select(.state == \"open\" and .number != $PR_NUMBER and .head.sha == \"$HEAD_SHA\") | .number" 2>"$err_file")"; then
+            if grep -qiE 'rate limit|HTTP 403' "$err_file"; then
+              echo "::warning::GitHub API rate limit hit while checking for a shared head $HEAD_SHA; skipping cancellations."
+              exit 0
+            fi
+            cat "$err_file" >&2
+            exit 1
+          fi
+          if [ -n "$shared" ]; then
+            echo "Head $HEAD_SHA is also the head of open pull request(s) $(echo "$shared" | tr '\n' ' '); skipping cancellations."
+            exit 0
+          fi
           if ! runs="$(gh api "repos/$GH_REPO/actions/runs?head_sha=$HEAD_SHA&per_page=100" \
             --jq '.workflow_runs[] | select(.status != "completed") | select(.event == "pull_request" or .event == "pull_request_target") | .id' 2>"$err_file")"; then
             if grep -qiE 'rate limit|HTTP 403' "$err_file"; then
