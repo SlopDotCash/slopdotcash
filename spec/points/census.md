@@ -1137,7 +1137,9 @@ run says "the reread list could not be written" and the runner marks the base
 discarded. A wider fault than the sample showed can stay published until the
 next full read; a month's payouts read only a `strict` batch, which reuses no
 base. When the second pass itself cannot finish (a read failed), the
-run logs `delta audit: could not finish (<error>)`, publishes the first pass,
+run logs `delta audit: could not finish (<error>)` and what stopped it, and
+so does an assembly that stops (operator decision, 19 December 2026),
+publishes the first pass,
 saves no base and writes no marker, so the old base stays and the next run is
 a larger delta. Operator decision, 12 December 2026: a pass that fails after
 its live read of the sample's acceptance answers, line proofs and
