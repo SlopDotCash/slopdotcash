@@ -295,6 +295,191 @@ function isSecretParamName(name: string): boolean {
   return SECRET_QUERY_EXACT.has(lower) || isSecretKeyName(name);
 }
 
+const EXTRA_SECRET_LABEL_WORDS = new Set(["pwd", "passcode", "otp", "totp", "keypair"]);
+
+// Single generic words that also label ordinary data (`key=Enter`,
+// `token=expired`); in free text they only count with a credential-like value.
+const WEAK_SECRET_LABELS = new Set(["key", "token", "auth", "sig", "session", "sid"]);
+
+// Type annotations, schema keywords and placeholders that follow a secret
+// label without being a credential (`password: string`, `secret: true`).
+const NON_SECRET_ASSIGNMENT_VALUES = new Set([
+  "true",
+  "false",
+  "null",
+  "undefined",
+  "none",
+  "string",
+  "number",
+  "boolean",
+  "object",
+  "array",
+  "required",
+  "optional",
+  "redacted",
+  "placeholder",
+  "example",
+  "changeme",
+]);
+
+// One reader for the whole labelled-assignment family: env dumps
+// (`DATABASE_PASSWORD=...`), YAML/INI/TOML (`client_secret: ...`),
+// JSON-in-a-string (`"apiKey": "..."`), connection strings
+// (`Server=...;Password=...;AccountKey=...`), dotted config keys
+// (`spring.datasource.password=...`) and CLI flags (`--api-key ...`).
+// The label predicate is the same isSecretKeyName the payload walker uses,
+// so a field that is secret as an object key is secret when the same
+// assignment arrives inside a string.
+const LABELLED_ASSIGNMENT_RE =
+  /(?<![A-Za-z0-9_])(--)?([A-Za-z][A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)*)(["']?)(\s*(?::(?!:)|=(?![=>]))\s*)(?:"([^"\n]*)"|'([^'\n]*)'|(Digest\s+(?:[A-Za-z][A-Za-z0-9_-]*=(?:"[^"\n]*"|[^\s,;]+)(?:\s*,\s*)?)+)|((?:Bearer|Basic|Token|ApiKey|Bot|SSWS|OAuth|Hawk)\s+[^\s;,&\]}"'`]+)|([^\s;,&\]}"'`]+))/gi;
+
+const CLI_FLAG_ASSIGNMENT_RE =
+  /(?<![A-Za-z0-9_-])--([A-Za-z][A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)*)(\s+)(?:"([^"\n]*)"|'([^'\n]*)'|([^\s;,&\]}"'`]+))/gi;
+
+interface LabelledAssignment {
+  readonly label: string;
+  readonly value: string;
+}
+
+function labelledAssignmentSecret(
+  dash: string | undefined,
+  label: string,
+  separator: string,
+  rawValue: string,
+  quoted: boolean,
+  followingChar: string,
+): LabelledAssignment | undefined {
+  const words = splitIdentifierWords(label);
+  if (!isSecretKeyName(label) && !words.some((word) => EXTRA_SECRET_LABEL_WORDS.has(word))) return undefined;
+  const value = quoted ? rawValue : rawValue.replace(/[.)\]]+$/, "");
+  const lowerValue = value.trim().toLowerCase();
+  if (
+    value.trim() === "" ||
+    isRedactedToken(value.trim()) ||
+    NON_SECRET_ASSIGNMENT_VALUES.has(lowerValue) ||
+    value.trim().startsWith("[REDACTED") ||
+    /^(?:<|\$\{|\{\{|\$[A-Za-z_]|%[A-Za-z_]+%)/.test(value.trim()) ||
+    /^(?:\*+|x+)$/.test(value.trim()) ||
+    /^(?:process\.env|os\.environ|env\.|config\.)/.test(value.trim())
+  ) {
+    return undefined;
+  }
+  if (!quoted) {
+    // A call or a bare variable reference in code (`password = hash(user)`,
+    // `password = storedHash`) names a value, it does not carry one.
+    if (followingChar === "(") return undefined;
+    if (/\s=\s/.test(separator) && /^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*$/.test(value) && !/\d/.test(value)) {
+      return undefined;
+    }
+    if (WEAK_SECRET_LABELS.has(words.join("_"))) {
+      const credentialLike = (value.length >= 8 && /\d/.test(value) && /[A-Za-z]/.test(value)) || value.length >= 20;
+      if (!credentialLike) return undefined;
+    }
+  }
+  return { label, value };
+}
+
+function redactLabelledAssignments(text: string): string {
+  LABELLED_ASSIGNMENT_RE.lastIndex = 0;
+  return text.replace(
+    LABELLED_ASSIGNMENT_RE,
+    (
+      full: string,
+      dash: string | undefined,
+      label: string,
+      labelQuote: string,
+      separator: string,
+      doubleQuoted: string | undefined,
+      singleQuoted: string | undefined,
+      digest: string | undefined,
+      scheme: string | undefined,
+      plain: string | undefined,
+      offset: number,
+      whole: string,
+    ) => {
+      const rawValue = doubleQuoted ?? singleQuoted ?? digest ?? scheme ?? plain ?? "";
+      const quoted = doubleQuoted !== undefined || singleQuoted !== undefined;
+      const found = labelledAssignmentSecret(dash, label, separator, rawValue, quoted, whole[offset + full.length] ?? "");
+      const quote = doubleQuoted !== undefined ? '"' : singleQuoted !== undefined ? "'" : "";
+      if (!found) {
+        // A benign label can still carry a nested assignment
+        // (`note="password=..."`); scrub inside the value.
+        const inner = redactLabelledAssignments(rawValue);
+        return inner === rawValue ? full : `${dash ?? ""}${label}${labelQuote}${separator}${quote}${inner}${quote}`;
+      }
+      const suffix = quoted ? "" : rawValue.slice(found.value.length);
+      return `${dash ?? ""}${label}${labelQuote}${separator}${quote}${REDACTED}${quote}${suffix}`;
+    },
+  );
+}
+
+function redactCliFlagAssignments(text: string): string {
+  CLI_FLAG_ASSIGNMENT_RE.lastIndex = 0;
+  return text.replace(
+    CLI_FLAG_ASSIGNMENT_RE,
+    (
+      full: string,
+      label: string,
+      separator: string,
+      doubleQuoted: string | undefined,
+      singleQuoted: string | undefined,
+      plain: string | undefined,
+      offset: number,
+      whole: string,
+    ) => {
+      const rawValue = doubleQuoted ?? singleQuoted ?? plain ?? "";
+      const quoted = doubleQuoted !== undefined || singleQuoted !== undefined;
+      const found = labelledAssignmentSecret("--", label, separator, rawValue, quoted, whole[offset + full.length] ?? "");
+      if (!found) return full;
+      const quote = doubleQuoted !== undefined ? '"' : singleQuoted !== undefined ? "'" : "";
+      const suffix = quoted ? "" : rawValue.slice(found.value.length);
+      return `--${label}${separator}${quote}${REDACTED}${quote}${suffix}`;
+    },
+  );
+}
+
+function scanLabelledAssignments(value: string, currentPath: string, out: SecretMatch[]): number {
+  let found = 0;
+  const seen = new Set(out.map((m) => `${m.path}\0${m.reason}`));
+  LABELLED_ASSIGNMENT_RE.lastIndex = 0;
+  for (const m of value.matchAll(LABELLED_ASSIGNMENT_RE)) {
+    // Query/fragment parameters are already reported by the URL readers.
+    if (m.index > 0 && "?&#".includes(value[m.index - 1]!)) continue;
+    const rawValue = m[5] ?? m[6] ?? m[7] ?? m[8] ?? m[9] ?? "";
+    const quoted = m[5] !== undefined || m[6] !== undefined;
+    const assignment = labelledAssignmentSecret(m[1], m[2]!, m[4]!, rawValue, quoted, value[m.index + m[0].length] ?? "");
+    if (!assignment) {
+      found += scanLabelledAssignments(rawValue, currentPath, out);
+      continue;
+    }
+    // A value that already matches a known credential shape is reported
+    // under that shape; do not double-report the same secret.
+    if (matchStringSecretPatterns(assignment.value).length > 0) continue;
+    const reason = `unredacted-secret-assignment:${assignment.label}`;
+    const dedup = `${currentPath}\0${reason}`;
+    if (!seen.has(dedup)) {
+      seen.add(dedup);
+      out.push({ path: currentPath, reason });
+      found += 1;
+    }
+  }
+  CLI_FLAG_ASSIGNMENT_RE.lastIndex = 0;
+  for (const m of value.matchAll(CLI_FLAG_ASSIGNMENT_RE)) {
+    const rawValue = m[3] ?? m[4] ?? m[5] ?? "";
+    const quoted = m[3] !== undefined || m[4] !== undefined;
+    const assignment = labelledAssignmentSecret("--", m[1]!, m[2]!, rawValue, quoted, value[m.index + m[0].length] ?? "");
+    if (!assignment || matchStringSecretPatterns(assignment.value).length > 0) continue;
+    const reason = `unredacted-secret-assignment:${assignment.label}`;
+    const dedup = `${currentPath}\0${reason}`;
+    if (!seen.has(dedup)) {
+      seen.add(dedup);
+      out.push({ path: currentPath, reason });
+      found += 1;
+    }
+  }
+  return found;
+}
+
 function isRedactedToken(value: string): boolean {
   if (value === REDACTED || value === "") return true;
   try {
@@ -321,7 +506,7 @@ function redactParamString(raw: string): string {
     if (isSecretParamName(k)) {
       next.append(k, v === "" ? "" : REDACTED);
     } else {
-      next.append(k, redactPatternMatches(v));
+      next.append(k, redactInlineParamsAndPatterns(v));
     }
   }
   return next.toString().replaceAll("%5BREDACTED%5D", REDACTED);
@@ -372,7 +557,7 @@ function redactInlineParamsAndPatterns(text: string): string {
   const scrubbed = text.replace(INLINE_SECRET_PARAM_RE, (full, sep: string, param: string, val: string) =>
     isRedactedToken(val) ? full : `${sep}${param}=${REDACTED}`,
   );
-  return redactPatternMatches(scrubbed);
+  return redactPatternMatches(redactCliFlagAssignments(redactLabelledAssignments(scrubbed)));
 }
 
 function redactParsedUrl(rawUrl: string): string | undefined {
@@ -389,7 +574,7 @@ function redactParsedUrl(rawUrl: string): string | undefined {
         if (isSecretParamName(key)) {
           nextParams.append(key, value === "" ? "" : REDACTED);
         } else {
-          nextParams.append(key, redactPatternMatches(value));
+          nextParams.append(key, redactInlineParamsAndPatterns(value));
         }
       }
       const serialized = nextParams.toString().replaceAll("%5BREDACTED%5D", REDACTED);
@@ -585,6 +770,7 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
         for (const reason of matchStringSecretPatterns(paramVal)) {
           out.push({ path: `${currentPath}?${paramKey}`, reason });
         }
+        scanLabelledAssignments(paramVal, `${currentPath}?${paramKey}`, out);
       }
     }
     if (parsed.hash && parsed.hash.length > 1) {
@@ -598,6 +784,7 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
             for (const reason of matchStringSecretPatterns(fragVal)) {
               out.push({ path: `${currentPath}#${fragKey}`, reason });
             }
+            scanLabelledAssignments(fragVal, `${currentPath}#${fragKey}`, out);
           }
         }
       }
@@ -646,6 +833,7 @@ function scanHeaderValue(headerName: string, headerVal: unknown, childPath: stri
     }
   }
   scanInlineSecretParams(headerVal, childPath, out);
+  scanLabelledAssignments(headerVal, childPath, out);
   for (const reason of matchStringSecretPatterns(headerVal)) {
     out.push({ path: childPath, reason });
   }
@@ -676,7 +864,8 @@ function scanSecretsInner(
       }
     }
     scanInlineSecretParams(value, currentPath, out);
-    if (patterns.length === 0 && !sawEvmPrivateKey && inheritedSecretKey !== undefined) {
+    const assignments = scanLabelledAssignments(value, currentPath, out);
+    if (patterns.length === 0 && assignments === 0 && !sawEvmPrivateKey && inheritedSecretKey !== undefined) {
       out.push({ path: currentPath, reason: `unredacted-secret-field:${inheritedSecretKey}` });
     }
     return;

@@ -144,6 +144,78 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts the labelled-assignment family in free text through the secret-key predicate", () => {
+    const value = "hunter2secret99";
+    const samples = [
+      `DATABASE_PASSWORD=${value}`,
+      `export AWS_SECRET_ACCESS_KEY=${value}`,
+      `password: ${value}`,
+      `client_secret: '${value}'`,
+      `"apiKey": "${value}"`,
+      `Server=db.internal;User Id=sa;Password=${value};Encrypt=true`,
+      `DefaultEndpointsProtocol=https;AccountName=store;AccountKey=${value}==;EndpointSuffix=core.windows.net`,
+      `Endpoint=sb://ns.servicebus.windows.net/;SharedAccessKeyName=Root;SharedAccessKey=${value}`,
+      `--password=${value} --verbose`,
+      `--api-key ${value} deploy`,
+      `spring.datasource.password=${value}`,
+      `Authorization: Token ${value}`,
+      `Authorization: Digest username="u", response="${value}"`,
+      `Cookie: session=${value}; theme=dark`,
+      `otp=${value}`,
+      `DB_PWD=${value}`,
+      `token=${value}`,
+      `key=${value}`,
+      `refresh_token = "${value}"`,
+      `mnemonic: ${value}`,
+      `note="password=${value}"`,
+      `https://example.test/cb?note=password%3D${value}&page=2`,
+      `SharedAccessSignature=sr=ns&sig=${value}&se=123`,
+    ];
+    for (const sample of samples) {
+      const scrubbed = redactStringSecrets(sample);
+      expect(scrubbed, sample).not.toContain(value);
+      expect(findSecrets(sample).length, sample).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed), sample).toEqual([]);
+    }
+    const payload = { note: `env dump DATABASE_PASSWORD=${value}`, token_count: 42 };
+    expect(JSON.stringify(redactPayload(payload))).not.toContain(value);
+    expect(findSecrets(redactPayload(payload))).toEqual([]);
+  });
+
+  it("leaves benign labelled assignments, type annotations and placeholders untouched", () => {
+    const benign = [
+      "token_count=42",
+      "max_tokens: 4096",
+      "author=ajuk",
+      "keyboard=us",
+      "key_count=3",
+      "primary_key=id",
+      "sort_key=created_at",
+      "password: string",
+      "secret: true",
+      "token: null",
+      "password = process.env.DB_PASS",
+      "const token = getToken();",
+      "monkey=banana",
+      "key=Enter",
+      "token=expired",
+      "page=2&sort=asc",
+      "session_count=3",
+      "password === storedHash",
+      "secret: required",
+      "api_key: ${API_KEY}",
+      "password: <your-password>",
+      "SharedAccessKeyName=RootManageSharedAccessKey",
+      "--verbose deploy",
+      "password = storedHash",
+      "key: value pairs are documented",
+    ];
+    for (const sample of benign) {
+      expect(redactStringSecrets(sample), sample).toBe(sample);
+      expect(findSecrets(sample), sample).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
