@@ -23,6 +23,8 @@ function runAsync<T>(work: () => T): Promise<T> {
   }
 }
 
+const transactionControl = /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(?:BEGIN|COMMIT|END|ROLLBACK|SAVEPOINT|RELEASE)\b/iu;
+
 function integerField(row: Record<string, unknown> | undefined, key: string): number {
   const value = row?.[key];
   return typeof value === "number" || typeof value === "bigint" ? Number(value) : 0;
@@ -107,6 +109,7 @@ export function openMemoryD1(migrations: ReadonlyArray<SqlMigration>): MemoryD1 
       const prepared: Prepared[] = [];
       for (const statement of statements) {
         if (!(statement instanceof Prepared)) throw new TypeError("unexpected D1 prepared statement");
+        if (transactionControl.test(statement.query)) throw new TypeError("a D1 batch statement cannot control the batch transaction");
         prepared.push(statement);
       }
       raw.exec("BEGIN");
