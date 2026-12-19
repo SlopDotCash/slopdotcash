@@ -66,10 +66,11 @@ function view(bytes: Uint8Array): DataView {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function u32le(value: number): Uint8Array {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 0xffffffff) throw new RangeError("Value out of range for u32");
   const bytes = new Uint8Array(4);
-  view(bytes).setUint32(0, value >>> 0, true);
+  view(bytes).setUint32(0, value, true);
   return bytes;
 }
 
