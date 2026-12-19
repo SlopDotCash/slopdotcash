@@ -26,7 +26,8 @@ export interface ArchiveView {
 /** @throws {never} */
 export function requestedFilter(params: URLSearchParams): ArchiveFilter {
   const read = (key: FilterKey) => {
-    const value = params.get(key) ?? "";
+    const raw = (params.get(key) ?? "").trim();
+    const value = key === "month" ? raw : raw.toLowerCase();
     return patterns[key].test(value) ? value : "";
   };
   return { projectFilter: read("project"), monthFilter: read("month"), stateFilter: read("state") };
@@ -34,26 +35,30 @@ export function requestedFilter(params: URLSearchParams): ArchiveFilter {
 
 /** @throws {never} */
 export function selected(filter: ArchiveFilter, key: FilterKey): string {
-  return key === "project" ? filter.projectFilter : key === "month" ? filter.monthFilter : filter.stateFilter;
+  return key === "project" ? filter.projectFilter : key === "month" ? filter.monthFilter : key === "state" ? filter.stateFilter : "";
 }
 
 /** @throws {never} */
 function recordOf(cycle: CycleIndexEntry): CycleRecord {
-  return { project: cycle.projectId, month: cycle.cycleId, cycleState: cycle.state };
+  return { project: cycle.projectId.trim().toLowerCase(), month: cycle.cycleId.trim(), cycleState: cycle.state.trim().toLowerCase() };
+}
+
+function normalizedFilter(requested: ArchiveFilter): ArchiveFilter {
+  return { projectFilter: requested.projectFilter.trim().toLowerCase(), monthFilter: requested.monthFilter.trim(), stateFilter: requested.stateFilter.trim().toLowerCase() };
 }
 
 /** @throws {never} */
 export function archiveOrder(cycles: ReadonlyArray<CycleIndexEntry>): ReadonlyArray<CycleIndexEntry> {
-  return [...cycles].sort((left, right) => right.cycleId.localeCompare(left.cycleId) || left.projectId.localeCompare(right.projectId));
+  return [...cycles].sort((left, right) => right.cycleId.trim().localeCompare(left.cycleId.trim()) || left.projectId.trim().toLowerCase().localeCompare(right.projectId.trim().toLowerCase()));
 }
 
 /** @throws {never} */
 export function archiveView(all: ReadonlyArray<CycleIndexEntry> | undefined, requested: ArchiveFilter): ArchiveView {
   const cycles = all ?? [];
   const records = cycles.map(recordOf);
-  const filter = keptFilter(records, requested, all !== undefined);
-  const distinct = (pick: (cycle: CycleIndexEntry) => string) => [...new Set(cycles.map(pick))];
-  const options = { project: distinct((cycle) => cycle.projectId), month: distinct((cycle) => cycle.cycleId), state: distinct((cycle) => cycle.state) };
+  const filter = keptFilter(records, normalizedFilter(requested), all !== undefined);
+  const distinct = (pick: (record: CycleRecord) => string) => [...new Set(records.map(pick).filter((value) => value !== ""))];
+  const options = { project: distinct((record) => record.project), month: distinct((record) => record.month), state: distinct((record) => record.cycleState) };
   return {
     filter,
     changed: filterKeys.some((key) => selected(filter, key) !== selected(requested, key)),
