@@ -577,6 +577,40 @@ describe(`The check carries the first pass's answers for what it did not sample 
     }
   })
 
+  it.live("a delta's check takes everything outside its sample and the sample's groups from the first pass, so a value another pull request would get only in a second reading cannot stop it", () => effect {
+    const world = try Effect.try(() => seeded())
+    const sampled = try Effect.try(() => branchedPull(world, "sampled", 3, after(-180)))
+    const other = try Effect.try(() => branchedPull(world, "other", 4, after(-240)))
+    provide layers(world) {
+      try scoped(effect {
+        const first = asked()
+        const base = try savedBase((try collected(world, start, first)).collection)
+        let cutoff = start + 60 * minute
+        while ((try auditSample(sampled, iso(cutoff))) % 50 !== 0 || (try auditSample(other, iso(cutoff))) % 50 === 0) cutoff += 1000
+        const reads: Array<ReadonlyArray<string>> = []
+        const digest = "e".repeat(64)
+        const auditValues = (census: ValueCensus) => {
+          const ids = census.value.map((outcome) => outcome.id)
+          reads.push(ids)
+          const regrouped = ids.includes(other)
+          return Effect.succeed({
+            valueDecisions: ids.filter((id) => id !== other).map((sourceId) => ({ sourceId, decision: missing })),
+            jointValueDecisions: regrouped ? [{ sourceId: other, decision: { status: "unresolved", history: [], throughSequence: 2, latestDigest: digest, sourceUnavailable: true } }] : [],
+            valueActors: [],
+            retainedCommitCredits: [],
+            attributionHolds: [],
+            heldWorkUnits: regrouped ? [{ recordDigest: digest, sourceNodeIds: [other], unavailableNodeIds: [other] }] : [],
+          })
+        }
+        const delta = try collected(world, cutoff, asked(), { mode: "delta", base, auditValues })
+        try check(() => {
+          assert.deepStrictEqual({ failed: delta.audit?.failed, mismatches: delta.audit?.mismatches }, { failed: undefined, mismatches: [] })
+          assert.deepStrictEqual(reads.map((ids) => [ids.includes(sampled), ids.includes(other)]), [[true, false]])
+        })
+      })
+    }
+  })
+
   it.live("per-commit counts that differ only in the order their commits are listed are no mismatch, and another count is one", () => effect {
     const passOf = (entries: ReadonlyArray<readonly [string, number]>) => ({ implementation: { acceptanceNodes: new Map(), history: { acceptedTextAttribution: new Map([["PR_1", { commits: new Map(entries) }]]), acceptedImplementationDigests: new Map() } } }) as unknown as Collection
     const first = passOf([[sha("a1"), 3], [sha("b2"), 4]])

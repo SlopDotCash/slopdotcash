@@ -22407,7 +22407,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "c4886bb88ad6621e7996f93849863ce65c19f8e997bb4a12fe084a1ea06e97b4",
+      "sha256": "d017d3b2ff386d030d5f7ca16d5e09a865593cc6089fdb51ed66ef21a7ecc3a0",
       "module": "points__census",
       "stories": [
         {
@@ -22827,6 +22827,10 @@
         {
           "target": "./keptNodeAnswers.md",
           "line": 952
+        },
+        {
+          "target": "../slopbot/historyReadAhead.md",
+          "line": 1121
         }
       ]
     },
@@ -42006,7 +42010,7 @@
     },
     {
       "path": "spec/slopbot/historyReadAhead.md",
-      "sha256": "58b0d43ceb5cb25652e2c8123705f06af7189b853cbfd4cb43b46295f2954540",
+      "sha256": "05fff89258b4b10e2474af95fe241a3af856e7b4c6254f278421daa71db95692",
       "module": "slopbot__historyReadAhead",
       "stories": [
         {
@@ -42089,7 +42093,7 @@
         },
         {
           "heading": "Story: Save waiting on the first history pages without changing a decision / With the copy, pull request evidence is collected a few reads ahead of the in-order reader, which alone decides",
-          "line": 219,
+          "line": 221,
           "definitions": [
             "evidenceReaders",
             "evidenceWindow",
@@ -42101,7 +42105,7 @@
         },
         {
           "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
-          "line": 258,
+          "line": 260,
           "definitions": [
             "concurrencyValues",
             "outcomeCountValues",

@@ -1115,11 +1115,22 @@ again. What a sampled pull request needs is read live with it and is never
 carried: every pull request of the window with the same counts of files, added
 and deleted lines, which duplicate checking compares it with, and every
 earlier pull request with those counts or that owns one of its commits
+(operator decision, 19 December 2026). Values are read again only for the
+sample and for every pull request in a joint group with a sampled one, from
+the first pass's copy of the value journals
+([history read-ahead](../slopbot/historyReadAhead.md), "A collection answers
+every history page from one copy of each repository's journals when the feed
+serves them"). Every other decision, hold, credit, held group and context pull
+request, and the source facts of the snapshot, are the first pass's own, so a
+record published while the collection ran cannot change what the second pass
+assembles outside the sample. A pull request the second pass finds
+unavailable is added to the ones the first pass found
 (operator decision, 19 December 2026). It
 assembles both and compares each sampled item's scored result. A difference
 on an item GitHub reports updated since the time the delta looked back to is
 excused, and so is a difference on an item whose value history has other rows
-in the second pass, because Slopbot recorded a value between the two passes
+in the second pass, because Slopbot recorded a value between the two passes,
+which can happen only when the journals could not be copied
 (operator decision, 17 December 2026); any other difference is an audit mismatch: the run logs the node id
 and the paths whose answers differ and publishes the first pass as usual.
 Operator decision, 17 December 2026, replacing the one of 12 December that
