@@ -13,7 +13,7 @@ export type SearchQualifier = "closed" | "merged" | "updated"
 export type KindQualifier = "is:issue is:closed" | "is:pr is:merged" | "is:pr is:closed is:unmerged" | "is:pr" | "is:issue"
 
 export const rereadBatchSize = 25
-export const rereadConcurrency = 4
+export const rereadConcurrency = 2
 
 export interface SearchTarget {
   readonly owner: string

@@ -2,6 +2,8 @@
 export type Transmission = "graphql" | "rest"
 export type Limit = "secondary" | "discussion" | "primaryRest"
 
+export const firstNarrowMs = 600_000
+
 interface Admission {
   readonly alone: boolean
 }
@@ -9,11 +11,13 @@ interface Admission {
 export function requestGate(fits: (others: number) => boolean) {
   const active = { graphql: 0, rest: 0 }
   const held = { graphql: 0, rest: 0 }
-  let oneAtATime = false
+  let secondaryHeld = 0
+  let narrowMs = 0
+  let narrowUntil = 0
   let waiting: Deferred.Deferred<void>[] = []
 
-  function admission(kind: Transmission, turn: Deferred.Deferred<void>): Admission | undefined {
-    const crowded = oneAtATime && active.graphql + active.rest > 0
+  function admission(kind: Transmission, turn: Deferred.Deferred<void>, now: number): Admission | undefined {
+    const crowded = now < narrowUntil && active.graphql + active.rest > 0
     if (held[kind] > 0 || crowded || (kind === "graphql" && active.graphql > 0 && !fits(active.graphql))) {
       waiting.push(turn)
       return undefined
@@ -25,7 +29,7 @@ export function requestGate(fits: (others: number) => boolean) {
   effect function enter(kind: Transmission) {
     while (true) {
       const turn = try Deferred.make<void>()
-      const admitted = admission(kind, turn)
+      const admitted = admission(kind, turn, try Clock.currentTimeMillis)
       if (admitted !== undefined) return admitted
       try Deferred.await(turn)
     }
@@ -50,10 +54,16 @@ export function requestGate(fits: (others: number) => boolean) {
     holding: <A, E, R>(limit: Limit, use: A!E!R): A!E!R => Effect.acquireUseRelease(Effect.sync(() => {
       held.rest += 1
       if (limit !== "primaryRest") held.graphql += 1
-      if (limit === "secondary") oneAtATime = true
+      if (limit !== "secondary") return
+      if (secondaryHeld === 0) narrowMs = narrowMs === 0 ? firstNarrowMs : narrowMs * 2
+      secondaryHeld += 1
     }), () => use, () => effect {
       held.rest -= 1
       if (limit !== "primaryRest") held.graphql -= 1
+      if (limit === "secondary") {
+        secondaryHeld -= 1
+        narrowUntil = (try Clock.currentTimeMillis) + narrowMs
+      }
       try wake()
     }),
   }
