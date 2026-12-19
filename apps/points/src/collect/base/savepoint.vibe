@@ -59,6 +59,7 @@ export effect function decodeSavepoint(bytes: Uint8Array) {
   const fields = body as Readonly<Record<string, unknown>>
   const needed = stage === "evidence" ? ["work", "evidence"] : ["collection"]
   if (needed.some((name) => typeof fields[name] !== "object" || fields[name] === null)) throw new BaseRefused({ message: `Invalid savepoint: ${needed.join(" and ")} must be saved` })
+  if (fields.stage !== undefined && fields.stage !== stage) throw new BaseRefused({ message: "Invalid savepoint: its saved read stage does not match its header" })
   return { ...(try readHeader(header)), read: { stage, ...fields } as unknown as SavedRead } satisfies Savepoint
 }
 
