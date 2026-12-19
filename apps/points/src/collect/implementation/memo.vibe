@@ -8,7 +8,6 @@ import { type AcceptedLineProof, emptyChangeDigest } from "./native.vibe"
 import { type AcceptedImplementationSource, type AcceptedLineSource, acceptedOrdinaryCommitOid } from "./sources.vibe"
 
 export error ImplementationMemoInvalid { message: string }
-export error ImplementationMemoAudit { message: string }
 
 export interface ImplementationMemoStats {
   digestsReused: number
@@ -30,15 +29,15 @@ export interface ImplementationMemo {
   auditOneIn: number
   readonly stats: ImplementationMemoStats
   audits(repositoryNodeId: string, pullRequestId: string): boolean!ImplementationMemoInvalid!Experimental.Crypto.Crypto
-  auditPrevious(saved: PreviousImplementationObservation, prior: AcceptedImplementationPredecessor, live: PreviousImplementationObservation): void!(ImplementationMemoInvalid | ImplementationMemoAudit)
-  auditDigest(saved: string, live: string | undefined): void!ImplementationMemoAudit
+  auditPrevious(repositoryNodeId: string, prior: AcceptedImplementationPredecessor, live: PreviousImplementationObservation): boolean!ImplementationMemoInvalid
+  auditDigest(repositoryNodeId: string, source: AcceptedImplementationSource, live: string | undefined): boolean
   previous(repositoryNodeId: string, prior: AcceptedImplementationPredecessor): PreviousImplementationObservation | undefined
   rememberPrevious(repositoryNodeId: string, prior: AcceptedImplementationPredecessor, observation: PreviousImplementationObservation): void!ImplementationMemoInvalid
   digest(repositoryNodeId: string, source: AcceptedImplementationSource): string | undefined
   rememberDigest(repositoryNodeId: string, source: AcceptedImplementationSource, digest: string): void!ImplementationMemoInvalid
   lineProof(repositoryNodeId: string, source: AcceptedLineSource): AcceptedLineProof | undefined
   rememberLineProof(repositoryNodeId: string, source: AcceptedLineSource, proof: AcceptedLineProof): void!ImplementationMemoInvalid
-  auditLineProof(saved: AcceptedLineProof, live: AcceptedLineProof | undefined): void!ImplementationMemoAudit
+  auditLineProof(repositoryNodeId: string, source: AcceptedLineSource, live: AcceptedLineProof | undefined): boolean
   beginPass(): void
   serialize(codeDigest: string, producedAt: string): string!ImplementationMemoInvalid
 }
@@ -67,8 +66,9 @@ interface LineEntry {
 type Row = Readonly<Record<string, unknown>>
 
 export const implementationMemoFormat = "slop-accepted-implementation-memo-v4"
+export const lineAuditSuffix = ":lines"
 export const implementationMemoFile = "accepted-implementation-memo.json"
-export const implementationMemoRulesDigest = "12f607e4c660a58123d60904adecebb9302dd004f19232faa4ea674ed65afd56"
+export const implementationMemoRulesDigest = "f2357a4e3abe9d3e80d033b0b58c7b29884daf87a305ad5b80a539e1ebdb5075"
 export const implementationMemoRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/points/src/collect/implementation/acceptedLines.vibe" },
   { path: "apps/points/src/collect/implementation/lineage.vibe" },
@@ -252,9 +252,8 @@ effect function parseJson(source: string) {
   return value
 }
 
-function implementationMemo(previousEntries: Map<string, PreviousEntry>, digestEntries: Map<string, DigestEntry>, fixedCodeDigest: string | undefined, initialAuditSeed = "", initialAuditOneIn = implementationMemoAuditOneIn, lineEntries = new Map<string, LineEntry>()): ImplementationMemo {
+function implementationMemo(previousEntries: Map<string, PreviousEntry>, digestEntries: Map<string, DigestEntry>, fixedCodeDigest: string | undefined, auditSeed = "", initialAuditOneIn = implementationMemoAuditOneIn, lineEntries = new Map<string, LineEntry>()): ImplementationMemo {
   let codeDigest = fixedCodeDigest
-  let auditSeed = initialAuditSeed
   const stats: ImplementationMemoStats = { digestsReused: 0, digestsRead: 0, previousReused: 0, previousRead: 0, linesReused: 0, linesRead: 0, audited: 0, auditMismatches: 0 }
   const hasNativeProof = (repositoryNodeId: string, observation: PreviousImplementationObservation) =>
     observation.kind === "candidate" && digestEntries.has(digestKey(repositoryNodeId, observation.source))
@@ -266,16 +265,12 @@ function implementationMemo(previousEntries: Map<string, PreviousEntry>, digestE
     stats.linesReused = 0
     stats.linesRead = 0
   }
-  effect function checkAudit(same: boolean) {
+  function replacedUnlessSame<T>(entries: Map<string, T>, key: string, same: boolean) {
     stats.audited += 1
-    if (same) return
+    if (same) return true
     stats.auditMismatches += 1
-    resetReuseCounts()
-    for (const [key, entry] of previousEntries) if (entry.observedAt !== null) previousEntries.delete(key)
-    for (const [key, entry] of digestEntries) if (entry.observedAt !== null) digestEntries.delete(key)
-    for (const [key, entry] of lineEntries) if (entry.observedAt !== null) lineEntries.delete(key)
-    auditSeed = ""
-    throw new ImplementationMemoAudit({ message: "A saved accepted implementation entry differs from its live read" })
+    entries.delete(key)
+    return false
   }
   const memo: ImplementationMemo = {
     auditOneIn: initialAuditOneIn,
@@ -286,12 +281,14 @@ function implementationMemo(previousEntries: Map<string, PreviousEntry>, digestE
       const digest = try sha256Hex(`${auditSeed}\0${repositoryNodeId}\0${pullRequestId}`)
       return Number.parseInt(digest.slice(0, 8), 16) % memo.auditOneIn === 0
     },
-    effect auditPrevious(saved: PreviousImplementationObservation, prior: AcceptedImplementationPredecessor, live: PreviousImplementationObservation) {
-      const same = JSON.stringify(try parseObservation(saved, prior.id)) === JSON.stringify(try parseObservation(live, prior.id))
-      try checkAudit(same)
+    effect auditPrevious(repositoryNodeId: string, prior: AcceptedImplementationPredecessor, live: PreviousImplementationObservation) {
+      const key = previousKey(repositoryNodeId, prior)
+      const observed = try parseObservation(live, prior.id)
+      return replacedUnlessSame(previousEntries, key, JSON.stringify(previousEntries.get(key)?.observation) === JSON.stringify(observed))
     },
-    effect auditDigest(saved: string, live: string | undefined) {
-      try checkAudit(saved === live)
+    auditDigest(repositoryNodeId: string, source: AcceptedImplementationSource, live: string | undefined) {
+      const key = digestKey(repositoryNodeId, source)
+      return replacedUnlessSame(digestEntries, key, live !== undefined && digestEntries.get(key)?.digest === live)
     },
     previous(repositoryNodeId: string, prior: AcceptedImplementationPredecessor) {
       return previousEntries.get(previousKey(repositoryNodeId, prior))?.observation
@@ -325,8 +322,10 @@ function implementationMemo(previousEntries: Map<string, PreviousEntry>, digestE
       if (existing !== undefined && !sameLineProof(existing.proof, checked)) throw invalid("contradictory line proof")
       lineEntries.set(key, { repositoryNodeId, source: accepted, proof: checked, observedAt: existing?.observedAt ?? null })
     },
-    effect auditLineProof(saved: AcceptedLineProof, live: AcceptedLineProof | undefined) {
-      try checkAudit(sameLineProof(saved, live))
+    auditLineProof(repositoryNodeId: string, source: AcceptedLineSource, live: AcceptedLineProof | undefined) {
+      const key = lineKey(repositoryNodeId, source)
+      const saved = lineEntries.get(key)
+      return replacedUnlessSame(lineEntries, key, saved !== undefined && sameLineProof(saved.proof, live))
     },
     beginPass() {
       resetReuseCounts()

@@ -85,12 +85,27 @@ export effect function writeDocument(output: string, bytes: Uint8Array) {
   const saved = effect {
     try scoped(effect {
       const file = try fs.open(temporary, { flag: "wx", mode: 0o600 })
-      try file.writeAll(bytes)
+      for (let at = 0; at < bytes.length; at += blockLength) try file.writeAll(bytes.subarray(at, at + blockLength))
       try file.sync
     })
     try fs.rename(temporary, target)
   }
   try ensuring(saved, Effect.ignore(fs.remove(temporary, { force: true })))
+}
+
+export effect function readDocumentFile(path: string) {
+  const fs = try FileSystem.FileSystem
+  return try scoped(effect {
+    const file = try fs.open(path, { flag: "r" })
+    const bytes = new Uint8Array(Number((try file.stat).size))
+    let at = 0
+    while (at < bytes.length) {
+      const read = Number(try file.read(bytes.subarray(at, at + blockLength)))
+      if (read === 0) throw refused("the file is cut off")
+      at += read
+    }
+    return bytes
+  })
 }
 
 export effect function decodeDocument(bytes: Uint8Array, format: string) {
@@ -177,7 +192,7 @@ export effect function readBaseFromEnv() {
   if (path === "") return undefined
   const fs = try FileSystem.FileSystem
   if (!(try fs.exists(path))) return undefined
-  return try decodeBase(try fs.readFile(path))
+  return try decodeBase(try readDocumentFile(path))
 }
 
 export effect function writeBaseToEnv(file: DecodedBase) {
