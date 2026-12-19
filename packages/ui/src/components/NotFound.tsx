@@ -19,13 +19,16 @@ export type NotFoundProps = {
 
 /** Stands where an address names no page or nothing the product lists, with the way back to the projects. */
 export function NotFound({ title = "Page not found", children, as: Element = "main", home = { href: "/", label: "See open projects" }, className }: NotFoundProps) {
+  const heading = title.trim() ? title.trim() : "Page not found";
+  const backHref = home.href.trim() ? home.href.trim() : "/";
+  const backLabel = home.label.trim() ? home.label.trim() : "See open projects";
   return (
     <Element className={cn("flex flex-col items-start gap-4", className)}>
-      <PageHeader title={title} icon={<StatusIcon icon="Alert" className="size-6 text-muted-foreground" />} />
+      <PageHeader title={heading} icon={<StatusIcon icon="Alert" className="size-6 text-muted-foreground" />} />
       {children}
       <Button asChild>
-        <a href={home.href}>
-          {home.label}
+        <a href={backHref}>
+          {backLabel}
           <ArrowRight aria-hidden className="size-4" />
         </a>
       </Button>
