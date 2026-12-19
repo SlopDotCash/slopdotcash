@@ -28,6 +28,12 @@ export function isDigit(code: number): boolean {
 
 /** @throws {never} */
 //@ pure
+export function isWordChar(code: number): boolean {
+  return (65 <= code && code <= 90) || (97 <= code && code <= 122) || isDigit(code) || code === 95;
+}
+
+/** @throws {never} */
+//@ pure
 export function bracketAt(text: string, i: number): boolean {
   //@ requires 0 <= i && i < text.length
   return text.charCodeAt(i) === 93 && i + 1 < text.length &&
@@ -45,7 +51,10 @@ export function hashRefAt(text: string, i: number): boolean {
 //@ pure
 export function ghRefAt(text: string, i: number): boolean {
   //@ requires 0 <= i && i < text.length
-  return (text.charCodeAt(i) === 71 || text.charCodeAt(i) === 103) && i + 3 < text.length &&
+  // A word character before the G means the GH- is inside a word
+  // ("HIGH-123"), not a reference, so it is left faithful.
+  return (i === 0 || !isWordChar(text.charCodeAt(i - 1))) &&
+    (text.charCodeAt(i) === 71 || text.charCodeAt(i) === 103) && i + 3 < text.length &&
     (text.charCodeAt(i + 1) === 72 || text.charCodeAt(i + 1) === 104) &&
     text.charCodeAt(i + 2) === 45 && isDigit(text.charCodeAt(i + 3));
 }
