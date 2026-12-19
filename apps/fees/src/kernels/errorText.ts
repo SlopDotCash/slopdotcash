@@ -69,8 +69,15 @@ export function errorText(text: string): string {
           token = "<url>";
           next = k;
         } else {
-          token = text.slice(i, j);
-          next = j;
+          let k = i;
+          while (k < end && !isSpace(text.slice(k, k + 1))) {
+            k += 1;
+          }
+          const candidate = text.slice(i, k);
+          const hostLike = /^(?:[^\s/@]+@)?(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::\d+)?(?:[/?#]\S*)?[).,;]?$/u.test(candidate)
+            && (candidate.startsWith("www.") || /[/?#]/u.test(candidate));
+          token = hostLike ? "<url>" : text.slice(i, j);
+          next = hostLike ? k : j;
         }
       }
       out = pending && out.length > 0 ? out + " " + token : out + token;
