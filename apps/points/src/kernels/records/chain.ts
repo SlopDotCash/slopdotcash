@@ -48,9 +48,29 @@ function amountFits(award: Award): boolean {
   return award.category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0;
 }
 
+function provisionalFits(award: Award): boolean {
+  return !award.provisional || award.category === "merged-pull-request" || award.category === "substantive-review";
+}
+
+function nonBlank(text: string): boolean {
+  let i = 0;
+  while (i < text.length) {
+    //@ invariant 0 <= i && i <= text.length
+    //@ decreases text.length - i
+    const code = text.charCodeAt(i);
+    if (code !== 32 && code !== 9 && code !== 10 && code !== 11 && code !== 12 && code !== 13) return true;
+    i = i + 1;
+  }
+  return false;
+}
+
+function keyFits(award: Award): boolean {
+  return nonBlank(award.sourceId) && nonBlank(award.workUnitId);
+}
+
 function awardFits(revision: Revision, generatedAt: string): boolean {
   const award = revision.award;
-  return amountFits(award) && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
+  return keyFits(award) && amountFits(award) && provisionalFits(award) && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
 }
 
 function reversalFits(revision: Revision, penalty: Penalty): boolean {
@@ -74,7 +94,7 @@ function payoutFits(award: Award): boolean {
   if (award.category !== "payout-received") return true;
   if (award.sourceId.length < 14) return false;
   const cycle = award.sourceId.slice(7, 14);
-  return (award.amount === 0 || award.amount === 25) && !award.provisional && cycleValid(cycle)
+  return award.amount === 25 && !award.provisional && cycleValid(cycle)
     && award.sourceId === "payout:" + cycle + ":" + award.actor.id
     && award.workUnitId === award.sourceId
     && award.sourceUrl === "https://slop.cash/cycles/" + award.projectId + "/" + cycle;
