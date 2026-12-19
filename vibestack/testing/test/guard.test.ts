@@ -29,6 +29,49 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites mkid", () => {
+  it("counts the ID database a mkid run writes", () => {
+    expect(shellWrites("mkid", "/repo")).toEqual(["/repo/ID"]);
+    expect(shellWrites("mkid src", "/repo")).toEqual(["/repo/ID"]);
+    expect(shellWrites("mkid -o gen/ID src", "/repo")).toEqual(["/repo/gen/ID"]);
+    expect(shellWrites("mkid --output=gen/ID", "/repo")).toEqual(["/repo/gen/ID"]);
+    expect(shellWrites("mkid -f gen/ID", "/repo")).toEqual(["/repo/gen/ID"]);
+    expect(shellWrites("mkid --file gen/ID", "/repo")).toEqual(["/repo/gen/ID"]);
+    expect(shellWrites("mkid -ogen/ID", "/repo")).toEqual(["/repo/gen/ID"]);
+    expect(shellWrites("mkid -v -s -i C src", "/repo")).toEqual(["/repo/ID"]);
+    expect(shellWrites("mkid --verbose --statistics --include=C --prune=gen src", "/repo")).toEqual(["/repo/ID"]);
+    expect(shellWrites("mkid --files0-from=files.list", "/repo")).toEqual(["/repo/ID"]);
+    expect(shellWrites("mkid -- src", "/repo")).toEqual(["/repo/ID"]);
+    expect(shellWrites("cd gen && mkid", "/repo")).toEqual(["/repo/gen/ID"]);
+    expect(shellWrites("npx mkid -o gen/ID", "/repo")).toEqual(["/repo/gen/ID"]);
+    expect(shellWrites("/usr/bin/mkid", "/repo")).toEqual(["/repo/ID"]);
+  });
+
+  it("does not count mkid forms it does not claim", () => {
+    for (const command of [
+      "mkid --help",
+      "mkid --version",
+      "echo mkid",
+      "mkid --unknown",
+      "mkid -o",
+      "mkid --output=",
+      "mkid -o 'gen/*'",
+      "mkid src -o gen/ID",
+      "mkid -o a -o b",
+      "mkid -i C -x C++",
+      "mkid -o $HOME/ID",
+      "mkid -d C",
+      "mkid -",
+      "lid token",
+      "mkid -o -",
+      "mkid --output",
+      "mkid -z",
+    ]) {
+      expect(shellWrites(command, "/repo")).toEqual([]);
+    }
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
