@@ -78,6 +78,14 @@ describe("project CLI", () => {
     const extra = createRecorder();
     expect(await runCli({ argv: ["help", "status", "extra"], commands, rootDir: templateRoot, cwd: templateRoot, io: extra.io })).toBe(2);
     expect(extra.err()).toContain('Unexpected positional argument "extra"');
+
+    const passthrough = createRecorder();
+    expect(await runCli({ argv: ["help", "--", "status"], commands, rootDir: templateRoot, cwd: templateRoot, io: passthrough.io })).toBe(0);
+    expect(passthrough.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
+
+    const passthroughExtra = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--", "extra"], commands, rootDir: templateRoot, cwd: templateRoot, io: passthroughExtra.io })).toBe(2);
+    expect(passthroughExtra.err()).toContain('Unexpected positional argument "extra"');
   });
 
   test("status inspects workspace packages and specs and supports filtering", async () => {
