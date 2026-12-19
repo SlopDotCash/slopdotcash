@@ -273,11 +273,53 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The output file a `guetzli` run writes: `guetzli [flags] input_filename output_filename`
+ * creates the optimized JPEG at the second operand. Only the documented `--verbose`,
+ * `--quality Q` (1-100), `--memlimit M` (at least 1) and `--nomemlimit` flags before the
+ * first operand are claimed (`--` may precede the files); help, an unknown or late flag,
+ * a missing or out-of-range flag value, `--quality=85`, other than exactly two operands,
+ * a `-` operand, and wildcard/`~`/`$`/backtick operands claim nothing.
+ */
+function guetzliWrites(words: string[], dir: string): string[] {
+  const [verb, ...args] = words;
+  if ((verb ?? "").split("/").pop() !== "guetzli") return [];
+  const operands: string[] = [];
+  let options = true, dashed = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (options && word === "--") { options = false; dashed = true; continue; }
+    if (options && word.startsWith("-") && word !== "-") {
+      if (word === "--verbose" || word === "--nomemlimit") continue;
+      if (word === "--quality" || word === "--memlimit") {
+        const value = args[++i] ?? "";
+        if (!/^[0-9]+$/.test(value)) return [];
+        const n = Number(value);
+        if (word === "--quality" ? n < 1 || n > 100 : n < 1) return [];
+        continue;
+      }
+      return [];
+    }
+    if (!dashed && operands.length && word.startsWith("-")) return [];
+    options = false;
+    if (word === "-" || word.endsWith("/") || /[*?[\]{}~$`]/.test(word)) return [];
+    const base = word.split("/").pop() ?? "";
+    if (!base || base === "." || base === "..") return [];
+    operands.push(word);
+  }
+  if (operands.length !== 2) return [];
+  return [path.resolve(dir, operands[1]!)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and guetzli outputs, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [
+      ...[...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)),
+      ...guetzliWrites([verb ?? "", ...rest], dir),
+    ];
   });
 }
 
