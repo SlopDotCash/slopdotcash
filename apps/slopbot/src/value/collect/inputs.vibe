@@ -1,4 +1,4 @@
-// spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"
+// spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"; spec/slopbot/historyReadAhead.md, "With the copy, pull request evidence is collected a few reads ahead of the in-order reader, which alone decides"
 import { ChildProcessSpawner } from "effect/process"
 import { sha256Hex } from "@repo/platform/crypto"
 import { Git } from "@repo/platform/git"
@@ -21,9 +21,10 @@ import { metadataCompatibleDigest, retention } from "../retained/repair.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
 import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
 import type { Policy, WorkUnitSource } from "../workUnits/types.vibe"
-import { copyReadsAhead } from "../../../gen/slopbot__historyReadAhead.effect.vibe"
+import { copyReadsAhead, evidenceAhead, evidenceReaders } from "../../../gen/slopbot__historyReadAhead.effect.vibe"
 import { type AttributionObservation, type AttributionRecorder, attributionRecorder, recordingGitHub, recordingGraphql, revalidateAttributionEntries } from "./attributionMemo.vibe"
 import { attributionSourceChanged, referenceDiscovery } from "./discussion.vibe"
+import { type AheadRead, evidenceAheadOf, identitiesOnce, readersLimited } from "./evidenceAhead.vibe"
 import { type HistoryPages, historyPages } from "./journalCopy.vibe"
 import { type JointDecision, type JointHistory, consumeJointMembers, heldJointDecision, jointActorIds, readWorkUnitHistory, soleCreditActor } from "./joint.vibe"
 import { hydrateValueMergeSource, needsFileRecovery } from "./recovery.vibe"
@@ -101,6 +102,7 @@ interface Run {
   readonly census: ReadonlyMap<string, CensusOutcome>
   readonly identities: Map<string, PublicRepository>
   readonly sources: Map<string, WorkUnitSource>
+  readonly reading: Map<string, Deferred.Deferred<void>>
   readonly observed: Map<string, ReadonlyArray<AttributionObservation>>
   readonly actors: Map<string, ValueActor>
   readonly unavailableActors: Set<string>
@@ -256,6 +258,8 @@ function changedAfterCensus(evidence: WorkUnitSource["evidence"], id: string, id
 }
 
 effect function rawSource(run: Run, repository: RegisteredRepository, identity: PublicRepository, number: number, id: string) {
+  const finished = try Deferred.make<void>()
+  for (let other = run.reading.get(id); other !== undefined; other = run.reading.get(id)) try Deferred.await(other)
   const cached = run.sources.get(id)
   if (cached !== undefined) {
     const { evidence } = cached
@@ -264,6 +268,14 @@ effect function rawSource(run: Run, repository: RegisteredRepository, identity: 
       throw refused("Joint source identity changed between records")
     return cached
   }
+  run.reading.set(id, finished)
+  return try Effect.ensuring(firstSource(run, repository, identity, number, id), effect {
+    run.reading.delete(id)
+    try Deferred.succeed(finished, undefined)
+  })
+}
+
+effect function firstSource(run: Run, repository: RegisteredRepository, identity: PublicRepository, number: number, id: string) {
   const recorder = run.recorder
   const mark = recorder?.mark() ?? 0
   const outcome = run.census.get(id)
@@ -691,7 +703,17 @@ function identityMatches(record: RecordIdentity, source: WorkUnitSource, reposit
     && (previous === undefined ? revision === null : revision !== null && revision.trim() !== "")
 }
 
-effect function valueDecision(repository: RegisteredRepository, source: WorkUnitSource, history: HistorySource, first: HistoryPage, reading: ReadAhead, histories: HistoryPages, run?: Run) {
+effect function assessedEvidence(run: Run, repository: RegisteredRepository, source: WorkUnitSource, contextPaths: ReadonlyArray<ContextSelection>, sourceDigest: unknown) {
+  const { identity } = try registered(run, repository.id)
+  const matching = try negotiatedSource(run, repository, identity, source, contextPaths, sourceDigest)
+  if (matching !== undefined) return matching.evidence
+  const ordinary = try hydrated(run, repository, identity, source, [], undefined)
+  return try collectContext(ordinary.evidence, contextPaths)
+}
+
+type AssessedExit = Exit.Exit<Effect.Success<ReturnType<typeof assessedEvidence>>, Effect.Error<ReturnType<typeof assessedEvidence>>>
+
+effect function valueDecision(repository: RegisteredRepository, source: WorkUnitSource, history: HistorySource, first: HistoryPage, reading: ReadAhead, histories: HistoryPages, run?: Run, collected?: AssessedExit) {
   const rows: WorkUnitHistoryRow[] = []
   let previous: WorkUnitHistoryRow | undefined = undefined
   let latestJson: unknown = undefined
@@ -720,15 +742,8 @@ effect function valueDecision(repository: RegisteredRepository, source: WorkUnit
   const contextPaths = selected ?? []
   let evidence = source.evidence
   if (run === undefined) evidence = try collectContext(evidence, contextPaths)
-  else {
-    const { identity } = try registered(run, repository.id)
-    const matching = try negotiatedSource(run, repository, identity, source, contextPaths, latest.sourceDigest)
-    if (matching !== undefined) evidence = matching.evidence
-    else {
-      const ordinary = try hydrated(run, repository, identity, source, [], undefined)
-      evidence = try collectContext(ordinary.evidence, contextPaths)
-    }
-  }
+  else if (collected !== undefined) evidence = try collected
+  else evidence = try assessedEvidence(run, repository, source, contextPaths, latest.sourceDigest)
   if (run !== undefined) run.dependencies.set(source.evidence.pull.node_id, evidenceDependencies(evidence))
   const read = try recordedReading(evidence, source.policy, repository, latest)
   if (typeof read === "string") return { ...common, status: read }
@@ -793,7 +808,7 @@ function savedValueOf(prior: ValuePrior | undefined): SavedValue | undefined {
   }
 }
 
-effect function savedDecision(run: Run, outcome: CensusOutcome, history: HistorySource, identity: PublicRepository, first: HistoryPage, reading: ReadAhead) {
+effect function unchangedDecision(run: Run, outcome: CensusOutcome, history: HistorySource, identity: PublicRepository, first: HistoryPage, reading: ReadAhead) {
   const prior = run.prior
   const saved = prior?.decisions.get(outcome.id)
   const fields = fieldsOf(saved)
@@ -802,6 +817,13 @@ effect function savedDecision(run: Run, outcome: CensusOutcome, history: History
   const rows = try singleRows(run, history, outcome.number, identity.node_id, first, reading)
   const dependencyReadAgain = dependsOn.some((id) => !prior.relatedUnchanged(id))
   if (rows === undefined || !decisionReused(true, sameRows(fields["history"], rows), dependencyReadAgain)) return undefined
+  return { saved, fields, dependsOn }
+}
+
+effect function savedDecision(run: Run, outcome: CensusOutcome, history: HistorySource, identity: PublicRepository, first: HistoryPage, reading: ReadAhead) {
+  const unchanged = try unchangedDecision(run, outcome, history, identity, first, reading)
+  if (unchanged === undefined) return undefined
+  const { saved, fields, dependsOn } = unchanged
   const actors = fields["implementationActorNodeIds"]
   if (fields["status"] === "assessed" && !(try hydrateActors(run, Array.isArray(actors) ? actors.filter((id): id is string => typeof id === "string") : []))) return undefined
   run.decisionSources.push({ sourceId: outcome.id, dependsOn })
@@ -831,7 +853,6 @@ effect function savedJointDecision(run: Run, graph: JointHistory, digest: string
     const latest = rows.length === 0 ? null : rows[rows.length - 1]?.record_digest ?? null
     if (legacy.members.get(member.pullRequestNodeId) !== latest) return undefined
   }
-  run.reused.jointDecisionsReused += 1
   return { ...(saved as JointDecision), throughSequence: graph.throughSequence } satisfies JointDecision
 }
 
@@ -868,7 +889,64 @@ effect function creditableJoint(run: Run, decision: JointDecision) {
   return stale
 }
 
-effect function consumedGroup(run: Run, outcome: CensusOutcome, graph: JointHistory, reading: ReadAhead) {
+type JointMember = NonNullable<JointHistory["current"]>["record"]["sources"][number]
+
+type EvidenceRequest =
+  | { readonly kind: "member"; readonly member: JointMember }
+  | { readonly kind: "single"; readonly outcome: CensusOutcome; readonly contextPaths: ReadonlyArray<ContextSelection>; readonly sourceDigest: unknown }
+
+effect function memberSource(run: Run, member: JointMember) {
+  return try source(run, member.repository, member.pullRequestNumber, member.pullRequestNodeId, member.contextPaths ?? [], member.mergeRecipe, member.sourceDigest)
+}
+
+effect function requestedEvidence(run: Run, request: EvidenceRequest) {
+  if (request.kind === "member") return { source: try memberSource(run, request.member), assessed: undefined }
+  const { outcome } = request
+  const { repository, identity } = try registered(run, repositoryOf(outcome.url))
+  const collected = try rawSource(run, repository, identity, outcome.number, outcome.id)
+  const assessed: AssessedExit = try exit(assessedEvidence(run, repository, collected, request.contextPaths, request.sourceDigest))
+  return { source: collected, assessed }
+}
+
+effect function aheadOfLoop(run: Run) {
+  return evidenceAheadOf((request: EvidenceRequest) => requestedEvidence(run, request))
+}
+
+type Ahead = Effect.Success<ReturnType<typeof aheadOfLoop>>
+
+function memberKey(digest: string, member: JointMember) {
+  return `${digest} ${member.pullRequestNodeId}`
+}
+
+function memberReads(digest: string, members: ReadonlyArray<JointMember>, position: number): ReadonlyArray<AheadRead<EvidenceRequest>> {
+  return members.map((member) => ({ key: memberKey(digest, member), position, request: { kind: "member", member } }))
+}
+
+effect function neededEvidence(run: Run, outcome: CensusOutcome, position: number, graphs: Map<number, JointHistory>, groups: Set<string>, reading: ReadAhead) {
+  const nothing: ReadonlyArray<AheadRead<EvidenceRequest>> = []
+  const { repository, identity, history } = try registered(run, repositoryOf(outcome.url))
+  const graph = try jointRead(run, outcome, repository, history, identity, undefined, reading)
+  graphs.set(position, graph)
+  const current = graph.current
+  if (current !== undefined) {
+    const digest = current.row.record_digest
+    const members = current.record.sources
+    if (groups.has(digest) || members.some((member) => !run.census.has(member.pullRequestNodeId))) return nothing
+    groups.add(digest)
+    return (try savedJointDecision(run, graph, digest, members, reading)) === undefined ? memberReads(digest, members, position) : nothing
+  }
+  const first = try reading.feedRead(run.histories.single(history, outcome.number, 0, identity.node_id))
+  const rows = try singleRows(run, history, outcome.number, identity.node_id, first, reading)
+  const last = rows?.[rows.length - 1]
+  if (last === undefined || (try unchangedDecision(run, outcome, history, identity, first, reading)) !== undefined) return nothing
+  const latest = try Schema.decodeUnknownEffect(LatestFields)(try Effect.try(() => JSON.parse(last.record_json) as unknown))
+  const contextPaths = latest.contextPaths ?? []
+  if (!validContextSelections(contextPaths)) return nothing
+  const reads: ReadonlyArray<AheadRead<EvidenceRequest>> = [{ key: outcome.id, position, request: { kind: "single", outcome, contextPaths, sourceDigest: latest.sourceDigest } }]
+  return reads
+}
+
+effect function consumedGroup(run: Run, outcome: CensusOutcome, position: number, graph: JointHistory, reading: ReadAhead, ahead: Ahead | undefined) {
   const current = graph.current
   try observe(run, outcome.id, current?.row.record_digest ?? null, "Joint value history changed during snapshot collection")
   if (current === undefined) return false
@@ -890,6 +968,7 @@ effect function consumedGroup(run: Run, outcome: CensusOutcome, graph: JointHist
     } else {
       decision = try savedJointDecision(run, graph, digest, bindings, reading)
       if (decision !== undefined) {
+        run.reused.jointDecisionsReused += 1
         const saved = run.prior?.legacy.get(digest)
         run.jointLegacy.push({ recordDigest: digest, members: [...(saved?.members ?? [])].map(([sourceId, legacyDigest]) => ({ sourceId, legacyDigest })), dependsOn: saved?.dependsOn ?? [] })
         decision = try creditableJoint(run, decision)
@@ -898,8 +977,10 @@ effect function consumedGroup(run: Run, outcome: CensusOutcome, graph: JointHist
     if (decision === undefined) {
       const members: WorkUnitSource[] = []
       const legacyDigests = new Map<string, string | null>()
+      if (ahead !== undefined && references.length > 0) try ahead.ask(memberReads(digest, bindings, position))
       for (const member of bindings) {
-        const collected = try source(run, member.repository, member.pullRequestNumber, member.pullRequestNodeId, member.contextPaths ?? [], member.mergeRecipe, member.sourceDigest)
+        const ready = ahead === undefined ? undefined : try ahead.take(memberKey(digest, member))
+        const collected = ready === undefined ? try memberSource(run, member) : (try ready).source
         members.push(collected)
         legacyDigests.set(member.pullRequestNodeId, try legacyDigestOf(run, collected, reading))
       }
@@ -923,12 +1004,13 @@ effect function consumedGroup(run: Run, outcome: CensusOutcome, graph: JointHist
   return true
 }
 
-effect function outcomeDecision(run: Run, outcome: CensusOutcome, position: number, reading: ReadAhead) {
+effect function outcomeDecision(run: Run, outcome: CensusOutcome, position: number, reading: ReadAhead, graphs: Map<number, JointHistory>, beside: Ahead | undefined) {
   const { repository, identity, history } = try registered(run, repositoryOf(outcome.url))
   const target: WarmTarget = { history, pull: outcome.number, repositoryNodeId: identity.node_id }
   const ahead = reading.take(position, target)
-  const graph = try jointRead(run, outcome, repository, history, identity, ahead, reading)
-  if (try consumedGroup(run, outcome, graph, reading)) return undefined
+  const graph = graphs.get(position) ?? try jointRead(run, outcome, repository, history, identity, ahead, reading)
+  graphs.delete(position)
+  if (try consumedGroup(run, outcome, position, graph, reading, beside)) return undefined
   const warmedSingle = ahead === undefined ? undefined : try Deferred.await(ahead.single)
   const first = warmedSingle !== undefined && emptySinglePage(warmedSingle)
     ? warmedSingle
@@ -936,8 +1018,9 @@ effect function outcomeDecision(run: Run, outcome: CensusOutcome, position: numb
   if (first.records.length === 0 && first.nextAfter === null) return missingDecision
   const reused = try savedDecision(run, outcome, history, identity, first, reading)
   if (reused !== undefined) return reused
-  const collected = try rawSource(run, repository, identity, outcome.number, outcome.id)
-  const decision = try valueDecision(repository, collected, history, first, reading, run.histories, run)
+  const ready = beside === undefined ? undefined : try beside.take(outcome.id)
+  const evidence = ready === undefined ? { source: try rawSource(run, repository, identity, outcome.number, outcome.id), assessed: undefined } : try ready
+  const decision = try valueDecision(repository, evidence.source, history, first, reading, run.histories, run, evidence.assessed)
   const dependsOn = run.dependencies.get(outcome.id)
   if (dependsOn !== undefined) run.decisionSources.push({ sourceId: outcome.id, dependsOn })
   if (decision.status === "assessed" && !(try hydrateActors(run, decision.implementationActorNodeIds))) {
@@ -975,6 +1058,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     census,
     identities: new Map(),
     sources: new Map(),
+    reading: new Map(),
     observed: new Map(),
     actors: new Map(),
     unavailableActors: new Set(),
@@ -1004,24 +1088,37 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
   return try Effect.provide(provideService(provideService(effect {
     const found = try valueRead("retained attribution", attributions(run, input.attribution, acceptedCommitOwners(census)))
     const valueDecisions: SourceDecision[] = []
-    try valueRead("assessment decisions", scoped(effect {
+    const stage = readersLimited(identitiesOnce(github), try Semaphore.make(evidenceReaders))
+    const reads = recordingGitHub(retryingGitHub(stage), recorder)
+    try valueRead("assessment decisions", provideService(scoped(effect {
       const copying = options.journalCopy !== false
       const targets = copying || copyReadsAhead(false, concurrency, input.value.length) ? try warmTargets(run, input.value) : []
       const copied = try run.histories.begin(targets)
       if (copyReadsAhead(copied, concurrency, input.value.length)) try reading.start(targets)
+      const graphs = new Map<number, JointHistory>()
+      const groups = new Set<string>()
+      const beside = evidenceAhead(copied, input.value.length) ? try aheadOfLoop(run) : undefined
+      if (beside !== undefined) try beside.start(input.value.length, (position) => effect {
+        const outcome = input.value[position - 1]
+        return outcome === undefined ? [] : try neededEvidence(run, outcome, position, graphs, groups, reading)
+      })
       try Effect.ensuring(effect {
         for (const [index, outcome] of input.value.entries()) {
           try reading.advance(index)
+          if (beside !== undefined) try beside.advance(index + 1)
           try registered(run, repositoryOf(outcome.url))
-          const decision = outcomeDecision(run, outcome, index + 1, reading) catch effect (error) => {
+          const decision = outcomeDecision(run, outcome, index + 1, reading, graphs, beside) catch effect (error) => {
             try setAside(run, outcome, "assessment decisions", error)
             return undefined
           }
           if (decision !== undefined) valueDecisions.push({ sourceId: outcome.id, decision })
         }
-      }, reading.stop())
+      }, effect {
+        if (beside !== undefined) try beside.stop()
+        try reading.stop()
+      })
       try run.histories.report()
-    }))
+    }), GitHub, reads))
     return {
       valueDecisions,
       jointValueDecisions: [...run.jointDecisions].map(([sourceId, decision]) => ({ sourceId, decision })),
