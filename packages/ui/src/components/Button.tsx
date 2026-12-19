@@ -39,12 +39,12 @@ export type ButtonProps = ComponentProps<"button"> &
 /**
  * An action a person can take. Give one without text, such as an icon, an `aria-label`.
  */
-export function Button({ variant, size, loading = false, asChild = false, type = "button", disabled = false, className, children, ...props }: ButtonProps) {
+export function Button({ variant, size, loading = false, asChild = false, type = "button", disabled = false, className, children, "aria-label": ariaLabel, ...props }: ButtonProps) {
   const Comp = asChild ? Slot : "button";
   const { disabled: off, ...state } = controlState(disabled, loading);
   const element = asChild ? (off ? { tabIndex: -1 } : {}) : { type, disabled: off };
   return (
-    <Comp className={cn(buttonVariants({ variant, size }), className)} {...props} {...state} {...element}>
+    <Comp className={cn(buttonVariants({ variant, size }), className)} {...props} {...(ariaLabel?.trim() ? { "aria-label": ariaLabel.trim() } : {})} {...state} {...element}>
       {loading && <StatusIcon icon="Spinner" />}
       <Slottable>{children}</Slottable>
     </Comp>
