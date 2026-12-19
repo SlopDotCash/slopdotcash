@@ -12,5 +12,6 @@ export type ExternalLinkProps = Omit<ComponentProps<"a">, "target" | "rel" | "hr
 
 /** A link to another site, opened in a new tab without handing that site this page. */
 export function ExternalLink({ href, label, className, ...props }: ExternalLinkProps) {
-  return <a href={href} aria-label={label} target="_blank" rel="noreferrer" className={cn(focusRing, "rounded-sm", className)} {...props} />;
+  const name = label?.trim() ? label.trim() : undefined;
+  return <a href={href} aria-label={name} target="_blank" rel="noreferrer" className={cn(focusRing, "rounded-sm", className)} {...props} />;
 }
