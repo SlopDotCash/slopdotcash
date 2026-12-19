@@ -60,10 +60,17 @@ export function evidenceAheadOf<T, A, E, R>(read: (request: T) => A!E!R) {
   }
 
   function next() {
-    for (let item = asked.shift(); item !== undefined; item = asked.shift()) if (wanted(item)) return { item, planned: false }
-    if (!evidenceStarts([...started.values()].filter((entry) => entry.planned).length)) return undefined
-    for (let item = planned.shift(); item !== undefined; item = planned.shift()) if (wanted(item)) return { item, planned: true }
-    return undefined
+    let discarded = 0
+    for (let item = asked.shift(); item !== undefined; item = asked.shift()) {
+      if (wanted(item)) return { item, planned: false, discarded }
+      discarded += 1
+    }
+    if (!evidenceStarts([...started.values()].filter((entry) => entry.planned).length)) return { item: undefined, planned: false, discarded }
+    for (let item = planned.shift(); item !== undefined; item = planned.shift()) {
+      if (wanted(item)) return { item, planned: true, discarded }
+      discarded += 1
+    }
+    return { item: undefined, planned: false, discarded }
   }
 
   effect function worker() {
@@ -71,7 +78,8 @@ export function evidenceAheadOf<T, A, E, R>(read: (request: T) => A!E!R) {
       const result = try Deferred.make<Exit.Exit<A, E>>()
       const waiter = try Deferred.make<void>()
       const found = next()
-      if (found === undefined) {
+      if (found.discarded > 0) try changed()
+      if (found.item === undefined) {
         waiters.push(waiter)
         try Deferred.await(waiter)
         continue
