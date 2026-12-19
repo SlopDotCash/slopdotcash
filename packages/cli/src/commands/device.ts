@@ -371,7 +371,13 @@ function resolveAppDir(rootDir: string, requested: string | undefined): { readon
   if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     return { ok: false, message: `App path "${rel}" must stay inside the workspace root.`, exitCode: 1 };
   }
-  if (!fs.existsSync(path.join(realAbs, "package.json"))) {
+  let manifestIsFile = false;
+  try {
+    manifestIsFile = fs.statSync(path.join(realAbs, "package.json"), { throwIfNoEntry: false })?.isFile() === true;
+  } catch {
+    manifestIsFile = false;
+  }
+  if (!manifestIsFile) {
     return { ok: false, message: `No package.json found at "${rel}".`, exitCode: 1 };
   }
   return { ok: true, rel: relative.split(path.sep).join("/") || ".", abs: realAbs };
