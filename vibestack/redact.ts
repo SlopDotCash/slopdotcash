@@ -111,7 +111,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
-  { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+{ name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "cubbie-api-key", regex: /\bcb_live_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "prowl-api-key", regex: /\bprowl_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "kopern-api-key", regex: /\bkpn_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "mcpifex-api-key", regex: /\bmcpx_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
