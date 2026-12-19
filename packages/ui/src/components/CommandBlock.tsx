@@ -38,10 +38,19 @@ function commandSegments(command: string) {
 
 /** A command or code a person copies and runs: kept whole and scrolled rather than wrapped, or as a wrapped prompt in one row with its copy action. */
 export function CommandBlock({ command, label = "Command", copyLabel = "Copy command", onCopy, links, layout = "block", copyLabels, restAfter, className, ...props }: CommandBlockProps) {
+  const shownLabel = label.trim() ? label.trim() : "Command";
+  const shownCopyLabel = copyLabel.trim() ? copyLabel.trim() : "Copy command";
+  const shownCopyLabels = copyLabels
+    ? {
+        ready: copyLabels.ready.trim() ? copyLabels.ready.trim() : "Copy",
+        copied: copyLabels.copied.trim() ? copyLabels.copied.trim() : "Copied",
+        failed: copyLabels.failed.trim() ? copyLabels.failed.trim() : "Copy failed",
+      }
+    : undefined;
   if (layout === "inline") {
     return (
       <div className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-xl border border-foreground/22 bg-card py-3 pr-3 pl-6 max-md:p-4", className)} {...props}>
-        <code role="group" aria-label={label} className="min-w-0 font-mono text-prompt font-medium break-normal whitespace-normal text-foreground wrap-anywhere max-md:text-copy">
+        <code role="group" aria-label={shownLabel} className="min-w-0 font-mono text-prompt font-medium break-normal whitespace-normal text-foreground wrap-anywhere max-md:text-copy">
           {commandSegments(command).map(({ key, segment, breakAfter }) => (
             <span key={key}>
               {segment}
@@ -53,9 +62,9 @@ export function CommandBlock({ command, label = "Command", copyLabel = "Copy com
           {links}
           <CopyButton
             text={command}
-            label={copyLabel}
+            label={shownCopyLabel}
             onCopy={onCopy}
-            labels={copyLabels}
+            labels={shownCopyLabels}
             tone="primary"
             restAfter={restAfter}
             className="h-11 min-w-28 gap-1.75 px-5 [&_svg]:size-3.5 max-md:min-w-11 max-md:px-0 max-md:[&_svg]:size-5 max-md:not-data-[copy=CopyFailed]:w-11 max-md:not-data-[copy=CopyFailed]:[&_[data-copy-label]]:sr-only max-md:data-[copy=CopyFailed]:px-3"
@@ -66,12 +75,12 @@ export function CommandBlock({ command, label = "Command", copyLabel = "Copy com
   }
   return (
     <div className={cn("flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted p-3", className)} {...props}>
-      <pre role="group" aria-label={label} tabIndex={0} className={cn(exactValue, "text-sm whitespace-pre")}>
+      <pre role="group" aria-label={shownLabel} tabIndex={0} className={cn(exactValue, "text-sm whitespace-pre")}>
         <code>{command}</code>
       </pre>
       <div className="flex items-center justify-end gap-3 text-sm">
         {links}
-        <CopyButton text={command} label={copyLabel} onCopy={onCopy} labels={copyLabels} restAfter={restAfter} variant="labeled" />
+        <CopyButton text={command} label={shownCopyLabel} onCopy={onCopy} labels={shownCopyLabels} restAfter={restAfter} variant="labeled" />
       </div>
     </div>
   );
