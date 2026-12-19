@@ -230,8 +230,12 @@ function extractGlobalFlags(
       rest.push(token);
       continue;
     }
-    if (token === "--json") {
+    if (token === "--json" || token === "--json=true") {
       json = true;
+      continue;
+    }
+    if (token === "--json=false") {
+      json = false;
       continue;
     }
     if (token === "--help" || /^-h+$/.test(token)) {
