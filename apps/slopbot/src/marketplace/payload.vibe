@@ -94,7 +94,7 @@ export function parsePurchase(deliveryNumber: number, payload: Readonly<Record<s
   const rawPlan = account === undefined ? "NoPlan" : planOf(purchase?.plan, account.type)
   const { validTime, effectiveAt } = parsedSeconds(body?.effective_date)
   const plan: MarketplacePlan = action === "Purchased" || action === "Changed" ? rawPlan : "NoPlan"
-  const pendingPlan: MarketplacePlan = action === "PendingChange" ? rawPlan : "NoPlan"
+  const pendingPlan: MarketplacePlan = action === "PendingChange" || action === "PendingChangeCancelled" ? rawPlan : "NoPlan"
   const unitCount = purchase?.unit_count !== undefined && purchase.unit_count !== null && Number.isSafeInteger(purchase.unit_count) && purchase.unit_count >= 0 ? purchase.unit_count : 1
   return {
     account,

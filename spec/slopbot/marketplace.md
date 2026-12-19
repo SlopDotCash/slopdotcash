@@ -80,8 +80,10 @@ later effective time, and only with a plan permitted for the account type).
 A delayed `pending_change` naming the plan already active at that same
 effective time records nothing: the scheduled change has already taken
 effect, whichever delivery arrived first. `pending_change_cancelled` clears
-a pending change while keeping the current active plan untouched. A pending
-change's effective time is the future date it takes effect, so it is recorded
+a pending change while keeping the current active plan untouched, only when
+the plan it names is the recorded pending plan: a delayed cancellation of an
+older pending change does not clear a newer pending change recorded since.
+A pending change's effective time is the future date it takes effect, so it is recorded
 alongside the pending plan as its scheduled time and recording or cancelling
 it does not move the stored effective time: that time stays the active plan's,
 and an immediate purchase, change or pending-change cancellation before the
@@ -107,7 +109,7 @@ pure def applies(s: Subscription, e: PurchaseEvent): bool =
     s.known and not(s.cancelled) and e.effectiveAt >= s.effectiveAt and e.effectiveAt >= s.pendingEffectiveAt and planFitsAccount(e.pendingPlan, s.accountType)
       and not(tie(s, e) and s.activePlan == e.pendingPlan)
   else if (e.kind == PendingChangeCancelled)
-    s.known and not(s.cancelled) and e.effectiveAt >= s.effectiveAt and s.pendingPlan != RS::NoPlan
+    s.known and not(s.cancelled) and e.effectiveAt >= s.effectiveAt and s.pendingPlan != RS::NoPlan and s.pendingPlan == e.pendingPlan
   else false
 pure def changedBy(e: PurchaseEvent, s: Subscription): Subscription =
   if (not(applies(s, e))) s
@@ -146,6 +148,8 @@ pure def lawTieCancelWins(s: Subscription, e: PurchaseEvent): bool =
   (tie(s, e) and s.cancelled and e.kind != Cancelled) implies changedBy(e, s).cancelled
 pure def lawPendingChangeKeepsActivePlan(s: Subscription, e: PurchaseEvent): bool =
   (e.kind == PendingChange or e.kind == PendingChangeCancelled) implies changedBy(e, s).activePlan == s.activePlan
+pure def lawPendingCancellationNamesRecordedPlan(s: Subscription, e: PurchaseEvent): bool =
+  (e.kind == PendingChangeCancelled and s.pendingPlan != e.pendingPlan) implies changedBy(e, s) == s
 pure def lawOtherPurchaseActionChangesNothing(s: Subscription, e: PurchaseEvent): bool =
   e.kind == OtherPurchaseAction implies changedBy(e, s) == s
 pure def sometimesFreeActive(s: Subscription): bool = s.known and not(s.cancelled) and s.activePlan == RS::FreePlan
@@ -215,7 +219,7 @@ pure val eValues = Set(
   { delivery: 1, kind: Purchased, plan: RS::FreePlan, pendingPlan: RS::NoPlan, accountType: UserAccount, effectiveAt: 1, hasAccount: true, validTime: true },
   { delivery: 2, kind: Purchased, plan: RS::PaidOrgPlan, pendingPlan: RS::NoPlan, accountType: OrgAccount, effectiveAt: 2, hasAccount: true, validTime: true },
   { delivery: 3, kind: PendingChange, plan: RS::NoPlan, pendingPlan: RS::FreePlan, accountType: OrgAccount, effectiveAt: 3, hasAccount: true, validTime: true },
-  { delivery: 4, kind: PendingChangeCancelled, plan: RS::NoPlan, pendingPlan: RS::NoPlan, accountType: OrgAccount, effectiveAt: 3, hasAccount: true, validTime: true },
+  { delivery: 4, kind: PendingChangeCancelled, plan: RS::NoPlan, pendingPlan: RS::FreePlan, accountType: OrgAccount, effectiveAt: 3, hasAccount: true, validTime: true },
   { delivery: 5, kind: Changed, plan: RS::FreePlan, pendingPlan: RS::NoPlan, accountType: OrgAccount, effectiveAt: 4, hasAccount: true, validTime: true },
   { delivery: 6, kind: Cancelled, plan: RS::NoPlan, pendingPlan: RS::NoPlan, accountType: OrgAccount, effectiveAt: 4, hasAccount: true, validTime: true },
   { delivery: 7, kind: Purchased, plan: RS::FreePlan, pendingPlan: RS::NoPlan, accountType: OrgAccount, effectiveAt: 4, hasAccount: true, validTime: true },

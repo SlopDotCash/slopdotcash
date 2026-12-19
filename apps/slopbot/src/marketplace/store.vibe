@@ -197,13 +197,15 @@ function upsertCancelled(account: MarketplaceAccount, effectiveAt: number, at: s
        OR (slopbot_marketplace_accounts.effective_at = excluded.effective_at AND slopbot_marketplace_accounts.cancelled_at IS NULL)`
 }
 
-function updatePending(accountId: number, login: string, pendingPlan: MarketplacePlan, effectiveAt: number, at: string) {
+function updatePending(accountId: number, login: string, pendingPlan: MarketplacePlan, effectiveAt: number, at: string, cancelledPlan: MarketplacePlan | undefined) {
   const tier = planToStored[pendingPlan]
+  const cancelledTier = cancelledPlan === undefined ? null : planToStored[cancelledPlan]
   return sql`UPDATE slopbot_marketplace_accounts
     SET account_login = ${login}, pending_plan_tier = ${tier},
       pending_effective_at = CASE WHEN ${tier} = 'none' THEN 0 ELSE ${effectiveAt} END, updated_at = ${at}
     WHERE account_id = ${accountId} AND cancelled_at IS NULL AND effective_at <= ${effectiveAt}
       AND (${tier} = 'none' OR pending_effective_at <= ${effectiveAt})
+      AND (${cancelledTier} IS NULL OR pending_plan_tier = ${cancelledTier})
       AND NOT (${tier} <> 'none' AND effective_at = ${effectiveAt} AND plan_tier = ${tier})`
 }
 
@@ -217,9 +219,9 @@ function purchaseWrites(change: PurchaseChange, before: Subscription, at: string
     case "Cancelled":
       return [upsertCancelled(account, event.effectiveAt, at)]
     case "PendingChange":
-      return [updatePending(account.id, account.login, event.pendingPlan, event.effectiveAt, at)]
+      return [updatePending(account.id, account.login, event.pendingPlan, event.effectiveAt, at, undefined)]
     case "PendingChangeCancelled":
-      return [updatePending(account.id, account.login, "NoPlan", event.effectiveAt, at)]
+      return [updatePending(account.id, account.login, "NoPlan", event.effectiveAt, at, event.pendingPlan)]
     case "OtherPurchaseAction":
       return []
   }
