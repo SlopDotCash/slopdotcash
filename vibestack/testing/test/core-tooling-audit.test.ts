@@ -146,6 +146,20 @@ describe("redact.ts secret leak and DAG fixes", () => {
   });
 });
 
+describe("redact.ts fixed-prefix API keys", () => {
+  it("redacts Chain Daddy and PostZen and LiveContext and Hardcount API keys and flags them in findSecrets", () => {
+    const hex = "0123456789abcdef".repeat(4);
+    for (const token of [`cd_live_${hex}`, `pzn_live_${hex}`, `lc_live_${hex}`, `hc_secret_live_${hex}`, `hc_secret_test_${hex}`, `hc_ingest_live_${hex}`, `hc_ingest_test_${hex}`]) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `prefixes cd_live_ pzn_live_ lc_live_ hc_secret_live_ short cd_live_${"a".repeat(63)} long pzn_live_${"b".repeat(65)} upper hc_secret_live_${"ABCDEF0123456789".repeat(4)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+});
+
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
   it("catches machine/casts intersection, index-type, and branded-alias bypasses and blocks src/gen exemption", async () => {
     const { ESLint, js, tseslint } = await loadEslintTools();
