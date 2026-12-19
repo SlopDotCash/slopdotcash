@@ -404,7 +404,14 @@ request that is alone waits for a reset. An answer is accounted before its
 place is given up. An answer that another one overtook never raises the
 remaining points of its window and never reopens an earlier window. While one
 request waits out a secondary rate limit none starts, and after it they go one
-at a time for the rest of the run; a primary REST limit holds only REST.
+at a time until ten minutes have passed without another, then at the usual
+bound again; each further secondary limit doubles that time, and limits that
+overlap count as one. A secondary limit uses up none of the five attempts:
+the client rests as long as GitHub asks, or a minute when it names no time,
+and asks again, until one request has rested ten times or would rest more
+than an hour in all, and only then fails (operator decision, 19 December
+2026: one on the fifth attempt ended a collection). A primary REST limit
+holds only REST.
 Publication is outside the retry. The [ingestion read](./ingestion.md) is a
 separate REST transport with no budget of its own.
 
@@ -799,13 +806,15 @@ the hydration code a full read uses and merges the result into the base. An
 item read again replaces the base's record of the same node id; if the read
 finds it no longer merged, closed or open within the window, it is dropped.
 Every base item not read again is carried unchanged. Merged pull requests are
-read again by id 25 to a query and at most four queries at a time (operator
+read again by id 25 to a query and at most two queries at a time (operator
 decision, 19 December 2026: GitHub gave up on queries of 100 that ask for
-every pull request's line counts, and one at a time they took an hour). The
+every pull request's line counts, one at a time they took an hour, and four at
+a time met GitHub's secondary limit, which allows GraphQL 60 seconds of server
+time a minute, within five minutes). The
 answers are joined in the order asked, and what a query found gone or
 unreadable is recorded in that order too, so the result does not depend on
 which answer came first. What was accepted for a merged pull request, and for
-an earlier rewarded one, is asked the same way, 25 to a query and at most four
+an earlier rewarded one, is asked the same way, 25 to a query and at most two
 at a time, joined in the order asked (operator decision, 19 December 2026:
 two of three queries of 100 got no answer within GitHub's ten seconds). Each round says in one line how many ids were
 merged, open or closed pull requests, issues or none of these, and how many

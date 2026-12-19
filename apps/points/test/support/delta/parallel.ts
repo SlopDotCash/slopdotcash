@@ -13,6 +13,7 @@ export interface Script {
   readonly cost?: number;
   readonly delayMs?: (request: number) => number;
   readonly status?: (ids: ReadonlyArray<string>, request: number) => "answer" | "gateway" | "secondary";
+  readonly retryAfter?: string;
   readonly gone?: ReadonlySet<string>;
   readonly malformed?: ReadonlySet<string>;
 }
@@ -67,7 +68,7 @@ export function parallelGithub(script: Script = {}): Parallel {
         await Effect.runPromise(Effect.sleep(script.delayMs?.(index) ?? 5));
         state.inFlight -= 1;
         if (verdict === "gateway") return new Response("<html>502</html>", { status: 502, headers: { "content-type": "text/html" } });
-        if (verdict === "secondary") return Response.json({ message: "You have exceeded a secondary rate limit. Please wait a few minutes before you try again." }, { status: 403, headers: { "retry-after": "30" } });
+        if (verdict === "secondary") return Response.json({ message: "You have exceeded a secondary rate limit. Please wait a few minutes before you try again." }, { status: 403, headers: { "retry-after": script.retryAfter ?? "30" } });
         const errors = ids.flatMap((id, position) => (script.gone?.has(id) === true ? [{ type: "NOT_FOUND", path: ["nodes", position], message: "gone" }] : []));
         const nodes = ids.map((id) => (script.gone?.has(id) === true ? null : merged(id, script.malformed?.has(id) === true)));
         return Response.json({ data: { nodes, rateLimit }, ...(errors.length === 0 ? {} : { errors }) });
