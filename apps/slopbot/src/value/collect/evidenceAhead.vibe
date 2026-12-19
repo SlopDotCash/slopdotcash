@@ -29,13 +29,27 @@ export function readersLimited(inner: GitHub.Shape, limit: Semaphore.Semaphore):
 
 export function identitiesOnce(inner: GitHub.Shape): GitHub.Shape {
   const answers = new Map<string, unknown>()
+  const reading = new Map<string, Deferred.Deferred<void>>()
   return {
     ...inner,
     json: (path, schema, options) => effect {
       if (!identityPath.test(path) || options?.accept !== undefined) return try inner.json(path, schema, options)
-      const answer: unknown = answers.has(path) ? answers.get(path) : try inner.json(path, Schema.Unknown, options)
-      answers.set(path, answer)
-      return try decoded(schema, answer, path)
+      while (true) {
+        if (answers.has(path)) return try decoded(schema, answers.get(path), path)
+        const held = reading.get(path)
+        if (held !== undefined) {
+          try Deferred.await(held)
+          continue
+        }
+        const mine = try Deferred.make<void>()
+        reading.set(path, mine)
+        const outcome = try exit(inner.json(path, Schema.Unknown, options))
+        if (Exit.isSuccess(outcome)) answers.set(path, outcome.value)
+        reading.delete(path)
+        try Deferred.succeed(mine, undefined)
+        if (Exit.isSuccess(outcome)) return try decoded(schema, outcome.value, path)
+        return try Effect.failCause(outcome.cause)
+      }
     },
   }
 }
