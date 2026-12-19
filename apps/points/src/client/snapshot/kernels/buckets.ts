@@ -51,9 +51,10 @@ export function sumBuckets(count: number, entries: BucketAmount[]): bigint[] {
   //@ ensures \result.length == count
   //@ ensures forall(b, 0 <= b && b < count ==> \result[b] == bucketTotal(entries, b, entries.length))
   //@ ensures forall(i, 0 <= i && i < entries.length ==> entries[i].amount >= 0) ==> forall(b, 0 <= b && b < count ==> \result[b] >= 0)
+  const bucketCount = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
   const totals: bigint[] = [];
   let b = 0;
-  while (b < count) {
+  while (b < bucketCount) {
     //@ invariant 0 <= b && b <= count
     //@ invariant totals.length == b
     //@ invariant forall(k, 0 <= k && k < b ==> totals[k] == 0)
@@ -67,7 +68,7 @@ export function sumBuckets(count: number, entries: BucketAmount[]): bigint[] {
     //@ invariant forall(k, 0 <= k && k < count ==> totals[k] == bucketTotal(entries, k, i))
     //@ invariant forall(k, 0 <= k && k < entries.length ==> entries[k].amount >= 0) ==> forall(k, 0 <= k && k < count ==> totals[k] >= 0)
     const entry = entries[i];
-    totals[entry.bucket] = totals[entry.bucket] + entry.amount;
+    if (Number.isInteger(entry.bucket) && entry.bucket >= 0 && entry.bucket < bucketCount) totals[entry.bucket] = totals[entry.bucket] + entry.amount;
     i = i + 1;
   }
   return totals;
@@ -80,7 +81,7 @@ export function consumeBuckets(initial: bigint[], requests: BucketAmount[]): Buc
   //@ ensures \result.remaining.length == initial.length && \result.applied.length == requests.length
   //@ ensures forall(b, 0 <= b && b < initial.length ==> \result.remaining[b] >= 0 && \result.remaining[b] <= initial[b] && \result.remaining[b] == remainingAfter(initial, requests, b, requests.length))
   //@ ensures forall(i, 0 <= i && i < requests.length ==> 0 <= \result.applied[i] && \result.applied[i] <= requests[i].amount && \result.applied[i] == appliedAt(initial, requests, i))
-  const remaining = initial.slice();
+  const remaining = initial.map((value) => (value > 0n ? value : 0n));
   const applied: bigint[] = [];
   let i = 0;
   while (i < requests.length) {
@@ -89,8 +90,9 @@ export function consumeBuckets(initial: bigint[], requests: BucketAmount[]): Buc
     //@ invariant forall(b, 0 <= b && b < initial.length ==> remaining[b] >= 0 && remaining[b] <= initial[b] && remaining[b] == remainingAfter(initial, requests, b, i))
     //@ invariant forall(k, 0 <= k && k < i ==> 0 <= applied[k] && applied[k] <= requests[k].amount && applied[k] == appliedAt(initial, requests, k))
     const request = requests[i];
-    const amount = minimum(request.amount, remaining[request.bucket]);
-    remaining[request.bucket] = remaining[request.bucket] - amount;
+    const valid = Number.isInteger(request.bucket) && request.bucket >= 0 && request.bucket < remaining.length;
+    const amount = valid ? minimum(request.amount > 0n ? request.amount : 0n, remaining[request.bucket]) : 0n;
+    if (valid) remaining[request.bucket] = remaining[request.bucket] - amount;
     applied.push(amount);
     i = i + 1;
   }
