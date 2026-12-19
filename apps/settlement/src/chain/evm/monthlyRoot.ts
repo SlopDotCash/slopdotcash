@@ -2,6 +2,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, encodeFunctionData, keccak256 } from "viem";
 import type { Period } from "../../kernels/calendar.ts";
+import { payoutFeeAccepted } from "../../kernels/fees.ts";
 import { type AwardState, type Bytes32, type Hex, U32_MAX, U64_MAX, U128_MAX, U256_MAX, answerWords, checked, decodeBytes32, escrowAbi, escrowGetter, isZero, wordBytes32, wordUint } from "./abi.ts";
 import { type EscrowDomain, type Field, type TypedStruct, escrowDigest } from "./typedData.ts";
 
@@ -184,7 +185,14 @@ export function monthlyReservation(input: { readonly allocationDigest: Bytes32; 
   if (awards.length !== entries.length) throw new RangeError("Every monthly source needs its award state");
   sumTree(entries);
   const wholeGross = entries.reduce((sum, entry) => checked(sum + entry.gross, U128_MAX, "Monthly amount exceeds chain range"), 0n);
-  const remaining = entries.filter((_, index) => awards[index]?.actor === 0n);
+  const remaining = entries.filter((entry, index) => {
+    const award = awards[index];
+    if (award === undefined) throw new RangeError("Every monthly source needs its award state");
+    if (award.actor === 0n && award.gross === 0n && award.fee === 0n && /^0x0{64}$/iu.test(award.sourceDigest) && award.committedAt === 0n && !award.paid) return true;
+    const identical = award.actor === entry.actor && award.gross === entry.gross && award.sourceDigest.toLowerCase() === entry.sourceDigest.toLowerCase() && payoutFeeAccepted(award.gross, award.fee, false);
+    if (!identical) throw new RangeError("An existing monthly award differs from the frozen entry for its source");
+    return false;
+  });
   const tree = sumTree(remaining);
   const reservation = checkedReservation({ allocationDigest: input.allocationDigest, allocationRoot: tree.root.hash, wholeGross, remainingGross: tree.root.total, count: remaining.length, sourceSequence: input.sourceSequence });
   return { reservation, remaining, tree };
