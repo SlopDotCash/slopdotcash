@@ -112,6 +112,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "mattheus-api-key", regex: /\bmt_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "model-cards-api-key", regex: /\bmc-v1-[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "ermisai-api-key", regex: /\bermis_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "baton-api-key", regex: /\bbaton_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
