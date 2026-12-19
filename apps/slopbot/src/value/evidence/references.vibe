@@ -173,7 +173,7 @@ export effect function relatedPullRequests(repository: string, number: number, p
     }
     const referenced = found.issueOrPullRequest
     if (referenced === null && found.id !== undefined && found.id.length > 0 && found.nameWithOwner.toLowerCase() === resolvedRepository.toLowerCase()) {
-      unavailablePublicReferences.push({ repository: found.nameWithOwner, repositoryNodeId: found.id, number: target.number })
+      if (!unavailablePublicReferences.some((entry) => entry.repositoryNodeId === found.id && entry.number === target.number)) unavailablePublicReferences.push({ repository: found.nameWithOwner, repositoryNodeId: found.id, number: target.number })
       continue
     }
     if (referenced === null) {
