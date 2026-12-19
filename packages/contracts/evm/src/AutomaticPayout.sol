@@ -97,9 +97,22 @@ abstract contract AutomaticPayout is AutomaticPayoutVersion {
 
     function isoTime(bytes calldata time) private pure returns (bool) {
         bytes memory layout = "0000-00-00T00:00:00.000Z";
+        if (time.length != layout.length) return false;
         for (uint256 i; i < time.length; ++i) {
             if (layout[i] == "0" ? time[i] < "0" || time[i] > "9" : time[i] != layout[i]) return false;
         }
-        return true;
+        uint256 year = pair(time, 0) * 100 + pair(time, 2);
+        uint256 month = pair(time, 5);
+        uint256 day = pair(time, 8);
+        if (month < 1 || month > 12 || pair(time, 11) > 23 || pair(time, 14) > 59 || pair(time, 17) > 59) {
+            return false;
+        }
+        bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        uint256 daysInMonth = month == 2 ? (leap ? 29 : 28) : month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31;
+        return day >= 1 && day <= daysInMonth;
+    }
+
+    function pair(bytes calldata time, uint256 at) private pure returns (uint256) {
+        return (uint256(uint8(time[at])) - 48) * 10 + uint256(uint8(time[at + 1])) - 48;
     }
 }
