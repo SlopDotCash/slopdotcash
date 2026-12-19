@@ -25,6 +25,12 @@ it('A browser without the newer URL and AbortSignal functions still opens a page
   expect(URL.parse("/points")).toBeNull();
   expect(URL.canParse("https://slop.cash")).toBe(true);
   expect(URL.canParse("slop")).toBe(false);
+  // A value that cannot become a string throws, as the native functions do;
+  // it is not an unparseable address answering null or false.
+  expect(() => URL.parse(Symbol("address") as unknown as string)).toThrow(TypeError);
+  expect(() => URL.canParse(Symbol("address") as unknown as string)).toThrow(TypeError);
+  expect(() => URL.parse("https://slop.cash", Symbol("base") as unknown as string)).toThrow(TypeError);
+  expect(() => URL.parse({ toString: () => { throw new RangeError("no address"); } } as unknown as string)).toThrow(RangeError);
 
   const first = new AbortController();
   const second = new AbortController();
@@ -35,4 +41,8 @@ it('A browser without the newer URL and AbortSignal functions still opens a page
   expect(joined.reason).toBe("left the page");
   expect(AbortSignal.any([new AbortController().signal, second.signal]).reason).toBe("left the page");
   expect(AbortSignal.any([]).aborted).toBe(false);
+  // Only a real AbortSignal joins, as with the native function; a plain
+  // object claiming to be aborted does not stand in for one.
+  expect(() => AbortSignal.any([{ aborted: true, reason: "claimed" } as unknown as AbortSignal])).toThrow(TypeError);
+  expect(() => AbortSignal.any([{ aborted: false } as unknown as AbortSignal])).toThrow(TypeError);
 });
