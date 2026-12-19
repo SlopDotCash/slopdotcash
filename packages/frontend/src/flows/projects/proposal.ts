@@ -111,7 +111,7 @@ export function normalizeRepositoryInput(value: string): string {
 
 /** @throws {never} */
 export function boundedText(value: string, minimum: number, maximum: number): boolean {
-  const length = value.trim().length;
+  const length = contributionLength(value);
   return length >= minimum && length <= maximum;
 }
 
