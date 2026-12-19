@@ -901,32 +901,68 @@ export interface WorkspaceGlobs {
   readonly exclude: readonly string[];
 }
 
-function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => boolean | void): void {
+function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => boolean | void, inFlow = false): void {
   let quote: "'" | '"' | undefined;
+  let scalarStart = true;
+  let flowDepth = inFlow ? 1 : 0;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (quote === '"') {
       if (ch === "\\") i++;
       else if (ch === '"') quote = undefined;
-    } else if (quote === "'") {
+      continue;
+    }
+    if (quote === "'") {
       if (ch === "'" && text[i + 1] === "'") i++;
       else if (ch === "'") quote = undefined;
-    } else if (ch === "'" || ch === '"') {
+      continue;
+    }
+    if ((ch === "'" || ch === '"') && scalarStart) {
       quote = ch;
-    } else if (onChar(ch, i) === true) {
-      return;
+      scalarStart = false;
+      continue;
+    }
+    if (onChar(ch, i) === true) return;
+    if ((ch === "[" || ch === "{") && scalarStart) {
+      // A bracket only opens a flow collection at a scalar start; mid-scalar
+      // it is a literal glob character (character class / brace expansion),
+      // so a following apostrophe stays literal too.
+      flowDepth++;
+      scalarStart = true;
+    } else if ((ch === "]" || ch === "}") && flowDepth > 0) {
+      flowDepth--;
+      scalarStart = false;
+    } else if (ch === "," && flowDepth > 0) {
+      scalarStart = true;
+    } else if (
+      ch === ":" &&
+      (text[i + 1] === undefined || /[\s[{'"]/u.test(text[i + 1]!))
+    ) {
+      scalarStart = true;
+    } else if (
+      !/\s/u.test(ch) &&
+      !(ch === "-" && scalarStart && flowDepth === 0 && (text[i + 1] === undefined || /\s/u.test(text[i + 1]!)))
+    ) {
+      // A leading "-" only keeps the scalar start when it is the block
+      // sequence indicator (outside flow, followed by space or end of
+      // line); "-'a/*" is a plain scalar whose apostrophe is literal.
+      scalarStart = false;
     }
   }
 }
 
-function stripYamlComment(line: string): string {
+function stripYamlComment(line: string, inFlow = false): string {
   let cut = line.length;
-  scanYamlUnquoted(line, (ch, i) => {
-    if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
-      cut = i;
-      return true;
-    }
-  });
+  scanYamlUnquoted(
+    line,
+    (ch, i) => {
+      if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
+        cut = i;
+        return true;
+      }
+    },
+    inFlow,
+  );
   return line.slice(0, cut);
 }
 
@@ -957,13 +993,17 @@ function findFlowClose(flowBuffer: string): number {
 function splitYamlFlowItems(flowBody: string): string[] {
   const items: string[] = [];
   let start = 0;
-  scanYamlUnquoted(flowBody, (ch, i) => {
-    if (ch === ",") {
-      const piece = unquoteYamlScalar(flowBody.slice(start, i));
-      if (piece) items.push(piece);
-      start = i + 1;
-    }
-  });
+  scanYamlUnquoted(
+    flowBody,
+    (ch, i) => {
+      if (ch === ",") {
+        const piece = unquoteYamlScalar(flowBody.slice(start, i));
+        if (piece) items.push(piece);
+        start = i + 1;
+      }
+    },
+    true,
+  );
   const tail = unquoteYamlScalar(flowBody.slice(start));
   if (tail) items.push(tail);
   return items;
@@ -977,7 +1017,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   let flowBuffer = "";
 
   for (const rawLine of lines) {
-    const line = stripYamlComment(rawLine);
+    const line = stripYamlComment(rawLine, inFlow);
     if (!inPackages) {
       const header = /^packages\s*:(.*)$/.exec(line);
       if (!header) continue;
