@@ -144,6 +144,34 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Alva, Aetherfy, FormNinja, and JoltSMS API keys", () => {
+    const hex = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6";
+    const tokens = [`alva_sk_${hex}`, `afy_live_${hex}`, `afy_test_${hex}`, `fnk_${hex}`, `jolt_sk_${hex}`];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets(token)).toHaveLength(1);
+      expect(redactPayload({ note: token })).toEqual({ note: "[REDACTED]" });
+    }
+    const benign = [
+      "alva_sk_short",
+      "afy_live_short",
+      "fnk_short",
+      "jolt_sk_short",
+      `alva_sk_${hex.slice(0, 31)}`,
+      `afy_live_${hex.slice(0, 31)}`,
+      `fnk_${hex.slice(0, 31)}`,
+      `jolt_sk_${hex.slice(0, 31)}`,
+      `alva_sk_${hex}a`,
+      `afy_test_${hex}a`,
+      `fnk_${hex}a`,
+      `jolt_sk_${hex}a`,
+    ];
+    for (const value of benign) {
+      expect(redactStringSecrets(`x ${value} y`)).toBe(`x ${value} y`);
+      expect(findSecrets(value)).toHaveLength(0);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
