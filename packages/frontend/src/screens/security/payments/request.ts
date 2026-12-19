@@ -29,7 +29,10 @@ export function requestSymbol(request: OwnerRequest): string {
 
 /** @throws {never} */
 export function transferAmount(request: OwnerRequest, transfer: RemainingTransfer): string {
-  return formatBaseUnits({ value: BigInt(transfer.amountBase), decimals: request.asset.decimals });
+  if (!/^(?:0|[1-9][0-9]*)$/u.test(transfer.amountBase)) return "unavailable";
+  const decimals = request.asset.decimals;
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) return `${transfer.amountBase} base units`;
+  return formatBaseUnits({ value: BigInt(transfer.amountBase), decimals });
 }
 
 /** @throws {never} */
