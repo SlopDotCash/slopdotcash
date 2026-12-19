@@ -116,6 +116,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
   },
+  { name: "ugahost-api-key", regex: /\bugahost_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "beezifi-api-key", regex: /\bbzf_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "misarblog-api-key", regex: /\bmbk_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "ionhour-api-key", regex: /\bionh_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
 ];
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
