@@ -11,8 +11,10 @@ import { StatusIcon } from "./Status.tsx";
 // spec/ui/controls.md, "An invalid field is described by its error, then its hint"
 export function useDescription(error?: ReactNode, hint?: ReactNode) {
   const id = useId();
-  const invalid = Boolean(error);
-  const parts = describedBy({ invalid, hasError: invalid, hasHint: Boolean(hint) });
+  const shownError = typeof error === "string" && error.trim() === "" ? undefined : error;
+  const shownHint = typeof hint === "string" && hint.trim() === "" ? undefined : hint;
+  const invalid = Boolean(shownError);
+  const parts = describedBy({ invalid, hasError: invalid, hasHint: Boolean(shownHint) });
   const ids = parts.map((part) => `${id}-${part}`);
   return {
     id,
@@ -21,11 +23,11 @@ export function useDescription(error?: ReactNode, hint?: ReactNode) {
       part === "ErrorText" ? (
         <p key={part} id={`${id}-${part}`} className="flex items-center gap-2 text-sm text-destructive">
           <StatusIcon icon="Alert" />
-          {error}
+          {shownError}
         </p>
       ) : (
         <p key={part} id={`${id}-${part}`} className="text-sm text-muted-foreground">
-          {hint}
+          {shownHint}
         </p>
       ),
     ),
