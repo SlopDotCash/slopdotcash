@@ -32,16 +32,20 @@ export type WalletChooserProps = Omit<ComponentProps<"fieldset">, "children" | "
 /** The choice of a browser wallet to connect, the connected address once there is one, or what is missing when there is none. */
 // spec/ui/controls.md, "A disabled or busy control refuses activation and stays named"
 export function WalletChooser({ legend, wallets, onConnect, address, family = "evm", empty, addressLabel = "Connected wallet", onCopy, disabled = false, className, ...props }: WalletChooserProps) {
-  if (address !== undefined) return <Address value={address} label={addressLabel} onCopy={onCopy} className={className} />;
+  const connected = address?.trim() ? address.trim() : undefined;
+  const shownLegend = legend.trim() ? legend.trim() : "Connect a wallet";
+  const shownAddressLabel = addressLabel.trim() ? addressLabel.trim() : "Connected wallet";
+  if (connected !== undefined) return <Address value={connected} label={shownAddressLabel} onCopy={onCopy} className={className} />;
   if (!wallets.length) return empty ?? <EmptyState title={missing[family]} icon={<Wallet className="size-6" />} className={className} />;
+  const offered = wallets.map((wallet, index) => ({ wallet, index, name: wallet.name.trim() ? wallet.name.trim() : "wallet", icon: wallet.icon?.trim() ? wallet.icon.trim() : undefined }));
   return (
     <fieldset className={cn("flex min-w-0 flex-col gap-2", className)} {...props}>
-      <legend className="mb-2 text-sm font-medium text-foreground">{legend}</legend>
+      <legend className="mb-2 text-sm font-medium text-foreground">{shownLegend}</legend>
       <div className="flex flex-wrap gap-2">
-        {wallets.map((wallet) => (
-          <Button key={wallet.id} variant="secondary" disabled={disabled} onClick={() => onConnect(wallet)}>
-            {wallet.icon ? <img src={wallet.icon} alt="" width={32} height={32} className="size-8 shrink-0" /> : <Wallet aria-hidden className="size-6" />}
-            Connect {wallet.name}
+        {offered.map(({ wallet, index, name, icon }) => (
+          <Button key={`${wallet.id}-${index}`} variant="secondary" disabled={disabled} onClick={() => onConnect(wallet)}>
+            {icon ? <img src={icon} alt="" width={32} height={32} className="size-8 shrink-0" /> : <Wallet aria-hidden className="size-6" />}
+            Connect {name}
           </Button>
         ))}
       </div>
