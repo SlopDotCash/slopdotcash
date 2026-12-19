@@ -144,6 +144,93 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts non-PEM private-key material and JWK private components", () => {
+    const rep = (seed: string, n: number) => seed.repeat(Math.ceil(n / seed.length)).slice(0, n);
+    const b58 = "AB3xY9kLmN8vR4tYwZ7aBcDeFgHiJkMnPqRsTuVwXyZ123456789";
+    const bech32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+    const secretStrings = [
+      `-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n${rep("xcaGBFexample0123456789abcdef", 60)}\n=abcd\n-----END PGP PRIVATE KEY BLOCK-----`,
+      `Public-Lines: 1\nAAAApublic\nPrivate-Lines: 1\n${rep("AAAAprivate0123456789abcdef", 60)}\nPrivate-MAC: abc123`,
+      `AGE-SECRET-KEY-1${rep(bech32, 58)}`,
+      `xprv${rep(b58, 107)}`,
+      `zprv${rep(b58, 107)}`,
+      `tprv${rep(b58, 107)}`,
+      `5${rep(b58, 50)}`,
+      `K${rep(b58, 51)}`,
+      `6P${rep(b58, 56)}`,
+      `edsk${rep(b58, 94)}`,
+      `spsk${rep(b58, 50)}`,
+      `ed25519_sk1${rep(bech32, 58)}`,
+      `addr_sk1${rep(bech32, 58)}`,
+      JSON.stringify({ kty: "EC", crv: "P-256", x: rep("Ab3-_xY9", 43), y: rep("Cd4-_zW8", 43), d: rep("Ef5-_vU7", 43) }),
+      JSON.stringify({ kty: "RSA", n: rep("Ab3-_xY9", 100), e: "AQAB", d: rep("Ef5-_vU7", 100), p: rep("Gh6-_tS6", 50) }),
+      JSON.stringify({ kty: "oct", alg: "HS256", k: rep("Ab3-_xY9", 43) }),
+      JSON.stringify({ kty: "OKP", crv: "Ed25519", x: rep("Ab3-_xY9", 43), d: rep("Ef5-_vU7", 43) }),
+    ];
+    for (const sample of secretStrings) {
+      const scrubbed = redactStringSecrets(sample);
+      expect(scrubbed).not.toBe(sample);
+      expect(scrubbed).toContain("[REDACTED]");
+      expect(findSecrets(sample).length).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed)).toEqual([]);
+    }
+    expect(redactStringSecrets(secretStrings[1]!)).toContain("AAAApublic");
+    expect(redactStringSecrets(secretStrings[1]!)).toContain("Private-MAC: abc123");
+
+    const ecJwk = { kty: "EC", crv: "P-256", x: rep("Ab3-_xY9", 43), y: rep("Cd4-_zW8", 43), d: rep("Ef5-_vU7", 43) };
+    expect(redactPayload(ecJwk)).toEqual({ ...ecJwk, d: "[REDACTED]" });
+    expect(findSecrets(ecJwk).map((m) => m.reason)).toContain("jwk-private-component:EC.d");
+    const rsaJwk = {
+      kty: "RSA",
+      n: rep("Ab3-_xY9", 100),
+      e: "AQAB",
+      d: rep("Ef5-_vU7", 100),
+      p: rep("Gh6-_tS6", 50),
+      q: rep("Ij7-_rQ5", 50),
+      dp: rep("Kl8-_pO4", 50),
+      dq: rep("Mn9-_nM3", 50),
+      qi: rep("Op0-_lK2", 50),
+      oth: [{ r: rep("Qr1-_jI1", 50), d: rep("St2-_hG0", 50), t: rep("Uv3-_fE9", 50) }],
+    };
+    const scrubbedRsa = redactPayload(rsaJwk);
+    expect(scrubbedRsa.n).toBe(rsaJwk.n);
+    expect(scrubbedRsa.d).toBe("[REDACTED]");
+    expect(scrubbedRsa.oth).toEqual([{ r: "[REDACTED]", d: "[REDACTED]", t: "[REDACTED]" }]);
+    expect(findSecrets(scrubbedRsa)).toEqual([]);
+    expect(redactPayload({ kty: "oct", alg: "HS256", k: rep("Ab3-_xY9", 43) }).k).toBe("[REDACTED]");
+  });
+
+  it("leaves public key counterparts and truncated private-key shapes untouched", () => {
+    const rep = (seed: string, n: number) => seed.repeat(Math.ceil(n / seed.length)).slice(0, n);
+    const b58 = "AB3xY9kLmN8vR4tYwZ7aBcDeFgHiJkMnPqRsTuVwXyZ123456789";
+    const bech32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+    const benignStrings = [
+      `xpub${rep(b58, 107)}`,
+      `age1${rep(bech32, 58)}`,
+      `-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n${rep("mQENBFexample0123456789abcdef", 60)}\n=abcd\n-----END PGP PUBLIC KEY BLOCK-----`,
+      `edpk${rep(b58, 50)}`,
+      `addr1${rep(bech32, 58)}`,
+      `ed25519_pk1${rep(bech32, 58)}`,
+      "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+      JSON.stringify({ kty: "EC", crv: "P-256", x: rep("Ab3-_xY9", 43), y: rep("Cd4-_zW8", 43), kid: "key-1" }),
+      JSON.stringify({ kty: "RSA", n: rep("Ab3-_xY9", 100), e: "AQAB", kid: "key-2" }),
+      JSON.stringify({ d: rep("Ef5-_vU7", 43), label: "depth" }),
+      `xprv${rep(b58, 106)}`,
+      `6P${rep(b58, 55)}`,
+      `5${rep(b58, 49)}`,
+      "the xprv, AGE-SECRET-KEY and edsk formats are documented here",
+      `[Peer]\nPublicKey = ${rep("Ab3xY9kLmN8vR4tYwZ7aBcDeFgHiJkMnPqRsTuVwXyZ1", 43)}=`,
+    ];
+    for (const sample of benignStrings) {
+      expect(redactStringSecrets(sample)).toBe(sample);
+      expect(findSecrets(sample)).toEqual([]);
+    }
+    const publicJwk = { kty: "EC", crv: "P-256", x: rep("Ab3-_xY9", 43), y: rep("Cd4-_zW8", 43), kid: "key-1" };
+    expect(redactPayload(publicJwk)).toEqual(publicJwk);
+    expect(findSecrets(publicJwk)).toEqual([]);
+    expect(redactPayload({ d: rep("Ef5-_vU7", 43), label: "depth" })).toEqual({ d: rep("Ef5-_vU7", 43), label: "depth" });
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {

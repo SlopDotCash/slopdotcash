@@ -86,6 +86,87 @@ interface SecretPattern {
   readonly regex: RegExp;
 }
 
+const BASE58 = "[1-9A-HJ-NP-Za-km-z]";
+const BECH32 = "[qpzry9x8gf2tvdw0s3jn54khce6mua7l]";
+
+/**
+ * Private-key material in encodings other than PEM (the one armour the
+ * generic private-key-pem row already knew): PGP/PuTTY key files, age
+ * identities, BIP32 extended private keys, WIF/BIP38 wallet keys, and
+ * Tezos/Cardano signing keys. Public counterparts (xpub, age1, edpk,
+ * addr1, PGP public blocks) deliberately do not match. JWK private
+ * components are structural rather than shaped, so they are handled by
+ * the JWK_PRIVATE_FIELDS predicate below instead of a row here.
+ */
+const PRIVATE_KEY_MATERIAL_PATTERNS: readonly SecretPattern[] = [
+  {
+    name: "pgp-private-key-block",
+    regex: /-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]*?(?:-----END PGP PRIVATE KEY BLOCK-----|$)/g,
+  },
+  {
+    name: "putty-private-lines",
+    regex: /\bPrivate-Lines: \d+(?:\r?\n(?![A-Za-z][A-Za-z-]*: )[A-Za-z0-9+/=]+)+/g,
+  },
+  { name: "age-secret-key", regex: new RegExp(`\\bAGE-SECRET-KEY-1${BECH32}{58}(?!${BECH32})`, "gi") },
+  {
+    name: "extended-private-key",
+    regex: new RegExp(`\\b(?:xprv|yprv|zprv|Yprv|Zprv|tprv|uprv|vprv|Uprv|Vprv)${BASE58}{107}(?!${BASE58})`, "g"),
+  },
+  { name: "bip38-encrypted-private-key", regex: new RegExp(`\\b6P${BASE58}{56}(?!${BASE58})`, "g") },
+  {
+    name: "wif-private-key",
+    regex: new RegExp(`\\b(?:5${BASE58}{50}|9${BASE58}{50}|[KLc]${BASE58}{51})(?!${BASE58})`, "g"),
+  },
+  { name: "tezos-secret-key", regex: new RegExp(`\\bedsk${BASE58}{94}(?!${BASE58})`, "g") },
+  { name: "tezos-secret-key", regex: new RegExp(`\\b(?:spsk|p2sk)${BASE58}{50,51}(?!${BASE58})`, "g") },
+  {
+    name: "cardano-signing-key",
+    regex: new RegExp(`\\b(?:ed25519_sk1|addr_sk1|stake_sk1|pool_sk1)${BECH32}{58}(?!${BECH32})`, "g"),
+  },
+];
+
+/** JWK members that carry private key material, per `kty` (RFC 7518). Public members (`x`, `y`, `n`, `e`) are absent on purpose. */
+const JWK_PRIVATE_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  EC: ["d"],
+  RSA: ["d", "p", "q", "dp", "dq", "qi", "oth"],
+  oct: ["k"],
+  OKP: ["d"],
+};
+
+function jwkPrivateFields(rec: Record<string, unknown>): readonly string[] | undefined {
+  const kty = rec.kty;
+  return typeof kty === "string" ? JWK_PRIVATE_FIELDS[kty] : undefined;
+}
+
+const JWK_KTY_IN_STRING_RE = /(['"])kty\1\s*:\s*(['"])(EC|RSA|oct|OKP)\2/g;
+
+function jwkPrivateFieldsInString(text: string): readonly string[] {
+  const fields = new Set<string>();
+  JWK_KTY_IN_STRING_RE.lastIndex = 0;
+  for (const m of text.matchAll(JWK_KTY_IN_STRING_RE)) {
+    for (const field of JWK_PRIVATE_FIELDS[m[3]!] ?? []) fields.add(field);
+  }
+  return [...fields];
+}
+
+function jwkFieldValueRe(fields: readonly string[]): RegExp {
+  const names = fields.filter((f) => f !== "oth").join("|");
+  return new RegExp(`((['"])(?:${names})\\2\\s*:\\s*(['"]))[A-Za-z0-9_-]{8,}(\\3)`, "g");
+}
+
+/** Redact private components of a stringified JWK; a bare `d`/`k` member without a `kty` sibling is left alone. */
+function redactJwkString(text: string): string {
+  const fields = jwkPrivateFieldsInString(text);
+  if (fields.length === 0) return text;
+  return text.replace(jwkFieldValueRe(fields), `$1${REDACTED}$4`);
+}
+
+function containsJwkPrivateComponent(text: string): boolean {
+  const fields = jwkPrivateFieldsInString(text);
+  if (fields.length === 0) return false;
+  return jwkFieldValueRe(fields).test(text);
+}
+
 const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "jwt", regex: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])/g },
   { name: "sk-key", regex: /\bsk[-_](?:live|test|proj|ant|svcacct)?[-_A-Za-z0-9]{8,}(?![-_A-Za-z0-9])/g },
@@ -116,6 +197,7 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
   },
+  ...PRIVATE_KEY_MATERIAL_PATTERNS,
 ];
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
@@ -305,7 +387,7 @@ function isRedactedToken(value: string): boolean {
 }
 
 function redactPatternMatches(text: string): string {
-  let out = text;
+  let out = redactJwkString(text);
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
@@ -518,6 +600,7 @@ function redactValueInner(
     }
 
     const out: Record<string, unknown> = {};
+    const jwkFields = jwkPrivateFields(value as Record<string, unknown>);
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
       if (FORBIDDEN_KEYS.has(key)) continue;
       if (
@@ -530,7 +613,7 @@ function redactValueInner(
         out[key] = redactHeadersObject(entry as Record<string, unknown>, seen);
         continue;
       }
-      const secretKey = isSecretKeyName(key) ? key : inheritedSecretKey;
+      const secretKey = isSecretKeyName(key) || jwkFields?.includes(key) ? key : inheritedSecretKey;
       if (secretKey !== undefined) {
         if (typeof entry === "string") {
           out[key] = entry.length === 0 ? "" : REDACTED;
@@ -562,6 +645,7 @@ function matchStringSecretPatterns(text: string): string[] {
     pattern.regex.lastIndex = 0;
     if (pattern.regex.test(text)) reasons.push(pattern.name);
   }
+  if (containsJwkPrivateComponent(text)) reasons.push("jwk-private-component");
   return reasons;
 }
 
@@ -658,6 +742,7 @@ function scanSecretsInner(
   seen: WeakSet<object>,
   inheritedSecretKey?: string,
   currentKey?: string,
+  inheritedReason?: string,
 ): void {
   if (typeof value === "string") {
     if (isRedactedToken(value)) return;
@@ -677,13 +762,13 @@ function scanSecretsInner(
     }
     scanInlineSecretParams(value, currentPath, out);
     if (patterns.length === 0 && !sawEvmPrivateKey && inheritedSecretKey !== undefined) {
-      out.push({ path: currentPath, reason: `unredacted-secret-field:${inheritedSecretKey}` });
+      out.push({ path: currentPath, reason: inheritedReason ?? `unredacted-secret-field:${inheritedSecretKey}` });
     }
     return;
   }
   if (typeof value === "number" || typeof value === "bigint") {
     if (inheritedSecretKey !== undefined) {
-      out.push({ path: currentPath, reason: `unredacted-secret-field:${inheritedSecretKey}` });
+      out.push({ path: currentPath, reason: inheritedReason ?? `unredacted-secret-field:${inheritedSecretKey}` });
     }
     return;
   }
@@ -697,7 +782,7 @@ function scanSecretsInner(
         return;
       }
       for (let i = 0; i < value.length; i += 1) {
-        scanSecretsInner(value[i], `${currentPath}[${i}]`, out, seen, inheritedSecretKey, currentKey);
+        scanSecretsInner(value[i], `${currentPath}[${i}]`, out, seen, inheritedSecretKey, currentKey, inheritedReason);
       }
       return;
     }
@@ -712,6 +797,7 @@ function scanSecretsInner(
     }
 
     const rec = value as Record<string, unknown>;
+    const jwkFields = jwkPrivateFields(rec);
     for (const [key, entry] of Object.entries(rec)) {
       const childPath = currentPath ? `${currentPath}.${key}` : key;
       if (inheritedSecretKey === undefined && key === "headers" && entry !== null && typeof entry === "object" && !Array.isArray(entry)) {
@@ -720,8 +806,14 @@ function scanSecretsInner(
         }
         continue;
       }
-      const nextSecretKey = isSecretKeyName(key) ? key : inheritedSecretKey;
-      scanSecretsInner(entry, childPath, out, seen, nextSecretKey, key);
+      const isJwkPrivate = jwkFields?.includes(key) ?? false;
+      const nextSecretKey = isSecretKeyName(key) || isJwkPrivate ? key : inheritedSecretKey;
+      const nextReason = isJwkPrivate
+        ? `jwk-private-component:${String(rec.kty)}.${key}`
+        : nextSecretKey === inheritedSecretKey
+          ? inheritedReason
+          : undefined;
+      scanSecretsInner(entry, childPath, out, seen, nextSecretKey, key, nextReason);
     }
   } finally {
     seen.delete(value);
