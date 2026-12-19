@@ -273,11 +273,65 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The JPEG files a `jpegoptim` run writes: its operands in place, or under the `-d`/`--dest` directory by basename. Only the documented option forms that still write files are claimed; anything else claims nothing. */
+const jpegoptimWrites = (words: string[], dir: string): string[] => {
+  if (words[0] !== "jpegoptim") return [];
+  const plain = (value: string) => value !== "" && !value.startsWith("~") && !/[][*?\\`$]/.test(value);
+  const percent = (value: string) => /^\d+(?:\.\d+)?$/.test(value) && Number(value) <= 100;
+  const size = (value: string) => /^\d+(?:[kKmM]|%)?$/.test(value);
+  const workers = (value: string) => /^[1-9]\d*$/.test(value);
+  const operands: string[] = [];
+  let dest: string | undefined;
+  for (const word of words.slice(1)) {
+    if (operands.length || !word.startsWith("-")) {
+      if (!plain(word) || !/\.jpe?g$/i.test(word)) return [];
+      operands.push(word);
+      continue;
+    }
+    if (/^--(?:strip-(?:all|com|exif|iptc|icc|xmp|none)|keep-(?:com|exif|iptc|icc|xmp)|auto-mode|all-(?:normal|progressive)|nofix)$/.test(word)) continue;
+    const valued = /^--(dest|max|size|threshold|workers)=(.+)$/.exec(word);
+    if (valued) {
+      const option = valued[1]!;
+      const value = valued[2]!;
+      if (option === "dest") {
+        if (dest !== undefined || !plain(value)) return [];
+        dest = value;
+      } else if (option === "max" || option === "threshold") {
+        if (!percent(value)) return [];
+      } else if (option === "size") {
+        if (!size(value)) return [];
+      } else if (!workers(value)) return [];
+      continue;
+    }
+    if (word.startsWith("--") || word.length < 2) return [];
+    for (let at = 1; at < word.length; at++) {
+      const flag = word[at]!;
+      if ("fopqrtvbs".includes(flag)) continue;
+      if (!"dmSTw".includes(flag)) return [];
+      const value = word.slice(at + 1);
+      if (flag === "d") {
+        if (dest !== undefined || !plain(value)) return [];
+        dest = value;
+      } else if (flag === "m" || flag === "T") {
+        if (!percent(value)) return [];
+      } else if (flag === "S") {
+        if (!size(value)) return [];
+      } else if (!workers(value)) return [];
+      break;
+    }
+  }
+  return operands.map((operand) => (dest ? path.resolve(dir, dest, path.basename(operand)) : path.resolve(dir, operand)));
+};
+
+/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i`, `perl -i` and `jpegoptim`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])]
+      .filter(Boolean)
+      .map((target) => path.resolve(dir, target))
+      .concat(jpegoptimWrites(command(words), dir));
   });
 }
 
