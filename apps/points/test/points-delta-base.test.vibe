@@ -3,7 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
 import type { Collection } from "../src/collect/run/pipeline.vibe"
 import { longestPart } from "../src/collect/base/canonical.ts"
-import { type SavepointMeta, decodeSavepoint, encodeSavepoint, savepointUsable } from "../src/collect/base/savepoint.vibe"
+import { type SavedRead, type SavepointMeta, decodeSavepoint, encodeSavepoint, savepointUsable } from "../src/collect/base/savepoint.vibe"
 import { type CollectionBaseFile, type BaseRun, baseUsable, collectionBaseFormat, decodeBase, encodeBase, readBaseFromEnv, writeBaseToEnv } from "../src/collect/base/base.vibe"
 
 const day = 24 * 60 * 60 * 1000
@@ -181,10 +181,18 @@ it.effect('A saved read comes back with its stage, and one missing what its stag
   const everything = joined(try encodeSavepoint({ stage: "everything", collection }, saving))
   const read = try decodeSavepoint(bytesOf(everything))
   const wrong = try Effect.exit(decodeSavepoint(bytesOf(everything.replace('"stage":"everything"', '"stage":"evidence"'))))
+  const header = { format: "slop-collection-savepoint-v1", stage: "everything", producedAt: meta.producedAt, cutoffAt: meta.cutoffAt, mode: "full", codeDigest: "code-1", rulesDigest: "rules-1", registryDigest: "registry-1", eventLogSeq: 42, dirty: [] }
+  const evidence = joined(try encodeSavepoint({ stage: "evidence", work: {}, evidence: {}, implementation: {} } as unknown as SavedRead, saving))
+  const malformed: string[] = []
+  for (const source of [JSON.stringify({ ...header, collection: null }), JSON.stringify({ ...header, collection: [] }), evidence.replace('"work":{}', '"work":[]'), evidence.replace('"implementation":{}', '"implementation":[]')]) {
+    const exit = try Effect.exit(decodeSavepoint(bytesOf(source)))
+    malformed.push(Exit.isFailure(exit) && String(exit.cause).includes("BaseRefused") ? "refused" : "accepted")
+  }
   try Effect.try(() => {
     expect(read.read).toEqual({ stage: "everything", collection })
     assert.strictEqual(read.mode, "full")
     assert.isTrue(Exit.isFailure(wrong))
+    assert.deepStrictEqual(malformed, ["refused", "refused", "refused", "refused"])
   })
 })
 
