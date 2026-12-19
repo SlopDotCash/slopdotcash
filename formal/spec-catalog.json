@@ -22407,7 +22407,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "7ac7a43062681945fb6a372f1461539667ca54307747ddf3ef7e81d276bb8841",
+      "sha256": "a969b3066eb82ab0d88d009b38c6f8d785fa917471bd257a2829af1f85f6b176",
       "module": "points__census",
       "stories": [
         {
@@ -22735,8 +22735,21 @@
           ]
         },
         {
-          "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
+          "heading": "Story: Delta collection / A pull request read again whose record is the base's keeps its saved value decision",
           "line": 955,
+          "definitions": [
+            "recordUnchanged",
+            "readDifferently",
+            "lawDifferentRecordIsChanged",
+            "lawDirtyRecordIsChanged",
+            "lawUnshownEventIsChanged",
+            "lawNewReferenceIsChanged",
+            "lawUnreadIsNeverDifferent"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
+          "line": 1004,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -22750,7 +22763,7 @@
         },
         {
           "heading": "Story: Delta collection / A full read is saved before its last steps, and a later run finishes from it",
-          "line": 1021,
+          "line": 1070,
           "definitions": [
             "savedReadMaxAgeMs",
             "ResumeVerdict",
@@ -22762,7 +22775,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 1070,
+          "line": 1119,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22775,7 +22788,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently",
-          "line": 1109,
+          "line": 1158,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -22822,15 +22835,15 @@
         },
         {
           "target": "./collectionMemo.md",
-          "line": 960
+          "line": 1009
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 961
+          "line": 1010
         },
         {
           "target": "../slopbot/historyReadAhead.md",
-          "line": 1130
+          "line": 1179
         }
       ]
     },
