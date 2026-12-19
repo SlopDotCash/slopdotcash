@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ assignment: Schema.optional(Schema.NullOr(Schema.Struct({ signedAt: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.assignment === undefined || project.terms.assignment === null || (typeof project.terms.assignment.signedAt === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(project.terms.assignment.signedAt) && Number.isFinite(Date.parse(project.terms.assignment.signedAt)) && new Date(project.terms.assignment.signedAt).toISOString() === project.terms.assignment.signedAt), { expected: "the assignment signed time is an exact utc instant still still still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
