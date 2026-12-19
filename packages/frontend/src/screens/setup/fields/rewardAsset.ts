@@ -35,6 +35,7 @@ function coinOf(network: Chain, assetKind: "native" | "stablecoin"): RewardCoin 
 
 /** @throws {never} */
 export function rewardNetwork(chain: Chain): RewardNetwork | undefined {
+  if (!Object.hasOwn(CHAIN_NAMES, chain)) return undefined;
   const native = coinOf(chain, "native");
   const stablecoin = coinOf(chain, "stablecoin");
   return native && stablecoin ? { name: CHAIN_NAMES[chain], family: chainFamily(chain), native, stablecoin } : undefined;
@@ -44,12 +45,13 @@ export const rewardChains: ReadonlyArray<readonly [Chain, string]> = chainOrder.
 
 /** @throws {never} */
 export function rewardSymbol(selection: Pick<RewardAssetSelection, "network" | "assetKind" | "tokenSymbol">): string {
-  if (selection.assetKind === "token") return selection.tokenSymbol.trim() || "token";
-  return rewardNetwork(selection.network)?.[selection.assetKind].symbol ?? "token";
+  if (selection.assetKind === "token") return selection.tokenSymbol.trim().replace(/^\$+/u, "").trim() || "token";
+  if (selection.assetKind === "native" || selection.assetKind === "stablecoin") return rewardNetwork(selection.network)?.[selection.assetKind].symbol ?? "token";
+  return "token";
 }
 
 /** @throws {never} */
 export function tokenProblem(selection: RewardAssetSelection): TokenProblem | undefined {
   const choice = rewardAssetChoice(selection);
-  return choice.kind === "invalid" ? { field: /symbol/iu.test(choice.message) ? "tokenSymbol" : "tokenAddress", message: `${choice.message}.` } : undefined;
+  return choice.kind === "invalid" ? { field: /symbol/iu.test(choice.message) ? "tokenSymbol" : "tokenAddress", message: `${choice.message.replace(/\.+$/u, "")}.` } : undefined;
 }
