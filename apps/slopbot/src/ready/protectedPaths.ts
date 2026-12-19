@@ -172,7 +172,7 @@ function pureRename(file: GitHubFile): boolean {
 export function changedFileOf(file: GitHubFile, ownerPatterns: ReadonlyArray<string>): ChangedFile {
   const paths = pathsOf(file);
   return {
-    change: changes[file.status] ?? "FileOther",
+    change: Object.hasOwn(changes, file.status) ? (changes[file.status] ?? "FileOther") : "FileOther",
     defaultProtected: paths.some((path) => defaultPathReason(path) !== null),
     ownerProtected: paths.some((path) => ownerPatterns.some((pattern) => ownerPatternMatches(pattern, path))),
     patched: typeof file.patch === "string",
