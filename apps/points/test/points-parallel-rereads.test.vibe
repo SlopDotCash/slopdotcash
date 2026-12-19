@@ -2,7 +2,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { outboundVia } from "@repo/platform/http"
-import { type DirtyList, rereadsOf } from "../src/collect/delta/dirty.vibe"
+import { type DirtyList, deferredRereads, rereadsOf } from "../src/collect/delta/dirty.vibe"
 import { mergedReferencesByIds } from "../src/collect/merged/census.vibe"
 import { commitLineLoader } from "../src/collect/merged/commits.vibe"
 import { Graphql, graphqlClient } from "../src/ingestion/graphql.vibe"
@@ -63,6 +63,20 @@ effect function together(count: number) {
   const graphql = try Graphql
   return try Effect.forEach(idsFrom(count), (id) => graphql.execute(nodes, { ids: [id] }), { concurrency: "unbounded" })
 }
+
+describe(`Deferred rereads settle whole (${budget})`, () => {
+  it.live("a malformed item held by a parallel batch is still malformed after settling", () => effect {
+    const dirty: DirtyList = { add: () => undefined, ids: () => [] }
+    const rereads = rereadsOf(dirty)
+    if (rereads === undefined) return try die(new Error("no rereads"))
+    const deferred = deferredRereads(rereads)
+    deferred.held.malformed.add("PR_1")
+    deferred.held.failed.add("PR_1")
+    deferred.held.dirty.add("PR_1", "cannot be read whole")
+    deferred.settle()
+    try same({ malformed: [...rereads.malformed], failed: [...rereads.failed] }, { malformed: ["PR_1"], failed: ["PR_1"] })
+  })
+})
 
 describe(`Requests in flight share one budget (${budget})`, () => {
   it.live("what is in flight is reserved, so fewer go together near the reserve or the cap and a drained window is waited for once", () => effect {
