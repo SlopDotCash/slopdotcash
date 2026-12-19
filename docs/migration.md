@@ -285,8 +285,11 @@ the contributor code. The operator moved the unused exception to include
 
 Production must still serve `b92fa755e68fb881f27bacc4649f4e343a56bcd7`.
 The candidate must descend from #7516 (`3ca45fa7243f9c0687a1dc77f407af8c42a52852`).
-Git must confirm no changes to `skills/`, `apps/contributor/`, the root package
-manifest, lockfile, workspace manifest or deployment workflow from that commit.
+Git must confirm no changes to `skills/`, `apps/contributor/`, the contributor
+client's workspace dependencies (`apps/backend/`, `apps/operations/`,
+`packages/platform/`, `packages/ports/` and `packages/design-system/`), the root
+package manifest, lockfile, workspace manifest or deployment workflow from that
+commit.
 The exception applies only to both workflows together in a trusted production
 job on `main` with all tests, browser journeys and proofs enabled. It claims
 zero client results. Missing evidence of scope requires the usual records.

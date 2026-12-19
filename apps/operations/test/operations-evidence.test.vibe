@@ -503,7 +503,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       try configured(coveredByDecember14(repository, approved, live, ["slop-skill"]), values),
       try configured(coveredByDecember14(repository, approved, live, ["contributor-skill"]), values),
     ]
-    for (const path of ["skills/slop/SKILL.md", "skills/slop-contributor/SKILL.md", "apps/contributor/src/render/templateIndex.ts", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/deploy.yml"]) {
+    for (const path of ["skills/slop/SKILL.md", "skills/slop-contributor/SKILL.md", "apps/contributor/src/render/templateIndex.ts", "apps/backend/src/index.ts", "apps/operations/src/index.ts", "packages/platform/src/index.ts", "packages/ports/src/index.ts", "packages/design-system/tokens.json", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/deploy.yml"]) {
       try testGit(repository, ["checkout", "-q", "--detach", later])
       const changed = try committed(repository, path, "changed", "Change a protected input")
       refused.push(try covered({ GITHUB_SHA: changed }))
@@ -514,7 +514,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     }
     try fs.remove(event)
     refused.push(try covered({}))
-    try Effect.try(() => assert.deepStrictEqual(refused, Array.from({ length: 21 }, () => false)))
+    try Effect.try(() => assert.deepStrictEqual(refused, Array.from({ length: 26 }, () => false)))
   }))
 
   it.effect('Release without agent-client records, which stay pull-request evidence (spec/operations/release.md, "Every required check binds the same source and built artifact"; spec/operations/releaseCoverage.md, "Pull requests select affected work and nightly verification always runs in full")', () => scoped(effect {
