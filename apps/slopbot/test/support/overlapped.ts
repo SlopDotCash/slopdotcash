@@ -26,14 +26,17 @@ export function overlapped(inner: Handler, turns: (pull: number) => number): Ove
       if (pull > 0) active.set(pull, (active.get(pull) ?? 0) + 1)
       seen.peak = Math.max(seen.peak, requests)
       seen.together = Math.max(seen.together, active.size)
-      for (let turn = 0; turn < turns(pull); turn += 1) await Promise.resolve()
-      const answer = await inner(request)
-      requests -= 1
-      const left = (active.get(pull) ?? 1) - 1
-      if (left > 0) active.set(pull, left)
-      else active.delete(pull)
-      if (pull > 0 && !seen.finished.includes(pull) && url.pathname.endsWith(`/pulls/${pull}`) && seen.paths.filter((path) => path.endsWith(`/pulls/${pull}`)).length > 1) seen.finished.push(pull)
-      return answer
+      try {
+        for (let turn = 0; turn < turns(pull); turn += 1) await Promise.resolve()
+        const answer = await inner(request)
+        if (pull > 0 && !seen.finished.includes(pull) && url.pathname.endsWith(`/pulls/${pull}`) && seen.paths.filter((path) => path.endsWith(`/pulls/${pull}`)).length > 1) seen.finished.push(pull)
+        return answer
+      } finally {
+        requests -= 1
+        const left = (active.get(pull) ?? 1) - 1
+        if (left > 0) active.set(pull, left)
+        else active.delete(pull)
+      }
     },
   }
   return seen
