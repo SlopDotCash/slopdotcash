@@ -76,8 +76,9 @@ export function executionOrder(fetched: FetchedTransaction): ReadonlyArray<Resol
 export function depositInstruction(instruction: ResolvedInstruction, program: Address, project: Address): Decoded<SolanaDeposit | undefined, SolanaDepositIssue> {
   if (instruction.program !== program || !DEPOSIT_TAGS.includes(hex(instruction.data.slice(0, 8)))) return { kind: "decoded", value: undefined };
   const [depositor, account] = instruction.accounts;
-  if (instruction.data.length < DEPOSIT_DATA_BYTES || depositor === undefined || account === undefined) return { kind: "malformed", issue: "Unexpected deposit instruction" };
+  if (depositor === undefined || account === undefined) return { kind: "malformed", issue: "Unexpected deposit instruction" };
   if (account !== project) return { kind: "decoded", value: undefined };
+  if (instruction.data.length !== DEPOSIT_DATA_BYTES) return { kind: "malformed", issue: "Unexpected deposit instruction" };
   const amount = readU64(instruction.data, 8);
   if (amount <= 0n) return { kind: "malformed", issue: "Unexpected deposit amount" };
   return { kind: "decoded", value: { index: 0, depositor, amount } };
