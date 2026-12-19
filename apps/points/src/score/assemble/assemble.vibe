@@ -21,7 +21,7 @@ import { FinalizedTraces, supportedTrace } from "../attribution/finalizedTraces.
 import { compareCodeUnits, isBot, legacyEvidenceBonus, sameActor } from "../facts.vibe"
 import type { ImplementationHistory, JointUnitPublication, LeaderEntry, PaymentReviewBasis, ScoreEvent, ScoringFacts, ScoringMode } from "../facts.vibe"
 import { sortedModels } from "../ranks.vibe"
-import { scoreSnapshot } from "../snapshot.vibe"
+import { comparePublishedOrder, scoreSnapshot } from "../snapshot.vibe"
 import { valueCoverage } from "./coverage.vibe"
 import type { JointRead, ValueDecision } from "./decisions.vibe"
 import { type AttributionSources, assemblyInputs, prizeProjects, verifiedEverySource } from "./inputs.vibe"
@@ -353,13 +353,9 @@ effect function attributed(ledger: ReadonlyArray<ScoreEvent>, leaders: ReadonlyA
   } satisfies Attributed
 }
 
-function publishedOrder(left: ScoreEvent, right: ScoreEvent) {
-  return right.points - left.points || left.source.number - right.source.number || left.id.localeCompare(right.id, "en")
-}
-
 function paymentLedger(ledger: ReadonlyArray<ScoreEvent>, basis: PaymentReviewBasis) {
   const replaced = new Set([...basis.removedEventIds, ...basis.ledger.map((event) => event.id)])
-  return [...ledger.filter((event) => !replaced.has(event.id)), ...basis.ledger].sort(publishedOrder)
+  return [...ledger.filter((event) => !replaced.has(event.id)), ...basis.ledger].sort(comparePublishedOrder)
 }
 
 function changedRecords<T extends { readonly id: string }>(before: ReadonlyArray<T>, after: ReadonlyArray<T>) {
