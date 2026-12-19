@@ -273,11 +273,56 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The file an `img2webp` run writes. Its documented form is
+ * `img2webp [file_options] [[frame_options] frame_file]... [-o webp_file]`,
+ * where `-o string` names the output WebP file; without `-o` (including the
+ * single argument-file form) no output file is named. Only a documented
+ * subset of options is claimed; `-h`/`-help`/`-version`, an unknown option
+ * (including `-near_lossless`, whose value range is not claimed here), a
+ * missing or out-of-range option value, a repeated `-o`, no input operand,
+ * and wildcard/`~`/`$`/backtick operands claim nothing.
+ */
+function img2webpWrites(words: string[], dir: string): string[] {
+  const [verb, ...args] = words;
+  if ((verb ?? "").split("/").pop() !== "img2webp") return [];
+  const plain = new Set(["-min_size", "-mixed", "-sharp_yuv", "-v", "-lossless", "-lossy"]);
+  const operands: string[] = [];
+  let outfile: string | undefined;
+  const clean = (word: string) => word !== "-" && !word.endsWith("/") && !/[*?[\]{}~$`]/.test(word)
+    && !["", ".", ".."].includes(word.split("/").pop() ?? "");
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (word.startsWith("-") && word !== "-") {
+      if (plain.has(word)) continue;
+      const value = args[++i] ?? "";
+      if (word === "-o") {
+        if (outfile !== undefined || !clean(value) || ["/dev/null", "/dev/stdout", "/dev/stderr"].includes(value)) return [];
+        outfile = value; continue;
+      }
+      if (word === "-q") { if (!/^[0-9]+(?:\.[0-9]+)?$/.test(value) || Number(value) > 100) return []; continue; }
+      if (word === "-m") { if (!/^[0-6]$/.test(value)) return []; continue; }
+      if (word === "-kmin" || word === "-kmax" || word === "-loop" || word === "-d") {
+        if (!/^[0-9]+$/.test(value)) return []; continue;
+      }
+      return [];
+    }
+    if (!clean(word)) return [];
+    operands.push(word);
+  }
+  if (outfile === undefined || operands.length === 0) return [];
+  return [path.resolve(dir, outfile)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and img2webp's `-o`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [
+      ...[...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)),
+      ...img2webpWrites([verb ?? "", ...rest], dir),
+    ];
   });
 }
 
