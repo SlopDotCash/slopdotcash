@@ -8,6 +8,27 @@ import { latestOf } from "./replay/latest.vibe"
 
 const instant = (value: string) => value === "" ? Number.NEGATIVE_INFINITY : millisOf(value)
 
+// Ordering key for mergedAt values: an unparseable timestamp reads as
+// +Infinity (unreadable last, the family convention), never NaN. A NaN
+// key would satisfy neither <= nor > against the cutoff and silently
+// drop the source from both partitions below; the old string
+// comparison always placed it in one.
+const order = (value: string) => {
+  const millis = instant(value)
+  return Number.isNaN(millis) ? Number.POSITIVE_INFINITY : millis
+}
+
+/** Split bound earlier sources at the terminal cutoff: every source
+ * lands in exactly one side, unparseable mergedAt included (it reads
+ * as later than any readable cutoff). */
+export function earlierPartition(bound: ReadonlyArray<NativeCarrierEarlierSource>, through: string) {
+  const cutoff = order(through)
+  return {
+    sources: bound.filter(({ mergedAt }) => order(mergedAt) <= cutoff),
+    laterCandidates: bound.filter(({ mergedAt }) => order(mergedAt) > cutoff),
+  }
+}
+
 export interface NativeCarrierBaseline {
   readonly baselineDigest: string
   readonly revisions: ReadonlyArray<Revision>
@@ -125,9 +146,8 @@ export effect function earlierPositiveOf(projectId: string, repository: string, 
       .sort((left, right) => compareCodeUnits(left.key, right.key))
     bound.push({ id: source.id, number: source.number, mergedAt: source.mergedAt, acceptedSha: source.acceptedSha, awards })
   }
-  bound.sort((left, right) => instant(left.mergedAt) - instant(right.mergedAt) || left.number - right.number)
+  bound.sort((left, right) => order(left.mergedAt) - order(right.mergedAt) || left.number - right.number)
   return { baselineDigest: baseline.baselineDigest, baselineRevisionCount: baseline.revisions.length,
-    sources: bound.filter(({ mergedAt }) => instant(mergedAt) <= instant(through)),
-    laterCandidates: bound.filter(({ mergedAt }) => instant(mergedAt) > instant(through)),
+    ...earlierPartition(bound, through),
   } satisfies NativeCarrierEarlierPositive
 }

@@ -1,6 +1,7 @@
 import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { type HydrationCandidate, selectDetailedMergedPullRequestIds } from "../src/collect/merged/census.vibe"
+import { earlierPartition } from "../src/corrections/reviewed/earlierPositive.vibe"
 
 const candidate = (id: string, number: number, mergedAt: string) =>
   ({ outcome: { id, number, mergedAt, author: { id: "actor-1", kind: "User" } }, projectId: "p" }) as unknown as HydrationCandidate
@@ -24,5 +25,19 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
     const selected = selectDetailedMergedPullRequestIds(
       ["PRR_c", "PRR_A", "PRR_b", "PRR_C", "PRR_a", "PRR_B"].map((id) => candidate(id, 7, "2026-12-18T04:00:00Z")), 0)
     assert.deepStrictEqual([...selected], ["PRR_A", "PRR_B", "PRR_C", "PRR_a", "PRR_b"])
+  })
+
+  it.effect('Earlier-positive partition is total: offset spellings order by instant and an unparseable mergedAt is a later candidate, never dropped (spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window")', () => effect {
+    const source = (id: string, number: number, mergedAt: string) => ({ id, number, mergedAt, acceptedSha: "a".repeat(40), awards: [] })
+    const bound = [
+      source("PRR_early", 1, "2026-12-18T03:00:00.000Z"),
+      source("PRR_offset", 2, "2026-12-18T10:00:00+07:00"),
+      source("PRR_late", 3, "2026-12-18T09:00:00.000Z"),
+      source("PRR_unreadable", 4, "not-a-timestamp"),
+    ]
+    const { sources, laterCandidates } = earlierPartition(bound, "2026-12-18T08:00:00.000Z")
+    assert.deepStrictEqual(sources.map(({ id }) => id), ["PRR_early", "PRR_offset"])
+    assert.deepStrictEqual(laterCandidates.map(({ id }) => id), ["PRR_late", "PRR_unreadable"])
+    assert.equal(sources.length + laterCandidates.length, bound.length)
   })
 })
