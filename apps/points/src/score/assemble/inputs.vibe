@@ -150,7 +150,13 @@ effect function traceBindings(collection: Collection) {
 
 const evaluationFeedMissing = "Accepted or closed sources from December 2026 need the complete evaluation pull request feed"
 
-function evaluationKey(pullRequestNodeId: string, githubUserId: string, projectId: string) {
+// Composite keys join components with "^@", which cannot appear inside any
+// component: node ids match /^[A-Za-z0-9_=-]+$/, project ids
+// /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/, repository slugs
+// /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, actor ids are numeric, commit SHAs
+// are 40-hex, and interpolated numbers are numbers. The separator is
+// therefore collision-free, like the NUL it replaces.
+export function evaluationKey(pullRequestNodeId: string, githubUserId: string, projectId: string) {
   return `${pullRequestNodeId}^@${githubUserId}^@${projectId}`
 }
 
@@ -229,7 +235,7 @@ export function traceBindingsByActor(
   return bindings.size > 0 ? bindings : undefined
 }
 
-function reservationKey(repository: string, number: number, actorId: string) {
+export function reservationKey(repository: string, number: number, actorId: string) {
   return `${repository}^@${number}^@${actorId}`
 }
 
@@ -249,7 +255,7 @@ effect function automatedReviewsOf(record: ReviewRecord, sources: ReadonlyArray<
   return reviews
 }
 
-function retainedKey(pullRequestId: string, commitSha: string) {
+export function retainedKey(pullRequestId: string, commitSha: string) {
   return `${pullRequestId}^@${commitSha}`
 }
 
@@ -377,11 +383,27 @@ effect function evaluatedSources(collection: Collection, reviewed: ReadonlyArray
 }
 
 export function compareAssembledEventOrder(left: { readonly occurredAt: string; readonly id: string }, right: { readonly occurredAt: string; readonly id: string }): number {
-  return millisOf(right.occurredAt) - millisOf(left.occurredAt) || compareCodeUnits(left.id, right.id)
+  const leftAt = millisOf(left.occurredAt)
+  const rightAt = millisOf(right.occurredAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return rightAt - leftAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return compareCodeUnits(left.id, right.id)
 }
 
 export function comparePenaltyFeedOrder(left: { readonly occurredAt: string; readonly id: string }, right: { readonly occurredAt: string; readonly id: string }): number {
-  return millisOf(left.occurredAt) - millisOf(right.occurredAt) || compareCodeUnits(left.id, right.id)
+  const leftAt = millisOf(left.occurredAt)
+  const rightAt = millisOf(right.occurredAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return leftAt - rightAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return compareCodeUnits(left.id, right.id)
+}
+
+export function compareMergedOutcomeOrder(left: { readonly mergedAt: string; readonly number: number; readonly id: string }, right: { readonly mergedAt: string; readonly number: number; readonly id: string }): number {
+  const leftAt = millisOf(left.mergedAt)
+  const rightAt = millisOf(right.mergedAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return rightAt - leftAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return right.number - left.number || compareCodeUnits(left.id, right.id)
 }
 
 function admissionRefusal(error: { readonly _tag: string }) {
@@ -692,7 +714,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   for (const read of reads) if (!spansPolicyStart(read.decision) && !jointSpansMonths(read.decision)) currentMembers(read, joint, hydrated) catch effect (error) => { refusals.push(error) }
   if (refusals.length > 0) throw gathered(refusals)
   const penalties = try publishedPenalties(collection, closedRecords, repositoryOf)
-  const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || compareCodeUnits(left.id, right.id))
+  const ordered = [...merged].sort(compareMergedOutcomeOrder)
   const sources: CoverageSource[] = [
     ...ordered.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.mergedAt, merged: pull, author: pull.author, closedBy: null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
     ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined, author: pull.author, closedBy: pull.closedBy ?? null, reviews: pull.reviews, externalPrize: pull.externalPrize, ...(pull.feeUnpaid === true ? { feeUnpaid: true } : {}) })),
