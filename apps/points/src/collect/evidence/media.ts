@@ -194,6 +194,8 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
   let offset = 8;
   let width = 0;
   let height = 0;
+  let colorType = -1;
+  let hasPlte = false;
   let hasIdat = false;
   while (offset + 8 <= bytes.length) {
     //@ invariant 8 <= offset
@@ -206,7 +208,7 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
     const dataEnd = dataStart + length;
     const chunkEnd = dataEnd + 4;
     if (chunkEnd > bytes.length) {
-      if (!complete && tag === idat && width > 0 && bytes.length - dataStart >= 256) return image(width, height, checks);
+      if (!complete && tag === idat && width > 0 && (colorType !== 3 || hasPlte) && bytes.length - dataStart >= 256) return image(width, height, checks);
       return none();
     }
     const firstLetter = Math.floor(tag / 16777216);
@@ -220,9 +222,14 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       if (!useful(declaredWidth, declaredHeight) || !validPngDepth(byteAt(bytes, dataStart + 9), byteAt(bytes, dataStart + 8)) || byteAt(bytes, dataStart + 10) !== 0 || byteAt(bytes, dataStart + 11) !== 0 || (interlace !== 0 && interlace !== 1)) return none();
       width = declaredWidth;
       height = declaredHeight;
+      colorType = byteAt(bytes, dataStart + 9);
     } else if (tag === ihdr) {
       return none();
+    } else if (tag === plte) {
+      if (hasPlte || hasIdat || colorType === 0 || colorType === 4 || length === 0 || length % 3 !== 0 || length > 768) return none();
+      hasPlte = true;
     } else if (tag === idat) {
+      if (colorType === 3 && !hasPlte) return none();
       if (length > 0) hasIdat = true;
     } else if (tag === iend) {
       if (length !== 0 || !hasIdat || chunkEnd !== bytes.length || width === 0) return none();
