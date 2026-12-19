@@ -130,7 +130,9 @@ pure def decideReplacement(c: Consent, replace: bool, by: int): Consent = { ...c
 The server prepares the binding message for the connected wallet: EIP-712
 typed data for an EVM network, the Solana transaction with its attester slot
 empty and the attester signature beside it, which the dialog verifies over
-the message before the wallet signs. The
+the message before the wallet signs. Solflare alone is handed the
+transaction with that verified signature in the attester slot, which the
+dialog empties again before it compares and posts. The
 dialog rebuilds it from the claim, network, vault, version and expiry it
 expects and continues only when the two are identical byte for byte. For a
 Solana prize the server names the registered deployment's kind with the
