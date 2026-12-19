@@ -183,7 +183,7 @@ value record the copy lacks. A journal is copied only whole: its rows rise
 in sequence up to the boundary, every record's bytes match its digest,
 their count is the promised total and every predecessor a record names is
 in the copy. The copy is kept for the whole collection, and records
-published after it are for the next collection. With the copy nothing is
+published after it are for the next collection. With the copy no history page is
 read ahead.
 
 The copy only saves requests, so it never fails a collection. The
@@ -214,6 +214,45 @@ pure def lawCopyKeepsOneBoundary(askedThrough: int, copyThrough: int): bool =
   askedThrough != copyThrough implies not(copyAnswers(true, askedThrough, copyThrough))
 pure def lawCopyReadsNothingAhead(concurrency: int, outcomeCount: int): bool =
   not(copyReadsAhead(true, concurrency, outcomeCount))
+```
+
+### With the copy, pull request evidence is collected a few reads ahead of the in-order reader, which alone decides
+
+The operator asked on 18 December 2026 for a collection to take one to two
+hours. That day it decided about 4,400 recorded pull requests one at a time,
+two seconds of GitHub reads each. With the copy the collection knows, before
+it reaches an outcome, which evidence that outcome needs, because the copy
+holds every history: the members of its current joint record, or the pull
+request its own record names. It collects that evidence beside the loop, in
+outcome order, with at most `evidenceReaders` collections and at most
+`evidenceReaders` GitHub requests in flight for the whole stage, the loop's
+own included, and at most `evidenceWindow` collections started that the loop
+has not taken. Nothing is collected ahead for a saved decision that is
+reused, for an outcome with no record, or, before the loop has confirmed
+that every member is available, for a joint record with a member outside the
+census. Without the copy, and for one outcome, nothing is collected ahead.
+
+The in-order reader decides every outcome in its turn, from the same
+evidence, with the same checks, and writes every decision, hold and
+diagnostic itself. It takes each collection once. A collection that failed
+is the failure of the outcome that takes it, so the first failure in outcome
+order is the one reported, a transient GitHub failure has already had its
+retries, and a collection nobody takes reports nothing. Two collections that
+need the same pull request share one read of it; if that read fails, the
+other makes its own. Whatever is still being collected when the loop ends or
+fails is interrupted.
+
+A stage reads each repository's identity once: every pull request of one
+repository is checked against that answer.
+
+```quint
+pure val evidenceReaders = 4
+pure val evidenceWindow = 8
+pure def evidenceAhead(copied: bool, outcomeCount: int): bool = copied and outcomeCount > 1
+pure def evidenceStarts(outstanding: int): bool = outstanding < evidenceWindow
+pure def lawEvidenceNeedsTheCopy(outcomeCount: int): bool = not(evidenceAhead(false, outcomeCount))
+pure def lawEvidenceStaysInWindow(outstanding: int): bool =
+  evidenceStarts(outstanding) implies outstanding + 1 <= evidenceWindow
 ```
 
 ### Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one

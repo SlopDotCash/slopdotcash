@@ -42003,7 +42003,7 @@
     },
     {
       "path": "spec/slopbot/historyReadAhead.md",
-      "sha256": "93f821e06f48a8d2dd1aa3eee7572609660a614e8372bc52c4f127a1f37a5355",
+      "sha256": "58b0d43ceb5cb25652e2c8123705f06af7189b853cbfd4cb43b46295f2954540",
       "module": "slopbot__historyReadAhead",
       "stories": [
         {
@@ -42085,8 +42085,20 @@
           ]
         },
         {
-          "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
+          "heading": "Story: Save waiting on the first history pages without changing a decision / With the copy, pull request evidence is collected a few reads ahead of the in-order reader, which alone decides",
           "line": 219,
+          "definitions": [
+            "evidenceReaders",
+            "evidenceWindow",
+            "evidenceAhead",
+            "evidenceStarts",
+            "lawEvidenceNeedsTheCopy",
+            "lawEvidenceStaysInWindow"
+          ]
+        },
+        {
+          "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
+          "line": 258,
           "definitions": [
             "concurrencyValues",
             "outcomeCountValues",
