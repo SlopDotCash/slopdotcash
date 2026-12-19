@@ -273,11 +273,42 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The files a makeindex run writes: its output index and transcript, explicit or named from the first input. */
+function makeindexWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "makeindex") return [];
+  const inputs: string[] = [];
+  let output: string | undefined, transcript: string | undefined, stdin = false;
+  for (let at = 1; at < words.length; at++) {
+    const word = words[at]!;
+    if (!word.startsWith("-") || word === "-") { inputs.push(word); continue; }
+    if (word.startsWith("--")) return [];
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if ("cgilqrLT".includes(letter)) { if (letter === "i") stdin = true; continue; }
+      if (!"otsp".includes(letter)) return [];
+      const value = word.slice(i + 1) || words[++at];
+      if (!value) return [];
+      if (letter === "o") output = value;
+      else if (letter === "t") transcript = value;
+      else if (letter === "p" && !/^(?:\d+|any|odd|even)$/.test(value)) return [];
+      break;
+    }
+  }
+  if ([...inputs, output ?? "", transcript ?? ""].some((value) => /[*?[$`]/.test(value))) return [];
+  if (stdin) return inputs.length ? [] : [output, transcript].filter((value): value is string => value !== undefined).map((value) => path.resolve(dir, value));
+  if (!inputs.length) return [];
+  const first = inputs[0]!;
+  const base = first.includes("/") ? undefined : first.replace(/\.[^/.]+$/, "");
+  const named = (explicit: string | undefined, extension: string) => explicit ?? (base ? `${base}.${extension}` : undefined);
+  return [named(output, "ind"), named(transcript, "ilg")].filter((value): value is string => value !== undefined).map((value) => path.resolve(dir, value));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a `makeindex` run's output index and transcript, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...makeindexWrites(command(words), dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
