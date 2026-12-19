@@ -44,6 +44,12 @@ effect function selectedAccount(connection: SolanaConnection, wallet: Wallet, fe
   return current
 }
 
+export effect function changesUnattested(connection: SolanaConnection) {
+  const choice = try WalletChoice
+  const held = try choice.held(connection.id)
+  return held?.kind === "standard" && held.wallet.name.toLowerCase() === "solflare-off"
+}
+
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
   return left.length === right.length && left.every((byte, index) => byte === right[index])
 }

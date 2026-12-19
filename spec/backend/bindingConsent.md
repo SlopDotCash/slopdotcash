@@ -192,6 +192,10 @@ malicious). The transaction sets its own compute unit limit and price
 before the binding instruction, so a wallet that adds priority fee
 instructions to an unsigned transaction leaves it unchanged and its
 signature covers the prepared message (operator decision, 10 December
+2026). Solflare is the exception: the page hands it the same transaction
+with the verified authority signature in place, so a wallet that changes an
+unsigned transaction has no unsigned one to change, and empties the
+authority slot again before completion (operator decision, 19 December
 2026). Completion rechecks the same evidence, accepts the wallet's
 signature over exactly that message, puts the kept authority signature back
 and only fills the wallet's slot of that exact transaction, compare-and-set

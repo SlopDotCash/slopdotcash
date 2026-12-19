@@ -958,7 +958,7 @@
     },
     {
       "path": "spec/backend/bindingConsent.md",
-      "sha256": "2f2d18db10b74d21e928d20b44908ad53cb5f978c4189a65947cf5001f594050",
+      "sha256": "afa6ebe4c8db3d01569508634c707365db08c6cee589713af46ba13ba57648c0",
       "module": "backend__bindingConsent",
       "stories": [
         {
@@ -1056,7 +1056,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox",
-          "line": 326,
+          "line": 330,
           "definitions": [
             "canSolanaAdmitAttempt",
             "solanaAdmitAttempt",
@@ -1071,7 +1071,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events",
-          "line": 378,
+          "line": 382,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -1104,7 +1104,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / Renewal, replacement, expiry, private completion and a replaced Solana claim are reachable",
-          "line": 436,
+          "line": 440,
           "definitions": [
             "consumedSample",
             "authorizedSample",
@@ -1171,7 +1171,7 @@
         },
         {
           "target": "../settlement/paymentDispatch.md",
-          "line": 332
+          "line": 336
         }
       ]
     },
@@ -18493,7 +18493,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "2c58db9b2c1e79ab5605dda05fbc92afb140533f4bbcd0120f9fe90e29ba5322",
+      "sha256": "c1008dc16bfdb06d162a7a82e8ccd8f3ea6cfba08b8cbd5f7b0c584dfef98a7d",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -18506,7 +18506,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link",
-          "line": 308
+          "line": 310
         }
       ],
       "rules": [
@@ -18567,7 +18567,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 188,
+          "line": 190,
           "definitions": [
             "PostResult",
             "canPost",
@@ -18580,7 +18580,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 213,
+          "line": 215,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -18629,7 +18629,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet",
-          "line": 333,
+          "line": 335,
           "definitions": [
             "ClaimableWallet",
             "sameFamily",
@@ -18643,7 +18643,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim connects one wallet of the award's family and never replaces a confirmed address",
-          "line": 358,
+          "line": 360,
           "definitions": [
             "claimAccepts",
             "lawClaimKeepsConfirmedAddress",
@@ -18652,7 +18652,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network",
-          "line": 379,
+          "line": 381,
           "definitions": [
             "claimReview",
             "lawClaimReviewsOnlyTheConfirmedAddress",
@@ -18664,7 +18664,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A member chooses public reuse once for the confirmed wallet on each signed network",
-          "line": 414,
+          "line": 416,
           "definitions": [
             "publicReuseChecked",
             "reuseSaveEnabled",
@@ -18674,7 +18674,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 445,
+          "line": 447,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"
@@ -18700,11 +18700,11 @@
         },
         {
           "target": "../backend/bindingConsent.md",
-          "line": 150
+          "line": 152
         },
         {
           "target": "../backend/wallets.md",
-          "line": 318
+          "line": 320
         }
       ]
     },
