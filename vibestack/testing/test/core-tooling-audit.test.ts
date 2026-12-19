@@ -144,6 +144,35 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Transcodely, Linkly, CampaignStack and Encrata API keys in free-form strings", () => {
+    const hex = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6";
+    for (const token of [`ak_${hex}`, `lkai_${hex}`, `csu_${hex}`, `cs_${hex}`, `enc_${hex}`]) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBe(1);
+      expect(redactPayload({ note: token })).toEqual({ note: "[REDACTED]" });
+    }
+    for (const benign of [
+      `ak_${hex.slice(0, 31)}`,
+      `ak_${hex}7`,
+      `ak_${hex.toUpperCase()}`,
+      `lkai_${hex.slice(0, 31)}`,
+      `lkai_${hex}7`,
+      `csu_${hex.slice(0, 31)}`,
+      `csu_${hex}7`,
+      `cs_${hex.slice(0, 31)}`,
+      `cs_${hex}7`,
+      `enc_${hex.slice(0, 31)}`,
+      `enc_${hex}7`,
+      "ak_short",
+      "lkai_short",
+      "csu_short",
+      "cs_short",
+      "enc_short",
+    ]) {
+      expect(redactStringSecrets(`ok ${benign} end`)).toBe(`ok ${benign} end`);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
