@@ -112,6 +112,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "fireside-api-key", regex: /\bfire_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "kolbo-api-key", regex: /\bkolbo_live_[0-9a-fA-F]{60}(?![0-9a-fA-F])/g },
+  { name: "shipstatic-api-key", regex: /\bship-[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "everworks-api-key", regex: /\bew_live_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
