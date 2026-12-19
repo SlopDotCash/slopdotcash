@@ -1,6 +1,6 @@
 // spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"
 import { describe, expect, it } from "vitest";
-import { echoLimit, isNeutral, neutralize } from "../src/publish/text.ts";
+import { cut, echoLimit, isNeutral, neutralize } from "../src/publish/text.ts";
 
 describe("neutralized echoed text cut to the echo limit", () => {
   it("drops a character the cut would split instead of leaving a lone surrogate", () => {
@@ -8,6 +8,12 @@ describe("neutralized echoed text cut to the echo limit", () => {
     expect(echoed).toBe("a".repeat(echoLimit - 1));
     expect(echoed.isWellFormed()).toBe(true);
     expect(isNeutral(echoed)).toBe(true);
+  });
+
+  it("drops a character a shorter limit would split, as the limitation cap does", () => {
+    const capped = cut(`${"a".repeat(499)}\u{1f600}${"b".repeat(10)}`, 500);
+    expect(capped).toBe("a".repeat(499));
+    expect(capped.isWellFormed()).toBe(true);
   });
 
   it("keeps a character that ends exactly at the echo limit", () => {
