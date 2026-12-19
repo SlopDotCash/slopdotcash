@@ -946,13 +946,27 @@ function scanYamlUnquoted(
       } else {
         scalarStart = false;
       }
-    } else if (
-      (ch === "]" || ch === "}") &&
-      brackets.length > seedDepth &&
-      brackets[brackets.length - 1]!.close === ch
-    ) {
-      if (!brackets.pop()!.literal) flowDepth--;
-      scalarStart = false;
+    } else if ((ch === "]" || ch === "}") && brackets.length > seedDepth) {
+      // A literal closer closes its own character class / brace expansion
+      // even when a different literal bracket opened inside it (the "{"
+      // in "a[b{c]d/*"): look deeper through literal openers for a match
+      // and pop through it. Never cross a flow opener, so a literal
+      // closer still cannot consume the surrounding flow depth.
+      let match = -1;
+      for (let j = brackets.length - 1; j >= seedDepth; j--) {
+        if (!brackets[j]!.literal) break;
+        if (brackets[j]!.close === ch) {
+          match = j;
+          break;
+        }
+      }
+      if (match >= 0) {
+        brackets.length = match;
+        scalarStart = false;
+      } else if (brackets[brackets.length - 1]!.close === ch) {
+        if (!brackets.pop()!.literal) flowDepth--;
+        scalarStart = false;
+      }
     } else if (ch === "," && flowDepth > 0) {
       scalarStart = true;
     } else if (
