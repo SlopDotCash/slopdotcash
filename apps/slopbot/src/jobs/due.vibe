@@ -22,13 +22,21 @@ function dispatched(table: DueTable, key: string, at: string) {
     : sql`UPDATE slopbot_appeals SET queued_at = ${at} WHERE appeal_key = ${key} AND resolved_at IS NULL`
 }
 
+export effect function parseDueRows(found: ReadonlyArray<DueRow>) {
+  const jobs = []
+  for (const row of found) {
+    const job = parseJob(row.job_json) catch () => undefined
+    if (job === undefined) try Effect.logInfo("slopbot due job skipped", { key: row.key })
+    else jobs.push({ key: row.key, job })
+  }
+  return jobs
+}
+
 export effect function dueJobs(table: DueTable) {
   const millis = try Clock.currentTimeMillis
   const now = try isoAt(millis)
   const found = try rows(DueRow, dueRows(table, now, try isoAt(millis - requeueAfter * 1000)))
-  const jobs = []
-  for (const row of found) jobs.push({ key: row.key, job: try parseJob(row.job_json) })
-  return { at: now, jobs }
+  return { at: now, jobs: try parseDueRows(found) }
 }
 
 export effect function markDispatched(table: DueTable, key: string, at: string) {
