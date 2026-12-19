@@ -17,7 +17,8 @@ export function parseNonNegativeMinor(raw: string): bigint {
 
 /** @throws {never} */
 export function addMinor(left: string, right: bigint): string {
-  return (parseNonNegativeMinor(left) + right).toString();
+  const sum = parseNonNegativeMinor(left) + right;
+  return (sum > 0n ? sum : 0n).toString();
 }
 
 /** @throws {never} */
