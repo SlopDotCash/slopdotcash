@@ -368,6 +368,24 @@ export function signBinding(
 }
 
 /**
+ * The keeper gas wallet must hold no vault or factory role: a dedicated
+ * ESCROW_ACCEPTANCE_KEEPER_KEY that is also another role's key (or the
+ * factory fee recipient) is refused. Reusing the relayer key stays allowed,
+ * as that is the default when no dedicated keeper key is supplied.
+ */
+export function assertKeeperDistinct(
+  keeper: string,
+  roles: Record<string, string>,
+) {
+  const address = keeper.toLowerCase();
+  for (const [role, held] of Object.entries(roles))
+    if (role !== "relayer" && held.toLowerCase() === address)
+      throw new Error(
+        `ESCROW_ACCEPTANCE_KEEPER_KEY is the ${role} address; the keeper gas wallet must hold no other role`,
+      );
+}
+
+/**
  * The keys, chain identity, factory roles and evidence file of one EVM run.
  * Nothing signs before the RPC chain id is the named test network and the
  * factory's registrar and identity authority are the configured test keys.
@@ -446,6 +464,18 @@ export async function openEvmRun(
     throw new Error(
       "ESCROW_ACCEPTANCE_IDENTITY_KEY is not the factory identity authority",
     );
+  const keeper = process.env.ESCROW_ACCEPTANCE_KEEPER_KEY
+    ? privateKeyToAccount(evmKey("ESCROW_ACCEPTANCE_KEEPER_KEY"))
+    : null;
+  if (keeper)
+    assertKeeperDistinct(keeper.address, {
+      ...Object.fromEntries(
+        Object.entries(keys).map(([role, account]) => [role, account.address]),
+      ),
+      identity: identity.address,
+      feeRecipient,
+      ...(recovery ? { recovery: recovery.address } : {}),
+    });
   const factoryCodeSha256 = await codeSha256(chain, factory);
   const reviewedFactoryCode = process.env.ESCROW_ACCEPTANCE_FACTORY_CODE_SHA256;
   if (reviewedFactoryCode && reviewedFactoryCode !== factoryCodeSha256)
@@ -460,13 +490,7 @@ export async function openEvmRun(
     relayer: keys.relayer.address.toLowerCase(),
     feeRecipient: feeRecipient.toLowerCase(),
     // The extended suite's dedicated keeper gas wallet, when supplied.
-    ...(process.env.ESCROW_ACCEPTANCE_KEEPER_KEY
-      ? {
-          keeper: privateKeyToAccount(
-            evmKey("ESCROW_ACCEPTANCE_KEEPER_KEY"),
-          ).address.toLowerCase(),
-        }
-      : {}),
+    ...(keeper ? { keeper: keeper.address.toLowerCase() } : {}),
   };
   if (!evidence) {
     evidence = newEvidence({
