@@ -29,6 +29,58 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites astyle", () => {
+  it("counts the files an astyle run formats in place and their backups", () => {
+    expect(shellWrites("astyle gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp", "/repo/gen/a.cpp.orig"]);
+    expect(shellWrites("astyle gen/a.cpp gen/b.cpp", "/repo")).toEqual(["/repo/gen/a.cpp", "/repo/gen/a.cpp.orig", "/repo/gen/b.cpp", "/repo/gen/b.cpp.orig"]);
+    expect(shellWrites("astyle --style=allman gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp", "/repo/gen/a.cpp.orig"]);
+    expect(shellWrites("astyle -n gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp"]);
+    expect(shellWrites("astyle --suffix=none gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp"]);
+    expect(shellWrites("astyle --suffix=.bak gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp", "/repo/gen/a.cpp.bak"]);
+    expect(shellWrites("astyle --options=none --project=none gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp", "/repo/gen/a.cpp.orig"]);
+    expect(shellWrites("astyle --mode=java --indent=spaces=4 gen/A.java", "/repo")).toEqual(["/repo/gen/A.java", "/repo/gen/A.java.orig"]);
+    expect(shellWrites("astyle --stdin=src/a.cpp --stdout=gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp"]);
+    expect(shellWrites("astyle --stdout=gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp"]);
+    expect(shellWrites("npx astyle gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp", "/repo/gen/a.cpp.orig"]);
+    expect(shellWrites("pnpm exec astyle -n gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp"]);
+    expect(shellWrites("/usr/bin/astyle gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp", "/repo/gen/a.cpp.orig"]);
+    expect(shellWrites("cd gen && astyle a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp", "/repo/gen/a.cpp.orig"]);
+    expect(shellWrites("astyle gen/a.cpp --style=kr", "/repo")).toEqual(["/repo/gen/a.cpp", "/repo/gen/a.cpp.orig"]);
+    expect(shellWrites("astyle -bps4 gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp", "/repo/gen/a.cpp.orig"]);
+    expect(shellWrites("astyle --verbose --lineend=linux gen/a.cpp", "/repo")).toEqual(["/repo/gen/a.cpp", "/repo/gen/a.cpp.orig"]);
+  });
+
+  it("does not count astyle runs that write nothing it can name", () => {
+    expect(shellWrites("astyle", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --dry-run gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --dry-run --error-on-changes gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --error-on-changes gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --help gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --version", "/repo")).toEqual([]);
+    expect(shellWrites("astyle -V", "/repo")).toEqual([]);
+    expect(shellWrites("astyle -h", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --recursive gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle -R gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle gen/*.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --exclude=gen gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --options=opts.txt gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --project gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --project=custom.rc gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --stdin=src/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --stdout=gen/a.cpp src/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --bogus gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --style=bogus gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --style gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --suffix= gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --mode=bogus gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --lineend=bogus gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("echo astyle gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --include=*.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle -z9 gen/a.cpp", "/repo")).toEqual([]);
+    expect(shellWrites("astyle --html", "/repo")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
