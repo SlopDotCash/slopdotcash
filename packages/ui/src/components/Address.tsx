@@ -16,12 +16,13 @@ export type AddressProps = Omit<ComponentProps<"div">, "onCopy" | "children"> & 
 
 /** A wallet, contract or token address in full, never shortened, with a `CopyButton` for it. */
 export function Address({ value, label = "Address", copyLabel = "Copy address", onCopy, className, ...props }: AddressProps) {
+  const address = value.trim();
   return (
     <div className={cn("flex min-w-0 items-center gap-1", className)} {...props}>
-      <div role="group" aria-label={label} tabIndex={0} className={cn(exactValue, "text-sm text-foreground")}>
-        {value}
+      <div role="group" aria-label={label.trim() || "Address"} tabIndex={0} className={cn(exactValue, "text-sm text-foreground")}>
+        {address}
       </div>
-      <CopyButton text={value} label={copyLabel} onCopy={onCopy} />
+      <CopyButton text={address} label={copyLabel.trim() || "Copy address"} onCopy={onCopy} />
     </div>
   );
 }
