@@ -273,11 +273,54 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+function astyleWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "astyle") return [];
+  const operands: string[] = [];
+  let suffix: string | undefined = ".orig";
+  let stdoutFile: string | undefined;
+  let stdinFile: string | undefined;
+  for (const word of words.slice(1)) {
+    if (!word.startsWith("-")) {
+      if (/[*?[]/.test(word)) return [];
+      operands.push(word);
+      continue;
+    }
+    if (["--help", "--version", "-h", "-?", "-V", "--html", "--dry-run", "--error-on-changes", "--recursive", "-r", "-R"].includes(word) || word.startsWith("--html=")) return [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "include" || name === "exclude") return [];
+      if (["ignore-exclude-errors", "ignore-exclude-errors-x", "errors-to-stdout", "preserve-date", "verbose", "formatted", "quiet", "ascii", "indent-classes", "indent-switches", "indent-cases", "indent-brackets", "indent-blocks", "indent-namespaces", "indent-labels", "indent-preprocessor", "indent-col1-comments", "break-closing-brackets", "break-elseifs", "add-brackets", "add-one-line-brackets", "keep-one-line-blocks", "keep-one-line-statements", "convert-tabs", "pad-oper", "pad-header"].includes(name)) {
+        if (value !== undefined) return [];
+        continue;
+      }
+      if (!["style", "indent", "mode", "suffix", "options", "project", "lineend", "stdin", "stdout", "min-conditional-indent", "max-instatement-indent", "max-code-length"].includes(name) || !value) return [];
+      if (name === "style" && !["allman", "java", "kr", "stroustrup", "whitesmith", "vtk", "ratliff", "gnu", "linux", "horstmann", "1tbs", "google", "mozilla", "webkit", "pico", "lisp", "bsd", "break", "k&r", "k/r", "banner", "knf", "run-in", "otbs", "python"].includes(value)) return [];
+      if (name === "mode" && !["c", "cs", "java", "gsc", "ghc"].includes(value)) return [];
+      if (name === "lineend" && !["windows", "linux", "macold"].includes(value)) return [];
+      if ((name === "options" || name === "project") && value !== "none") return [];
+      if (name === "suffix") suffix = value === "none" ? undefined : value;
+      if (name === "stdout") stdoutFile = value;
+      if (name === "stdin") stdinFile = value;
+      continue;
+      }
+      if (!/^-(?:[nbpPXZvQqi]|s\d|t\d?|T\d?|A\d|z[123])+$/.test(word)) return [];
+      if (word.includes("n")) suffix = undefined;
+    }
+    if (stdoutFile !== undefined) return operands.length ? [] : [path.resolve(dir, stdoutFile)];
+    if (stdinFile !== undefined || !operands.length) return [];
+    return operands.flatMap((operand) => suffix === undefined
+      ? [path.resolve(dir, operand)]
+    : [path.resolve(dir, operand), path.resolve(dir, operand + suffix)]);
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files an `astyle` run formats in place (with their backups), each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...astyleWrites(command(words), dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
