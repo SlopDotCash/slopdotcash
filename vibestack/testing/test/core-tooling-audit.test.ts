@@ -22,7 +22,7 @@ import { installQuintEvaluator } from "../../doctor.ts";
 import { machineRules, vibestackConfig, withWorkspaceBarrels } from "../../eslint.ts";
 import { explored, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
-import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
+import { findSecrets, isSecretKeyName, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
@@ -143,6 +143,58 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(inline).toContain("page=2");
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
+  });
+
+  it("redacts separator-less compound credential key names through one table", () => {
+    const secretNames = [
+      "secretkey", "accesskey", "signingkey", "encryptionkey", "masterkey",
+      "sessionkey", "authkey", "sharedkey", "walletkey", "licensekey",
+      "authtoken", "accesstoken", "refreshtoken", "sessiontoken",
+      "bearertoken", "csrftoken", "idtoken", "apitoken", "oauthtoken",
+      "verificationtoken", "passwordresettoken", "clientsecret", "appsecret",
+      "sharedsecret", "apisecret", "webhooksecret", "signingsecret",
+      "jwtsecret", "masterpassword", "apppassword", "seedphrase",
+      "recoveryphrase", "mnemonicphrase", "clientcredential", "authcode",
+      "accesscode", "passcode", "verificationcode", "securitycode",
+      "backupcode", "keypair", "passwordhash", "secrethash",
+      // plurals and prefixed / separated / upper-case forms of the same family
+      "secretkeys", "accesstokens", "clientsecrets", "keypairs", "passcodes",
+      "user_secretkey", "myaccesstoken", "SECRETKEY", "x_clientsecret",
+    ];
+    for (const name of secretNames) {
+      expect(isSecretKeyName(name), name).toBe(true);
+    }
+    const benignNames = [
+      "monkey", "donkey", "turnkey", "hockey", "keyboard", "keynote",
+      "tokenizer", "author", "authentic", "secretive", "passwordless",
+      "primarykey", "sortkey", "publickey", "token_count", "key_count",
+      "primary_key", "session_count", "recovery_email", "backup_status",
+      "verification_status", "security_level", "license_type", "client_name",
+    ];
+    for (const name of benignNames) {
+      expect(isSecretKeyName(name), name).toBe(false);
+    }
+    const value = "opaque-value-123";
+    const payload = {
+      secretkey: value,
+      nested: { accesstoken: value, keypairs: [value], clientsecret: { inner: value } },
+      monkey: "banana",
+      primarykey: "pk_123",
+      token_count: 42,
+    };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.secretkey).toBe("[REDACTED]");
+    expect(scrubbed.nested.accesstoken).toBe("[REDACTED]");
+    expect(scrubbed.nested.keypairs).toEqual(["[REDACTED]"]);
+    expect(scrubbed.nested.clientsecret.inner).toBe("[REDACTED]");
+    expect(scrubbed.monkey).toBe("banana");
+    expect(scrubbed.primarykey).toBe("pk_123");
+    expect(scrubbed.token_count).toBe(42);
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(4);
+    expect(findSecrets(scrubbed)).toEqual([]);
+    expect(redactUrl(`https://example.test/cb?secretkey=${value}&monkey=banana&page=2`)).not.toContain(value);
+    expect(redactPayload({ passcode: 123456 }).passcode).toBe("[REDACTED]");
+    expect(redactPayload({ secretkey: "" }).secretkey).toBe("");
   });
 });
 
