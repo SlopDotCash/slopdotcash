@@ -148,7 +148,7 @@ export function projectOf(record: unknown): ShownProject | undefined {
     event: eventOf(reward),
     rewardAsset: project.rewardAsset,
     securityBounty: bounty && { ...bounty, amount: { ...bounty.amount, grossMinor }, closesAt: bounty.capacity?.closesAt ?? null },
-    deployments: (project.escrow?.deployments ?? []).flatMap(({ network, vault, kind }) => (kind === "prize" ? [] : [{ network, vault }])),
+    deployments: (project.escrow?.deployments ?? []).flatMap(({ network, vault, kind }) => (kind?.trim().toLowerCase() === "prize" ? [] : [{ network, vault }])),
     record,
   };
 }
