@@ -127,7 +127,7 @@ effect function secondaryRateLimitDelayMs(status: number, headers: Readonly<Reco
   const message = record(try parsedText(body))?.message
   if (!secondaryLimitMessage(message)) return undefined
   const after = headers["retry-after"]
-  if (after !== undefined && decimalHeader.test(after) && Number.isSafeInteger(Number(after))) return Number(after) * 1_000
+  if (after !== undefined && decimalHeader.test(after) && Number.isSafeInteger(Number(after) * 1_000)) return Number(after) * 1_000
   return 60_000
 }
 
