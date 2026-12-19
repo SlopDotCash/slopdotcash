@@ -60,8 +60,8 @@ export function evidenceAheadOf<T, A, E, R>(read: (request: T) => A!E!R) {
   }
 
   function next() {
+    if (!evidenceStarts(started.size)) return undefined
     for (let item = asked.shift(); item !== undefined; item = asked.shift()) if (wanted(item)) return { item, planned: false }
-    if (!evidenceStarts([...started.values()].filter((entry) => entry.planned).length)) return undefined
     for (let item = planned.shift(); item !== undefined; item = planned.shift()) if (wanted(item)) return { item, planned: true }
     return undefined
   }
