@@ -214,6 +214,65 @@ type FrontmatterResult =
   | { readonly ok: true; readonly frontmatter: ParsedFrontmatter }
   | { readonly ok: false; readonly message: string };
 
+function splitFlowEntries(inner: string): string[] | undefined {
+  const entries: string[] = [];
+  let current = "";
+  let quote: string | undefined;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i] ?? "";
+    if (quote === "'") {
+      current += ch;
+      if (ch === "'" && inner[i + 1] === "'") {
+        current += "'";
+        i += 1;
+      } else if (ch === "'") {
+        quote = undefined;
+      }
+      continue;
+    }
+    if (quote === '"') {
+      current += ch;
+      if (ch === "\\" && i + 1 < inner.length) {
+        current += inner[i + 1] ?? "";
+        i += 1;
+      } else if (ch === '"') {
+        quote = undefined;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    if (ch === "," && quote === undefined) {
+      entries.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (quote !== undefined) return undefined;
+  if (inner.trim() !== "") entries.push(current);
+  return entries;
+}
+
+function flowEntrySeparator(entry: string): number {
+  let quote: string | undefined;
+  for (let i = 0; i < entry.length; i += 1) {
+    const ch = entry[i] ?? "";
+    if (quote === "'") {
+      if (ch === "'" && entry[i + 1] === "'") i += 1;
+      else if (ch === "'") quote = undefined;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\") i += 1;
+      else if (ch === '"') quote = undefined;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === ":") return i;
+  }
+  return -1;
+}
+
 function parseFrontmatter(rawContent: string): FrontmatterResult {
   const content = rawContent.startsWith("\uFEFF") ? rawContent.slice(1) : rawContent;
   let openLength = 0;
@@ -258,9 +317,29 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
     }
     const rest = rawLine.slice(sep + 1);
     if (key === "metadata") {
-      if (rest.trim() !== "" && !/^\s+#/u.test(rest)) return { ok: false, message: "Frontmatter metadata must be a YAML mapping." };
       if (top.has("metadata")) return { ok: false, message: "Duplicate key in SKILL.md frontmatter: metadata." };
+      const flow = /^\{([\s\S]*)\}(?:\s+#.*)?$/u.exec(rest.trim());
+      if (rest.trim() !== "" && !/^\s+#/u.test(rest) && flow === null) {
+        return { ok: false, message: "Frontmatter metadata must be a YAML mapping." };
+      }
       top.set("metadata", "");
+      if (flow !== null) {
+        const entries = splitFlowEntries(flow[1] ?? "");
+        if (entries === undefined) return { ok: false, message: "Frontmatter metadata must be a YAML mapping." };
+        for (const [index, entry] of entries.entries()) {
+          if (entry.trim() === "" && index === entries.length - 1) continue;
+          const sepAt = flowEntrySeparator(entry);
+          const entryKey = sepAt < 0 ? undefined : parseScalar(entry.slice(0, sepAt));
+          const rawValue = sepAt < 0 ? "" : entry.slice(sepAt + 1).trim();
+          const parsed = sepAt < 0 || rawValue.startsWith("{") || rawValue.startsWith("[") ? undefined : parseScalar(entry.slice(sepAt + 1));
+          if (entryKey === undefined || entryKey === "" || parsed === undefined) {
+            return { ok: false, message: `Invalid metadata value for "${entryKey ?? ""}".` };
+          }
+          if (metadata.has(entryKey)) return { ok: false, message: `Duplicate metadata key in SKILL.md frontmatter: ${entryKey}.` };
+          metadata.set(entryKey, parsed);
+        }
+        continue;
+      }
       inMetadata = true;
       continue;
     }
