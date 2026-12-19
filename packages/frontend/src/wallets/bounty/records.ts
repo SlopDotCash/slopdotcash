@@ -156,7 +156,7 @@ export function attemptSolanaRecord(attempt: Attempt, transaction: string, messa
 export function readHistory(text: string | null): Readonly<Record<string, HistorySignature>> {
   const found = parsedRecord(text);
   if (found === undefined) return {};
-  const kept: Record<string, HistorySignature> = {};
+  const kept: Record<string, HistorySignature> = Object.create(null) as Record<string, HistorySignature>;
   for (const [messageId, value] of Object.entries(found)) {
     const entry = decodeHistory(value);
     if (Result.isSuccess(entry)) kept[messageId] = entry.success;
