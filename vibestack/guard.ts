@@ -273,11 +273,99 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The file a `webpmux` run writes. Its documented forms are
+ * `webpmux -get GET_OPTIONS INPUT -o OUTPUT`, `-set SET_OPTIONS`,
+ * `-strip STRIP_OPTIONS`, `-frame FRAME_OPTIONS [-frame ...]
+ * [-loop LOOP_COUNT] [-bgcolor BACKGROUND_COLOR] -o OUTPUT` and
+ * `-duration DURATION_OPTIONS [-duration ...] INPUT -o OUTPUT`, where
+ * `-o` names the output file; `-info`, `-h`/`-help`, `-version` and the
+ * single argument-file form name no output. Only one documented operation
+ * is claimed, with validated values (loop 0-65535, bgcolor components
+ * 0-255, a frame's `+di[+xi+yi[+mi[bi]]]`); an unknown or mixed operation,
+ * a missing or out-of-range value, a repeated `-o`, no or extra input,
+ * and wildcard/`~`/`$`/backtick operands claim nothing. A final
+ * `-- INPUT` names an input starting with `-`, as documented.
+ */
+function webpmuxWrites(words: string[], dir: string): string[] {
+  const [verb, ...args] = words;
+  if ((verb ?? "").split("/").pop() !== "webpmux") return [];
+  const clean = (word: string) => word !== "" && word !== "-" && !word.endsWith("/") && !/[*?[\]{}~$`]/.test(word)
+    && ![".", ".."].includes(word.split("/").pop() ?? "");
+  const loop = (value: string) => /^[0-9]+$/.test(value) && Number(value) <= 65535;
+  const bgcolor = (value: string) => /^\d+,\d+,\d+,\d+$/.test(value)
+    && value.split(",").every((part) => Number(part) <= 255);
+  const metadata = new Set(["icc", "exif", "xmp"]);
+  let mode: string | undefined;
+  let outfile: string | undefined;
+  let inputs = 0;
+  let frames = 0;
+  let looped = false;
+  let colored = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (word === "--") {
+      const input = args[i + 1] ?? "";
+      if (i + 2 !== args.length || mode === undefined || mode === "frame" || inputs > 0 || !clean(input)) return [];
+      inputs++;
+      break;
+    }
+    if (!word.startsWith("-")) {
+      if (!clean(word)) return [];
+      inputs++;
+      continue;
+    }
+    if (word === "-o") {
+      const value = args[++i] ?? "";
+      if (outfile !== undefined || !clean(value) || ["/dev/null", "/dev/stdout", "/dev/stderr"].includes(value)) return [];
+      outfile = value;
+      continue;
+    }
+    if (word === "-get" || word === "-set" || word === "-strip" || word === "-frame" || word === "-duration") {
+      const next = word.slice(1);
+      if (mode !== undefined && !(mode === next && (next === "frame" || next === "duration"))) return [];
+      mode = next;
+      const kind = args[++i] ?? "";
+      if (next === "get") {
+        if (metadata.has(kind)) continue;
+        if (kind !== "frame" || !/^[0-9]+$/.test(args[++i] ?? "")) return [];
+      } else if (next === "set") {
+        const value = args[++i] ?? "";
+        if (kind === "loop") { if (!loop(value)) return []; }
+        else if (kind === "bgcolor") { if (!bgcolor(value)) return []; }
+        else if (!metadata.has(kind) || !clean(value)) return [];
+      } else if (next === "strip") {
+        if (!metadata.has(kind)) return [];
+      } else if (next === "frame") {
+        const spec = args[++i] ?? "";
+        if (!clean(kind) || !/^\+[0-9]+(?:\+[0-9]+\+[0-9]+(?:\+[01](?:[+-]b)?)?)?$/.test(spec)) return [];
+        frames++;
+      } else if (!/^[0-9]+(?:,[0-9]+(?:,[0-9]+)?)?$/.test(kind)) return [];
+      continue;
+    }
+    if (word === "-loop" || word === "-bgcolor") {
+      const value = args[++i] ?? "";
+      if (mode !== "frame") return [];
+      if (word === "-loop") { if (looped || !loop(value)) return []; looped = true; }
+      else { if (colored || !bgcolor(value)) return []; colored = true; }
+      continue;
+    }
+    return [];
+  }
+  if (outfile === undefined || mode === undefined) return [];
+  if (mode === "frame" ? frames === 0 || inputs > 0 : inputs !== 1) return [];
+  return [path.resolve(dir, outfile)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and webpmux's `-o`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [
+      ...[...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)),
+      ...webpmuxWrites([verb ?? "", ...rest], dir),
+    ];
   });
 }
 
