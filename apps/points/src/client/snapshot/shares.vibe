@@ -1,6 +1,6 @@
 // spec/points/allocation.md, "Largest remainder preserves the fixed pool and resolves equal remainders by actor ID"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/points/penalties.md, "Accepted-work credits are keyed by author, project and UTC month"
 import { type Recipient, allocatePoints, canWriteAllocation } from "../../../gen/points__allocation.effect.vibe"
-import { type Registry, compareCodeUnits, findRepository, pointsOf } from "./checks.vibe"
+import { type Registry, compareCodeUnits, findRepository, millis, pointsOf } from "./checks.vibe"
 import type { BucketAmount, BucketConsumption } from "./kernels/buckets.ts"
 import type { PublishedPenalty, ScoreEvent } from "./schema.vibe"
 
@@ -29,6 +29,14 @@ export function eventThirds(event: { readonly scoreThirds?: number; readonly poi
   return event.scoreThirds ?? Math.round(event.points * 3)
 }
 
+export function comparePenaltyOrder(left: PublishedPenalty, right: PublishedPenalty): number {
+  const leftAt = millis(left.occurredAt)
+  const rightAt = millis(right.occurredAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return leftAt - rightAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return compareCodeUnits(left.id, right.id)
+}
+
 export function penaltyDeductions(registry: Registry, events: ReadonlyArray<ScoreEvent>, penalties: ReadonlyArray<PublishedPenalty>): PenaltyDeductions {
   const buckets = new Map<string, number>()
   const bucketOf = (actorId: string, repository: string, occurredAt: string) => {
@@ -39,7 +47,7 @@ export function penaltyDeductions(registry: Registry, events: ReadonlyArray<Scor
     return buckets.size - 1
   }
   const credits: BucketAmount[] = events.map((event) => ({ bucket: bucketOf(event.actor.id, event.repository, event.occurredAt), amount: amountOf(pointsOf(eventThirds(event))) }))
-  const ordered = [...penalties].sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id))
+  const ordered = [...penalties].sort(comparePenaltyOrder)
   const requests: BucketAmount[] = ordered.map((penalty) => ({ bucket: bucketOf(penalty.actor.id, penalty.repository, penalty.occurredAt), amount: penalty.debitThirds > 0 ? amountOf(pointsOf(penalty.debitThirds)) : 0n }))
   const consumed: BucketConsumption = consumeBuckets(sumBuckets(buckets.size, credits), requests)
   const actors = new Map<string, number>()
