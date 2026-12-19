@@ -299,16 +299,23 @@ export function graphqlClient(options: GraphqlOptions) {
       return HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(`${authority}/graphql`, { headers }), { query: document, variables })
     }
 
-    effect function exchanged(request: HttpClientRequest.HttpClientRequest, label: string, limitMs: number = timeoutMs) {
+    effect function exchanged(request: HttpClientRequest.HttpClientRequest, label: string, limitMs: number = timeoutMs, chargesBudget: boolean = false) {
       const read = effect {
         const response = try client.execute(request)
         const bytes = boundedBytes(response, maxGraphqlResponseBytes, label) catch effect (error) => {
-          if (error._tag === "BodyTooLarge") throw new GraphqlBoundary({ message: `${label} response exceeds ${maxGraphqlResponseBytes} bytes` })
-          if (error.reason.includes("content length")) throw new GraphqlBoundary({ message: `${label} returned an invalid Content-Length` })
+          if (error._tag === "BodyTooLarge") {
+            if (chargesBudget) window.failed()
+            throw new GraphqlBoundary({ message: `${label} response exceeds ${maxGraphqlResponseBytes} bytes` })
+          }
+          if (error.reason.includes("content length")) {
+            if (chargesBudget) window.failed()
+            throw new GraphqlBoundary({ message: `${label} returned an invalid Content-Length` })
+          }
           return undefined
         }
         if (bytes === undefined) return { kind: "transient", timedOut: false } satisfies Exchange
         const body = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)) catch effect () => {
+          if (chargesBudget) window.failed()
           throw new GraphqlBoundary({ message: `${label} response is not valid UTF-8` })
         }
         return { kind: "answered", status: response.status, headers: Object.fromEntries(Object.entries(response.headers)), body } satisfies Exchange
@@ -330,7 +337,7 @@ export function graphqlClient(options: GraphqlOptions) {
       if (restPath === undefined && alone) try window.ensureBudget(1)
       const sent = window.sent()
       requests += 1
-      const exchange = try exchanged(outgoing(document, variables, restPath), label)
+      const exchange = try exchanged(outgoing(document, variables, restPath), label, timeoutMs, restPath === undefined)
       if (exchange.kind === "transient") {
         if (restPath === undefined) window.failed()
         if (attempt === maxGraphqlRequestAttempts) {
@@ -442,7 +449,7 @@ export function graphqlClient(options: GraphqlOptions) {
       if (limitMs <= 0) return null
       const sent = window.sent()
       requests += 1
-      const exchange = exchanged(outgoing(historicalDiscussionQuery, { ...variables }, undefined), "GitHub GraphQL", limitMs) catch effect (error) => {
+      const exchange = exchanged(outgoing(historicalDiscussionQuery, { ...variables }, undefined), "GitHub GraphQL", limitMs, true) catch effect (error) => {
         if (error._tag === "GraphqlBoundary") return { kind: "transient", timedOut: false } satisfies Exchange
         throw error
       }
