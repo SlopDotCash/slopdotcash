@@ -184,4 +184,15 @@ describe("shell word expansion in a project", () => {
     expect(kind("rm src/*.ts")).toBe("allow");
     expect(kind("t=src/f; rm $t")).toBe("allow");
   });
+
+  it("fails closed when expansion is truncated past the cap, protected path last", () => {
+    const benign = Array.from({ length: 600 }, (_, i) => `src/a${i}`).join(",");
+    expect(kind(`tee {${benign},gen/f}`)).toBe("ask");
+    expect(kind("tee {src/a,src/b}")).toBe("allow");
+  });
+
+  it("does not throw on an out-of-range ANSI-C code point", () => {
+    expect(() => kind("rm $'\\U00110000'")).not.toThrow();
+    expect(shellDeletes("rm $'gen\\x2ff'", root)).toEqual([path.join(root, "gen/f")]);
+  });
 });
