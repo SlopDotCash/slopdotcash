@@ -21,7 +21,6 @@ export interface CycleShare {
 
 export interface MoneyParts {
   readonly tier: Tier;
-  readonly cycles: ReadonlyArray<CycleShare> | undefined;
   readonly direct: ReadonlyArray<DirectTransfer> | undefined;
   readonly vault: ReadonlyArray<PublicVaultPayment> | undefined;
 }
