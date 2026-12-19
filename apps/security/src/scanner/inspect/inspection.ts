@@ -186,6 +186,8 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
     if (surfaces.length > 0) classifications.push({ path: file.path, surfaces: [...surfaces].sort() });
     const digest = sha256Of(file.bytes);
     if (opaqueArtifact(file.path, file.bytes)) {
+      for (const surface of surfaces) counts[surface] += 1;
+      if (surfaces.includes("dependencies")) dependencyLocks.push({ path: file.path.slice(0, 500), sha256: digest });
       artifacts.push(quarantined(file, digest, artifactType(file.path)));
       counts.downloads += 1;
       continue;
