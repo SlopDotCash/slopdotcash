@@ -154,6 +154,7 @@ export function compareAndWrite(storage: SlotStorage | undefined, key: string, e
   if (storage === undefined) return false;
   try {
     if (storage.getItem(key) !== expected) return false;
+    if (next === expected) return true;
     if (next === null) storage.removeItem(key);
     else storage.setItem(key, next);
     return true;
