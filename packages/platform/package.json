@@ -116,6 +116,10 @@
     "./team": "./src/team.ts",
     "./chain/kyberswap": "./src/chain/kyberswap.ts",
     "./git": "./src/git/index.ts",
+    "./git/helper": {
+      "types": "./.vibe/declarations/src/git/helper.d.vibe.ts",
+      "default": "./src/git/helper.vibe"
+    },
     "./git/bytes": "./src/git/bytes.ts",
     "./git/evidence": "./src/git/evidence.ts",
     "./testing/area": "./src/testing/area.ts",

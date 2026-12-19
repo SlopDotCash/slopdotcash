@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { outboundVia } from "@repo/platform/http"
 import { type DirtyList, rereadsOf } from "../src/collect/delta/dirty.vibe"
+import { implementationNodes } from "../src/collect/implementation/previous.vibe"
 import { mergedReferencesByIds } from "../src/collect/merged/census.vibe"
 import { commitLineLoader } from "../src/collect/merged/commits.vibe"
 import { Graphql, graphqlClient } from "../src/ingestion/graphql.vibe"
@@ -56,6 +57,31 @@ describe(`Merged pull requests are read again in parallel (${merge})`, () => {
     try same(found.references.map(({ id }) => id), idsFrom(100))
     try same(github.batches.filter((ids) => ids.includes("PR_40")).map((ids) => ids.length), [25, 25, 25, 25, 25, 12])
     try same([github.most <= 4, found.failed], [true, []])
+  })
+})
+
+effect function acceptances(script: Script, count: number) {
+  const github = parallelGithub(script)
+  provide client(github) {
+    try (try Graphql).execute(nodes, { ids: [] })
+    github.batches.splice(0)
+    const found = try implementationNodes(idsFrom(count))
+    return { found: [...found].map(([id, node]) => [id, node !== null && typeof node === "object" && "id" in node ? node.id : undefined]), github }
+  }
+}
+
+describe(`What was accepted for a merged pull request is asked in parallel (${merge})`, () => {
+  it.live("batches of 25 go four at a time and answers that arrive out of order are joined in the order asked, without the ones GitHub no longer holds", () => effect {
+    const gone = new Set(["PR_130", "PR_3"])
+    const { found, github } = try acceptances({ gone, delayMs: (request) => [60, 5, 30, 1][request % 4] ?? 0 }, 180)
+    try same(found, idsFrom(180).filter((id) => !gone.has(id)).map((id) => [id, id]))
+    try same({ most: github.most, largest: Math.max(...github.batches.map((ids) => ids.length)) }, { most: 4, largest: 25 })
+  })
+
+  it.live("a batch the gateway cannot build is halved beside the others", () => effect {
+    const { found, github } = try acceptances({ status: (ids) => ids.length > 13 && ids.includes("PR_40") ? "gateway" : "answer" }, 100)
+    try same(found.map(([id]) => id), idsFrom(100))
+    try same(github.most <= 4, true)
   })
 })
 

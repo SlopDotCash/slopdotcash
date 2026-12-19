@@ -29,6 +29,7 @@ import { workUnitJournal } from "../feeds/value.vibe"
 import { type PullRequestEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
 import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources, withoutItems } from "../merged/collection.vibe"
 import { commitLineLoader } from "../merged/commits.vibe"
+import { implementationAnswers, sampledEvidence } from "../implementation/answers.vibe"
 import { type ImplementationCollected, type ImplementationRequest, type JournalReader, implementationFacts } from "../implementation/facts.vibe"
 import type { MemoSession } from "../memo/memo.vibe"
 import { type IssueRecord, type PullRequestRecord, type ReviewRecord, maxTransientAttempts } from "../merged/hydrate.vibe"
@@ -557,7 +558,7 @@ function cachedJournal(implementation: ImplementationRequest | undefined) {
     if (held === undefined) held = try read()
     return held
   }
-  return { ...implementation, journal } satisfies ImplementationRequest
+  return { ...implementation, journal, answers: implementationAnswers() } satisfies ImplementationRequest
 }
 
 effect function evidenceRead(request: CollectRequest, implementationRequest: ImplementationRequest | undefined, bounds: WindowBounds, registry: RepositoryRegistry, views: ReadonlyMap<string, ProjectView>, ids: Identities, collected: MergedWork<OpenCollection>, mode: CollectionMode, reuse: DeltaReuse | undefined) {
@@ -636,14 +637,20 @@ effect function finishedAudit(request: CollectRequest, implementationRequest: Im
   return audit
 }
 
+function checkRequest({ answers, ...request }: ImplementationRequest, live: ReadonlySet<string>): ImplementationRequest {
+  return { ...request, memo: readingOnly(request.memo, live), onAuditMismatch: () => Effect.void, ...(answers === undefined ? {} : { carried: { answers, live } }) }
+}
+
 effect function auditPass(request: CollectRequest, implementationRequest: ImplementationRequest | undefined, bounds: WindowBounds, recollection: Recollection, collected: MergedWork<OpenCollection>, work: MergedWork<OpenCollection>, first: Collection, firstRaw: unknown, reuse: DeltaReuse, sinceMs: number, found: DeltaAudit[]) {
   const sample = try auditSampleOf(first, reuse.unchanged, bounds.to)
   if (sample.size === 0) return { sampled: 0, mismatches: [], excused: 0 } satisfies DeltaAudit
   if (request.onPhase !== undefined) try request.onPhase(`reading ${sample.size} sampled unchanged pull requests live`)
   const unchanged = (id: string) => !sample.has(id)
-  const liveRequest = implementationRequest === undefined ? undefined : { ...implementationRequest, memo: readingOnly(implementationRequest.memo, sample), onAuditMismatch: () => Effect.void } satisfies ImplementationRequest
   const acceptance = first.implementation?.acceptanceNodes
-  const implementation = liveRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: liveRequest, reuseLineProofs: true, ...(acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged } }) })
+  const answers = implementationRequest?.answers
+  const evidence = acceptance === undefined || answers === undefined ? sample : try sampledEvidence(collected.collections, acceptance, answers, sample)
+  const liveRequest = implementationRequest === undefined ? undefined : checkRequest(implementationRequest, evidence)
+  const implementation = liveRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: liveRequest, reuseLineProofs: true, ...(acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged: (id: string) => !evidence.has(id) } }) })
   if (implementation !== undefined) found.push(try implementationVerdicts(first, implementation, sample, sinceMs))
   const auditDirty = dirtyList()
   const { value, held } = try valueInputs(work, recollection, undefined, { base: first, unchanged, relatedUnchanged: unchanged }, auditDirty, request.auditValues, sample)
