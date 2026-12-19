@@ -273,11 +273,91 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+function gifskiWrites(args: string[]): string[] {
+  const safe = (word: string) => word !== "" && !/[*?[\]~$`]/.test(word) && !word.endsWith("/") && ![".", ".."].includes(path.basename(word)) && !word.startsWith("/dev/");
+  const num = (word: string) => /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:e-?\d+)?$/i.test(word) ? Number(word) : Number.NaN;
+  const quality = (word: string) => /^\d+$/.test(word) && Number(word) >= 1 && Number(word) <= 100;
+  const seen = new Set<string>();
+  const inputs: string[] = [];
+  let output: string | undefined, fast = false, extra = false, speed = 1, ended = false;
+  const valueOk = (name: string, value: string): boolean => {
+    if (seen.has(name)) return false;
+    seen.add(name);
+    switch (name) {
+      case "output": output = value; return true;
+      case "fps": return num(value) > 0 && num(value) <= 100;
+      case "fast-forward": speed = num(value); return speed > 0 && speed <= 1000;
+      case "quality": case "motion-quality": case "lossy-quality": return quality(value);
+      case "width": case "height": return /^[1-9]\d*$/.test(value) && Number(value) <= 4294967295;
+      case "repeat": return /^-?\d+$/.test(value) && Number(value) >= -1 && Number(value) <= 32767;
+      default: return false;
+    }
+  };
+  const longValues = new Set(["output", "fps", "fast-forward", "quality", "motion-quality", "lossy-quality", "width", "height", "repeat"]);
+  const shortValues: Record<string, string> = { o: "output", r: "fps", Q: "quality", W: "width", H: "height" };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!ended && word === "--") { ended = true; continue; }
+    if (!ended && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const attached = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "help" || name === "version") return [];
+      if (["fast", "extra", "no-sort", "nosort", "quiet"].includes(name)) {
+        if (attached !== undefined) return [];
+        if (name === "fast") fast = true;
+        if (name === "extra") extra = true;
+        continue;
+      }
+      if (!longValues.has(name)) return [];
+      const value = attached ?? args[++at];
+      if (value === undefined || value === "" || !valueOk(name, value)) return [];
+      continue;
+    }
+    if (!ended && word.startsWith("-") && word !== "-") {
+      if (word === "-h" || word === "-V") return [];
+      const letters = word.slice(1);
+      let ok = true;
+      for (let i = 0; i < letters.length && ok; i++) {
+        const letter = letters[i]!;
+        if (letter === "q") continue;
+        const name = shortValues[letter];
+        if (!name) { ok = false; break; }
+        const rest = letters.slice(i + 1);
+        const value = rest !== "" ? rest : args[++at];
+        ok = value !== undefined && value !== "" && valueOk(name, value);
+        break;
+      }
+      if (!ok) return [];
+      continue;
+    }
+    inputs.push(word);
+  }
+  if (fast && extra) return [];
+  if (output === undefined || !safe(output) || !/\.gif$/i.test(output)) return [];
+  if (inputs.length === 0) return [];
+  const ext = (word: string) => path.extname(word).slice(1).toLowerCase();
+  if (inputs.length === 1) {
+    const input = inputs[0]!;
+    if (input === "-") return [output];
+    if (/[$`~]/.test(input) || input.includes("://") || input.endsWith("/") || [".", ".."].includes(path.basename(input))) return [];
+    if (/[*?[]/.test(input)) return ext(input) === "png" && speed === 1 ? [output] : [];
+    if (!["gif", "mp4", "mov", "webm", "mkv", "avi", "m4v"].includes(ext(input))) return [];
+    return [output];
+  }
+  if (speed !== 1) return [];
+  if (!inputs.every((input) => ext(input) === "png" && !/[$`~]/.test(input) && !input.includes("://") && !input.endsWith("/"))) return [];
+  return [output];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
+    const [tool, ...args] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const gifski = tool === "gifski" ? gifskiWrites(args) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...gifski].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
