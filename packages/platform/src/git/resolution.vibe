@@ -57,7 +57,11 @@ effect function withMergeWorkspace<A, E, R>(repository: string, operation: (work
 }
 
 effect function entryAt(workspace: Workspace, ref: string, path: string) {
-  return (try read(workspace, "ls-tree", "-z", ref, "--", `:(literal)${path}`)).split("\0").find((entry) => entry.split("\t")[1] === path)?.split("\t")[0]
+  for (const entry of (try read(workspace, "ls-tree", "-z", ref, "--", `:(literal)${path}`)).split("\0")) {
+    const tab = entry.indexOf("\t")
+    if (tab >= 0 && entry.slice(tab + 1) === path) return entry.slice(0, tab)
+  }
+  return undefined
 }
 
 effect function parentsOf(workspace: Workspace, sha: string) {
