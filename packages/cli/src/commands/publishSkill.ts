@@ -439,6 +439,9 @@ function resolveRegistry(
     if (parsedBase.search !== "" || parsedBase.hash !== "") {
       return { ok: false, message: `Refusing registry URL with query or fragment in ${preset.baseUrlEnv}.` };
     }
+    if (parsedBase.port === "0") {
+      return { ok: false, message: `Refusing registry URL with port zero in ${preset.baseUrlEnv}.` };
+    }
     if (parsedBase.protocol === "http:" && !isLoopbackHostname(parsedBase.hostname)) {
       return { ok: false, message: `Refusing insecure HTTP URL in ${preset.baseUrlEnv}: "${redactUrlForDisplay(parsedBase)}".` };
     }
@@ -472,6 +475,9 @@ function resolveRegistry(
   }
   if (parsed.search !== "" || parsed.hash !== "") {
     return { ok: false, message: "Refusing registry URL with query or fragment. Pass the token via --token-env instead." };
+  }
+  if (parsed.port === "0") {
+    return { ok: false, message: "Refusing registry URL with port zero." };
   }
   if (parsed.protocol === "http:" && !isLoopbackHostname(parsed.hostname)) {
     return { ok: false, message: `Refusing insecure HTTP registry URL "${redactUrlForDisplay(parsed)}". Use HTTPS (HTTP is allowed only for loopback).` };
