@@ -121,3 +121,11 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
 });
+
+it('rejects the Solana native sentinel as a direct funding address (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  const base = projectWithAlias(undefined);
+  const route = (address: string) => ({ address, asset: "USDC", effectiveAt: "2026-11-01T00:00:00.000Z", network: "solana", replacedAt: null });
+  const withRoute = (address: string) => ({ ...base, funding: { ...base.funding, addresses: [route(address)] } });
+  expect(definitionProblem(withRoute("11111111111111111111111111111111"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(withRoute("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), {})).toBeUndefined();
+});
