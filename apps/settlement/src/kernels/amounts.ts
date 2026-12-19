@@ -68,7 +68,7 @@ export function parseDecimalAmount({ text, decimals, maximum = MAX_BASE_UNITS }:
   const match = DECIMAL.exec(text);
   if (!match || !decimalsValid(decimals)) return { kind: "Refused", reason: "NotDecimal" };
   const whole = match[1] ?? "";
-  const fraction = (match[2] ?? ".").slice(1);
+  const fraction = (match[2] ?? ".").slice(1).replace(/0+$/u, "");
   if (fraction.length > decimals) return { kind: "Refused", reason: "TooManyDecimals" };
   if (whole.length > maximum.toString().length) return { kind: "Refused", reason: "OutOfRange" };
   const amount = BigInt(whole) * 10n ** BigInt(decimals) + BigInt(fraction || "0") * 10n ** BigInt(decimals - fraction.length);
