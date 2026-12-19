@@ -154,4 +154,15 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
       faults: { refused: true, distinct: 5 },
     }))
   })
+
+  it.effect(`Recognize the earliest same-day vault payment (spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month")`, () => effect {
+    const earlier = { ...payment, id: `base-mainnet:${payment.transactionId}:0` }
+    const transactionId = `0x${"a".repeat(64)}`
+    const later = { ...payment, transactionId, id: `base-mainnet:${transactionId}:0`, indexedAt: "2026-11-16T16:01:00.000Z" }
+    const result = try recognizedRows(try emptyStore(), [{ actor, payments: [earlier, later] }])
+    try Effect.try(() => {
+      assert.strictEqual(result.appended, 1)
+      assert.strictEqual(result.rows[0]?.award.occurredAt, earlier.indexedAt)
+    })
+  })
 })
