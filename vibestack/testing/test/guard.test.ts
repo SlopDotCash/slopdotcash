@@ -29,6 +29,48 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites bibtex", () => {
+  it("counts the bibliography and log a bibtex run writes by the aux basename", () => {
+    const pair = (stem: string) => [`/repo/${stem}.bbl`, `/repo/${stem}.blg`];
+    expect(shellWrites("bibtex main", "/repo")).toEqual(pair("main"));
+    expect(shellWrites("bibtex main.aux", "/repo")).toEqual(pair("main"));
+    expect(shellWrites("bibtex gen/main.aux", "/repo")).toEqual(pair("main"));
+    expect(shellWrites("bibtex -terse main", "/repo")).toEqual(pair("main"));
+    expect(shellWrites("bibtex -min-crossrefs=5 main", "/repo")).toEqual(pair("main"));
+    expect(shellWrites("bibtex -terse -min-crossrefs=5 gen/main.aux", "/repo")).toEqual(pair("main"));
+    expect(shellWrites("npx bibtex gen/main", "/repo")).toEqual(pair("main"));
+    expect(shellWrites("pnpm exec bibtex main", "/repo")).toEqual(pair("main"));
+    expect(shellWrites("/usr/bin/bibtex main", "/repo")).toEqual(pair("main"));
+    expect(shellWrites("cd gen && bibtex main", "/repo")).toEqual(["/repo/gen/main.bbl", "/repo/gen/main.blg"]);
+    expect(shellWrites("bibtex my.paper.aux", "/repo")).toEqual(pair("my.paper"));
+  });
+
+  it("does not count help, version, or undocumented bibtex forms", () => {
+    for (const line of [
+      "bibtex -help",
+      "bibtex --help",
+      "bibtex -version",
+      "bibtex --version",
+      "bibtex",
+      "bibtex main other",
+      "bibtex main -terse",
+      "bibtex -- main",
+      "bibtex --terse main",
+      "bibtex -min-crossrefs 5 main",
+      "bibtex -min-crossrefs= main",
+      "bibtex -min-crossrefs=x main",
+      "bibtex -unknown main",
+      "bibtex main.tex",
+      "bibtex .aux",
+      "bibtex 'gen/*.aux'",
+      "bibtex $JOB",
+      "echo bibtex main",
+    ]) {
+      expect(shellWrites(line, "/repo")).toEqual([]);
+    }
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
