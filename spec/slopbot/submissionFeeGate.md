@@ -470,7 +470,10 @@ fee. The close deadline is recorded apart from the scheduling timer
 (`autoCloseAt`, apart from `nextCheckAt`): claiming a due check or deferring
 one that cannot be read moves only the scheduling timer and never gives an
 ask a deadline it did not have. An ask recorded before the deadline was
-kept apart carries none and never closes. The deposit can still be paid
+kept apart carries the deadline its comment promised, taken from its
+scheduling timer, when it was asked after the hour rule took effect and
+was not asked again after a withdrawn payment; every other such ask
+carries none and never closes. The deposit can still be paid
 afterwards and a maintainer can reopen the pull request; Slopbot never reopens it. The gate stays asked and
 clears its timer; a close GitHub does not confirm keeps the claim's timer,
 so the check runs again (operator decision, 14 December 2026; the wait was cut from a day to an hour by operator decision, 16 December 2026).

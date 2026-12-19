@@ -44509,7 +44509,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "7e8ca983818bcda5816cde6c085992a74e7ade248b93251adf060e02df9bfc69",
+      "sha256": "fa91f90053a292e2b31cf320b170819710c69f767380047a6f73c934093dbf2d",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
@@ -44682,7 +44682,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Due checks are claimed before they are sent, 20 every five minutes",
-          "line": 501,
+          "line": 504,
           "definitions": [
             "feeDispatchBatch",
             "feeDispatchSeconds",
@@ -44700,7 +44700,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Simulation samples cover every mode, exemption, setting and pull request state",
-          "line": 547,
+          "line": 550,
           "definitions": [
             "liveFacts",
             "factsValues",
