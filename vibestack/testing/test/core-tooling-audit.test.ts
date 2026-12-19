@@ -146,6 +146,20 @@ describe("redact.ts secret leak and DAG fixes", () => {
   });
 });
 
+describe("redact.ts fixed-prefix API keys", () => {
+  it("redacts Glance and AgentGate and iSnap and iTextPeople API keys and flags them in findSecrets", () => {
+    const hex = "0123456789abcdef".repeat(4);
+    for (const token of [`gk_live_${hex}`, `ag_live_${hex}`, `isnap_live_${hex}`, `isnap_test_${hex}`, `itpk_${hex}`]) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `prefixes gk_live_ ag_live_ isnap_live_ isnap_test_ itpk_ short gk_live_${"a".repeat(63)} long ag_live_${"b".repeat(65)} upper-isnap isnap_live_${"ABCDEF0123456789".repeat(4)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+});
+
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
   it("catches machine/casts intersection, index-type, and branded-alias bypasses and blocks src/gen exemption", async () => {
     const { ESLint, js, tseslint } = await loadEslintTools();
