@@ -365,6 +365,7 @@ export function graphqlClient(options: GraphqlOptions) {
       }
       const contentType = headers["content-type"]
       const malformedJson = status >= 200 && status < 300 && jsonContentType(contentType)
+      if (malformedJson && restPath === undefined) window.failed()
       if (malformedJson && attempt < maxGraphqlRequestAttempts) return { again: "backoff", narrow: false } satisfies Attempt
       const message = malformedJson
         ? `${label} HTTP ${status} returned malformed JSON (${attempt}/${maxGraphqlRequestAttempts}; ${contentType ?? "unknown content type"}; ${body.length} body bytes)`
