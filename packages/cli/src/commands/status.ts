@@ -39,7 +39,7 @@ function listSpecs(rootDir: string): readonly string[] {
   const specDir = path.join(rootDir, "spec");
   if (!fs.existsSync(specDir)) return [];
   return fs
-    .globSync("**/*.md", { cwd: specDir })
+    .globSync("**/*.[mM][dD]", { cwd: specDir })
     .map((rel) => `spec/${rel.split(path.sep).join("/")}`)
     .sort();
 }
