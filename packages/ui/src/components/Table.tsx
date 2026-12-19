@@ -24,8 +24,9 @@ const arrows = { ascending: ArrowUp, descending: ArrowDown, none: ArrowUpDown };
 
 /** Rows of values in columns. A wide table scrolls sideways within a region a keyboard can reach. */
 export function Table({ label, className, ...props }: TableProps) {
+  const shownLabel = label.trim() ? label.trim() : "Table";
   return (
-    <div role="region" aria-label={label} tabIndex={0} className={cn(focusRing, "w-full overflow-x-auto border-y border-border")}>
+    <div role="region" aria-label={shownLabel} tabIndex={0} className={cn(focusRing, "w-full overflow-x-auto border-y border-border")}>
       <table className={cn("w-full caption-top text-sm", className)} {...props} />
     </div>
   );
@@ -49,15 +50,16 @@ export function TableRow({ className, ...props }: TableRowProps) {
 /** A column header; with `onSort` it sorts the rows and says in which order through `aria-sort`. */
 export function TableHead({ sort, onSort, scope = "col", className, children, ...props }: TableHeadProps) {
   const Arrow = arrows[sort ?? "none"];
+  const shownChildren = typeof children === "string" ? (children.trim() ? children.trim() : "Column") : children;
   return (
     <th scope={scope} aria-sort={sort ?? (onSort && "none")} className={cn(onSort ? "h-11 py-0" : "py-3.75", "px-2.5 text-left font-bold whitespace-nowrap text-foreground", className)} {...props}>
       {onSort ? (
         <button type="button" onClick={onSort} className={cn(focusRing, target, "inline-flex items-center gap-1 rounded-sm hover:text-primary motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
-          {children}
+          {shownChildren}
           <Arrow aria-hidden className="size-3.5" />
         </button>
       ) : (
-        children
+        shownChildren
       )}
     </th>
   );
@@ -69,6 +71,11 @@ export function TableCell({ className, ...props }: TableCellProps) {
 }
 
 /** The table's title, read first by assistive technology. */
-export function TableCaption({ visuallyHidden = false, className, ...props }: TableCaptionProps) {
-  return <caption className={cn(visuallyHidden ? "sr-only" : "px-2.5 pt-3 pb-2 text-left text-ui font-semibold tracking-caps text-muted-foreground uppercase", className)} {...props} />;
+export function TableCaption({ visuallyHidden = false, className, children, ...props }: TableCaptionProps) {
+  if (typeof children === "string" && !children.trim()) return null;
+  return (
+    <caption className={cn(visuallyHidden ? "sr-only" : "px-2.5 pt-3 pb-2 text-left text-ui font-semibold tracking-caps text-muted-foreground uppercase", className)} {...props}>
+      {typeof children === "string" ? children.trim() : children}
+    </caption>
+  );
 }
