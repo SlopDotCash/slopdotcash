@@ -32,8 +32,11 @@ export type NetworkMarkProps = Omit<ComponentProps<"span">, "children"> &
     decorative?: boolean;
   };
 
+const canonicalNetwork = (label: string) =>
+  (Object.keys(families) as Array<NetworkMarkProps["network"]>).find((name) => name.toLowerCase() === label.trim().toLowerCase());
+
 export function isMarkedNetwork(label: string): label is NetworkMarkProps["network"] {
-  return Object.hasOwn(families, label);
+  return canonicalNetwork(label) !== undefined;
 }
 
 const brand = {
@@ -86,10 +89,11 @@ function Mark({ network, className }: { network: (typeof families)[NetworkMarkPr
 
 /** A network's mark, named by its network. Show a network's state with a `Status` beside it. */
 export function NetworkMark({ network, showName = true, decorative = false, size, className, ...props }: NetworkMarkProps) {
+  const named = canonicalNetwork(network);
   return (
     <span aria-hidden={decorative || undefined} className={cn("inline-flex items-center gap-2", className)} {...props}>
-      <Mark network={families[network]} className={markVariants({ size })} />
-      {decorative && !showName ? null : <span className={showName ? undefined : "sr-only"}>{network}</span>}
+      {named ? <Mark network={families[named]} className={markVariants({ size })} /> : null}
+      {decorative && !showName ? null : <span className={showName ? undefined : "sr-only"}>{named ?? network.trim()}</span>}
     </span>
   );
 }
