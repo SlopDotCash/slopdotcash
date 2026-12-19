@@ -144,6 +144,75 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts the whole HTTP auth-scheme family beyond Bearer/Basic and flags it in findSecrets", () => {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["Authorization: Token 8f3ka9d02bc74e1fa6c5d8b2910e47aa", "8f3ka9d02bc74e1fa6c5d8b2910e47aa"],
+      ["upstream replied Token 8f3ka9d02bc74e1fa6c5d8b2910e47aa for the request", "8f3ka9d02bc74e1fa6c5d8b2910e47aa"],
+      ["ApiKey 8f3ka9d02bc74e1fa6c5d8b2910e47aa", "8f3ka9d02bc74e1fa6c5d8b2910e47aa"],
+      ["Negotiate YIIFqQYGKwYBBQUCoIIFnjCCBZegJDAiBgkqhkiG9w0BBwagHjAcAgEB", "YIIFqQYGKwYBBQUCoIIFnjCCBZegJDAiBgkqhkiG9w0BBwagHjAcAgEB"],
+      ["NTLM TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAAGAbEdAAAADw==", "TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAAGAbEdAAAADw=="],
+      ["Kerberos YIIGxAYGKwYBBQUCoIIGuTCCBrWgJDAiBgkqhkiG9w0BBwagHjAcAgEB", "YIIGxAYGKwYBBQUCoIIGuTCCBrWgJDAiBgkqhkiG9w0BBwagHjAcAgEB"],
+      ["SPNEGO YIIFqQYGKwYBBQUCoIIFnjCCBZegJDAiBgkqhkiG9w0BBwagHjAcAgEB", "YIIFqQYGKwYBBQUCoIIFnjCCBZegJDAiBgkqhkiG9w0BBwagHjAcAgEB"],
+      ["SharedKey myaccount:AbCdEfGh12345678+/aBcDeFgHiJkLmNoPqRsTuVw==", "AbCdEfGh12345678+/aBcDeFgHiJkLmNoPqRsTuVw=="],
+      ["AWS AKIAIOSFODNN7EXAMPLE:AbCdEfGh12345678+/aBcDeFgHiJkLmNoPqRsTuVw==", "AbCdEfGh12345678+/aBcDeFgHiJkLmNoPqRsTuVw=="],
+      ["\"Authorization\": \"Token plainlowercasevalue\"", "plainlowercasevalue"],
+      ["Digest username=\"mufasa\", realm=\"testrealm@host.com\", nonce=\"dcd98b7102dd2f0e8b11d0f600bfb0c093\", uri=\"/dir/index.html\", qop=auth, nc=00000001, cnonce=\"0a4f113b\", response=\"6629fae49393a053974509785c4ef4c4\", opaque=\"5ccc069c403ebaf9f0171e9517f40e41\"", "6629fae49393a053974509785c4ef4c4"],
+      ["Mutual user=\"alice\", realm=\"example\", nonce=\"abc123\", nc=00000001, cnonce=\"xyz789\", response=\"0123456789abcdef0123456789abcdef\"", "0123456789abcdef0123456789abcdef"],
+      ["Hawk id=\"dh37fgj492je\", ts=\"1353832234\", nonce=\"j4h3g2\", mac=\"6R4rV5iE+NPoym+WwjeHzjAGXUtLNIxmo1vpMofpLAE=\"", "6R4rV5iE+NPoym+WwjeHzjAGXUtLNIxmo1vpMofpLAE="],
+      ["MAC id=\"h480djs93hd8\", ts=\"1336363200\", nonce=\"dj83hs9s\", mac=\"kDZvddkndxvhGRXZhvuDjEWhGeE=\"", "kDZvddkndxvhGRXZhvuDjEWhGeE="],
+      ["OAuth oauth_consumer_key=\"dpf43f3p2l4k3l03\", oauth_token=\"nnch734d00sl2jdk\", oauth_nonce=\"kllo9940pd9333jh\", oauth_signature_method=\"HMAC-SHA1\", oauth_signature=\"tR3+Ty81lMeYAr/Fid0kMTYa/WM=\"", "tR3+Ty81lMeYAr/Fid0kMTYa/WM="],
+      ["Signature keyId=\"rsa-key-1\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date\",signature=\"aGVsbG8td29ybGQtc2lnbmF0dXJlLXZhbHVl\"", "aGVsbG8td29ybGQtc2lnbmF0dXJlLXZhbHVl"],
+      ["AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20261219/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature=fe5f80f77a0739b98d81c4db76341f0f53f80e5c7a3b8c9d0e1f2a3b4c5d6e7f", "fe5f80f77a0739b98d81c4db76341f0f53f80e5c7a3b8c9d0e1f2a3b4c5d6e7f"],
+      ["GOOG4-RSA-SHA256 Credential=svc@example.iam.gserviceaccount.com/20261219/auto/storage/goog4_request, SignedHeaders=host, Signature=AbCdEfGh12345678aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789", "AbCdEfGh12345678aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"],
+    ];
+    for (const [text, secret] of cases) {
+      const scrubbed = redactStringSecrets(text);
+      expect(scrubbed).not.toContain(secret);
+      expect(findSecrets(text).some((m) => m.reason.startsWith("unredacted-auth-scheme:"))).toBe(true);
+      expect(findSecrets(scrubbed)).toEqual([]);
+    }
+    // Benign neighbours inside a scheme survive; only the credential member is scrubbed.
+    const digest = redactStringSecrets(cases[10]![0]);
+    expect(digest).toContain('username="mufasa"');
+    expect(digest).toContain('nonce="dcd98b7102dd2f0e8b11d0f600bfb0c093"');
+    expect(digest).toContain('response="[REDACTED]"');
+    const oauth = redactStringSecrets(cases[14]![0]);
+    expect(oauth).toContain('oauth_consumer_key="dpf43f3p2l4k3l03"');
+    expect(oauth).toContain('oauth_token="[REDACTED]"');
+    expect(oauth).toContain('oauth_signature="[REDACTED]"');
+    // The same family arriving in a payload field or a non-secret header.
+    expect(JSON.stringify(redactPayload({ note: cases[0]![0] }))).not.toContain(cases[0]![1]);
+    expect(redactHeaders({ "x-custom": cases[11]![0] })["x-custom"]).not.toContain(cases[11]![1]);
+  });
+
+  it("leaves prose naming an auth scheme and credential-free scheme parameters byte-identical", () => {
+    const benign = [
+      "the token expired, please sign in again",
+      "Token mismatch between the two replicas",
+      "token count is 12345678 for this request",
+      "ApiKey rotation is scheduled for Monday",
+      "Negotiate with the vendor before signing",
+      "NTLM authentication failed for the share",
+      "Kerberos ticket renewal succeeded",
+      "digest authentication is deprecated in favour of bearer",
+      "the signature was verified successfully",
+      "MAC address 00:1A:2B:3C:4D:5E was seen on the LAN",
+      "oauth flow completed without errors",
+      "aws configure list shows the default profile",
+      "Digest username=\"mufasa\", realm=\"testrealm@host.com\", nonce=\"dcd98b7102dd2f0e8b11d0f600bfb0c093\", uri=\"/dir/index.html\"",
+      "OAuth oauth_consumer_key=\"dpf43f3p2l4k3l03\", oauth_nonce=\"kllo9940pd9333jh\", oauth_signature_method=\"HMAC-SHA1\", oauth_version=\"1.0\"",
+      "Signature keyId=\"rsa-key-1\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date\"",
+      "AWS4-HMAC-SHA256 SignedHeaders=host;x-amz-date",
+      "Authorization: Token [REDACTED]",
+      "Digest username=\"bob\", response=\"[REDACTED]\"",
+      "the response=\"cached\" header came from the CDN",
+    ];
+    for (const text of benign) {
+      expect(redactStringSecrets(text)).toBe(text);
+      expect(findSecrets(text)).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {

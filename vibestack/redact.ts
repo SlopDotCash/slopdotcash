@@ -304,8 +304,173 @@ function isRedactedToken(value: string): boolean {
   }
 }
 
+/**
+ * HTTP authentication schemes beyond Bearer/Basic (already value patterns
+ * above). Every other scheme carries its credential one of two ways: an
+ * opaque token after the scheme word (Token, ApiKey, Negotiate, NTLM,
+ * Kerberos, SPNEGO, SharedKey, AWS) or an auth-param list whose secret
+ * members (Digest/Mutual `response`, Hawk/MAC `mac`, OAuth
+ * `oauth_token`/`oauth_signature`, Signature/AWS4/GOOG4 `signature` and
+ * `credential`) sit among benign neighbours (username, realm, nonce,
+ * keyId, SignedHeaders, oauth_consumer_key). One scheme table plus one
+ * param predicate judges the whole family, so a scheme value arriving in
+ * free text, a payload field or a non-secret header is scrubbed and
+ * flagged exactly like Bearer/Basic, while prose that merely names a
+ * scheme ("the token expired", "NTLM authentication failed", a Digest
+ * challenge with no response) is left byte-identical.
+ */
+const AUTH_SCHEMES: Readonly<Record<string, "opaque" | "params">> = {
+  token: "opaque",
+  apikey: "opaque",
+  negotiate: "opaque",
+  ntlm: "opaque",
+  kerberos: "opaque",
+  spnego: "opaque",
+  sharedkey: "opaque",
+  aws: "opaque",
+  digest: "params",
+  mutual: "params",
+  hawk: "params",
+  mac: "params",
+  oauth: "params",
+  signature: "params",
+  "aws4-hmac-sha256": "params",
+  "goog4-rsa-sha256": "params",
+};
+
+/** Schemes whose word is ordinary prose in any other casing, matched only in canonical case. */
+const AUTH_SCHEME_EXACT_CASE = new Set(["mac", "ntlm", "spnego", "aws", "aws4-hmac-sha256", "goog4-rsa-sha256"]);
+
+const AUTH_SCHEME_HEAD_RE =
+  /(?<![A-Za-z0-9_-])(aws4-hmac-sha256|goog4-rsa-sha256|sharedkey|negotiate|kerberos|signature|apikey|digest|mutual|spnego|oauth|token|hawk|ntlm|mac|aws)(?![A-Za-z0-9_-])/gi;
+
+const AUTH_PARAM_RE = /^(\s*,\s*|\s+)([A-Za-z][A-Za-z0-9_-]*)\s*=\s*("[^"]*"|[^,\s"']+)/;
+
+/** Auth-param names that identify rather than authenticate; never secret inside a scheme. */
+const AUTH_PARAM_SAFE = new Set([
+  "oauth_consumer_key",
+  "oauth_nonce",
+  "oauth_timestamp",
+  "oauth_signature_method",
+  "oauth_version",
+  "keyid",
+  "username",
+  "user",
+  "realm",
+  "nonce",
+  "cnonce",
+  "uri",
+  "opaque",
+  "algorithm",
+  "headers",
+  "signedheaders",
+  "id",
+  "ts",
+  "nc",
+  "qop",
+  "hash",
+  "ext",
+  "version",
+]);
+
+/** Auth-param names that are secret only inside a scheme (response/mac/sig mean nothing alone). */
+const AUTH_PARAM_SECRET = new Set(["response", "mac", "sig"]);
+
+function isSecretAuthParamName(name: string): boolean {
+  const lower = name.toLowerCase();
+  if (AUTH_PARAM_SAFE.has(lower)) return false;
+  return AUTH_PARAM_SECRET.has(lower) || isSecretKeyName(name);
+}
+
+/**
+ * An opaque scheme token is credential-like when it cannot be an English
+ * word following the scheme name in prose: it carries a digit or base64
+ * punctuation, mixes cases at length, or is an `account:signature` pair.
+ * Immediately after an Authorization label any token is the credential.
+ */
+function isCredentialLikeSchemeToken(token: string, afterAuthorizationLabel: boolean): boolean {
+  if (afterAuthorizationLabel) return token.length >= 4;
+  const colon = token.indexOf(":");
+  if (colon > 0) return token.length - colon - 1 >= 8;
+  if (token.length < 8) return false;
+  if (/[0-9+/=]/.test(token)) return true;
+  return token.length >= 16 && /[a-z]/.test(token) && /[A-Z]/.test(token);
+}
+
+interface AuthSchemeHit {
+  readonly scheme: string;
+  readonly start: number;
+  readonly end: number;
+  readonly replacement: string;
+  readonly hasSecret: boolean;
+}
+
+function scanAuthSchemeCredentials(text: string): AuthSchemeHit[] {
+  const hits: AuthSchemeHit[] = [];
+  AUTH_SCHEME_HEAD_RE.lastIndex = 0;
+  let head: RegExpExecArray | null;
+  while ((head = AUTH_SCHEME_HEAD_RE.exec(text)) !== null) {
+    const schemeText = head[1]!;
+    const scheme = schemeText.toLowerCase();
+    const kind = AUTH_SCHEMES[scheme];
+    if (kind === undefined) continue;
+    if (AUTH_SCHEME_EXACT_CASE.has(scheme) && schemeText !== schemeText.toUpperCase()) continue;
+    const start = head.index;
+    const afterHead = start + schemeText.length;
+    if (kind === "opaque") {
+      const m = /^(\s+)([A-Za-z0-9][A-Za-z0-9._~+/=:-]*)/.exec(text.slice(afterHead));
+      if (!m) continue;
+      const token = m[2]!.replace(/[.:-]+$/, "");
+      if (!token) continue;
+      const labelled = /authorization["']?\s*:\s*["']?$/i.test(text.slice(Math.max(0, start - 40), start));
+      const hasSecret = !isRedactedToken(token) && isCredentialLikeSchemeToken(token, labelled);
+      const end = afterHead + m[1]!.length + token.length;
+      hits.push({ scheme, start, end, replacement: `${schemeText}${m[1]}${REDACTED}`, hasSecret });
+      AUTH_SCHEME_HEAD_RE.lastIndex = end;
+    } else {
+      let cursor = afterHead;
+      let replacement = schemeText;
+      let hasSecret = false;
+      let paramCount = 0;
+      for (;;) {
+        const m = AUTH_PARAM_RE.exec(text.slice(cursor));
+        if (!m) break;
+        paramCount += 1;
+        const [full, sep, name, rawValue] = m as unknown as [string, string, string, string];
+        const quoted = rawValue.startsWith('"');
+        const value = quoted ? rawValue.slice(1, -1) : rawValue;
+        if (isSecretAuthParamName(name) && value !== "" && !isRedactedToken(value)) {
+          hasSecret = true;
+          replacement += `${sep}${name}=${quoted ? `"${REDACTED}"` : REDACTED}`;
+        } else {
+          replacement += full;
+        }
+        cursor += full.length;
+      }
+      if (paramCount === 0) continue;
+      hits.push({ scheme, start, end: cursor, replacement, hasSecret });
+      AUTH_SCHEME_HEAD_RE.lastIndex = cursor;
+    }
+  }
+  return hits;
+}
+
+function redactAuthSchemeCredentials(text: string): string {
+  const hits = scanAuthSchemeCredentials(text).filter((hit) => hit.hasSecret);
+  if (hits.length === 0) return text;
+  let out = "";
+  let cursor = 0;
+  for (const hit of hits) {
+    out += text.slice(cursor, hit.start) + hit.replacement;
+    cursor = hit.end;
+  }
+  return out + text.slice(cursor);
+}
+
 function redactPatternMatches(text: string): string {
-  let out = text;
+  // Schemes first: a value pattern matching inside a scheme credential
+  // (the access-key id in `AWS <id>:<signature>`) must not hide its tail.
+  let out = redactAuthSchemeCredentials(text);
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
@@ -561,6 +726,9 @@ function matchStringSecretPatterns(text: string): string[] {
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     if (pattern.regex.test(text)) reasons.push(pattern.name);
+  }
+  for (const hit of scanAuthSchemeCredentials(text)) {
+    if (hit.hasSecret) reasons.push(`unredacted-auth-scheme:${hit.scheme}`);
   }
   return reasons;
 }
