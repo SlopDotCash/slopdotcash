@@ -24,9 +24,14 @@ export interface NetworkConversions {
 
 const canonicalUint = /^(0|[1-9][0-9]*)$/u;
 
+function statusOf(route: FeeConversionRoute): string {
+  return route.status.trim().toLowerCase();
+}
+
 /** @throws {never} */
 function routeHolds(route: FeeConversionRoute): boolean {
-  return route.network !== "" && ((route.status === "usdc" && route.targetToken !== null && route.targetToken !== "") || (route.status === "not_converted" && route.targetToken === null));
+  const status = statusOf(route);
+  return route.network !== "" && ((status === "usdc" && route.targetToken !== null && route.targetToken !== "") || (status === "not_converted" && route.targetToken === null));
 }
 
 /** @throws {never} */
@@ -66,6 +71,7 @@ function totalOf(total: FeeConversionTotal): ConversionTotal {
 export function networkConversions(report: FeeReport): ReadonlyArray<NetworkConversions> {
   return report.routes.map((route) => {
     const totals = report.totals.filter((total) => total.network === route.network).map(totalOf);
-    return { network: route.network, name: networkName(route.network), target: route.status === "usdc" ? "USDC" : "Not converted", totals, none: totals.length === 0 && route.status === "usdc" };
+    const status = statusOf(route);
+    return { network: route.network, name: networkName(route.network), target: status === "usdc" ? "USDC" : "Not converted", totals, none: totals.length === 0 && status === "usdc" };
   });
 }
