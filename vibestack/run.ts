@@ -65,7 +65,12 @@ const checkoutPaths = new Map<string, RegExp>();
 export function relativeTo(root: string, text: string): string {
   let pattern = checkoutPaths.get(root);
   if (!pattern) {
-    const spellings = [...new Set([path.resolve(root), fs.realpathSync(root)])].sort((a, b) => b.length - a.length);
+    const roots = [...new Set([path.resolve(root), fs.realpathSync(root)])];
+    const spellings = [...new Set(roots.flatMap((spelling) => {
+      const encoded = encodeURI(spelling);
+      const lowered = encoded.replace(/%[0-9A-F]{2}/gu, (escape) => escape.toLowerCase());
+      return [spelling, `file://${spelling}`, `file://${encoded}`, `file://${lowered}`];
+    }))].sort((a, b) => b.length - a.length);
     checkoutPaths.set(root, pattern = new RegExp(`(?<![\\w.@+\\\\/-])(?:${spellings.map(escapeRegex).join("|")})(?:[\\\\/]|(?![\\w.@+-]))`, "g"));
   }
   return text.replace(pattern, (at) => /[\\/]$/.test(at) ? "" : ".");
