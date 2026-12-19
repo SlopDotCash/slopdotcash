@@ -4,8 +4,13 @@ import { parsePnpmWorkspacePackages } from "vibestack/util";
 
 export function workspaceGlobs(rootDir: string): readonly string[] {
   const file = path.join(rootDir, "pnpm-workspace.yaml");
-  if (!fs.existsSync(file)) return [];
-  return parsePnpmWorkspacePackages(fs.readFileSync(file, "utf8")) ?? [];
+  let text: string;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch {
+    return [];
+  }
+  return parsePnpmWorkspacePackages(text) ?? [];
 }
 
 export function workspaceDirs(rootDir: string, globs: readonly string[]): readonly string[] {
