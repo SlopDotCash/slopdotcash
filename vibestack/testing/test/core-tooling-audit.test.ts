@@ -144,6 +144,130 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts the whole encoding-wrapped credential family through one decoder table", () => {
+    const leaks: readonly (readonly [string, string])[] = [
+      ["cb token%3Dsupersecretvalue123 end", "supersecretvalue123"],
+      ["next=%2Fcb%3Fapi_key%3Dsupersecretvalue123", "supersecretvalue123"],
+      ["password%3Ahunter2secretvalue", "hunter2secretvalue"],
+      ["tok%65n=supersecretvalue123", "supersecretvalue123"],
+      ["ghp%5F1234567890abcdefghij", "1234567890abcdefghij"],
+      ["Bearer%20supersecretvalue123", "supersecretvalue123"],
+      ["https%3A%2F%2Falice%3Ahunter2secretvalue%40db.example.com%2Fprod", "hunter2secretvalue"],
+      ["token%253Dsupersecretvalue123", "supersecretvalue123"],
+      ["token%3Dsupersecretvalue123%26page%3D2", "supersecretvalue123"],
+      ["https://example.com/cb%3Ftoken%3Dsupersecretvalue123", "supersecretvalue123"],
+      ["password&#61;hunter2secretvalue", "hunter2secretvalue"],
+      ["token&#x3d;supersecretvalue123", "supersecretvalue123"],
+      ["api&#95;key=supersecretvalue123", "supersecretvalue123"],
+      ["ghp&#95;1234567890abcdefghij", "1234567890abcdefghij"],
+      ["Bearer&#32;supersecretvalue123", "supersecretvalue123"],
+      ["token&equals;supersecretvalue123", "supersecretvalue123"],
+      ["\\u0070assword=hunter2secretvalue", "hunter2secretvalue"],
+      ["api\\u005fkey=supersecretvalue123", "supersecretvalue123"],
+      ["ghp\\u005f1234567890abcdefghij", "1234567890abcdefghij"],
+      ["\\x70assword=hunter2secretvalue", "hunter2secretvalue"],
+      ["\\u{74}oken=supersecretvalue123", "supersecretvalue123"],
+      ["pass​word=hunter2secretvalue", "hunter2secretvalue"],
+      ["ｔｏｋｅｎ＝supersecretvalue123", "supersecretvalue123"],
+      ["ｐａｓｓｗｏｒｄ：hunter2secretvalue", "hunter2secretvalue"],
+      ["blob cGFzc3dvcmQ9aHVudGVyMnNlY3JldHZhbHVl", "cGFzc3dvcmQ9aHVudGVyMnNlY3JldHZhbHVl"],
+      ["blob YXBpX2tleTogc3VwZXJzZWNyZXR2YWx1ZTEyMw==", "YXBpX2tleTogc3VwZXJzZWNyZXR2YWx1ZTEyMw=="],
+      ["blob Z2hwXzEyMzQ1Njc4OTBhYmNkZWZnaGlq", "Z2hwXzEyMzQ1Njc4OTBhYmNkZWZnaGlq"],
+      ["blob aHR0cHM6Ly9hbGljZTpodW50ZXIyc2VjcmV0dmFsdWVAZGIuZXhhbXBsZS5jb20vcHJvZA==", "aHR0cHM6Ly9hbGljZTpodW50ZXIyc2VjcmV0dmFsdWVAZGIuZXhhbXBsZS5jb20vcHJvZA=="],
+      ["blob eyJjbGllbnRfc2VjcmV0Ijoic3VwZXJzZWNyZXR2YWx1ZTEyMyJ9", "eyJjbGllbnRfc2VjcmV0Ijoic3VwZXJzZWNyZXR2YWx1ZTEyMyJ9"],
+      ["blob QmVhcmVyIHN1cGVyc2VjcmV0dmFsdWUxMjM=", "QmVhcmVyIHN1cGVyc2VjcmV0dmFsdWUxMjM="],
+      ["blob dG9rZW49c3VwZXJzZWNyZXR2YWx1ZTEyMz4-Pz8", "dG9rZW49c3VwZXJzZWNyZXR2YWx1ZTEyMz4-Pz8"],
+      ["blob Y0dGemMzZHZjbVE5YUhWdWRHVnlNbk5sWTNKbGRIWmhiSFZs", "Y0dGemMzZHZjbVE5YUhWdWRHVnlNbk5sWTNKbGRIWmhiSFZs"],
+      ["blob dG9rZW4lM0RzdXBlcnNlY3JldHZhbHVlMTIz", "dG9rZW4lM0RzdXBlcnNlY3JldHZhbHVlMTIz"],
+      ["hex 70617373776f72643d68756e7465723273656372657476616c7565", "70617373776f72643d68756e7465723273656372657476616c7565"],
+      ["hex 6768705f313233343536373839306162636465666768696a", "6768705f313233343536373839306162636465666768696a"],
+      ["hex 0x6170695f6b65793d737570657273656372657476616c7565313233", "6170695f6b65793d737570657273656372657476616c7565313233"],
+    ];
+    for (const [text, chunk] of leaks) {
+      const scrubbed = redactStringSecrets(text);
+      expect(scrubbed).not.toContain(chunk);
+      expect(findSecrets(text).length).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed)).toEqual([]);
+    }
+    // Benign neighbours around an encoded credential survive.
+    expect(redactStringSecrets("next=%2Fcb%3Fapi_key%3Dsupersecretvalue123")).toBe("next=%2Fcb[REDACTED]");
+    expect(redactStringSecrets("token%3Dsupersecretvalue123%26page%3D2")).toBe("[REDACTED]%26page%3D2");
+  });
+
+  it("leaves benign encoded text byte-identical and unflagged", () => {
+    const benign: readonly string[] = [
+      "hello%20world",
+      "next=%2Fdashboard%3Fpage%3D2",
+      "discount%3D20%25",
+      "name%3Dalice",
+      "password%3Drequired",
+      "token_count%3D42",
+      "https%3A%2F%2Fexample.com%2Fdocs%3Fpage%3D2",
+      "fish &amp; chips",
+      "price &#163;5 and &#8364;6",
+      "name&#61;alice",
+      "token&#61;required",
+      "\\u0041lice went home",
+      "price \\u00245 today",
+      "token\\u003drequired",
+      "pass​word policy: 12 characters minimum",
+      "ｈｅｌｌｏ＝ｗｏｒｌｄ",
+      "ｐａｇｅ＝2",
+      "blob aGVsbG8gd29ybGQsIHRoaXMgaXMgYmVuaWdu",
+      "blob eyJwYWdlIjoyLCJzb3J0IjoibmFtZSJ9",
+      "blob eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+      "blob eyJ0b2tlbl9jb3VudCI6NDJ9",
+      "blob eyJwcmltYXJ5X2tleSI6MTIzNDV9",
+      "blob cGFzc3dvcmQ6IHJlcXVpcmVk",
+      "blob aHR0cHM6Ly9leGFtcGxlLmNvbS9kb2NzL2d1aWRlP3BhZ2U9Mg==",
+      "sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "commit da39a3ee5e6b4b0d3255bfef95601890afd80709",
+      "hex 68656c6c6f2062656e69676e20776f726c642c20706167652032",
+      "id 550e8400-e29b-41d4-a716-446655440000",
+      "color=FF0000",
+      "order ORD-123456789012 total 4111.11",
+      "internationalization_localization_pipeline",
+      "see https://docs.example.com/guide?page=2&sort=name",
+      "token_count: 42 and primary_key: 12345",
+      "the secret ingredient: love",
+    ];
+    for (const text of benign) {
+      expect(redactStringSecrets(text)).toBe(text);
+      expect(findSecrets(text)).toEqual([]);
+    }
+  });
+
+  it("scrubs encoding-wrapped credentials on payload, header, and URL surfaces", () => {
+    const payload = {
+      note: "cb token%3Dsupersecretvalue123 end",
+      blob: "cGFzc3dvcmQ9aHVudGVyMnNlY3JldHZhbHVl",
+      page: 2,
+      token_count: 42,
+    };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.note).not.toContain("supersecretvalue123");
+    expect(scrubbed.blob).toBe("[REDACTED]");
+    expect(scrubbed.page).toBe(2);
+    expect(scrubbed.token_count).toBe(42);
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(2);
+    expect(findSecrets(scrubbed)).toEqual([]);
+
+    const headers = redactHeaders({ "x-note": "token&#61;supersecretvalue123", "x-request-id": "req-123" });
+    expect(headers["x-note"]).not.toContain("supersecretvalue123");
+    expect(headers["x-request-id"]).toBe("req-123");
+
+    const url = redactUrl(
+      "https://example.test/cb?next=%2Fhome%3Ftoken%3Dsupersecretvalue123&page=2#note=password%3Ahunter2secretvalue",
+    );
+    expect(url).not.toContain("supersecretvalue123");
+    expect(url).not.toContain("hunter2secretvalue");
+    expect(url).toContain("page=2");
+    expect(
+      findSecrets({ callback_url: "https://example.test/cb?next=%2Fhome%3Ftoken%3Dsupersecretvalue123&page=2" }).length,
+    ).toBeGreaterThan(0);
+    expect(findSecrets({ callback_url: url })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
