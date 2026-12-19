@@ -383,13 +383,19 @@ effect function evaluatedSources(collection: Collection, reviewed: ReadonlyArray
 }
 
 // Sorting compares each row many times; parse each distinct timestamp once
-// per assembly run instead of on every comparison.
+// instead of on every comparison. The cache is bounded: once it holds
+// PARSED_MILLIS_LIMIT entries it is cleared before the next insert, so a
+// long-lived process that assembles repeatedly cannot grow it without
+// limit. Clearing is safe because millisOf is a pure parse: a cleared
+// entry is simply re-parsed to the same value, so ordering is unchanged.
+const PARSED_MILLIS_LIMIT = 4096
 const parsedMillis = new Map<string, number>()
 
 function millisCached(value: string): number {
   const hit = parsedMillis.get(value)
   if (hit !== undefined) return hit
   const parsed = millisOf(value)
+  if (parsedMillis.size >= PARSED_MILLIS_LIMIT) parsedMillis.clear()
   parsedMillis.set(value, parsed)
   return parsed
 }
