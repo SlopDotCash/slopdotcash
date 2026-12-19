@@ -111,7 +111,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
-  { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+{ name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "truestat-api-key", regex: /\bts_(?:live|test)_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "rendoc-api-key", regex: /\brd_live_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "launchlist-api-key", regex: /\bll_live_[0-9a-f]{48}(?![0-9a-fA-F])/g },
+  { name: "dobprotocol-api-key", regex: /\bdob_ak_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
