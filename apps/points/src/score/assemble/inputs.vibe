@@ -382,25 +382,37 @@ effect function evaluatedSources(collection: Collection, reviewed: ReadonlyArray
   return { texts, artifacts }
 }
 
+// Sorting compares each row many times; parse each distinct timestamp once
+// per assembly run instead of on every comparison.
+const parsedMillis = new Map<string, number>()
+
+function millisCached(value: string): number {
+  const hit = parsedMillis.get(value)
+  if (hit !== undefined) return hit
+  const parsed = millisOf(value)
+  parsedMillis.set(value, parsed)
+  return parsed
+}
+
 export function compareAssembledEventOrder(left: { readonly occurredAt: string; readonly id: string }, right: { readonly occurredAt: string; readonly id: string }): number {
-  const leftAt = millisOf(left.occurredAt)
-  const rightAt = millisOf(right.occurredAt)
+  const leftAt = millisCached(left.occurredAt)
+  const rightAt = millisCached(right.occurredAt)
   if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return rightAt - leftAt
   if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
   return compareCodeUnits(left.id, right.id)
 }
 
 export function comparePenaltyFeedOrder(left: { readonly occurredAt: string; readonly id: string }, right: { readonly occurredAt: string; readonly id: string }): number {
-  const leftAt = millisOf(left.occurredAt)
-  const rightAt = millisOf(right.occurredAt)
+  const leftAt = millisCached(left.occurredAt)
+  const rightAt = millisCached(right.occurredAt)
   if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return leftAt - rightAt
   if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
   return compareCodeUnits(left.id, right.id)
 }
 
 export function compareMergedOutcomeOrder(left: { readonly mergedAt: string; readonly number: number; readonly id: string }, right: { readonly mergedAt: string; readonly number: number; readonly id: string }): number {
-  const leftAt = millisOf(left.mergedAt)
-  const rightAt = millisOf(right.mergedAt)
+  const leftAt = millisCached(left.mergedAt)
+  const rightAt = millisCached(right.mergedAt)
   if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return rightAt - leftAt
   if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
   return right.number - left.number || compareCodeUnits(left.id, right.id)
