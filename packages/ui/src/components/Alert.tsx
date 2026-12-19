@@ -20,9 +20,15 @@ export type AlertProps = ComponentProps<"div"> &
 /**
  * A message about what just happened, announced as its owning spec decides.
  */
-export function Alert({ variant, announcement = variant === "warn" || variant === "destructive" ? "Assertive" : "Polite", action, className, children, ...props }: AlertProps) {
+export function Alert({ variant, announcement, action, className, children, ...props }: AlertProps) {
+  const recordedVariant = typeof variant === "string" ? variant.trim().toLowerCase() : "";
+  const shownVariant = (["neutral", "info", "ok", "warn", "destructive"] as const).find((key) => key === recordedVariant);
+  const recordedAnnouncement = typeof announcement === "string" ? announcement.trim().toLowerCase() : "";
+  const shownAnnouncement =
+    (Object.keys(announcer) as Array<keyof typeof announcer>).find((key) => key.toLowerCase() === recordedAnnouncement) ??
+    (shownVariant === "warn" || shownVariant === "destructive" ? "Assertive" : "Polite");
   return (
-    <div role={announcer[announcement]} className={cn(alertVariants({ variant }), className)} {...props}>
+    <div role={announcer[shownAnnouncement]} className={cn(alertVariants({ variant: shownVariant }), className)} {...props}>
       <div className="min-w-0 flex-1">{children}</div>
       {action}
     </div>
