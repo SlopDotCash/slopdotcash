@@ -165,6 +165,16 @@ describe("redact.ts secret leak and DAG fixes", () => {
       ["Signature keyId=\"rsa-key-1\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date\",signature=\"aGVsbG8td29ybGQtc2lnbmF0dXJlLXZhbHVl\"", "aGVsbG8td29ybGQtc2lnbmF0dXJlLXZhbHVl"],
       ["AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20261219/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature=fe5f80f77a0739b98d81c4db76341f0f53f80e5c7a3b8c9d0e1f2a3b4c5d6e7f", "fe5f80f77a0739b98d81c4db76341f0f53f80e5c7a3b8c9d0e1f2a3b4c5d6e7f"],
       ["GOOG4-RSA-SHA256 Credential=svc@example.iam.gserviceaccount.com/20261219/auto/storage/goog4_request, SignedHeaders=host, Signature=AbCdEfGh12345678aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789", "AbCdEfGh12345678aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"],
+      ["ntlm TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAAGAbEdAAAADw==", "TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAAGAbEdAAAADw=="],
+      ["Authorization: Ntlm TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAAGAbEdAAAADw==", "TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAAGAbEdAAAADw=="],
+      ["spnego YIIFqQYGKwYBBQUCoIIFnjCCBZegJDAiBgkqhkiG9w0BBwagHjAcAgEB", "YIIFqQYGKwYBBQUCoIIFnjCCBZegJDAiBgkqhkiG9w0BBwagHjAcAgEB"],
+      ["Aws AKIAIOSFODNN7EXAMPLE:AbCdEfGh12345678+/aBcDeFgHiJkLmNoPqRsTuVw==", "AbCdEfGh12345678+/aBcDeFgHiJkLmNoPqRsTuVw=="],
+      ["mac id=\"h480djs93hd8\", ts=\"1336363200\", nonce=\"dj83hs9s\", mac=\"kDZvddkndxvhGRXZhvuDjEWhGeE=\"", "kDZvddkndxvhGRXZhvuDjEWhGeE="],
+      ["aws4-hmac-sha256 Credential=AKIAIOSFODNN7EXAMPLE/20261219/us-east-1/s3/aws4_request, SignedHeaders=host, Signature=fe5f80f77a0739b98d81c4db76341f0f53f80e5c7a3b8c9d0e1f2a3b4c5d6e7f", "fe5f80f77a0739b98d81c4db76341f0f53f80e5c7a3b8c9d0e1f2a3b4c5d6e7f"],
+      ["Aws4-Hmac-Sha256 Credential=AKIAIOSFODNN7EXAMPLE/20261219/us-east-1/s3/aws4_request, SignedHeaders=host, Signature=fe5f80f77a0739b98d81c4db76341f0f53f80e5c7a3b8c9d0e1f2a3b4c5d6e7f", "fe5f80f77a0739b98d81c4db76341f0f53f80e5c7a3b8c9d0e1f2a3b4c5d6e7f"],
+      ["goog4-rsa-sha256 Credential=svc@example.iam.gserviceaccount.com/20261219/auto/storage/goog4_request, SignedHeaders=host, Signature=AbCdEfGh12345678aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789", "AbCdEfGh12345678aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"],
+      ["send token ApiKey 8f3ka9d02bc74e1fa6c5d8b2910e47aa", "8f3ka9d02bc74e1fa6c5d8b2910e47aa"],
+      ["auth token Digest username=\"mufasa\", response=\"6629fae49393a053974509785c4ef4c4\"", "6629fae49393a053974509785c4ef4c4"],
     ];
     for (const [text, secret] of cases) {
       const scrubbed = redactStringSecrets(text);
@@ -207,6 +217,10 @@ describe("redact.ts secret leak and DAG fixes", () => {
       "Authorization: Token [REDACTED]",
       "Digest username=\"bob\", response=\"[REDACTED]\"",
       "the response=\"cached\" header came from the CDN",
+      "ntlm authentication failed for the share",
+      "mac address 00:1A:2B:3C:4D:5E was seen on the LAN",
+      "the token https://docs.example.com/auth failed",
+      "rotated token 2026-12-19 at noon",
     ];
     for (const text of benign) {
       expect(redactStringSecrets(text)).toBe(text);
