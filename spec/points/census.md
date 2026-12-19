@@ -672,7 +672,8 @@ pure val currentBandPointsValues = Set(10, 20)
 
 Operator decision, 12 December 2026. A successful collection may save what it
 read as a base file (`slop-collection-base-v2`) so that the next collection
-re-reads only what changed since it. The base records the time of its last
+re-reads only what changed since it. The file is written and read in
+blocks, so its size is not bound by what one write can carry. The base records the time of its last
 full read, the collection mode that produced it (`strict`, `full` or `delta`),
 and the digests of the collector code, the collection rules and the project
 registry it was read under. A later run uses the base only when the rules and
