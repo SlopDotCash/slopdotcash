@@ -6,7 +6,7 @@ export const slugPattern = /^[a-z0-9](?:[a-z0-9-]{1,78})[a-z0-9]$/u;
 export const mediaIdPattern = /^[0-9a-f]{32}$/u;
 export const xPostPattern = /^https:\/\/(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/[1-9]\d{0,19}$/u;
 const languagePattern = /^[a-z0-9+#-]{0,24}$/u;
-const rangePattern = /^bytes=(\d*)-(\d*)$/u;
+const rangePattern = /^bytes\s*=\s*(\d*)\s*-\s*(\d*)$/iu;
 
 /** @throws {never} */
 export function validSlug(slug: string): boolean {
