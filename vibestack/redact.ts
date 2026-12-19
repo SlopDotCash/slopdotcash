@@ -178,6 +178,18 @@ const PASSWORD_HASH_PATTERNS: readonly SecretPattern[] = [
   // md5 password hash (md5 + 32 hex). Bare hex digests stay untouched.
   { name: "password-hash-mysql-native", regex: /\B\*[0-9A-F]{40}(?![0-9A-Za-z])/g },
   { name: "password-hash-postgres-md5", regex: /\bmd5[0-9a-f]{32}(?![0-9A-Za-z])/g },
+  // PostgreSQL SCRAM-SHA-256 verifier (pg_authid.rolpassword, pg_dump):
+  // SCRAM-SHA-256$<iterations>:<salt>$<StoredKey>:<ServerKey>.
+  {
+    name: "password-hash-postgres-scram",
+    regex: /\bSCRAM-SHA-256\$\d+:[A-Za-z0-9+/]{8,}={0,2}\$[A-Za-z0-9+/]{16,}={0,2}:[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])/g,
+  },
+  // Legacy Werkzeug/Django salted plain hashes: sha256$salt$<64 hex>,
+  // sha1$salt$<40 hex>, md5$salt$<32 hex> (pre-KDF check_password_hash).
+  {
+    name: "password-hash-legacy-salted",
+    regex: /\b(?:sha256\$[A-Za-z0-9]{4,}\$[0-9a-fA-F]{64}|sha1\$[A-Za-z0-9]{4,}\$[0-9a-fA-F]{40}|md5\$[A-Za-z0-9]{4,}\$[0-9a-fA-F]{32})(?![0-9A-Fa-f])/g,
+  },
 ];
 
 const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
