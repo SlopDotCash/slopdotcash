@@ -38,7 +38,7 @@ export function u64Bytes(value: bigint): Uint8Array | undefined {
 /** @throws {never} */
 export function shortVec(value: number): Uint8Array {
   const bytes: number[] = [];
-  let rest = value;
+  let rest = Number.isFinite(value) && value > 0 ? Math.min(Math.floor(value), 65535) : 0;
   do {
     const low = rest & 127;
     rest >>>= 7;
