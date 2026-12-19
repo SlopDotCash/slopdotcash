@@ -1,0 +1,41 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { compareAssembledReviewOrder, compareInvalidMarkerOrder, comparePublishedOrder, compareScoredOrder } from "../src/score/assemble/assemble.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Assembled reviews tied on an instant order by review id code units, not the runtime collation (spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order")', () => effect {
+    const lower = { submittedAt: "2026-12-10T00:00:00.000Z", id: "PRR_aBc" }
+    const upper = { submittedAt: "2026-12-10T00:00:00.000Z", id: "PRR_Bcd" }
+    assert.isTrue("PRR_aBc".localeCompare("PRR_Bcd", "en") < 0)
+    assert.deepStrictEqual([lower, upper].sort(compareAssembledReviewOrder).map((review) => review.id), ["PRR_Bcd", "PRR_aBc"])
+    assert.isTrue(compareAssembledReviewOrder({ submittedAt: "2026-12-10T01:00:00+01:00", id: "PRR_z" }, upper) > 0)
+    assert.isTrue(compareAssembledReviewOrder({ submittedAt: null, id: "PRR_z" }, upper) < 0)
+    assert.isTrue(compareAssembledReviewOrder({ submittedAt: "not-a-timestamp", id: "PRR_a" }, upper) > 0)
+    assert.isTrue(compareAssembledReviewOrder({ submittedAt: "not-a-timestamp", id: "PRR_a" }, { submittedAt: null, id: "PRR_z" }) > 0)
+    assert.deepStrictEqual([{ submittedAt: "not-a-timestamp", id: "PRR_aBc" }, { submittedAt: "also-not-a-timestamp", id: "PRR_Bcd" }].sort(compareAssembledReviewOrder).map((review) => review.id), ["PRR_Bcd", "PRR_aBc"])
+  })
+
+  it.effect('Scored sources tied on every rank component order by source id code units, not the runtime collation (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => effect {
+    const lower = { rank: [2, 7, 1, 1_700_000_000_000], source: { id: "PRR_aBc" } }
+    const upper = { rank: [2, 7, 1, 1_700_000_000_000], source: { id: "PRR_Bcd" } }
+    assert.isTrue("PRR_aBc".localeCompare("PRR_Bcd", "en") < 0)
+    assert.deepStrictEqual([lower, upper].sort(compareScoredOrder).map((scored) => scored.source.id), ["PRR_Bcd", "PRR_aBc"])
+    assert.isTrue(compareScoredOrder({ rank: [2, 7, 0, 0], source: { id: "PRR_z" } }, upper) < 0)
+    assert.isTrue(compareScoredOrder({ rank: [0, 99, 0, 0], source: { id: "PRR_z" } }, upper) < 0)
+  })
+
+  it.effect('Published ledger events tied on points and source number order by event id code units, not the runtime collation (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => effect {
+    const lower = { points: 10, source: { number: 7 }, id: "PR_aBc:reviewer:1" }
+    const upper = { points: 10, source: { number: 7 }, id: "PR_Bcd:reviewer:1" }
+    assert.deepStrictEqual([lower, upper].sort(comparePublishedOrder).map((event) => event.id), ["PR_Bcd:reviewer:1", "PR_aBc:reviewer:1"])
+    assert.isTrue(comparePublishedOrder({ points: 20, source: { number: 9 }, id: "PR_z" }, upper) < 0)
+    assert.isTrue(comparePublishedOrder({ points: 10, source: { number: 3 }, id: "PR_z" }, upper) < 0)
+  })
+
+  it.effect('Invalid attribution markers order by source id code units, not the runtime collation (spec/points/modelAttribution.md, "Attribution never changes Points, rank, share or payment")', () => effect {
+    const lower = { sourceId: "PR_aBc", reason: "unverifiable" }
+    const upper = { sourceId: "PR_Bcd", reason: "unverifiable" }
+    assert.deepStrictEqual([lower, upper].sort(compareInvalidMarkerOrder).map((marker) => marker.sourceId), ["PR_Bcd", "PR_aBc"])
+    assert.isTrue(compareInvalidMarkerOrder({ sourceId: "PR_Bcd", reason: "ambiguous" }, upper) < 0)
+  })
+})
