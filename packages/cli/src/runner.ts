@@ -299,12 +299,14 @@ export async function runCli(options: RunCliOptions): Promise<number> {
     const targetName = helpTail[0] ?? "";
     // Report the first fault in argv order: an extra positional before a
     // second "--" is named first ("help status extra -- --" faults on
-    // "extra"); a "--" in the extra slot is the marker fault itself.
-    if (helpTail.length > 1 && helpTail[1] !== "--") {
+    // "extra"), while a duplicate marker before the command name is the
+    // earlier fault ("help -- -- status" faults on "--", not "status").
+    const markerIndex = helpTail.indexOf("--");
+    if (helpTail.length > 1 && helpTail[1] !== "--" && (markerIndex < 0 || markerIndex > 1)) {
       emitFailure(options.io, json, "help", `Unexpected positional argument "${helpTail[1]}". Pass one command name to "help".`);
       return 2;
     }
-    if (helpTail.includes("--")) {
+    if (markerIndex >= 0) {
       emitFailure(options.io, json, "help", `Unexpected "--" after the passthrough marker. Pass one command name to "help".`);
       return 2;
     }

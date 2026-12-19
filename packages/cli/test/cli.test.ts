@@ -103,6 +103,11 @@ describe("project CLI", () => {
     expect(await runCli({ argv: ["help", "status", "extra", "--", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: extraBeforeMarker.io })).toBe(2);
     expect(extraBeforeMarker.err()).toContain('Unexpected positional argument "extra"');
 
+    const markerBeforeTarget = createRecorder();
+    expect(await runCli({ argv: ["help", "--", "--", "status"], commands, rootDir: templateRoot, cwd: templateRoot, io: markerBeforeTarget.io })).toBe(2);
+    expect(markerBeforeTarget.err()).toContain('Unexpected "--" after the passthrough marker');
+    expect(markerBeforeTarget.err()).not.toContain('Unexpected positional argument "status"');
+
     const extraJson = createRecorder();
     expect(await runCli({ argv: ["help", "status", "extra", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: extraJson.io })).toBe(2);
     expect(parseJson(extraJson.out())).toEqual({
