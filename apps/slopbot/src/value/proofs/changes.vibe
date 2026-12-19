@@ -78,13 +78,19 @@ export function fullComparisonCounts(file: FileChange): LineCounts | undefined {
 }
 
 export function addedText(file: FileChange): string | undefined {
+  const comparison = file.addedComparison
   return file.status === "added" && file.previous_filename === undefined && file.additions === 0 && file.deletions === 0 &&
-    file.patch === undefined && file.addedComparison !== undefined ? file.addedComparison.after.text : undefined
+    file.patch === undefined && comparison !== undefined && isObjectId(comparison.baseSha) && isObjectId(comparison.headSha) &&
+    verifiedText(comparison.after.text, comparison.after.blobSha)
+    ? comparison.after.text
+    : undefined
 }
 
 export function removedText(file: FileChange): string | undefined {
-  return file.status === "removed" && file.previous_filename === undefined && file.additions === 0 && file.removedComparison !== undefined
-    ? file.removedComparison.before.text
+  const comparison = file.removedComparison
+  return file.status === "removed" && file.previous_filename === undefined && file.additions === 0 && comparison !== undefined &&
+    isObjectId(comparison.baseSha) && isObjectId(comparison.headSha) && verifiedText(comparison.before.text, comparison.before.blobSha)
+    ? comparison.before.text
     : undefined
 }
 
