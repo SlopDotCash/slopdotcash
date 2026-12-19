@@ -51,6 +51,8 @@ describe("neutralized echoed text cannot form references or block structure", ()
     ["# Title and C# notes", "# Title and C# notes"],
     ["colour #fff", "colour #fff"],
     ["GH-abc and G H-1", "GH-abc and G H-1"],
+    ["HIGH-123 and xGH-9 stay faithful", "HIGH-123 and xGH-9 stay faithful"],
+    ["(GH-7) and _GH-8", `(G${z}H-7) and _GH-8`],
     ["array[0] and [note] done", "array[0] and [note] done"],
     [`see #${z}123`, `see #${z}123`],
     ["hi \u{1f600} ok", "hi \u{1f600} ok"],
