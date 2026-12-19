@@ -46,7 +46,7 @@ export function lowerPending(nonces: readonly bigint[], paid: readonly boolean[]
 /** @throws {never} */
 export function planEvmRecovery(nonces: readonly bigint[], paid: readonly boolean[], finalized: bigint, researcherPaid: boolean, targetChanged: boolean): EvmRecoveryPlan {
   //@ requires paid.length === nonces.length
-  //@ ensures -1 <= \result.legIndex && \result.legIndex < nonces.length || \result.legIndex === 0
+  //@ ensures -1 <= \result.legIndex && \result.legIndex < nonces.length
   //@ ensures \result.consumed ==> 0 <= \result.legIndex && \result.legIndex < nonces.length && 0 <= nonces[\result.legIndex] && nonces[\result.legIndex] < finalized && !paid[\result.legIndex]
   //@ ensures \result.blockedByLower ==> 0 <= \result.legIndex && \result.legIndex < nonces.length && 0 <= nonces[\result.legIndex]
   const spent = spentLeg(nonces, paid, finalized);
