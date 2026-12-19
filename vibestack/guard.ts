@@ -273,11 +273,110 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+function lameWrites(args: string[]): string[] {
+  const safe = (word: string) => word !== "" && !/[*?[\]~$`]/.test(word) && !word.endsWith("/") && ![ ".", ".."].includes(path.basename(word)) && !["/dev/null", "/dev/stdout", "/dev/stderr"].includes(word);
+  const decimal = (word: string) => /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(word);
+  const positive = (word: string) => decimal(word) && Number(word) > 0;
+  const sfreq = new Set(["8", "11.025", "12", "16", "22.05", "24", "32", "44.1", "48"]);
+  const bitrates = new Set([8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 192, 224, 256, 320]);
+  const longFlags = new Set(["signed", "unsigned", "little-endian", "big-endian", "mp1input", "mp2input", "mp3input", "freeformat", "decode", "cbr", "vbr-old", "vbr-new", "nores", "strictly-enforce-ISO", "replaygain-fast", "replaygain-accurate", "noreplaygain", "clipdetect", "nohist", "silent", "quiet", "verbose", "add-id3v2", "id3v1-only", "id3v2-only", "id3v2-latin1", "id3v2-utf8", "id3v2-utf16", "space-id3v1", "pad-id3v2", "ignore-tag-errors"]);
+  const positionals: string[] = [];
+  const rates: Array<[string, string]> = [];
+  let raw = false, freeformat = false, ended = false;
+  const shortValue = (letter: string, value: string): boolean => {
+    switch (letter) {
+      case "s": return sfreq.has(value);
+      case "m": return /^[sjfdmlr]$/.test(value);
+      case "q": return /^[0-9]$/.test(value);
+      case "b": case "B": rates.push([letter, value]); return true;
+      case "V": return decimal(value) && Number(value) <= 9.999;
+      case "X": return /^[0-7]$/.test(value);
+      case "e": return /^[n5c]$/.test(value);
+      default: return false;
+    }
+  };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!ended && word === "--") { ended = true; continue; }
+    if (!ended && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (longFlags.has(name)) {
+        if (value !== undefined) return [];
+        if (name === "freeformat") freeformat = true;
+        if (name.startsWith("mp") && name.endsWith("input")) raw = true;
+        continue;
+      }
+      if (value === undefined) value = args[++at];
+      if (value === undefined || value === "") return [];
+      switch (name) {
+        case "bitwidth": if (!["8", "16", "24", "32"].includes(value)) return []; break;
+        case "abr": if (!/^\d+$/.test(value) || Number(value) < 8 || Number(value) > 310) return []; break;
+        case "preset": {
+          if (["medium", "standard", "extreme", "insane"].includes(value)) break;
+          if (value === "cbr") {
+            const kbps = args[++at];
+            if (kbps === undefined || ![80, 96, 112, 128, 160, 192, 224, 256, 320].includes(Number(kbps)) || !/^\d+$/.test(kbps)) return [];
+            break;
+          }
+          if (!/^\d+$/.test(value) || Number(value) < 8 || Number(value) > 320) return [];
+          break;
+        }
+        case "noasm": if (!["mmx", "3dnow", "sse"].includes(value)) return []; break;
+        case "disptime": if (!decimal(value)) return []; break;
+        case "comp": case "scale": case "scale-l": case "scale-r":
+        case "lowpass": case "lowpass-width": case "highpass": case "highpass-width":
+          if (!positive(value)) return []; break;
+        case "resample": if (!sfreq.has(value)) return []; break;
+        case "tt": case "ta": case "tl": case "tc": case "tg":
+          if (/[$`]/.test(value)) return []; break;
+        case "ty": if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 9999) return []; break;
+        case "tn": {
+          const parts = value.split("/");
+          if (parts.length > 2 || parts.some((part) => !/^\d+$/.test(part) || Number(part) < 1 || Number(part) > 255)) return [];
+          break;
+        }
+        case "tv": if (!/^[A-Za-z0-9]{1,16}=.+$/.test(value) || /[$`]/.test(value)) return []; break;
+        case "pad-id3v2-size": if (!/^\d+$/.test(value)) return []; break;
+        default: return [];
+      }
+      continue;
+    }
+    if (!ended && word.startsWith("-") && word !== "-") {
+      const cluster = word.slice(1);
+      for (let i = 0; i < cluster.length; i++) {
+        const letter = cluster[i]!;
+        if ("rxatShfvFYcop".includes(letter)) { if (letter === "r") raw = true; continue; }
+        if (!"smqbBVXe".includes(letter)) return [];
+        const value = i + 1 < cluster.length ? cluster.slice(i + 1) : args[++at];
+        if (value === undefined || !shortValue(letter, value)) return [];
+        break;
+      }
+      continue;
+    }
+    positionals.push(word);
+  }
+  if (positionals.length !== 2) return [];
+  for (const [letter, value] of rates) {
+    if (!/^\d+$/.test(value)) return [];
+    const rate = Number(value);
+    if (letter === "b" && freeformat ? rate < 9 || rate > 640 : !bitrates.has(rate)) return [];
+  }
+  const [input, output] = positionals as [string, string];
+  if (!safe(output) || output === "-") return [];
+  if (input !== "-" && (!safe(input) || (!raw && !/\.(?:wav|wave|aif|aiff|mp1|mp2|mp3)$/i.test(input)))) return [];
+  return [output];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the output file a `lame` run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
+    const [tool, ...args] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const lame = tool === "lame" ? lameWrites(args) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...lame].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
