@@ -144,6 +144,41 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Brigly, LumisReach, OpenType and dstash API keys in free-form text and payloads", () => {
+    const hex32 = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6";
+    const hex64 = `${hex32}6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a`;
+    const tokens = [
+      `brigly_live_${hex32}`,
+      `brigly_vendor_${hex32}`,
+      `lumisreach_${hex32}`,
+      `otsk_${hex64}`,
+      `dstash_${hex64}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets(`leak ${token} end`)).toHaveLength(1);
+      expect(redactPayload({ note: token })).toEqual({ note: "[REDACTED]" });
+    }
+    const benign = [
+      `brigly_live_${hex32.slice(1)}`,
+      `brigly_live_${hex32}a`,
+      `brigly_liv_${hex32}`,
+      `lumisreach_${hex32.slice(1)}`,
+      `lumisreach_${hex32}a`,
+      `lumisreac_${hex32}`,
+      `otsk_${hex64.slice(1)}`,
+      `otsk_${hex64}a`,
+      `ots_${hex64}`,
+      `dstash_${hex64.slice(1)}`,
+      `dstash_${hex64}a`,
+      `dstas_${hex64}`,
+    ];
+    for (const value of benign) {
+      expect(redactStringSecrets(`ok ${value} end`)).toBe(`ok ${value} end`);
+    }
+  }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
