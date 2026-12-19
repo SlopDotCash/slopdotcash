@@ -19,22 +19,25 @@ export type CodeBlockProps = Omit<ComponentProps<"pre">, "children"> & {
 // spec/frontend/projections.md, "Interface capability requirements survive responsive and accessibility modes"
 export function CodeBlock({ code, label, kind = "code", className, ...props }: CodeBlockProps) {
   const id = useId();
+  const recordedKind = typeof kind === "string" ? kind.trim().toLowerCase() : "";
+  const shownKind = (Object.keys(kinds) as Array<keyof typeof kinds>).find((key) => key === recordedKind) ?? "code";
+  const shownLabel = typeof label === "string" && label.trim() ? label.trim() : undefined;
   const block = (
     <pre
       role="group"
       tabIndex={0}
-      aria-labelledby={label === undefined ? undefined : id}
-      className={cn(focusRing, "max-h-96 min-w-0 overflow-auto rounded-md border border-border bg-muted p-4 text-sm text-foreground", kinds[kind], className)}
+      aria-labelledby={shownLabel === undefined ? undefined : id}
+      className={cn(focusRing, "max-h-96 min-w-0 overflow-auto rounded-md border border-border bg-muted p-4 text-sm text-foreground", kinds[shownKind], className)}
       {...props}
     >
-      {kind === "code" ? <code>{code}</code> : code}
+      {shownKind === "code" ? <code>{code}</code> : code}
     </pre>
   );
-  if (label === undefined) return block;
+  if (shownLabel === undefined) return block;
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <span id={id} className="text-sm font-medium text-foreground">
-        {label}
+        {shownLabel}
       </span>
       {block}
     </div>
