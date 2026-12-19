@@ -812,6 +812,17 @@ describe("project CLI", () => {
       const badRegistry = path.join(scratch, "treasury-pools.json");
       fs.writeFileSync(badRegistry, JSON.stringify({ schemaVersion: "1", firstMonth: null, treasury: [treasury], teamWallets: [], pools: [{ projectId: "alpha", team: false, basis: "none", fromMonth: "2027-01", throughMonth: null, insiders: [] }] }));
       expect(await runCli({ argv: ["treasury-report", "--month", "2027-02", "--url", baseUrl, "--registry", badRegistry, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: refused.io })).toBe(1);
+
+      const bomRegistry = path.join(scratch, "treasury-pools-bom.json");
+      fs.writeFileSync(bomRegistry, `\uFEFF${JSON.stringify(record["/treasury-pools.json"])}`);
+      const withBomRegistry = createRecorder();
+      expect(await runCli({ argv: ["treasury-report", "--month", "2027-02", "--url", baseUrl, "--registry", bomRegistry, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: withBomRegistry.io })).toBe(0);
+      expect(parseJson(withBomRegistry.out())).toEqual(february.payload);
+
+      const doubleBomRegistry = path.join(scratch, "treasury-pools-double-bom.json");
+      fs.writeFileSync(doubleBomRegistry, `\uFEFF\uFEFF${JSON.stringify(record["/treasury-pools.json"])}`);
+      const withDoubleBomRegistry = createRecorder();
+      expect(await runCli({ argv: ["treasury-report", "--month", "2027-02", "--url", baseUrl, "--registry", doubleBomRegistry, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: withDoubleBomRegistry.io })).toBe(1);
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
       await new Promise<void>((resolve) => {
@@ -955,6 +966,19 @@ describe("project CLI", () => {
       fs.writeFileSync(withoutOutcomes, JSON.stringify({ ...snapshot, pullRequestOutcomes: undefined }));
       const unavailable = await tableFor("--leaderboard", withoutOutcomes);
       expect(unavailable.payload.data.tools).toMatchObject({ coverage: "CoverageUnavailable", models: [], clients: [] });
+
+      const bomSeasons = path.join(scratch, "seasons-bom.json");
+      fs.writeFileSync(bomSeasons, `\uFEFF${JSON.stringify(record["/seasons.json"])}`);
+      const bomLeaderboard = path.join(scratch, "leaderboard-bom.json");
+      fs.writeFileSync(bomLeaderboard, `\uFEFF${JSON.stringify(snapshot)}`);
+      const withBom = await tableFor("--seasons", bomSeasons, "--leaderboard", bomLeaderboard);
+      expect(withBom.code).toBe(0);
+      expect(withBom.payload).toEqual(table.payload);
+
+      const doubleBomSeasons = path.join(scratch, "seasons-double-bom.json");
+      fs.writeFileSync(doubleBomSeasons, `\uFEFF\uFEFF${JSON.stringify(record["/seasons.json"])}`);
+      const withDoubleBom = await tableFor("--seasons", doubleBomSeasons);
+      expect(withDoubleBom.code).toBe(1);
 
       record["/api/v1/project-revisions/gamma/3"] = { ...receipt("gamma", 3, manifest(true)), manifestText: manifest(false) };
       const tampered = await tableFor();
