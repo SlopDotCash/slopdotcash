@@ -24515,7 +24515,7 @@
     },
     {
       "path": "spec/points/localGitObjects.md",
-      "sha256": "1e4e0e92d9b54e2701bfe6e5326dd38e011a0884aa4436a9f709479a808ac5e4",
+      "sha256": "93fdcee52ee8cba9cffdac5c0566929afc986380e414d85973c2d113af0d41d0",
       "module": "points__localGitObjects",
       "stories": [
         {
@@ -24568,7 +24568,7 @@
         },
         {
           "heading": "Story: Read immutable Git objects without spending the GitHub allowance / Simulation samples include exact, conditional and recursive commit reads and uncertain objects",
-          "line": 141,
+          "line": 154,
           "definitions": [
             "treeRead",
             "gitReadValues",
