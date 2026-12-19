@@ -116,6 +116,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
   },
+  { name: "ebon-api-key", regex: /\bebon_live_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*_[0-9a-f]{32}(?![0-9a-fA-F])/g },
+  { name: "engagetrack-api-key", regex: /\bet_live_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "aeocontent-api-key", regex: /\baeo_live_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "talkpilot-api-key", regex: /\btp_live_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
 ];
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
