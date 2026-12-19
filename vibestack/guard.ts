@@ -281,16 +281,78 @@ export function shellWrites(line: string, cwd: string): string[] {
   });
 }
 
-/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
+/** A verb's file operands: its non-option words, past the options that take the next word as their value and past `--`. */
+function operands(args: string[], values: Set<string>, letters: string): string[] {
+  const out: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { out.push(...args.slice(at + 1)); break; }
+    if (!word.startsWith("-") || word === "-") { out.push(word); continue; }
+    if (takesValue(word, { values, letters })) at++;
+  }
+  return out;
+}
+
+/**
+ * The verbs that delete or empty a file without a redirect, and the files each one destroys: `rm`, `unlink` and
+ * `rmdir` by operand, `shred` and `truncate` by operand past their value options (a truncate reference file is read,
+ * not emptied), `dd` by its `of=`, and `find` by the paths it walks when it deletes what it finds there, by
+ * `-delete` or by running a deleting verb. A `find` that only lists destroys nothing.
+ */
+const DESTRUCTIVE: Record<string, (args: string[]) => string[]> = {
+  rm: (args) => operands(args, new Set(), ""),
+  unlink: (args) => operands(args, new Set(), ""),
+  rmdir: (args) => operands(args, new Set(), ""),
+  shred: (args) => operands(args, new Set(["--iterations", "--size", "--random-source"]), "ns"),
+  truncate: (args) => operands(args, new Set(["--size", "--reference"]), "sr"),
+  dd: (args) => args.filter((word) => word.startsWith("of=")).map((word) => word.slice(3)),
+  find: (args) => {
+    const deletes = args.includes("-delete")
+      || args.some((word, at) => (word === "-exec" || word === "-execdir") && /^(?:rm|unlink|shred)$/.test(path.basename(args[at + 1] ?? "")));
+    if (!deletes) return [];
+    const paths: string[] = [];
+    for (const word of args) {
+      if (/^-[HLP]$/.test(word) && paths.length === 0) continue;
+      if (word.startsWith("-") || word === "(" || word === "!" || word === ")") break;
+      paths.push(word);
+    }
+    return paths.length ? paths : ["."];
+  },
+};
+
+/** The files a `git clean` deletes: its pathspecs, only when forced and not a dry run, which is when git deletes at all. */
+function gitCleanDeletes(args: string[]): string[] {
+  let forced = false, dry = false;
+  for (const word of args) {
+    if (word === "--") break;
+    if (word === "--force") forced = true;
+    else if (word === "--dry-run") dry = true;
+    else if (/^-[a-zA-Z]+$/.test(word)) {
+      for (const letter of word.slice(1)) {
+        if (letter === "e") break;
+        if (letter === "f") forced = true;
+        if (letter === "n") dry = true;
+      }
+    }
+  }
+  if (!forced || dry) return [];
+  const paths = operands(args, new Set(["--exclude"]), "e");
+  return paths.length ? paths : ["."];
+}
+
+/** The files a shell command line deletes: the destructive verbs' files and `git rm`'s and `git clean`'s, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
     let base = dir, args = rest;
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
+      if (args[0] === "clean") return gitCleanDeletes(args.slice(1)).map((target) => path.resolve(base, target));
       if (args[0] !== "rm") return [];
       args = args.slice(1);
-    } else if (verb !== "rm" && verb !== "unlink") return [];
-    return args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(base, target));
+      return operands(args, new Set(), "").map((target) => path.resolve(base, target));
+    }
+    const destroys = verb !== undefined && Object.hasOwn(DESTRUCTIVE, verb) ? DESTRUCTIVE[verb]! : undefined;
+    return destroys ? destroys(args).filter(Boolean).map((target) => path.resolve(base, target)) : [];
   });
 }
 
