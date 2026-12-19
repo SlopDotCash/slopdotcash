@@ -16,6 +16,13 @@ export const fieldClass = cn(
 /**
  * A single-line text field. Name it with a `Field`, a `Label` or `aria-label`.
  */
-export function Input({ invalid = false, className, ...props }: InputProps) {
-  return <input aria-invalid={invalid || undefined} className={cn(fieldClass, "h-13", className)} {...props} />;
+export function Input({ invalid = false, className, "aria-invalid": ariaInvalid, "aria-label": ariaLabel, ...props }: InputProps) {
+  return (
+    <input
+      {...props}
+      aria-invalid={invalid ? true : ariaInvalid}
+      aria-label={ariaLabel?.trim() ? ariaLabel.trim() : undefined}
+      className={cn(fieldClass, "h-13", className)}
+    />
+  );
 }
