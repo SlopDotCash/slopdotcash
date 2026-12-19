@@ -144,6 +144,39 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts PurpletGo, Jamdesk, CanaryLytics and tron-battery credentials", () => {
+    const tokens = [
+      "pgo_live_0123456789abcdef0123456789abcdef",
+      "fnl_live_fedcba9876543210fedcba9876543210",
+      "jd_live_0123456789abcdef0123456789abcdef",
+      "jd_live_fedcba9876543210fedcba9876543210",
+      "cly_live_5f3a9c2e1b7d4a80f6c3e9d2a1b4c7e0",
+      "cly_live_a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "tb_live_8f2c9d4e1a7b3f6d8e2c9a4b7f1d3e6c",
+      "tb_live_0123456789abcdef0123456789abcdef",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(redactPayload({ note: token })).toEqual({ note: "[REDACTED]" });
+    }
+    const benign = [
+      "pgo_live_short",
+      "jd_live_short",
+      "cly_live_short",
+      "tb_live_short",
+      "pgo_live_0123456789abcdef0123456789abcde",
+      "jd_live_0123456789abcdef0123456789abcde",
+      "cly_live_5f3a9c2e1b7d4a80f6c3e9d2a1b4c7e",
+      "tb_live_8f2c9d4e1a7b3f6d8e2c9a4b7f1d3e6",
+      "cly_read_a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    ];
+    for (const value of benign) {
+      expect(redactStringSecrets(value)).toBe(value);
+      expect(findSecrets({ note: value })).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
