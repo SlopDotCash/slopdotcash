@@ -60,7 +60,7 @@ export function fundingProjectOf(record: unknown): FundingProject | undefined {
 
 /** @throws {never} */
 export function deploymentsOf(project: FundingProject): ReadonlyArray<FundingDeployment> {
-  return (project.escrow?.deployments ?? []).filter((deployment) => deployment.kind !== "prize");
+  return (project.escrow?.deployments ?? []).filter((deployment) => deployment.kind?.trim().toLowerCase() !== "prize");
 }
 
 const minorPattern = /^(0|[1-9][0-9]*)$/u;
@@ -68,6 +68,6 @@ const minorPattern = /^(0|[1-9][0-9]*)$/u;
 /** @throws {never} */
 export function monthlyCapAt(project: FundingProject, period: Period): bigint {
   const month = formatPeriod(period);
-  const text = project.reward.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? project.reward.monthlyCapMinor ?? "0";
+  const text = (project.reward.cycleCaps?.find((cap) => cap.cycleId.trim() === month)?.monthlyCapMinor ?? project.reward.monthlyCapMinor ?? "0").trim();
   return minorPattern.test(text) ? BigInt(text) : 0n;
 }
