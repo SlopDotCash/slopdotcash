@@ -1,0 +1,24 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { type HydrationCandidate, selectDetailedMergedPullRequestIds } from "../src/collect/merged/census.vibe"
+
+const candidate = (id: string, number: number, mergedAt: string) =>
+  ({ outcome: { id, number, mergedAt }, projectId: "p" }) as unknown as HydrationCandidate
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Merged census detail selection orders by merged instant, not timestamp spelling (spec/points/publication.md, exact order)', () => effect {
+    // Same instant, different spellings: spelling order and instant order disagree on the pair below.
+    const earlier = candidate("PRR_a", 1, "2026-12-18T10:00:00+07:00")
+    const later = candidate("PRR_b", 2, "2026-12-18T04:00:00Z")
+    assert.isTrue("2026-12-18T10:00:00+07:00".localeCompare("2026-12-18T04:00:00Z") > 0)
+    const selected = selectDetailedMergedPullRequestIds([earlier, later], 0)
+    assert.deepStrictEqual([...selected].sort(), ["PRR_a", "PRR_b"])
+  })
+
+  it.effect('Merged census detail selection ties break by outcome ID code units, not the runtime collation (spec/points/publication.md, exact order)', () => effect {
+    assert.isTrue("PRR_aBc".localeCompare("PRR_Bcd", "en") < 0)
+    const selected = selectDetailedMergedPullRequestIds(
+      [candidate("PRR_aBc", 7, "2026-12-18T04:00:00Z"), candidate("PRR_Bcd", 7, "2026-12-18T04:00:00Z")], 0)
+    assert.deepStrictEqual([...selected].sort(), ["PRR_Bcd", "PRR_aBc"])
+  })
+})
