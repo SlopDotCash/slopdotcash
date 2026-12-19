@@ -1,6 +1,6 @@
 // spec/settlement/referralAccrual.md, "A complete immutable source snapshot is filed in ordinal-month order"
 import type { CalendarDate } from "../../gen/settlement__referralAccrual.ts";
-import { type Period, parsePeriod, periodEndSeconds, periodStartSeconds, shiftPeriod } from "../kernels/calendar.ts";
+import { type Period, isPeriod, parsePeriod, periodEndSeconds, periodStartSeconds, shiftPeriod } from "../kernels/calendar.ts";
 
 export const FIRST_REFERRAL_PERIOD = "2026-11";
 
@@ -28,10 +28,12 @@ export function periodBounds(period: Period): { readonly start: string; readonly
 
 /** @throws {RangeError} */
 export function pendingPeriods(next: Period, nowMillis: number): Period[] {
+  if (!isPeriod(next) || !Number.isFinite(nowMillis)) return [];
   const pending: Period[] = [];
   let period = next;
   while (periodEndSeconds(period) * 1000 <= nowMillis) {
     pending.push(period);
+    if (period >= 999912) break;
     period = shiftPeriod(period, 1);
   }
   return pending;
