@@ -123,7 +123,13 @@ function budget(instructions: readonly BudgetInstruction[], computeBudget: strin
     else return { kind: "Refused", issue: "DLN order has an unexpected compute instruction" };
     if (!reader.done()) return { kind: "Refused", issue: "DLN compute instruction has extra bytes" };
   }
-  const limit = units ?? defaultComputeUnits;
+  // Without a SetComputeUnitLimit instruction, Solana's default allocation
+  // is 200,000 compute units for the non-builtin DLN call this budget
+  // precedes plus 3,000 for each ComputeBudget (builtin) instruction here,
+  // clamped to the transaction maximum. Pricing the default as a flat
+  // 200,000 undercounts the priority fee the wallet actually pays.
+  const defaultLimit = defaultComputeUnits + 3_000n * BigInt(instructions.length);
+  const limit = units ?? (defaultLimit > maximumComputeUnits ? maximumComputeUnits : defaultLimit);
   if (limit > maximumComputeUnits || ((price ?? 0n) * limit + 999_999n) / 1_000_000n > maximumPriorityLamports)
     return { kind: "Refused", issue: "DLN order bids above the priority-fee limit" };
   return { kind: "Within" };
