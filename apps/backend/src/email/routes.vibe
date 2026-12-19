@@ -11,7 +11,7 @@ import { boundedObject } from "../accounts/routes/membership.vibe"
 import { type Row, privateBare, privateJson, unsubscribeRows } from "../accounts/routes/refusals.vibe"
 import { type Facts, noFacts } from "../accounts/store/codec.vibe"
 import { EmailUnavailable, type Intent, send } from "../accounts/store/store.vibe"
-import { emailConsent, emailPreference, emailUnsubscribe, emailVerification, emailVerify } from "../client/email.vibe"
+import { emailConsent, emailPreference, emailTokenPattern, emailUnsubscribe, emailVerification, emailVerify, unsubscribeTokenPattern } from "../client/email.vibe"
 import { getNotificationsEmail, postNotificationsEmail, postNotificationsEmailVerification, postNotificationsEmailVerify } from "../client/refusals.vibe"
 import { presentedTokenHash } from "../session.vibe"
 import { withdrawForUnsubscribeToken } from "./live.vibe"
@@ -29,8 +29,8 @@ type Signed =
 
 const emailAddress = /^(?=[^@]{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/u
 const requestKeyShape = /^[A-Za-z0-9_-]{16,128}$/u
-const emailToken = /^[a-f0-9]{64}$/u
-const unsubscribeToken = /^[a-f0-9]{64}\.[a-f0-9]{64}$/u
+const emailToken = emailTokenPattern
+const unsubscribeToken = unsubscribeTokenPattern
 const oneClickBody = "List-Unsubscribe=One-Click"
 const bodyBytes = 2048
 const oneClickBytes = 128

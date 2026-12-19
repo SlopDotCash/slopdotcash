@@ -1,12 +1,18 @@
-// spec/backend/email.md, "Verification is account-bound, single-use, unexpired and applies the consent requested with it"
+// spec/backend/email.md, "Verification is account-bound, single-use, unexpired and applies the consent requested with it"; spec/backend/email.md, "Unsubscribe withdraws both categories only for the destination version its token was issued for"
 import { assert, describe, it } from "@effect/vitest"
 import { UnsubscribeRequest, VerifyRequest } from "../src/client/email.vibe"
 
 describe("email token requests shape", () => {
   it("names its shaped fields", () => {
-    assert.strictEqual(Schema.is(VerifyRequest)({ token: "token-1" }), true)
+    const hex = "a".repeat(64)
+    assert.strictEqual(Schema.is(VerifyRequest)({ token: hex }), true)
     assert.strictEqual(Schema.is(VerifyRequest)({ token: "" }), false)
-    assert.strictEqual(Schema.is(UnsubscribeRequest)({ token: "token-1" }), true)
+    assert.strictEqual(Schema.is(VerifyRequest)({ token: "token-1" }), false)
+    assert.strictEqual(Schema.is(VerifyRequest)({ token: "A".repeat(64) }), false)
+    assert.strictEqual(Schema.is(UnsubscribeRequest)({ token: `${hex}.${hex}` }), true)
     assert.strictEqual(Schema.is(UnsubscribeRequest)({ token: "" }), false)
+    assert.strictEqual(Schema.is(UnsubscribeRequest)({ token: "token-1" }), false)
+    assert.strictEqual(Schema.is(UnsubscribeRequest)({ token: hex }), false)
+    assert.strictEqual(Schema.is(UnsubscribeRequest)({ token: `${hex}.${"B".repeat(64)}` }), false)
   })
 })
