@@ -19,7 +19,7 @@ export function chainMonth(text: string): number {
 
 /** @throws {never} */
 export function siteMonth(period: number): string {
-  const text = String(period);
+  const text = String(period).padStart(6, "0");
   return `${text.slice(0, 4)}-${text.slice(4)}`;
 }
 
