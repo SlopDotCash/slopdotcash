@@ -515,6 +515,26 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(plugin.name).toBe("vibestack:vibelang-hmr-guard");
   });
 
+  it("tracks query, fragment, and trailing-slash relative imports as vibe dependencies", () => {
+    const dir = makeTempDir("vibestack-vite-query-");
+    writeTree(dir, {
+      "entry.vibe": 'import "./foo.ts?raw";\nimport "./bar/";\nimport "./missing.ts?raw";\n',
+      "foo.ts": "export const foo = 1;\n",
+      "bar/index.ts": "export const bar = 1;\n",
+      "stray.ts": "export const stray = 1;\n",
+    });
+    const seen: string[] = [];
+    const vibePlugin = { name: "vibelang", watchChange: (id: string) => { seen.push(id); } };
+    const guard = vibelangHmrGuard();
+    const graph = { idToModuleMap: new Map([["entry", { file: path.join(dir, "entry.vibe"), importers: new Set() }]]) };
+    (guard.configureServer as (server: never) => void)({ moduleGraph: graph } as never);
+    (guard.configResolved as (config: never) => void)({ plugins: [vibePlugin] } as never);
+    vibePlugin.watchChange(path.join(dir, "foo.ts"));
+    vibePlugin.watchChange(path.join(dir, "bar/index.ts"));
+    vibePlugin.watchChange(path.join(dir, "stray.ts"));
+    expect(seen).toEqual([path.join(dir, "foo.ts"), path.join(dir, "bar/index.ts")]);
+  });
+
   it("canonicalizes Map/Set injectively, rejects cycles, detects .effect.ts in shelled, and clones Map/Set/Date in prove", () => {
     const mapStr = canonical(new Map([["a", 1]]), "scalar");
     const setStr = canonical(new Set(["a"]), "scalar");
