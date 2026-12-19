@@ -1,0 +1,135 @@
+// spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"
+import { assert, describe, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { outboundVia } from "@repo/platform/http"
+import { type DirtyList, rereadsOf } from "../src/collect/delta/dirty.vibe"
+import { mergedReferencesByIds } from "../src/collect/merged/census.vibe"
+import { commitLineLoader } from "../src/collect/merged/commits.vibe"
+import { Graphql, graphqlClient } from "../src/ingestion/graphql.vibe"
+import { transportSummary } from "../src/ingestion/transport.vibe"
+import { type Parallel, type Script, parallelGithub, repositoryId } from "./support/delta/parallel.ts"
+
+const merge = 'spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"'
+const budget = 'spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"'
+const nodes = "query Nodes($ids: [ID!]!) { nodes(ids: $ids) { id } rateLimit { cost limit remaining resetAt } }"
+const idsFrom = (count: number) => Array.from({ length: count }, (_, index) => `PR_${index + 1}`)
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function client(github: Parallel, rest: (millis: number) => void!! = () => Effect.void) {
+  return Layer.mergeAll(Layer.provide(graphqlClient({ token: Redacted.make("token"), sleep: rest, onBudgetWait: () => Effect.void }), outboundVia(github.fetcher)), NodeServices.layer)
+}
+
+effect function reread(script: Script, count: number) {
+  const github = parallelGithub(script)
+  const reasons: string[] = []
+  const dirty: DirtyList = { add: (id, reason) => { reasons.push(`${id}: ${reason}`) }, ids: () => [] }
+  const rereads = rereadsOf(dirty)
+  if (rereads === undefined) return try die(new Error("no rereads"))
+  provide client(github) {
+    try (try Graphql).execute(nodes, { ids: [] })
+    github.batches.splice(0)
+    const references = try mergedReferencesByIds(idsFrom(count), {
+      target: { owner: "ada", name: "widgets", expectedNodeId: repositoryId }, fromMs: 0, toMs: 1, qualifier: "merged", kindQualifier: "is:pr is:merged", expectedKind: "PullRequest",
+      stats: { searchSliceCount: 0 }, commitLines: commitLineLoader(), repositoryNodeId: repositoryId, rereads,
+    })
+    return { found: { references, reasons, failed: [...rereads.failed], malformed: [...rereads.malformed] }, github }
+  }
+}
+
+describe(`Merged pull requests are read again in parallel (${merge})`, () => {
+  it.live("batches of 25 go four at a time, and answers that arrive out of order leave the same references, failed items and dirty reasons", () => effect {
+    const odd = { gone: new Set(["PR_130", "PR_3"]), malformed: new Set(["PR_60", "PR_4"]) }
+    const ordered = try reread({ ...odd, delayMs: () => 0 }, 180)
+    const shuffled = try reread({ ...odd, delayMs: (request) => [60, 5, 30, 1][request % 4] ?? 0 }, 180)
+    const expected = idsFrom(180).filter((id) => !odd.gone.has(id) && !odd.malformed.has(id))
+    try same(shuffled.found, ordered.found)
+    try same(shuffled.found.references.map(({ id }) => id), expected)
+    try same(shuffled.found.failed, ["PR_3", "PR_4", "PR_60", "PR_130"])
+    try same({ most: shuffled.github.most, largest: Math.max(...shuffled.github.batches.map((ids) => ids.length)) }, { most: 4, largest: 25 })
+  })
+
+  it.live("a batch the gateway cannot build is halved beside the others and every pull request is still read in order", () => effect {
+    const { found, github } = try reread({ status: (ids) => ids.length > 13 && ids.includes("PR_40") ? "gateway" : "answer" }, 100)
+    try same(found.references.map(({ id }) => id), idsFrom(100))
+    try same(github.batches.filter((ids) => ids.includes("PR_40")).map((ids) => ids.length), [25, 25, 25, 25, 25, 12])
+    try same([github.most <= 4, found.failed], [true, []])
+  })
+})
+
+effect function together(count: number) {
+  const graphql = try Graphql
+  return try Effect.forEach(idsFrom(count), (id) => graphql.execute(nodes, { ids: [id] }), { concurrency: "unbounded" })
+}
+
+describe(`Requests in flight share one budget (${budget})`, () => {
+  it.live("what is in flight is reserved, so fewer go together near the reserve or the cap and a drained window is waited for once", () => effect {
+    const wide = parallelGithub()
+    const narrow = parallelGithub({ limit: 5_000, remaining: 350 })
+    const capped = parallelGithub({ cost: 9_700 })
+    const most: number[] = []
+    for (const github of [wide, narrow, capped]) {
+      provide client(github) {
+        const graphql = try Graphql
+        try graphql.execute(nodes, { ids: ["PR_1"] })
+        github.recent = 0
+        if (github !== capped) try together(4)
+        else {
+          const refused = try Effect.exit(together(4))
+          try same([Exit.isFailure(refused), github.batches.length], [true, 2])
+        }
+        most.push(github.recent)
+      }
+    }
+    try same(most, [4, 2, 1])
+    const drained = parallelGithub({ limit: 5_000, remaining: 105 })
+    const waits: number[] = []
+    provide client(drained, (millis) => Effect.sync(() => {
+      waits.push(millis)
+      drained.remaining = 5_000
+      drained.resetAt += 3_600_000
+    })) {
+      const graphql = try Graphql
+      try graphql.execute(nodes, { ids: ["PR_1"] })
+      try together(12)
+      try same({ waits: waits.length, lowest: drained.lowest, sent: drained.batches.length, requests: try graphql.requestCount() }, { waits: 1, lowest: 100, sent: 13, requests: 13 })
+    }
+  })
+
+  it.live("an answer another one overtook never raises what remains", () => effect {
+    const github = parallelGithub({ delayMs: (request) => [0, 40, 1, 1, 1][request] ?? 0 })
+    provide client(github) {
+      const graphql = try Graphql
+      try graphql.execute(nodes, { ids: ["PR_1"] })
+      try together(4)
+      const { remaining, consumedDuringRun } = try graphql.rateLimit()
+      try same({ remaining, consumedDuringRun, available: try graphql.availableBudget() }, { remaining: 9_995, consumedDuringRun: 5, available: 9_895 })
+    }
+  })
+
+  it.live("a secondary limit stops new requests until it has passed, and they go one at a time after it", () => effect {
+    const github = parallelGithub({ status: (_ids, request) => request === 2 ? "secondary" : "answer", delayMs: (request) => request === 2 ? 1 : 20 })
+    const during: number[] = []
+    provide client(github, (millis) => effect {
+      const before = github.batches.length
+      try sleep(Duration.millis(80))
+      during.push(millis, github.batches.length - before, github.inFlight)
+      github.recent = 0
+    }) {
+      try (try Graphql).execute(nodes, { ids: ["PR_1"] })
+      const answers = try Effect.forEach(idsFrom(10), (id) => effect { return try (try Graphql).execute(nodes, { ids: [id] }) }, { concurrency: 4 })
+      try same({ during, after: github.recent, answers: answers.length, sent: github.batches.length }, { during: [30_000, 0, 0], after: 1, answers: 10, sent: 12 })
+    }
+  })
+
+  it.live("gateway failures are counted with the time they cost", () => effect {
+    const github = parallelGithub({ status: (_ids, request) => request === 0 ? "gateway" : "answer" })
+    provide client(github) {
+      try (try Graphql).execute(nodes, { ids: ["PR_1"] })
+      const summary = try transportSummary()
+      try Effect.try(() => assert.match(summary, /GitHub attempts \d+, [\d.]+s waiting on answers .*; [1-9]\d* gateway failures or timeouts cost [\d.]+s; \d+ batches halved; [\d.]+s asleep/u))
+    }
+  })
+})
