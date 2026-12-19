@@ -39,7 +39,10 @@ const refusals: Readonly<Record<string, string>> = {
   bad_entries: "the picks could not be read",
 };
 
-export const refusedText = (refusal: string) => `Slop refused these picks: ${(Object.hasOwn(refusals, refusal) ? refusals[refusal] : undefined) ?? refusal.replaceAll("_", " ")}. Check them and submit again.`;
+export const refusedText = (refusal: string) => {
+  const named = (Object.hasOwn(refusals, refusal) ? refusals[refusal] : undefined) ?? refusal.replaceAll("_", " ").trim();
+  return `Slop refused these picks: ${named === "" ? "the picks could not be read" : named}. Check them and submit again.`;
+};
 
 export const dateOf = (seconds: number) => formatDate(new Date(seconds * 1000).toISOString());
 
@@ -83,7 +86,10 @@ export const withdrawable = (pot: PrizePot, now: number) =>
 
 export const missedText = (backstopAt: number) => `No split was proposed in time. The money stays locked until ${dateOf(backstopAt)}, then returns to the sponsor less 2%.`;
 
-export const cutText = (cut: number) => `${cut} more ${cut === 1 ? "account" : "accounts"} with merged work fell outside the 500 paid.`;
+export const cutText = (cut: number) => {
+  const count = Number.isSafeInteger(cut) && cut > 0 ? cut : 0;
+  return `${count} more ${count === 1 ? "account" : "accounts"} with merged work fell outside the 500 paid.`;
+};
 
 export function prizeExplorer(network: string, vault: string): string {
   if (network === "solana-mainnet") return `https://explorer.solana.com/address/${encodeURIComponent(vault)}`;
