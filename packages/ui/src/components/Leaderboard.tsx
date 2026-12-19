@@ -26,7 +26,7 @@ export type LeaderboardProps = Omit<TableProps, "children"> & {
  * Points standings. Ranks are shown as given, so equal totals read as equal ranks.
  */
 export function Leaderboard({ rows, headings = { rank: "Rank", actor: "Contributor", points: "Points", share: "Share" }, ...props }: LeaderboardProps) {
-  const shares = rows.some((row) => row.share !== undefined);
+  const shares = rows.some((row) => row.share?.trim());
   return (
     <Table {...props}>
       <TableHeader>
@@ -38,8 +38,8 @@ export function Leaderboard({ rows, headings = { rank: "Rank", actor: "Contribut
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((row) => (
-          <TableRow key={row.actor.login} className="text-prompt font-bold">
+        {rows.map((row, index) => (
+          <TableRow key={`${row.actor.login}-${index}`} className="text-prompt font-bold">
             <TableCell className={cn("py-4 font-extrabold whitespace-nowrap tabular-nums", row.rank === 1 && "text-primary")}>{row.rank}</TableCell>
             <TableCell className="py-4">
               <Identity login={row.actor.login} href={row.actor.href} avatarUrl={row.actor.avatarUrl} detail={row.detail} />
