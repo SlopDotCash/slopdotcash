@@ -100,6 +100,7 @@ effect function shownEntries(account: FeedAccount) {
   if (Option.isNone(read)) throw new FeedUnreadable({ stage: "posts" })
   const seen = new Set<string>()
   const found = read.value.feed
+    .slice(0, askedPosts)
     .flatMap((raw) => Option.toArray(feedItem(raw)))
     .flatMap((item) => {
       const path = postPath(item.post.uri)

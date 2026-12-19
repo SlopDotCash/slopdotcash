@@ -282,6 +282,16 @@ it.effect(
       }))
       const feed503 = recentPosts({ projectId: "charter", handle: "charter.bsky.social", did: atprotoDefaults.charterDid, maintainerDid: atprotoDefaults.charterDid }) catch (error) => error._tag
 
+      try promise(() => box.controls.atproto.armFault({
+        path: "/xrpc/app.bsky.feed.getAuthorFeed",
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: { feed: [...Array.from({ length: 20 }, () => ({})), { post: { uri: `at://${atprotoDefaults.charterDid}/app.bsky.feed.post/3kpost1`, cid: "bafy-post-1", author: { did: atprotoDefaults.charterDid, handle: "charter.bsky.social" }, record: { text: "Past the asked twenty." }, indexedAt: "2026-12-04T00:00:00.000Z" } }] },
+        remaining: 1,
+        namespace: "atproto-faults",
+      }))
+      const feedPastAsked = try recentPosts({ projectId: "charter", handle: "charter.bsky.social", did: atprotoDefaults.charterDid, maintainerDid: atprotoDefaults.charterDid })
+
       try Effect.try(() => box.assertNoUnexpectedOutbound())
 
       try same(
@@ -296,6 +306,7 @@ it.effect(
           pds503: pds503.kind === "failed" ? [pds503.stage, pds503.status] : [pds503.kind, 0],
           authServer503: authServer503.kind === "failed" ? [authServer503.stage, authServer503.status] : [authServer503.kind, 0],
           feed503,
+          feedPastAsked: feedPastAsked.length,
         },
         {
           ssrfResults: ["notFound", "notFound", "notFound", "notFound"],
@@ -308,6 +319,7 @@ it.effect(
           pds503: ["protected_resource", 503],
           authServer503: ["authorization_server", 503],
           feed503: "FeedUnreadable",
+          feedPastAsked: 0,
         },
       )
     }
