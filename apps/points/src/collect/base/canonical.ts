@@ -163,15 +163,22 @@ export function revivedFromParts(root: unknown, parts: Iterable<unknown>): unkno
       if (only === partTag) return at(held);
       if (only === undefinedTag) return undefined;
       if (only === bigintTag) return BigInt(String(held));
-      if (only === bytesTag) return Uint8Array.from(held as ReadonlyArray<number>);
+      if (only === bytesTag) {
+        if (!Array.isArray(held) || held.some((byte) => typeof byte !== "number" || !Number.isInteger(byte) || byte < 0 || byte > 255)) throw new Error("saved bytes are not bytes");
+        return Uint8Array.from(held as ReadonlyArray<number>);
+      }
       if (only === partsTag) {
         if (!Array.isArray(held)) throw new Error("a list of parts is not a list");
-        return (held as ReadonlyArray<unknown>).flatMap((number) => at(number) as ReadonlyArray<unknown>);
+        return (held as ReadonlyArray<unknown>).flatMap((number) => {
+          const part = at(number);
+          if (!Array.isArray(part)) throw new Error("a part of a list is not a list");
+          return part as ReadonlyArray<unknown>;
+        });
       }
       if (only === setTag) return new Set(items(held));
       return new Map(items(held).map((entry) => {
-        const pair = entry as ReadonlyArray<unknown>;
-        return [pair[0], pair[1]] as const;
+        if (!Array.isArray(entry) || entry.length !== 2) throw new Error("a saved map entry is not a pair");
+        return [entry[0], entry[1]] as const;
       }));
     }
     const copy: Record<string, unknown> = {};
