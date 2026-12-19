@@ -27,13 +27,14 @@ export type RadioGroupProps = Omit<ComponentProps<typeof RadioGroupPrimitive.Roo
  */
 export function RadioGroup({ legend, options, error, hint, disabled = false, className, ...props }: RadioGroupProps) {
   const { id, control, messages } = useDescription(error, hint);
+  const shownLegend = typeof legend === "string" ? legend.trim() || "Choose one" : legend;
   return (
     <fieldset className={cn("flex flex-col gap-3", className)}>
       <legend id={`${id}-legend`} className="mb-3 text-sm font-medium text-foreground">
-        {legend}
+        {shownLegend}
       </legend>
-      <RadioGroupPrimitive.Root aria-labelledby={`${id}-legend`} {...control} className="group flex flex-col gap-1" {...props} {...controlState(disabled)}>
-        {options.map((option) => (
+      <RadioGroupPrimitive.Root {...props} aria-labelledby={`${id}-legend`} {...control} className="group flex flex-col gap-1" {...controlState(disabled)}>
+        {options.map((option, index) => (
           <div key={option.value} className="flex min-h-11 items-center gap-2.5">
             <RadioGroupPrimitive.Item
               id={`${id}-${option.value}`}
@@ -48,7 +49,7 @@ export function RadioGroup({ legend, options, error, hint, disabled = false, cla
             >
               <RadioGroupPrimitive.Indicator className="size-2.5 rounded-full bg-primary" />
             </RadioGroupPrimitive.Item>
-            <Label htmlFor={`${id}-${option.value}`}>{option.label}</Label>
+            <Label htmlFor={`${id}-${option.value}`}>{typeof option.label === "string" ? option.label.trim() || option.value.trim() || `Option ${index + 1}` : option.label}</Label>
           </div>
         ))}
       </RadioGroupPrimitive.Root>
