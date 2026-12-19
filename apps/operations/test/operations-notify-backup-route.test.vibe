@@ -1,0 +1,24 @@
+// spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"
+import { assert, describe, it } from "@effect/vitest"
+import { backupOf } from "../src/notify/escalate.vibe"
+
+describe("escalation backup", () => {
+  it("uses a later route for the recipient when the first names no reachable backup", () => {
+    const release = {
+      generalEmail: false,
+      routes: [
+        { recipientGithubId: "1", backupGithubId: "9" },
+        { recipientGithubId: "1", backupGithubId: "2" },
+        { recipientGithubId: "2" },
+      ],
+    }
+    assert.strictEqual(backupOf(release, "1"), "2")
+    assert.strictEqual(backupOf(release, "2"), undefined)
+    assert.strictEqual(backupOf(release, "3"), undefined)
+  })
+
+  it("never escalates a recipient to themselves", () => {
+    const release = { generalEmail: false, routes: [{ recipientGithubId: "1", backupGithubId: "1" }] }
+    assert.strictEqual(backupOf(release, "1"), undefined)
+  })
+})
