@@ -10,7 +10,7 @@ import { type ReportDraft, emptyReport } from "./private.vibe"
 
 export type TextOwner = Pick<SubmissionView, "id" | "origin" | "state" | "failureCode" | "advisory">
 
-schema StoredText { summary?: string; description?: string; severity?: string; cvss?: string; cwe?: string }
+schema StoredText { summary?: string; description?: string; severity?: string; cvss?: string; cwe?: string; proofName?: string; proofText?: string }
 
 const intakeStages: ReadonlyMap<string, IntakeStage> = new Map([
   ["draft", "IntakeDraft"],
