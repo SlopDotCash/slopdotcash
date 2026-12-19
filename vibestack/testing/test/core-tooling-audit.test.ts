@@ -144,6 +144,33 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Cubbie, Prowl, Kopern and MCPifex API keys in free-form strings and payloads", () => {
+    const hex32 = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6";
+    const tokens = [`cb_live_${hex32}`, `prowl_${hex32}`, `kpn_${hex32}${hex32}`, `mcpx_${hex32}`];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets(`leak ${token} end`)).toHaveLength(1);
+    }
+    expect(redactPayload({ note: tokens[0] })).toEqual({ note: "[REDACTED]" });
+    const benign = [
+      `cb_live_${hex32.slice(1)}`,
+      `prowl_${hex32.slice(1)}`,
+      `kpn_${hex32}${hex32.slice(1)}`,
+      `mcpx_${hex32.slice(1)}`,
+      `cb_live_${hex32}a`,
+      `prowl_${hex32}a`,
+      `kpn_${hex32}${hex32}a`,
+      `mcpx_${hex32}a`,
+      "cb_live_short",
+      "prowl_short",
+      "kpn_short",
+      "mcpx_short",
+    ];
+    for (const value of benign) {
+      expect(redactStringSecrets(`ok ${value} end`)).toBe(`ok ${value} end`);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
