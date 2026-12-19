@@ -173,6 +173,9 @@ describe("redact.ts credential-bearing container family", () => {
     form.append("page", "2");
     const fileForm = new FormData();
     fileForm.append("token", new Blob(["x"]), "t.txt");
+    const benignFileForm = new FormData();
+    benignFileForm.append("upload", new Blob([`api_key=${value}`]), "notes.txt");
+    benignFileForm.append("page", "2");
     const err = new Error(`request failed api_key=${value}`) as Error & { cause?: unknown };
     err.cause = new Error(`inner ${shape}`);
     const cases: Array<[string, unknown]> = [
@@ -188,6 +191,11 @@ describe("redact.ts credential-bearing container family", () => {
       ["headers", new Headers({ authorization: "Bearer abcdefgh12345678", "x-request-id": "r1" })],
       ["form", form],
       ["form file under secret field", fileForm],
+      ["form file under benign field", benignFileForm],
+      ["duplicate-key json span", `{"api_key":"${value}","api_key":"[REDACTED]","page":2}`],
+      ["duplicate-key json reversed", `{"api_key":"[REDACTED]","api_key":"${value}"}`],
+      ["symbol secret-bearing key", { [Symbol(shape)]: "x", page: 2 }],
+      ["non-enumerable secret-bearing key", Object.defineProperty({ page: 2 }, shape, { value: "x", enumerable: false })],
       ["error", err],
       ["error nested", { failure: new Error(`boom password=${value}`) }],
       ["uint8 assignment", new TextEncoder().encode(`api_key=${value}`)],
@@ -244,6 +252,31 @@ describe("redact.ts credential-bearing container family", () => {
     expect(JSON.parse(json.config)).toEqual({ password: "[REDACTED]", region: "eu" });
     const twoKeys = redactPayload({ [shape]: "a", [`ghp_${"a".repeat(36)}`]: "b" });
     expect(Object.values(twoKeys).sort()).toEqual(["a", "b"]);
+    // Duplicate keys: the dropped first occurrence must not survive in the
+    // original bytes, and the scanner must not report the span clean.
+    const dup = `{"api_key":"${value}","api_key":"[REDACTED]","page":2}`;
+    expect(findSecrets(dup).length).toBeGreaterThan(0);
+    expect(redactPayload(dup)).not.toContain(value);
+    expect(findSecrets(redactPayload(dup))).toEqual([]);
+    // Secret-bearing symbol / non-enumerable keys are renamed, and the
+    // scanner path never embeds the credential key itself.
+    for (const input of [
+      { [Symbol(shape)]: "x", page: 2 },
+      Object.defineProperty({ page: 2 }, shape, { value: "x", enumerable: false }),
+    ]) {
+      const matches = findSecrets(input);
+      expect(matches.length).toBeGreaterThan(0);
+      expect(JSON.stringify(matches)).not.toContain(shape);
+      const redacted = redactPayload(input) as Record<string | symbol, unknown>;
+      expect(Reflect.ownKeys(redacted).map(String).join(",")).not.toContain(shape);
+      expect(findSecrets(redacted)).toEqual([]);
+    }
+    // A file part under a benign field is uninspectable synchronously:
+    // flagged, replaced by the marker, neighbours preserved.
+    const upload = redactPayload(benignFileForm);
+    expect(upload.get("upload")).toBe("[REDACTED]");
+    expect(upload.get("page")).toBe("2");
+    expect(findSecrets(upload)).toEqual([]);
   });
 
   it("keeps benign containers byte-identical, typed, and unflagged", () => {
