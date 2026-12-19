@@ -273,11 +273,60 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The cross-reference files a `cscope -b` run writes: the last `-f` value, else `cscope.out`, plus the
+ * inverted-index files when `-q` is on the command line (`cscope.in.out`/`cscope.po.out` for the default
+ * name, `<reffile>.in`/`<reffile>.po` for a renamed one), each resolved where it runs. Only the documented
+ * build form is claimed: `-b` is required, options precede the source files, and `-d` (do not update), `-X`
+ * (remove on exit), `-l`/`-L` and `-<digit>` searches, `-h`/`-V`/`--help`/`--version`, `--`, unknown flags,
+ * missing values and a wildcard, dash-led or substitution output claim nothing. A `-q` that only appears in
+ * `cscope.files`, and the index names for a `-f` path whose basename is `cscope.out`, are not claimed.
+ */
+function cscopeWrites(words: string[], dir: string): string[] {
+  const [verb, ...args] = words;
+  if (verb !== "cscope") return [];
+  if (args.some((word) => /[$`]/.test(word))) return [];
+  let output: string | undefined;
+  let build = false;
+  let quick = false;
+  let operands = 0;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (operands > 0 || !word.startsWith("-")) { operands++; continue; }
+    if (word === "-" || word.startsWith("--")) return [];
+    const cluster = word.slice(1);
+    for (let at2 = 0; at2 < cluster.length; at2++) {
+      const letter = cluster[at2]!;
+      if ("CcekRTUuv".includes(letter)) continue;
+      if (letter === "b") { build = true; continue; }
+      if (letter === "q") { quick = true; continue; }
+      if ("FfIisp".includes(letter)) {
+        const value = cluster.slice(at2 + 1) || args[++at];
+        if (!value) return [];
+        if (letter === "p" && !/^\d+$/.test(value)) return [];
+        if (letter === "f") {
+          if (/[*?[]/.test(value) || value.startsWith("-")) return [];
+          output = value;
+        }
+        break;
+      }
+      return [];
+    }
+  }
+  if (!build) return [];
+  const reffile = output ?? "cscope.out";
+  const files = [reffile];
+  if (quick && reffile === "cscope.out") files.push("cscope.in.out", "cscope.po.out");
+  else if (quick && path.basename(reffile) !== "cscope.out") files.push(`${reffile}.in`, `${reffile}.po`);
+  return files.map((file) => path.resolve(dir, file));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the cross-reference files of a `cscope -b` run, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...cscopeWrites(command(words), dir), ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
