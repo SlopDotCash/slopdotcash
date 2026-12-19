@@ -29,12 +29,13 @@ export const DialogFooter = CardFooter;
 
 /** The panel over a dimmed page. Needs a `DialogTitle`; Escape and the close button dismiss it. */
 export function DialogContent({ closeLabel = "Close", className, children, ...props }: DialogContentProps) {
+  const shownCloseLabel = closeLabel.trim() ? closeLabel.trim() : "Close";
   return (
     <DialogPrimitive.Portal>
       <div aria-hidden="true" data-modal-overlay="" data-state="open" className={cn(overlay, "pointer-events-auto")} />
       <DialogPrimitive.Content aria-describedby={undefined} data-modal-dialog="" className={cn(panel, className)} {...props}>
         {children}
-        <DialogPrimitive.Close aria-label={closeLabel} className={cn(focusRing, target, "absolute top-4 right-4 rounded-sm text-muted-foreground hover:text-foreground motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
+        <DialogPrimitive.Close aria-label={shownCloseLabel} className={cn(focusRing, target, "absolute top-4 right-4 rounded-sm text-muted-foreground hover:text-foreground motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
           <X aria-hidden className="size-4" />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
@@ -43,11 +44,21 @@ export function DialogContent({ closeLabel = "Close", className, children, ...pr
 }
 
 /** The dialog's heading and accessible name. */
-export function DialogTitle({ className, ...props }: DialogTitleProps) {
-  return <DialogPrimitive.Title className={cn(heading, "pr-10", className)} {...props} />;
+export function DialogTitle({ className, children, ...props }: DialogTitleProps) {
+  const shownChildren = typeof children === "string" ? (children.trim() ? children.trim() : "Dialog") : children;
+  return (
+    <DialogPrimitive.Title className={cn(heading, "pr-10", className)} {...props}>
+      {shownChildren}
+    </DialogPrimitive.Title>
+  );
 }
 
 /** What the dialog is about, read with its title. */
-export function DialogDescription({ className, ...props }: DialogDescriptionProps) {
-  return <DialogPrimitive.Description className={cn(description, className)} {...props} />;
+export function DialogDescription({ className, children, ...props }: DialogDescriptionProps) {
+  if (typeof children === "string" && !children.trim()) return null;
+  return (
+    <DialogPrimitive.Description className={cn(description, className)} {...props}>
+      {typeof children === "string" ? children.trim() : children}
+    </DialogPrimitive.Description>
+  );
 }
