@@ -33,7 +33,7 @@ export function slopOctoberCensusText(repository: string, repositoryNodeId: stri
     }
     awards.set(award.key, [award.sourceId, award.key, id, award.actor.id, award.amount, award.occurredAt]);
   }
-  const paying = [...awards.values()].sort((left, right) => left[1].localeCompare(right[1]));
+  const paying = [...awards.values()].sort((left, right) => (left[1] < right[1] ? -1 : left[1] > right[1] ? 1 : 0));
   return JSON.stringify({ schemaVersion: "1", kind: "slop-october-paying-source-census", repository, repositoryNodeId, from, through, official, paying,
     ...(archive === undefined ? {} : { archive }),
   });
