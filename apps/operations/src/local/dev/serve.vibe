@@ -28,7 +28,7 @@ const localSecrets: Readonly<Record<string, "hex" | "base64url">> = {
   NOTIFY_UNSUBSCRIBE_KEY: "hex",
 }
 
-const varLine = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/u
+const varLine = /^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/u
 
 export interface ServeSettings {
   readonly root: string
