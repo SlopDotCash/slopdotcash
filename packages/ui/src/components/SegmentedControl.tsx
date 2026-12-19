@@ -23,11 +23,19 @@ export type SegmentedControlProps = Omit<ComponentProps<typeof ToggleGroupPrimit
  * One of a few views of the same content, such as a period: exactly one is always chosen.
  */
 export function SegmentedControl({ options, value, onValueChange, disabled = false, className, ...props }: SegmentedControlProps) {
+  // Radix reads "" as "nothing chosen", so an empty-valued segment travels under a sentinel no option uses.
+  const hasEmpty = options.some((option) => option.value === "");
+  let sentinel = "\u0000empty-segment";
+  while (options.some((option) => option.value === sentinel)) sentinel += "\u0000";
+  const shown = (optionValue: string) => (hasEmpty && optionValue === "" ? sentinel : optionValue);
   return (
     <ToggleGroupPrimitive.Root
       type="single"
-      value={value}
-      onValueChange={(next) => next && onValueChange(next)}
+      value={shown(value)}
+      onValueChange={(next) => {
+        if (hasEmpty && next === sentinel) onValueChange("");
+        else if (next) onValueChange(next);
+      }}
       className={cn("inline-flex max-w-full flex-wrap gap-1 rounded-md border border-input bg-background p-1", className)}
       {...props}
       {...controlState(disabled)}
@@ -35,7 +43,7 @@ export function SegmentedControl({ options, value, onValueChange, disabled = fal
       {options.map((option) => (
         <ToggleGroupPrimitive.Item
           key={option.value}
-          value={option.value}
+          value={shown(option.value)}
           className={cn(
             focusRing,
             inactive,
