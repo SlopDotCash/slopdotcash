@@ -129,6 +129,32 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(cleanedAws).not.toContain("oauthcode123");
   });
 
+  it("redacts Routo and FaceMode and FeedAPI and BoxWatch API keys and flags them in findSecrets", () => {
+    const hex48 = "0123456789abcdef".repeat(3);
+    const hex64 = "0123456789abcdef".repeat(4);
+    const cases: Array<[string, string]> = [
+      [`rto_${hex64}`, "routo-api-key"],
+      [`fm_${hex48}`, "facemode-api-key"],
+      [`fapi_${hex64}`, "feedapi-api-key"],
+      [`bw_${hex64}`, "boxwatch-api-key"],
+    ];
+    for (const [token, reason] of cases) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token })).toEqual([{ path: "$.note", reason }]);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "prefixes rto_ fm_ fapi_ bw_ bw_api_ bw_tv_ mentioned",
+      `rto_${"a".repeat(63)}`, `rto_${"a".repeat(65)}`,
+      `fm_${"b".repeat(47)}`, `fm_${"b".repeat(49)}`,
+      `fapi_${"c".repeat(63)}`, `fapi_${"c".repeat(65)}`,
+      `bw_${"d".repeat(63)}`, `bw_${"d".repeat(65)}`,
+      `bw_api_${hex64}`, `bw_tv_${hex64}`,
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+
   it("redacts session credentials and inline auth params the URL path already catches", () => {
     const value = "opaque123456";
     expect(redactHeaders({ "x-session-id": value, "x-request-id": "req1" })).toEqual({
