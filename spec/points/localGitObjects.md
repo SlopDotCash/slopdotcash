@@ -9,7 +9,7 @@ allowance (`scripts/local-git-objects.ts`, the local branch of
 The release workflow clones the repository and `vars.LOCAL_GIT_REPOSITORIES`
 anonymously into the runner's temporary directory (never into the bundle)
 and names them with `SLOP_LOCAL_GIT_DIR` (`<root>/<owner>/<repo>.git`). This
-machine is the collector's local reader. Everything it does not answer
+machine is the collector's local reader. Every API read it does not answer
 locally is the [ingestion read](./ingestion.md) to GitHub, unchanged.
 Operator decision, 29 November 2026: when the runner keeps a folder
 (`vars.SLOP_COLLECTOR_HOME`), the clones live in its `local-git` directory,
@@ -94,6 +94,40 @@ pure def lawUncertainObjectDeclined(found: LocalObject): bool =
 pure def sometimesServedLocally(s: LocalReads): bool = s.localServed > 0 and s.declined > 0
 pure def sometimesCrashDeclinedWaiting(s: LocalReads): bool = s.reader == ReaderDead and s.declined >= 2
 pure def sometimesRestartedAfterCrash(s: LocalReads): bool = s.reader == ReaderRunning and s.declined > 0 and s.localServed > 0
+```
+
+### A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give
+
+Operator decision, 18 December 2026. A line proof (the accepted line counts of
+a pull request with several commits) and an implementation digest (the raw
+change an accepted merge made) read their Git objects from an empty temporary
+repository they fetch into. When `SLOP_LOCAL_GIT_DIR` holds a clone of the pull
+request's repository, the objects the clone holds in each batch are fetched
+from the clone and only the rest from `https://github.com`; a read whose
+objects are all in the clone makes no network call. A digest batch that GitHub
+refuses is split in half, as before. A fetch from the
+clone uses the same depth, the same blob filter and the same object checks
+(`fetch.fsckObjects`) as one from GitHub, so both give the same answer. The
+clone is only read: nothing is written to it or lazily fetched into it, and
+its ownership is trusted for that one read. A clone that is missing, shallow,
+unreadable or lacks an object (a blobless clone, or one a fetch has not
+finished updating) is not an error: what it cannot give comes from GitHub, and
+after a failed or 30-second fetch from it the read asks GitHub for everything
+else. An object that GitHub no longer serves but the clone holds still proves,
+because its id fixes its content. A line proof that could not be read is
+reported apart from one that shows the lines cannot be proved, and a digest
+whose objects could not be read is unavailable.
+
+```quint
+type ProofObjectSource = FromClone | FromGithub
+pure def proofObjectSource(cloneUsable: bool, held: bool, cloneFetched: bool): ProofObjectSource =
+  if (cloneUsable and held and cloneFetched) FromClone else FromGithub
+pure def lawUnusableCloneAsksGithub(held: bool, cloneFetched: bool): bool =
+  proofObjectSource(false, held, cloneFetched) == FromGithub
+pure def lawMissingObjectAsksGithub(cloneUsable: bool, cloneFetched: bool): bool =
+  proofObjectSource(cloneUsable, false, cloneFetched) == FromGithub
+pure def lawFailedCloneFetchAsksGithub(cloneUsable: bool, held: bool): bool =
+  proofObjectSource(cloneUsable, held, false) == FromGithub
 ```
 
 ### Simulation samples include exact, conditional and recursive commit reads and uncertain objects
