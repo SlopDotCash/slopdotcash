@@ -19,23 +19,7 @@ export function wantedItemLink(origin: string, projectId: string, number: number
   return `${origin}/projects/${encodeURIComponent(projectId)}#${wantedAnchor(number)}`
 }
 
-export interface WantedReference {
-  readonly projectId: string
-  readonly number: number
-}
-
-const referencePattern = /\/projects\/([a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?)#wanted-([1-9][0-9]{0,6})(?![0-9])/gu
-export const referencesRead = 10
-
-export function wantedReferences(text: string): ReadonlyArray<WantedReference> {
-  const found: WantedReference[] = []
-  for (const match of text.matchAll(referencePattern)) {
-    const reference = { projectId: match[1] ?? "", number: Number(match[2]) }
-    if (!found.some((each) => each.projectId === reference.projectId && each.number === reference.number)) found.push(reference)
-    if (found.length === referencesRead) break
-  }
-  return found
-}
+export { type WantedReference, referencesRead, wantedReferences } from "../projects/wantedItems/text.ts"
 
 const Number1 = Schema.Int.check(Schema.isGreaterThan(0))
 const Instant = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
