@@ -42,6 +42,8 @@ function sanitizeLogOutput(output: string): string {
   const unescaped = output
     .replace(/\\\//gu, "/")
     .replace(/\\u001[bB]/gu, ESC)
+    .replace(/\\u002[fF]/gu, "/")
+    .replace(/\\u003[aA]/gu, ":")
     .replace(/\\"/gu, '"')
     .replace(/\\[nrt\\]/gu, " ");
   return stripVTControlCharacters(unescaped);
