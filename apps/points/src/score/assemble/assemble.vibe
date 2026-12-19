@@ -245,12 +245,16 @@ function scoredSource(event: ScoreEvent, sources: AttributionSources, order: Sco
   return { source, rank: automated ? [2, pull, 0, [...pullSources.keys()].indexOf(source.id)] : [2, pull, 1, millisOf(event.occurredAt)] }
 }
 
-function compareScored(left: Scored, right: Scored) {
+export function compareScoredOrder(left: { readonly rank: ReadonlyArray<number>; readonly source: { readonly id: string } }, right: { readonly rank: ReadonlyArray<number>; readonly source: { readonly id: string } }): number {
   for (const [index, value] of left.rank.entries()) {
     const difference = value - (right.rank[index] ?? 0)
     if (difference !== 0) return difference
   }
   return compareCodeUnits(left.source.id, right.source.id)
+}
+
+function compareScored(left: Scored, right: Scored) {
+  return compareScoredOrder(left, right)
 }
 
 function scoredSources(ledger: ReadonlyArray<ScoreEvent>, sources: AttributionSources, order: ScoringOrder) {
