@@ -32,6 +32,9 @@ export type FileFieldProps = Omit<ComponentProps<"input">, "type" | "children" |
  * A file picker with the chosen file's preview and a remove action. Name it with a `Field`, a `Label` or `aria-label`.
  */
 export function FileField({ onFiles, file, preview, onRemove, chooseLabel = "Choose file", icon = <ImageUp aria-hidden className="size-4" />, removeLabel = "Remove", removeVisible = false, loading = false, invalid = false, disabled = false, className, ...props }: FileFieldProps) {
+  const shownChooseLabel = typeof chooseLabel === "string" && chooseLabel.trim() ? chooseLabel.trim() : "Choose file";
+  const shownRemoveLabel = typeof removeLabel === "string" && removeLabel.trim() ? removeLabel.trim() : "Remove";
+  const shownFile = typeof file === "string" && file.trim() ? file.trim() : undefined;
   return (
     <div className={cn("flex flex-wrap items-center gap-4", className)}>
       {preview ? <div className="size-16 shrink-0 overflow-hidden rounded-md border border-border bg-muted *:size-full *:object-cover">{preview}</div> : null}
@@ -40,31 +43,31 @@ export function FileField({ onFiles, file, preview, onRemove, chooseLabel = "Cho
       >
         <input
           type="file"
-          aria-invalid={invalid || undefined}
           className="sr-only"
           onChange={(event) => {
             onFiles([...(event.target.files ?? [])]);
             event.target.value = "";
           }}
           {...props}
+          aria-invalid={invalid || undefined}
           {...controlState(disabled, loading)}
         />
         {loading ? <StatusIcon icon="Spinner" /> : icon}
-        {chooseLabel}
+        {shownChooseLabel}
       </label>
       <span role="status" className="min-w-0 text-sm break-all text-foreground">
-        {file}
+        {shownFile}
       </span>
-      {file && onRemove ? (
+      {shownFile && onRemove ? (
         <Button
           variant={removeVisible ? "outline" : "ghost"}
           size={removeVisible ? "md" : "icon"}
-          aria-label={removeVisible ? undefined : removeLabel}
+          aria-label={removeVisible ? undefined : shownRemoveLabel}
           disabled={disabled || loading}
           onClick={onRemove}
         >
           <X aria-hidden className="size-4" />
-          {removeVisible ? removeLabel : null}
+          {removeVisible ? shownRemoveLabel : null}
         </Button>
       ) : null}
     </div>
