@@ -9,6 +9,7 @@ import {
   templateGroup,
   templateSha256,
 } from "../src/render/templateIndex.ts";
+import { createInstallCommand, productionAuthority } from "../src/render/installerProgram.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -48,6 +49,27 @@ describe("templateIndex path validation", () => {
     "./project.json",
     "./PROVENANCE.json",
     "references/.",
+    "project.json.",
+    "PROVENANCE.json ",
+    "SKILL.md.",
+    "references /guide.md",
+    "references./guide.md",
+    "PROVENANCE.json::$DATA",
+    "project.json::$DATA",
+    "PROVENANCE.json:evil",
+    "references/guide:evil.md",
+    "references/CON.md",
+    "references/nul",
+    "com1.txt",
+    "references/LPT9.md",
+    "PRN",
+    "aux.txt",
+    "references/a|b.md",
+    "references/what?.md",
+    'references/a"b.md',
+    "references/<x>.md",
+    "references/a>b.md",
+    "references/a*b.md",
   ])("rejects unsafe template path %j in templateGroup and decodeTemplateIndex", (badPath) => {
     const files = [
       { path: "SKILL.md", bytes: bytes("skill") },
@@ -104,8 +126,24 @@ describe("templateIndex path validation", () => {
     expect(decodeTemplateIndex(buildRawIndex(sortedPaths))).toEqual({ kind: "unboundedTree", role: "contributor" });
   });
 
+  it("keeps the installer path validator in lockstep on trailing-dot, trailing-space, colon, Windows device-name and forbidden-character segments", () => {
+    const command = createInstallCommand({
+      artifactOrigin: "https://example.com",
+      skillsRoot: "/tmp/skills",
+      skillName: "example",
+      skillRepositoryPath: "skills/example",
+      authority: productionAuthority,
+    });
+    expect(command.kind).toBe("text");
+    if (command.kind === "text") {
+      expect(command.text).toContain('part.endswith(".") or part.endswith(" ") or ":" in part');
+      expect(command.text).toContain("character in part for character in '<>:");
+      expect(command.text).toContain('part.split(".")[0].upper()');
+    }
+  });
+
   it("continues to accept valid sorted relative template paths", () => {
-    const valid = ["SKILL.md", "references/security-report.md"];
+    const valid = ["SKILL.md", "references/auxiliary.md", "references/com10.txt", "references/console.md", "references/security-report.md"];
     const decoded = decodeTemplateIndex(buildRawIndex(valid));
     expect(decoded.kind).toBe("decoded");
   });
