@@ -15,5 +15,6 @@ export type SpinnerProps = Omit<StatusIconProps, "icon"> &
 
 /** The status icon's spinner on its own, named, for work whose length is unknown; it stands still under reduced motion. */
 export function Spinner({ size, label = "Loading", className, ...props }: SpinnerProps) {
-  return <StatusIcon icon="Spinner" role="status" aria-label={label} className={cn(spinnerVariants({ size }), className)} {...props} />;
+  const shownLabel = typeof label === "string" && label.trim() ? label.trim() : "Loading";
+  return <StatusIcon {...props} icon="Spinner" role="status" aria-label={shownLabel} className={cn(spinnerVariants({ size }), className)} />;
 }
