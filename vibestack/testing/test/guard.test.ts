@@ -51,3 +51,77 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+
+describe("shellWrites heif-enc", () => {
+  it("counts the output file a heif-enc run writes", () => {
+    for (const [command, output] of [
+      ["heif-enc in.jpg -o gen/out.heic", "/repo/gen/out.heic"],
+      ["heif-enc -q 80 in.png --output out.heif", "/repo/out.heif"],
+      ["heif-enc --quality=100 --lossless in.jpeg --output=out.heic", "/repo/out.heic"],
+      ["heif-enc -L -t 256 in.y4m -o out.heic", "/repo/out.heic"],
+      ["heif-enc --thumb=128 --no-alpha --no-thumb-alpha in.png -o out.heic", "/repo/out.heic"],
+      ["heif-enc -A in.jpg -o out.avif", "/repo/out.avif"],
+      ["heif-enc --avif -q 0 in.png -o out.avif", "/repo/out.avif"],
+      ["heif-enc a.jpg b.png c.y4m -o out.heic", "/repo/out.heic"],
+      ["heif-enc -b 10 in.png -o out.heic", "/repo/out.heic"],
+      ["heif-enc -p x265:ctu=64 in.jpg -o out.heic", "/repo/out.heic"],
+      ["heif-enc -p preset=slow -p tune=ssim in.jpg -o out.heic", "/repo/out.heic"],
+      ["heif-enc -v in.jpg -o out.heic", "/repo/out.heic"],
+      ["heif-enc --verbose --verbose in.jpg -o out.heic", "/repo/out.heic"],
+      ["heif-enc -Lv in.jpg -o out.heic", "/repo/out.heic"],
+      ["heif-enc -q80 in.jpg -oout.heic", "/repo/out.heic"],
+      ["heif-enc -Lq80 in.jpg -o out.heic", "/repo/out.heic"],
+      ["heif-enc -px265:ctu=64 in.jpg -o out.heic", "/repo/out.heic"],
+      ["heif-enc in.jpg -o out.heic -q 50", "/repo/out.heic"],
+      ["heif-enc in.JPG -o out.HEIC", "/repo/out.HEIC"],
+      ["/usr/bin/heif-enc in.jpg -o out.heic", "/repo/out.heic"],
+      ["npx heif-enc in.jpg -o out.heic", "/repo/out.heic"],
+      ["cd gen && heif-enc ../in.jpg -o out.heic", "/repo/gen/out.heic"],
+      ["heif-enc -o out.heic -- -in.jpg", "/repo/out.heic"],
+      ["heif-enc in.jpg -o /abs/out.heic", "/abs/out.heic"],
+    ] as const) expect(shellWrites(command, "/repo")).toEqual([output]);
+  });
+
+  it("does not count help, params, or unrecognized heif-enc forms", () => {
+    for (const command of [
+      "heif-enc in.jpg",
+      "heif-enc -o out.heic",
+      "heif-enc -h in.jpg -o out.heic",
+      "heif-enc --help in.jpg -o out.heic",
+      "heif-enc -P in.jpg -o out.heic",
+      "heif-enc --params in.jpg -o out.heic",
+      "heif-enc in.gif -o out.heic",
+      "heif-enc in.jpg out.heic",
+      "heif-enc in.jpg -o out.heic -o other.heic",
+      "heif-enc in.jpg --output=",
+      "heif-enc in.jpg -o -",
+      "heif-enc in.jpg -o $OUT",
+      "heif-enc in.jpg -o ~/out.heic",
+      "heif-enc in.jpg -o 'gen/*.heic'",
+      "heif-enc in.jpg -o gen/",
+      "heif-enc in.jpg -o /dev/null",
+      "heif-enc in.jpg -o /dev/stdout",
+      "heif-enc --bogus in.jpg -o out.heic",
+      "heif-enc -z in.jpg -o out.heic",
+      "heif-enc -q 101 in.jpg -o out.heic",
+      "heif-enc -q -1 in.jpg -o out.heic",
+      "heif-enc --quality=abc in.jpg -o out.heic",
+      "heif-enc -t 0 in.jpg -o out.heic",
+      "heif-enc --thumb=-5 in.jpg -o out.heic",
+      "heif-enc -b 0 in.jpg -o out.heic",
+      "heif-enc -b abc in.jpg -o out.heic",
+      "heif-enc -p preset in.jpg -o out.heic",
+      "heif-enc -p =slow in.jpg -o out.heic",
+      "heif-enc -p preset= in.jpg -o out.heic",
+      "heif-enc --lossless=yes in.jpg -o out.heic",
+      "heif-enc --no-alpha=true in.jpg -o out.heic",
+      "heif-enc -q",
+      "heif-enc --quality",
+      "heif-enc in.jpg -o",
+      "heif-enc $IN -o out.heic",
+      "heif-enc '*.jpg' -o out.heic",
+      "heif-enc in.jpg -o `out.heic`",
+    ]) expect(shellWrites(command, "/repo")).toEqual([]);
+  });
+});
