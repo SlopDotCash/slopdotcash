@@ -25,7 +25,8 @@ export function bountyProjectOf(record: unknown): BountyProject | undefined {
 
 /** @throws {never} */
 export function bountyChainOf(project: BountyProject): string | null {
-  return project.securityBounty.settlement?.chain ?? project.securityBounty.amount.network;
+  const chain = project.securityBounty.settlement?.chain?.trim();
+  return chain ? chain : project.securityBounty.amount.network;
 }
 
 /** @throws {never} */
