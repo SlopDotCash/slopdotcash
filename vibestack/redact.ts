@@ -305,7 +305,7 @@ function isRedactedToken(value: string): boolean {
 }
 
 function redactPatternMatches(text: string): string {
-  let out = text;
+  let out = redactJsonSpans(text);
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
@@ -490,6 +490,584 @@ function redactHeadersObject(
   return out;
 }
 
+/*
+ * Credential-bearing containers: the walkers above only understood plain
+ * objects, arrays and strings, so a credential carried by any other
+ * container leaked or was silently destroyed -- Map/Set/URL/Headers/
+ * FormData/Error/Date collapsed to {}, typed-array bytes were copied out
+ * as a numeric object, a secret used as an object key survived verbatim,
+ * a stringified JSON payload was never opened, and a toJSON() method
+ * resurrected the secret at JSON.stringify time. One adapter table
+ * teaches both walkers every container shape, and one evidence predicate
+ * judges decoded/opaque text, so redaction and detection agree and
+ * benign containers keep their type and contents.
+ */
+
+const EVIDENCE_ASSIGNMENT_RE =
+  /["']?([A-Za-z][A-Za-z0-9_-]{1,63})["']?\s*[:=]\s*["']?([^\s"',;\]}]{4,})/g;
+
+const EVIDENCE_DESCRIPTOR_VALUES = new Set([
+  "required",
+  "optional",
+  "true",
+  "false",
+  "string",
+  "number",
+  "boolean",
+  "none",
+  "null",
+  "undefined",
+  "missing",
+  "empty",
+  "example",
+  "placeholder",
+  "redacted",
+  "[redacted]",
+]);
+
+function isEvidenceAssignment(key: string, value: string): boolean {
+  if (!isSecretKeyName(key)) return false;
+  if (isRedactedToken(value)) return false;
+  if (EVIDENCE_DESCRIPTOR_VALUES.has(value.toLowerCase())) return false;
+  if (/^\[?REDACTED\]?$/.test(value)) return false;
+  if (/^(?:process\.env\.|\$\{|\$[A-Za-z_]|<[^>]*>|\{\{)/.test(value)) return false;
+  return true;
+}
+
+/** Whether opaque/decoded text carries credential evidence (known shape, secret assignment, or stringified secret JSON). */
+function hasCredentialEvidence(text: string): boolean {
+  if (!text) return false;
+  if (matchStringSecretPatterns(text).length > 0) return true;
+  EVIDENCE_ASSIGNMENT_RE.lastIndex = 0;
+  for (const m of text.matchAll(EVIDENCE_ASSIGNMENT_RE)) {
+    if (isEvidenceAssignment(m[1]!, m[2]!)) return true;
+  }
+  return false;
+}
+
+/** Scrub credential evidence from opaque text (error messages/stacks, secret-bearing keys). */
+function scrubCredentialEvidence(text: string): string {
+  const scrubbed = redactStringSecrets(text);
+  EVIDENCE_ASSIGNMENT_RE.lastIndex = 0;
+  return scrubbed.replace(EVIDENCE_ASSIGNMENT_RE, (full, key: string, value: string) =>
+    isEvidenceAssignment(key, value) ? full.replace(value, REDACTED) : full,
+  );
+}
+
+/** A key that itself carries a credential value (not merely a credential field name like `api_key`). */
+function isSecretBearingKey(key: string): boolean {
+  return hasCredentialEvidence(key) || redactStringSecrets(key) !== key;
+}
+
+function uniqueRedactedKey(used: Set<string>): string {
+  if (!used.has(REDACTED)) {
+    used.add(REDACTED);
+    return REDACTED;
+  }
+  for (let i = 2; ; i += 1) {
+    const candidate = `${REDACTED}#${i}`;
+    if (!used.has(candidate)) {
+      used.add(candidate);
+      return candidate;
+    }
+  }
+}
+
+interface JsonSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly parsed: object;
+}
+
+const MAX_JSON_SPAN_ATTEMPTS = 24;
+const MAX_JSON_SPAN_LENGTH = 262144;
+
+function balancedJsonEnd(text: string, start: number): number {
+  const stack: string[] = [];
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{" || ch === "[") stack.push(ch === "{" ? "}" : "]");
+    else if (ch === "}" || ch === "]") {
+      if (stack.pop() !== ch) return -1;
+      if (stack.length === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** Balanced {...}/[...] spans in free text that actually parse as JSON objects/arrays (bounded attempts and size). */
+function findJsonSpans(text: string): JsonSpan[] {
+  const spans: JsonSpan[] = [];
+  if (!text.includes("{") && !text.includes("[")) return spans;
+  let attempts = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch !== "{" && ch !== "[") continue;
+    if (attempts >= MAX_JSON_SPAN_ATTEMPTS) break;
+    attempts += 1;
+    const end = balancedJsonEnd(text, i);
+    if (end < 0 || end - i + 1 > MAX_JSON_SPAN_LENGTH) continue;
+    try {
+      const parsed: unknown = JSON.parse(text.slice(i, end + 1));
+      if (parsed !== null && typeof parsed === "object") {
+        spans.push({ start: i, end, parsed });
+        i = end;
+      }
+    } catch {
+      // Not JSON (prose braces, JS literal, template) -- leave byte-identical.
+    }
+  }
+  return spans;
+}
+
+function redactJsonSpans(text: string): string {
+  const spans = findJsonSpans(text);
+  if (spans.length === 0) return text;
+  let out = "";
+  let cursor = 0;
+  for (const span of spans) {
+    out += text.slice(cursor, span.start);
+    const redacted = redactValueInner(span.parsed, new WeakSet<object>());
+    // Benign JSON stays byte-identical (spacing and key order included);
+    // only a span that actually held a secret is re-serialized.
+    out +=
+      JSON.stringify(redacted) === JSON.stringify(span.parsed)
+        ? text.slice(span.start, span.end + 1)
+        : JSON.stringify(redacted);
+    cursor = span.end + 1;
+  }
+  return out + text.slice(cursor);
+}
+
+function jsonSpanHasSecret(text: string): boolean {
+  for (const span of findJsonSpans(text)) {
+    const inner: SecretMatch[] = [];
+    scanSecretsInner(span.parsed, "$json", inner, new WeakSet<object>());
+    if (inner.length > 0) return true;
+  }
+  return false;
+}
+
+function globalConstructor(name: string): (new (...args: never[]) => object) | undefined {
+  const ctor = (globalThis as Record<string, unknown>)[name];
+  return typeof ctor === "function" ? (ctor as new (...args: never[]) => object) : undefined;
+}
+
+function isInstanceOfGlobal(value: object, name: string): boolean {
+  const ctor = globalConstructor(name);
+  return ctor !== undefined && value instanceof ctor;
+}
+
+interface EntriesLike {
+  entries(): Iterable<readonly [string, unknown]>;
+  append(name: string, value: string): void;
+}
+
+function decodeBytesText(bytes: Uint8Array): string | undefined {
+  if (bytes.length < 4 || bytes.length > 1048576) return undefined;
+  const Decoder = globalConstructor("TextDecoder") as unknown as
+    | (new (label?: string, options?: { fatal?: boolean }) => { decode(input: Uint8Array): string })
+    | undefined;
+  if (!Decoder) return undefined;
+  let text: string;
+  const utf16Like =
+    bytes.length % 2 === 0 &&
+    bytes.length >= 8 &&
+    [...bytes].filter((b, i) => i % 2 === 1 && b === 0).length >= bytes.length / 4;
+  try {
+    text = new Decoder(utf16Like ? "utf-16le" : "utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+  if (text.length < 4) return undefined;
+  let printable = 0;
+  for (const ch of text) {
+    const code = ch.codePointAt(0)!;
+    if (ch === "\t" || ch === "\n" || ch === "\r" || (code >= 0x20 && code !== 0x7f)) printable += 1;
+  }
+  return printable / text.length >= 0.95 ? text : undefined;
+}
+
+function encodeRedactedBytes(): Uint8Array {
+  const Encoder = globalConstructor("TextEncoder") as unknown as (new () => { encode(input: string): Uint8Array }) | undefined;
+  return Encoder ? new Encoder().encode(REDACTED) : new Uint8Array([...REDACTED].map((c) => c.charCodeAt(0)));
+}
+
+function bytesCarryCredential(bytes: Uint8Array, currentKey?: string): boolean {
+  const text = decodeBytesText(bytes);
+  if (text === undefined) return false;
+  if (hasCredentialEvidence(text)) return true;
+  return hasEvmKeyContext(currentKey) && containsEvmPrivateKey(text);
+}
+
+function isByteArray(value: unknown): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.length >= 6 &&
+    value.every((n) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 255)
+  );
+}
+
+function byteArrayCarriesCredential(value: number[], currentKey?: string): boolean {
+  return bytesCarryCredential(new Uint8Array(value), currentKey);
+}
+
+const SERIALIZED_BUFFER_TYPES = new Set(["Buffer", "Uint8Array"]);
+
+/** Node-style serialized bytes: { type: "Buffer", data: [...] }. */
+function serializedBufferBytes(value: Record<string, unknown>): number[] | undefined {
+  const keys = Object.keys(value);
+  if (keys.length !== 2 || typeof value.type !== "string" || !SERIALIZED_BUFFER_TYPES.has(value.type)) {
+    return undefined;
+  }
+  return isByteArray(value.data) ? value.data : undefined;
+}
+
+interface ContainerContext {
+  readonly seen: WeakSet<object>;
+  readonly inheritedSecretKey?: string;
+  readonly currentKey?: string;
+}
+
+interface ContainerAdapter {
+  readonly kind: string;
+  readonly test: (value: object) => boolean;
+  readonly redact: (value: object, ctx: ContainerContext) => unknown;
+  readonly scan: (value: object, path: string, out: SecretMatch[], ctx: ContainerContext) => void;
+}
+
+function scanEntriesLike(
+  value: object,
+  path: string,
+  out: SecretMatch[],
+  kind: string,
+): void {
+  for (const [name, entry] of (value as EntriesLike).entries()) {
+    if (typeof entry !== "string" || isRedactedToken(entry)) continue;
+    if (isSecretParamName(name)) {
+      out.push({ path: `${path}.${name}`, reason: `unredacted-secret-${kind}:${name}` });
+    } else {
+      for (const reason of matchStringSecretPatterns(entry)) {
+        out.push({ path: `${path}.${name}`, reason });
+      }
+      if (hasCredentialEvidence(entry)) {
+        out.push({ path: `${path}.${name}`, reason: `unredacted-secret-${kind}:${name}` });
+      }
+    }
+  }
+}
+
+const CONTAINER_ADAPTERS: readonly ContainerAdapter[] = [
+  {
+    kind: "map",
+    test: (value) => value instanceof Map,
+    redact: (value, ctx) => {
+      const out = new Map<unknown, unknown>();
+      const used = new Set<string>();
+      for (const [k, v] of value as Map<unknown, unknown>) {
+        let newKey: unknown;
+        if (typeof k === "string") {
+          newKey = isSecretBearingKey(k) ? uniqueRedactedKey(used) : k;
+          used.add(newKey as string);
+        } else {
+          newKey = redactValueInner(k, ctx.seen, undefined, undefined);
+        }
+        const secretKey =
+          typeof k === "string" && isSecretKeyName(k) ? k : ctx.inheritedSecretKey;
+        out.set(newKey, redactValueInner(v, ctx.seen, secretKey, typeof k === "string" ? k : undefined));
+      }
+      return out;
+    },
+    scan: (value, path, out, ctx) => {
+      for (const [k, v] of value as Map<unknown, unknown>) {
+        if (typeof k === "string" && isSecretBearingKey(k)) {
+          out.push({ path: `${path}.[key]`, reason: "unredacted-secret-key" });
+        }
+        if (k !== null && typeof k === "object") {
+          scanSecretsInner(k, `${path}.[key]`, out, ctx.seen, undefined, undefined);
+        }
+        const secretKey =
+          typeof k === "string" && isSecretKeyName(k) ? k : ctx.inheritedSecretKey;
+        scanSecretsInner(
+          v,
+          typeof k === "string" && !isSecretBearingKey(k) ? `${path}.${k}` : `${path}.[value]`,
+          out,
+          ctx.seen,
+          secretKey,
+          typeof k === "string" ? k : undefined,
+        );
+      }
+    },
+  },
+  {
+    kind: "set",
+    test: (value) => value instanceof Set,
+    redact: (value, ctx) => {
+      const out = new Set<unknown>();
+      for (const item of value as Set<unknown>) {
+        out.add(redactValueInner(item, ctx.seen, ctx.inheritedSecretKey, ctx.currentKey));
+      }
+      return out;
+    },
+    scan: (value, path, out, ctx) => {
+      let i = 0;
+      for (const item of value as Set<unknown>) {
+        scanSecretsInner(item, `${path}[${i}]`, out, ctx.seen, ctx.inheritedSecretKey, ctx.currentKey);
+        i += 1;
+      }
+    },
+  },
+  {
+    kind: "url",
+    test: (value) => value instanceof URL,
+    redact: (value, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) return REDACTED;
+      const cleaned = redactUrl((value as URL).href);
+      try {
+        return new URL(cleaned);
+      } catch {
+        return cleaned;
+      }
+    },
+    scan: (value, path, out, ctx) => {
+      const href = (value as URL).href;
+      if (ctx.inheritedSecretKey !== undefined) {
+        out.push({ path, reason: `unredacted-secret-field:${ctx.inheritedSecretKey}` });
+        return;
+      }
+      scanUrlSecrets(href, path, out);
+      // Path-carried token shapes are not covered by scanUrlSecrets;
+      // userinfo/query/fragment already are (and a redacted userinfo
+      // would otherwise re-match the url-userinfo shape).
+      for (const reason of matchStringSecretPatterns((value as URL).pathname)) {
+        if (!out.some((m) => m.path === path && m.reason === reason)) out.push({ path, reason });
+      }
+    },
+  },
+  {
+    kind: "url-search-params",
+    test: (value) => value instanceof URLSearchParams,
+    redact: (value, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) return REDACTED;
+      const out = new URLSearchParams();
+      for (const [name, entry] of value as URLSearchParams) {
+        out.append(
+          isSecretBearingKey(name) ? REDACTED : name,
+          isSecretParamName(name) ? (entry === "" ? "" : REDACTED) : redactStringSecrets(entry),
+        );
+      }
+      return out;
+    },
+    scan: (value, path, out, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) {
+        out.push({ path, reason: `unredacted-secret-field:${ctx.inheritedSecretKey}` });
+        return;
+      }
+      scanEntriesLike(value, path, out, "param");
+    },
+  },
+  {
+    kind: "headers",
+    test: (value) => isInstanceOfGlobal(value, "Headers"),
+    redact: (value, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) return REDACTED;
+      const record: Record<string, string> = {};
+      for (const [name, entry] of (value as EntriesLike).entries()) {
+        if (typeof entry === "string") record[name] = entry;
+      }
+      const HeadersCtor = globalConstructor("Headers") as unknown as
+        | (new (init: Record<string, string>) => object)
+        | undefined;
+      const cleaned = redactHeaders(record);
+      return HeadersCtor ? new HeadersCtor(cleaned) : cleaned;
+    },
+    scan: (value, path, out, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) {
+        out.push({ path, reason: `unredacted-secret-field:${ctx.inheritedSecretKey}` });
+        return;
+      }
+      for (const [name, entry] of (value as EntriesLike).entries()) {
+        scanHeaderValue(name.toLowerCase(), entry, `${path}.${name}`, out);
+      }
+    },
+  },
+  {
+    kind: "form-data",
+    test: (value) => isInstanceOfGlobal(value, "FormData"),
+    redact: (value, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) return REDACTED;
+      const FormDataCtor = globalConstructor("FormData") as unknown as (new () => EntriesLike) | undefined;
+      if (!FormDataCtor) return REDACTED;
+      const out = new FormDataCtor();
+      for (const [name, entry] of (value as EntriesLike).entries()) {
+        const secretField = isSecretKeyName(name) || isSecretParamName(name);
+        const cleanName = isSecretBearingKey(name) ? REDACTED : name;
+        if (typeof entry === "string") {
+          out.append(cleanName, secretField ? (entry === "" ? "" : REDACTED) : redactStringSecrets(entry));
+        } else {
+          out.append(cleanName, secretField ? REDACTED : (entry as string));
+        }
+      }
+      return out;
+    },
+    scan: (value, path, out, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) {
+        out.push({ path, reason: `unredacted-secret-field:${ctx.inheritedSecretKey}` });
+        return;
+      }
+      for (const [name, entry] of (value as EntriesLike).entries()) {
+        if (isSecretBearingKey(name)) {
+          out.push({ path: `${path}.[key]`, reason: "unredacted-secret-key" });
+        }
+        if (typeof entry === "string") {
+          if (isRedactedToken(entry)) continue;
+          if (isSecretKeyName(name) || isSecretParamName(name)) {
+            out.push({ path: `${path}.${name}`, reason: `unredacted-secret-field:${name}` });
+          } else if (hasCredentialEvidence(entry)) {
+            out.push({ path: `${path}.${name}`, reason: "unredacted-secret-form-value" });
+          }
+        } else if (isSecretKeyName(name) || isSecretParamName(name)) {
+          out.push({ path: `${path}.${name}`, reason: `unredacted-secret-field:${name}` });
+        }
+      }
+    },
+  },
+  {
+    kind: "error",
+    test: (value) => value instanceof Error,
+    redact: (value, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) return REDACTED;
+      const err = value as Error & { cause?: unknown };
+      const out = new Error(scrubCredentialEvidence(err.message)) as Error & { cause?: unknown };
+      out.name = scrubCredentialEvidence(err.name);
+      if (typeof err.stack === "string") out.stack = scrubCredentialEvidence(err.stack);
+      if ("cause" in err) out.cause = redactValueInner(err.cause, ctx.seen, undefined, "cause");
+      for (const [key, entry] of Object.entries(err as unknown as Record<string, unknown>)) {
+        if (key === "message" || key === "name" || key === "stack" || key === "cause") continue;
+        if (FORBIDDEN_KEYS.has(key)) continue;
+        const cleanKey = isSecretBearingKey(key) ? REDACTED : key;
+        (out as unknown as Record<string, unknown>)[cleanKey] = redactValueInner(
+          entry,
+          ctx.seen,
+          isSecretKeyName(key) ? key : undefined,
+          key,
+        );
+      }
+      return out;
+    },
+    scan: (value, path, out, ctx) => {
+      const err = value as Error & { cause?: unknown };
+      if (ctx.inheritedSecretKey !== undefined) {
+        out.push({ path, reason: `unredacted-secret-field:${ctx.inheritedSecretKey}` });
+        return;
+      }
+      if (hasCredentialEvidence(err.message) || (typeof err.stack === "string" && hasCredentialEvidence(err.stack))) {
+        out.push({ path, reason: "unredacted-secret-error" });
+      }
+      if ("cause" in err) scanSecretsInner(err.cause, `${path}.cause`, out, ctx.seen, undefined, "cause");
+      for (const [key, entry] of Object.entries(err as unknown as Record<string, unknown>)) {
+        if (key === "message" || key === "name" || key === "stack" || key === "cause") continue;
+        scanSecretsInner(entry, `${path}.${key}`, out, ctx.seen, isSecretKeyName(key) ? key : undefined, key);
+      }
+    },
+  },
+  {
+    kind: "date",
+    test: (value) => value instanceof Date,
+    redact: (value, ctx) =>
+      ctx.inheritedSecretKey !== undefined ? REDACTED : new Date((value as Date).getTime()),
+    scan: (value, path, out, ctx) => {
+      void value;
+      if (ctx.inheritedSecretKey !== undefined) {
+        out.push({ path, reason: `unredacted-secret-field:${ctx.inheritedSecretKey}` });
+      }
+    },
+  },
+  {
+    kind: "regexp",
+    test: (value) => value instanceof RegExp,
+    redact: (value, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) return REDACTED;
+      const re = value as RegExp;
+      if (hasCredentialEvidence(re.source)) return new RegExp(REDACTED, re.flags);
+      const copy = new RegExp(re.source, re.flags);
+      copy.lastIndex = re.lastIndex;
+      return copy;
+    },
+    scan: (value, path, out, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) {
+        out.push({ path, reason: `unredacted-secret-field:${ctx.inheritedSecretKey}` });
+      } else if (hasCredentialEvidence((value as RegExp).source)) {
+        out.push({ path, reason: "unredacted-secret-regexp" });
+      }
+    },
+  },
+  {
+    kind: "typed-array",
+    test: (value) => ArrayBuffer.isView(value),
+    redact: (value, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) return REDACTED;
+      const view = value as ArrayBufferView;
+      const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+      if (bytesCarryCredential(bytes, ctx.currentKey)) {
+        const redacted = encodeRedactedBytes();
+        if (value instanceof DataView) return new DataView(redacted.buffer as ArrayBuffer);
+        if (value instanceof Uint8Array) {
+          const ctor = value.constructor as { from?: (input: Uint8Array) => unknown };
+          return typeof ctor.from === "function" ? ctor.from(redacted) : new Uint8Array(redacted);
+        }
+        return new Uint8Array(redacted);
+      }
+      if (value instanceof DataView) return new DataView(bytes.slice().buffer as ArrayBuffer);
+      return (value as Uint8Array).slice();
+    },
+    scan: (value, path, out, ctx) => {
+      const view = value as ArrayBufferView;
+      const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+      if (ctx.inheritedSecretKey !== undefined) {
+        out.push({ path, reason: `unredacted-secret-field:${ctx.inheritedSecretKey}` });
+      } else if (bytesCarryCredential(bytes, ctx.currentKey)) {
+        out.push({ path, reason: "unredacted-secret-bytes" });
+      }
+    },
+  },
+  {
+    kind: "array-buffer",
+    test: (value) =>
+      value instanceof ArrayBuffer || isInstanceOfGlobal(value, "SharedArrayBuffer"),
+    redact: (value, ctx) => {
+      if (ctx.inheritedSecretKey !== undefined) return REDACTED;
+      const bytes = new Uint8Array(value as ArrayBuffer);
+      if (bytesCarryCredential(bytes, ctx.currentKey)) {
+        return encodeRedactedBytes().buffer as ArrayBuffer;
+      }
+      return (value as ArrayBuffer).slice(0);
+    },
+    scan: (value, path, out, ctx) => {
+      const bytes = new Uint8Array(value as ArrayBuffer);
+      if (ctx.inheritedSecretKey !== undefined) {
+        out.push({ path, reason: `unredacted-secret-field:${ctx.inheritedSecretKey}` });
+      } else if (bytesCarryCredential(bytes, ctx.currentKey)) {
+        out.push({ path, reason: "unredacted-secret-bytes" });
+      }
+    },
+  },
+];
+
+function containerAdapterFor(value: object): ContainerAdapter | undefined {
+  return CONTAINER_ADAPTERS.find((adapter) => adapter.test(value));
+}
+
+
 function redactValueInner(
   value: unknown,
   seen: WeakSet<object>,
@@ -510,16 +1088,41 @@ function redactValueInner(
   if (seen.has(value)) return "[Circular]";
   seen.add(value);
   try {
+    const adapter = containerAdapterFor(value);
+    if (adapter) {
+      return adapter.redact(value, { seen, inheritedSecretKey, currentKey });
+    }
     if (Array.isArray(value)) {
       if (hasSolanaKeypairContext(currentKey, inheritedSecretKey) && isSolanaKeypairBytes(value)) {
         return REDACTED;
       }
+      if (
+        inheritedSecretKey === undefined &&
+        isByteArray(value) &&
+        byteArrayCarriesCredential(value, currentKey)
+      ) {
+        return REDACTED;
+      }
       return value.map((item) => redactValueInner(item, seen, inheritedSecretKey, currentKey));
+    }
+    const serializedBytes = serializedBufferBytes(value as Record<string, unknown>);
+    if (serializedBytes !== undefined && inheritedSecretKey === undefined) {
+      if (byteArrayCarriesCredential(serializedBytes, currentKey)) {
+        return { type: (value as Record<string, unknown>).type, data: [...encodeRedactedBytes()] };
+      }
+      return { type: (value as Record<string, unknown>).type, data: [...serializedBytes] };
     }
 
     const out: Record<string, unknown> = {};
+    const usedKeys = new Set<string>();
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
       if (FORBIDDEN_KEYS.has(key)) continue;
+      // A toJSON() hook would resurrect the original secret at
+      // JSON.stringify time, bypassing every redacted field; drop it so
+      // serialization sees only the redacted clone.
+      if (key === "toJSON" && typeof entry === "function") continue;
+      const cleanKey = isSecretBearingKey(key) ? uniqueRedactedKey(usedKeys) : key;
+      usedKeys.add(cleanKey);
       if (
         inheritedSecretKey === undefined &&
         key === "headers" &&
@@ -527,23 +1130,48 @@ function redactValueInner(
         typeof entry === "object" &&
         !Array.isArray(entry)
       ) {
-        out[key] = redactHeadersObject(entry as Record<string, unknown>, seen);
+        out[cleanKey] = redactHeadersObject(entry as Record<string, unknown>, seen);
         continue;
       }
       const secretKey = isSecretKeyName(key) ? key : inheritedSecretKey;
       if (secretKey !== undefined) {
         if (typeof entry === "string") {
-          out[key] = entry.length === 0 ? "" : REDACTED;
+          out[cleanKey] = entry.length === 0 ? "" : REDACTED;
         } else if (entry !== null && typeof entry === "object") {
-          out[key] = redactValueInner(entry, seen, secretKey, key);
+          out[cleanKey] = redactValueInner(entry, seen, secretKey, key);
         } else if (typeof entry === "number" || typeof entry === "bigint") {
-          out[key] = REDACTED;
+          out[cleanKey] = REDACTED;
         } else {
-          out[key] = entry;
+          out[cleanKey] = entry;
         }
       } else {
-        out[key] = redactValueInner(entry, seen, undefined, key);
+        out[cleanKey] = redactValueInner(entry, seen, undefined, key);
       }
+    }
+    // Symbol-keyed and non-enumerable data properties are invisible to
+    // Object.entries; preserve them, redacted, instead of dropping or
+    // leaking them.
+    const enumerableKeys = new Set(Object.keys(value as Record<string, unknown>));
+    for (const key of Reflect.ownKeys(value as Record<string, unknown>)) {
+      if (typeof key === "string" && (enumerableKeys.has(key) || FORBIDDEN_KEYS.has(key))) continue;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !("value" in descriptor)) continue;
+      if (key === "toJSON" && typeof descriptor.value === "function") continue;
+      const keyName = typeof key === "string" ? key : (key.description ?? "");
+      const secretKey = isSecretKeyName(keyName) ? keyName : inheritedSecretKey;
+      const entry: unknown = descriptor.value;
+      const redactedEntry =
+        secretKey !== undefined && typeof entry === "string"
+          ? entry.length === 0
+            ? ""
+            : REDACTED
+          : redactValueInner(entry, seen, secretKey, keyName);
+      Object.defineProperty(out, key, {
+        value: redactedEntry,
+        enumerable: descriptor.enumerable,
+        writable: true,
+        configurable: true,
+      });
     }
     return out;
   } finally {
@@ -558,6 +1186,7 @@ export function redactPayload<T>(value: T): T {
 
 function matchStringSecretPatterns(text: string): string[] {
   const reasons: string[] = [];
+  if (jsonSpanHasSecret(text)) reasons.push("stringified-json-secret");
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     if (pattern.regex.test(text)) reasons.push(pattern.name);
@@ -691,9 +1320,22 @@ function scanSecretsInner(
   if (seen.has(value)) return;
   seen.add(value);
   try {
+    const adapter = containerAdapterFor(value);
+    if (adapter) {
+      adapter.scan(value, currentPath, out, { seen, inheritedSecretKey, currentKey });
+      return;
+    }
     if (Array.isArray(value)) {
       if (hasSolanaKeypairContext(currentKey, inheritedSecretKey) && isSolanaKeypairBytes(value)) {
         out.push({ path: currentPath, reason: "solana-keypair-bytes" });
+        return;
+      }
+      if (
+        inheritedSecretKey === undefined &&
+        isByteArray(value) &&
+        byteArrayCarriesCredential(value, currentKey)
+      ) {
+        out.push({ path: currentPath, reason: "unredacted-secret-bytes" });
         return;
       }
       for (let i = 0; i < value.length; i += 1) {
@@ -712,8 +1354,40 @@ function scanSecretsInner(
     }
 
     const rec = value as Record<string, unknown>;
+    const serializedBytes = serializedBufferBytes(rec);
+    if (serializedBytes !== undefined && inheritedSecretKey === undefined) {
+      if (byteArrayCarriesCredential(serializedBytes, currentKey)) {
+        out.push({ path: currentPath, reason: "unredacted-secret-bytes" });
+      }
+      return;
+    }
     for (const [key, entry] of Object.entries(rec)) {
-      const childPath = currentPath ? `${currentPath}.${key}` : key;
+      const secretBearing = isSecretBearingKey(key);
+      if (secretBearing) {
+        out.push({ path: `${currentPath}.[key]`, reason: "unredacted-secret-key" });
+      }
+      const childPath = secretBearing
+        ? `${currentPath}.[value]`
+        : currentPath
+          ? `${currentPath}.${key}`
+          : key;
+      if (key === "toJSON" && typeof entry === "function") {
+        try {
+          const produced: unknown = (entry as (key: string) => unknown).call(value, "");
+          const before = out.length;
+          scanSecretsInner(produced, `${currentPath}.toJSON()`, out, seen, undefined, undefined);
+          if (
+            out.length === before &&
+            typeof produced === "string" &&
+            hasCredentialEvidence(produced)
+          ) {
+            out.push({ path: `${currentPath}.toJSON()`, reason: "unredacted-secret-tojson" });
+          }
+        } catch {
+          // A throwing toJSON cannot resurrect a secret through stringify.
+        }
+        continue;
+      }
       if (inheritedSecretKey === undefined && key === "headers" && entry !== null && typeof entry === "object" && !Array.isArray(entry)) {
         for (const [headerName, headerVal] of Object.entries(entry as Record<string, unknown>)) {
           scanHeaderValue(headerName.toLowerCase(), headerVal, `${childPath}.${headerName}`, out);
@@ -722,6 +1396,18 @@ function scanSecretsInner(
       }
       const nextSecretKey = isSecretKeyName(key) ? key : inheritedSecretKey;
       scanSecretsInner(entry, childPath, out, seen, nextSecretKey, key);
+    }
+    const enumerableKeys = new Set(Object.keys(rec));
+    for (const key of Reflect.ownKeys(rec)) {
+      if (typeof key === "string" && enumerableKeys.has(key)) continue;
+      const descriptor = Object.getOwnPropertyDescriptor(rec, key);
+      if (!descriptor || !("value" in descriptor)) continue;
+      if (key === "toJSON" && typeof descriptor.value === "function") continue;
+      const keyName = typeof key === "string" ? key : (key.description ?? "");
+      const childPath =
+        typeof key === "string" ? `${currentPath}.${key}` : `${currentPath}.[symbol:${keyName}]`;
+      const nextSecretKey = isSecretKeyName(keyName) ? keyName : inheritedSecretKey;
+      scanSecretsInner(descriptor.value, childPath, out, seen, nextSecretKey, keyName);
     }
   } finally {
     seen.delete(value);
