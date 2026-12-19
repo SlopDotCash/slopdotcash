@@ -66,7 +66,7 @@ export function protectedPathProblem(pattern: unknown): string | null {
   if (typeof pattern !== "string" || pattern.length === 0) return "Enter a path.";
   if (pattern.length > maxProtectedPathLength) return `Use at most ${maxProtectedPathLength} characters.`;
   if (!patternCharacters.test(pattern)) return "Use letters, digits, '.', '_', '-', '/', '*', '@' or '+' only.";
-  if (pattern.startsWith("/") || pattern.includes("//")) return "Write the path relative to the repository root.";
+  if (pattern.startsWith("/") || pattern.endsWith("/") || pattern.includes("//")) return "Write the path relative to the repository root.";
   if (pattern.split("/").some((segment) => segment === ".." || segment === ".")) return "Do not use '.' or '..' segments.";
   if (/\*{3,}/u.test(pattern)) return "Use '*' or '**' only.";
   return null;
