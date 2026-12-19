@@ -183,8 +183,10 @@ value record the copy lacks. A journal is copied only whole: its rows rise
 in sequence up to the boundary, every record's bytes match its digest,
 their count is the promised total and every predecessor a record names is
 in the copy. The copy is kept for the whole collection, and records
-published after it are for the next collection. With the copy no history page is
-read ahead.
+published after it are for the next collection. The delta's own check reads
+the same copy the first pass read, at the same through sequence, and asks for
+no journal again (operator decision, 19 December 2026). With the copy no
+history page is read ahead.
 
 The copy only saves requests, so it never fails a collection. The
 collection decides once, before its first outcome, whether it uses the

@@ -41,7 +41,7 @@ import { type DirtyList, type Rereads, churnList, dirtyList, rereadsOf } from ".
 import { deltaWindowOf, deltaWork } from "../delta/merge.vibe"
 import { type DeltaReuse, deltaReuse } from "../delta/unchanged.vibe"
 import { ActorNode, type MergedOutcome, actorFragment, actorOf, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
-import { valueContextPullRequests } from "./contexts.vibe"
+import { contextStates, valueContextPullRequests } from "./contexts.vibe"
 import { type OpenRecords, openHydration, openRecords } from "./openFacts.vibe"
 
 export error CollectUsage { message: string }
@@ -306,7 +306,7 @@ export interface HistoricalValue {
   readonly closedContexts: ReadonlyMap<string, HistoricalClosedContext>
 }
 
-export effect function valueInputs(work: MergedWork<OpenCollection>, recollection: Recollection, historical?: HistoricalValue, reuse?: DeltaReuse, dirty?: DirtyList, load?: ValueLoad, live?: ReadonlySet<string>) {
+export effect function valueInputs(work: MergedWork<OpenCollection>, recollection: Recollection, historical?: HistoricalValue, reuse?: DeltaReuse, dirty?: DirtyList, load?: ValueLoad, live?: ReadonlySet<string>, decided?: ReadonlySet<string>) {
   const graphql = try Graphql
   const held: ProbedSource[] = []
   const unconfirmed: SourceNodeUnavailable[] = []
@@ -322,7 +322,7 @@ export effect function valueInputs(work: MergedWork<OpenCollection>, recollectio
   const service = try ValueInputs
   const reader = load ?? service.load
   const value = reader({
-    value: [...work.outcomes.map(mergedCensusOutcome), ...work.closedUnmergedPullRequests.map(closedCensusOutcome)].filter((source) => underValuePolicy(source.mergedAt ?? source.closedAt, historical?.valuePolicyFromMs ?? valuePolicyAt)),
+    value: [...work.outcomes.map(mergedCensusOutcome), ...work.closedUnmergedPullRequests.map(closedCensusOutcome)].filter((source) => (decided === undefined || decided.has(source.id)) && underValuePolicy(source.mergedAt ?? source.closedAt, historical?.valuePolicyFromMs ?? valuePolicyAt)),
     attribution: work.outcomes.map(mergedCensusOutcome),
     unavailableJointSources,
     ...(historical === undefined ? {} : { historicalClosedContexts: historical.closedContexts }),
@@ -641,6 +641,50 @@ function checkRequest({ answers, ...request }: ImplementationRequest, live: Read
   return { ...request, memo: readingOnly(request.memo, live), onAuditMismatch: () => Effect.void, ...(answers === undefined ? {} : { carried: { answers, live } }) }
 }
 
+function replacedById<T>(first: ReadonlyArray<T>, live: ReadonlyArray<T>, idOf: (row: T) => string): ReadonlyArray<T> {
+  const byId = new Map(live.map((row) => [idOf(row), row] as const))
+  const known = new Set(first.map(idOf))
+  return [...first.map((row) => byId.get(idOf(row)) ?? row), ...live.filter((row) => !known.has(idOf(row)))]
+}
+
+function recordOf(decision: unknown) {
+  return decision !== null && typeof decision === "object" && "latestDigest" in decision && typeof decision.latestDigest === "string" ? decision.latestDigest : undefined
+}
+
+function groupedWith(value: ValueInputsRead, sample: ReadonlySet<string>): ReadonlySet<string> {
+  const records = new Set(value.jointValueDecisions.filter((row) => sample.has(row.sourceId)).map((row) => recordOf(row.decision)).filter((digest) => digest !== undefined))
+  return new Set([...sample, ...value.jointValueDecisions.filter((row) => records.has(recordOf(row.decision) ?? "")).map((row) => row.sourceId)])
+}
+
+function checkedValue(first: ValueInputsRead, live: ValueInputsRead, grouped: ReadonlySet<string>): ValueInputsRead {
+  const read = new Set([...grouped, ...live.jointValueDecisions.map((row) => row.sourceId)])
+  const merged = <T>(carried: ReadonlyArray<T>, again: ReadonlyArray<T>, sourcesOf: (row: T) => ReadonlyArray<string>) => [...carried.filter((row) => !sourcesOf(row).some((id) => read.has(id))), ...again.filter((row) => sourcesOf(row).some((id) => read.has(id)))]
+  return {
+    ...first,
+    valueDecisions: merged(first.valueDecisions, live.valueDecisions, (row) => [row.sourceId]),
+    jointValueDecisions: merged(first.jointValueDecisions, live.jointValueDecisions, (row) => [row.sourceId]),
+    valueActors: replacedById(first.valueActors, live.valueActors, (actor) => actor.id),
+    retainedCommitCredits: merged(first.retainedCommitCredits, live.retainedCommitCredits, (credit) => [credit.pullRequestId]),
+    attributionHolds: merged(first.attributionHolds, live.attributionHolds, (hold) => [hold.sourceId]),
+    heldWorkUnits: merged(first.heldWorkUnits, live.heldWorkUnits, (unit) => unit.sourceNodeIds),
+  }
+}
+
+function checkedSource(first: CollectionSource, held: ReadonlyArray<UnavailableSource>, heldWorkUnits: ValueInputsRead["heldWorkUnits"]): CollectionSource {
+  const unavailableSources = unavailableById([...first.unavailableSources ?? [], ...held])
+  return {
+    ...first,
+    unavailableSources,
+    heldWorkUnits,
+    counts: {
+      ...first.counts,
+      unavailableSources: unavailableSources.length,
+      unavailableMergedPullRequests: unavailableSources.filter((unavailable) => unavailable.unavailableInMergedCensus === true).length,
+      heldWorkUnits: heldWorkUnits.length,
+    },
+  }
+}
+
 effect function auditPass(request: CollectRequest, implementationRequest: ImplementationRequest | undefined, bounds: WindowBounds, recollection: Recollection, collected: MergedWork<OpenCollection>, work: MergedWork<OpenCollection>, first: Collection, firstRaw: unknown, reuse: DeltaReuse, sinceMs: number, found: DeltaAudit[]) {
   const sample = try auditSampleOf(first, reuse.unchanged, bounds.to)
   if (sample.size === 0) return { sampled: 0, mismatches: [], excused: 0 } satisfies DeltaAudit
@@ -653,22 +697,23 @@ effect function auditPass(request: CollectRequest, implementationRequest: Implem
   const implementation = liveRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: liveRequest, reuseLineProofs: true, ...(acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged: (id: string) => !evidence.has(id) } }) })
   if (implementation !== undefined) found.push(try implementationVerdicts(first, implementation, sample, sinceMs))
   const auditDirty = dirtyList()
-  const { value, held } = try valueInputs(work, recollection, undefined, { base: first, unchanged, relatedUnchanged: unchanged }, auditDirty, request.auditValues, sample)
-  const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work), auditDirty)
-  const directCommits = try collectDirectCommitInputs(work, value, bounds)
-  const metadata = try collectSourceMetadata(work, held, value.heldWorkUnits, bounds.to, millisOf(first.verificationWindowFrom), "delta")
-  const { directCommitRecords: _records, directCommitActors: _actors, evaluationPulls: firstPulls, ...carried } = first
+  const grouped = groupedWith(first.value, sample)
+  const { value: read, held } = try valueInputs(work, recollection, undefined, { base: first, unchanged, relatedUnchanged: unchanged }, auditDirty, request.auditValues, sample, grouped)
+  const value = checkedValue(first.value, read, grouped)
+  const censusIds = censusSourceIds(work)
+  const needed = try contextStates(value.jointValueDecisions, censusIds)
+  const reread = try valueContextPullRequests(read.jointValueDecisions, censusIds, auditDirty)
+  const contexts = replacedById(first.valueContextPullRequests, reread, (context) => context.id).filter((context) => needed.has(context.id))
   const sameContexts = JSON.stringify(contexts) === JSON.stringify(first.valueContextPullRequests)
-  const evaluationPulls = sameContexts ? firstPulls : try evaluationExclusions(work, contexts, request.registryOrigin ?? defaultRegistryOrigin)
+  const evaluationPulls = sameContexts ? first.evaluationPulls : try evaluationExclusions(work, contexts, request.registryOrigin ?? defaultRegistryOrigin)
+  const { evaluationPulls: _pulls, ...carried } = first
   const live: Collection = {
     ...carried,
     value,
     valueContextPullRequests: contexts,
-    source: { ...metadata.source, fetchedAt: first.generatedAt },
+    source: checkedSource(first.source, held, value.heldWorkUnits),
     ...(implementation === undefined ? {} : { implementation }),
     ...(evaluationPulls === undefined ? {} : { evaluationPulls }),
-    ...(directCommits.records.length === 0 ? {} : { directCommitRecords: directCommits.records }),
-    ...(directCommits.actors.length === 0 ? {} : { directCommitActors: directCommits.actors }),
   }
   const liveRaw = try (try SnapshotAssembly).assemble(live)
   for (const id of auditDirty.ids()) request.dirty?.add(id, "changed while the delta audit read it")

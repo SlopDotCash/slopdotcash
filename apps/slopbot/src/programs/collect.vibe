@@ -7,7 +7,7 @@ import { type CollectRun, type CollectionMode, type DecodedBase, Graphql, type R
 import { ValueEvidenceRefused } from "@repo/ports/points"
 import { collectValueInputs, valueLoad } from "../value/collect/inputs.vibe"
 import { jointEvidence } from "../value/collect/jointEvidence.vibe"
-import { valueJournalCopy } from "../value/collect/journalCopy.vibe"
+import { historyPages, valueJournalCopy } from "../value/collect/journalCopy.vibe"
 import { valueFeedConcurrency } from "../value/collect/warmup.vibe"
 import { collectRetainedMergeReferences } from "../value/retained/reference.vibe"
 import { acceptanceWith } from "../value/workUnits/acceptance.vibe"
@@ -270,10 +270,11 @@ effect function written(args: ReadonlyArray<string>) {
         })
         const graph = keptNodes === undefined || !keptAnswers ? graphqlClient({ token }) : Layer.provide(keptGraphql(keptNodes), graphqlClient({ token }))
         const reads = Layer.mergeAll(rest, graph, acceptanceWith(collectRetainedMergeReferences))
-        const inputs = Layer.provide(collectValueInputs({ ...valueOptions, ...(memo === undefined ? {} : { memo: { session: memo.session, cutoffAt } }) }), reads)
+        const readOptions = { ...valueOptions, histories: historyPages(journalCopy) }
+        const inputs = Layer.provide(collectValueInputs({ ...readOptions, ...(memo === undefined ? {} : { memo: { session: memo.session, cutoffAt } }) }), reads)
         provide collectorRenewal() {
           provide Layer.mergeAll(rest, graph, inputs, manifests, jointEvidence, Layer.provide(snapshotAssembly, Layer.mergeAll(manifests, jointEvidence, finalizedTraces))) {
-            const auditValues: ValueLoad | undefined = mode === "delta" && audited ? try Effect.provide(valueLoad(valueOptions, () => effect {
+            const auditValues: ValueLoad | undefined = mode === "delta" && audited ? try Effect.provide(valueLoad(readOptions, () => effect {
               if (memo === undefined) return undefined
               const chained = chainedMemo(memo, cutoffAt) catch effect (error) => {
                 throw new ValueEvidenceRefused({ message: `the delta audit could not reopen the collection memo: ${messageOf(error)}` })
