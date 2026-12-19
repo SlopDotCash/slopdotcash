@@ -11,7 +11,8 @@ import { repositoriesOf } from "../src/journal/build.vibe"
 import type { CorrectionSource } from "../src/corrections/apply/manifest.vibe"
 import { readAcceptedLineRange } from "../src/collect/implementation/acceptedLines.vibe"
 import { implementationFacts } from "../src/collect/implementation/facts.vibe"
-import { nativeLineProofReader } from "../src/collect/implementation/native.vibe"
+import { nativeLineProofReader, nativeProofReader } from "../src/collect/implementation/native.vibe"
+import type { AcceptedImplementationSource, AcceptedLineSource } from "../src/collect/implementation/sources.vibe"
 import type { MergedOutcome } from "../src/collect/merged/wire.vibe"
 import { Graphql } from "../src/ingestion/graphql.vibe"
 import { books } from "../src/score/book.vibe"
@@ -668,6 +669,92 @@ layer(NodeServices.layer, { excludeTestServices: true, timeout: "300 seconds" })
         try same([...scored.implementationHeld], ["PR_2"])
         try same(scored.events.map((event) => event.source.id), ["PR_1", "PR_3"])
       }
+    })
+  }))
+
+  it.effect('A line proof and an implementation digest give the same answer from the local clone as from GitHub, ask GitHub only for what the clone cannot give, and a line proof that could not be read is told apart from one that is not provable (spec/points/localGitObjects.md, "A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give")', () => scoped(effect {
+    const fs = try FileSystem.FileSystem
+    const root = try fs.makeTempDirectoryScoped({ prefix: "slop-k7-clones-" })
+    try withRemote((server) => effect {
+      const { gitDir } = server
+      try fixtureGit(gitDir, ["config", "uploadpack.allowFilter", "true"])
+      const parent = try commit(gitDir, "base", { "feature.txt": old }, [])
+      const first = try commit(gitDir, "original", { "feature.txt": changed }, [parent])
+      const head = try commit(gitDir, "follow-up", { "feature.txt": `${changed}more\n` }, [first])
+      const tip = try commit(gitDir, "base moved", { "feature.txt": old, "other.txt": "other\n" }, [parent])
+      const accepted = try commit(gitDir, "accepted", { "feature.txt": `${changed}more\n`, "other.txt": "other\n" }, [tip])
+      const altered = try commit(gitDir, "accepted something else", { "feature.txt": `${changed}else\n`, "other.txt": "other\n" }, [tip])
+      const treeOf = (ref: string) => fixtureGit(gitDir, ["rev-parse", `${ref}^{tree}`])
+      const firstParentTreeSha = try treeOf(tip)
+      const sourceOf = (mergeSha: string, mergeTreeSha: string): AcceptedLineSource => ({ id: "PR_1", headSha: head, mergeSha, mergeParentShas: [tip], mergeTreeSha, firstParentTreeSha, submittedOids: [first, head], filterNoise: true })
+      const provable = sourceOf(accepted, try treeOf(accepted))
+      const unprovable = sourceOf(altered, try treeOf(altered))
+      const unserved = { ...provable, submittedOids: ["d".repeat(40), head] }
+      const tipOf = (message: string, content: string, parents: ReadonlyArray<string>, files: Files = {}) => commit(gitDir, message, { ...files, "feature.txt": content }, parents)
+      const single = try tipOf("one commit", changed, [parent])
+      const squash = try tipOf("one commit accepted", changed, [tip], { "other.txt": "other\n" })
+      const secondSingle = try tipOf("another commit", `${old}second\n`, [parent])
+      const secondSquash = try tipOf("another commit accepted", `${old}second\n`, [tip], { "other.txt": "other\n" })
+      const digestSourceOf = (id: string, headSha: string, mergeSha: string, mergeTreeSha: string): AcceptedImplementationSource => ({ id, headSha, mergeSha, mergeParentShas: [tip], mergeTreeSha, firstParentTreeSha })
+      const digestSources = [digestSourceOf("PR_1", single, squash, try treeOf(squash)), digestSourceOf("PR_2", secondSingle, secondSquash, try treeOf(secondSquash)), digestSourceOf("PR_3", "d".repeat(40), squash, try treeOf(squash))]
+      effect function cloned(name: string, refs: ReadonlyArray<string>, options: ReadonlyArray<string> = []) {
+        const clone = `${root}/${name}/${repository.full_name}.git`
+        try fs.makeDirectory(clone, { recursive: true })
+        try fixtureGit(clone, ["init", "--bare", "--quiet", "--template="])
+        if (refs.length > 0) try gitBytes({ args: ["--git-dir", clone, "fetch", "--quiet", "--no-tags", ...options, `file://${gitDir}`, ...refs.map((ref, index) => `${ref}:refs/pull/${index}/head`)], limit: 1024 * 1024, seconds: 60 }, "clone fetch failed")
+        return clone
+      }
+      effect function filesIn(directory: string) {
+        return (try fs.readDirectory(directory, { recursive: true })).sort()
+      }
+      const all = [head, accepted, altered, single, squash, secondSingle, secondSquash]
+      const whole = try cloned("whole", all)
+      try cloned("blobless", all, ["--filter=blob:none"])
+      try cloned("behind", [head, single, squash])
+      try cloned("shallow", all, ["--depth=1"])
+      try cloned("empty", [])
+      try fs.makeDirectory(`${root}/broken/${repository.full_name}.git`, { recursive: true })
+      const before = try filesIn(whole)
+      effect function answers(clones: string | undefined) {
+        provide webCrypto, ConfigProvider.layer(ConfigProvider.fromUnknown(clones === undefined ? {} : { SLOP_LOCAL_GIT_DIR: `${root}/${clones}` })) {
+          const read = try nativeLineProofReader()
+          const readDigests = try nativeProofReader()
+          const askedSoFar = () => effect {
+            return (try fetches(server)).filter((line) => line.includes("github.com")).length
+          }
+          const results: unknown[] = []
+          const asked: number[] = []
+          for (const source of [provable, unprovable, unserved]) {
+            const earlier = try askedSoFar()
+            const proof = read(repository, source) catch (error) => error._tag
+            results.push(proof === undefined ? "not provable" : typeof proof === "string" ? proof : { head: proof.head, digest: proof.digest, byCommit: [...proof.byCommit] })
+            asked.push((try askedSoFar()) - earlier)
+          }
+          const earlier = try askedSoFar()
+          const native = try readDigests(repository, digestSources)
+          results.push([[...native.digests], [...native.unavailable]])
+          asked.push((try askedSoFar()) - earlier)
+          return { results, asked }
+        }
+      }
+      const remoteOnly = try answers(undefined)
+      const fromWhole = try answers("whole")
+      const others = []
+      for (const name of ["blobless", "behind", "shallow", "empty", "broken", "absent"]) others.push(try answers(name))
+      const after = try filesIn(whole)
+      try fs.rename(gitDir, `${gitDir}.gone`)
+      const withoutGithub = try answers("whole")
+      const withoutEither = try answers("absent")
+      try fs.rename(`${gitDir}.gone`, gitDir)
+      const proved = { head, digest: try changeDigest(gitDir, tip, accepted), byCommit: [[first, { additions: 1, deletions: 0 }], [head, { additions: 1, deletions: 0 }]] }
+      const digests = [["PR_1", try changeDigest(gitDir, tip, squash)], ["PR_2", try changeDigest(gitDir, tip, secondSquash)]]
+      const expected = [proved, "not provable", "ImplementationEvidenceUnavailable", [digests, ["PR_3"]]]
+      try same(remoteOnly, { results: expected, asked: [3, 2, 2, 5] })
+      try same(fromWhole, { results: expected, asked: [0, 0, 1, 1] })
+      try same(others.map(({ results }) => results), Array(6).fill(expected))
+      try same(others.map(({ asked }) => asked), [[1, 0, 1, 1], [1, 1, 2, 3], [3, 2, 2, 5], [3, 2, 2, 5], [3, 2, 2, 5], [3, 2, 2, 5]])
+      try same(after, before)
+      try same([withoutGithub.results, withoutEither.results], [expected, [...Array(3).fill("ImplementationEvidenceUnavailable"), [[], ["PR_1", "PR_2", "PR_3"]]]])
     })
   }))
 
