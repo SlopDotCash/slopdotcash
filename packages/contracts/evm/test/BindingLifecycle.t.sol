@@ -13,6 +13,14 @@ contract BindingLifecycleTest is OpusBase {
     string constant LOWER_WALLET = "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf";
 
     function message(string memory chain, string memory wallet) private pure returns (bytes memory) {
+        return messageExpiring(chain, wallet, "2026-11-16T00:00:00.000Z");
+    }
+
+    function messageExpiring(string memory chain, string memory wallet, string memory expiry)
+        private
+        pure
+        returns (bytes memory)
+    {
         return abi.encodePacked(
             "Authorize Slop automatic contributor payouts\nAudience: slop.cash\nGitHub actor: 4242\nChain: ",
             chain,
@@ -20,8 +28,29 @@ contract BindingLifecycleTest is OpusBase {
             wallet,
             "\nClaim: 2a8c8a69-2d31-4982-8056-36e247664498",
             "\nDigest: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-            "\nNonce: 6a91af8f-9a17-496c-a40c-3dd4083c9441\nExpires: 2026-11-16T00:00:00.000Z"
+            "\nNonce: 6a91af8f-9a17-496c-a40c-3dd4083c9441\nExpires: ",
+            expiry
         );
+    }
+
+    // spec/contracts/evmEscrow.md, "Story: Bind each actor's destination with the attester and the wallet"
+    function test_automaticPayoutExpiryIsARealCalendarInstant() public {
+        vm.chainId(84532);
+        string[6] memory invalid = [
+            "2026-13-01T00:00:00.000Z",
+            "2026-02-30T00:00:00.000Z",
+            "2026-04-31T00:00:00.000Z",
+            "2026-11-16T24:00:00.000Z",
+            "2026-11-16T00:60:00.000Z",
+            "2026-11-16T00:00:60.000Z"
+        ];
+        for (uint256 i; i < invalid.length; ++i) {
+            vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+            authorize(escrow, 0, proof(messageExpiring("base", LOWER_WALLET, invalid[i])));
+        }
+        authorize(escrow, 0, proof(messageExpiring("base", LOWER_WALLET, "2028-02-29T23:59:59.999Z")));
+        (address current, uint64 version) = escrow.payableBinding(ALICE);
+        check(current == WALLET && version == 1, "leap-day expiry binds");
     }
 
     function proof(bytes memory signedMessage) private pure returns (bytes memory) {
