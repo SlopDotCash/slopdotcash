@@ -273,11 +273,57 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The file a `jpegtran` run writes. Its documented form is
+ * `jpegtran [options] [filename]`: without `-outfile name` the transformed JPEG
+ * goes to standard output and no file is written, while `-outfile name` sends it
+ * to that file. Only a documented subset of options before the optional input
+ * operand is claimed; `-version`, an unknown or late option, a missing or
+ * out-of-range option value, a repeated `-outfile`, more than one input operand,
+ * a `-` operand, and wildcard/`~`/`$`/backtick operands claim nothing.
+ */
+function jpegtranWrites(words: string[], dir: string): string[] {
+  const [verb, ...args] = words;
+  if ((verb ?? "").split("/").pop() !== "jpegtran") return [];
+  const plain = new Set(["-arithmetic", "-optimize", "-optimise", "-perfect", "-progressive", "-transpose", "-transverse", "-trim", "-verbose"]);
+  const operands: string[] = [];
+  let outfile: string | undefined, options = true;
+  const clean = (word: string) => word !== "-" && !word.endsWith("/") && !/[*?[\]{}~$`]/.test(word)
+    && !["", ".", ".."].includes(word.split("/").pop() ?? "");
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (options && word.startsWith("-") && word !== "-") {
+      if (plain.has(word)) continue;
+      const value = args[++i] ?? "";
+      if (word === "-outfile") {
+        if (outfile !== undefined || !clean(value)) return [];
+        outfile = value; continue;
+      }
+      if (word === "-copy") { if (!/^(?:none|comments|icc|all)$/.test(value)) return []; continue; }
+      if (word === "-rotate") { if (!/^(?:0|90|180|270)$/.test(value)) return []; continue; }
+      if (word === "-flip") { if (!/^(?:horizontal|vertical)$/.test(value)) return []; continue; }
+      if (word === "-restart") { if (!/^[0-9]+$/.test(value)) return []; continue; }
+      if (word === "-maxmemory") { if (!/^[0-9]+$/.test(value) || Number(value) < 1) return []; continue; }
+      return [];
+    }
+    if (operands.length && word.startsWith("-")) return [];
+    options = false;
+    if (!clean(word)) return [];
+    operands.push(word);
+  }
+  if (outfile === undefined || operands.length > 1) return [];
+  return [path.resolve(dir, outfile)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and jpegtran's `-outfile`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [
+      ...[...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)),
+      ...jpegtranWrites([verb ?? "", ...rest], dir),
+    ];
   });
 }
 
