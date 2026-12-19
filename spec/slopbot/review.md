@@ -620,7 +620,8 @@ into it is neutralized: each `@` is followed by a zero-width space, `<`
 becomes `&lt;`, `](`, `]:` and `][` gain a space after the bracket, `://`
 becomes `:` with a zero-width space before `//`, `www.` gains a
 zero-width space before the dot, an issue reference (`#` before a digit,
-or `GH-` before a digit in either case) gains a zero-width space after
+or `GH-` before a digit in either case, not inside a word like
+`HIGH-123`) gains a zero-width space after
 the `#` or the `G`, each control character and line or paragraph
 separator becomes a space so echoed text stays on the one line it was
 echoed into, and the result is cut to 1,500 characters.
