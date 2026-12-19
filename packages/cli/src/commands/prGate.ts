@@ -78,7 +78,7 @@ function checkScript(dir: string): string | undefined {
 }
 
 function specRoots(tree: string): readonly string[] {
-  const nested = workspaceDirs(tree, workspaceGlobs(tree)).filter((dir) => /spec\.ts check$/.test(checkScript(path.join(tree, dir)) ?? ""));
+  const nested = workspaceDirs(tree, workspaceGlobs(tree)).filter((dir) => /spec\.ts check(?:\s|$)/.test((checkScript(path.join(tree, dir)) ?? "").trim()));
   return [".", ...nested];
 }
 
