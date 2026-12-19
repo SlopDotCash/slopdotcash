@@ -29,7 +29,7 @@ const GitHubUser = Schema.Struct({ id: Schema.optionalKey(Schema.Unknown) })
 
 effect function ownerOf(login: string) {
   const user = try (try GitHub).json(`/users/${login}`, GitHubUser, { limitBytes: lookupBytes })
-  return String(user.id)
+  return typeof user.id === "number" && Number.isSafeInteger(user.id) && user.id > 0 ? String(user.id) : undefined
 }
 
 export effect function githubEvidence(text: string, actor: string, decided: boolean) {
@@ -37,6 +37,7 @@ export effect function githubEvidence(text: string, actor: string, decided: bool
   const owner = ownerOf(text) catch effect (failure) => {
     return failure._tag === "NotFound" ? looked("LoginAbsent") : looked("LookupUnavailable", failure._tag === "RateLimited")
   }
+  if (owner === undefined) return looked("LookupUnavailable")
   if (typeof owner !== "string") return owner
   return looked(owner === actor ? "LoginBelongsToActor" : "LoginElsewhere")
 }
