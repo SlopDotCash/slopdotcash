@@ -160,6 +160,12 @@ describe("redact.ts secret leak and DAG fixes", () => {
       // plurals and prefixed / separated / upper-case forms of the same family
       "secretkeys", "accesstokens", "clientsecrets", "keypairs", "passcodes",
       "user_secretkey", "myaccesstoken", "SECRETKEY", "x_clientsecret",
+      // separated / camelCase forms of the non-*key/*token/*secret compounds
+      "backup_code", "backupCode", "key_pair", "keyPair", "recovery_code",
+      "verification_code", "security_code", "pass_code", "reset_code",
+      "access_code", "user_backup_code", "user_key_pair",
+      // compound as the head of one token
+      "secretkeyvalue", "accesstokenvalue", "clientsecretid",
     ];
     for (const name of secretNames) {
       expect(isSecretKeyName(name), name).toBe(true);
@@ -170,6 +176,9 @@ describe("redact.ts secret leak and DAG fixes", () => {
       "primarykey", "sortkey", "publickey", "token_count", "key_count",
       "primary_key", "session_count", "recovery_email", "backup_status",
       "verification_status", "security_level", "license_type", "client_name",
+      // joined tails that only look like a compound across a word boundary
+      "bypass_code", "bypassCode", "compass_code", "bypasscode",
+      "public_keypair", "public_key_pair", "publickeypair",
     ];
     for (const name of benignNames) {
       expect(isSecretKeyName(name), name).toBe(false);

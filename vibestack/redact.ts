@@ -262,13 +262,38 @@ const SECRET_COMPOUND_KEY_NAMES: ReadonlySet<string> = (() => {
   return names;
 })();
 
+// Owner prefixes that may be glued onto a compound in one separator-less
+// token (`myaccesstoken`, `usersecretkey`). Any other glued prefix is part of
+// a different word (`bypasscode`, `compasscode`), not a credential name.
+const COMPOUND_OWNER_PREFIXES: ReadonlySet<string> = new Set([
+  "my", "user", "users", "the", "our", "your", "account", "admin", "x",
+]);
+
 function isSecretCompoundKeyName(words: readonly string[]): boolean {
-  // A compound may be the whole name (`secretkey`), one separated word of it
-  // (`user_secretkey`), or its concatenated tail (`usersecretkey`).
-  if (words.some((word) => SECRET_COMPOUND_KEY_NAMES.has(word))) return true;
-  const concatenated = words.join("");
-  for (const compound of SECRET_COMPOUND_KEY_NAMES) {
-    if (concatenated.length > compound.length && concatenated.endsWith(compound)) return true;
+  // A compound may be the whole name (`secretkey`), a separated form of it
+  // (`backup_code`, `backupCode`, `user_backup_code`), one separated word of
+  // it (`user_secretkey`), its concatenated tail behind an owner prefix
+  // (`myaccesstoken`), or its head (`secretkeyvalue`). Matching runs over
+  // whole-word spans, never substrings across word boundaries, so
+  // `bypass_code`/`compass_code` stay benign, and a `public` qualifier keeps
+  // `public_keypair`/`publickeypair` non-secret like `publickey`.
+  for (let i = 0; i < words.length; i++) {
+    if (words[i - 1] === "public") continue;
+    let span = "";
+    for (let j = i; j < words.length; j++) {
+      span += words[j];
+      if (SECRET_COMPOUND_KEY_NAMES.has(span)) return true;
+    }
+  }
+  for (const word of words) {
+    if (word.startsWith("public")) continue;
+    for (const compound of SECRET_COMPOUND_KEY_NAMES) {
+      if (word.length <= compound.length) continue;
+      // Compound as the head of one token: `secretkeyvalue`, `clientsecretid`.
+      if (word.startsWith(compound)) return true;
+      // Compound as the tail behind a known owner prefix: `myaccesstoken`.
+      if (word.endsWith(compound) && COMPOUND_OWNER_PREFIXES.has(word.slice(0, -compound.length))) return true;
+    }
   }
   return false;
 }
