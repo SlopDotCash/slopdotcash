@@ -28,5 +28,5 @@ export const SPONSOR_PROGRAMME_TERMS = {
 
 /** @throws {never} */
 export function sponsorAssetForNetwork(network: SponsorNetworkName): SponsorAssetSymbol {
-  return network === "robinhood" ? "USDG" : "USDC";
+  return network.trim().toLowerCase() === "robinhood" ? "USDG" : "USDC";
 }
