@@ -52,13 +52,18 @@ export effect function encodeSavepoint(read: SavedRead, meta: SavepointMeta) {
   return try encodeDocument({ format: savepointFormat, stage, producedAt, cutoffAt, mode, codeDigest, rulesDigest, registryDigest, eventLogSeq, dirty }, body)
 }
 
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
 export effect function decodeSavepoint(bytes: Uint8Array) {
   const { header, body } = try decodeDocument(bytes, savepointFormat)
   const stage = try text(header, "stage")
   if (stage !== "evidence" && stage !== "everything") throw new BaseRefused({ message: "Invalid savepoint: stage must be evidence or everything" })
-  const fields = body as Readonly<Record<string, unknown>>
+  if (!isRecord(body)) throw new BaseRefused({ message: "Invalid savepoint: its saved read must be an object" })
+  const fields = body
   const needed = stage === "evidence" ? ["work", "evidence"] : ["collection"]
-  if (needed.some((name) => typeof fields[name] !== "object" || fields[name] === null)) throw new BaseRefused({ message: `Invalid savepoint: ${needed.join(" and ")} must be saved` })
+  if (needed.some((name) => !isRecord(fields[name])) || (stage === "evidence" && fields.implementation !== undefined && !isRecord(fields.implementation))) throw new BaseRefused({ message: `Invalid savepoint: ${needed.join(" and ")} must be saved` })
   return { ...(try readHeader(header)), read: { stage, ...fields } as unknown as SavedRead } satisfies Savepoint
 }
 
