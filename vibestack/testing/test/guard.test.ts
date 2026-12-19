@@ -71,6 +71,17 @@ describe("shellDeletes destructive verbs", () => {
       ["git clean -fd test", ["/repo/test"]],
       ["git clean --force -d -- test", ["/repo/test"]],
       ["git clean -fdx -e keep.txt test", ["/repo/test"]],
+      ["find test -type f -exec truncate -s 0 {} +", ["/repo/test"]],
+      ["find test -type d -execdir rmdir {} +", ["/repo/test"]],
+      ["find test -type f -exec dd if=/dev/zero of={} bs=1 count=1 +", ["/repo/test"]],
+      ["find test -type f -exec sudo rm {} +", ["/repo/test"]],
+      ["find test -type f -exec sudo -n shred {} +", ["/repo/test"]],
+      ["git clean --forc -d test", ["/repo/test"]],
+      ["git clean --f -d test", ["/repo/test"]],
+      ["git clean --forc --exc keep.txt test", ["/repo/test"]],
+      // -e takes the next word as its pattern even when that was meant as the pathspec, so
+      // git deletes under "." and the guard conservatively counts the whole tree.
+      ["git clean -f -e test", ["/repo"]],
       ["sudo shred test/a.test.ts", ["/repo/test/a.test.ts"]],
       ["cd test && shred a.test.ts", ["/repo/test/a.test.ts"]],
     ];
@@ -84,6 +95,10 @@ describe("shellDeletes destructive verbs", () => {
       "git clean -n test",
       "git clean -fdn test",
       "git clean test",
+      "git clean --forc --dry test",
+      "git clean --force --dry-r test",
+      "git clean --forceful -d test",
+      "find test -type f -exec dd if={} of=/tmp/x +",
       "dd if=test/a.test.ts of=/tmp/x",
       "echo shred test/a.test.ts",
     ];

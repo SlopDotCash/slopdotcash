@@ -307,8 +307,30 @@ const DESTRUCTIVE: Record<string, (args: string[]) => string[]> = {
   truncate: (args) => operands(args, new Set(["--size", "--reference"]), "sr"),
   dd: (args) => args.filter((word) => word.startsWith("of=")).map((word) => word.slice(3)),
   find: (args) => {
+    // The command after -exec/-execdir, past a sudo wrapper and its options, read against the
+    // same destructive table: truncate/rmdir empty or remove what find matched just as rm does.
+    // dd counts only when its of= is the matched file itself, not a fixed output elsewhere.
+    const execDeletes = (at: number) => {
+      let verbAt = at + 1;
+      if (path.basename(args[verbAt] ?? "") === "sudo") {
+        for (verbAt++; verbAt < args.length; verbAt++) {
+          const word = args[verbAt]!;
+          if (/^[A-Za-z_]\w*=/.test(word)) continue;
+          if (!word.startsWith("-")) break;
+          if (word === "--") { verbAt++; break; }
+          if (takesValue(word, WRAPPERS.sudo!)) verbAt++;
+        }
+      }
+      const verb = path.basename(args[verbAt] ?? "");
+      if (verb === "dd") {
+        const rest = args.slice(verbAt + 1);
+        const end = rest.findIndex((word) => word === ";" || word === "+");
+        return rest.slice(0, end === -1 ? undefined : end).some((word) => word.startsWith("of=") && word.includes("{}"));
+      }
+      return verb !== "find" && Object.hasOwn(DESTRUCTIVE, verb);
+    };
     const deletes = args.includes("-delete")
-      || args.some((word, at) => (word === "-exec" || word === "-execdir") && /^(?:rm|unlink|shred)$/.test(path.basename(args[at + 1] ?? "")));
+      || args.some((word, at) => (word === "-exec" || word === "-execdir") && execDeletes(at));
     if (!deletes) return [];
     const paths: string[] = [];
     for (const word of args) {
@@ -323,10 +345,14 @@ const DESTRUCTIVE: Record<string, (args: string[]) => string[]> = {
 /** The files a `git clean` deletes: its pathspecs, only when forced and not a dry run, which is when git deletes at all. */
 function gitCleanDeletes(args: string[]): string[] {
   let forced = false, dry = false;
+  // git accepts any unambiguous abbreviation of a long option, so --forc forces and --dry
+  // dry-runs exactly as the full spellings do; a longer word (--forceful) is not an abbreviation.
+  const long = (word: string, name: string) =>
+    word.startsWith("--") && word.length > 2 && !word.includes("=") && name.startsWith(word.slice(2));
   for (const word of args) {
     if (word === "--") break;
-    if (word === "--force") forced = true;
-    else if (word === "--dry-run") dry = true;
+    if (long(word, "force")) forced = true;
+    else if (long(word, "dry-run")) dry = true;
     else if (/^-[a-zA-Z]+$/.test(word)) {
       for (const letter of word.slice(1)) {
         if (letter === "e") break;
@@ -336,7 +362,7 @@ function gitCleanDeletes(args: string[]): string[] {
     }
   }
   if (!forced || dry) return [];
-  const paths = operands(args, new Set(["--exclude"]), "e");
+  const paths = operands(args.map((word) => long(word, "exclude") ? "--exclude" : word), new Set(["--exclude"]), "e");
   return paths.length ? paths : ["."];
 }
 
