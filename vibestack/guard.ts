@@ -169,7 +169,7 @@ type Value = string | string[] | typeof UNKNOWN;
 interface Chunk { t: string; m: 0 | 1 | 2; sub?: string; arith?: boolean; array?: RawWord[] }
 type RawWord = Chunk[];
 interface State { env: Map<string, Value>; pos: string[] | typeof UNKNOWN | undefined; dir: string; old: string | undefined; stack: string[] }
-interface Ctx { dirs: Map<string, string[] | undefined>; depth: number }
+interface Ctx { dirs: Map<string, string[] | undefined>; depth: number; truncated: { hit: boolean } }
 const cloneState = (s: State): State => ({ env: new Map(s.env), pos: Array.isArray(s.pos) ? [...s.pos] : s.pos, dir: s.dir, old: s.old, stack: [...s.stack] });
 const rawText = (word: RawWord) => word.map((chunk) => chunk.t).join("");
 const CAP = 512;
@@ -210,7 +210,7 @@ function decodeEscapes(s: string): string {
   return s.replace(/\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-7]{1,3}|c.|.)/gs, (_all, esc: string) => {
     const simple: Record<string, string> = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
     if (esc in simple) return simple[esc]!;
-    if (esc[0] === "x" || esc[0] === "u" || esc[0] === "U") return String.fromCodePoint(parseInt(esc.slice(1), 16));
+    if (esc[0] === "x" || esc[0] === "u" || esc[0] === "U") { const cp = parseInt(esc.slice(1), 16); return cp <= 0x10ffff ? String.fromCodePoint(cp) : "\uFFFD"; }
     if (/^[0-7]/.test(esc)) return String.fromCharCode(parseInt(esc, 8));
     if (esc[0] === "c" && esc[1]) return String.fromCharCode(esc[1].toUpperCase().charCodeAt(0) & 31);
     return esc;
@@ -611,7 +611,7 @@ function pathname(field: { text: string; mask: boolean[] }, state: State, ctx: C
   }
   const out: string[] = [];
   const walk = (dir: string, at: number, shown: string) => {
-    if (out.length >= CAP) return;
+    if (out.length >= CAP) { ctx.truncated.hit = true; return; }
     if (at === segments.length) {
       try { fs.lstatSync(dir); out.push(shown === "" ? "." : shown); } catch { /* no match */ }
       return;
@@ -637,7 +637,7 @@ function pathname(field: { text: string; mask: boolean[] }, state: State, ctx: C
 }
 
 /** The brace alternatives a word carries, cross-multiplied: `{a,b}{1,2}`, `{01..05..2}`, `{a..z}`, nested. */
-function braceVariants(word: RawWord, depth = 0): RawWord[] {
+function braceVariants(word: RawWord, ctx?: Ctx, depth = 0): RawWord[] {
   if (depth > 16) return [word];
   for (let at = 0; at < word.length; at++) {
     const chunk = word[at]!;
@@ -672,7 +672,7 @@ function braceVariants(word: RawWord, depth = 0): RawWord[] {
           ? Math.max(range[1]!.replace("-", "").length, range[2]!.replace("-", "").length) : 0;
         alternatives = [];
         for (let value = lo; lo <= hi ? value <= hi : value >= hi; value += lo <= hi ? step : -step) {
-          if (alternatives.length >= CAP) break;
+          if (alternatives.length >= CAP) { if (ctx) ctx.truncated.hit = true; break; }
           alternatives.push(numeric
             ? (value < 0 ? "-" : "") + String(Math.abs(value)).padStart(pad, "0")
             : String.fromCharCode(value));
@@ -688,9 +688,9 @@ function braceVariants(word: RawWord, depth = 0): RawWord[] {
           ...(close + 1 < text.length ? [{ t: text.slice(close + 1), m: 2 as const }] : []),
           ...word.slice(at + 1),
         ];
-        for (const expanded of braceVariants(variant, depth + 1)) {
+        for (const expanded of braceVariants(variant, ctx, depth + 1)) {
           out.push(expanded);
-          if (out.length >= CAP) return out;
+          if (out.length >= CAP) { if (ctx) ctx.truncated.hit = true; return out; }
         }
       }
       return out;
@@ -838,7 +838,7 @@ function applyChunk(fields: Field[], chunk: Chunk, state: State, ctx: Ctx, split
 /** A whole word expanded as the shell expands an operand: brace, tilde, parameter, splitting, pathname. */
 function expandWord(word: RawWord, state: State, ctx: Ctx): string[] {
   const out: string[] = [];
-  for (const variant of braceVariants(word)) {
+  for (const variant of braceVariants(word, ctx)) {
     const fields = [newField()];
     for (const chunk of tildeExpand(variant, state)) applyChunk(fields, chunk, state, ctx, true);
     for (const field of fields) {
@@ -846,7 +846,7 @@ function expandWord(word: RawWord, state: State, ctx: Ctx): string[] {
       const mask: boolean[] = [];
       for (const seg of field.segs) for (const _char of seg.t) mask.push(seg.g);
       out.push(...pathname({ text: fieldText(field), mask }, state, ctx));
-      if (out.length >= CAP) return out.slice(0, CAP);
+      if (out.length >= CAP) { ctx.truncated.hit = true; return out.slice(0, CAP); }
     }
   }
   return out;
@@ -1263,7 +1263,7 @@ function processSegment(rawWords: RawWord[], rawWrites: RawWord[], rawHere: RawW
         continue;
       }
       options = false;
-      for (const variant of braceVariants(raw)) {
+      for (const variant of braceVariants(raw, ctx)) {
         const assignment = parseAssignment(variant);
         if (assignment && !associative && !nameref) words.push(applyAssignment(assignment, state, ctx, integer));
         else if (assignment) { state.env.set(assignment.name, UNKNOWN); words.push(text); }
@@ -1417,7 +1417,7 @@ function scanArray(s: string, i: number): { elements: RawWord[]; next: number } 
  * commands read once per value the loop takes.
  */
 function segmentsInternal(command: string, cwd: string, initial?: State, givenCtx?: Ctx): Segment[] {
-  const ctx: Ctx = givenCtx ?? { dirs: new Map(), depth: 0 };
+  const ctx: Ctx = givenCtx ?? { dirs: new Map(), depth: 0, truncated: { hit: false } };
   let state: State = initial ? cloneState(initial) : { env: new Map(), pos: undefined, dir: cwd, old: undefined, stack: [] };
   const out: Segment[] = [];
   let loops: { name: string; values: string[]; final?: string }[] = [];
@@ -1461,11 +1461,14 @@ function segmentsInternal(command: string, cwd: string, initial?: State, givenCt
           values.push(scalar(lookup(name, loopState)) ?? "");
           if (step.trim() !== "" && evalArith(step, loopState) === undefined) break;
         }
+        if (values.length >= 64 && (condition.trim() === "" || evalArith(condition, cloneState(loopState)) !== 0)) ctx.truncated.hit = true;
         loops.push({ name, values: values.length ? values : [""], final: scalar(lookup(name, loopState)) });
         if (!volatile) { state = loopState; state.env.set(name, values[0] ?? ""); }
       } else if (/^[A-Za-z_]\w*$/.test(second)) {
-        const values = rawWords[keyword + 2] && rawText(rawWords[keyword + 2]!) === "in"
-          ? expandWords(rawWords.slice(keyword + 3), state, ctx).slice(0, 64)
+        const allValues = rawWords[keyword + 2] && rawText(rawWords[keyword + 2]!) === "in"
+          ? expandWords(rawWords.slice(keyword + 3), state, ctx) : undefined;
+        if (allValues && allValues.length > 64) ctx.truncated.hit = true;
+        const values = allValues ? allValues.slice(0, 64)
           : Array.isArray(state.pos) ? state.pos : ["$@"];
         loops.push({ name: second, values: values.length ? values : [""] });
         if (!volatile) state.env.set(second, values[0] ?? "");
@@ -1478,7 +1481,9 @@ function segmentsInternal(command: string, cwd: string, initial?: State, givenCt
     } else {
       let combos: [string, string][][] = [[]];
       for (const loop of loops) {
-        combos = combos.flatMap((combo) => loop.values.map((value) => [...combo, [loop.name, value] as [string, string]])).slice(0, 64);
+        const grown = combos.flatMap((combo) => loop.values.map((value) => [...combo, [loop.name, value] as [string, string]]));
+        if (grown.length > 64) ctx.truncated.hit = true;
+        combos = grown.slice(0, 64);
       }
       let lastState = state;
       const seen = new Set<string>();
@@ -1694,8 +1699,12 @@ function worktreeTarget(words: string[], dir: string): { target: string; base: s
 }
 
 /** The guard's decision on one shell command line. */
+const TRUNCATED_REASON = "This command expands past what the guard can read whole, so a protected path could hide in the part it dropped: split it into smaller commands.";
 function decideCommand(line: string, cwd: string): Verdict {
-  for (const { words, dir } of segments(line, cwd)) {
+  const ctx: Ctx = { dirs: new Map(), depth: 0, truncated: { hit: false } };
+  const segs = segmentsInternal(line, cwd, undefined, ctx);
+  if (ctx.truncated.hit) return { kind: "ask", reason: TRUNCATED_REASON };
+  for (const { words, dir } of segs) {
     const [tool, ...args] = command(words);
     if ((tool === "vibestack" || tool === "spec") && args[0] === "accept" && args.some((arg) => /^(?:--)?unproved$/.test(arg))) return { kind: "ask", reason: UNPROVED_REASON };
     const remoteArgs = tool === "vibestack-remote" ? args
