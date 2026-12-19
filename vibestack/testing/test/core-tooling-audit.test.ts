@@ -21,7 +21,7 @@ import { appDirAt, APP_DIR_PATH } from "../../device.ts";
 import { installQuintEvaluator } from "../../doctor.ts";
 import { machineRules, vibestackConfig, withWorkspaceBarrels } from "../../eslint.ts";
 import { explored, isFreshDist } from "../../explore.ts";
-import { prove } from "../../machine.ts";
+import { shellWrites } from "../../guard.ts"; import { prove } from "../../machine.ts";
 import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 describe("redact.ts secret leak and DAG fixes", () => {
-  it("redacts numeric values under secret keys and flags them in findSecrets", () => {
+  it("counts the files an oxipng run writes and claims nothing it cannot read", () => { const cwd = "/repo"; const at = (p: string) => "/repo/" + p; expect(shellWrites("oxipng a.png b.png", cwd)).toEqual([at("a.png"), at("b.png")]); expect(shellWrites("oxipng -o 2 --strip safe --alpha a.png", cwd)).toEqual([at("a.png")]); expect(shellWrites("oxipng -o2 -t4 a.png", cwd)).toEqual([at("a.png")]); expect(shellWrites("oxipng --out out.png a.png", cwd)).toEqual([at("out.png")]); expect(shellWrites("oxipng --out=out.png a.png", cwd)).toEqual([at("out.png")]); expect(shellWrites("oxipng --out-dir dist img/a.png img/b.png", cwd)).toEqual([at("dist/a.png"), at("dist/b.png")]); expect(shellWrites("oxipng --pretend a.png", cwd)).toEqual([]); expect(shellWrites("oxipng --check a.png", cwd)).toEqual([]); expect(shellWrites("npx oxipng a.png", cwd)).toEqual([at("a.png")]); for (const line of ["oxipng --recursive img", "oxipng --backup a.png", "oxipng --bogus a.png", "oxipng a.png --out out.png", "oxipng --out out.png a.png b.png", "oxipng --out-dir dist --out out.png a.png", "oxipng -o 9 a.png", "oxipng --out", "oxipng *.png", "oxipng -", "oxipng"]) expect(shellWrites(line, cwd)).toEqual([]); expect(shellWrites("oxipng --bogus a.png > log.txt", cwd)).toEqual([at("log.txt")]); }); it("redacts numeric values under secret keys and flags them in findSecrets", () => {
     const payload = { password: 123456, credentials: { pin: 4321 }, password_digits: [1, 2, 3, 4], token_count: 42, auth: true };
     const scrubbed = redactPayload(payload);
     expect(scrubbed.password).toBe("[REDACTED]");
