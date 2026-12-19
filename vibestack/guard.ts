@@ -273,11 +273,58 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+function msgfmtWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "msgfmt") return [];
+  const boolLong = new Set(["--properties-input", "--stringtable-input", "--check", "--check-format", "--check-header", "--check-domain", "--check-compatibility", "--use-fuzzy", "--no-convert", "--no-redundancy", "--no-hash", "--statistics", "--verbose", "--strict"]);
+  let output: string | undefined;
+  let inputs = 0;
+  const args = words.slice(1);
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (word === "--") return [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (boolLong.has(name)) { if (value !== undefined) return []; continue; }
+      if (name === "--check-accelerators") { if (value !== undefined && !/^[^A-Za-z0-9]$/.test(value)) return []; continue; }
+      if (value === undefined || value === "") return [];
+      if (name === "--directory") continue;
+      if (name === "--output-file") { output = value; continue; }
+      if (name === "--alignment") { if (!/^\d+$/.test(value)) return []; continue; }
+      if (name === "--endianness") { if (value !== "big" && value !== "little") return []; continue; }
+      return [];
+    }
+    if (word.startsWith("-") && word !== "-") {
+      const cluster = word.slice(1);
+      let consumedNext = false;
+      for (let j = 0; j < cluster.length; j++) {
+        const letter = cluster[j]!;
+        if ("PcCfv".includes(letter)) continue;
+        if (!"Dao".includes(letter)) return [];
+        const value = cluster.slice(j + 1) || args[i + 1];
+        if (!value) return [];
+        if (letter === "a" && !/^\d+$/.test(value)) return [];
+        if (letter === "o") output = value;
+        consumedNext = cluster.slice(j + 1) === "";
+        break;
+      }
+      if (consumedNext) i++;
+      continue;
+    }
+    if (/[*?[]/.test(word)) return [];
+    inputs++;
+  }
+  if (!output || output === "-" || inputs === 0 || /[*?[]/.test(output)) return [];
+  return [path.resolve(dir, output)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a msgfmt run's output file, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...msgfmtWrites(command(words), dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
