@@ -259,11 +259,6 @@ legacy revision `bd8ab0f67fa344e04e06910ad15257184c6e41a2`. The operator
 decision of 4 December 2026 (`d0df960e6`) granted the same one-time skip when
 production serves exact revision `b3131001fc24299e4f0f26a821eabaa3af3eeb21`
 following the 4 December skill promotion (`7d2ea7b0`).
-The operator decision of 14 December 2026 granted the same one-time skip
-when production serves exact revision `b92fa755e68fb881f27bacc4649f4e343a56bcd7`:
-the release of #7213 (`9e06a13bd`) was already exempted from that revision, and
-the sponsored pools page change merged on top of it moved the released commit
-past the narrower exception.
 
 On 11 December 2026 the operator authorized publication of #4821 without
 the eight contributor-skill records. This applies only while production
@@ -279,14 +274,20 @@ the eight client records for each of `slop-skill` and `contributor-skill`.
 Before publication, #7020 superseded #6804 without changing either skill or
 the contributor code. The operator moved the unused exception to include
 #7020, replacing the original first parent `0d947ae32f4052e6d730ba6603fdc1fea6480121`.
-The #7020 collector change also requires a new attribution source digest.
-Production must still serve `b92fa755e68fb881f27bacc4649f4e343a56bcd7`.
-The release's first parent must be #7057 (`53ded646443f09d52b49e569f96234ecb8d7fc76`).
-The only files changed from that parent must be the agent-client gate,
-its regression test, this document and the memo with the corrected digest
-(Git blob `246ed213afaefa9a9fc18b61dab14fa84b84f4a6`). The log names the exception and both
-workflows and claims zero client results. All other checks remain required.
-The exception expires when production advances or the first parent changes.
+#7213 corrected the attribution source digest after #7020. Before publication,
+#7516 updated the sponsored pool status. The operator authorized unrelated
+`main` updates through the next successful release of the same client code.
+
+The reviewed rule in #7573 required a trusted production run on a descendant
+of #7516 with matching client inputs and all other checks enabled. The
+separate change in #7652 skipped the same served revision before that rule
+ran. Neither path recorded any client results.
+
+The [December 14 deployment](https://github.com/SlopDotCash/slopdotcash/actions/runs/49351186947)
+advanced production from `b92fa755e68fb881f27bacc4649f4e343a56bcd7`.
+The exception expired on that release. A rollback or a stale manifest reporting
+that revision uses the ordinary change and evidence checks. Neither can grant
+another exception.
 
 [Agent-client release gate](../apps/operations/src/release/evidence/agentClients.vibe)
 
