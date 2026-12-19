@@ -259,12 +259,14 @@ export function uniqueSortedLegacyCollation(values: Iterable<string>): ReadonlyA
 // above. Validation of a retained archive accepts either that order or the
 // code-unit order new publications use, so adopting code-unit order at the
 // publication boundary never makes a previously readable archive unreadable.
+function sameList(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
 export function isUniqueSortedEitherOrder(values: ReadonlyArray<string>): boolean {
-  const joined = values.join("\0")
-  return uniqueSorted(values).join("\0") === joined || uniqueSortedLegacyCollation(values).join("\0") === joined
+  return sameList(uniqueSorted(values), values) || sameList(uniqueSortedLegacyCollation(values), values)
 }
 
 export function matchesUniqueSortedEitherOrder(values: Iterable<string>, expected: ReadonlyArray<string>): boolean {
-  const joined = expected.join("\0")
-  return uniqueSorted(values).join("\0") === joined || uniqueSortedLegacyCollation(values).join("\0") === joined
+  return sameList(uniqueSorted(values), expected) || sameList(uniqueSortedLegacyCollation(values), expected)
 }
