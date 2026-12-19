@@ -273,11 +273,85 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The files a `pngcrush` run writes. Its documented forms are
+ * `pngcrush [options] infile.png outfile.png` (only the outfile is claimed),
+ * `pngcrush -e ext [options] file.png ...` (each input's stem plus `ext`),
+ * `pngcrush -d dir [options] file.png ...` (each input's basename under `dir`) and
+ * `pngcrush -ow [options] file.png` (the input, overwritten; the optional tempfile
+ * form claims nothing). Only a documented subset of options before the first operand
+ * is claimed, spelled out or abbreviated; `-n` (no output written), help, an unknown
+ * or late option, a missing or out-of-range option value, combined `-e`/`-d`/`-ow`
+ * forms, other than the documented operand counts, a `-` operand, and
+ * wildcard/`~`/`$`/backtick operands claim nothing.
+ */
+function pngcrushWrites(words: string[], dir: string): string[] {
+  const [verb, ...args] = words;
+  if ((verb ?? "").split("/").pop() !== "pngcrush") return [];
+  const plain = new Set(["-bail", "-blacken", "-brute", "-check", "-double_gamma", "-exit", "-fix", "-force", "-mng", "-nofilecheck", "-q", "-quiet", "-reduce", "-s", "-save", "-v", "-verbose", "-warn"]);
+  const operands: string[] = [];
+  let ext: string | undefined, outDir: string | undefined, overwrite = false, options = true;
+  const clean = (word: string) => word !== "-" && !word.endsWith("/") && !/[*?[\]{}~$`]/.test(word)
+    && !["", ".", ".."].includes(word.split("/").pop() ?? "");
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (options && word.startsWith("-") && word !== "-") {
+      if (plain.has(word)) continue;
+      if (word === "-ow" || word === "-overwrite") { if (overwrite) return []; overwrite = true; continue; }
+      const value = args[++i] ?? "";
+      if (word === "-e" || word === "-ext" || word === "-extension") {
+        if (ext !== undefined || !/^[A-Za-z0-9._-]+$/.test(value) || value === "." || value === "..") return [];
+        ext = value; continue;
+      }
+      if (word === "-d" || word === "-dir" || word === "-directory") {
+        if (outDir !== undefined || !clean(value.replace(/\/+$/, ""))) return [];
+        outDir = value; continue;
+      }
+      if (word === "-m" || word === "-method") { if (!/^[0-9]+$/.test(value) || Number(value) > 200) return []; continue; }
+      if (word === "-c") { if (!/^[0246]$/.test(value)) return []; continue; }
+      if (word === "-f") { if (!/^[0-5]$/.test(value)) return []; continue; }
+      if (word === "-l") { if (!/^[0-9]$/.test(value)) return []; continue; }
+      if (word === "-z") { if (!/^[0-3]$/.test(value)) return []; continue; }
+      if (word === "-bit_depth") { if (!/^(?:1|2|4|8|16)$/.test(value)) return []; continue; }
+      if (word === "-already") { if (!/^[0-9]+$/.test(value)) return []; continue; }
+      if (word === "-rem" || word === "-remove" || word === "-keep") {
+        if (!/^(?:alla|allb|text|[A-Za-z]{4})$/.test(value)) return [];
+        continue;
+      }
+      return [];
+    }
+    if (operands.length && word.startsWith("-")) return [];
+    options = false;
+    if (!clean(word)) return [];
+    operands.push(word);
+  }
+  const modes = [ext !== undefined, outDir !== undefined, overwrite].filter(Boolean).length;
+  if (modes > 1) return [];
+  if (ext !== undefined) {
+    if (!operands.length) return [];
+    return operands.map((file) => {
+      const slash = file.lastIndexOf("/"), base = file.slice(slash + 1), dot = base.lastIndexOf(".");
+      const stem = dot > 0 ? base.slice(0, dot) : base;
+      return path.resolve(dir, file.slice(0, slash + 1) + stem + ext);
+    });
+  }
+  if (outDir !== undefined) {
+    if (!operands.length) return [];
+    return operands.map((file) => path.resolve(dir, outDir, file.split("/").pop()!));
+  }
+  if (overwrite) return operands.length === 1 ? [path.resolve(dir, operands[0]!)] : [];
+  return operands.length === 2 ? [path.resolve(dir, operands[1]!)] : [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and pngcrush outputs, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [
+      ...[...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)),
+      ...pngcrushWrites([verb ?? "", ...rest], dir),
+    ];
   });
 }
 
