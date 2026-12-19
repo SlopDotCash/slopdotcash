@@ -464,6 +464,11 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
     ])
     const recovered = try acquireWith(transient.layer, [ids.merged, ids.left, ids.right])
 
+    const longTransient = try scriptedGit("long-transient", [
+      `${"remote: counting objects ".repeat(20)}fatal: unable to access 'https://github.com/slop-fixtures/merge.git/': The requested URL returned error: 503`,
+    ])
+    const longRecovered = try acquireWith(longTransient.layer, [ids.merged, ids.left, ids.right])
+
     const permanent = try scriptedGit("permanent", [
       `fatal: remote error: upload-pack: not our ref ${ids.merged}`,
     ])
@@ -481,6 +486,8 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
         recoveredSha: recovered?.sha,
         recoveredContent: recovered === null ? "" : hexOfBytes(recovered.bytes),
         transientAttempts: try transient.attempts,
+        longRecoveredSha: longRecovered?.sha,
+        longTransientAttempts: try longTransient.attempts,
         permanentReason,
         permanentAttempts: try permanent.attempts,
         exhaustedReason,
@@ -490,6 +497,8 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
         recoveredSha: expected?.sha,
         recoveredContent: expected === null ? "" : hexOfBytes(expected.bytes),
         transientAttempts: 3,
+        longRecoveredSha: expected?.sha,
+        longTransientAttempts: 2,
         permanentReason: "Public Git object acquisition refused",
         permanentAttempts: 1,
         exhaustedReason: "Public Git object acquisition refused",
