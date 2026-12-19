@@ -112,6 +112,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "adasms-api-key", regex: /\badasms_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "alphie-api-key", regex: /\balph_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "kaffeine-api-key", regex: /\bkaf_live_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "uncompressed-api-key", regex: /\buc_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
