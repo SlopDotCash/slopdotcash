@@ -1,6 +1,6 @@
 import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import { gitAt, gitBytes } from "@repo/platform/git"
+import { gitAt, gitBytes, recoverFiles } from "@repo/platform/git"
 import { sha256Of } from "@repo/platform/git/bytes"
 import { webCrypto } from "@repo/platform/crypto"
 import { github } from "@repo/platform/github"
@@ -11,7 +11,7 @@ import { repositoriesOf } from "../src/journal/build.vibe"
 import type { CorrectionSource } from "../src/corrections/apply/manifest.vibe"
 import { readAcceptedLineRange } from "../src/collect/implementation/acceptedLines.vibe"
 import { implementationFacts } from "../src/collect/implementation/facts.vibe"
-import { nativeLineProofReader, nativeProofReader } from "../src/collect/implementation/native.vibe"
+import { nativeLineProofReader, nativeProofReader, withPublicSnapshots } from "../src/collect/implementation/native.vibe"
 import type { AcceptedImplementationSource, AcceptedLineSource } from "../src/collect/implementation/sources.vibe"
 import type { MergedOutcome } from "../src/collect/merged/wire.vibe"
 import { Graphql } from "../src/ingestion/graphql.vibe"
@@ -755,6 +755,41 @@ layer(NodeServices.layer, { excludeTestServices: true, timeout: "300 seconds" })
       try same(others.map(({ asked }) => asked), [[1, 0, 1, 1], [1, 1, 2, 3], [3, 2, 2, 5], [3, 2, 2, 5], [3, 2, 2, 5], [3, 2, 2, 5]])
       try same(after, before)
       try same([withoutGithub.results, withoutEither.results], [expected, [...Array(3).fill("ImplementationEvidenceUnavailable"), [[], ["PR_1", "PR_2", "PR_3"]]]])
+    })
+  }))
+
+  it.effect('File recovery for an attribution fetches only the named commits and blobs, from the local clone first, and gives the bytes a full repository gives (spec/points/localGitObjects.md, "A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give")', () => scoped(effect {
+    const fs = try FileSystem.FileSystem
+    const root = try fs.makeTempDirectoryScoped({ prefix: "slop-k7-snapshots-" })
+    try withRemote((server) => effect {
+      const { gitDir } = server
+      try fixtureGit(gitDir, ["config", "uploadpack.allowFilter", "true"])
+      const older = try commit(gitDir, "older", { "feature.txt": "older\n", "unread.txt": "unread\n" }, [])
+      const base = try commit(gitDir, "base", { "feature.txt": old, "unread.txt": "unread\n" }, [older])
+      const head = try commit(gitDir, "head", { "feature.txt": changed, "unread.txt": "unread\n" }, [base])
+      const requestOf = (ref: string, path: string) => ({ repository: repository.full_name, repositoryNodeId: repository.node_id, ref, path })
+      const requests = [requestOf(base, "feature.txt"), requestOf(head, "feature.txt"), requestOf(head, "absent.txt")]
+      const held = `${root}/held/${repository.full_name}.git`
+      try fs.makeDirectory(held, { recursive: true })
+      try fixtureGit(held, ["init", "--bare", "--quiet", "--template="])
+      try gitBytes({ args: ["--git-dir", held, "fetch", "--quiet", "--no-tags", `file://${gitDir}`, `${head}:refs/pull/1/head`], limit: 1024 * 1024, seconds: 60 }, "clone failed")
+      const asked = () => Effect.map(fetches(server), (lines) => lines.filter((line) => line.includes("github.com")).length)
+      effect function recovered(clones: string, refs: ReadonlyArray<string> = [base, head]) {
+        provide ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_LOCAL_GIT_DIR: `${root}/${clones}` })) {
+          const before = try asked()
+          const answer = withPublicSnapshots(repository, refs, (directory, fetchBlobs) => effect {
+            const files = try recoverFiles(directory, requests, fetchBlobs)
+            const objects = (try fixtureGit(directory, ["cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype)"])).split("\n")
+            return { files, commits: objects.filter((line) => line.endsWith("commit")).length, blobs: objects.filter((line) => line.endsWith("blob")).length }
+          }) catch (error) => error.message
+          return { answer, asked: (try asked()) - before }
+        }
+      }
+      const whole = try recoverFiles(gitDir, requests)
+      const expected = { files: whole, commits: 2, blobs: 2 }
+      try same(try recovered("held"), { answer: expected, asked: 0 })
+      try same(try recovered("absent"), { answer: expected, asked: 2 })
+      try same((try recovered("held", ["not a commit"])).asked, 0)
     })
   }))
 
