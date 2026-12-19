@@ -11,8 +11,10 @@ function decodedHeaders(headers: Readonly<Record<string, string>>): Array<[strin
 }
 
 /** @throws {RangeError} */
+const bodiless = new Set([204, 205, 304]);
+
 export function replayedAnswer(request: HttpClientRequest.HttpClientRequest, status: number, headers: Readonly<Record<string, string>>, bytes: Uint8Array): HttpClientResponse.HttpClientResponse {
-  return HttpClientResponse.fromWeb(request, new Response(bytes.slice(), { status, headers: decodedHeaders(headers) }));
+  return HttpClientResponse.fromWeb(request, new Response(bodiless.has(status) ? null : bytes.slice(), { status, headers: decodedHeaders(headers) }));
 }
 
 function joined(chunks: ReadonlyArray<Uint8Array>, total: number): Uint8Array {
