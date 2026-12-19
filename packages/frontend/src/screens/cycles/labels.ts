@@ -28,12 +28,12 @@ const contributorStates: Readonly<Record<CycleContributorState, string>> = {
 
 /** @throws {never} */
 export function contributorStateLabel(state: CycleContributorState): string {
-  return contributorStates[state];
+  return Object.hasOwn(contributorStates, state) ? contributorStates[state] : String(state).trim() || "Unknown";
 }
 
 /** @throws {never} */
 export function cycleStateLabel(state: CycleState): string {
-  return cycleStates[state];
+  return Object.hasOwn(cycleStates, state) ? cycleStates[state] : String(state).trim() || "Unknown";
 }
 
 /** @throws {never} */
@@ -43,7 +43,7 @@ export function awaitingApproval(cycle: Lifecycle, nowMs: number): boolean {
 
 /** @throws {never} */
 export function cycleLifecycleLabel(cycle: Lifecycle, nowMs: number): string {
-  return awaitingApproval(cycle, nowMs) ? "Awaiting approval" : cycleStates[cycle.state];
+  return awaitingApproval(cycle, nowMs) ? "Awaiting approval" : cycleStateLabel(cycle.state);
 }
 
 /** @throws {never} */
@@ -57,12 +57,12 @@ export function cycleLifecyclePresentation(cycle: Lifecycle, nowMs: number): Sta
 
 /** @throws {never} */
 export function pointsText(thirds: number): string {
-  return pointsOf(thirds).toLocaleString("en-US");
+  return Number.isFinite(thirds) && thirds >= 0 ? pointsOf(thirds).toLocaleString("en-US") : "—";
 }
 
 /** @throws {never} */
 export function percentText(partsPerMillion: number | bigint): string {
-  if (typeof partsPerMillion === "number" && !Number.isFinite(partsPerMillion)) return `${partsPerMillion}%`;
+  if (typeof partsPerMillion === "number" && !Number.isFinite(partsPerMillion)) return "—";
   const ppm = typeof partsPerMillion === "bigint" ? partsPerMillion : BigInt(Math.round(partsPerMillion));
   const hundredths = ppm >= 0n ? (ppm + 50n) / 100n : -((-ppm + 50n) / 100n);
   const sign = hundredths < 0n ? "-" : "";
