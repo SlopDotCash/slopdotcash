@@ -32,7 +32,7 @@ function rewritten(inner: Fetcher, request: (body: GraphqlBody) => GraphqlBody |
 export function searchCountDrift(inner: Fetcher): Fetcher {
   return rewritten(
     inner,
-    (body) => (body.query.includes("LeaderboardSearchReferences") ? { ...body, variables: { ...body.variables, pageSize: 1 } } : undefined),
+    (body) => ((body.query.includes("LeaderboardSearchReferences") || body.query.includes("LeaderboardSearchIds")) ? { ...body, variables: { ...body.variables, pageSize: 1 } } : undefined),
     (body, data) => {
       if (body.variables?.["after"] === null || body.variables?.["after"] === undefined) return undefined;
       const search = data["search"] as { readonly issueCount: number };
@@ -215,7 +215,7 @@ export function searchCountDriftOnce(inner: Fetcher): Fetcher {
   let left = 1;
   return rewritten(
     inner,
-    (body) => (body.query.includes("LeaderboardSearchReferences") ? { ...body, variables: { ...body.variables, pageSize: 1 } } : undefined),
+    (body) => ((body.query.includes("LeaderboardSearchReferences") || body.query.includes("LeaderboardSearchIds")) ? { ...body, variables: { ...body.variables, pageSize: 1 } } : undefined),
     (body, data) => {
       if (left <= 0 || body.variables?.["after"] === null || body.variables?.["after"] === undefined) return undefined;
       left -= 1;

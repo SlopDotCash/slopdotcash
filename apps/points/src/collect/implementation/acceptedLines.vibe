@@ -3,7 +3,7 @@ import { gitBytes, publicGitArguments } from "@repo/platform/git"
 import { gitObjectId, sha256Of, utf8Text } from "@repo/platform/git/bytes"
 import { isExcludedLineWeightPath } from "../../kernels/scoring/lines.ts"
 import { type LineEdge, type LineHunk, type TextLineWeights, acceptedTextLineWeights, lineHunks } from "./lineage.vibe"
-import type { ImplementationEvidenceUnavailable } from "./native.vibe"
+import { ImplementationEvidenceUnavailable } from "./native.vibe"
 
 export interface AcceptedLineRange {
   readonly baseTree: string
@@ -321,6 +321,6 @@ effect function verifiedLineRange<R>(directory: string, range: AcceptedLineRange
 export effect function readAcceptedLineRange<R>(directory: string, range: AcceptedLineRange, fetchBlobs: FetchBlobs<R>) {
   return verifiedLineRange(directory, range, fetchBlobs) catch effect (error) => {
     if (error._tag === "ImplementationEvidenceUnavailable") throw error
-    return undefined
+    throw new ImplementationEvidenceUnavailable({ message: nativeUnavailable })
   }
 }

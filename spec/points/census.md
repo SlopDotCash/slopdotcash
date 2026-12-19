@@ -679,7 +679,8 @@ pure val currentBandPointsValues = Set(10, 20)
 
 Operator decision, 12 December 2026. A successful collection may save what it
 read as a base file (`slop-collection-base-v2`) so that the next collection
-re-reads only what changed since it. The base records the time of its last
+re-reads only what changed since it. The file is written and read in
+blocks, so its size is not bound by what one write can carry. The base records the time of its last
 full read, the collection mode that produced it (`strict`, `full` or `delta`),
 and the digests of the collector code, the collection rules and the project
 registry it was read under. A later run uses the base only when the rules and
@@ -881,7 +882,14 @@ everything instead. Line proofs, the accepted line counts of a pull request
 with several commits, are kept in the accepted implementation memo under the
 exact commits and trees they read. A `full` or `delta` collection reuses a
 saved proof and saves each proof it reads; a proof that could not be read is
-read again next run. A `strict` collection reads every line proof live and
+read again next run. The memo's audit reads a sampled saved entry live: a line
+proof, an implementation digest or what an earlier pull request was. A live
+read that could not be made (a fetch refused or timed out, Git failed, or
+GitHub gave no answer) is not a difference, and the saved entry is kept. A live
+read that finds another answer, or finds that nothing can be proved, is a
+difference: the run logs the repository and the pull request number, uses the
+live answer from then on and replaces or drops only that entry, and every other
+saved entry stays (operator decision, 18 December 2026). A `strict` collection reads every line proof live and
 neither reuses nor saves one (operator decision, 12 December 2026), so its
 reads and its result are those of a collection from before modes existed,
 whatever the memo holds. A delta can differ from a full read at the same
@@ -912,6 +920,12 @@ pure def lawChangedRowsRecompute(unchangedItem: bool, memberReadAgain: bool): bo
   not(decisionReused(unchangedItem, false, memberReadAgain))
 pure def lawMemberReadAgainRecomputes(unchangedItem: bool, sameRows: bool): bool =
   not(decisionReused(unchangedItem, sameRows, true))
+type AuditedEntry = KeepSavedEntry | TakeLiveEntry | DropEntry
+pure def auditedEntry(read: bool, provable: bool, same: bool): AuditedEntry =
+  if (not(read) or (provable and same)) KeepSavedEntry else if (provable) TakeLiveEntry else DropEntry
+pure def lawUnreadAuditKeepsTheEntry(provable: bool, same: bool): bool = auditedEntry(false, provable, same) == KeepSavedEntry
+pure def lawADifferenceNeverKeepsTheEntry(provable: bool): bool = auditedEntry(true, provable, false) != KeepSavedEntry
+pure def lawUnprovableEntryIsDropped(same: bool): bool = auditedEntry(true, false, same) == DropEntry
 ```
 
 ### A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded
@@ -1076,7 +1090,9 @@ cutoff, so the sample moves from run to run. After the delta's own answers
 are gathered it gathers them a second time, taking every answer from the
 first pass except the sample's, which it reads live through every path that
 reuses a saved answer: the saved acceptance answer, the attribution memo
-entry, the single and joint value decisions and the saved line proof. It
+entry, the single and joint value decisions, the saved line proof and the saved
+implementation digest, the last two of which stand when their live read could
+not be made (operator decision, 18 December 2026). It
 assembles both and compares each sampled item's scored result. A difference
 on an item GitHub reports updated since the time the delta looked back to is
 excused, and so is a difference on an item whose value history has other rows

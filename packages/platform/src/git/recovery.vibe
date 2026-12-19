@@ -11,65 +11,69 @@ import { gitBytes } from "./process.vibe"
 
 const unavailable = "Immutable file recovery is unavailable"
 
-interface Snapshot {
-  readonly sha: string
-  readonly files: ReadonlyMap<string, { readonly mode: string; readonly sha: string }>
-}
-
 effect function recoveryBytes(repository: string, args: ReadonlyArray<string>, limit = 8 * 1024 * 1024) {
   return try gitBytes({ args: ["--git-dir", repository, ...args], limit, seconds: 30 }, unavailable)
 }
 
-effect function snapshotOf(repository: string, ref: string) {
+effect function treeOf(repository: string, ref: string) {
   const sha = (utf8Text(try recoveryBytes(repository, ["rev-parse", `${ref}^{tree}`])) ?? "").trim()
   if (!objectId.test(sha)) throw refused("Invalid recovery tree")
-  const text = utf8Text(try recoveryBytes(repository, ["ls-tree", "-r", "-z", "--full-tree", ref]))
+  return sha
+}
+
+effect function entryOf(repository: string, ref: string, path: string) {
+  const text = utf8Text(try recoveryBytes(repository, ["ls-tree", "-z", "--full-tree", ref, "--", `:(literal)${path}`], 64 * 1024))
   if (text === undefined) throw refused("Invalid recovery tree entry")
   const rows = text.split("\0")
   if (rows.pop() !== "") throw refused("Incomplete recovery tree")
-  const files = new Map<string, { mode: string; sha: string }>()
-  for (const row of rows) {
-    const match = /^([0-7]{6}) (?:blob|commit) ([a-f0-9]{40})\t([\s\S]+)$/u.exec(row)
-    if (match === null || files.has(match[3])) throw refused("Invalid recovery tree entry")
-    files.set(match[3], { mode: match[1], sha: match[2] })
-  }
-  return { sha, files } satisfies Snapshot
+  if (rows.length === 0) return undefined
+  const match = rows.length === 1 ? /^([0-7]{6}) (blob|commit|tree) ([a-f0-9]{40})\t([\s\S]+)$/u.exec(rows[0] ?? "") : null
+  if (match === null || match[4] !== path) throw refused("Invalid recovery tree entry")
+  return match[2] === "tree" ? undefined : { mode: match[1], sha: match[3] }
 }
 
 function regular(mode: string): mode is FileMode {
   return mode === "100644" || mode === "100755"
 }
 
-export effect function recoverFiles(repository: string, requests: ReadonlyArray<FileRequest>) {
-  const entries: RecoveredEntry[] = []
-  const blobs = new Map<string, RecoveredBlob>()
-  const snapshots = new Map<string, Snapshot>()
-  let expanded = 0
+interface LocatedFile {
+  readonly request: FileRequest
+  readonly treeSha: string
+  readonly mode: FileMode | null
+  readonly blobSha: string | null
+}
+
+export effect function recoverFiles<E = never, R = never>(repository: string, requests: ReadonlyArray<FileRequest>, fetchBlobs?: (blobs: ReadonlyArray<string>) => void!E!R) {
+  const located: LocatedFile[] = []
+  const trees = new Map<string, string>()
   for (const request of requests) {
     if (!validFileRequest(request)) throw refused("Invalid recovery selection")
-    const snapshot = snapshots.get(request.ref) ?? try snapshotOf(repository, request.ref)
-    snapshots.set(request.ref, snapshot)
-    const file = snapshot.files.get(request.path)
+    const treeSha = trees.get(request.ref) ?? try treeOf(repository, request.ref)
+    trees.set(request.ref, treeSha)
+    const file = try entryOf(repository, request.ref, request.path)
     const mode = file === undefined || !regular(file.mode) ? null : file.mode
-    let blob = file === undefined || mode === null ? undefined : blobs.get(file.sha)
-    if (file !== undefined && mode !== null && blob === undefined) {
-      const size = Number((utf8Text(try recoveryBytes(repository, ["cat-file", "-s", file.sha])) ?? "").trim())
-      if (!Number.isSafeInteger(size) || size < 0 || size > VALUE_FILE_EXPANSION_LIMIT - expanded) throw refused("Recovery expansion exceeds limit")
-      const bytes = try recoveryBytes(repository, ["cat-file", "blob", file.sha], VALUE_FILE_EXPANSION_LIMIT)
-      if (bytes.length !== size || gitObjectId("blob", bytes) !== file.sha) throw refused("Recovery blob changed")
-      expanded += bytes.length
-      blob = { sha: file.sha, sha256: sha256Of(bytes), size, gzipBase64: gzipBase64(bytes) }
-      blobs.set(file.sha, blob)
-    }
-    entries.push({
-      repository: request.repository,
-      repositoryNodeId: request.repositoryNodeId,
-      ref: request.ref,
-      path: request.path,
-      treeSha: snapshot.sha,
-      mode: blob === undefined ? null : mode,
-      blobSha: blob?.sha ?? null,
-    })
+    located.push({ request, treeSha, mode, blobSha: file === undefined || mode === null ? null : file.sha })
   }
-  return { inputSha256: fileRequestsSha256(requests), entries, blobs: [...blobs.values()] } satisfies FileRecovery
+  const wanted = [...new Set(located.flatMap((file) => file.blobSha === null ? [] : [file.blobSha]))]
+  if (fetchBlobs !== undefined && wanted.length > 0) try fetchBlobs(wanted)
+  const blobs: RecoveredBlob[] = []
+  let expanded = 0
+  for (const sha of wanted) {
+    const size = Number((utf8Text(try recoveryBytes(repository, ["cat-file", "-s", sha])) ?? "").trim())
+    if (!Number.isSafeInteger(size) || size < 0 || size > VALUE_FILE_EXPANSION_LIMIT - expanded) throw refused("Recovery expansion exceeds limit")
+    const bytes = try recoveryBytes(repository, ["cat-file", "blob", sha], VALUE_FILE_EXPANSION_LIMIT)
+    if (bytes.length !== size || gitObjectId("blob", bytes) !== sha) throw refused("Recovery blob changed")
+    expanded += bytes.length
+    blobs.push({ sha, sha256: sha256Of(bytes), size, gzipBase64: gzipBase64(bytes) })
+  }
+  const entries: RecoveredEntry[] = located.map(({ request, treeSha, mode, blobSha }) => ({
+    repository: request.repository,
+    repositoryNodeId: request.repositoryNodeId,
+    ref: request.ref,
+    path: request.path,
+    treeSha,
+    mode,
+    blobSha,
+  }))
+  return { inputSha256: fileRequestsSha256(requests), entries, blobs } satisfies FileRecovery
 }
