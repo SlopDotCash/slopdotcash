@@ -67,9 +67,9 @@ export function boundedSource(text: string): string {
 
 /** @throws {never} */
 //@ pure
-export function cut(text: string): string {
-  if (text.length <= echoLimit) return text;
-  const capped = text.slice(0, echoLimit);
+export function cut(text: string, limit: number = echoLimit): string {
+  if (text.length <= limit) return text;
+  const capped = text.slice(0, limit);
   const last = capped.charCodeAt(capped.length - 1);
   return last >= 0xd800 && last <= 0xdbff ? capped.slice(0, capped.length - 1) : capped;
 }
