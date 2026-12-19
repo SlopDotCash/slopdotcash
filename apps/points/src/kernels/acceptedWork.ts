@@ -28,7 +28,12 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
 
 /** @throws {never} */
 export function latestRevisions<R extends Revision>(revisions: ReadonlyArray<R>): ReadonlyArray<R> {
-  return [...new Map(revisions.map((row) => [row.award.key, row] as const)).values()];
+  const latest = new Map<string, R>();
+  for (const row of revisions) {
+    latest.delete(row.award.key);
+    latest.set(row.award.key, row);
+  }
+  return [...latest.values()];
 }
 
 /** @throws {never} */
