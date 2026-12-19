@@ -17,6 +17,8 @@ export const minimumGraphqlPageSize = 1
 export const detailBatchSize = 25
 export const reviewDetailBatchSize = 100
 export const maxGraphqlRequestAttempts = 5
+export const maxSecondaryRests = 10
+export const maxSecondaryRestMs = 3_600_000
 export const graphqlRequestTimeoutMs = 60_000
 export const maxGraphqlResponseBytes = 64 * 1024 * 1024
 export const minimumStartingRateLimit = 900
@@ -65,7 +67,12 @@ export error CommitStatisticsUnavailable { message: string; ids: ReadonlyArray<s
 
 export type GraphqlFailure = GraphqlFailed | GraphqlUpstream | GraphqlBoundary | BudgetExceeded | SourceNodeUnavailable | CommitStatisticsUnavailable
 
-type Attempt = { readonly data: JsonRecord } | { readonly again: "backoff" | "rested"; readonly narrow: boolean }
+type Attempt = { readonly data: JsonRecord } | { readonly limitedMs: number } | { readonly again: "backoff" | "rested"; readonly narrow: boolean }
+
+interface Rests {
+  readonly count: number
+  readonly restedMs: number
+}
 
 export service Graphql {
   execute(document: string, variables?: Variables, options?: ExecuteOptions): JsonRecord!GraphqlFailure
@@ -325,7 +332,7 @@ export function graphqlClient(options: GraphqlOptions) {
       return exchange
     }
 
-    effect function attempted(document: string, variables: Variables, options: ExecuteOptions, restPath: string | undefined, attempt: number, alone: boolean) {
+    effect function attempted(document: string, variables: Variables, options: ExecuteOptions, restPath: string | undefined, attempt: number, alone: boolean, rests: Rests) {
       const label = restPath === undefined ? "GitHub GraphQL" : "GitHub comparison"
       if (restPath === undefined && alone) try window.ensureBudget(1)
       const sent = window.sent()
@@ -352,9 +359,9 @@ export function graphqlClient(options: GraphqlOptions) {
       const retryableStatus = gatewayFailures.includes(status) || (restPath !== undefined && (try comparisonBuildTimedOut(status, body)))
       if (retryableStatus && attempt < maxGraphqlRequestAttempts) return { again: "backoff", narrow: true } satisfies Attempt
       const secondary = try secondaryRateLimitDelayMs(status, headers, body)
-      if (secondary !== undefined && attempt < maxGraphqlRequestAttempts) {
+      if (secondary !== undefined && rests.count < maxSecondaryRests && rests.restedMs + secondary <= maxSecondaryRestMs) {
         try resting(secondary, "secondary")
-        return { again: "rested", narrow: false } satisfies Attempt
+        return { limitedMs: secondary } satisfies Attempt
       }
       const payload = try parsedText(body)
       if (payload !== undefined) {
@@ -375,12 +382,21 @@ export function graphqlClient(options: GraphqlOptions) {
 
     effect function executeRequest(document: string, variables: Variables, options: ExecuteOptions, restPath: string | undefined) {
       let active = variables
-      for (let attempt = 1; attempt <= maxGraphqlRequestAttempts; attempt += 1) {
+      let rests: Rests = { count: 0, restedMs: 0 }
+      let attempt = 1
+      while (attempt <= maxGraphqlRequestAttempts) {
         const current = active
-        const outcome: Attempt = try gate.during(restPath === undefined ? "graphql" : "rest", ({ alone }) => attempted(document, current, options, restPath, attempt, alone))
+        const number = attempt
+        const rested = rests
+        const outcome: Attempt = try gate.during(restPath === undefined ? "graphql" : "rest", ({ alone }) => attempted(document, current, options, restPath, number, alone, rested))
         if ("data" in outcome) return outcome.data
+        if ("limitedMs" in outcome) {
+          rests = { count: rested.count + 1, restedMs: rested.restedMs + outcome.limitedMs }
+          continue
+        }
         if (outcome.narrow) active = narrowedPageSize(active) ?? active
         if (outcome.again === "backoff") try backoff(attempt)
+        attempt += 1
       }
       throw new GraphqlFailed({ message: "GitHub GraphQL request did not produce a response" })
     }
