@@ -12,5 +12,8 @@ describe("sponsor programme amount accumulation", () => {
     expect(availableMinor(deposited, "0", "0", "0")).toBe(((1n << 128n) - 1n) * 3n);
     expect(addMinor(deposited, 1n)).toBe((((1n << 128n) - 1n) * 3n + 1n).toString());
     expect(statusFromMinor("0", "0", "0", availableMinor(deposited, "0", "0", "0"))).toBe("active");
+    expect(addMinor("10", -25n)).toBe("0");
+    expect(addMinor("10", -10n)).toBe("0");
+    expect(addMinor("10", -3n)).toBe("7");
   });
 });
