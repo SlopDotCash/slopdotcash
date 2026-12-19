@@ -41,10 +41,13 @@ export function Pagination({
   const backRef = useRef<HTMLButtonElement>(null);
   const forwardRef = useRef<HTMLButtonElement>(null);
   const pendingFocusRef = useRef<"back" | "forward" | null>(null);
-  if (state.pages === 1) return null;
+  const pages = Number.isFinite(state.pages) ? Math.floor(state.pages) : 0;
+  if (pages < 2) return null;
+  const page = Number.isFinite(state.page) ? Math.min(pages, Math.max(1, Math.floor(state.page))) : 1;
+  const shown = { ...state, page, pages };
   const move = (event: PageEvent, target: "back" | "forward", other: RefObject<HTMLButtonElement | null>) => {
-    if (!enabled(state, event)) return;
-    if (!enabled(step(state, event), event)) {
+    if (!enabled(shown, event)) return;
+    if (!enabled(step(shown, event), event)) {
       other.current?.focus();
       if (document.activeElement !== other.current) pendingFocusRef.current = target;
     }
@@ -63,15 +66,15 @@ export function Pagination({
             node.focus();
           }
         }}
-        disabled={!enabled(state, { type: "back" })}
+        disabled={!enabled(shown, { type: "back" })}
         onClick={() => move({ type: "back" }, "forward", forwardRef)}
       >
         <ArrowLeft aria-hidden />
       </Button>
       <span role="status" className="font-mono text-sm text-muted-foreground tabular-nums">
-        <span className="sr-only">{pageLabel(state.page, state.pages)}</span>
+        <span className="sr-only">{pageLabel(shown.page, shown.pages)}</span>
         <span aria-hidden>
-          {state.page} / {state.pages}
+          {shown.page} / {shown.pages}
         </span>
       </span>
       <Button
@@ -85,7 +88,7 @@ export function Pagination({
             node.focus();
           }
         }}
-        disabled={!enabled(state, { type: "forward" })}
+        disabled={!enabled(shown, { type: "forward" })}
         onClick={() => move({ type: "forward" }, "back", backRef)}
       >
         <ArrowRight aria-hidden />
