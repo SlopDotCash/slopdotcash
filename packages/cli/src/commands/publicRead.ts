@@ -19,6 +19,9 @@ function declaredByteLength(response: Response): number | undefined {
 
 export async function readText(origin: string, pathname: string, maxBytes: number): Promise<string> {
   const baseOrigin = new URL(origin).origin;
+  if (pathname.includes("#")) {
+    throw new Error(`${pathname} carries a fragment, which a public record path must not`);
+  }
   let target = new URL(pathname, baseOrigin);
   if (target.origin !== baseOrigin) {
     throw new Error(`${pathname} escapes origin ${baseOrigin}`);
