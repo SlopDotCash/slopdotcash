@@ -629,6 +629,26 @@ function findJsonSpans(text: string): JsonSpan[] {
   return spans;
 }
 
+// JSON.parse keeps only the last of duplicate keys, so a span like
+// {"api_key":"<secret>","api_key":"[REDACTED]"} parses clean while its
+// original bytes still carry the first secret. A span repeating a key is
+// never byte-preserved: it is re-serialized from the redacted parse, and
+// the scanner flags it when that re-serialization differs.
+function jsonSpanHasDuplicateKeys(raw: string): boolean {
+  const seen = new Set<string>();
+  for (const m of raw.matchAll(/"((?:[^"\\]|\\.)*)"\s*:/g)) {
+    let key = m[1]!;
+    try {
+      key = JSON.parse(`"${key}"`) as string;
+    } catch {
+      // Keep the raw spelling; duplicates of it still count.
+    }
+    if (seen.has(key)) return true;
+    seen.add(key);
+  }
+  return false;
+}
+
 function redactJsonSpans(text: string): string {
   const spans = findJsonSpans(text);
   if (spans.length === 0) return text;
@@ -639,9 +659,10 @@ function redactJsonSpans(text: string): string {
     const redacted = redactValueInner(span.parsed, new WeakSet<object>());
     // Benign JSON stays byte-identical (spacing and key order included);
     // only a span that actually held a secret is re-serialized.
+    const raw = text.slice(span.start, span.end + 1);
     out +=
-      JSON.stringify(redacted) === JSON.stringify(span.parsed)
-        ? text.slice(span.start, span.end + 1)
+      JSON.stringify(redacted) === JSON.stringify(span.parsed) && !jsonSpanHasDuplicateKeys(raw)
+        ? raw
         : JSON.stringify(redacted);
     cursor = span.end + 1;
   }
@@ -653,6 +674,24 @@ function jsonSpanHasSecret(text: string): boolean {
     const inner: SecretMatch[] = [];
     scanSecretsInner(span.parsed, "$json", inner, new WeakSet<object>());
     if (inner.length > 0) return true;
+    const raw = text.slice(span.start, span.end + 1);
+    if (jsonSpanHasDuplicateKeys(raw)) {
+      // The parse dropped every duplicate but the last; flag the span when
+      // a dropped occurrence carried a secret field or credential shape.
+      for (const pattern of SECRET_VALUE_PATTERNS) {
+        pattern.regex.lastIndex = 0;
+        if (pattern.regex.test(raw)) return true;
+      }
+      for (const m of raw.matchAll(/"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
+        let key = m[1]!;
+        try {
+          key = JSON.parse(`"${key}"`) as string;
+        } catch {
+          // Raw spelling is enough for the field-name check.
+        }
+        if (isSecretKeyName(key) && m[2] !== "" && m[2] !== REDACTED) return true;
+      }
+    }
   }
   return false;
 }
@@ -914,7 +953,13 @@ const CONTAINER_ADAPTERS: readonly ContainerAdapter[] = [
         if (typeof entry === "string") {
           out.append(cleanName, secretField ? (entry === "" ? "" : REDACTED) : redactStringSecrets(entry));
         } else {
-          out.append(cleanName, secretField ? REDACTED : (entry as string));
+          // A file/blob part cannot be read synchronously, so its contents
+          // are uninspectable here: credential text inside an upload under
+          // a benign field name would otherwise survive both walkers.
+          // Replace the part with the redaction marker (as for a secret
+          // field) and let the scanner flag the original the same way, so
+          // the redacted form scans clean.
+          out.append(cleanName, REDACTED);
         }
       }
       return out;
@@ -937,6 +982,10 @@ const CONTAINER_ADAPTERS: readonly ContainerAdapter[] = [
           }
         } else if (isSecretKeyName(name) || isSecretParamName(name)) {
           out.push({ path: `${path}.${name}`, reason: `unredacted-secret-field:${name}` });
+        } else {
+          // Uninspectable file/blob contents: redaction replaces the part,
+          // so detection flags it too rather than reporting clean.
+          out.push({ path: `${path}.${name}`, reason: "unredacted-secret-form-file" });
         }
       }
     },
@@ -1160,13 +1209,22 @@ function redactValueInner(
       const keyName = typeof key === "string" ? key : (key.description ?? "");
       const secretKey = isSecretKeyName(keyName) ? keyName : inheritedSecretKey;
       const entry: unknown = descriptor.value;
+      // The key itself can be the credential (a token used as a property
+      // name), for symbol and non-enumerable keys just as for enumerable
+      // ones; never copy such a key verbatim.
+      const cleanKey: string | symbol = isSecretBearingKey(keyName)
+        ? typeof key === "string"
+          ? uniqueRedactedKey(usedKeys)
+          : Symbol(REDACTED)
+        : key;
+      if (typeof cleanKey === "string") usedKeys.add(cleanKey);
       const redactedEntry =
         secretKey !== undefined && typeof entry === "string"
           ? entry.length === 0
             ? ""
             : REDACTED
           : redactValueInner(entry, seen, secretKey, keyName);
-      Object.defineProperty(out, key, {
+      Object.defineProperty(out, cleanKey, {
         value: redactedEntry,
         enumerable: descriptor.enumerable,
         writable: true,
@@ -1404,8 +1462,15 @@ function scanSecretsInner(
       if (!descriptor || !("value" in descriptor)) continue;
       if (key === "toJSON" && typeof descriptor.value === "function") continue;
       const keyName = typeof key === "string" ? key : (key.description ?? "");
-      const childPath =
-        typeof key === "string" ? `${currentPath}.${key}` : `${currentPath}.[symbol:${keyName}]`;
+      const secretBearing = isSecretBearingKey(keyName);
+      if (secretBearing) {
+        out.push({ path: `${currentPath}.[key]`, reason: "unredacted-secret-key" });
+      }
+      const childPath = secretBearing
+        ? `${currentPath}.[value]`
+        : typeof key === "string"
+          ? `${currentPath}.${key}`
+          : `${currentPath}.[symbol:${keyName}]`;
       const nextSecretKey = isSecretKeyName(keyName) ? keyName : inheritedSecretKey;
       scanSecretsInner(descriptor.value, childPath, out, seen, nextSecretKey, keyName);
     }
