@@ -110,9 +110,9 @@ effect function readFrom(path: string) {
   }
 }
 
-effect function writeTo(path: string) {
+effect function writeTo(path: string, saved = collection) {
   provide ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_COLLECTION_BASE_OUT: path })) {
-    try writeBaseToEnv({ ...meta, format: collectionBaseFormat, collection })
+    try writeBaseToEnv({ ...meta, format: collectionBaseFormat, collection: saved })
   }
 }
 
@@ -129,6 +129,25 @@ it.live('A missing base file is no base, and a written base is read back (spec/p
         assert.isUndefined(missing)
         assert.strictEqual(read?.codeDigest, "code-1")
         expect(read?.collection).toEqual(collection)
+      })
+    })
+  }
+})
+
+it.live('A base larger than one block is written and read whole (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
+  provide NodeServices.layer, webCrypto {
+    const fs = try FileSystem.FileSystem
+    try scoped(effect {
+      const path = `${try fs.makeTempDirectoryScoped()}/base.json`
+      const large = { ...collection, work: { outcomes: Array.from({ length: 20 }, (_, index) => ({ id: `PR_${index}`, body: `${index}é`.repeat(400_000) })) } } as unknown as Collection
+      try writeTo(path, large)
+      const written = try fs.readFile(path)
+      const expected = try encodeBase(large, meta)
+      const read = try readFrom(path)
+      try Effect.try(() => {
+        assert.isAbove(written.length, 2 * 8_388_608)
+        assert.isTrue(written.length === expected.length && written.every((byte, at) => byte === expected[at]))
+        expect(read?.collection).toEqual(large)
       })
     })
   }

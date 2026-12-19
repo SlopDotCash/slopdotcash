@@ -10,6 +10,7 @@ import { type BeaconEvidence, type SiteEnvironment, analyticsMayLoad } from "@re
 import { extraRouteHead, extraRouteOf } from "@repo/frontend/app/extraRouteHead"
 import { initial, open } from "../../gen/app.ts"
 import { segmentsOf } from "../address.ts"
+import { countedLink } from "./countedLink.ts"
 import { documentHead } from "../head.ts"
 
 module subtle {
@@ -201,6 +202,8 @@ effect function blogFileResponse(environment: string | undefined, blog: BlogRead
 }
 
 effect function served(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined, blog: BlogReads, request: globalThis.Request) {
+  const counted = countedLink(request)
+  if (counted !== undefined) return counted
   const live = try liveDataResponse(data, request)
   if (live !== undefined) return live
   const file = try blogFileResponse(environment, blog, request)

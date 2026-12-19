@@ -1,4 +1,4 @@
-// spec/points/collectionMemo.md, "Story: Reach the same collection with fewer reads"; spec/points/collectionMemo.md, "Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection"; spec/points/collectionMemo.md, "A collection runs in full without a usable memo, when forced or when the attribution rules changed"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
+// spec/points/collectionMemo.md, "Story: Reach the same collection with fewer reads"; spec/points/collectionMemo.md, "Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection"; spec/points/collectionMemo.md, "A collection runs in full without a usable memo, when forced or when the attribution rules changed"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { randomId, sha256Hex, utf8 } from "@repo/platform/crypto"
 import { type CommitLine, type Event, type MemoFile, type MemoRun, type ModeReason, type RunContext, Rejected, auditOneIn, auditedAt, carriedPrior, changedCodeAuditOneIn, commitLineFor, enabled, fullIntervalMs, initial, machineOver, memoWithinBounds, trustedMemoUse } from "../../../gen/points__collectionMemo.effect.vibe"
@@ -12,7 +12,7 @@ export const attributionAuditOneIn = auditOneIn
 export const attributionChangedCodeAuditOneIn = changedCodeAuditOneIn
 export const attributionRulesVersion = 2
 export const ATTRIBUTION_RULES_VERSION = attributionRulesVersion
-export const attributionRulesDigest = "f36651fc85381a6d669d632b9241f83d6973cbca409b3fef7c91392131f103fe"
+export const attributionRulesDigest = "893c7946f5af6867b37f35d7f060e428eb16491fa9ad79da1ba138a57fab0464"
 export const attributionRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/slopbot/src/value/collect/attributionMemo.vibe" },
   { path: "apps/slopbot/src/value/collect/discussion.vibe" },
@@ -526,6 +526,7 @@ export interface MemoSession {
   canReuse(outcomeId: string, sample: number): boolean
   reuse(outcomeId: string, sample: number): AttributionMemoEntry!Rejected
   computeLive(outcomeId: string, live: LiveAnswer): void!Rejected
+  forget(outcomeIds: ReadonlyArray<string>): void
   snapshotWritten(): void!Rejected
   memoKept(kept: boolean, producedAtMs: number): void!Rejected
   serialize(cutoffAt: string, producedAt: string): string
@@ -774,6 +775,9 @@ export effect function openSession(options: OpenMemoOptions) {
       const version = live.kind === "fenced" ? versions.of(versionKey(live.entry)) : versions.of(`unfenced\0${outcomeId}`)
       run = try machine.send({ type: "computeLive", outcomeId: outcomes.of(outcomeId), version, result: resultOf(live), held: heldOf(live), fenced: live.kind === "fenced" })
       recordedEntry(outcomeId, live)
+    },
+    forget(outcomeIds: ReadonlyArray<string>) {
+      for (const id of outcomeIds) next.delete(id)
     },
     effect snapshotWritten() {
       try answering()

@@ -27,6 +27,7 @@ export interface PreviousImplementationInput {
   readonly sources: ReadonlyArray<AcceptedImplementationPredecessor>
   readonly memo: ImplementationMemo | undefined
   readonly carriedOrdinaryOids: ReadonlySet<string>
+  readonly differed: (pullRequestId: string) => void!!
 }
 
 const sourceChanged = "Previous implementation source identity changed"
@@ -142,7 +143,7 @@ export effect function readPreviousImplementationSources(input: PreviousImplemen
     if (saved !== undefined && (observation === undefined || observation.kind === "unresolved")) continue
     if (observation === undefined) continue
     if (saved !== undefined && observation.kind !== "unresolved" && memo !== undefined) {
-      try memo.auditPrevious(saved, candidate, observation)
+      if (!(try memo.auditPrevious(repositoryNodeId, candidate, observation))) try input.differed(candidate.id)
       audited.delete(candidate.id)
     }
     if (observation.kind !== "unresolved" && memo !== undefined) try memo.rememberPrevious(repositoryNodeId, candidate, observation)
