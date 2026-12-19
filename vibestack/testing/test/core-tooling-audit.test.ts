@@ -146,6 +146,20 @@ describe("redact.ts secret leak and DAG fixes", () => {
   });
 });
 
+describe("redact.ts fixed-prefix API keys", () => {
+  it("redacts NeuralRepo and Clouisle and VisIQ and RenderIO API keys and flags them in findSecrets", () => {
+    const hex = "0123456789abcdef".repeat(4);
+    for (const token of [`nrp_${hex}`, `clou_${hex}`, `vq_prod_${hex}`, `vq_test_${hex}`, `ffsk_${hex}`]) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `prefixes nrp_ clou_ vq_prod_ vq_test_ ffsk_ short nrp_${"a".repeat(63)} long clou_${"b".repeat(65)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+});
+
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
   it("catches machine/casts intersection, index-type, and branded-alias bypasses and blocks src/gen exemption", async () => {
     const { ESLint, js, tseslint } = await loadEslintTools();
