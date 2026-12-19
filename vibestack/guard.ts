@@ -273,11 +273,81 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The output file an `opusenc` run writes, plus its `--save-range` file when named, when its documented options name one audio input and one output; nothing for help, version, or anything unrecognized. */
+function opusencWrites(args: string[]): string[] {
+  const flags = new Set(["quiet", "vbr", "cvbr", "hard-cbr", "music", "speech", "downmix-mono", "downmix-stereo", "no-phase-inv", "discard-comments", "discard-pictures", "raw", "ignorelength"]);
+  const unclaimable = (value: string) => !value || value === "-" || ["/dev/null", "/dev/stdout", "/dev/stderr"].includes(value)
+    || value.startsWith("~") || /[*?[\]{}$`]/.test(value) || value.endsWith("/") || [".", ".."].includes(path.basename(value));
+  const positiveInt = (value: string) => /^\d+$/.test(value) && Number(value) > 0;
+  let raw = false;
+  let saveRange: string | undefined;
+  const take = (name: string, value: string): boolean => {
+    if (!value || /[$`]/.test(value)) return false;
+    if (name === "save-range") {
+      if (saveRange !== undefined || unclaimable(value)) return false;
+      saveRange = value;
+      return true;
+    }
+    if (name === "bitrate") return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) && Number(value) >= 6 && Number(value) <= 256;
+    if (name === "comp") return /^\d+$/.test(value) && Number(value) <= 10;
+    if (name === "framesize") return ["2.5", "5", "10", "20", "40", "60"].includes(value);
+    if (name === "expect-loss") return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) && Number(value) <= 100;
+    if (name === "max-delay") return /^\d+$/.test(value) && Number(value) <= 1000;
+    if (name === "tracknumber" || name === "raw-bits" || name === "raw-rate" || name === "raw-chan") return positiveInt(value);
+    if (name === "date") {
+      const match = /^(\d{4})(?:-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\d|3[01]))?)?$/.exec(value);
+      return match !== null;
+    }
+    if (name === "comment") return /^[^=\s]+=[^\s].*$/.test(value);
+    if (name === "picture") {
+      const parts = value.split("|");
+      return parts.length <= 5 && !unclaimable(parts[parts.length - 1]!);
+    }
+    if (name === "padding") return /^\d+$/.test(value);
+    if (name === "raw-endianness") return value === "0" || value === "1";
+    if (name === "serial") return /^-?\d+$/.test(value);
+    if (name === "set-ctl-int") return /^(?:s:)?[A-Za-z0-9_]+=-?\d+$/.test(value);
+    return ["title", "artist", "album", "genre"].includes(name);
+  };
+  const positional: string[] = [];
+  let rest = false;
+  for (let at = 0; at < args.length; at++) {
+    const arg = args[at]!;
+    if (rest || arg === "-" || !arg.startsWith("-")) { positional.push(arg); continue; }
+    if (arg === "--") { rest = true; continue; }
+    if (!arg.startsWith("--")) return [];
+    const eq = arg.indexOf("=");
+    const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+    const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+    if (name === "help" || name === "version" || name === "help-picture") return [];
+    if (flags.has(name)) {
+      if (inline !== undefined) return [];
+      if (name === "raw") raw = true;
+      continue;
+    }
+    let value = inline;
+    if (value === undefined) {
+      const next = args[at + 1];
+      if (next === undefined || (next.startsWith("-") && next !== "-" && !/^-(\d|\.\d)/.test(next))) return [];
+      value = next;
+      at++;
+    }
+    if (!take(name, value)) return [];
+  }
+  if (positional.length !== 2) return [];
+  const [input, output] = positional as [string, string];
+  if (unclaimable(output)) return [];
+  if (input !== "-" && (unclaimable(input) || (!raw && !/\.(?:wav|wave|aif|aiff|flac|ogg|oga)$/i.test(input)))) return [];
+  return saveRange === undefined ? [output] : [output, saveRange];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and an `opusenc` output file, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const encoded = verb === "opusenc" ? opusencWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...encoded].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
