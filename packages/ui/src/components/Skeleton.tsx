@@ -82,10 +82,11 @@ const shapes: Record<Exclude<SkeletonShape, "line">, { count: number; className:
 
 /** A placeholder in the shape of content still loading, standing still under reduced motion; it may sit inside running text. */
 export function Skeleton({ shape = "line", count, label, className, ...props }: SkeletonProps) {
-  const named = label ? { role: "status", "aria-label": label } : { "aria-hidden": true };
+  const name = label?.trim();
+  const named = name ? { role: "status", "aria-label": name } : { "aria-hidden": true };
   if (shape === "line") return <span {...named} className={cn("h-4 w-full", bar, className)} {...props} />;
   const { count: shown, className: layout, item } = shapes[shape];
-  const total = count ?? shown;
+  const total = count !== undefined && Number.isFinite(count) && count >= 0 ? Math.floor(count) : shown;
   return (
     <span {...named} className={cn(layout, className)} {...props}>
       {Array.from({ length: total }, (_, index) => item(index, total))}
