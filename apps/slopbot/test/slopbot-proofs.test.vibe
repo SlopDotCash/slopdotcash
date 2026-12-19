@@ -382,6 +382,7 @@ it.live(`Omitted counts come only from hash-verified text, a truncated patch sta
       ? undefined
       : { ...logo, addedBinary: { ...proof, contentBase64: base64Text(textBytes("forged bytes")) } }
     const digest = try Effect.try(() => jsonDigest(recovered))
+    const nonFinite = try Effect.forEach([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY], (amount) => Effect.flip(Effect.try({ try: () => jsonDigest({ files: recovered, sizes: [{ size: amount }] }), catch: (error) => error instanceof TypeError ? error.message : String(error) })))
     try same({
       lines: recovered.map((file) => [file.filename, fileLines(file)]),
       patches: [app === undefined ? undefined : hasCompleteValuePatch(app), fix === undefined ? undefined : valuePatch(fix), readme?.fullComparison === undefined],
@@ -398,6 +399,7 @@ it.live(`Omitted counts come only from hash-verified text, a truncated patch sta
         fix?.addedBinary,
       ],
       digest: digest === sha256Of(JSON.stringify(recovered)),
+      nonFinite,
     }, {
       lines: [
         ["app.ts", { lineSource: "ComparedText", patchAdded: 0, patchRemoved: 0, additions: 2, deletions: 1, textVerified: true }],
@@ -409,6 +411,7 @@ it.live(`Omitted counts come only from hash-verified text, a truncated patch sta
       totals: [true, false],
       binary: [true, true, logoBytes.length, true, false, undefined],
       digest: true,
+      nonFinite: Array.from({ length: 3 }, () => "Evidence contains non-JSON data"),
     })
     try same(try recoveredText(world), {
       addedHolds: [undefined, undefined, undefined],
