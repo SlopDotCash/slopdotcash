@@ -273,11 +273,87 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The tag file a ctags or etags run writes: the last `-f`/`-o` value, else `tags` (or `TAGS` in etags mode),
+ * resolved where it runs. Only the documented forms whose output is certain are claimed: options precede the
+ * source files, a run needs a source file or recursion, and `-f -`, `-x`, `--filter`, `--list-…`, `--help`,
+ * `--version`, `--print-language`, `-L` and `--options…` (whose file may itself name an output), an
+ * xref/json output format, `--`, unknown flags, missing values and a wildcard or substitution output claim
+ * nothing.
+ */
+function ctagsWrites(words: string[], dir: string): string[] {
+  const [verb, ...args] = words;
+  if (verb !== "ctags" && verb !== "etags") return [];
+  if (args.some((word) => /[$`]/.test(word))) return [];
+  let output: string | undefined;
+  let etags = verb === "etags";
+  let recurse = false;
+  let operands = 0;
+  const boolValue = (value: string | undefined) => value === undefined || /^(?:yes|no|1|0|on|off|true|false)$/.test(value);
+  const truthy = (value: string | undefined) => value === undefined || /^(?:yes|1|on|true)$/.test(value);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (operands > 0 || !word.startsWith("-")) { operands++; continue; }
+    if (word === "-") return [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (["--append", "--links", "--quiet", "--verbose", "--if0", "--line-directives"].includes(name)) {
+        if (!boolValue(value)) return [];
+      } else if (name === "--recurse") {
+        if (!boolValue(value)) return [];
+        recurse = truthy(value);
+      } else if (name === "--totals") {
+        if (value !== undefined && !/^(?:yes|no|extra)$/.test(value)) return [];
+      } else if (name === "--guess-language-eagerly") {
+        if (value !== undefined) return [];
+      } else if (name === "--output-format") {
+        if (value === "etags") etags = true;
+        else if (value === "u-ctags" || value === "e-ctags") etags = false;
+        else return [];
+      } else if (
+        /^--(?:exclude|exclude-exception|etags-include|input-encoding|output-encoding|language-force|languages|langmap)=.+/.test(word) ||
+        /^--(?:extras|fields|extra|pseudo-tags)=/.test(word) ||
+        /^--(?:kinds|fields|extras|roles|alias|map)-[A-Za-z0-9_+#-]+=.+/.test(word) ||
+        /^--maxdepth=\d+$/.test(word) ||
+        /^--format=[12]$/.test(word) ||
+        /^--sort=(?:yes|no|foldcase)$/.test(word) ||
+        /^--tag-relative=(?:yes|no|always|never)$/.test(word) ||
+        /^--excmd=(?:number|pattern|mix|mixed|combine|n|p|m|c)$/.test(word)
+      ) {
+        continue;
+      } else return [];
+      continue;
+    }
+    const cluster = word.slice(1);
+    for (let at2 = 0; at2 < cluster.length; at2++) {
+      const letter = cluster[at2]!;
+      if ("aBFGnNuwV".includes(letter)) continue;
+      if (letter === "e") { etags = true; continue; }
+      if (letter === "R") { recurse = true; continue; }
+      if (letter === "f" || letter === "o" || letter === "D" || letter === "h" || letter === "I") {
+        const value = cluster.slice(at2 + 1) || args[++at];
+        if (!value) return [];
+        if (letter === "f" || letter === "o") {
+          if (/[*?[]/.test(value) || (value !== "-" && value.startsWith("-"))) return [];
+          output = value;
+        }
+        break;
+      }
+      return [];
+    }
+  }
+  if ((!operands && !recurse) || output === "-") return [];
+  return [path.resolve(dir, output ?? (etags ? "TAGS" : "tags"))];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the tag file of a ctags/etags run, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...ctagsWrites(command(words), dir), ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
