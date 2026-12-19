@@ -273,11 +273,59 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** The ID database file a `mkid` run writes: the `-o`/`-f` output, or `ID` where it runs; nothing for a form this does not claim. */
+function mkidWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "mkid" || words.some((word) => /[$`]/.test(word))) return [];
+  const longValues = new Set(["--include", "--exclude", "--lang-option", "--lang-map", "--default-lang", "--prune", "--files0-from", "--keep", "--ignore"]);
+  const longBools = new Set(["--verbose", "--statistics", "--strip-underscore", "--no-cpp", "--dtags"]);
+  let output: string | undefined, include = false, exclude = false, operand = false, afterDashDash = false;
+  const setOutput = (value: string | undefined) => {
+    if (!value || value === "-" || /[*?[]/.test(value) || output !== undefined) return false;
+    output = value;
+    return true;
+  };
+  for (let at = 1; at < words.length; at++) {
+    const word = words[at]!;
+    if (afterDashDash) continue;
+    if (word === "--") { if (operand) return []; afterDashDash = true; continue; }
+    if (!word.startsWith("-")) { operand = true; continue; }
+    if (operand || word === "-") return [];
+    if (word === "--help" || word === "--version") return [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const inline = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "--output" || name === "--file") {
+        if (!setOutput(inline ?? words[++at])) return [];
+      } else if (longValues.has(name)) {
+        const value = inline ?? words[++at];
+        if (!value || value.startsWith("-")) return [];
+        if (name === "--include") include = true;
+        if (name === "--exclude") exclude = true;
+      } else if (!longBools.has(name) || inline !== undefined) return [];
+      continue;
+    }
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if ("vsun".includes(letter)) continue;
+      if (!"ofixlmpk".includes(letter)) return [];
+      const value = word.slice(i + 1) || words[++at];
+      if (!value || value.startsWith("-")) return [];
+      if (letter === "o" || letter === "f") { if (!setOutput(value)) return []; }
+      if (letter === "i") include = true;
+      if (letter === "x") exclude = true;
+      break;
+    }
+  }
+  if (include && exclude) return [];
+  return [path.resolve(dir, output ?? "ID")];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...mkidWrites(command([verb ?? "", ...rest]), dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
