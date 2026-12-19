@@ -37,6 +37,8 @@ export function listedPeople(census: ProfileIndex | undefined, members: Readonly
     const known = byId.get(member.actor.id);
     byId.set(member.actor.id, { id: member.actor.id, login: known?.login ?? member.actor.login, merged: known?.merged ?? (census === undefined ? null : 0), member });
   }
-  return [...byId.values()].sort((left, right) => left.login.localeCompare(right.login));
+  return [...byId.values()].sort((left, right) =>
+    left.login < right.login ? -1 : left.login > right.login ? 1 : left.id < right.id ? -1 : left.id > right.id ? 1 : 0,
+  );
 }
 
