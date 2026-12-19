@@ -202,6 +202,11 @@ export function parsedRateLimit(value: unknown): Omit<RateLimitSnapshot, "consum
   return Option.getOrUndefined(rateLimitWindow(value))
 }
 
+function soundRateLimit(reported: Omit<RateLimitSnapshot, "consumedDuringRun">) {
+  return [reported.cost, reported.limit, reported.remaining].every((value) => Number.isSafeInteger(value) && value >= 0)
+    && reported.cost <= reported.limit && reported.remaining <= reported.limit && Number.isFinite(millisOf(reported.resetAt))
+}
+
 export function estimateBatchedConnectionCost(count: number, connectionsPerNode: number) {
   let total = 0
   for (let start = 0; start < count; start += detailBatchSize) total += Math.max(1, Math.round((Math.min(detailBatchSize, count - start) * connectionsPerNode) / 100))
@@ -395,8 +400,7 @@ export function graphqlClient(options: GraphqlOptions) {
       const errors = envelope.errors
       if (Array.isArray(errors) && errors.length > 0 && unavailable.length === 0 && statistics === undefined) {
         const reported = restPath === undefined ? parsedRateLimit(record(envelope.data)?.rateLimit) : undefined
-        if (reported !== undefined && [reported.cost, reported.limit, reported.remaining].every((value) => Number.isSafeInteger(value) && value >= 0)
-          && reported.cost <= reported.limit && reported.remaining <= reported.limit && Number.isFinite(millisOf(reported.resetAt))) try window.accounted(reported, label, sent)
+        if (reported !== undefined && soundRateLimit(reported)) try window.accounted(reported, label, sent)
         const goneNodeId = restPath === undefined ? goneRequestedNode(envelope, active) : undefined
         throw new GraphqlFailed({ message: `${label} rejected the leaderboard query: ${errors.map(sanitizeGraphqlError).join("; ")}`, ...(goneNodeId === undefined ? {} : { goneNodeId }) })
       }
@@ -404,7 +408,7 @@ export function graphqlClient(options: GraphqlOptions) {
       const data = record(envelope.data)
       if (data === undefined) throw new GraphqlFailed({ message: "GitHub GraphQL response.data must be an object" })
       const reported = parsedRateLimit(data.rateLimit)
-      if (reported === undefined) throw new GraphqlFailed({ message: "data.rateLimit must report cost, limit, remaining and resetAt" })
+      if (reported === undefined || !soundRateLimit(reported)) throw new GraphqlFailed({ message: "data.rateLimit must report cost, limit, remaining and resetAt" })
       try window.accounted(reported, label, sent)
       if (unavailable.length > 0) throw new SourceNodeUnavailable({ message: unresolvedNodeMessage, sources: unavailable })
       if (statistics !== undefined) throw statistics
@@ -464,7 +468,7 @@ export function graphqlClient(options: GraphqlOptions) {
       const data = record(envelope.data)
       if (data === undefined || !historicalDiscussionHasRateLimit(data)) return null
       const reported = parsedRateLimit(data.rateLimit)
-      if (reported === undefined) return null
+      if (reported === undefined || !soundRateLimit(reported)) return null
       try window.accounted(reported, "GitHub GraphQL", sent)
       const finishedAt = try Clock.currentTimeMillis
       if (listed.length > 0 || deadlineMs <= finishedAt) return null
