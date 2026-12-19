@@ -28,14 +28,17 @@ function header(signature: number, size: number, name: Uint8Array) {
   return { bytes, view };
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function storedZip(entries: ReadonlyArray<SkillFile>): Uint8Array {
+  if (entries.length > 0xffff) throw new RangeError("A stored archive holds at most 65535 entries");
   const sorted = [...entries].sort((left, right) => comparePaths(left.path, right.path));
   const locals: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
   let offset = 0;
   for (const { path, bytes } of sorted) {
     const name = encoder.encode(path);
+    if (name.length > 0xffff) throw new RangeError("A stored archive entry name is too long");
+    if (bytes.length > 0xffffffff || offset > 0xffffffff) throw new RangeError("A stored archive entry is too large");
     const crc = crc32(bytes);
     const local = header(0x04034b50, 30, name);
     local.view.setUint16(4, 20, true);
@@ -61,6 +64,7 @@ export function storedZip(entries: ReadonlyArray<SkillFile>): Uint8Array {
     offset += local.bytes.length + bytes.length;
   }
   const centralSize = centrals.reduce((total, part) => total + part.length, 0);
+  if (centralSize > 0xffffffff || offset > 0xffffffff) throw new RangeError("A stored archive is too large");
   const end = header(0x06054b50, 22, new Uint8Array(0));
   end.view.setUint16(8, sorted.length, true);
   end.view.setUint16(10, sorted.length, true);
