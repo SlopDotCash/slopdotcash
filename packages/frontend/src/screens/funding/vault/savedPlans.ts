@@ -51,13 +51,14 @@ export function transferCandidates(plan: OwnerPlan | undefined): ReadonlyArray<S
 
 /** @throws {never} */
 export function sameBatch(saved: EvmBatchPlan, expected: EvmBatchPlan): boolean {
+  const sameHex = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
   return (
-    saved.from === expected.from &&
-    saved.chainId === expected.chainId &&
+    sameHex(saved.from, expected.from) &&
+    sameHex(saved.chainId, expected.chainId) &&
     saved.calls.length === expected.calls.length &&
     expected.calls.every((call, index) => {
       const kept = saved.calls[index];
-      return kept !== undefined && kept.to === call.to && kept.data === call.data && kept.value === call.value;
+      return kept !== undefined && sameHex(kept.to, call.to) && sameHex(kept.data, call.data) && sameHex(kept.value, call.value);
     })
   );
 }
