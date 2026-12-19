@@ -86,6 +86,72 @@ interface SecretPattern {
   readonly regex: RegExp;
 }
 
+/**
+ * The prefixed provider-credential family: every well-known token shape that
+ * names its issuer in the prefix, gathered into one table. These are the same
+ * shapes the contributor session cleaner already recognizes; redaction and
+ * leak scanning both read this table through SECRET_VALUE_PATTERNS, so a new
+ * provider is one row here instead of a per-provider patch. Lengths are the
+ * issuers' published token lengths, so short lookalikes (a truncated
+ * `shpat_deadbeef`, a publishable `pk_live_` key, a public `phc_` key, an
+ * age recipient, an extended public key) stay untouched.
+ */
+const PROVIDER_CREDENTIAL_PATTERNS: readonly SecretPattern[] = [
+  { name: "gitlab-token", regex: /\bgl(?:pat|rt|dt|soat|agent|imt|cbt|oas)-[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "sendgrid-key", regex: /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
+  { name: "shopify-token", regex: /\bshp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "square-token", regex: /\bsq0(?:atp|csp)-[A-Za-z0-9_-]{22,}(?![A-Za-z0-9_-])/g },
+  { name: "replicate-token", regex: /\br8_[A-Za-z0-9_-]{37,}(?![A-Za-z0-9_-])/g },
+  { name: "perplexity-key", regex: /\bpplx-[A-Za-z0-9]{48,}(?![A-Za-z0-9])/g },
+  { name: "xai-key", regex: /\bxai-[A-Za-z0-9_-]{48,}(?![A-Za-z0-9_-])/g },
+  { name: "nvidia-key", regex: /\bnvapi-[A-Za-z0-9_-]{48,}(?![A-Za-z0-9_-])/g },
+  { name: "groq-key", regex: /\bgsk_[A-Za-z0-9]{52,}(?![A-Za-z0-9])/g },
+  { name: "huggingface-token", regex: /\bhf_[A-Za-z0-9_-]{30,}(?![A-Za-z0-9_-])/g },
+  { name: "google-oauth-secret", regex: /\bGOCSPX-[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])/g },
+  { name: "google-access-token", regex: /\bya29\.[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "digitalocean-token", regex: /\b(?:dop_v1_|do\.o1_)[0-9a-f]{64}(?![0-9a-f])/g },
+  { name: "pulumi-token", regex: /\bpul-[0-9a-f]{40,}(?![0-9a-f])/g },
+  { name: "linear-key", regex: /\blin_api_[A-Za-z0-9]{40,}(?![A-Za-z0-9])/g },
+  { name: "docker-token", regex: /\bdckr_(?:pat|oat)_[A-Za-z0-9_-]{27,}(?![A-Za-z0-9_-])/g },
+  { name: "vault-token", regex: /\bhv[sb]\.[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])/g },
+  { name: "grafana-token", regex: /\bgl(?:c_eyJ[A-Za-z0-9_+/=-]{20,}|sa_[A-Za-z0-9]{32}_[0-9a-f]{8})(?![A-Za-z0-9_+/=-])/g },
+  { name: "airtable-token", regex: /\bpat[A-Za-z0-9]{14}\.[0-9a-f]{64}(?![0-9a-f])/g },
+  { name: "sentry-token", regex: /\bsntr(?:yu|ys)_[A-Za-z0-9_+/=-]{20,}(?![A-Za-z0-9_+/=-])/g },
+  { name: "notion-token", regex: /\b(?:ntn_[0-9]{9,}[A-Za-z0-9]{20,}|secret_[A-Za-z0-9]{43,})(?![A-Za-z0-9])/g },
+  { name: "mailchimp-key", regex: /\b[0-9a-f]{32}-us[0-9]{1,2}(?![0-9])/g },
+  { name: "mailgun-key", regex: /\bkey-[0-9a-f]{32}(?![0-9a-f])/g },
+  { name: "telegram-bot-token", regex: /\b[0-9]{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g },
+  { name: "discord-bot-token", regex: /\b[MNO][A-Za-z0-9_-]{23,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{25,}(?![A-Za-z0-9_-])/g },
+  { name: "slack-app-token", regex: /\bxapp-[0-9]-[A-Za-z0-9-]{10,}(?![A-Za-z0-9-])/g },
+  {
+    name: "slack-webhook-url",
+    regex: /\/(?:services|workflows)\/[A-Z0-9]{8,}\/[A-Z0-9]{8,}\/[A-Za-z0-9]{24,}(?![A-Za-z0-9])/gi,
+  },
+  { name: "slack-trigger-url", regex: /\/triggers\/[0-9]{10,}\/[A-Za-z0-9]{10,}(?![A-Za-z0-9])/gi },
+  {
+    name: "discord-webhook-url",
+    regex: /\/(?:api\/(?:v[0-9]+\/)?)?webhooks\/[0-9]{17,20}\/[A-Za-z0-9_-]{26,}(?![A-Za-z0-9_-])/g,
+  },
+  { name: "age-secret-key", regex: /\bAGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]{58}(?![0-9A-Z])/g },
+  { name: "tailscale-key", regex: /\btskey-(?:auth|api|client|scim)-[A-Za-z0-9-]{10,}(?![A-Za-z0-9-])/g },
+  { name: "sui-private-key", regex: /\bsuiprivkey1[0-9a-z]{40,}(?![0-9a-z])/g },
+  { name: "extended-private-key", regex: /\b(?:xprv|tprv|zprv|yprv|uprv|vprv)[A-Za-z0-9]{100,}(?![A-Za-z0-9])/g },
+  { name: "firebase-legacy-server-key", regex: /\bAAAA[A-Za-z0-9_-]{7}:APA91b[A-Za-z0-9_-]{100,}(?![A-Za-z0-9_-])/g },
+  { name: "supabase-token", regex: /\bsb(?:p_|_secret_)[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "resend-key", regex: /\bre_[A-Za-z0-9_]{32,}(?![A-Za-z0-9_])/g },
+  { name: "doppler-token", regex: /\bdp\.(?:st|sa|ct|scim|audit|pt)(?:\.[a-z0-9_-]+)?\.[A-Za-z0-9]{43,}(?![A-Za-z0-9])/g },
+  { name: "planetscale-token", regex: /\bpscale_(?:tkn|pw|oauth)_[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "heroku-key", regex: /\bHRKU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])/g },
+  { name: "newrelic-key", regex: /\bNR(?:AK|AL|AA)-[A-Za-z0-9]{27,}(?![A-Za-z0-9])/g },
+  { name: "posthog-personal-key", regex: /\bphx_[A-Za-z0-9]{43,}(?![A-Za-z0-9])/g },
+  { name: "langsmith-key", regex: /\blsv2_(?:pt|sk)_[0-9a-f]{32}(?:_[0-9a-f]{10})?(?![0-9a-f_])/g },
+  { name: "sourcegraph-token", regex: /\bsgp_(?:[0-9a-f]{16}_)?[0-9a-f]{40}(?![0-9a-f])/g },
+  { name: "buildkite-token", regex: /\bbkua_[0-9a-f]{40}(?![0-9a-f])/g },
+  { name: "atlassian-token", regex: /\b(?:ATATT3xFfGF0|ATBB)[A-Za-z0-9_=-]{20,}(?![A-Za-z0-9_=-])/g },
+  { name: "launchdarkly-key", regex: /\b(?:sdk|api|mob)-[0-9a-f]{40}(?![0-9a-f])/g },
+  { name: "rubygems-key", regex: /\brubygems[0-9a-f]{48}(?![0-9a-f])/g },
+];
+
 const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "jwt", regex: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])/g },
   { name: "sk-key", regex: /\bsk[-_](?:live|test|proj|ant|svcacct)?[-_A-Za-z0-9]{8,}(?![-_A-Za-z0-9])/g },
@@ -98,6 +164,7 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  ...PROVIDER_CREDENTIAL_PATTERNS,
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,

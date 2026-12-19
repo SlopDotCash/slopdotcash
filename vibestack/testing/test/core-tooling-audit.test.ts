@@ -144,6 +144,90 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts and flags the whole prefixed provider-credential family through one table", () => {
+    const credentials = [
+      `glpat-${"x".repeat(20)}`,
+      `glrt-${"y".repeat(20)}`,
+      `SG.${"a".repeat(22)}.${"b".repeat(43)}`,
+      `shpat_${"a1b2c3d4".repeat(4)}`,
+      `shpss_${"0123456789abcdef".repeat(2)}`,
+      `sq0atp-${"q7".repeat(11)}`,
+      `r8_${"Ab3".repeat(12)}x`,
+      `pplx-${"z9".repeat(24)}`,
+      `xai-${"Qw4".repeat(16)}`,
+      `nvapi-${"Ln6".repeat(16)}`,
+      `gsk_${"X".repeat(52)}`,
+      `hf_${"X".repeat(34)}`,
+      `GOCSPX-${"X".repeat(28)}`,
+      `ya29.${"a9".repeat(40)}`,
+      `dop_v1_${"0123456789abcdef".repeat(4)}`,
+      `pul-${"0123456789abcdef".repeat(2)}deadbeef`,
+      `lin_api_${"L8v".repeat(13)}Q`,
+      `dckr_pat_${"D4c".repeat(9)}`,
+      `dckr_oat_${"O4t".repeat(10)}O4`,
+      `hvs.${"Ce7m2K9pQrs".repeat(2)}Ce`,
+      `glc_eyJ${"G1J2".repeat(12)}`,
+      `glsa_${"a".repeat(32)}_${"b".repeat(8)}`,
+      `pat${"A1b2".repeat(3)}Zq.${"0123456789abcdef".repeat(4)}`,
+      `sntryu_${"abcde01234".repeat(6)}abcd`,
+      `sntrys_eyJhbGciOiJ_${"AbC12".repeat(8)}`,
+      `ntn_12345678901${"N5t".repeat(11)}Xy`,
+      `secret_${"N5t".repeat(14)}N`,
+      `${"c0ffee".repeat(5)}ab-us17`,
+      `key-${"0123456789abcdef".repeat(2)}`,
+      `1234567890:${"A".repeat(35)}`,
+      `M${"X".repeat(23)}.${"Y".repeat(6)}.${"Z".repeat(35)}`,
+      `xapp-1-A0123456-4567890123456-${"abcdef0123456789".repeat(2)}abcdef01`,
+      `https://hooks.slack.com/services/T00000000/B00000000/${"X".repeat(24)}`,
+      `https://hooks.slack.com/workflows/T00000000/A00000000/${"0".repeat(32)}`,
+      `https://discord.com/api/webhooks/123456789012345678/${"A".repeat(64)}`,
+      `https://discord.com/api/v10/webhooks/234567890123456789/${"a".repeat(64)}`,
+      `AGE-SECRET-KEY-1${"Q".repeat(58)}`,
+      `AGE-SECRET-KEY-PQ-1${"Q".repeat(58)}`,
+      `tskey-auth-k${"Ab".repeat(6)}CNTRL-0123456789abcdefghijklmnopqrstuv`,
+      `suiprivkey1${"q".repeat(44)}`,
+      `xprv9s21ZrQH143K${"X".repeat(95)}`,
+      `AAAA${"b".repeat(7)}:APA91b${"C".repeat(120)}`,
+      `sbp_${"0123456789abcdef".repeat(2)}01234567`,
+      `re_${"Ab3".repeat(10)}Ab`,
+      `dp.pt.${"a".repeat(43)}`,
+      `pscale_tkn_${"a".repeat(32)}`,
+      `HRKU-${"01234567-89ab-cdef-0123-456789abcdef"}`,
+      `NRAK-${"A".repeat(27)}`,
+      `phx_${"a".repeat(43)}`,
+      `lsv2_pt_${"0123456789abcdef".repeat(2)}`,
+      `sgp_${"0123456789abcdef".repeat(2)}01234567`,
+      `bkua_${"0123456789abcdef".repeat(2)}01234567`,
+      `ATATT3xFfGF0${"a".repeat(40)}`,
+      `sdk-${"0123456789abcdef".repeat(2)}01234567`,
+      `rubygems${"0123456789abcdef".repeat(3)}`,
+    ];
+    for (const credential of credentials) {
+      const text = `config ${credential} end`;
+      expect(redactStringSecrets(text)).not.toContain(credential);
+      expect(findSecrets({ note: text }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: text }))).toEqual([]);
+    }
+    const kept = [
+      "shpat_deadbeef",
+      "r8_short",
+      "hf_short",
+      `pk_live_${"X".repeat(28)}`,
+      `phc_${"a".repeat(43)}`,
+      `age1${"q".repeat(58)}`,
+      `xpub661MyMwAqRbc${"X".repeat(95)}`,
+      `${"c0ffee".repeat(5)}ab`,
+      "See https://api.slack.com/messaging/webhooks and https://discord.com/developers/docs/resources/webhook",
+      `1733030400:${"a".repeat(40)}`,
+      "glpat-short",
+      "SG.short.short",
+      "key-1234",
+    ];
+    for (const value of kept) {
+      expect(redactStringSecrets(value)).toBe(value);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
