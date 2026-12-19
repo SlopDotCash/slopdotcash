@@ -133,9 +133,11 @@ export effect function currentAcceptance(value: unknown, outcome: MergedOutcome,
   const markers: AcceptanceMarkers = countsDiffer ? { ...ordinary, acceptedLineCountsDiffer: true } : ordinary
   const submitted = outcome.commits
   const headMatches = typeof node.headRefOid === "string" && node.headRefOid.toLowerCase() === outcome.headRefOid.toLowerCase()
+  const submittedOids = submitted?.map((member) => member.oid) ?? []
   const lineSource = changed && totalCount > 1 && headMatches &&
-    submitted !== null && submitted.length === totalCount && submitted.every((member) => member.parentCount === 1)
-    ? { ...acceptance, submittedOids: submitted.map((member) => member.oid) }
+    submitted !== null && submitted.length === totalCount && submitted.every((member) => member.parentCount === 1) &&
+    new Set(submittedOids).size === submittedOids.length && submittedOids.includes(outcome.headRefOid)
+    ? { ...acceptance, submittedOids }
     : undefined
   const changedFiles = node.changedFiles
   const lineSourceShape = lineSource !== undefined && typeof changedFiles === "number" && Number.isSafeInteger(changedFiles) && changedFiles > 0
