@@ -273,11 +273,32 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The `.bbl` and `.blg` files a documented `bibtex [-terse] [-min-crossrefs=N] auxname[.aux]` run writes beside where it runs, by the aux file's basename. */
+function bibtexWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "bibtex" || words.some((word) => /[*?[\]$`]/.test(word))) return [];
+  let operand: string | undefined;
+  for (const word of words.slice(1)) {
+    if (operand !== undefined) return [];
+    if (word === "-terse" || /^-min-crossrefs=\d+$/.test(word)) continue;
+    if (word.startsWith("-")) return [];
+    operand = word;
+  }
+  if (operand === undefined) return [];
+  const base = path.basename(operand);
+  const stem = base.endsWith(".aux") ? base.slice(0, -4) : base;
+  if (!stem || stem === "." || stem === ".." || (!base.endsWith(".aux") && base.includes("."))) return [];
+  return [path.resolve(dir, `${stem}.bbl`), path.resolve(dir, `${stem}.blg`)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a `bibtex` run's bibliography and log, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [
+      ...[...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)),
+      ...bibtexWrites(command(words), dir),
+    ];
   });
 }
 
