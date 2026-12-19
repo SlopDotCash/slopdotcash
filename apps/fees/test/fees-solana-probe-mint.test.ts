@@ -48,3 +48,66 @@ describe('solana probe mint verification (spec/fees/buybackRpc.md, "Operator qua
     expect(rows.map((row) => row.mintVerified)).toEqual([true, true]);
   });
 });
+
+describe("solana probe body bounds", () => {
+  async function workerFetch(request: Request): Promise<Response> {
+    const worker = (await import(`data:text/javascript;base64,${btoa(solanaProbeWorker)}`)) as {
+      readonly default: { readonly fetch: (request: Request) => Promise<Response> };
+    };
+    return worker.default.fetch(request);
+  }
+
+  it("stops an oversized probe request instead of buffering it whole", async () => {
+    let cancelled = false;
+    let fetched = false;
+    vi.stubGlobal("fetch", () => {
+      fetched = true;
+      return Promise.resolve(Response.json({}));
+    });
+    const chunk = new Uint8Array(8192).fill(0x61);
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const response = await workerFetch(
+      new Request("https://probe.example/probe", { method: "POST", body, duplex: "half" } as RequestInit),
+    );
+    expect(response.status).toBe(400);
+    expect(cancelled).toBe(true);
+    expect(fetched).toBe(false);
+  });
+
+  it("reads an oversized RPC answer as invalid instead of buffering it whole", async () => {
+    let cancelled = false;
+    const chunk = new Uint8Array(256 * 1024).fill(0x61);
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              controller.enqueue(chunk);
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    const response = await workerFetch(
+      new Request("https://probe.example/probe", {
+        method: "POST",
+        body: JSON.stringify({ candidate: "https://candidate.helius-rpc.com/?api-key=x" }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    const rows = ((await response.json()) as { readonly rows: ReadonlyArray<{ readonly reads: ReadonlyArray<{ readonly ok: boolean; readonly errorCategory: string | null }> }> }).rows;
+    expect(rows[0]?.reads[0]).toMatchObject({ ok: false, errorCategory: "invalid-json" });
+    expect(cancelled).toBe(true);
+  });
+});

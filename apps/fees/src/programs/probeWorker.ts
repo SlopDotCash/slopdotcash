@@ -10,8 +10,32 @@ const recovery = ${JSON.stringify(solanaProbeRecovery)};
 export default {
   async fetch(request) {
     if (request.method !== "POST" || new URL(request.url).pathname !== "/probe") return new Response(null, {status:404});
-    const text = await request.text();
-    if (text.length > 4096) return new Response(null, {status:400});
+    // Bounded reads: the 4096-char check below must not buffer an endless body first, and a
+    // candidate RPC answer (getBlock with no transactions, an 82-byte mint) is far under 1 MiB.
+    async function readCapped(body, cap) {
+      if (!body) return "";
+      const reader = body.getReader();
+      const decoder = new TextDecoder();
+      let total = 0;
+      let text = "";
+      try {
+        for (;;) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > cap) {
+            await reader.cancel().catch(() => undefined);
+            return null;
+          }
+          text += decoder.decode(value, {stream:true});
+        }
+        return text + decoder.decode();
+      } finally {
+        reader.releaseLock();
+      }
+    }
+    const text = await readCapped(request.body, 16384);
+    if (text === null || text.length > 4096) return new Response(null, {status:400});
     let candidate;
     try {
       const input = JSON.parse(text); const url = new URL(input.candidate);
@@ -26,7 +50,9 @@ export default {
         try {
           const response = await fetch(endpoint, {method:"POST",redirect:"manual",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(15000)});
           httpStatus = response.status;
-          const body = await response.json().catch(() => null);
+          const raw = await readCapped(response.body, 1048576).catch(() => null);
+          let body = null;
+          try { body = raw === null ? null : JSON.parse(raw); } catch { body = null; }
           const ok = response.ok && body?.jsonrpc === "2.0" && body.id === 1 && !body.error && body.result !== undefined;
           row.reads.push({method,ok,httpStatus,rpcCode:Number.isSafeInteger(body?.error?.code)?body.error.code:null,errorCategory:ok?null:(!body?"invalid-json":(response.status>=300&&response.status<400?"redirect":"rpc-refused"))});
           return ok ? body.result : undefined;
