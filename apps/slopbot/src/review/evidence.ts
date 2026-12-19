@@ -202,8 +202,11 @@ function hasEvidence(field: EvidenceField, value: string | undefined): boolean {
 }
 
 function publishedGuide(policy: readonly PolicyText[]): PolicyText | undefined {
-  return policy.find(({ path, text, truncated }) =>
-    !truncated && /(?:^|\/)contributing\.md$/iu.test(path) && visibleLines(text).includes(evidenceHeading) && guideLabels.every((label) => text.includes(label)));
+  return policy.find(({ path, text, truncated }) => {
+    if (truncated || !/(?:^|\/)contributing\.md$/iu.test(path)) return false;
+    const visible = visibleLines(text);
+    return visible.includes(evidenceHeading) && guideLabels.every((label) => visible.some((line) => line.includes(label)));
+  });
 }
 
 function guideListsScreenshots(guide: PolicyText): boolean {
