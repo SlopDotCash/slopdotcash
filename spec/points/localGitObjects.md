@@ -126,6 +126,19 @@ the 256 MiB expansion limit are as before, a fetch GitHub refuses is tried
 three times, and a recovery that still cannot be made holds the attribution.
 A merge reconstruction needs the history and still fetches it from GitHub.
 
+Operator decision, 19 December 2026: starting a process from a collector that
+holds several gigabytes is slow, so the collection program starts one small
+helper process and the helper runs each of these Git commands, at most 16 at
+once. A command run by the helper has the same arguments, environment, input,
+directory, output limit and time limit as one run directly and gives the same
+bytes, exit code or refusal. An interrupted command has ended before the
+collection goes on, and the helper ends its commands and itself when the
+collector is gone. When the helper cannot start, dies or does not answer, the
+collector logs one line, ends what the helper left running and runs the
+unanswered and all later commands directly; an answer cut short is never used.
+The long-lived `git cat-file` readers are started directly, and no other
+program uses the helper.
+
 ```quint
 type ProofObjectSource = FromClone | FromGithub
 pure def proofObjectSource(cloneUsable: bool, held: bool, cloneFetched: bool): ProofObjectSource =

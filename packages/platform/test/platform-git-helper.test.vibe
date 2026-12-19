@@ -1,0 +1,155 @@
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { sha256Of } from "../src/git/bytes.ts"
+import { helpedGit, helperConcurrency } from "../src/git/helper.vibe"
+import { groupAlive } from "../src/git/helperChannel.ts"
+import { type GitCall, type Output, gitAt, runGit } from "../src/git/process.vibe"
+import { ownPid, processAlive, recordingConsole, startNode } from "./support/git/helperHost.ts"
+
+const helperProgram = new URL("./support/git/helperProgram.vibe", import.meta.url)
+const ownerProgram = new URL("./support/git/helperOwner.vibe", import.meta.url)
+const sources = ["--import", import.meta.resolve("vibelang/register")]
+const shell = "/bin/sh"
+const everyByte = Uint8Array.from({ length: 256 * 1024 }, (_, index) => (index * 31 + (index >> 8)) % 256)
+
+function script(text: string, rest: Partial<GitCall> = {}): GitCall {
+  return { args: ["-c", text], limit: 64 * 1024 * 1024, seconds: 30, ...rest }
+}
+
+const calls: Readonly<Record<string, GitCall>> = {
+  "binary output": script("cat", { input: everyByte }),
+  "large output": script("head -c 50000000 /dev/zero; printf end"),
+  "large input": script("cat | wc -c", { input: new Uint8Array(20_000_000).fill(7) }),
+  "a view of a larger buffer": script("cat", { input: everyByte.subarray(1000, 3000) }),
+  "text input": script("cat", { input: "é\n\u0000 ☃" }),
+  "empty input": script("cat; printf done", { input: "" }),
+  "no input": script("cat; printf done"),
+  "input left unread": script("exit 0", { input: new Uint8Array(5_000_000) }),
+  "environment": script("env | grep -v '^_=' | sort", { env: { HOME: "/nowhere", EXTRA: "a b=c\nd" } }),
+  "directory": script("pwd -P"),
+  "arguments": { args: ["-c", 'printf "[%s]" "$@"', "name", "", "a b", "'\"$x`", "é\n", "-c"], limit: 1024, seconds: 30 },
+  "exit code": script("printf out; printf err >&2; exit 3"),
+  "diagnostics": script("printf out; printf error >&2; exit 128", { stderrLimit: 1024 }),
+  "diagnostics cut at their limit": script("head -c 100000 /dev/zero >&2; printf out", { stderrLimit: 1000 }),
+  "output at its limit": script("printf 12345", { limit: 5 }),
+  "output past its limit": script("printf 123456", { limit: 5 }),
+  "output past its limit and still running": script("printf 123456; exec sleep 30", { limit: 5 }),
+  "a signal": script("printf out; kill -9 $$"),
+  "a timeout": script("printf out; exec sleep 30", { seconds: 1 }),
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function shown(output: Output) {
+  return { status: output.status, stdout: [output.stdout.length, sha256Of(output.stdout)], stderr: [output.stderr.length, sha256Of(output.stderr)], plain: output.stdout.constructor === Uint8Array && output.stderr.constructor === Uint8Array }
+}
+
+effect function outcome(call: GitCall) {
+  return try Effect.match(runGit(call, "refused"), { onFailure: (error) => ({ refused: error.reason }), onSuccess: shown })
+}
+
+effect function outcomes() {
+  return try Effect.forEach(Object.entries(calls), ([name, call]) => Effect.map(outcome(call), (found) => [name, found] as const), { concurrency: 6 })
+}
+
+function helped(program = helperProgram, grace?: Duration.Duration) {
+  return helpedGit(program, { binary: shell, execArgv: sources, ...(grace === undefined ? {} : { grace }) })
+}
+
+effect function text(source: string) {
+  return new TextDecoder().decode((try runGit(script(source), "refused")).stdout)
+}
+
+effect function told<A, E, R>(run: A!E!R) {
+  const lines: string[] = []
+  const value = try Effect.provideService(run, Console.Console, recordingConsole(lines))
+  return { value, lines }
+}
+
+effect function written(path: string) {
+  const fs = try FileSystem.FileSystem
+  for (let poll = 0; poll < 1000; poll += 1) {
+    const content = fs.readFileString(path) catch () => ""
+    if (content.endsWith("\n")) return content.trim().split(" ").map(Number)
+    try Effect.sleep(Duration.millis(20))
+  }
+  return []
+}
+
+effect function ended(pid: number) {
+  for (let poll = 0; poll < 500 && groupAlive(pid); poll += 1) try Effect.sleep(Duration.millis(20))
+  return !groupAlive(pid)
+}
+
+layer(NodeServices.layer, { excludeTestServices: true, timeout: "2 minutes" })((it) => {
+  it.effect('A command the helper runs gives the bytes, exit code, refusal and limits of one run directly (spec/points/localGitObjects.md, "A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give")', () => effect {
+    const direct = try Effect.provide(outcomes(), gitAt(shell))
+    const { value, lines } = try told(Effect.provide(effect {
+      return { found: try outcomes(), parent: Number(try text("printf $PPID")) }
+    }, helped()))
+    try same(value.found, direct)
+    try same({ lines, helped: value.parent !== ownPid, direct: Number(try Effect.provide(text("printf $PPID"), gitAt(shell))) }, { lines: [], helped: true, direct: ownPid })
+    const missing = script("exit 0")
+    const absent = { binary: "/nowhere/git", execArgv: sources }
+    try same(try Effect.provide(outcome(missing), helpedGit(helperProgram, absent)), try Effect.provide(outcome(missing), gitAt(absent.binary)))
+  })
+
+  it.effect('An interrupted command has no process left, and no more than the bound run at once (spec/points/localGitObjects.md, "A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give")', () => effect {
+    const fs = try FileSystem.FileSystem
+    const work = try fs.makeTempDirectoryScoped()
+    provide helped() {
+      const running = try Effect.forkChild(runGit(script(`sleep 61 & echo $$ > ${work}/pid; wait`, { seconds: 60 }), "refused"))
+      const [pid = 0] = try written(`${work}/pid`)
+      const before = groupAlive(pid)
+      try Fiber.interrupt(running)
+      try same({ before, after: groupAlive(pid) }, { before: true, after: false })
+      for (let turn = 0; turn < 20; turn += 1) {
+        const started = try Effect.forkChild(runGit(script("exec sleep 30"), "refused"))
+        for (let yielded = 0; yielded < turn; yielded += 1) try Effect.yieldNow
+        try Fiber.interrupt(started)
+      }
+      try fs.makeDirectory(`${work}/live`)
+      const counted = try Effect.forEach(Array.from({ length: helperConcurrency * 2 }), () => text(`touch ${work}/live/$$; sleep 0.3; ls ${work}/live | wc -l; rm ${work}/live/$$`), { concurrency: "unbounded" })
+      const most = Math.max(...counted.map(Number))
+      try same({ bounded: most <= helperConcurrency, parallel: most > 4 }, { bounded: true, parallel: true })
+    }
+  })
+
+  it.effect('A helper that dies in the middle of a command, or cannot start, leaves git running directly with one line and no partial answer (spec/points/localGitObjects.md, "A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give")', () => effect {
+    const fs = try FileSystem.FileSystem
+    const work = try fs.makeTempDirectoryScoped()
+    const dying = `if [ ! -e ${work}/pid ]; then printf partial; sleep 0.5; echo $$ > ${work}/pid; kill -9 $PPID; sleep 60; fi; printf whole`
+    const killed = try told(Effect.provide(effect {
+      const answers = try Effect.forEach([dying, "sleep 1; printf other"], text, { concurrency: 2 })
+      const [pid = 0] = try written(`${work}/pid`)
+      return { answers, left: groupAlive(pid), parent: Number(try text("printf $PPID")) }
+    }, helped()))
+    try same(killed, { value: { answers: ["whole", "other"], left: false, parent: ownPid }, lines: ["[slop.cash] git helper stopped (signal SIGKILL); git runs directly from here on"] })
+    const hung = `if [ ! -e ${work}/hung ]; then sleep 0.5; echo $$ > ${work}/hung; kill -STOP $PPID; sleep 63; fi; printf whole`
+    const unanswered = try told(Effect.provide(effect {
+      const running = try Effect.forkChild(runGit(script(`sleep 0.2; echo $$ > ${work}/stopped; sleep 64`, { seconds: 60 }), "refused"))
+      const answer = try Effect.forkChild(Effect.map(runGit(script(hung, { seconds: 2 }), "refused"), (output) => new TextDecoder().decode(output.stdout)))
+      const pids = [...(try written(`${work}/stopped`)), ...(try written(`${work}/hung`))]
+      try Fiber.interrupt(running)
+      return { answer: try Fiber.join(answer), left: pids.filter(groupAlive), groups: pids.length }
+    }, helped(helperProgram, Duration.seconds(1))))
+    try same(unanswered, { value: { answer: "whole", left: [], groups: 2 }, lines: ["[slop.cash] git helper stopped (did not answer); git runs directly from here on"] })
+    const absent = try told(Effect.provide(effect {
+      return [try text("printf one"), Number(try text("printf $PPID"))]
+    }, helped(new URL("./support/git/absent.js", import.meta.url))))
+    try same(absent, { value: ["one", ownPid], lines: ["[slop.cash] git helper stopped (exit code 1); git runs directly from here on"] })
+  })
+
+  it.effect('No helper or git process outlives a program that is killed (spec/points/localGitObjects.md, "A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give")', () => effect {
+    const work = try (try FileSystem.FileSystem).makeTempDirectoryScoped()
+    const owner = try sync(() => startNode([...sources, ownerProgram.pathname, `echo $$ $PPID > ${work}/pids; sleep 62 & wait`]))
+    const [pid = 0, helper = 0] = try written(`${work}/pids`)
+    const before = { git: groupAlive(pid), separate: helper !== owner.pid && helper !== ownPid }
+    try sync(() => owner.kill())
+    const gone = try ended(pid)
+    for (let poll = 0; poll < 500 && processAlive(helper); poll += 1) try Effect.sleep(Duration.millis(20))
+    try same({ before, gone, helper: processAlive(helper) }, { before: { git: true, separate: true }, gone: true, helper: false })
+  })
+})
