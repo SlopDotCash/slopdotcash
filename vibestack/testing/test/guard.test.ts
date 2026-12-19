@@ -29,6 +29,60 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites ctags", () => {
+  it("counts the tag file a ctags or etags run writes", () => {
+    expect(shellWrites("ctags src/main.c", "/repo")).toEqual(["/repo/tags"]);
+    expect(shellWrites("ctags -R", "/repo")).toEqual(["/repo/tags"]);
+    expect(shellWrites("ctags --recurse src", "/repo")).toEqual(["/repo/tags"]);
+    expect(shellWrites("ctags *.c", "/repo")).toEqual(["/repo/tags"]);
+    expect(shellWrites("ctags -f gen/tags src/main.c", "/repo")).toEqual(["/repo/gen/tags"]);
+    expect(shellWrites("ctags -ogen/tags src/main.c", "/repo")).toEqual(["/repo/gen/tags"]);
+    expect(shellWrites("ctags -f old/tags -o gen/tags src/main.c", "/repo")).toEqual(["/repo/gen/tags"]);
+    expect(shellWrites("ctags -aR -f gen/tags", "/repo")).toEqual(["/repo/gen/tags"]);
+    expect(shellWrites("etags src/main.c", "/repo")).toEqual(["/repo/TAGS"]);
+    expect(shellWrites("ctags -e src/main.c", "/repo")).toEqual(["/repo/TAGS"]);
+    expect(shellWrites("ctags --output-format=etags src/main.c", "/repo")).toEqual(["/repo/TAGS"]);
+    expect(shellWrites("etags --output-format=u-ctags src/main.c", "/repo")).toEqual(["/repo/tags"]);
+    expect(shellWrites("ctags --exclude=*.min.js --languages=C,Python --sort=foldcase --fields=+n src/main.c", "/repo")).toEqual(["/repo/tags"]);
+    expect(shellWrites("ctags -I ARGDECL -h .h --totals --verbose src/main.c", "/repo")).toEqual(["/repo/tags"]);
+    expect(shellWrites("npx ctags -f gen/tags src/main.c", "/repo")).toEqual(["/repo/gen/tags"]);
+    expect(shellWrites("pnpm exec ctags -f gen/tags src/main.c", "/repo")).toEqual(["/repo/gen/tags"]);
+    expect(shellWrites("/usr/bin/ctags -f gen/tags src/main.c", "/repo")).toEqual(["/repo/gen/tags"]);
+    expect(shellWrites("cd gen && ctags ../src/main.c", "/repo")).toEqual(["/repo/gen/tags"]);
+  });
+
+  it("does not count ctags forms whose tag file is not certain", () => {
+    for (const command of [
+      "ctags",
+      "ctags --recurse=no",
+      "ctags -f gen/tags",
+      "ctags -f - src/main.c",
+      "ctags -x src/main.c",
+      "ctags --output-format=xref src/main.c",
+      "ctags --output-format=json src/main.c",
+      "ctags --filter src/main.c",
+      "ctags --list-languages",
+      "ctags --help",
+      "ctags -?",
+      "ctags --version",
+      "ctags --print-language src/main.c",
+      "ctags -L files.txt",
+      "ctags --options=opts.ctags src/main.c",
+      "ctags --bogus src/main.c",
+      "ctags -z src/main.c",
+      "ctags --sort src/main.c",
+      "ctags -f",
+      "ctags -f -ugly src/main.c",
+      "ctags -f gen/* src/main.c",
+      "ctags $FILES",
+      "ctags -- src/main.c",
+      "echo ctags src/main.c",
+    ]) {
+      expect(shellWrites(command, "/repo")).toEqual([]);
+    }
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
