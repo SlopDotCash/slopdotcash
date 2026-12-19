@@ -10,13 +10,15 @@ import { uncertainLabel } from "./labels.vibe"
 import { type ScopedItem, type WriteScope, requireScope } from "./scope.vibe"
 
 module verified {
-  import { isNeutral as neutral, neutralize as neutralized } from "./text.ts"
+  import { cut as capped, isNeutral as neutral, neutralize as neutralized } from "./text.ts"
   /** @throws {never} */
   export function neutralize(text: string): string { return neutralized(text) }
   /** @throws {never} */
   export function isNeutral(text: string): boolean { return neutral(text) }
+  /** @throws {never} */
+  export function cut(text: string, limit: number): string { return capped(text, limit) }
 }
-import { isNeutral, neutralize } from verified
+import { cut, isNeutral, neutralize } from verified
 
 export type CommentAction = "label" | "close" | "hold" | "comment"
 
@@ -142,7 +144,7 @@ export function commentBody(input: CommentInput): Composed {
     "",
     `- Reviewed revision: \`${reviewed.revision}\``,
     `- Policy digest: \`${reviewed.policyDigest}\``,
-    ...reviewed.limitations.slice(0, detailedLimitations).map((limitation) => `- Not reviewed: ${echo(limitation).slice(0, limitationChars)}`),
+    ...reviewed.limitations.slice(0, detailedLimitations).map((limitation) => `- Not reviewed: ${cut(echo(limitation), limitationChars)}`),
     ...(reviewed.limitations.length > detailedLimitations
       ? [`- ${reviewed.limitations.length - detailedLimitations} additional coverage limitations. Inspect the immutable comparison for this revision.`]
       : []),
