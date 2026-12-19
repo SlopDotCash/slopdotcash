@@ -49,10 +49,17 @@ effect function sitemapProjects(location: string) {
   const registry = Schema.decodeUnknownEffect(SitemapRegistry)(try jsonFile(location, "the registry snapshot")) catch effect () => {
     throw refused("the registry snapshot has an unexpected shape")
   }
+  const projectIds = new Set<string>()
+  const projectSlugs = new Set<string>()
   for (const project of registry.projects) {
     if (!minorUnits.test(project.reward.committedMinor) || !minorUnits.test(project.reward.monthlyCapMinor)) {
       throw refused(`Project ${project.id} reward amounts are not minor units`)
     }
+    if (projectIds.has(project.id) || projectSlugs.has(project.slug)) {
+      throw refused("the registry snapshot repeats a project")
+    }
+    projectIds.add(project.id)
+    projectSlugs.add(project.slug)
   }
   return [...registry.projects].sort(registryOrder).map((project) => ({
     slug: project.slug,
