@@ -61,10 +61,11 @@ export function useAwardOffers(runtime: AwardsRuntime): ReadonlyArray<WalletOffe
 
 interface Following {
   account: number | undefined;
+  githubId: string | undefined;
   stop: (() => void) | undefined;
   shown: Settled<MonthlyOwnerView | undefined>;
   readonly listeners: Set<() => void>;
-  readonly subscribers: Map<number, (notify: () => void) => () => void>;
+  readonly subscribers: Map<string, (notify: () => void) => () => void>;
 }
 
 const following = new WeakMap<AwardsRuntime, Following>();
@@ -72,7 +73,7 @@ const following = new WeakMap<AwardsRuntime, Following>();
 function followingOf(runtime: AwardsRuntime): Following {
   const known = following.get(runtime);
   if (known) return known;
-  const made: Following = { account: undefined, stop: undefined, shown: { status: "running" }, listeners: new Set(), subscribers: new Map() };
+  const made: Following = { account: undefined, githubId: undefined, stop: undefined, shown: { status: "running" }, listeners: new Set(), subscribers: new Map() };
   following.set(runtime, made);
   return made;
 }
@@ -83,16 +84,20 @@ function publish(entry: Following, shown: Settled<MonthlyOwnerView | undefined>)
 }
 
 function subscriberFor(runtime: AwardsRuntime, entry: Following, account: number, githubId: string) {
-  const known = entry.subscribers.get(account);
+  const key = `${account}\n${githubId}`;
+  const known = entry.subscribers.get(key);
   if (known) return known;
   const subscribe = (notify: () => void) => {
     entry.listeners.add(notify);
-    if (entry.account !== account) {
+    if (entry.account !== account || entry.githubId !== githubId) {
+      entry.stop?.();
       entry.account = account;
+      entry.githubId = githubId;
       publish(entry, { status: "running" });
       const fiber = runtime.runFork(followAwards(account, githubId));
       entry.stop = () => fiber.interruptUnsafe();
       fiber.addObserver((exit) => {
+        if (entry.account !== account || entry.githubId !== githubId) return;
         if (Exit.isSuccess(exit)) publish(entry, { status: "done", value: exit.value });
         else if (!Cause.hasInterruptsOnly(exit.cause)) publish(entry, { status: "failed", message: messageOf(exit.cause) });
       });
@@ -101,10 +106,12 @@ function subscriberFor(runtime: AwardsRuntime, entry: Following, account: number
       entry.listeners.delete(notify);
       if (entry.listeners.size > 0) return;
       entry.stop?.();
+      entry.stop = undefined;
       entry.account = undefined;
+      entry.githubId = undefined;
     };
   };
-  entry.subscribers.set(account, subscribe);
+  entry.subscribers.set(key, subscribe);
   return subscribe;
 }
 
