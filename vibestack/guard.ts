@@ -273,11 +273,73 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The output file a `weasyprint` run writes, when its documented options name exactly an input and an output; nothing for stdout, info, version, a cache folder, or anything unrecognized. */
+function weasyprintWrites(args: string[]): string[] {
+  const variants = new Set(["pdf/a-1b", "pdf/a-2b", "pdf/a-3b", "pdf/a-2u", "pdf/a-3u", "pdf/a-4u", "pdf/a-1a", "pdf/a-2a", "pdf/a-3a", "pdf/a-4e", "pdf/a-4f", "pdf/ua-1", "pdf/ua-2", "pdf/x-1a", "pdf/x-3", "pdf/x-4", "pdf/x-5g", "debug"]);
+  const flags = new Set(["pdf-forms", "pdf-tags", "uncompressed-pdf", "custom-metadata", "presentational-hints", "optimize-images", "full-fonts", "hinting", "no-http-redirects", "fail-on-http-errors"]);
+  const short: Record<string, string> = { s: "stylesheet", a: "attachment", e: "encoding", m: "media-type", u: "base-url", t: "timeout", j: "jpeg-quality", D: "dpi" };
+  const unclaimable = (value: string) => !value || value === "-" || ["/dev/null", "/dev/stdout", "/dev/stderr"].includes(value)
+    || value.startsWith("~") || /[*?[\]{}$`]/.test(value) || value.endsWith("/") || [".", ".."].includes(path.basename(value));
+  const take = (name: string, value: string): boolean => {
+    if (!value || /[$`]/.test(value)) return false;
+    if (name === "pdf-variant") return variants.has(value);
+    if (name === "jpeg-quality") return /^\d+$/.test(value) && Number(value) <= 95;
+    if (name === "dpi" || name === "timeout") return /^\d+(?:\.\d+)?$/.test(value) && Number(value) > 0;
+    if (name === "pdf-version") return /^\d+(?:\.\d+)?$/.test(value);
+    if (name === "output-intent") return /^-?[A-Za-z_][A-Za-z0-9_-]*$/.test(value);
+    return ["stylesheet", "attachment", "attachment-relationship", "pdf-identifier", "xmp-metadata", "encoding", "media-type", "base-url", "allowed-protocols"].includes(name);
+  };
+  const positional: string[] = [];
+  let rest = false;
+  for (let at = 0; at < args.length; at++) {
+    const arg = args[at]!;
+    if (rest || arg === "-" || !arg.startsWith("-")) { positional.push(arg); continue; }
+    if (arg === "--") { rest = true; continue; }
+    const nextValue = (): string | undefined => {
+      const next = args[at + 1];
+      if (next === undefined || (next.startsWith("-") && next !== "-" && !/^-\d/.test(next))) return undefined;
+      at++;
+      return next;
+    };
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+      const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+      if (name === "info" || name === "version" || name === "help" || name === "cache-folder") return [];
+      if (flags.has(name)) {
+        if (inline !== undefined) return [];
+        continue;
+      }
+      const value = inline ?? nextValue();
+      if (value === undefined || !take(name, value)) return [];
+      continue;
+    }
+    const letters = arg.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (letter === "p") continue;
+      if (letter === "i" || letter === "h" || letter === "c") return [];
+      const name = short[letter];
+      if (!name) return [];
+      const attached = letters.slice(i + 1);
+      const value = attached ? (attached.startsWith("=") ? undefined : attached) : nextValue();
+      if (value === undefined || !take(name, value)) return [];
+      break;
+    }
+  }
+  if (positional.length !== 2) return [];
+  const [input, output] = positional as [string, string];
+  if ((input !== "-" && unclaimable(input)) || unclaimable(output)) return [];
+  return [output];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a `weasyprint` output file, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const rendered = verb === "weasyprint" ? weasyprintWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...rendered].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
