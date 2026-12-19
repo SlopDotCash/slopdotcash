@@ -268,7 +268,11 @@ the page to read next. A walk starts at the newest entry that is at least five m
 old, so an attempt still in flight is not judged, and ends at the examined
 time, at an entry older than 70 hours (GitHub keeps three days) or at the end
 of the list; its newest time then becomes the examined time. A walk longer than one run
-resumes from its saved cursor, and a cursor GitHub refuses starts a new walk.
+resumes from its saved cursor, and a cursor GitHub refuses drops the
+aborted walk's pending candidates (those newer than the examined time,
+whose unread tail was never checked for acceptance) and starts a new walk,
+which recollects what is still listed; candidates a finished walk left
+past the per-run cap stay pending.
 
 An entry is failed when its status code is 0 or at least 500; a 4xx answer
 is a refusal that a resend would repeat. An accepted redelivery (status 2xx)
@@ -276,13 +280,22 @@ marks its GUID accepted. A failed entry is redelivered only when its GUID
 has no accepted redelivery, no later entry of the same GUID in this run was
 accepted, fewer than three redeliveries were asked for that GUID, it was
 delivered after the last entry redelivered for that GUID, and fewer than 100 were
-redelivered in this run. The GUID's row is claimed in one statement before
+redelivered in this run. Because an accepted redelivery can sit on a later
+page than the failed entry it settles, a walk first collects its failed
+candidates (the newest per GUID, in stored pending rows) and asks for none
+of them until the walk ends, so acceptance evidence anywhere in the walk
+settles its GUID first, removing its pending row even when that row sits
+past the newest 100 candidates a run loads. A walk paused at 50 pages keeps its candidates in
+the pending rows and resumes from its cursor without asking for any of
+them; the examined time does not advance past them. When the walk ends the
+job asks for the newest candidates first, at most 100 a run, and candidates
+past that cap stay pending for a later run, which still applies any newer
+acceptance evidence before asking. The GUID's row is claimed in one statement before
 `POST /app/hook/deliveries/{id}/attempts` is sent, so overlapping runs never
 ask twice for one entry, and a send that fails still counts as an attempt.
-When a run reaches 100 it saves the current page as its cursor and the next
-run reads it again; entries already asked for are skipped. Rows older than
-the window are removed. The job reads and writes only the scan row and the
-rows of the GUIDs on the page it holds, by key. It logs one summary line
+Rows older than the window are removed. The job reads and writes only the scan row, the
+rows of the GUIDs on the page it holds, and the newest pending candidate
+rows, by key. It logs one summary line
 `slopbot webhook redelivery` with the entries seen, failed, redelivered and
 skipped, and any failure only by its tag; it never fails another cron job.
 

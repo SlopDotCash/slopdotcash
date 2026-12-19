@@ -47,7 +47,7 @@ module host {
         wire.posts.push(posted[1] ?? "")
         return new WorkerResponse("{}", { status: 202, headers: { "content-type": "application/json" } })
       }
-      if (request.method !== "GET" || url.pathname !== "/app/hook/deliveries") return new WorkerResponse("{\"message\":\"Not Found\"}", { status: 404 })
+      if (request.method !== "GET" || url.pathname !== "/app/hook/deliveries" || url.searchParams.get("cursor") === "v1_broken") return new WorkerResponse("{\"message\":\"Not Found\"}", { status: 404 })
       wire.reads.push(`${url.pathname}${url.search}`)
       const size = Math.min(wire.pageSize, Number(url.searchParams.get("per_page") ?? "30"))
       const ordered = [...wire.entries].sort((a, b) => (BigInt(b.id) > BigInt(a.id) ? 1 : BigInt(b.id) < BigInt(a.id) ? -1 : 0))
@@ -159,12 +159,91 @@ layer(World, { timeout: "120 seconds" })((it) => {
       { guid: "c", attempts: 3, last_redelivered: t0 + 12 * minute, accepted: 0 },
     ])
 
-    try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan")]))
+    try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_pending")]))
     world.pageSize = 100
     world.entries = Array.from({ length: 105 }, (_, index) => entry(1000 + index, `burst-${index}`, 503, t0 + 50 * minute - index * 1000))
     const capped = try run(t0 + 60 * minute)
     const rest = try run(t0 + 65 * minute)
     const after = try run(t0 + 70 * minute)
-    try same({ capped: capped.posts.length, cappedNewest: capped.posts[0], rest: rest.posts, after: after.posts }, { capped: 100, cappedNewest: big(1104), rest: [big(1004), big(1003), big(1002), big(1001), big(1000)], after: [] })
+    try same({ capped: capped.posts.length, cappedNewest: capped.posts[0], rest: rest.posts, after: after.posts }, { capped: 100, cappedNewest: big(1000), rest: [big(1100), big(1101), big(1102), big(1103), big(1104)], after: [] })
+
+    try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_pending")]))
+    world.entries = [
+      entry(2003, "i", 503, t0 + 85 * minute),
+      entry(2002, "h", 503, t0 + 80 * minute, true),
+      entry(2001, "h", 200, t0 + 75 * minute, true),
+      entry(2000, "h", 503, t0 + 70 * minute),
+    ]
+    const accepted = try run(t0 + 90 * minute)
+    try same(accepted.posts, [big(2003)])
+    try same((try records()).filter((row) => row.guid === "h"), [{ guid: "h", attempts: 0, last_redelivered: 0, accepted: 1 }])
+
+    try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_pending")]))
+    world.pageSize = 2
+    const boundary = try run(t0 + 95 * minute)
+    try same(boundary.posts, [big(2003)])
+    try same((try records()).filter((row) => row.guid === "h"), [{ guid: "h", attempts: 0, last_redelivered: 0, accepted: 1 }])
+
+    try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_pending")]))
+    world.entries = [
+      entry(3003, "i", 503, t0 + 300 * minute),
+      entry(3002, "h", 503, t0 + 299 * minute, true),
+      ...Array.from({ length: 100 }, (_, index) => entry(2900 - index, `filler-${index}`, 404, t0 + (298 - index) * minute)),
+      entry(2701, "h", 200, t0 + 198 * minute, true),
+      entry(2700, "h", 503, t0 + 197 * minute),
+    ]
+    const paused = try run(t0 + 310 * minute)
+    const resumed = try run(t0 + 315 * minute)
+    const finished = try run(t0 + 320 * minute)
+    try same({ paused: paused.posts, resumed: resumed.posts, finished: finished.posts }, { paused: [], resumed: [big(3003)], finished: [] })
+    try same((try records()).filter((row) => row.guid === "h"), [{ guid: "h", attempts: 0, last_redelivered: 0, accepted: 1 }])
+
+    try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_pending")]))
+    world.pageSize = 3
+    const burstBase = t0 + 600 * minute
+    world.entries = [
+      ...Array.from({ length: 104 }, (_, index) => entry(10000 - index, `burst-${index}`, 503, burstBase - index * minute)),
+      entry(9896, "h", 503, burstBase - 104 * minute, true),
+      ...Array.from({ length: 60 }, (_, index) => entry(9895 - index, `filler-${index}`, 404, burstBase - (105 + index) * minute)),
+      entry(9835, "h", 200, burstBase - 165 * minute),
+    ]
+    const burstPaused = try run(burstBase + 10 * minute)
+    const burstResumed = try run(burstBase + 15 * minute)
+    const burstRest = try run(burstBase + 20 * minute)
+    const burstAfter = try run(burstBase + 25 * minute)
+    try same({ paused: burstPaused.posts, resumed: burstResumed.posts.length, resumedNewest: burstResumed.posts[0], rest: burstRest.posts, after: burstAfter.posts }, { paused: [], resumed: 100, resumedNewest: big(10000), rest: [big(9900), big(9899), big(9898), big(9897)], after: [] })
+    try same((try records()).filter((row) => row.guid === "h"), [])
+
+    try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_pending")]))
+    world.pageSize = 2
+    const cursorBase = t0 + 900 * minute
+    world.entries = [
+      entry(4003, "i", 503, cursorBase),
+      entry(4002, "h", 503, cursorBase - minute, true),
+      ...Array.from({ length: 100 }, (_, index) => entry(3900 - index, `filler-${index}`, 404, cursorBase - (2 + index) * minute)),
+      entry(3800, "h", 200, cursorBase - 102 * minute),
+    ]
+    const cursorPaused = try run(cursorBase + 10 * minute)
+    try Effect.promise(() => world.db.prepare("UPDATE slopbot_webhook_redelivery_scan SET walk_cursor = '/app/hook/deliveries?per_page=100&cursor=v1_broken'").run())
+    const cursorRefused = try run(cursorBase + 15 * minute)
+    world.entries = [entry(4003, "i", 503, cursorBase)]
+    const cursorFresh = try run(cursorBase + 20 * minute)
+    try same({ paused: cursorPaused.posts, refused: cursorRefused.posts, fresh: cursorFresh.posts }, { paused: [], refused: [], fresh: [big(4003)] })
+    try same((try records()).filter((row) => row.guid === "h"), [])
+
+    try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_pending")]))
+    world.pageSize = 3
+    const staleBase = t0 + 1200 * minute
+    world.entries = [
+      ...Array.from({ length: 104 }, (_, index) => entry(20000 - index, `burst-${index}`, 503, staleBase - index * minute)),
+      entry(19896, "h", 503, staleBase - 104 * minute, true),
+      ...Array.from({ length: 60 }, (_, index) => entry(19895 - index, `filler-${index}`, 404, staleBase - (105 + index) * minute)),
+      entry(19835, "h", 503, staleBase - 165 * minute),
+    ]
+    const stalePaused = try run(staleBase + 10 * minute)
+    const staleResumed = try run(staleBase + 15 * minute)
+    const staleRest = try run(staleBase + 20 * minute)
+    const staleAfter = try run(staleBase + 25 * minute)
+    try same({ paused: stalePaused.posts, resumed: staleResumed.posts.length, rest: staleRest.posts, after: staleAfter.posts }, { paused: [], resumed: 100, rest: [big(19900), big(19899), big(19898), big(19897), big(19896)], after: [] })
   })
 })
