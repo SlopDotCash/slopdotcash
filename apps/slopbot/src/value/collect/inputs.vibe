@@ -87,6 +87,9 @@ const actorQuery = "query($ids:[ID!]!){nodes(ids:$ids){__typename ... on User{id
 const valueRecordVersion = "slop-value-record:v1"
 const digestPattern = /^[a-f0-9]{64}$/u
 const actorBatch = 100
+const originalBatch = 32
+const originalConcurrency = 3
+const pullFileListingCap = 3000
 const historyBytesInvalid = "Value history has invalid bytes or sequence"
 const historyIdentityInvalid = "Value history identity or predecessor is invalid"
 const producerInvalid = "Current value record has invalid producer identity"
@@ -118,6 +121,7 @@ interface Run {
   readonly decisionSources: DecisionSources[]
   readonly dependencies: Map<string, ReadonlyArray<string> | undefined>
   readonly reused: { attributionsTrusted: number; decisionsReused: number; jointDecisionsReused: number }
+  readonly github: GitHub.Shape
   recorder: AttributionRecorder | undefined
   readonly dirty: ValueCensus["dirty"]
   readonly aside: Map<string, string>
@@ -308,6 +312,23 @@ effect function source(run: Run, repositoryId: string, number: number, id: strin
   return try hydrated(run, repository, identity, raw, contextPaths, recipe)
 }
 
+effect function originalSources(run: Run, repositoryId: string, references: ReadonlyArray<RelatedPullRequest>) {
+  const main = run.recorder
+  const { repository, identity } = try registered(run, repositoryId)
+  const read = try Effect.forEach(references, (reference) => effect {
+    const recorder = main === undefined ? undefined : attributionRecorder([repositoryId, repository.id, ...repository.aliases], identity.id, 0)
+    const lane: Run = { ...run, recorder }
+    const result = try Effect.result(provideService(source(lane, repositoryId, reference.number, reference.id), GitHub, recordingGitHub(run.github, () => recorder)))
+    return { recorder, result }
+  }, { concurrency: originalConcurrency })
+  const sources: WorkUnitSource[] = []
+  for (const { recorder, result } of read) {
+    if (recorder !== undefined) main?.adopt(recorder.since(0))
+    sources.push(try Effect.fromResult(result))
+  }
+  return sources
+}
+
 function resolvedUser(node: unknown, id: string | undefined): ValueActor | undefined {
   if (id === undefined || node === null || typeof node !== "object") return undefined
   const fields = node as Readonly<Record<string, unknown>>
@@ -449,18 +470,20 @@ effect function resolveRetainedAuthors(run: Run, outcome: CensusOutcome, mergedA
     candidates.set(reference.id, original)
     return original
   }
-  let hasOriginal = false
-  for (const reference of discovery.references) {
-    if (try isOriginal(reference)) hasOriginal = true
-  }
-  if (!hasOriginal) return noAttribution
+  const originals = (references: ReadonlyArray<RelatedPullRequest>) => Effect.forEach(references, (reference) => Effect.map(isOriginal(reference), (original) => original ? [reference] : []), { concurrency: originalConcurrency })
+  if ((try originals(discovery.references)).flat().length === 0) return noAttribution
   if (run.options.deferRetainedAttribution === true) return held([retainedDeferred])
+  const changedFiles = discovery.pull.changed_files
+  if (changedFiles > pullFileListingCap) return held([`#${outcome.number}: Incomplete files: ${pullFileListingCap}/${changedFiles}`])
   const accepted = try source(run, repositoryId, outcome.number, outcome.id)
   const sources: WorkUnitSource[] = [accepted]
-  for (const reference of accepted.evidence.relatedPullRequests) {
-    if (!(try isOriginal(reference))) continue
-    const original = try source(run, repositoryId, reference.number, reference.id)
-    if (original.evidence.pull.state === "closed" && !original.evidence.pull.merged_at) sources.push(original)
+  const listed = (try originals(accepted.evidence.relatedPullRequests)).flat()
+  for (let at = 0; at < listed.length; at += originalBatch) {
+    const batch = try originalSources(run, repositoryId, listed.slice(at, at + originalBatch))
+    for (const original of batch) {
+      if (original.evidence.pull.state !== "closed" || present(original.evidence.pull.merged_at)) continue
+      sources.push(original)
+    }
   }
   if (sources.length === 1) return noAttribution
   const credit = retainedCredit(accepted, sources)
@@ -970,9 +993,11 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
   const concurrency = options.feedConcurrency ?? 1
   const reading = try readAhead(concurrency, input.value.length)
   const census = try censusOf(input)
+  const github = retryingGitHub(try GitHub)
   const run: Run = {
     options,
     census,
+    github,
     identities: new Map(),
     sources: new Map(),
     observed: new Map(),
@@ -998,7 +1023,6 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     asideLimit: assemblyHoldLimit(input.attribution.length),
     live: input.live ?? new Set(),
   }
-  const github = try GitHub
   const graph = try Graphql
   const recorder = () => run.recorder
   return try Effect.provide(provideService(provideService(effect {
@@ -1033,7 +1057,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
       ...(run.decisionSources.length === 0 ? {} : { decisionSources: run.decisionSources }),
       ...(input.prior === undefined ? {} : { reused: { ...run.reused } }),
     } satisfies ValueInputsRead
-  }, GitHub, recordingGitHub(retryingGitHub(github), recorder)), Graphql, recordingGraphql(graph, recorder)), retention)
+  }, GitHub, recordingGitHub(github, recorder)), Graphql, recordingGraphql(graph, recorder)), retention)
 }
 
 type ValueReadStage = "retained attribution" | "assessment decisions"
@@ -1092,7 +1116,7 @@ effect function answered<E extends { readonly _tag: string }>(read: ValueInputsR
 }
 
 export effect function valueLoad(options: ValueInputsOptions, memoFor?: () => (AttributionMemo | undefined)!ValueEvidenceRefused!Experimental.Crypto.Crypto) {
-  const services = try Effect.context<GitHub | Graphql | Acceptance | HttpClient.HttpClient | Experimental.Crypto.Crypto | Git | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem>()
+  const services = try Effect.context<GitHub | Graphql | Acceptance | HttpClient.HttpClient | Experimental.Crypto.Crypto | Git | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path>()
   return (census: ValueCensus) => answered(Effect.provideContext(effect {
     const memo = memoFor === undefined ? options.memo : try memoFor()
     const { memo: _memo, ...rest } = options

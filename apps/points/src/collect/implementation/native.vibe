@@ -40,12 +40,14 @@ export const publicRepositoryRequired = "Accepted implementation proof requires 
 const oid = /^[a-f0-9]{40}$/u
 const repositoryPath = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u
 const fetchBatchSize = 32
+const snapshotBatchSize = 512
 const headerLimit = 1024 * 1024
 const diffLimit = 256 * 1024 * 1024
 const diagnosticLimit = 64 * 1024
 const gitSeconds = 120
 const cloneSeconds = 30
 const nativeUnavailable = "Native commit identity is unavailable"
+const snapshotUnread = "Public Git object acquisition refused"
 const lineProofUnread = "Accepted line proof could not be read"
 const cloneUploadPack = "git --no-replace-objects -c 'safe.directory=*' -c uploadpack.allowFilter=true -c uploadpack.allowAnySHA1InWant=true upload-pack"
 const rejectedObject = /not our ref|unadvertised object/u
@@ -165,6 +167,19 @@ function cloneObjects(directory: string, clone: string | undefined) {
   }
 }
 
+function objectFetcher(directory: string, url: string, clone: string | undefined, batchSize: number, unread: () => ImplementationEvidenceUnavailable) {
+  const fromClone = cloneObjects(directory, clone)
+  return (objects: ReadonlyArray<string>, blobs: boolean, depth = 2) => effect {
+    const present = [...new Set(objects)]
+    for (let offset = 0; offset < present.length; offset += batchSize) {
+      const batch = present.slice(offset, offset + batchSize)
+      const taken = try fromClone(batch, blobs, depth)
+      const missing = batch.filter((object) => !taken.has(object))
+      if (missing.length > 0 && (try fetchTips(directory, url, missing, blobs, depth)) !== undefined) throw unread()
+    }
+  }
+}
+
 effect function fetchSources(directory: string, url: string, sources: ReadonlyArray<AcceptedImplementationSource>, clone: string | undefined) {
   const fromClone = cloneObjects(directory, clone)
   const taken = new Set<string>()
@@ -257,16 +272,7 @@ effect function loadAcceptedLineProof(repository: ProofRepository, source: Accep
     if (lossyText(try nativeGit(directory, ["--version"], headerLimit)).trim() !== MERGE_GIT_VERSION) throw new ImplementationEvidenceUnavailable({ message: lineProofUnread })
     try nativeGit(directory, ["init", "--bare", "--template=", "--quiet"], headerLimit)
     const url = `https://github.com/${repository.full_name}.git`
-    const fromClone = cloneObjects(directory, clone)
-    effect function fetchObjects(objects: ReadonlyArray<string>, blobs: boolean, depth = 2) {
-      const present = [...new Set(objects)]
-      for (let offset = 0; offset < present.length; offset += fetchBatchSize) {
-        const batch = present.slice(offset, offset + fetchBatchSize)
-        const taken = try fromClone(batch, blobs, depth)
-        const missing = batch.filter((object) => !taken.has(object))
-        if (missing.length > 0 && (try fetchTips(directory, url, missing, blobs, depth)) !== undefined) throw new ImplementationEvidenceUnavailable({ message: lineProofUnread })
-      }
-    }
+    const fetchObjects = objectFetcher(directory, url, clone, fetchBatchSize, () => new ImplementationEvidenceUnavailable({ message: lineProofUnread }))
     const mergeDepth = source.mergeParentShas.length === 1 && source.submittedOids.length > 1 ? source.submittedOids.length + 1 : 2
     try fetchObjects([source.mergeSha], false, mergeDepth)
     try fetchObjects([...source.mergeParentShas, ...source.submittedOids], false)
@@ -279,6 +285,21 @@ effect function loadAcceptedLineProof(repository: ProofRepository, source: Accep
     if (proof !== undefined) return { head: source.headSha, ...proof }
     if (read.rebaseUnread) throw new ImplementationEvidenceUnavailable({ message: lineProofUnread })
     return undefined
+  })
+}
+
+export effect function withPublicSnapshots<A, E, R>(repository: ProofRepository, commits: ReadonlyArray<string>, read: (directory: string, fetchBlobs: (blobs: ReadonlyArray<string>) => void!ImplementationEvidenceUnavailable!(Git | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path)) => A!E!R) {
+  if (!publicName(repository) || commits.some((commit) => !oid.test(commit))) throw new ImplementationEvidenceUnavailable({ message: publicRepositoryRequired })
+  const clone = (try localClonesFromEnv()).get(repository.full_name.toLowerCase())?.gitDir
+  return try scoped(effect {
+    const fs = try FileSystem.FileSystem
+    const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-public-snapshots-" })
+    if (lossyText(try nativeGit(directory, ["--version"], headerLimit)).trim() !== MERGE_GIT_VERSION) throw new ImplementationEvidenceUnavailable({ message: snapshotUnread })
+    try nativeGit(directory, ["init", "--bare", "--template=", "--quiet"], headerLimit)
+    const fetched = objectFetcher(directory, `https://github.com/${repository.full_name}.git`, clone, snapshotBatchSize, () => new ImplementationEvidenceUnavailable({ message: snapshotUnread }))
+    const fetchObjects = (objects: ReadonlyArray<string>, blobs: boolean) => retry(fetched(objects, blobs, 1), { times: 2, schedule: Schedule.exponential("2 seconds") })
+    try fetchObjects(commits, false)
+    return try read(directory, (blobs) => fetchObjects(blobs, true))
   })
 }
 
