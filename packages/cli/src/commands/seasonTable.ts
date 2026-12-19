@@ -118,7 +118,9 @@ export const seasonTableCommand = defineCommand({
         flags.season,
       );
       const published = kernel.revisionsToRead(season, await readJson(origin, kernel.revisionsPath, maxRevisionListBytes));
-      const admissions = await inBatches(published, async (row) => kernel.admissionOf(row, await readJson(origin, kernel.revisionReceiptPath(row))));
+      const receiptPaths = [...new Set(published.map((row) => kernel.revisionReceiptPath(row)))];
+      const receipts = new Map(await inBatches(receiptPaths, async (receiptPath) => [receiptPath, await readJson(origin, receiptPath)] as const));
+      const admissions = published.map((row) => kernel.admissionOf(row, receipts.get(kernel.revisionReceiptPath(row))));
       const readJournal = async (suffix: string) => {
         const index = kernel.journalIndex(await readJson(origin, `${kernel.journalIndexPath}${suffix}`));
         return { index, revisions: await kernel.journalRevisions(index, await inBatches(index.shards, (shard) => readText(origin, `${shard.path}${suffix}`, maxShardBytes))) };
