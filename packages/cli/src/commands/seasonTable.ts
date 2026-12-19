@@ -53,7 +53,8 @@ export function readLocalFile(
         if (totalBytes > maxBytes) return tooLarge;
         chunks.push(chunk.subarray(0, read));
       }
-      return { ok: true, text: Buffer.concat(chunks, totalBytes).toString("utf8") };
+      const text = Buffer.concat(chunks, totalBytes).toString("utf8");
+      return { ok: true, text: text.startsWith("\uFEFF") ? text.slice(1) : text };
     } finally {
       fs.closeSync(fd);
     }
