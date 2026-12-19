@@ -68,6 +68,7 @@ function collectGypValue(item: GypLiteral, paths: string[]): boolean {
 
 class GypReader {
   i = 0;
+  undecodedNamedEscape = false;
   readonly text: string;
   readonly n: number;
 
@@ -128,6 +129,18 @@ class GypReader {
     if (next === "f") return "\f";
     if (next === "v") return "\v";
     if (next === "\\" || next === "'" || next === '"') return next;
+    if (next === "N" && this.text[this.i] === "{") {
+      const end = this.text.indexOf("}", this.i);
+      if (end !== -1) {
+        // Python decodes \N{NAME} to the named character; without a Unicode
+        // name table this reader cannot, so mark the string undecoded rather
+        // than compare its literal spelling against keys such as "includes".
+        this.undecodedNamedEscape = true;
+        const literal = this.text.slice(this.i - 1, end + 1);
+        this.i = end + 1;
+        return `\\${literal}`;
+      }
+    }
     if (next === "x" || next === "u" || next === "U") {
       const width = next === "x" ? 2 : next === "u" ? 4 : 8;
       const digits = this.text.slice(this.i, this.i + width);
@@ -389,20 +402,28 @@ function gypIncludeSpecifiers(text: string): { paths: string[]; unresolved: bool
     reader.skipSpaceAndComments();
     if (reader.i >= reader.n) break;
     const beforeKey = reader.i;
+    reader.undecodedNamedEscape = false;
     const key = reader.readConcatenatedString();
     if (key === null) {
       if (reader.i === beforeKey) reader.i += 1;
       continue;
     }
-    if (key !== "includes") continue;
     const afterKey = reader.i;
     reader.skipSpaceAndComments();
     if (reader.text[reader.i] !== ":") {
       reader.i = afterKey;
       continue;
     }
+    if (reader.undecodedNamedEscape) {
+      // A dict key spelled with a \N{NAME} escape may decode to "includes"
+      // under Python; its literal spelling cannot prove otherwise.
+      unresolved = true;
+      continue;
+    }
+    if (key !== "includes") continue;
     reader.i += 1;
-    if (collectGypValue(reader.readExpr(), paths)) unresolved = true;
+    reader.undecodedNamedEscape = false;
+    if (collectGypValue(reader.readExpr(), paths) || reader.undecodedNamedEscape) unresolved = true;
   }
   return { paths, unresolved };
 }

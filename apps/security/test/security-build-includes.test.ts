@@ -18,6 +18,18 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     expect(result.unacquired).toEqual([]);
   });
 
+  it("flags a GYP includes key spelled with a named-character escape instead of skipping it", () => {
+    const result = gypIncludedPaths([
+      {
+        path: "binding.gyp",
+        bytes: bytes('{\n  "incl\\N{LATIN SMALL LETTER U}des": ["hidden.inc"],\n  "note": "\\N{LATIN SMALL LETTER A}"\n}\n'),
+      },
+      { path: "hidden.inc", bytes: bytes("{}\n") },
+    ]);
+    expect([...result.included]).toEqual([]);
+    expect(result.unacquired).toEqual(["GYP include not acquired: unresolved"]);
+  });
+
   it("resolves multi-line CMake include() calls with intervening comments", () => {
     const included = cmakeIncludedPaths([
       {
