@@ -111,7 +111,7 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
-{ name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
   { name: "conduitt-api-key", regex: /\bck_(?:live|test)_[0-9a-fA-F]{40}(?![0-9a-fA-F])/g },
   { name: "trakyo-api-key", regex: /\btky_live_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
   { name: "lilt-api-key", regex: /\blilt_[0-9a-fA-F]{40}(?![0-9a-fA-F])/g },
