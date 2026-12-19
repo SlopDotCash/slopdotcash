@@ -51,3 +51,41 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites gif2webp", () => {
+  it("counts the output file a gif2webp run writes", () => {
+    expect(shellWrites("gif2webp picture.gif -o gen/picture.webp", "/repo")).toEqual(["/repo/gen/picture.webp"]);
+    expect(shellWrites("gif2webp -q 70 picture.gif -o gen/picture.webp", "/repo")).toEqual(["/repo/gen/picture.webp"]);
+    expect(shellWrites("gif2webp -lossy -m 3 picture.gif -o gen/picture.webp", "/repo")).toEqual(["/repo/gen/picture.webp"]);
+    expect(shellWrites("gif2webp -lossy -f 50 picture.gif -o gen/picture.webp", "/repo")).toEqual(["/repo/gen/picture.webp"]);
+    expect(shellWrites("gif2webp -min_size -q 30 -o gen/picture.webp -- ---picture.gif", "/repo")).toEqual(["/repo/gen/picture.webp"]);
+    expect(shellWrites("gif2webp -mixed -metadata all,icc -mt -v picture.gif -o gen/picture.webp", "/repo")).toEqual(["/repo/gen/picture.webp"]);
+    expect(shellWrites("gif2webp -kmin 9 -kmax 17 -loop_compatibility -quiet picture.gif -o gen/picture.webp", "/repo")).toEqual(["/repo/gen/picture.webp"]);
+    expect(shellWrites("/usr/bin/gif2webp picture.gif -o gen/picture.webp", "/repo")).toEqual(["/repo/gen/picture.webp"]);
+    expect(shellWrites("npx gif2webp picture.gif -o gen/picture.webp", "/repo")).toEqual(["/repo/gen/picture.webp"]);
+    expect(shellWrites("cd gen && gif2webp ../picture.gif -o picture.webp", "/repo")).toEqual(["/repo/gen/picture.webp"]);
+    expect(shellWrites("gif2webp picture.gif -o /tmp/picture.webp", "/repo")).toEqual(["/tmp/picture.webp"]);
+    expect(shellWrites("gif2webp -o gen/picture.webp -- -", "/repo")).toEqual(["/repo/gen/picture.webp"]);
+  });
+
+  it("claims nothing without -o or an input, or for help, unknown options, bad values, and unexpandable operands", () => {
+    for (const line of [
+      "gif2webp picture.gif", "gif2webp -q 70 picture.gif",
+      "gif2webp picture.gif -o -", "gif2webp picture.gif -o /dev/null",
+      "gif2webp -h picture.gif -o gen/picture.webp",
+      "gif2webp -version picture.gif -o gen/picture.webp",
+      "gif2webp -bogus picture.gif -o gen/picture.webp",
+      "gif2webp -q 101 picture.gif -o gen/picture.webp",
+      "gif2webp -m 7 picture.gif -o gen/picture.webp",
+      "gif2webp -metadata bogus picture.gif -o gen/picture.webp",
+      "gif2webp -f 101 picture.gif -o gen/picture.webp",
+      "gif2webp picture.gif -o", "gif2webp -o gen/picture.webp",
+      "gif2webp a.gif b.gif -o gen/picture.webp",
+      "gif2webp -- picture.gif -o gen/picture.webp",
+      "gif2webp picture.gif -o gen/*.webp", "gif2webp picture.gif -o ~/picture.webp",
+      "gif2webp picture.gif -o $OUT",
+      "gif2webp picture.gif -o gen/a.webp -o gen/b.webp",
+      "echo gif2webp picture.gif -o gen/picture.webp",
+    ]) expect(shellWrites(line, "/repo")).toEqual([]);
+  });
+});
