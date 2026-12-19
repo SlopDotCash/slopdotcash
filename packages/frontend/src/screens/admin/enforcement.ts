@@ -48,23 +48,29 @@ export function appealLabel(appeal: string): string {
   return Object.hasOwn(appealLabels, appeal) ? appealLabels[appeal] : appeal;
 }
 
+function stateOf(state: string): string {
+  return state.trim().toLowerCase();
+}
+
 /** @throws {never} */
 export function stateLabel(state: string): string {
-  return state === "clear" ? "No restriction" : state === "quarantined" ? "Quarantined" : state === "banned" ? "Banned" : state;
+  const normalized = stateOf(state);
+  return normalized === "clear" ? "No restriction" : normalized === "quarantined" ? "Quarantined" : normalized === "banned" ? "Banned" : state;
 }
 
 /** @throws {never} */
 export function restrictionPresentation(state: string): Presentation {
-  return state === "clear" ? { tone: "Positive", icon: "Check", label: stateLabel(state) } : { tone: state === "banned" ? "Negative" : "Caution", icon: state === "banned" ? "Ban" : "Alert", label: stateLabel(state) };
+  const normalized = stateOf(state);
+  return normalized === "clear" ? { tone: "Positive", icon: "Check", label: stateLabel(state) } : { tone: normalized === "banned" ? "Negative" : "Caution", icon: normalized === "banned" ? "Ban" : "Alert", label: stateLabel(state) };
 }
 
 /** @throws {never} */
 export function availableActions(enforcement: Enforcement): ReadonlyArray<EnforcementAction> {
   const projectAppeal = enforcement.projectAppeal === "requested";
   const accountActions: ReadonlyArray<EnforcementAction> = enforcement.bannedMaintainers.length > 0 ? (enforcement.appeal === "requested" ? ["reinstate_accounts"] : ["request_reinstatement"]) : [];
-  if (enforcement.state === "clear") return [...accountActions, "quarantine", "ban"];
+  if (stateOf(enforcement.state) === "clear") return [...accountActions, "quarantine", "ban"];
   if (enforcement.decisionRequired) return projectAppeal ? ["ban", "reinstate"] : ["ban", "request_reinstatement"];
-  const escalate: ReadonlyArray<EnforcementAction> = enforcement.state === "quarantined" ? ["ban"] : [];
+  const escalate: ReadonlyArray<EnforcementAction> = stateOf(enforcement.state) === "quarantined" ? ["ban"] : [];
   const projectActions: ReadonlyArray<EnforcementAction> = [projectAppeal ? "reinstate" : "request_reinstatement", ...(enforcement.appeal === "requested" ? (["deny_reinstatement"] as const) : [])];
   return [...new Set([...accountActions, ...escalate, ...projectActions])];
 }
