@@ -273,11 +273,55 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The tag files a documented `gtags` build writes (`GTAGS`, `GRTAGS`, `GPATH` in `dbpath`, default the segment directory), or none for a form this does not claim. */
+function gtagsWrites(words: string[], dir: string): string[] {
+  const [tool, ...args] = command(words);
+  if (tool !== "gtags" || args.some((word) => /[$`]/.test(word))) return [];
+  const boolLong = new Set(["--accept-dotfiles", "--compact", "--incremental", "--quiet", "--skip-unreadable", "--sqlite3", "--statistics", "--verbose", "--warning"]);
+  const valueLong = new Set(["--directory", "--file", "--gtagsconf", "--gtagslabel", "--single-update"]);
+  let base = dir, dbpath: string | undefined;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (dbpath !== undefined) return [];
+    if (!word.startsWith("-") || word === "-") { dbpath = word; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (boolLong.has(name) && eq === -1) continue;
+      if (name === "--skip-symlink" && (eq === -1 || /^--skip-symlink=[fda]$/.test(word))) continue;
+      if (!valueLong.has(name)) return [];
+      const value = eq === -1 ? args[++at] : word.slice(eq + 1);
+      if (!value) return [];
+      if (name === "--directory") { if (/[*?[\]]/.test(value)) return []; base = path.resolve(base, value); }
+      continue;
+    }
+    let claimed = true;
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if ("ciqvw".includes(letter)) continue;
+      if (letter === "C" || letter === "f") {
+        const value = word.slice(i + 1) || args[++at];
+        if (!value) return [];
+        if (letter === "C") { if (/[*?[\]]/.test(value)) return []; base = path.resolve(base, value); }
+        break;
+      }
+      claimed = false;
+      break;
+    }
+    if (!claimed) return [];
+  }
+  if (dbpath !== undefined && /[*?[\]]/.test(dbpath)) return [];
+  const out = dbpath === undefined ? base : path.resolve(base, dbpath);
+  return ["GTAGS", "GRTAGS", "GPATH"].map((name) => path.join(out, name));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the tag files `gtags` writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...targets, ...gtagsWrites(words, dir)];
   });
 }
 
