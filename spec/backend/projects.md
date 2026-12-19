@@ -502,6 +502,26 @@ pure val rewardValues = Set(noPromise, { ...noPromise, honor: HonorTrue }, { ...
   { ...noPromise, share: 2000 }, { ...noPromise, share: 3001 }, { ...noPromise, monthlyPool: false, share: 100 })
 ```
 
+### A reward asset is named only on a monthly pool, and a project record naming one on another reward is not read
+
+A manifest's `rewardAsset` names what a monthly pool pays in, so it is
+accepted only when `reward.kind` is `monthly-pool`; the registry's manifest
+validation refuses an external-prize share that names one (422
+`invalid_manifest`, "project.rewardAsset requires a monthly pool"), and a
+manifest without one is unaffected. The browser's project decoder applies the
+same rule to each registry record it reads, so a record the registry never
+publishes, an external-prize share with a reward asset, is not shown as a
+project (`definition.ts` `validateProjectDefinition`, `project.schema.ts`
+`ProjectRecord`).
+
+```quint
+pure def rewardAssetPlaced(monthlyPool: bool, assetNamed: bool): bool = monthlyPool or not(assetNamed)
+pure def lawRewardAssetNeedsMonthlyPool(monthlyPool: bool, assetNamed: bool): bool =
+  (assetNamed and rewardAssetPlaced(monthlyPool, assetNamed)) implies monthlyPool
+pure def lawOmittedRewardAssetIsPlaced(monthlyPool: bool): bool = rewardAssetPlaced(monthlyPool, false)
+pure def lawMonthlyPoolMayNameRewardAsset(assetNamed: bool): bool = rewardAssetPlaced(true, assetNamed)
+```
+
 ### The maintainer share is an owner setting whose history only the server writes
 
 `reward.maintainerShare` is whole basis points of the monthly amount, 1 to

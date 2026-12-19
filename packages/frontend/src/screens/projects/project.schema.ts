@@ -1,7 +1,8 @@
-// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
+// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"; spec/backend/projects.md, "A reward asset is named only on a monthly pool, and a project record naming one on another reward is not read"
 import type { ProjectEvent } from "@repo/settlement/kernels/eventPool";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Result, Schema } from "effect";
+import { rewardAssetPlaced } from "../../../gen/backend__projects.ts";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
@@ -63,9 +64,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => {
-  return project.rewardAsset === undefined || project.reward.kind === "monthly-pool";
-}, { expected: "the reward asset sits on a monthly pool still" }));
+}).check(Schema.makeFilter((project) => rewardAssetPlaced(project.reward.kind === "monthly-pool", project.rewardAsset !== undefined), { expected: "a reward asset only on a monthly pool" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 

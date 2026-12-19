@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"
+// spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/backend/projects.md, "A reward asset is named only on a monthly pool, and a project record naming one on another reward is not read"
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -85,5 +85,22 @@ describe("A prize vault recorded beside the escrow is never read as the project'
       prizeOnly: "",
       otherAssetPrize: '<p class="text-foreground">Chain: Base (USDC)</p>',
     });
+  });
+});
+
+describe("A project record reads a reward asset only on a monthly pool", () => {
+  it("reads a monthly pool with or without a reward asset and an external prize share without one, and refuses an external prize share that names one", () => {
+    const token = { kind: "token", network: "base", address: "0x00000000000000000000000000000000000000c1", symbol: "TINY", decimals: 6 };
+    const prizeShare = { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null };
+    const read = (fields: Readonly<Record<string, unknown>>) => {
+      const project = projectOf({ ...manifest([escrowVault]), ...fields });
+      return project === undefined ? "refused" : (project.rewardAsset?.symbol ?? "none");
+    };
+    expect({
+      pool: read({}),
+      poolWithAsset: read({ rewardAsset: token }),
+      prizeShare: read({ reward: prizeShare }),
+      prizeShareWithAsset: read({ reward: prizeShare, rewardAsset: token }),
+    }).toEqual({ pool: "none", poolWithAsset: "TINY", prizeShare: "none", prizeShareWithAsset: "refused" });
   });
 });
