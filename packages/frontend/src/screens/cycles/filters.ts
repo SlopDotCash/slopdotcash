@@ -52,8 +52,9 @@ export function archiveView(all: ReadonlyArray<CycleIndexEntry> | undefined, req
   const cycles = all ?? [];
   const records = cycles.map(recordOf);
   const filter = keptFilter(records, requested, all !== undefined);
-  const distinct = (pick: (cycle: CycleIndexEntry) => string) => [...new Set(cycles.map(pick))];
-  const options = { project: distinct((cycle) => cycle.projectId), month: distinct((cycle) => cycle.cycleId), state: distinct((cycle) => cycle.state) };
+  const distinct = (pick: (cycle: CycleIndexEntry) => string, descending = false) =>
+    [...new Set(cycles.map(pick))].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0) * (descending ? -1 : 1));
+  const options = { project: distinct((cycle) => cycle.projectId), month: distinct((cycle) => cycle.cycleId, true), state: distinct((cycle) => cycle.state) };
   return {
     filter,
     changed: filterKeys.some((key) => selected(filter, key) !== selected(requested, key)),
