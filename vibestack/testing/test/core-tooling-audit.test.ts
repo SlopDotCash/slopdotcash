@@ -144,6 +144,93 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts the password-hash encoding family and flags it in findSecrets", () => {
+    const samples: ReadonlyArray<readonly [string, string]> = [
+      ["user:$2b$12$LJ3m4y9cLYpQapfLpJKBkOeK9s8d7f6g5h4j3k2l1z0x9c8v7b6n5:18000:0:99999:7:::", "$2b$12$LJ3m4y9cLYpQapfLpJKBkOeK9s8d7f6g5h4j3k2l1z0x9c8v7b6n5"],
+      ["hash $2y$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy end", "$2y$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"],
+      ["$wp$2y$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy", "$wp$2y$10$"],
+      ["$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG", "$argon2id$v=19$m=65536"],
+      ["$argon2i$v=19$m=4096,t=3,p=1$c29tZXNhbHR2YWx1ZQ$wWKIMhR9lyDFvRz9YTZweHKfbftvg", "$argon2i$v=19$"],
+      ["argon2$argon2id$v=19$m=102400,t=2,p=8$c2FsdHNhbHRzYWx0$RdescudvJCsgt3ub+b+dWRWJTmaaJObG", "argon2$argon2id$"],
+      ["$scrypt$ln=17,r=8,p=1$c29tZXNhbHQ$W21tYWdlIHdpdGggc2NyeXB0IGhhc2ggdmFsdWU", "$scrypt$ln=17"],
+      ["$7$C6..../....SodiumChloride$kBSoulIdbmwEP3Fq1Xh0K7X9xS8kJ5mN2pQ4rT6vW8y", "$7$C6..../....SodiumChloride$"],
+      ["$pbkdf2-sha256$i=600000,l=32$c29tZXNhbHQ$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0", "$pbkdf2-sha256$i=600000"],
+      ["$pbkdf2-sha512$25000$c29tZXNhbHQ$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5", "$pbkdf2-sha512$25000$"],
+      ["pbkdf2_sha256$600000$c2FsdHNhbHQ$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5PQ==", "pbkdf2_sha256$600000$"],
+      ["pbkdf2_sha1$390000$c2FsdHNhbHQ$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5PQ==", "pbkdf2_sha1$390000$"],
+      ["scrypt$16384$c2FsdHNhbHQ$8$1$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5PQ==", "scrypt$16384$"],
+      ["bcrypt_sha256$$2b$12$LJ3m4y9cLYpQapfLpJKBkOeK9s8d7f6g5h4j3k2l1z0x9c8v7b6n5", "bcrypt_sha256$$2b$12$"],
+      ["pbkdf2:sha256:600000$c2FsdHNhbHQ$9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "pbkdf2:sha256:600000$"],
+      ["scrypt:32768:8:1$c2FsdHNhbHQ$9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a089f86d081884c7d659a2feaa0c55ad015", "scrypt:32768:8:1$"],
+      ["admin:$6$rounds=5000$saltstring$svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjl/O817G3uBnIFNjnQJuEsyWjtb5f0vF3a5f0vF3a5f0vF3a5f0vF", "$6$rounds=5000$saltstring$"],
+      ["admin:$5$saltstring$5B8vYYiY.CVt1RlTTf8KbXBH3hsxY/GNooZaBBGWEc5:18000", "$5$saltstring$"],
+      ["admin:$1$salt$qJH7.N4xYta3aEG/dfqoZ0:18000", "$1$salt$qJH7.N4xYta3aEG/dfqoZ0"],
+      ["admin:$apr1$salt$Y3JlZGVudGlhbC1oYXNoLX:18000", "$apr1$salt$"],
+      ["admin:$y$j9T$U2FsdHNhbHRzYWx0c2FsdA$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5:18000", "$y$j9T$"],
+      ["admin:$gy$j9T$U2FsdHNhbHRzYWx0c2FsdA$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5:18000", "$gy$j9T$"],
+      ["enable secret 8 $8$TnVjdGVhclNhbA$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5", "$8$TnVjdGVhclNhbA$"],
+      ["enable secret 9 $9$TnVjdGVhclNhbA$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5", "$9$TnVjdGVhclNhbA$"],
+      ["$sha1$40000$c29tZXNhbHQ$Y3JlZGVudGlhbC1oYXNoLXZhbHVl", "$sha1$40000$"],
+      ["$P$B8OHOU.Q9k6D3N4p5Q6r7S8t9U0v1W2", "$P$B8OHOU.Q9k6D3N4p5Q6r7S8t9U0v1W2"],
+      ["$H$B8OHOU.Q9k6D3N4p5Q6r7S8t9U0v1W2", "$H$B8OHOU"],
+      ["$S$D8OHOU.Q9k6D3N4p5Q6r7S8t9U0v1W2x3y4z5A6b7C8d9E0f1G2h", "$S$D8OHOU"],
+      ["userPassword: {SSHA}Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5", "{SSHA}Y3JlZGVudGlhbC1oYXNo"],
+      ["userPassword: {CRYPT}$6$rounds=5000$saltstring$svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjl/O817G3uBnIFNjnQJuEsyWjtb5f0vF3a5f0vF3a5f0vF3a5f0vF", "{CRYPT}$6$rounds=5000$"],
+      ["{bcrypt}$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy", "{bcrypt}$2a$10$"],
+      ["{argon2}$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG", "{argon2}$argon2id$"],
+      ["{PKCS5S2}Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5", "{PKCS5S2}Y3JlZGVudGlhbC1oYXNo"],
+      ["$shiro1$SHA-256$500000$c2FsdHNhbHQ$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5", "$shiro1$SHA-256$500000$"],
+      ["authentication_string *2470C0C06DEE42FD1618BB99005ADCA2EC9D1E19", "*2470C0C06DEE42FD1618BB99005ADCA2EC9D1E19"],
+      ["rolpassword md53f9a2c1b8d7e6f5a4b3c2d1e0f9a8b7c", "md53f9a2c1b8d7e6f5a4b3c2d1e0f9a8b7c"],
+      ["$balloon$v=1,s=65536,t=3,p=1$c29tZXNhbHQ$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0", "$balloon$v=1,s=65536"],
+      ["{noop}hunter2secretvalue", "{noop}hunter2secretvalue"],
+      ["userPassword: {CLEARTEXT}hunter2secretvalue", "{CLEARTEXT}hunter2secretvalue"],
+      ["$bcrypt$2b$12$LJ3m4y9cLYpQapfLpJKBkOeK9s8d7f6g5h4j3k2l1z0x9c8v7b6n5", "$bcrypt$2b$12$"],
+      [":pbkdf2:sha256:100000:64:Y3JlZGVudGlhbA==:aGFzaC12YWx1ZS1mb3ItdGVzdGluZy1wdXJwb3Nlcw==", ":pbkdf2:sha256:100000:64:"],
+    ];
+    for (const [text, secret] of samples) {
+      const scrubbed = redactStringSecrets(text);
+      expect(scrubbed).not.toContain(secret);
+      expect(findSecrets(text).length).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed)).toEqual([]);
+    }
+    // Neighbours that identify rather than authenticate survive.
+    expect(redactStringSecrets("user:$2b$12$LJ3m4y9cLYpQapfLpJKBkOeK9s8d7f6g5h4j3k2l1z0x9c8v7b6n5:18000:0:99999:7:::")).toBe("user:[REDACTED]:18000:0:99999:7:::");
+    const payload = redactPayload({ note: samples[3]![0], plain: "token count is 5" });
+    expect(JSON.stringify(payload)).not.toContain("RdescudvJCsgt3ub");
+    expect(payload.plain).toBe("token count is 5");
+    expect(redactHeaders({ "x-custom": samples[1]![0] })["x-custom"]).not.toContain("N9qo8uLOickgx2ZMRZoMye");
+  });
+
+  it("leaves bare digests, prices and hash-format prose untouched", () => {
+    const benign = [
+      "commit b9d3c70037f6fd0a310b78130ab03dc2d57beda3 on develop",
+      "sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "md5sum 5d41402abc4b2a76b9719d911017c592 file.txt",
+      "the md5 checksum is 5d41402abc4b2a76b9719d911017c592",
+      "price is $6.00 and $5 off, total $1,000",
+      "bcrypt cost 12 is the default; argon2id is a password KDF",
+      "we use $argon2id and $2b$ formats in the docs",
+      "truncated example $2b$12$short and $6$salt$short",
+      "math: $6$ + $7$ = $13$",
+      "SSH fingerprint SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s",
+      "uuid 550e8400-e29b-41d4-a716-446655440000",
+      "docs mention pbkdf2_sha256 and scrypt and {SSHA} schemes by name",
+      "markdown *2470c0c06dee42fd1618bb99005adca2ec9d1e19* italic sha",
+      "md5 is a broken hash; md5abc123 is a variable name",
+      "version $P$ and $S$ are format markers",
+      "salt and hash columns are stored separately",
+      "the $shiro1$ format is documented upstream",
+      "cost factor $2y$10$ in the example is illustrative",
+      "the {noop} marker and {CLEARTEXT} scheme are documented by name",
+      "balloon hashing and yescrypt are password KDFs",
+    ];
+    for (const text of benign) {
+      expect(redactStringSecrets(text)).toBe(text);
+      expect(findSecrets(text)).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {

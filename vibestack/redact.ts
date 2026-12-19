@@ -86,7 +86,102 @@ interface SecretPattern {
   readonly regex: RegExp;
 }
 
+/**
+ * Password-hash encodings: offline-cracking credential material that leaks
+ * verbatim from shadow/htpasswd lines, database dumps, LDAP userPassword
+ * values and framework user tables. One table of named rows, spread into
+ * SECRET_VALUE_PATTERNS so redaction and findSecrets share it. Bare hex
+ * digests (md5/sha256 checksums, git SHAs) are deliberately not matched:
+ * only encodings whose structure announces a password hash are.
+ */
+const PASSWORD_HASH_PATTERNS: readonly SecretPattern[] = [
+  // LDAP / Spring delegating-encoder wrappers: {CRYPT}$6$..., {SSHA}base64,
+  // {bcrypt}$2a$..., {PKCS5S2}base64 (Atlassian).
+  {
+    name: "password-hash-ldap-wrapper",
+    regex: /\{(?:CRYPT|ARGON2|BCRYPT|SCRYPT|PBKDF2|SSHA|SHA|SMD5|MD5|MD4|SHA-1|SHA-256|SHA256|PKCS5S2|ATLASSIAN)\}(?:\$[A-Za-z0-9$./+=,-]{16,}|[A-Za-z0-9+/]{16,}={0,2})(?![A-Za-z0-9+/=])/gi,
+  },
+  // Plaintext-password markers: Spring {noop}, OpenLDAP {CLEARTEXT}.
+  { name: "password-plaintext-marker", regex: /\{(?:noop|CLEARTEXT)\}[^\s"'`<>]+/gi },
+  // Framework-prefixed hashes: Django argon2$argon2id$... / bcrypt_sha256$$2b$...,
+  // passlib $bcrypt$2b$...
+  {
+    name: "password-hash-framework-prefixed",
+    regex: /\b(?:argon2|bcrypt(?:_sha256)?)\$(?=\$?(?:argon2|2[abxy])\$)[A-Za-z0-9$./+=,_-]{20,}(?![A-Za-z0-9./+=_-])/g,
+  },
+  { name: "password-hash-wordpress-bcrypt", regex: /\$wp\$2[abxy]\$\d{2}\$[./A-Za-z0-9]{53}(?![A-Za-z0-9/])/g },
+  { name: "password-hash-bcrypt", regex: /\$2[abxy]\$(?:0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}(?![A-Za-z0-9/])/g },
+  {
+    name: "password-hash-argon2",
+    regex: /\$argon2(?:id|i|d)\$(?:v=\d+\$)?m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]{8,}={0,2}\$[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])/g,
+  },
+  {
+    name: "password-hash-scrypt",
+    regex: /\$scrypt\$ln=\d+,r=\d+,p=\d+\$[A-Za-z0-9+/]{8,}={0,2}\$[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])/g,
+  },
+  {
+    name: "password-hash-balloon",
+    regex: /\$balloon\$(?:v=\d+,)?s=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]{8,}={0,2}\$[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])/g,
+  },
+  // PHC ($pbkdf2-sha256$i=600000,l=32$...) and passlib ($pbkdf2-sha256$29000$...)
+  // adapted-base64 salt/hash segments.
+  {
+    name: "password-hash-pbkdf2",
+    regex: /\$pbkdf2(?:-sha(?:1|224|256|384|512))?\$(?:i=\d+(?:,l=\d+)?|\d+)\$[./A-Za-z0-9+]{8,}={0,2}\$[./A-Za-z0-9+]{16,}={0,2}(?![A-Za-z0-9+/=])/g,
+  },
+  // Werkzeug: pbkdf2:sha256:600000$salt$hex, scrypt:32768:8:1$salt$hex.
+  {
+    name: "password-hash-werkzeug",
+    regex: /\b(?:pbkdf2:(?:sha1|sha224|sha256|sha384|sha512):\d+|scrypt:\d+:\d+:\d+)\$[A-Za-z0-9]{4,}\$[0-9a-fA-F]{32,}(?![0-9A-Fa-f])/g,
+  },
+  // Django: pbkdf2_sha256$600000$salt$base64, scrypt$16384$salt$8$1$base64.
+  {
+    name: "password-hash-django-pbkdf2",
+    regex: /\bpbkdf2_sha(?:1|256)\$\d+\$[A-Za-z0-9]{1,64}\$[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])/g,
+  },
+  {
+    name: "password-hash-django-scrypt",
+    regex: /\bscrypt\$\d+\$[A-Za-z0-9]{1,64}\$\d+\$\d+\$[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])/g,
+  },
+  // Modular crypt (shadow/htpasswd): exact hash lengths per algorithm so a
+  // trailing sentence period or shadow-field colon is never consumed.
+  { name: "password-hash-md5crypt", regex: /\$(?:1|apr1)\$[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{22}(?![A-Za-z0-9/])/g },
+  {
+    name: "password-hash-sha256crypt",
+    regex: /\$5\$(?:rounds=\d+\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{43}(?![A-Za-z0-9/])/g,
+  },
+  {
+    name: "password-hash-sha512crypt",
+    regex: /\$6\$(?:rounds=\d+\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{86}(?![A-Za-z0-9/])/g,
+  },
+  {
+    name: "password-hash-yescrypt",
+    regex: /\$(?:y|gy)\$[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{1,64}\$[./A-Za-z0-9]{43}(?![A-Za-z0-9/])/g,
+  },
+  { name: "password-hash-scrypt-modular", regex: /\$7\$[./A-Za-z0-9]{12,64}\$[./A-Za-z0-9]{43}(?![A-Za-z0-9/])/g },
+  { name: "password-hash-cisco-type-8-9", regex: /\$[89]\$[./A-Za-z0-9]{14}\$[./A-Za-z0-9]{43}(?![A-Za-z0-9/])/g },
+  { name: "password-hash-sha1crypt", regex: /\$sha1\$(?:\d+\$)?[./A-Za-z0-9]{1,64}\$[./A-Za-z0-9]{28}(?![A-Za-z0-9/])/g },
+  // phpass (WordPress/phpBB $P$/$H$) and Drupal 7 ($S$).
+  { name: "password-hash-phpass", regex: /\$[PH]\$[./A-Za-z0-9]{31}(?![A-Za-z0-9/])/g },
+  { name: "password-hash-drupal", regex: /\$S\$[./A-Za-z0-9]{52}(?![A-Za-z0-9/])/g },
+  // Apache Shiro: $shiro1$SHA-256$500000$salt$hash.
+  {
+    name: "password-hash-shiro",
+    regex: /\$shiro1\$[A-Za-z0-9-]+\$\d+\$[A-Za-z0-9+/]{8,}={0,2}\$[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])/g,
+  },
+  // MediaWiki: :pbkdf2:sha256:100000:64:salt:hash.
+  {
+    name: "password-hash-mediawiki",
+    regex: /:pbkdf2:(?:sha1|sha224|sha256|sha384|sha512):\d+:\d+:[A-Za-z0-9+/]{8,}={0,2}:[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])/g,
+  },
+  // MySQL native password hash (* + 40 uppercase hex) and PostgreSQL
+  // md5 password hash (md5 + 32 hex). Bare hex digests stay untouched.
+  { name: "password-hash-mysql-native", regex: /\B\*[0-9A-F]{40}(?![0-9A-Za-z])/g },
+  { name: "password-hash-postgres-md5", regex: /\bmd5[0-9a-f]{32}(?![0-9A-Za-z])/g },
+];
+
 const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
+  ...PASSWORD_HASH_PATTERNS,
   { name: "jwt", regex: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])/g },
   { name: "sk-key", regex: /\bsk[-_](?:live|test|proj|ant|svcacct)?[-_A-Za-z0-9]{8,}(?![-_A-Za-z0-9])/g },
   { name: "webhook-or-restricted-key", regex: /\b(?:whsec|rk_live|rk_test)_[A-Za-z0-9]{10,}(?![A-Za-z0-9])/g },
