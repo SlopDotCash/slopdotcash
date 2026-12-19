@@ -52,7 +52,6 @@ describe("shell comments", () => {
   });
 });
 
-
 describe("shellWrites avifenc", () => {
   it("counts the output file an avifenc run writes", () => {
     for (const [command, output] of [
