@@ -326,6 +326,14 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const legacyRecovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(legacyGone), unchanged: () => true, relatedUnchanged: () => true } }, [], undefined, handler, open))
       const freshGone = try inputsOf(try collected(world, feed, census, [], undefined, withoutReviewUser(handler, "grace"), open))
       const freshRecovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(freshGone), unchanged: () => true, relatedUnchanged: () => true } }, [], undefined, handler, open))
+      const legacyStale = try decoded(full)
+      const legacyStaleDecision = legacyStale.valueDecisions[0]?.decision as Record<string, unknown>
+      legacyStaleDecision["status"] = "stale"
+      delete legacyStaleDecision["reviewActorNodeIds"]
+      delete legacyStaleDecision["record"]
+      delete legacyStaleDecision["assessment"]
+      const legacyStaleRecovered = try inputsOf(try collected(world, feed, { ...census, prior: { read: legacyStale, unchanged: () => true, relatedUnchanged: () => true } }, [], undefined, handler, open))
+      const legacyStaleReused = try inputsOf(try collected(world, feed, { ...census, prior: { read: try decoded(legacyStaleRecovered), unchanged: () => true, relatedUnchanged: () => true } }, [], undefined, handler, open))
       try same({
         full: statusOf(full),
         gone: [statusOf(gone), gone.reused?.decisionsReused],
@@ -334,6 +342,8 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
         legacyRecovered: [statusOf(legacyRecovered), legacyRecovered.reused?.decisionsReused],
         freshGone: statusOf(freshGone),
         freshRecovered: [statusOf(freshRecovered), freshRecovered.reused?.decisionsReused],
+        legacyStaleRecovered: [statusOf(legacyStaleRecovered), legacyStaleRecovered.reused?.decisionsReused],
+        legacyStaleReused: [statusOf(legacyStaleReused), legacyStaleReused.reused?.decisionsReused],
         askedReviewer: askedAccounts.flat().includes(reviewerId),
       }, {
         full: "assessed",
@@ -343,6 +353,8 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
         legacyRecovered: ["assessed", 0],
         freshGone: "stale",
         freshRecovered: ["assessed", 0],
+        legacyStaleRecovered: ["assessed", 0],
+        legacyStaleReused: ["assessed", 1],
         askedReviewer: true,
       })
     }

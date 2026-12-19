@@ -856,6 +856,7 @@ effect function savedDecision(run: Run, outcome: CensusOutcome, history: History
   const { saved, fields, dependsOn } = unchanged
   const actors = fields["implementationActorNodeIds"]
   const reviewers = fields["reviewActorNodeIds"]
+  if (fields["status"] === "stale" && !Array.isArray(reviewers)) return undefined
   if (fields["status"] === "assessed" && (!Array.isArray(reviewers) || !(try hydrateActors(run, [...(Array.isArray(actors) ? actors : []), ...reviewers].filter((id): id is string => typeof id === "string"))))) return undefined
   run.decisionSources.push({ sourceId: outcome.id, dependsOn })
   run.reused.decisionsReused += 1
