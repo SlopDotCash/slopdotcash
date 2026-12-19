@@ -124,6 +124,15 @@ describe(`Requests in flight share one budget (${budget})`, () => {
     }
   })
 
+  it.live("a secondary limit retry-after too large to scale to milliseconds falls back to a minute", () => effect {
+    const github = parallelGithub({ status: (_ids, request) => request === 0 ? "secondary" : "answer", retryAfter: "9007199254740991" })
+    const waits: number[] = []
+    provide client(github, (millis) => Effect.sync(() => { waits.push(millis) })) {
+      try (try Graphql).execute(nodes, { ids: ["PR_1"] })
+      try same({ waits, sent: github.batches.length }, { waits: [60_000], sent: 2 })
+    }
+  })
+
   it.live("gateway failures are counted with the time they cost", () => effect {
     const github = parallelGithub({ status: (_ids, request) => request === 0 ? "gateway" : "answer" })
     provide client(github) {
