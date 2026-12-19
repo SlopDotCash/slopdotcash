@@ -146,6 +146,21 @@ describe("redact.ts secret leak and DAG fixes", () => {
   });
 });
 
+describe("redact.ts fixed-prefix API keys", () => {
+  it("redacts WaterrAI and Ringside and SightAI and Ironflow API keys and flags them in findSecrets", () => {
+    const hex64 = "0123456789abcdef".repeat(4);
+    const hex32 = "0123456789abcdef".repeat(2);
+    for (const token of [`wai_${hex64}`, `ko_${hex64}`, `sai_${hex64}`, `ifkey_${hex32}`, `ifplatform_${hex32}`]) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `prefixes wai_ ko_ sai_ ifkey_ ifplatform_ short wai_${"a".repeat(63)} long ko_${"b".repeat(65)} short ifkey_${"c".repeat(31)} long ifplatform_${"d".repeat(33)} oauth sai_oauth_example`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+});
+
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
   it("catches machine/casts intersection, index-type, and branded-alias bypasses and blocks src/gen exemption", async () => {
     const { ESLint, js, tseslint } = await loadEslintTools();
