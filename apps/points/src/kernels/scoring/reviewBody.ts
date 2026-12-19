@@ -137,8 +137,8 @@ export function reviewExclusionReason(review: ReviewFacts, pull: PullFacts): Rev
   if (author === null) return "missing-pull-request-author";
   if (author.kind === "Bot") return "bot-pull-request-author";
   if (sameReviewActor(reviewer, author)) return "self-review";
-  if (review.submittedAt < 0) return "missing-submission-time";
-  if (pull.mergedAt < 0) return "unmerged-pull-request";
+  if (!Number.isFinite(review.submittedAt) || review.submittedAt < 0) return "missing-submission-time";
+  if (!Number.isFinite(pull.mergedAt) || pull.mergedAt < 0) return "unmerged-pull-request";
   if (review.submittedAt >= pull.mergedAt) return "post-merge";
   const content = reviewContent(review);
   if (!decided(content)) return "non-decision";
@@ -150,10 +150,10 @@ export function isExpandableReviewOpportunity(review: ReviewFacts, pull: PullFac
   //@ ensures \result ==> pull.mergedAt < 0 && !pull.externalPrize && (review.state === "APPROVED" || review.state === "CHANGES_REQUESTED")
   const reviewer = review.author;
   const author = pull.author;
-  if (pull.mergedAt >= 0 || pull.externalPrize || reviewer === null || author === null) return false;
+  if (!Number.isFinite(pull.mergedAt) || pull.mergedAt >= 0 || pull.externalPrize || reviewer === null || author === null) return false;
   if (reviewer.kind === "Bot" || author.kind === "Bot" || sameReviewActor(reviewer, author)) return false;
   const content = reviewContent(review);
-  if (review.submittedAt < 0 || !decided(content)) return false;
+  if (!Number.isFinite(review.submittedAt) || review.submittedAt < 0 || !decided(content)) return false;
   if (review.state === "APPROVED" && review.submittedAt >= approvalScoringEndsAt) return false;
   return emptyReview(content);
 }
