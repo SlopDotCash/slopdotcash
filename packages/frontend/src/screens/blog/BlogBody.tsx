@@ -8,7 +8,7 @@ const inline = /\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`|\[([^\]]+)\]\((https:\/\/[
 const link = "font-medium text-primary underline underline-offset-4";
 
 export function postUrlOf(slug: string): string {
-  return `${SITE_ORIGIN}/blog/${slug}`;
+  return `${SITE_ORIGIN}/blog/${encodeURIComponent(slug)}`;
 }
 
 export function shareHrefOf(post: Pick<BlogPost, "slug" | "title" | "video">): string {
