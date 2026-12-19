@@ -273,11 +273,50 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The compressed files a `zopfli` run writes: each input name with `.gz` appended by default
+ * (`--gzip`), `.zz` with `--zlib`, or `.deflate` with `--deflate`. Only the documented
+ * `-v`, `--i<iterations>` and one format option before the first operand are claimed;
+ * `-c` (stdout), help/version, an unknown or late option, a second format, `--i0`,
+ * a `-` operand, and wildcard/`~`/`$`/backtick operands claim nothing.
+ */
+function zopfliWrites(words: string[], dir: string): string[] {
+  const [verb, ...args] = words;
+  if ((verb ?? "").split("/").pop() !== "zopfli") return [];
+  let suffix = ".gz", format = false, operands: string[] = [], options = true, dashed = false;
+  for (const word of args) {
+    if (options && word === "--") { options = false; dashed = true; continue; }
+    if (options && word.startsWith("-") && word !== "-") {
+      if (word === "-v") continue;
+      if (/^--i[1-9][0-9]*$/.test(word)) continue;
+      if (word === "--gzip" || word === "--zlib" || word === "--deflate") {
+        if (format) return [];
+        format = true;
+        suffix = word === "--zlib" ? ".zz" : word === "--deflate" ? ".deflate" : ".gz";
+        continue;
+      }
+      return [];
+    }
+    if (!dashed && operands.length && word.startsWith("-")) return [];
+    options = false;
+    if (word === "-" || word.endsWith("/") || /[*?\[\]{}~$`]/.test(word)) return [];
+    const base = word.split("/").pop() ?? "";
+    if (!base || base === "." || base === "..") return [];
+    operands.push(word);
+  }
+  if (!operands.length) return [];
+  return operands.map((operand) => path.resolve(dir, operand + suffix));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and zopfli outputs, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [
+      ...[...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)),
+      ...zopfliWrites([verb ?? "", ...rest], dir),
+    ];
   });
 }
 
