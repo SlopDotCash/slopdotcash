@@ -1,0 +1,47 @@
+// spec/slopbot/historyReadAhead.md, "With the copy, pull request evidence is collected a few reads ahead of the in-order reader, which alone decides"
+import { assert, it } from "@effect/vitest"
+import { GitHub } from "@repo/platform/github"
+import { identitiesOnce } from "../src/value/collect/evidenceAhead.vibe"
+
+it.effect("A stage reads each repository's identity once, including while the first read is still in flight", () => effect {
+  let reads = 0
+  const gate = try Deferred.make<void>()
+  const inner = {
+    json: () => effect {
+      reads += 1
+      try Deferred.await(gate)
+      return { id: 1 }
+    },
+  } as unknown as GitHub.Shape
+  const once = identitiesOnce(inner)
+  const first = try Effect.forkChild(once.json("/repos/octo/repo", Schema.Unknown))
+  const second = try Effect.forkChild(once.json("/repos/octo/repo", Schema.Unknown))
+  while (reads === 0) try Effect.yieldNow
+  try Effect.yieldNow
+  try Effect.yieldNow
+  try Deferred.succeed(gate, undefined)
+  const answers = [try Fiber.join(first), try Fiber.join(second)]
+  try Effect.try(() => {
+    assert.equal(reads, 1)
+    assert.deepEqual(answers, [{ id: 1 }, { id: 1 }])
+  })
+})
+
+it.effect("A failed identity read is not kept as the stage's answer", () => effect {
+  let reads = 0
+  const inner = {
+    json: () => effect {
+      reads += 1
+      if (reads === 1) throw new Error("identity read failed")
+      return { id: 2 }
+    },
+  } as unknown as GitHub.Shape
+  const once = identitiesOnce(inner)
+  const failed = once.json("/repos/octo/repo", Schema.Unknown) catch (error) => error
+  const answer = try once.json("/repos/octo/repo", Schema.Unknown)
+  try Effect.try(() => {
+    assert.instanceOf(failed, Error)
+    assert.equal(reads, 2)
+    assert.deepEqual(answer, { id: 2 })
+  })
+})
