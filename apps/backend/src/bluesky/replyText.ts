@@ -9,7 +9,7 @@ export type ReplyText = { readonly kind: "accepted"; readonly text: string } | {
 const otherLineEnds = String.fromCodePoint(0x0b, 0x0c, 0x85, 0x2028, 0x2029);
 const joiners = String.fromCodePoint(0x200c, 0x200d);
 const lineEnds = new RegExp(`\\r\\n?|[${otherLineEnds}]`, "gu");
-const hidden = new RegExp(`(?!\\n)\\p{Cc}|[\\p{Co}\\p{Cs}]|(?![${joiners}])\\p{Cf}`, "u");
+const hidden = new RegExp(`(?!\\n)\\p{Cc}|[\\p{Cn}\\p{Co}\\p{Cs}]|(?![${joiners}])\\p{Cf}`, "u");
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** @throws {never} */
