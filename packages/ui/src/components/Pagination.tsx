@@ -41,7 +41,12 @@ export function Pagination({
   const backRef = useRef<HTMLButtonElement>(null);
   const forwardRef = useRef<HTMLButtonElement>(null);
   const pendingFocusRef = useRef<"back" | "forward" | null>(null);
+  const shownLabel = label.trim() ? label.trim() : "Pagination";
+  const shownBackLabel = backLabel.trim() ? backLabel.trim() : "Previous page";
+  const shownForwardLabel = forwardLabel.trim() ? forwardLabel.trim() : "Next page";
   if (state.pages === 1) return null;
+  const recordedPageLabel = pageLabel(state.page, state.pages);
+  const shownPageLabel = recordedPageLabel.trim() ? recordedPageLabel.trim() : `Page ${state.page} of ${state.pages}`;
   const move = (event: PageEvent, target: "back" | "forward", other: RefObject<HTMLButtonElement | null>) => {
     if (!enabled(state, event)) return;
     if (!enabled(step(state, event), event)) {
@@ -51,11 +56,11 @@ export function Pagination({
     onSend(event);
   };
   return (
-    <nav aria-label={label} className={cn("flex items-center justify-center gap-4", className)} {...props}>
+    <nav aria-label={shownLabel} className={cn("flex items-center justify-center gap-4", className)} {...props}>
       <Button
         variant="outline"
         size="icon"
-        aria-label={backLabel}
+        aria-label={shownBackLabel}
         ref={(node) => {
           backRef.current = node;
           if (node !== null && !node.disabled && pendingFocusRef.current === "back") {
@@ -69,7 +74,7 @@ export function Pagination({
         <ArrowLeft aria-hidden />
       </Button>
       <span role="status" className="font-mono text-sm text-muted-foreground tabular-nums">
-        <span className="sr-only">{pageLabel(state.page, state.pages)}</span>
+        <span className="sr-only">{shownPageLabel}</span>
         <span aria-hidden>
           {state.page} / {state.pages}
         </span>
@@ -77,7 +82,7 @@ export function Pagination({
       <Button
         variant="outline"
         size="icon"
-        aria-label={forwardLabel}
+        aria-label={shownForwardLabel}
         ref={(node) => {
           forwardRef.current = node;
           if (node !== null && !node.disabled && pendingFocusRef.current === "forward") {
