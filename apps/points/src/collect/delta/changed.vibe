@@ -38,6 +38,7 @@ export interface ChangedSet {
   readonly leftWindow: ReadonlySet<string>
   readonly open: ReadonlyArray<OpenListing>
   readonly logSeq: number
+  readonly logged: ReadonlyMap<string, ReadonlySet<string>>
   readonly sources: ChangedSources
 }
 
@@ -129,8 +130,7 @@ function mentionedIds(value: unknown, known: ReadonlySet<string>) {
   return new Set([...text.matchAll(token)].map((match) => match[0]).filter((candidate) => known.has(candidate)))
 }
 
-function relations(collection: Collection) {
-  const items = baseItems(collection)
+function itemRelations(items: ReadonlyArray<BaseItem>) {
   const known = new Set(items.map((item) => item.id))
   const owners = new Map<string, string>()
   const byKey = new Map<string, string>()
@@ -147,6 +147,27 @@ function relations(collection: Collection) {
     for (const id of [...(item.closingIssueIds ?? []), ...(item.referencedPullRequestIds ?? []), ...(item.closedByPullRequests ?? []).map((pull) => pull.id)]) link(references, item.id, id)
     for (const commit of item.commits ?? []) group(units, `oid:${commit.oid}`, [item.id])
   }
+  return { known, owners, references, units }
+}
+
+export function newlyRelated(base: Collection, now: Collection): ReadonlySet<string> {
+  const before = itemRelations(baseItems(base))
+  const after = itemRelations(baseItems(now))
+  const related = new Set<string>()
+  for (const [id, neighbours] of after.references) {
+    const known = before.references.get(id)
+    for (const neighbour of neighbours) if (known?.has(neighbour) !== true) related.add(id)
+  }
+  for (const [name, members] of after.units) {
+    if (!name.startsWith(hub)) continue
+    const known = before.units.get(name)
+    if ([...members].some((member) => known?.has(member) !== true)) for (const member of members) related.add(member)
+  }
+  return related
+}
+
+function relations(collection: Collection) {
+  const { known, owners, references, units } = itemRelations(baseItems(collection))
   const { value } = collection
   for (const [index, row] of value.jointValueDecisions.entries()) group(units, `joint:${index}`, [row.sourceId, ...mentionedIds(row.decision, known)])
   for (const [index, unit] of value.heldWorkUnits.entries()) group(units, `held:${index}`, unit.sourceNodeIds)
@@ -269,6 +290,11 @@ function numberIndex(collection: Collection) {
 effect function loggedChanges(base: DecodedBase, origin: string, repositories: ReadonlyMap<string, string>, names: ReadonlyMap<string, string>) {
   const index = numberIndex(base.collection)
   const ids = new Set<string>()
+  const kinds = new Map<string, Set<string>>()
+  const named = (id: string, kind: string) => {
+    ids.add(id)
+    kinds.set(id, (kinds.get(id) ?? new Set<string>()).add(kind))
+  }
   let seq = base.eventLogSeq
   let read = false
   for (let page = 0; page < maxEventPages; page += 1) {
@@ -279,16 +305,17 @@ effect function loggedChanges(base: DecodedBase, origin: string, repositories: R
       seq = event.seq
       const repositoryNodeId = event.repositoryNodeId === undefined ? names.get(event.repository.toLowerCase()) : repositories.has(event.repositoryNodeId) ? event.repositoryNodeId : undefined
       if (repositoryNodeId === undefined) continue
-      for (const id of event.nodeIds ?? []) ids.add(id)
+      const kind = `${event.event ?? ""}/${event.action ?? ""}`
+      for (const id of event.nodeIds ?? []) named(id, kind)
       const id = event.itemNumber > 0 ? index.get(`${repositoryNodeId}#${event.itemNumber}`) : undefined
-      if (id !== undefined) ids.add(id)
+      if (id !== undefined) named(id, kind)
     }
     if (answer.events.length === 0 || seq >= answer.newest) {
       read = seq >= answer.newest
       break
     }
   }
-  return { ids, seq, read }
+  return { ids, kinds, seq, read }
 }
 
 function leavingWindow(collection: Collection, fromMs: number) {
@@ -370,6 +397,7 @@ export effect function changedSince(base: DecodedBase, bounds: WindowBounds, reg
     leftWindow: leavingWindow(base.collection, bounds.fromMs),
     open,
     logSeq: logged.seq,
+    logged: logged.kinds,
     sources: { search: searchIds.size, log: logged.ids.size, open: openIds.size, dirty: new Set(base.dirty).size, units: nodeIds.size - seeds.size, logRead: logged.read },
   } satisfies ChangedSet
 }

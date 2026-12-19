@@ -9,10 +9,12 @@ export interface TransportCounts {
   failedMs: number
   halvings: number
   sleptMs: number
+  restCounted: number
+  restUnchanged: number
 }
 
 export const Transport = Context.Reference<TransportCounts>("points/ingestion/Transport", {
-  defaultValue: () => ({ replies: 0, waitedMs: 0, slowestMs: 0, failures: 0, failedMs: 0, halvings: 0, sleptMs: 0 }),
+  defaultValue: () => ({ replies: 0, waitedMs: 0, slowestMs: 0, failures: 0, failedMs: 0, halvings: 0, sleptMs: 0, restCounted: 0, restUnchanged: 0 }),
 })
 
 const seconds = (millis: number) => `${(millis / 1_000).toFixed(1)}s`
@@ -25,6 +27,17 @@ export effect function noteReply(elapsedMs: number, failed: boolean) {
   if (!failed) return
   counts.failures += 1
   counts.failedMs += elapsedMs
+}
+
+export effect function noteRest(status: number) {
+  const counts = try Transport
+  if (status === 304) counts.restUnchanged += 1
+  else counts.restCounted += 1
+}
+
+export effect function restSummary() {
+  const counts = try Transport
+  return `REST requests ${counts.restCounted} counted, ${counts.restUnchanged} answered 304`
 }
 
 export effect function noteSleep(millis: number, reason: string) {
@@ -43,5 +56,5 @@ export effect function transportSummary() {
   const counts = try Transport
   const slowest = counts.slowestMs
   counts.slowestMs = 0
-  return `GitHub attempts ${counts.replies}, ${seconds(counts.waitedMs)} waiting on answers (slowest ${seconds(slowest)} since the last line); ${counts.failures} gateway failures or timeouts cost ${seconds(counts.failedMs)}; ${counts.halvings} batches halved; ${seconds(counts.sleptMs)} asleep`
+  return `GitHub attempts ${counts.replies}, ${seconds(counts.waitedMs)} waiting on answers (slowest ${seconds(slowest)} since the last line); ${counts.failures} gateway failures or timeouts cost ${seconds(counts.failedMs)}; ${counts.halvings} batches halved; ${seconds(counts.sleptMs)} asleep; ${try restSummary()}`
 }

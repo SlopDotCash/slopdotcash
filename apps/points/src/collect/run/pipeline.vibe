@@ -40,7 +40,9 @@ import { type ChangedSet, type ChangedSources, changedSince } from "../delta/cha
 import { type DeltaAudit, auditSampleOf, auditVerdicts, implementationVerdicts, readingOnly } from "../delta/audit.vibe"
 import { type DirtyList, type Rereads, churnList, dirtyList, rereadsOf } from "../delta/dirty.vibe"
 import { deltaWindowOf, deltaWork } from "../delta/merge.vibe"
-import { type DeltaReuse, deltaReuse } from "../delta/unchanged.vibe"
+import { decisionSummary, sameRecordSummary } from "../delta/decisions.vibe"
+import { sameRecords } from "../delta/sameRecord.vibe"
+import { type DeltaReuse, deltaReuse, valueReuse } from "../delta/unchanged.vibe"
 import { ActorNode, type MergedOutcome, actorFragment, actorOf, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
 import { contextStates, valueContextPullRequests } from "./contexts.vibe"
 import { type OpenRecords, openHydration, openRecords } from "./openFacts.vibe"
@@ -531,6 +533,7 @@ interface Generated {
 effect function deltaGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, base: DecodedBase, changed: ChangedSet) {
   const setup = try generationSetup(request, bounds)
   if (request.onPhase !== undefined) try request.onPhase("reading changed pull requests, issues and reviews")
+  const rereads = request.dirty === undefined ? undefined : rereadsOf(request.dirty)
   const delta = try deltaWork({
     base: base.collection,
     changed,
@@ -540,9 +543,10 @@ effect function deltaGeneration(request: CollectRequest, bounds: WindowBounds, r
     window: deltaWindowOf(bounds, setup.verificationFromMs),
     recollection,
     commitLines: commitLineLoader(undefined, request.memo?.commitLines),
-    ...(request.dirty === undefined ? {} : { rereads: rereadsOf(request.dirty) }),
+    ...(rereads === undefined ? {} : { rereads }),
   })
-  const generated = try completedGeneration(request, bounds, registry, recollection, setup, delta.ids, delta.work, "delta", deltaReuse(base.collection, delta.reread), changedSinceMs(millisOf(base.producedAt), millisOf(base.cutoffAt)))
+  const again: ReadAgain = { ids: delta.reread, changed, dirty: new Set([...base.dirty, ...rereads?.failed ?? [], ...rereads?.malformed ?? []]) }
+  const generated = try completedGeneration(request, bounds, registry, recollection, setup, delta.ids, delta.work, "delta", deltaReuse(base.collection, delta.reread), changedSinceMs(millisOf(base.producedAt), millisOf(base.cutoffAt)), undefined, again)
   const result: Generated = { ...generated, reread: delta.reread, changed: changed.sources, logSeq: changed.logSeq }
   return result
 }
@@ -573,13 +577,27 @@ effect function evidenceRead(request: CollectRequest, implementationRequest: Imp
   return read
 }
 
-effect function completedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, setup: GenerationSetup, ids: Identities, collected: MergedWork<OpenCollection>, mode: CollectionMode, reuse?: DeltaReuse, auditSinceMs?: number, resumed?: EvidenceRead) {
+interface ReadAgain {
+  readonly ids: ReadonlySet<string>
+  readonly changed: ChangedSet
+  readonly dirty: ReadonlySet<string>
+}
+
+effect function reusedValues(request: CollectRequest, work: MergedWork<OpenCollection>, reuse: DeltaReuse, again: ReadAgain) {
+  const found = sameRecords({ base: reuse.base, work, reread: again.ids, dirty: new Set([...again.dirty, ...request.dirty?.ids() ?? []]), logged: again.changed.logged, logRead: again.changed.sources.logRead })
+  try Console.error(sameRecordSummary(found))
+  return valueReuse(reuse, again.ids, found.same)
+}
+
+effect function completedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, setup: GenerationSetup, ids: Identities, collected: MergedWork<OpenCollection>, mode: CollectionMode, reuse?: DeltaReuse, auditSinceMs?: number, resumed?: EvidenceRead, again?: ReadAgain) {
   const { origin, historyProjects, targets, views, verificationFromMs } = setup
   const implementationRequest = reuse === undefined ? request.implementation : cachedJournal(request.implementation)
   const { work, evidence, implementation } = resumed ?? (try evidenceRead(request, implementationRequest, bounds, registry, views, ids, collected, mode, reuse))
   if (request.onSaved !== undefined && resumed === undefined && mode === "full") try request.onSaved({ stage: "evidence", work, evidence, ...(implementation === undefined ? {} : { implementation }) })
   if (request.onPhase !== undefined) try request.onPhase("commit attributions and value histories")
-  const { value, held } = try valueInputs(work, recollection, undefined, reuse, request.dirty)
+  const values = reuse === undefined || again === undefined ? reuse : try reusedValues(request, work, reuse, again)
+  const { value, held } = try valueInputs(work, recollection, undefined, values, request.dirty)
+  if (values !== undefined) try Console.error(decisionSummary(value, values))
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work), request.dirty)
   const directCommits = try collectDirectCommitInputs(work, value, bounds)
   const deadline = request.discussionCheckpoint?.deadlineMs
@@ -628,7 +646,7 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
   if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
   const raw = try (try SnapshotAssembly).assemble(collection)
   const censuses = censusesOf(work)
-  const audit = reuse === undefined || auditSinceMs === undefined || request.skipAudit === true ? undefined : try finishedAudit(request, implementationRequest, bounds, recollection, collected, work, collection, raw, reuse, auditSinceMs)
+  const audit = values === undefined || auditSinceMs === undefined || request.skipAudit === true ? undefined : try finishedAudit(request, implementationRequest, bounds, recollection, collected, work, collection, raw, values, auditSinceMs)
   return { censuses, collection, raw, reread: new Set<string>() as ReadonlySet<string>, ...(audit === undefined ? {} : { audit }) }
 }
 

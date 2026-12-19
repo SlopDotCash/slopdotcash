@@ -1,0 +1,88 @@
+// spec/points/census.md, "A pull request read again whose record is the base's keeps its saved value decision"
+import { recordUnchanged } from "../../../gen/points__census.effect.vibe"
+import type { MergedWork } from "../merged/collection.vibe"
+import type { Collection, OpenCollection } from "../run/pipeline.vibe"
+import { canonical } from "./audit.vibe"
+import { newlyRelated } from "./changed.vibe"
+
+type Fields = Readonly<Record<string, unknown>>
+
+const comparedFields: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
+  ["pull_request/opened", ["title", "body", "headRefOid"]],
+  ["pull_request/edited", ["title", "body", "baseRefName"]],
+  ["pull_request/closed", ["mergedAt"]],
+  ["pull_request/reopened", ["mergedAt"]],
+  ["pull_request/synchronize", ["headRefOid"]],
+  ["pull_request/labeled", ["labels"]],
+  ["pull_request/unlabeled", ["labels"]],
+  ["pull_request/assigned", ["assignees"]],
+  ["pull_request/unassigned", ["assignees"]],
+  ["pull_request/review_requested", ["activeReviewRequestCount"]],
+  ["pull_request/review_request_removed", ["activeReviewRequestCount"]],
+  ["pull_request/ready_for_review", ["isDraft"]],
+  ["pull_request/converted_to_draft", ["isDraft"]],
+  ["pull_request_review/submitted", ["reviews"]],
+  ["pull_request_review/edited", ["reviews"]],
+  ["pull_request_review/dismissed", ["reviews"]],
+  ["issue_comment/created", ["comments"]],
+  ["issue_comment/edited", ["comments"]],
+  ["issue_comment/deleted", ["comments"]],
+])
+
+export interface SameRecordInput {
+  readonly base: Collection
+  readonly work: MergedWork<OpenCollection>
+  readonly reread: ReadonlySet<string>
+  readonly dirty: ReadonlySet<string>
+  readonly logged: ReadonlyMap<string, ReadonlySet<string>>
+  readonly logRead: boolean
+}
+
+export interface SameRecords {
+  readonly same: ReadonlySet<string>
+  readonly blocked: { readonly record: number; readonly dirty: number; readonly log: number; readonly reference: number }
+}
+
+function recordsOf(work: MergedWork<OpenCollection>, wanted: ReadonlySet<string>) {
+  const records = new Map<string, Map<string, Fields>>()
+  const add = (list: string, record: { readonly id: string }) => {
+    if (!wanted.has(record.id)) return
+    const found = records.get(record.id) ?? new Map<string, Fields>()
+    found.set(list, { ...record })
+    records.set(record.id, found)
+  }
+  for (const repository of work.collections) {
+    for (const record of repository.outcomes) add("outcome", record)
+    for (const record of repository.detailed) add("detailed", record)
+    for (const record of repository.reviewed) add("reviewed", record)
+    for (const record of repository.closedUnmerged) add("closed", record)
+    for (const record of repository.open.records.pullRequests.values()) add("open", record)
+  }
+  return records
+}
+
+function holds(records: ReadonlyMap<string, Fields>, kind: string) {
+  const fields = comparedFields.get(kind)
+  return fields !== undefined && fields.every((field) => [...records.values()].some((record) => record[field] !== undefined))
+}
+
+export function sameRecords(input: SameRecordInput): SameRecords {
+  const blocked = { record: 0, dirty: 0, log: 0, reference: 0 }
+  const same = new Set<string>()
+  const before = recordsOf(input.base.work, input.reread)
+  const after = recordsOf(input.work, input.reread)
+  const related = newlyRelated(input.base, { ...input.base, work: input.work, openIssues: [], openPullRequests: [] })
+  for (const [id, records] of after) {
+    const prior = before.get(id)
+    const equal = prior !== undefined && canonical([...prior.entries()].sort(([left], [right]) => left.localeCompare(right))) === canonical([...records.entries()].sort(([left], [right]) => left.localeCompare(right)))
+    const dirty = input.dirty.has(id)
+    const mapped = input.logRead && [...input.logged.get(id) ?? []].every((kind) => holds(records, kind))
+    const newReference = related.has(id)
+    if (recordUnchanged(equal, dirty, mapped, newReference)) same.add(id)
+    else if (!equal) blocked.record += 1
+    else if (dirty) blocked.dirty += 1
+    else if (!mapped) blocked.log += 1
+    else blocked.reference += 1
+  }
+  return { same, blocked }
+}

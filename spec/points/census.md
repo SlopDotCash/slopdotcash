@@ -952,6 +952,55 @@ pure def lawADifferenceNeverKeepsTheEntry(provable: bool): bool = auditedEntry(t
 pure def lawUnprovableEntryIsDropped(same: bool): bool = auditedEntry(true, false, same) == DropEntry
 ```
 
+### A pull request read again whose record is the base's keeps its saved value decision
+
+Operator decision, 19 December 2026. A delta reads again many pull requests
+that did not change: an event from while the base was being read names them,
+or they share a group with one that did. For value decisions and the saved
+attribution answers checked with them, a pull request read again counts as
+unchanged when everything the delta collected about it is what the base holds:
+its census outcome with every commit, and its merged, closed unmerged or open
+record with its text, files, reviews and comments where that record has them.
+An equal `updatedAt` is part of that comparison and is never enough alone. It
+still counts as changed when the base does not hold it, when it was left out,
+failed or arrived malformed, when it is on the base's dirty list, the reread
+list or this run's dirty list, when the event log was not read to its end, and
+when an event logged since the base names it with a kind whose fields its
+record does not hold, such as an inline review comment. It also counts as
+changed when any collected item mentions it, or it mentions one, that the base
+did not relate to it, and when a pull request the base did not hold with that
+commit now shares one of its commits. A new Slopbot record for it or its group,
+and a pull request its saved decision relates to that did change, stop the
+reuse as they do for an unchanged pull request. Everything else reads the
+fresh record, the one in fifty live check samples these pull requests with the
+unchanged ones, and a `strict` or `full` collection is not affected.
+
+A value decision also rests on things no collected record holds: the text of
+inline review comments, the diffs and merge commit at the recorded commits,
+the base branch's commit and protection, the incoming references GitHub lists
+from outside the window or from a repository that is not collected, and the
+state of a related pull request outside the window. They are trusted as they
+are for an unchanged pull request, with the same corrections. The run logs how
+many pull requests kept their decision this way and why the rest did not, how
+many single decisions and joint groups were reused or made again and why, how
+many pull requests needed evidence, and how many REST requests counted against
+the hourly limit beside the ones GitHub answered 304.
+
+```quint
+pure def recordUnchanged(equal: bool, dirty: bool, eventsShown: bool, newReference: bool): bool =
+  equal and not(dirty) and eventsShown and not(newReference)
+pure def readDifferently(readAgain: bool, sameRecord: bool): bool = readAgain and not(sameRecord)
+pure def lawDifferentRecordIsChanged(dirty: bool, eventsShown: bool, newReference: bool): bool =
+  not(recordUnchanged(false, dirty, eventsShown, newReference))
+pure def lawDirtyRecordIsChanged(equal: bool, eventsShown: bool, newReference: bool): bool =
+  not(recordUnchanged(equal, true, eventsShown, newReference))
+pure def lawUnshownEventIsChanged(equal: bool, dirty: bool, newReference: bool): bool =
+  not(recordUnchanged(equal, dirty, false, newReference))
+pure def lawNewReferenceIsChanged(equal: bool, dirty: bool, eventsShown: bool): bool =
+  not(recordUnchanged(equal, dirty, eventsShown, true))
+pure def lawUnreadIsNeverDifferent(sameRecord: bool): bool = not(readDifferently(false, sameRecord))
+```
+
 ### A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded
 
 Operator decision, 12 December 2026. `SLOP_COLLECTION_MODE` names what a

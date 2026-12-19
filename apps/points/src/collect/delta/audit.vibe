@@ -63,7 +63,7 @@ export function readingOnly(memo: ImplementationMemo | undefined, live: Readonly
   }
 }
 
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
   if (value instanceof Map) return `[${[...value.entries()].map(canonical).sort().join(",")}]`
   if (value instanceof Set) return canonical([...value.values()])
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`

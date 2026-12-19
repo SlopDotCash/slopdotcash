@@ -19,14 +19,16 @@ import { pointKey } from "../src/kernels/records/ids.vibe"
 import { implementationVerdicts, readingOnly } from "../src/collect/delta/audit.vibe"
 import { type DeltaAudit } from "../src/collect/delta/audit.vibe"
 import { auditSample } from "../src/collect/memo/memo.vibe"
-import { deltaReuse } from "../src/collect/delta/unchanged.vibe"
+import { decisionSummary } from "../src/collect/delta/decisions.vibe"
+import { sameRecords } from "../src/collect/delta/sameRecord.vibe"
+import { type DeltaReuse, deltaReuse, valueReuse } from "../src/collect/delta/unchanged.vibe"
 import { type Collection, type CollectRequest, SnapshotAssembly, collectRun } from "../src/collect/run/pipeline.vibe"
 import { Graphql, graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { books } from "../src/score/book.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { branchedPull, deltaWorld, touch } from "./support/delta/world.ts"
+import { type LogEntry, branchedPull, deltaWorld, touch } from "./support/delta/world.ts"
 import { type Seeded, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -47,6 +49,8 @@ interface Run {
 interface Asked {
   readonly acceptance: Array<ReadonlyArray<string>>
   readonly lines: string[]
+  readonly censuses: ValueCensus[]
+  readonly events: LogEntry[]
 }
 
 effect function check(assertions: () => void) {
@@ -69,21 +73,24 @@ function recordingAcceptance(inner: Fetcher, asked: Asked): Fetcher {
   }
 }
 
-function collectionLayers(world: Seeded, fetcher: Fetcher, runs: Array<Run>) {
+function collectionLayers(world: Seeded, fetcher: Fetcher, runs: Array<Run>, censuses: ValueCensus[]) {
   const via = outboundVia(fetcher)
   return Layer.mergeAll(
     via,
     Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), via),
     Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot" }), via),
     Layer.succeed(ValueInputs, {
-      load: (census: ValueCensus) => Effect.succeed({
-        valueDecisions: census.value.map((outcome) => ({ sourceId: outcome.id, decision: missing })),
-        jointValueDecisions: [],
-        valueActors: [],
-        retainedCommitCredits: [],
-        attributionHolds: [],
-        heldWorkUnits: [],
-      }),
+      load: (census: ValueCensus) => effect {
+        censuses.push(census)
+        return {
+          valueDecisions: census.value.map((outcome) => ({ sourceId: outcome.id, decision: missing })),
+          jointValueDecisions: [],
+          valueActors: [],
+          retainedCommitCredits: [],
+          attributionHolds: [],
+          heldWorkUnits: [],
+        }
+      },
     }),
     Layer.provide(Layer.effect(SnapshotAssembly, effect {
       const real = try SnapshotAssembly
@@ -118,7 +125,9 @@ effect function collected(world: Seeded, cutoffMs: number, asked: Asked, extra: 
   try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(repositoryRegistry(world)))
   const runs: Run[] = []
   const request: CollectRequest = { registryPath: `${directory}/registry.json`, cutoffMs, dataRoot: directory, output: `${directory}/leaderboard.json`, ...extra }
-  provide collectionLayers(world, recordingAcceptance(deltaWorld(world).fetcher, asked), runs) {
+  const delta = deltaWorld(world)
+  delta.events.push(...asked.events)
+  provide collectionLayers(world, recordingAcceptance(delta.fetcher, asked), runs, asked.censuses) {
     const { audit } = try collectRun(request)
     const run = runs.at(0)
     if (run === undefined) throw new NoCollection({ message: "the run assembled no collection" })
@@ -150,7 +159,7 @@ function layers(world: Seeded) {
 }
 
 function asked(): Asked {
-  return { acceptance: [], lines: [] }
+  return { acceptance: [], lines: [], censuses: [], events: [] }
 }
 
 function messageOf(error: unknown) {
@@ -648,6 +657,144 @@ describe(`The check carries the first pass's answers for what it did not sample 
           assert.deepStrictEqual([...new Set(first.lines)].sort(), [...proving].sort())
           assert.deepStrictEqual(timesAsked, proving.map((proved) => [proved, proved === id ? 2 : 1]))
           assert.deepStrictEqual(delta.audit?.mismatches.map(({ nodeId, paths }) => [nodeId, paths.includes("implementation digest")]), [[id, true]])
+        })
+      })
+    }
+  })
+})
+
+const sameRule = `spec/points/census.md, "A pull request read again whose record is the base's keeps its saved value decision"`
+
+type Work = Collection["work"]
+type Edit = (record: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>>
+const openEvent = new Map([["pull_request/closed", true], ["pull_request_review/submitted", true], ["pull_request_review_comment/created", false], ["pull_request/auto_merge_enabled", false], ["/", false]])
+
+function edited(work: Work, id: string, edit: Edit): Work {
+  const each = <T extends { readonly id: string }>(records: ReadonlyArray<T>) => records.map((record) => (record.id === id ? edit({ ...record }) as unknown as T : record))
+  return {
+    ...work,
+    collections: work.collections.map((repository) => ({ ...repository, outcomes: each(repository.outcomes), detailed: each(repository.detailed), reviewed: each(repository.reviewed), closedUnmerged: each(repository.closedUnmerged) })),
+    outcomes: each(work.outcomes),
+    mergedPullRequests: each(work.mergedPullRequests),
+    reviewedMergedPullRequests: each(work.reviewedMergedPullRequests),
+  }
+}
+
+function without(work: Work, id: string): Work {
+  const others = <T extends { readonly id: string }>(records: ReadonlyArray<T>) => records.filter((record) => record.id !== id)
+  return {
+    ...work,
+    collections: work.collections.map((repository) => ({ ...repository, outcomes: others(repository.outcomes), detailed: others(repository.detailed), reviewed: others(repository.reviewed) })),
+    outcomes: others(work.outcomes),
+    mergedPullRequests: others(work.mergedPullRequests),
+    reviewedMergedPullRequests: others(work.reviewedMergedPullRequests),
+  }
+}
+
+function logged(id: string, event: string, action: string, seq = 1): LogEntry {
+  return { seq, event, action, repository, itemNumber: 0, nodeIds: [id], receivedAt: iso(start) }
+}
+
+describe(`A pull request read again with the base's record (${sameRule})`, () => {
+  it.live("the record must equal the base's in full, and a dirty item, an event its record does not show, a new mention or a newly shared commit each keep it changed", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const { collection: base } = try savedBase((try collected(world, start, asked())).collection)
+        const detailed = base.work.mergedPullRequests.find((pull) => pull.files !== null && pull.files.length > 0)
+        const other = base.work.mergedPullRequests.find((pull) => pull.id !== detailed?.id)
+        if (detailed === undefined || other === undefined) throw new NoCollection({ message: "the world holds no two detailed pull requests" })
+        const { id } = detailed
+        const kept = (work: Work, extra: { readonly dirty?: ReadonlyArray<string>; readonly kinds?: ReadonlyArray<string>; readonly logRead?: boolean; readonly from?: Collection } = {}) =>
+          sameRecords({ base: extra.from ?? base, work, reread: new Set([id]), dirty: new Set(extra.dirty ?? []), logged: new Map([[id, new Set(extra.kinds ?? [])]]), logRead: extra.logRead ?? true }).same.has(id)
+        const review = { id: "PRR_new", body: "Looks right", state: "APPROVED" }
+        const comment = { id: "IC_new", body: "Thanks" }
+        const oid = base.work.outcomes.find((outcome) => outcome.id === id)?.commits?.[0]?.oid ?? ""
+        try check(() => {
+          assert.isTrue(kept(base.work), "equal")
+          const edits: ReadonlyArray<readonly [string, Edit]> = [
+            ["title", (record) => ({ ...record, title: "Another title" })],
+            ["body", (record) => ({ ...record, body: "Another body" })],
+            ["updatedAt", (record) => ({ ...record, updatedAt: after(5) })],
+            ["head", (record) => ({ ...record, headRefOid: sha("9") })],
+            ["base branch", (record) => ({ ...record, baseRefName: "release" })],
+            ["commits", (record) => ("commits" in record ? { ...record, commits: [] } : record)],
+            ["files", (record) => ("files" in record ? { ...record, files: [] } : record)],
+            ["reviews", (record) => ("reviews" in record ? { ...record, reviews: [review] } : record)],
+            ["comments", (record) => ("comments" in record ? { ...record, comments: [comment] } : record)],
+            ["closing issues", (record) => ("closingIssueIds" in record ? { ...record, closingIssueIds: ["I_new"] } : record)],
+          ]
+          for (const [name, edit] of edits) assert.isFalse(kept(edited(base.work, id, edit)), name)
+          assert.isFalse(kept(base.work, { from: { ...base, work: without(base.work, id) } }), "not in the base")
+          assert.isFalse(kept(without(base.work, id)), "left out")
+          assert.isFalse(kept(base.work, { dirty: [id] }), "dirty")
+          assert.isFalse(kept(base.work, { logRead: false }), "log not read")
+          for (const [kind, shown] of openEvent) assert.strictEqual(kept(base.work, { kinds: [kind] }), shown, kind)
+          const mention = `See https://github.com/${repository}/pull/${detailed.number}`
+          assert.isFalse(kept(edited(base.work, other.id, (record) => ({ ...record, body: mention }))), "new incoming mention")
+          assert.isTrue(kept(edited(base.work, other.id, (record) => ({ ...record, title: "Unrelated" }))), "unrelated change")
+          assert.isFalse(kept(edited(base.work, other.id, (record) => ("commits" in record ? { ...record, commits: [{ oid, parentCount: 1, author: null }] } : record))), "newly shared commit")
+        })
+      })
+    }
+  })
+
+  it.live("a merged pull request whose record holds only its census outcome cannot show a review or a comment event", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const { collection: base } = try savedBase((try collected(world, start, asked())).collection)
+        const id = base.work.outcomes[0]?.id ?? ""
+        const bare = { ...base.work, collections: base.work.collections.map((repository) => ({ ...repository, detailed: [], reviewed: [] })) }
+        const kept = (kind: string) => sameRecords({ base: { ...base, work: bare }, work: bare, reread: new Set([id]), dirty: new Set(), logged: new Map([[id, new Set([kind])]]), logRead: true }).same.has(id)
+        try check(() => assert.deepStrictEqual([kept("pull_request/edited"), kept("pull_request_review/submitted"), kept("issue_comment/created")], [true, false, false]))
+      })
+    }
+  })
+
+  it.live("a delta gives value decisions the equal record as unchanged, still reads it again, and a strict or full run gives them nothing saved", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const first = asked()
+        const base = try savedBase((try collected(world, start, first, { mode: "full" })).collection)
+        try Effect.try(() => touch(world, world.pulls.stacked, after(10)))
+        const run = (events: ReadonlyArray<LogEntry>, lines: string[]) => effect {
+          const seen = asked()
+          seen.events.push(...events)
+          provide Console.Console = recording(lines) { try collected(world, start + 60 * minute, seen, { mode: "delta", base, skipAudit: true }) }
+          return seen.censuses[0]?.prior
+        }
+        const lines: string[] = []
+        const shown = try run([logged(world.ids.bulk, "pull_request", "closed")], lines)
+        const unshown = try run([logged(world.ids.bulk, "pull_request_review_comment", "created")], [])
+        try check(() => {
+          assert.isUndefined(first.censuses[0]?.prior)
+          assert.deepStrictEqual([shown?.unchanged(world.ids.bulk), shown?.relatedUnchanged(world.ids.bulk), shown?.unchanged(world.ids.stacked), shown?.relatedUnchanged(world.ids.stacked)], [true, true, false, false])
+          assert.deepStrictEqual([unshown?.unchanged(world.ids.bulk), unshown?.relatedUnchanged(world.ids.bulk)], [false, false])
+          assert.strictEqual(lines.filter((line) => /pull requests read again with the base's record: [1-9]\d* keep their saved value decision; [1-9]\d* differ, 0 are on the dirty list, 0 have a logged event/u.test(line)).length, 1)
+          assert.strictEqual(lines.filter((line) => line.includes("value decisions: single reused 0")).length, 1)
+        })
+      })
+    }
+  })
+
+  it.live("the log counts decisions reused and made again by reason", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const { collection: base } = try savedBase((try collected(world, start, asked())).collection)
+        const ids = [world.ids.bulk, world.ids.stacked, world.ids.paired, world.ids.closed]
+        const decision = (digest: string) => ({ status: "assessed", history: [{ digest }], latestDigest: digest })
+        const rows = ids.map((sourceId) => ({ sourceId, decision: decision(sourceId) }))
+        const prior = { ...base.value, valueDecisions: rows, decisionSources: [{ sourceId: world.ids.bulk, dependsOn: ["PR_far"] }, { sourceId: world.ids.stacked, dependsOn: [] }, { sourceId: world.ids.closed, dependsOn: [world.ids.stacked] }],
+          jointValueDecisions: rows.slice(0, 1).map((row) => ({ ...row, decision: decision("joint") })), jointLegacy: [{ recordDigest: "joint", members: [], dependsOn: ["PR_far"] }] }
+        const reuse: DeltaReuse = valueReuse(deltaReuse({ ...base, value: prior }, new Set([world.ids.stacked])), new Set([world.ids.stacked]), new Set())
+        const plain = decisionSummary(prior, reuse)
+        const revised = decisionSummary({ ...prior, valueDecisions: rows.map((row) => ({ ...row, decision: decision("newer") })), jointValueDecisions: rows.map((row) => ({ ...row, decision: decision("newer joint") })) }, reuse)
+        try check(() => {
+          assert.strictEqual(plain, "[slop.cash] value decisions: single reused 1, own change 1, related changed 1, new Slopbot record 0, missing dependency 1; joint groups reused 1, own change 0, related changed 0, new Slopbot record 0, missing dependency 0; evidence needed for 3 pull requests")
+          assert.strictEqual(revised, "[slop.cash] value decisions: single reused 0, own change 0, related changed 0, new Slopbot record 4, missing dependency 0; joint groups reused 0, own change 0, related changed 0, new Slopbot record 1, missing dependency 0; evidence needed for 4 pull requests")
         })
       })
     }
