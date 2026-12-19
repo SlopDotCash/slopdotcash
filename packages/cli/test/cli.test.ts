@@ -86,6 +86,22 @@ describe("project CLI", () => {
     const passthroughExtra = createRecorder();
     expect(await runCli({ argv: ["help", "status", "--", "extra"], commands, rootDir: templateRoot, cwd: templateRoot, io: passthroughExtra.io })).toBe(2);
     expect(passthroughExtra.err()).toContain('Unexpected positional argument "extra"');
+
+    const secondMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--", "--", "extra"], commands, rootDir: templateRoot, cwd: templateRoot, io: secondMarker.io })).toBe(2);
+    expect(secondMarker.err()).toContain('Unexpected "--" after the passthrough marker');
+
+    const markerOnly = createRecorder();
+    expect(await runCli({ argv: ["help", "--", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: markerOnly.io })).toBe(2);
+    expect(markerOnly.err()).toContain('Unexpected "--" after the passthrough marker');
+
+    const extraJson = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "extra", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: extraJson.io })).toBe(2);
+    expect(parseJson(extraJson.out())).toEqual({
+      ok: false,
+      command: "help",
+      error: 'Unexpected positional argument "extra". Pass one command name to "help".',
+    });
   });
 
   test("status inspects workspace packages and specs and supports filtering", async () => {

@@ -297,6 +297,10 @@ export async function runCli(options: RunCliOptions): Promise<number> {
 
   if (first === "help") {
     const targetName = helpTail[0] ?? "";
+    if (helpTail.includes("--")) {
+      emitFailure(options.io, json, "help", `Unexpected "--" after the passthrough marker. Pass one command name to "help".`);
+      return 2;
+    }
     if (helpTail.length > 1) {
       emitFailure(options.io, json, "help", `Unexpected positional argument "${helpTail[1]}". Pass one command name to "help".`);
       return 2;
