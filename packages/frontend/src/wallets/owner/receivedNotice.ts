@@ -2,5 +2,9 @@
 
 /** @throws {never} */
 export function receivedNotice(operation: "deposit" | "withdraw", network: string, hash: string): string {
-  return `${operation === "deposit" ? "Deposit received" : "Withdrawal sent"} in a ${network} block. It counts once ${network} finalizes that block, usually within 20 minutes; you can leave this page. ${hash}`;
+  const chain = network.trim();
+  const reference = hash.trim();
+  const where = chain === "" ? "in a block" : `in a ${chain} block`;
+  const finalizes = chain === "" ? "that block finalizes" : `${chain} finalizes that block`;
+  return `${operation === "deposit" ? "Deposit received" : "Withdrawal sent"} ${where}. It counts once ${finalizes}, usually within 20 minutes; you can leave this page.${reference === "" ? "" : ` ${reference}`}`;
 }
