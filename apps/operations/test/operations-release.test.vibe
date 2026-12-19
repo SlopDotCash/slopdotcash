@@ -841,6 +841,17 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     }))
   })
 
+  it.effect('the canonical registry snapshot orders projects and prizes by code units, as the snapshot checker admits (spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment")', () => effect {
+    assert.isTrue("a-project".localeCompare("B-project", "en") < 0)
+    const snapshot = { projects: [{ id: "a-project", status: "paused" }, { id: "B-project", status: "paused" }], revisions: [], prizes: [{ id: "p_a", deployment: {} }, { id: "p_B", deployment: {} }], withheld: [] }
+    const text = canonicalSnapshot(snapshot, "2026-12-07T00:00:00.000Z") ?? ""
+    const parsed = JSON.parse(text) as { readonly projects: ReadonlyArray<{ readonly id: string }>; readonly prizes: ReadonlyArray<{ readonly id: string }> }
+    assert.deepStrictEqual(parsed.projects.map((project) => project.id), ["B-project", "a-project"])
+    assert.deepStrictEqual(parsed.prizes.map((prize) => prize.id), ["p_B", "p_a"])
+    const reversed = { ...snapshot, projects: [...snapshot.projects].reverse(), prizes: [...snapshot.prizes].reverse() }
+    assert.strictEqual(canonicalSnapshot(reversed, "2026-12-07T00:00:00.000Z"), text)
+  })
+
   it.effect('Retain a published leaderboard with its original generation time (spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment")', () => scoped(effect {
     const fs = try FileSystem.FileSystem
     const files = try Path.Path
