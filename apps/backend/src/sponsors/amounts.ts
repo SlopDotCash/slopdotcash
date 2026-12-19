@@ -17,7 +17,8 @@ export function parseNonNegativeMinor(raw: string): bigint {
 
 /** @throws {never} */
 export function addMinor(left: string, right: bigint): string {
-  return (parseNonNegativeMinor(left) + right).toString();
+  const total = parseNonNegativeMinor(left) + right;
+  return (total > 0n ? total : 0n).toString();
 }
 
 /** @throws {never} */
@@ -28,8 +29,8 @@ export function availableMinor(deposited: string, spent: string, reallocated: st
 
 /** @throws {never} */
 export function statusFromMinor(spent: string, reallocated: string, refunded: string, available: bigint): "active" | "completed" | "reallocated" | "refunded" {
-  if (parseNonNegativeMinor(reallocated) > 0n && available === 0n) return "reallocated";
-  if (parseNonNegativeMinor(refunded) > 0n && available === 0n) return "refunded";
-  if (parseNonNegativeMinor(spent) > 0n && available === 0n) return "completed";
+  if (parseNonNegativeMinor(reallocated) > 0n && available <= 0n) return "reallocated";
+  if (parseNonNegativeMinor(refunded) > 0n && available <= 0n) return "refunded";
+  if (parseNonNegativeMinor(spent) > 0n && available <= 0n) return "completed";
   return "active";
 }
