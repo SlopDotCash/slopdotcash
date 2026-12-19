@@ -127,13 +127,38 @@ function hasRunningGroupMembers(group) {
   return false;
 }
 
-function prefixLines(stream, label, output) {
+/** The longest partial line held back waiting for its newline, in characters. */
+export const MAX_PENDING_LINE_CHARS = 64 * 1024;
+
+/**
+ * Prefixes a child's output lines with `[label]`. A line longer than
+ * MAX_PENDING_LINE_CHARS (a snapshot or a base64 blob printed without a
+ * newline) is written out in labelled pieces as it arrives instead of being
+ * held whole: the pending buffer, and the copy each new chunk made of it,
+ * used to grow with the line, without bound, for as long as the child kept
+ * printing it. Ordinary lines are unchanged.
+ */
+export function prefixLines(stream, label, output) {
   let pending = "";
   stream.setEncoding("utf8");
   stream.on("data", (chunk) => {
-    const lines = (pending + chunk).split("\n");
-    pending = lines.pop() ?? "";
-    for (const line of lines) output.write(`[${label}] ${line}\n`);
+    const text = pending + chunk;
+    let start = 0;
+    for (;;) {
+      const newline = text.indexOf("\n", start);
+      if (newline === -1) break;
+      output.write(`[${label}] ${text.slice(start, newline)}\n`);
+      start = newline + 1;
+    }
+    pending = text.slice(start);
+    while (pending.length > MAX_PENDING_LINE_CHARS) {
+      let cut = MAX_PENDING_LINE_CHARS;
+      // Never split a surrogate pair across two writes.
+      const code = pending.charCodeAt(cut - 1);
+      if (code >= 0xd800 && code <= 0xdbff) cut -= 1;
+      output.write(`[${label}] ${pending.slice(0, cut)}\n`);
+      pending = pending.slice(cut);
+    }
   });
   stream.on("end", () => {
     if (pending) output.write(`[${label}] ${pending}\n`);
