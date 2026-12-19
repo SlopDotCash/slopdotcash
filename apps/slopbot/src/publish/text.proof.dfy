@@ -58,20 +58,26 @@ lemma ZeroWidthSpaceIs()
 
 lemma PieceFacts(t: string, i: int)
   requires 0 <= i < |t|
+  ensures isLineBreak(t[i] as int) ==> |piece(t, i)| == 1 && (piece(t, i)[0] as int) == 32
   ensures (t[i] as int) == 64 ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 64 && (piece(t, i)[1] as int) == 8203
   ensures (t[i] as int) == 60 ==> |piece(t, i)| == 4 && (piece(t, i)[0] as int) == 38 && (piece(t, i)[1] as int) == 108 && (piece(t, i)[2] as int) == 116 && (piece(t, i)[3] as int) == 59
-  ensures (t[i] as int) == 93 && i + 1 < |t| && ((t[i + 1] as int) == 40 || (t[i + 1] as int) == 58) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 93 && (piece(t, i)[1] as int) == 32
+  ensures bracketAt(t, i) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 93 && (piece(t, i)[1] as int) == 32
   ensures (t[i] as int) == 58 && i + 2 < |t| && (t[i + 1] as int) == 47 && (t[i + 2] as int) == 47 ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 58 && (piece(t, i)[1] as int) == 8203
   ensures wwwDotAt(t, i) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 8203 && (piece(t, i)[1] as int) == 46
-  ensures (t[i] as int) != 64 && (t[i] as int) != 60
-    && !((t[i] as int) == 93 && i + 1 < |t| && ((t[i + 1] as int) == 40 || (t[i + 1] as int) == 58))
+  ensures hashRefAt(t, i) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 35 && (piece(t, i)[1] as int) == 8203
+  ensures ghRefAt(t, i) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == (t[i] as int) && (piece(t, i)[1] as int) == 8203
+  ensures !isLineBreak(t[i] as int) && (t[i] as int) != 64 && (t[i] as int) != 60
+    && !bracketAt(t, i)
     && !((t[i] as int) == 58 && i + 2 < |t| && (t[i + 1] as int) == 47 && (t[i + 2] as int) == 47)
-    && !wwwDotAt(t, i)
+    && !wwwDotAt(t, i) && !hashRefAt(t, i) && !ghRefAt(t, i)
     ==> |piece(t, i)| == 1 && (piece(t, i)[0] as int) == (t[i] as int)
 {
   ZeroWidthSpaceIs();
   var c := t[i] as int;
-  if c == 64 {
+  if isLineBreak(c) {
+    assert piece(t, i) == " ";
+    assert (" "[0] as int) == 32;
+  } else if c == 64 {
     assert piece(t, i) == "@" + zeroWidthSpace;
     assert ("@"[0] as int) == 64;
   } else if c == 60 {
@@ -80,7 +86,7 @@ lemma PieceFacts(t: string, i: int)
     assert ("&lt;"[1] as int) == 108;
     assert ("&lt;"[2] as int) == 116;
     assert ("&lt;"[3] as int) == 59;
-  } else if c == 93 && i + 1 < |t| && ((t[i + 1] as int) == 40 || (t[i + 1] as int) == 58) {
+  } else if bracketAt(t, i) {
     assert piece(t, i) == "] ";
     assert ("] "[0] as int) == 93;
     assert ("] "[1] as int) == 32;
@@ -90,6 +96,12 @@ lemma PieceFacts(t: string, i: int)
   } else if wwwDotAt(t, i) {
     assert piece(t, i) == zeroWidthSpace + ".";
     assert ("."[0] as int) == 46;
+  } else if hashRefAt(t, i) {
+    assert piece(t, i) == "#" + zeroWidthSpace;
+    assert ("#"[0] as int) == 35;
+  } else if ghRefAt(t, i) {
+    assert piece(t, i) == t[i..(i + 1)] + zeroWidthSpace;
+    assert piece(t, i)[0] == t[i];
   } else {
     assert piece(t, i) == t[i..(i + 1)];
   }
@@ -172,7 +184,10 @@ lemma NeutralizedFromFacts(t: string, i: int)
   ensures i < |t| ==> |neutralizedFrom(t, i)| > 0
   ensures i < |t| && (t[i] as int) == 60 ==> (neutralizedFrom(t, i)[0] as int) == 38
   ensures i < |t| && wwwDotAt(t, i) ==> (neutralizedFrom(t, i)[0] as int) == 8203
-  ensures i < |t| && (t[i] as int) != 60 && !wwwDotAt(t, i) ==> (neutralizedFrom(t, i)[0] as int) == (t[i] as int)
+  ensures i < |t| && isLineBreak(t[i] as int) ==> (neutralizedFrom(t, i)[0] as int) == 32
+  ensures i < |t| && (t[i] as int) != 60 && !wwwDotAt(t, i) && !isLineBreak(t[i] as int) ==> (neutralizedFrom(t, i)[0] as int) == (t[i] as int)
+  ensures |neutralizedFrom(t, i)| > 0 && 48 <= (neutralizedFrom(t, i)[0] as int) && (neutralizedFrom(t, i)[0] as int) <= 57 ==> i < |t| && (neutralizedFrom(t, i)[0] as int) == (t[i] as int)
+  ensures |neutralizedFrom(t, i)| > 0 && ((neutralizedFrom(t, i)[0] as int) == 72 || (neutralizedFrom(t, i)[0] as int) == 104 || (neutralizedFrom(t, i)[0] as int) == 45) ==> i < |t| && (neutralizedFrom(t, i)[0] as int) == (t[i] as int)
   ensures i < |t| && (t[i] as int) == 47 ==> (|neutralizedFrom(t, i)| >= 2 <==> i + 1 < |t|)
   ensures i + 1 < |t| && (t[i] as int) == 47 && (t[i + 1] as int) == 60 ==> (neutralizedFrom(t, i)[1] as int) == 38
   ensures i + 1 < |t| && (t[i] as int) == 47 && (t[i + 1] as int) != 60 ==> (neutralizedFrom(t, i)[1] as int) == (t[i + 1] as int)
@@ -208,7 +223,37 @@ lemma NeutralizedFromFacts(t: string, i: int)
           if c == 93 && |n| > 1 {
             assert i + 1 < |t|;
             assert n[1] == r[0];
-            assert (t[i + 1] as int) != 40 && (t[i + 1] as int) != 58;
+            assert (t[i + 1] as int) != 40 && (t[i + 1] as int) != 58 && (t[i + 1] as int) != 91;
+          }
+          if c == 35 && |n| > 1 {
+            assert i + 1 < |t|;
+            assert n[1] == r[0];
+            if 48 <= (n[1] as int) && (n[1] as int) <= 57 {
+              assert (t[i + 1] as int) == (n[1] as int);
+              assert hashRefAt(t, i);
+              assert |p| == 2;
+            }
+          }
+          if (c == 71 || c == 103) && |n| > 3 {
+            assert n[1] == r[0];
+            if ((n[1] as int) == 72 || (n[1] as int) == 104) && (n[2] as int) == 45 && 48 <= (n[3] as int) && (n[3] as int) <= 57 {
+              assert i + 3 < |t|;
+              assert (t[i + 1] as int) == (n[1] as int);
+              PieceFacts(t, i + 1);
+              assert piece(t, i + 1) == t[(i + 1)..(i + 2)];
+              assert r == piece(t, i + 1) + neutralizedFrom(t, i + 2);
+              assert n[2] == neutralizedFrom(t, i + 2)[0];
+              NeutralizedFromFacts(t, i + 2);
+              assert (t[i + 2] as int) == 45;
+              PieceFacts(t, i + 2);
+              assert piece(t, i + 2) == t[(i + 2)..(i + 3)];
+              assert neutralizedFrom(t, i + 2) == piece(t, i + 2) + neutralizedFrom(t, i + 3);
+              assert n[3] == neutralizedFrom(t, i + 3)[0];
+              NeutralizedFromFacts(t, i + 3);
+              assert (t[i + 3] as int) == (n[3] as int);
+              assert ghRefAt(t, i);
+              assert |p| == 2;
+            }
           }
           if c == 58 && |n| > 2 && (n[1] as int) == 47 {
             assert n[1] == r[0];

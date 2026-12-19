@@ -617,10 +617,13 @@ registered scope. The body discloses the provider, the requested model and
 the route step (or "deterministic pre-filter (no model)"), and names the
 served model as unverified. Every piece of model or repository text echoed
 into it is neutralized: each `@` is followed by a zero-width space, `<`
-becomes `&lt;`, `](` and `]:` gain a space after the bracket, `://`
+becomes `&lt;`, `](`, `]:` and `][` gain a space after the bracket, `://`
 becomes `:` with a zero-width space before `//`, `www.` gains a
-zero-width space before the dot, and the result is cut to 1,500
-characters.
+zero-width space before the dot, an issue reference (`#` before a digit,
+or `GH-` before a digit in either case) gains a zero-width space after
+the `#` or the `G`, each control character and line or paragraph
+separator becomes a space so echoed text stays on the one line it was
+echoed into, and the result is cut to 1,500 characters.
 
 ```quint
 type IssueComment = { commentId: int, botAuthor: bool, authorId: int, startsWithMarker: bool }
