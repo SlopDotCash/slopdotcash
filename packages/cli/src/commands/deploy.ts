@@ -47,7 +47,7 @@ function sanitizeLogOutput(output: string): string {
   return stripVTControlCharacters(unescaped);
 }
 
-function trimCandidatePunctuation(raw: string): string {
+function trimCandidatePunctuation(raw: string, openingMarker = ""): string {
   let candidate = raw.trim();
   while (candidate.length > 0) {
     if (/[.,;:!?)}]$/u.test(candidate)) {
@@ -58,9 +58,22 @@ function trimCandidatePunctuation(raw: string): string {
       candidate = candidate.slice(0, -1);
       continue;
     }
+    if (openingMarker !== "" && candidate.endsWith(openingMarker)) {
+      candidate = candidate.slice(0, -openingMarker.length);
+      openingMarker = "";
+      continue;
+    }
     break;
   }
   return candidate;
+}
+
+function openingEmphasisMarker(text: string, index: number): string {
+  const before = text.slice(0, index);
+  for (const marker of ["**", "__", "~~", "*", "_", "~"]) {
+    if (before.endsWith(marker)) return marker;
+  }
+  return "";
 }
 
 function isExcludedDeployHost(hostname: string): boolean {
@@ -73,8 +86,8 @@ function isExcludedDeployHost(hostname: string): boolean {
   );
 }
 
-function cleanOriginCandidate(raw: string, allowNonRootPath = false): string | undefined {
-  const candidate = trimCandidatePunctuation(raw);
+function cleanOriginCandidate(raw: string, allowNonRootPath = false, openingMarker = ""): string | undefined {
+  const candidate = trimCandidatePunctuation(raw, openingMarker);
   if (candidate.length === 0) return undefined;
   let origin = normalizeOrigin(candidate);
   if (!origin && allowNonRootPath) {
@@ -98,25 +111,23 @@ function extractDeployedUrl(output: string): string | undefined {
   const sanitized = sanitizeLogOutput(output);
   const keyed = [
     ...sanitized.matchAll(
-      /(?:^|[^A-Za-z0-9_$-])["']?url["']?\s*[:=]\s*["']?(https?:\/\/[^\s"'<>`\\]+)["']?(\s*,\s*["']?method["']?\s*:)?/gu,
+      /(?:^|[^A-Za-z0-9_$-])["']?url["']?\s*[:=]\s*["']?(\*\*|__|~~|\*|_|~)?(https?:\/\/[^\s"'<>`\\]+)["']?(\s*,\s*["']?method["']?\s*:)?/gu,
     ),
   ];
-  const matches = sanitized.match(/https?:\/\/[^\s"'<>`\\]+/gu);
+  const matches = [...sanitized.matchAll(/https?:\/\/[^\s"'<>`\\]+/gu)];
   for (const allowNonRootPath of [false, true]) {
     for (const match of keyed.toReversed()) {
-      if (match[2] !== undefined) continue;
-      const origin = match[1] ? cleanOriginCandidate(match[1], allowNonRootPath) : undefined;
+      if (match[3] !== undefined) continue;
+      const origin = match[2] ? cleanOriginCandidate(match[2], allowNonRootPath, match[1] ?? "") : undefined;
       if (origin) return origin;
     }
     for (const match of keyed.toReversed()) {
-      const origin = match[1] ? cleanOriginCandidate(match[1], allowNonRootPath) : undefined;
+      const origin = match[2] ? cleanOriginCandidate(match[2], allowNonRootPath, match[1] ?? "") : undefined;
       if (origin) return origin;
     }
-    if (matches) {
-      for (const candidate of matches.toReversed()) {
-        const origin = cleanOriginCandidate(candidate, allowNonRootPath);
-        if (origin) return origin;
-      }
+    for (const match of matches.toReversed()) {
+      const origin = cleanOriginCandidate(match[0], allowNonRootPath, openingEmphasisMarker(sanitized, match.index));
+      if (origin) return origin;
     }
   }
   return undefined;
