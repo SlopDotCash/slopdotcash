@@ -142,10 +142,16 @@ export effect function releaseRegistry(origin: string) {
   return { ...registry, prizes } satisfies Snapshot
 }
 
+// Code-unit order, matching the checkedSnapshot admission rule in points:
+// a locale collation here could emit an order the checker refuses.
+function compareCodeUnits(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0
+}
+
 export function canonicalSnapshot(snapshot: Snapshot, syncedAt: string) {
-  const projects = [...snapshot.projects].sort((left, right) => String(left.id).localeCompare(String(right.id)))
+  const projects = [...snapshot.projects].sort((left, right) => compareCodeUnits(String(left.id), String(right.id)))
   const inactive = projects.find((project) => project.status === "active" && project.contribution === undefined)
-  return inactive === undefined ? canonicalJson({ schemaVersion: 1, syncedAt, projects, revisions: snapshot.revisions, prizes: [...snapshot.prizes].sort((left, right) => left.id.localeCompare(right.id)) }) : undefined
+  return inactive === undefined ? canonicalJson({ schemaVersion: 1, syncedAt, projects, revisions: snapshot.revisions, prizes: [...snapshot.prizes].sort((left, right) => compareCodeUnits(left.id, right.id)) }) : undefined
 }
 
 export effect function githubDigest(bundle: string) {
