@@ -33,9 +33,13 @@ export function formatNoticeAge(age: NoticeAge, at: string, nowMs: number): { re
     case "AgeNow":
       return { short: "now", long: "just now" };
     case "AgeMinutes":
-      return { short: `${age.count}m`, long: `${age.count} ${age.count === 1 ? "minute" : "minutes"} ago` };
+      return Number.isSafeInteger(age.count) && age.count >= 0
+        ? { short: `${age.count}m`, long: `${age.count} ${age.count === 1 ? "minute" : "minutes"} ago` }
+        : { short: "—", long: "—" };
     case "AgeHours":
-      return { short: `${age.count}h`, long: `${age.count} ${age.count === 1 ? "hour" : "hours"} ago` };
+      return Number.isSafeInteger(age.count) && age.count >= 0
+        ? { short: `${age.count}h`, long: `${age.count} ${age.count === 1 ? "hour" : "hours"} ago` }
+        : { short: "—", long: "—" };
     case "AgeDate": {
       const date = storedInstant(at);
       if (date === undefined) return { short: "—", long: "—" };
