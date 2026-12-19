@@ -4,7 +4,7 @@ import { webCrypto } from "@repo/platform/crypto"
 import type { Collection } from "../src/collect/run/pipeline.vibe"
 import { longestPart } from "../src/collect/base/canonical.ts"
 import { type SavepointMeta, decodeSavepoint, encodeSavepoint, savepointUsable } from "../src/collect/base/savepoint.vibe"
-import { type CollectionBaseFile, type BaseRun, baseUsable, collectionBaseFormat, decodeBase, encodeBase, readBaseFromEnv, writeBaseToEnv } from "../src/collect/base/base.vibe"
+import { type CollectionBaseFile, type BaseRun, baseUsable, collectionBaseFormat, decodeBase, encodeBase, readBaseFromEnv, readDocumentFile, writeBaseToEnv } from "../src/collect/base/base.vibe"
 
 const day = 24 * 60 * 60 * 1000
 const lastFullAt = "2026-12-01T00:00:00.000Z"
@@ -150,6 +150,16 @@ it.live('A base larger than one block is written and read whole (spec/points/cen
         expect(read?.collection).toEqual(large)
       })
     })
+  }
+})
+
+it.live('A base file longer than its stat size is refused, not read as its prefix (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
+  provide NodeServices.layer, webCrypto {
+    const fs = try FileSystem.FileSystem
+    if (try fs.exists("/proc/version")) {
+      const exit = try Effect.exit(readDocumentFile("/proc/version"))
+      try Effect.try(() => assert.include(Exit.isFailure(exit) ? String(exit.cause) : "", "changed while it was read"))
+    }
   }
 })
 
