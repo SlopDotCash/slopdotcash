@@ -88,13 +88,23 @@ describe("in-place compressors", () => {
     expect(shellWrites("brotli -q 5 a.txt", "/repo")).toEqual(["/repo/a.txt.br"]);
   });
 
-  it("counts the file -o names, and the directory --output-dir-flat writes into", () => {
+  it("counts the file -o names, and the directory --output-dir-flat or --output-dir-mirror writes into", () => {
     expect(shellWrites("zstd -o out.zst a.txt", "/repo")).toEqual(["/repo/out.zst", "/repo/a.txt"]);
     expect(shellDeletes("zstd -o out.zst a.txt", "/repo")).toEqual(["/repo/a.txt"]);
     expect(shellWrites("zstd -k -o out.zst a.txt", "/repo")).toEqual(["/repo/out.zst"]);
     expect(shellDeletes("zstd -k -o out.zst a.txt", "/repo")).toEqual([]);
     expect(shellWrites("brotli -o out.br a.txt", "/repo")).toEqual(["/repo/out.br"]);
     expect(shellWrites("zstd --output-dir-flat packed a.txt", "/repo")).toEqual(["/repo/packed/a.txt.zst", "/repo/a.txt"]);
+    expect(shellWrites("zstd --output-dir-flat packed gen/f.ts", "/repo")).toEqual(["/repo/packed/f.ts.zst", "/repo/gen/f.ts"]);
+    expect(shellWrites("zstd --output-dir-mirror packed gen/f.ts", "/repo")).toEqual(["/repo/packed/gen/f.ts.zst", "/repo/gen/f.ts"]);
+    expect(shellWrites("zstd -k --output-dir-mirror . gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts.zst"]);
+    expect(shellDeletes("zstd -k --output-dir-mirror . gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("zstd --output-dir-mirror=packed gen/f.ts", "/repo")).toEqual(["/repo/packed/gen/f.ts.zst", "/repo/gen/f.ts"]);
+    expect(shellWrites("zstd -d --output-dir-mirror packed gen/f.ts.zst", "/repo")).toEqual(["/repo/packed/gen/f.ts", "/repo/gen/f.ts.zst"]);
+    expect(shellWrites("unzstd --output-dir-mirror packed gen/f.ts.zst", "/repo")).toEqual(["/repo/packed/gen/f.ts", "/repo/gen/f.ts.zst"]);
+    expect(shellWrites("zstd -k --output-dir-mirror packed /srv/gen/f.ts", "/repo")).toEqual(["/repo/packed/srv/gen/f.ts.zst"]);
+    expect(shellWrites("zstd -k --output-dir-mirror . --output-dir-flat packed gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts.zst"]);
+    expect(shellWrites("zstd -k --output-dir-flat packed --output-dir-mirror . gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts.zst"]);
     expect(shellWrites("zstd --train a.txt -o dict.zst", "/repo")).toEqual(["/repo/dict.zst"]);
     expect(shellDeletes("zstd --train a.txt -o dict.zst", "/repo")).toEqual([]);
   });
@@ -115,13 +125,13 @@ describe("in-place compressors", () => {
     fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "");
     fs.mkdirSync(path.join(root, "gen"));
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: root }).kind;
-    for (const command of ["gzip gen/f.ts", "gunzip gen/f.ts.gz", "gzip spec/lock.json", "gunzip spec/lock.json.gz", "bzip2 gen/f.ts", "xz -d gen/f.ts.xz", "zstd gen/f.ts", "brotli gen/f.ts", "zstd -o gen/out.zst notes.txt", "gzip -S .zz gen/f.ts"]) {
+    for (const command of ["gzip gen/f.ts", "gunzip gen/f.ts.gz", "gzip spec/lock.json", "gunzip spec/lock.json.gz", "bzip2 gen/f.ts", "xz -d gen/f.ts.xz", "zstd gen/f.ts", "brotli gen/f.ts", "zstd -o gen/out.zst notes.txt", "gzip -S .zz gen/f.ts", "zstd -k --output-dir-mirror . gen/f.ts", "zstd -dk --output-dir-mirror . gen/f.ts.zst", "zstd -k --output-dir-mirror . --output-dir-flat packed gen/f.ts"]) {
       expect(kind(command)).toBe("deny");
     }
-    for (const command of ["gzip test/traces/run.json", "gunzip test/traces/run.json.gz", "gzip test/foo.test.ts", "xz test/foo.test.ts", "brotli --rm test/foo.test.ts"]) {
+    for (const command of ["gzip test/traces/run.json", "gunzip test/traces/run.json.gz", "gzip test/foo.test.ts", "xz test/foo.test.ts", "brotli --rm test/foo.test.ts", "zstd -k --output-dir-mirror . test/traces/run.json"]) {
       expect(kind(command)).toBe("ask");
     }
-    for (const command of ["gzip -c gen/f.ts", "gzip -t gen/f.ts.gz", "gzip -l gen/f.ts.gz", "gzip -k test/foo.test.ts", "brotli test/foo.test.ts", "gzip notes.txt", "gunzip notes.txt.gz"]) {
+    for (const command of ["gzip -c gen/f.ts", "gzip -t gen/f.ts.gz", "gzip -l gen/f.ts.gz", "gzip -k test/foo.test.ts", "brotli test/foo.test.ts", "gzip notes.txt", "gunzip notes.txt.gz", "zstd -k --output-dir-flat . gen/f.ts", "zstd -k --output-dir-mirror packed notes.txt"]) {
       expect(kind(command)).toBe("allow");
     }
   });

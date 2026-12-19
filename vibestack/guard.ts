@@ -311,7 +311,7 @@ function compressorPaths(verb: string, rest: string[]): { writes: string[]; dele
   const tool = Object.hasOwn(COMPRESSORS, verb) ? COMPRESSORS[verb]! : undefined;
   if (!tool) return undefined;
   let decompress = tool.decompress ?? false, keep = tool.keeps ?? false, remove = false, readOnly = false, train = false, ended = false;
-  let suffix: string | undefined, output: string | undefined, outputDir: string | undefined;
+  let suffix: string | undefined, output: string | undefined, flatDir: string | undefined, mirrorDir: string | undefined;
   const operands: string[] = [];
   for (let at = 0; at < rest.length; at++) {
     const word = rest[at]!;
@@ -330,7 +330,8 @@ function compressorPaths(verb: string, rest: string[]): { writes: string[]; dele
       else if (option === "--compress") decompress = false;
       else if (option === "--suffix") suffix = value;
       else if (option === "--output" && tool.output) output = value;
-      else if (option.startsWith("--output-dir-")) outputDir = value;
+      else if (option === "--output-dir-flat") flatDir = value;
+      else if (option === "--output-dir-mirror") mirrorDir = value;
       continue;
     }
     for (let i = 1; i < word.length; i++) {
@@ -362,7 +363,9 @@ function compressorPaths(verb: string, rest: string[]): { writes: string[]; dele
   const writes: string[] = [], deletes: string[] = [];
   for (const operand of files) {
     const name = written(operand);
-    writes.push(outputDir ? path.join(outputDir, path.basename(name)) : name);
+    // --output-dir-mirror keeps the operand's directory under the named directory (an absolute operand mirrors its
+    // whole path there); --output-dir-flat drops it. Given both, zstd writes to the mirror directory.
+    writes.push(mirrorDir !== undefined ? path.join(mirrorDir, name) : flatDir !== undefined ? path.join(flatDir, path.basename(name)) : name);
     if (removes) { writes.push(operand); deletes.push(operand); }
   }
   return { writes, deletes };
