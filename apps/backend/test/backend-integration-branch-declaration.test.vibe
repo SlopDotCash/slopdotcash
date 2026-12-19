@@ -1,0 +1,36 @@
+// spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"
+import { assert, describe, it } from "@effect/vitest"
+import { declarationMatches } from "../src/projects/owner/integrationBranch.vibe"
+
+const declaration = {
+  kind: "slop-project-authority",
+  schemaVersion: "1",
+  projectId: "demo",
+  policyRevision: "terms-1",
+  repository: { fullName: "owner/demo", id: 42, integrationBranch: "main" },
+  steward: { actorId: 7, nodeId: "U_7" },
+}
+const current = {
+  id: "demo",
+  terms: { revision: "terms-1" },
+  authority: { repositoryId: 42 },
+  steward: { github: { actorId: 7, nodeId: "U_7" } },
+}
+
+describe("integration branch declaration", () => {
+  it("matches a complete declaration against the current project", () => {
+    assert.strictEqual(declarationMatches(declaration, current, "owner/demo", "main"), true)
+  })
+
+  it("does not match when the identity fields are absent on both sides", () => {
+    const bare = {
+      kind: "slop-project-authority",
+      schemaVersion: "1",
+      repository: { fullName: "owner/demo", integrationBranch: "main" },
+      steward: {},
+    }
+    assert.strictEqual(declarationMatches(bare, {}, "owner/demo", "main"), false)
+    assert.strictEqual(declarationMatches({ ...declaration, steward: {} }, current, "owner/demo", "main"), false)
+    assert.strictEqual(declarationMatches(declaration, { ...current, authority: {} }, "owner/demo", "main"), false)
+  })
+})
