@@ -1,7 +1,7 @@
 //@ backend dafny
 // spec/slopbot/reviewLease.md, "An expired claim can be replaced and cannot finalize while waiting for takeover"; spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"
 
-export const reviewKeyVersion = "visible-review-v1";
+export const reviewKeyVersion = "visible-review-v2";
 export const securityReviewPart = "security-review";
 export const submissionEvidencePart = "submission-evidence-v1";
 
@@ -51,5 +51,15 @@ export function reviewKeyParts(input: ReviewKeyInput): string[] {
 }
 
 export function reviewKeyPreimage(input: ReviewKeyInput): string {
-  return joinedParts(reviewKeyParts(input));
+  return JSON.stringify([
+    reviewKeyVersion,
+    input.itemNode,
+    input.revision,
+    input.policyDigest,
+    input.itemDigest,
+    input.verifierKey,
+    input.sortedQualityIds,
+    input.evidenceParts,
+    input.securityOnly,
+  ]);
 }
