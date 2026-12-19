@@ -2,23 +2,37 @@ import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { type HydrationCandidate, selectDetailedMergedPullRequestIds } from "../src/collect/merged/census.vibe"
 
+// Every candidate shares one author, project and month, so they form a
+// single detail-selection group capped at five: with six candidates the
+// ordering alone decides which one is dropped, and the returned set keeps
+// selection order. That makes both tests fail under the old spelling /
+// runtime-collation ordering instead of passing for any order.
 const candidate = (id: string, number: number, mergedAt: string) =>
-  ({ outcome: { id, number, mergedAt }, projectId: "p" }) as unknown as HydrationCandidate
+  ({ outcome: { id, number, mergedAt, author: { id: "actor-1", kind: "User" } }, projectId: "p" }) as unknown as HydrationCandidate
 
 layer(webCrypto, { excludeTestServices: true })((it) => {
   it.effect('Merged census detail selection orders by merged instant, not timestamp spelling (spec/points/publication.md, exact order)', () => effect {
-    // Same instant, different spellings: spelling order and instant order disagree on the pair below.
-    const earlier = candidate("PRR_a", 1, "2026-12-18T10:00:00+07:00")
-    const later = candidate("PRR_b", 2, "2026-12-18T04:00:00Z")
-    assert.isTrue("2026-12-18T10:00:00+07:00".localeCompare("2026-12-18T04:00:00Z") > 0)
-    const selected = selectDetailedMergedPullRequestIds([earlier, later], 0)
-    assert.deepStrictEqual([...selected].sort(), ["PRR_a", "PRR_b"])
+    // PRR_b spells latest ("10:00+07:00") but is the earliest instant (03:00Z),
+    // so instant order drops it at the group cap while spelling order drops PRR_a.
+    assert.isTrue("2026-12-18T10:00:00+07:00".localeCompare("2026-12-18T08:00:00Z") > 0)
+    const selected = selectDetailedMergedPullRequestIds([
+      candidate("PRR_b", 7, "2026-12-18T10:00:00+07:00"),
+      candidate("PRR_f", 7, "2026-12-18T08:00:00Z"),
+      candidate("PRR_a", 7, "2026-12-18T04:00:00Z"),
+      candidate("PRR_e", 7, "2026-12-18T07:00:00Z"),
+      candidate("PRR_c", 7, "2026-12-18T05:00:00Z"),
+      candidate("PRR_d", 7, "2026-12-18T06:00:00Z"),
+    ], 0)
+    assert.deepStrictEqual([...selected], ["PRR_f", "PRR_e", "PRR_d", "PRR_c", "PRR_a"])
   })
 
   it.effect('Merged census detail selection ties break by outcome ID code units, not the runtime collation (spec/points/publication.md, exact order)', () => effect {
-    assert.isTrue("PRR_aBc".localeCompare("PRR_Bcd", "en") < 0)
+    // Same instant and number for all six: code-unit order is A B C a b c, so
+    // PRR_c falls past the group cap. Runtime collation interleaves case
+    // (a A b B c C) and would drop PRR_C instead.
+    assert.isTrue("PRR_a".localeCompare("PRR_A", "en") < 0)
     const selected = selectDetailedMergedPullRequestIds(
-      [candidate("PRR_aBc", 7, "2026-12-18T04:00:00Z"), candidate("PRR_Bcd", 7, "2026-12-18T04:00:00Z")], 0)
-    assert.deepStrictEqual([...selected].sort(), ["PRR_Bcd", "PRR_aBc"])
+      ["PRR_c", "PRR_A", "PRR_b", "PRR_C", "PRR_a", "PRR_B"].map((id) => candidate(id, 7, "2026-12-18T04:00:00Z")), 0)
+    assert.deepStrictEqual([...selected], ["PRR_A", "PRR_B", "PRR_C", "PRR_a", "PRR_b"])
   })
 })
