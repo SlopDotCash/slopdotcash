@@ -144,6 +144,19 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts e-bon, EngageTrack, AEO Content and TalkPilot API keys", () => {
+    const tokens = ["ebon_live_acme_corp_a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6","ebon_live_org9_0123456789abcdef0123456789abcdef","et_live_a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6","et_live_fedcba9876543210fedcba9876543210","aeo_live_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4","aeo_live_5f3a9c2e1b7d4a80f6c3e9d2a1b4c7e0","tp_live_0123456789abcdef0123456789abcdef","tp_live_8f2c9d4e1a7b3f6d8e2c9a4b7f1d3e6c"];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(redactPayload({ note: token })).toEqual({ note: "[REDACTED]" });
+    }
+    const benign = ["ebon_live_short","et_live_short","aeo_live_short","tp_live_short","ebon_live_acme_corp_a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d","et_live_a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d","aeo_live_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d","tp_live_0123456789abcdef0123456789abcde"];
+    for (const value of benign) {
+      expect(redactStringSecrets(`keep ${value} end`)).toBe(`keep ${value} end`);
+      expect(findSecrets({ note: value })).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
