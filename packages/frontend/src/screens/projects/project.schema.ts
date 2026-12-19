@@ -34,7 +34,7 @@ const Bounty = Schema.Struct({
   status: Schema.Literals(["draft", "pending-approval", "open", "paused", "closed"]),
   eligibility: Schema.Literals(["critical-loss-of-funds", "in-scope-security"]),
   amount: Schema.Struct({
-    decimals: Schema.Number,
+    decimals: Schema.Number.check(Schema.makeFilter((value) => Number.isSafeInteger(value) && value >= 0 && value <= 36, { expected: "the security bounty amount decimals is a whole number from zero to thirty six" })),
     grossMinor: Schema.String,
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
