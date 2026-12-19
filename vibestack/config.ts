@@ -901,10 +901,22 @@ export interface WorkspaceGlobs {
   readonly exclude: readonly string[];
 }
 
-function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => boolean | void, inFlow = false): void {
+function scanYamlUnquoted(
+  text: string,
+  onChar: (ch: string, index: number, bracketDepth: number) => boolean | void,
+  inFlow = false,
+): void {
   let quote: "'" | '"' | undefined;
   let scalarStart = true;
   let flowDepth = inFlow ? 1 : 0;
+  // Brackets the scanner itself opened, innermost last. A bracket at a
+  // scalar start opens a flow collection; a mid-scalar bracket is a literal
+  // glob character (character class / brace expansion). Closers only pop a
+  // matching opener from this stack, so a literal glob closer never
+  // consumes the surrounding flow depth. The inFlow seed is context, not an
+  // opener in this text, so it is never popped here.
+  const brackets: { close: "]" | "}"; literal: boolean }[] = inFlow ? [{ close: "]", literal: false }] : [];
+  const seedDepth = brackets.length;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (quote === '"') {
@@ -922,15 +934,24 @@ function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => b
       scalarStart = false;
       continue;
     }
-    if (onChar(ch, i) === true) return;
-    if ((ch === "[" || ch === "{") && scalarStart) {
+    if (onChar(ch, i, brackets.length) === true) return;
+    if (ch === "[" || ch === "{") {
       // A bracket only opens a flow collection at a scalar start; mid-scalar
       // it is a literal glob character (character class / brace expansion),
       // so a following apostrophe stays literal too.
-      flowDepth++;
-      scalarStart = true;
-    } else if ((ch === "]" || ch === "}") && flowDepth > 0) {
-      flowDepth--;
+      brackets.push({ close: ch === "[" ? "]" : "}", literal: !scalarStart });
+      if (scalarStart) {
+        flowDepth++;
+        scalarStart = true;
+      } else {
+        scalarStart = false;
+      }
+    } else if (
+      (ch === "]" || ch === "}") &&
+      brackets.length > seedDepth &&
+      brackets[brackets.length - 1]!.close === ch
+    ) {
+      if (!brackets.pop()!.literal) flowDepth--;
       scalarStart = false;
     } else if (ch === "," && flowDepth > 0) {
       scalarStart = true;
@@ -981,8 +1002,10 @@ function unquoteYamlScalar(raw: string): string {
 
 function findFlowClose(flowBuffer: string): number {
   let found = -1;
-  scanYamlUnquoted(flowBuffer, (ch, i) => {
-    if (i > 0 && ch === "]") {
+  scanYamlUnquoted(flowBuffer, (ch, i, bracketDepth) => {
+    // Only the "]" that closes the outermost "[" ends the list; a "]"
+    // closing a literal character class sits at a deeper bracket depth.
+    if (i > 0 && ch === "]" && bracketDepth === 1) {
       found = i;
       return true;
     }
@@ -995,8 +1018,11 @@ function splitYamlFlowItems(flowBody: string): string[] {
   let start = 0;
   scanYamlUnquoted(
     flowBody,
-    (ch, i) => {
-      if (ch === ",") {
+    (ch, i, bracketDepth) => {
+      // Split only on commas at the seeded flow depth, not on commas
+      // inside a literal brace expansion / character class or a nested
+      // flow collection.
+      if (ch === "," && bracketDepth === 1) {
         const piece = unquoteYamlScalar(flowBody.slice(start, i));
         if (piece) items.push(piece);
         start = i + 1;
