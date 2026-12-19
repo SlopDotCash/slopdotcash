@@ -144,6 +144,91 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts the whole prefixed provider credential family through one table and flags each in findSecrets", () => {
+    const body = "Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2Yz3Ab4Cd5Ef6Gh7Ij8Kl9Mn0Op";
+    const hex = "0123456789abcdef".repeat(4);
+    const uuid = "123e4567-e89b-12d3-a456-426614174000";
+    const tokens = [
+      `glpat-${body.slice(0, 20)}`,
+      `glsoat-${body.slice(0, 20)}`,
+      `gsk_${body.slice(0, 52)}`,
+      `xai-${body.slice(0, 48)}`,
+      `pplx-${body.slice(0, 48)}`,
+      `hf_${body.slice(0, 34)}`,
+      `r8_${body.slice(0, 37)}`,
+      `csk-${body.slice(0, 48)}`,
+      `fw_${body.slice(0, 24)}`,
+      `lin_api_${body.slice(0, 40)}`,
+      `ntn_123456789${body.slice(0, 35)}`,
+      `shpat_${hex.slice(0, 32)}`,
+      `shpss_${hex.slice(0, 32)}`,
+      `dop_v1_${hex}`,
+      `pscale_tkn_${body.slice(0, 32)}`,
+      `pscale_pw_${body.slice(0, 32)}`,
+      `sbp_${hex.slice(0, 40)}`,
+      `sb_secret_${body.slice(0, 32)}`,
+      `SG.${body.slice(0, 22)}.${body.slice(0, 43)}`,
+      `SK${hex.slice(0, 32)}`,
+      `sq0atp-${body.slice(0, 22)}`,
+      `sq0csp-${body.slice(0, 22)}`,
+      `glsa_${body.slice(0, 32)}_${hex.slice(0, 8)}`,
+      `hvs.${body.slice(0, 24)}`,
+      `hvb.${body.slice(0, 24)}`,
+      `dp.st.${body.slice(0, 43)}`,
+      `pul-${hex.slice(0, 40)}`,
+      `figd_${body.slice(0, 40)}`,
+      `re_${body.slice(0, 32)}`,
+      `phx_${body.slice(0, 43)}`,
+      `sntrys_eyJ${body.slice(0, 40)}`,
+      `nfp_${body.slice(0, 40)}`,
+      `rnd_${body.slice(0, 32)}`,
+      `fo1_${body.slice(0, 40)}`,
+      `rzp_live_${body.slice(0, 14)}`,
+      `rzp_test_${body.slice(0, 14)}`,
+      `${hex.slice(0, 32)}-us14`,
+      `123456789:AA${body.slice(0, 32)}`,
+      `GOCSPX-${body.slice(0, 28)}`,
+      `ya29.${body.slice(0, 40)}`,
+      `AGE-SECRET-KEY-1${"QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L".repeat(2).slice(0, 58)}`,
+      `cfat_${body.slice(0, 40)}`,
+      `cfut_${body.slice(0, 40)}`,
+      `CFPAT-${body.slice(0, 43)}`,
+      `NRAK-${body.toUpperCase().replace(/[^A-Z0-9]/g, "X").slice(0, 27)}`,
+      `sdk-${uuid}`,
+      `api-${uuid}`,
+      `jina_${body.slice(0, 40)}`,
+      `tvly-${body.slice(0, 32)}`,
+      `fc-${uuid}`,
+      `e2b_${hex.slice(0, 40)}`,
+      `npg_${body.slice(0, 24)}`,
+      `secret-token-${body.slice(0, 40)}`,
+      `https://discord.com/api/webhooks/123456789012345678/${body.slice(0, 60)}`,
+      `https://hooks.slack.com/services/T00000000/B00000000/${body.slice(0, 24)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "glpat- short gsk_short hf_short r8_short lin_api_short ntn_short",
+      "re_abcdefghijklmnopqrstuvwxyz fw_abcdefghijklmnopqrstuvwxyz",
+      `phc_${body.slice(0, 43)}`,
+      `pk_live_${body.slice(0, 24)}`,
+      `${uuid} sdk-not-a-uuid fc-not-a-uuid`,
+      "SG.short.short ya29.short GOCSPX-short AGE-SECRET-KEY-1SHORT",
+      "12345:AAshort https://discord.com/api/webhooks/123/short https://hooks.slack.com/services/T1/B2/short",
+      "0123456789abcdef0123456789abcdef SK0123456789abcdef rzp_live_short",
+      "the quick brown fox jumps over 13 lazy dogs, see https://example.com/docs?page=2",
+    ];
+    for (const text of benign) {
+      expect(redactStringSecrets(text)).toBe(text);
+      expect(findSecrets({ note: text })).toEqual([]);
+    }
+    expect(redactStringSecrets(`leak ghp_${body.slice(0, 20)} end`)).toBe("leak [REDACTED] end");
+    expect(redactStringSecrets(`leak sk_live_${body.slice(0, 16)} end`)).toBe("leak [REDACTED] end");
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
