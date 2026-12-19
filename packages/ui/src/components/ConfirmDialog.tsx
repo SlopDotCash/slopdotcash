@@ -43,25 +43,30 @@ export function ConfirmDialog({ state, onSend, title, children, confirmLabel, ca
     if (enabled(state, event)) onSend(event);
   };
   const working = state.phase === "Working";
+  const shownTitle = title.trim() ? title.trim() : "Confirm";
+  const shownConfirmLabel = confirmLabel.trim() ? confirmLabel.trim() : "Confirm";
+  const shownCancelLabel = cancelLabel.trim() ? cancelLabel.trim() : "Cancel";
+  const shownChildren = typeof children === "string" ? children.trim() : children;
+  const shownReason = typeof reason === "string" ? (reason.trim() ? reason.trim() : "The work was refused.") : reason;
   return (
     <AlertDialog.Root open={state.phase !== "Closed"} onOpenChange={(open) => send({ type: open ? "open" : "cancel" })}>
       {trigger ? <AlertDialog.Trigger asChild>{trigger}</AlertDialog.Trigger> : null}
       <AlertDialog.Portal>
         <div aria-hidden="true" data-modal-overlay="" data-state="open" className={`${overlay} pointer-events-auto`} />
         <AlertDialog.Content className={panel} data-confirmation-dialog="">
-          <AlertDialog.Title className={heading}>{title}</AlertDialog.Title>
+          <AlertDialog.Title className={heading}>{shownTitle}</AlertDialog.Title>
           <AlertDialog.Description asChild>
-            <div className={description}>{children}</div>
+            <div className={description}>{shownChildren}</div>
           </AlertDialog.Description>
-          {state.phase === "Refused" ? <Alert variant="destructive">{reason}</Alert> : null}
+          {state.phase === "Refused" ? <Alert variant="destructive">{shownReason}</Alert> : null}
           <DialogFooter>
             <AlertDialog.Cancel asChild>
               <Button variant="outline" disabled={!enabled(state, { type: "cancel" })}>
-                {cancelLabel}
+                {shownCancelLabel}
               </Button>
             </AlertDialog.Cancel>
             <Button variant={destructive ? "destructive" : "primary"} loading={working} onClick={() => send({ type: "confirm" })}>
-              {confirmLabel}
+              {shownConfirmLabel}
             </Button>
           </DialogFooter>
         </AlertDialog.Content>
