@@ -56,6 +56,60 @@ const SECRET_QUERY_EXACT = new Set([
   "x-amz-credential",
   "x-amz-security-token",
   "code",
+  // Credential parameter names with no secret word for isSecretKeyName to
+  // split out: short forms, CSRF fields, OAuth/SAML assertion carriers and
+  // the well-known session-cookie names that travel as matrix parameters.
+  "pwd",
+  "passcode",
+  "otp",
+  "totp",
+  "psk",
+  "csrf",
+  "xsrf",
+  "_csrf",
+  "_xsrf",
+  "passphrase",
+  "pass_phrase",
+  "client_assertion",
+  "assertion",
+  "samlresponse",
+  "samlart",
+  "jsessionid",
+  "phpsessid",
+  "asp.net_sessionid",
+  "connect.sid",
+  "laravel_session",
+  "ci_session",
+  "rack.session",
+  "cfid",
+  "cftoken",
+]);
+
+// The same short forms as one word of a compound name (`user_pwd`,
+// `otp_code`). A trailing descriptor word (`otp_method`, `csrf_token_name`,
+// `auth_method`, `cookie_consent`, `password_hint`) names metadata about a
+// credential, not the credential itself, so it clears the whole predicate.
+const SECRET_PARAM_EXTRA_WORDS = new Set(["pwd", "passcode", "otp", "totp", "psk", "csrf", "xsrf"]);
+const PARAM_DESCRIPTOR_WORDS = new Set([
+  "name",
+  "type",
+  "method",
+  "provider",
+  "version",
+  "count",
+  "hint",
+  "question",
+  "timeout",
+  "length",
+  "format",
+  "algorithm",
+  "status",
+  "enabled",
+  "required",
+  "consent",
+  "policy",
+  "mode",
+  "flow",
 ]);
 
 const SAFE_TELEMETRY_KEYS = new Set([
@@ -126,8 +180,17 @@ const EVM_PRIVATE_KEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
 const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
 
 const INLINE_ABSOLUTE_URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s"'`<>()]+/gi;
+// One reader for the whole inline parameter family: query and fragment
+// parameters in prose or a relative path, form bodies, HTML-escaped
+// separators (`&amp;api_key=...`), matrix/cookie parameters
+// (`;jsessionid=...`) and bracketed field names (`user[password]=...`).
+// The name is judged by isSecretParamName — the same predicate the parsed
+// URL path uses — instead of a second allowlist that drifts behind it, so
+// `?x-api-key=`, `?apiToken=`, `?aws_secret_access_key=` and
+// `?X-Goog-Signature=` redact in free text exactly as they do inside an
+// absolute URL.
 const INLINE_SECRET_PARAM_RE =
-  /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|jwt|private[_-]?key|session[_-]?id|session|sid|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
+  /(&amp;|&#0*38;|&#x0*26;|[?&#]|;\s*)([A-Za-z0-9_%][A-Za-z0-9_%.[\]-]*)=([^&#;\s"'`<>()[\]{}]+)/gi;
 
 const VALID_VOLATILE_KINDS = new Set<string>([
   "uuid",
@@ -292,7 +355,21 @@ export function isSecretHeaderName(name: string): boolean {
 
 function isSecretParamName(name: string): boolean {
   const lower = name.toLowerCase();
-  return SECRET_QUERY_EXACT.has(lower) || isSecretKeyName(name);
+  if (SECRET_QUERY_EXACT.has(lower)) return true;
+  const words = splitIdentifierWords(name);
+  if (SECRET_QUERY_EXACT.has(words.join("_"))) return true;
+  const last = words.at(-1);
+  if (words.length > 1 && last !== undefined && PARAM_DESCRIPTOR_WORDS.has(last)) return false;
+  if (isSecretKeyName(name)) return true;
+  return words.some((word) => SECRET_PARAM_EXTRA_WORDS.has(word));
+}
+
+function decodeParamName(name: string): string {
+  try {
+    return decodeURIComponent(name.replaceAll("+", " "));
+  } catch {
+    return name;
+  }
 }
 
 function isRedactedToken(value: string): boolean {
@@ -370,7 +447,7 @@ function containsEvmPrivateKey(text: string): boolean {
 function redactInlineParamsAndPatterns(text: string): string {
   INLINE_SECRET_PARAM_RE.lastIndex = 0;
   const scrubbed = text.replace(INLINE_SECRET_PARAM_RE, (full, sep: string, param: string, val: string) =>
-    isRedactedToken(val) ? full : `${sep}${param}=${REDACTED}`,
+    isSecretParamName(decodeParamName(param)) && !isRedactedToken(val) ? `${sep}${param}=${REDACTED}` : full,
   );
   return redactPatternMatches(scrubbed);
 }
@@ -612,9 +689,9 @@ function scanInlineSecretParams(value: string, currentPath: string, out: SecretM
   const seenKeys = new Set(out.map((m) => `${m.path}\0${m.reason}`));
   INLINE_SECRET_PARAM_RE.lastIndex = 0;
   for (const m of value.matchAll(INLINE_SECRET_PARAM_RE)) {
-    const paramKey = m[2]!;
+    const paramKey = decodeParamName(m[2]!);
     const paramVal = m[3]!;
-    if (!isRedactedToken(paramVal)) {
+    if (isSecretParamName(paramKey) && !isRedactedToken(paramVal)) {
       const matchPath = `${currentPath}?${paramKey}`;
       const reason = `unredacted-secret-query:${paramKey}`;
       const dedup = `${matchPath}\0${reason}`;

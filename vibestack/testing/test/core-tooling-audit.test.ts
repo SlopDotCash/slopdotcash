@@ -144,6 +144,86 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts the whole secret parameter-name family in free text through the URL predicate", () => {
+    const value = "S3cr3tValue98765";
+    const names = [
+      "x-api-key", "X-Api-Key", "apiToken", "sessionToken", "session-token",
+      "aws_secret_access_key", "aws-session-token", "signingKey", "encryptionKey",
+      "webhookSecret", "consumerSecret", "masterPassword", "dbPassword",
+      "user_password", "api_secret", "shared_secret", "client_assertion",
+      "SAMLResponse", "X-Goog-Signature", "X-Goog-Credential", "api%5Fkey",
+      "%61pi_key", "pwd", "user_pwd", "passcode", "otp", "otp_code", "totp",
+      "jsessionid", "JSESSIONID", "PHPSESSID", "ASP.NET_SessionId", "connect.sid",
+      "laravel_session", "csrfToken", "xsrf-token", "_csrf", "authenticity_token",
+      "verificationToken", "resetToken", "accessKey", "secretKey", "serviceRoleKey",
+      "bearerToken", "oauthToken", "licenseKey", "certPassword", "bindPassword",
+      "wifiPassword", "psk", "preSharedKey", "hmacKey", "seedPhrase", "passPhrase",
+      "credentials", "authorization", "x-auth", "x-signature", "signedToken",
+    ];
+    for (const name of names) {
+      const line = `GET /cb?${name}=${value}&page=2 HTTP/1.1`;
+      const scrubbed = redactStringSecrets(line);
+      expect(scrubbed, name).not.toContain(value);
+      expect(scrubbed, name).toContain("page=2");
+      expect(findSecrets(line).length, name).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed), name).toEqual([]);
+    }
+    const variants = [
+      `see /cb?a=1&amp;api_key=${value}&amp;page=2 end`,
+      `see /cb?a=1&#38;x-api-key=${value} end`,
+      `see /cb?a=1&#x26;apiToken=${value} end`,
+      `see /app;jsessionid=${value} end`,
+      `Cookie: theme=dark; sessionToken=${value}; lang=en`,
+      `redirect #accessToken=${value}&state=ok`,
+      `form body a=1&clientSecret=${value}&b=2`,
+      `POST /login?user[password]=${value}&remember=1`,
+      `[link](/cb?apiToken=${value})`,
+    ];
+    for (const line of variants) {
+      const scrubbed = redactStringSecrets(line);
+      expect(scrubbed, line).not.toContain(value);
+      expect(findSecrets(line).length, line).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed), line).toEqual([]);
+    }
+    // The predicate extension also reaches parsed URLs, not just prose.
+    for (const name of ["pwd", "jsessionid", "SAMLResponse", "client_assertion", "otp", "_csrf"]) {
+      const url = `https://example.test/cb?${name}=${value}&page=2`;
+      expect(redactUrl(url), name).not.toContain(value);
+      expect(findSecrets(url).length, name).toBeGreaterThan(0);
+      expect(findSecrets(redactUrl(url)), name).toEqual([]);
+    }
+  });
+
+  it("leaves benign and descriptor parameter names byte-identical and unflagged", () => {
+    const benign = [
+      "GET /x?page=2&sort_key=name HTTP",
+      "GET /x?token_count=42&prompt_tokens=10 HTTP",
+      "GET /x?author=ajuk&keyboard=us HTTP",
+      "GET /x?monkey=banana&key_count=3 HTTP",
+      "GET /x?primary_key=id&session_count=3 HTTP",
+      "GET /x?token_type=bearer&code_challenge=abc123&code_challenge_method=S256 HTTP",
+      "GET /x?state=xyz&nonce=abc HTTP",
+      "GET /x?public_key_id=123&key_id=456&api_key_id=789 HTTP",
+      "GET /x?signature_version=4&auth_method=oauth HTTP",
+      "GET /x?token_symbol=ETH&authenticity=high HTTP",
+      "GET /x?csrf_token_name=_csrf&otp_method=sms&pwd_hint=first-pet HTTP",
+      "GET /x?password_hint=first-pet&secret_question=city&auth_provider=google HTTP",
+      "GET /x?session_timeout=3600&cookie_consent=yes HTTP",
+      "GET /x?api_version=2&client_id=public123 HTTP",
+      "GET /x?redirect_uri=https://example.test/cb&response_type=code&scope=openid HTTP",
+      "GET /x?filter[token_count]=3&user[name]=ajuk HTTP",
+      "see /cb?a=1&amp;page=2&amp;sort=name end",
+      "Cookie: theme=dark; lang=en",
+      "GET /x?apiToken=&page=2 HTTP",
+      "GET /x?apiToken=[REDACTED]&page=2 HTTP",
+      "GET /x?search=password+reset&page=1 HTTP",
+    ];
+    for (const line of benign) {
+      expect(redactStringSecrets(line), line).toBe(line);
+      expect(findSecrets(line), line).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
