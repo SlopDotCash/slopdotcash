@@ -112,6 +112,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "transcodely-api-key", regex: /\bak_[0-9a-f]{32}(?![0-9a-fA-F])/g },
+  { name: "linkly-api-key", regex: /\blkai_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "campaignstack-api-key", regex: /\bcsu?_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "encrata-api-key", regex: /\benc_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
