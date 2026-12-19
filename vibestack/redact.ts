@@ -112,6 +112,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "galaxa-nova-api-key", regex: /\bnova_live_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "nextkt-api-key", regex: /\btkt_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "matrix-streamline-api-key", regex: /\bmlk_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
+  { name: "hub-culture-agent-key", regex: /\bmagk_[0-9a-fA-F]{48}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
