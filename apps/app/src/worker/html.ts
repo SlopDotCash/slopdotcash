@@ -12,7 +12,7 @@ export function documentHeaders(response: Response, perHost: boolean): Headers {
   const cacheControl = present(headers.get("cache-control"));
   if (!listed(cacheControl, "no-transform")) headers.set("cache-control", cacheControl === null ? "no-transform" : `${cacheControl}, no-transform`);
   const vary = present(headers.get("vary"));
-  if (perHost && !listed(vary, "host")) headers.set("vary", vary === null ? "Host" : `${vary}, Host`);
+  if (perHost && !listed(vary, "host") && !listed(vary, "*")) headers.set("vary", vary === null ? "Host" : `${vary}, Host`);
   return headers;
 }
 
