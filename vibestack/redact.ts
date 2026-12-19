@@ -98,18 +98,18 @@ interface SecretPattern {
 const ENCRYPTED_ENVELOPE_PATTERNS: readonly SecretPattern[] = [
   {
     name: "ansible-vault",
-    regex: /\$ANSIBLE_VAULT;[\d.]+;[A-Z0-9]+(?:;[^\s;]+)?(?:\r?\n[ \t]*[0-9a-fA-F]{32,})(?:\r?\n[ \t]*[0-9a-fA-F]+)*/g,
+    regex: /\$ANSIBLE_VAULT;[\d.]+;[A-Z0-9]+(?:;[^\s;]+)?(?:[ \t]+[0-9a-fA-F]{32,}|\r?\n[ \t]*[0-9a-fA-F]{32,})(?:\r?\n[ \t]*[0-9a-fA-F]+)*/g,
   },
   {
     name: "sops-encrypted-value",
-    regex: /ENC\[[A-Z][A-Z0-9_]*,data:[A-Za-z0-9+/=_-]{8,},iv:[A-Za-z0-9+/=_-]{8,},tag:[A-Za-z0-9+/=_-]{8,}(?:,type:[a-z]+)?\]/g,
+    regex: /ENC\[[A-Z][A-Z0-9_]*(?=[^\]]*,data:[A-Za-z0-9+/=_-]{8,})(?=[^\]]*,iv:[A-Za-z0-9+/=_-]{8,})(?=[^\]]*,tag:[A-Za-z0-9+/=_-]{8,})(?:,(?:data|iv|tag):[A-Za-z0-9+/=_-]{8,}|,type:[a-z]+)+\]/g,
   },
   { name: "hashicorp-transit-ciphertext", regex: /\bvault:v\d+:[A-Za-z0-9+/=_-]{16,}/g },
   {
     name: "age-encrypted-file",
-    regex: /-----BEGIN AGE ENCRYPTED FILE-----[\s\S]*?(?:-----END AGE ENCRYPTED FILE-----|$)/g,
+    regex: /-----BEGIN AGE ENCRYPTED FILE-----(?:\r?\n(?:[A-Za-z0-9+/=]{8,}|[A-Za-z][A-Za-z0-9-]*: [^\n]*|-> [^\n]*| ))*(?:\r?\n-----END AGE ENCRYPTED FILE-----)?/g,
   },
-  { name: "pgp-message", regex: /-----BEGIN PGP MESSAGE-----[\s\S]*?(?:-----END PGP MESSAGE-----|$)/g },
+  { name: "pgp-message", regex: /-----BEGIN PGP MESSAGE-----(?:\r?\n(?:[A-Za-z0-9+/=]{4,}|[A-Za-z][A-Za-z0-9-]*: [^\n]*| ))*(?:\r?\n-----END PGP MESSAGE-----)?/g },
   {
     name: "minisign-secret-key",
     regex: /untrusted comment: (?:minisign encrypted secret key|signify (?:encrypted )?secret key)[^\n]*\r?\n[A-Za-z0-9+/=]{40,}/g,
@@ -123,7 +123,7 @@ const ENCRYPTED_ENVELOPE_PATTERNS: readonly SecretPattern[] = [
   { name: "openssl-salted", regex: /\bU2FsdGVkX1[A-Za-z0-9+/=_-]{16,}/g },
   {
     name: "bitwarden-encrypted-string",
-    regex: /\b[0-7]\.[A-Za-z0-9+/=]{16,}\|[A-Za-z0-9+/=]{16,}(?:\|[A-Za-z0-9+/=]{16,})?/g,
+    regex: /\b(?:[0-7]\.[A-Za-z0-9+/=]{16,}\|[A-Za-z0-9+/=]{16,}(?:\|[A-Za-z0-9+/=]{16,})?|[347]\.[A-Za-z0-9+/=]{100,})/g,
   },
   {
     name: "encrypted-envelope-json",
@@ -137,7 +137,7 @@ const ENCRYPTED_ENVELOPE_PATTERNS: readonly SecretPattern[] = [
   },
   {
     name: "encrypted-envelope-json",
-    regex: /"ciphertext"\s*:\s*"[A-Za-z0-9+/=_-]{16,}"[\s\S]{0,1000}?"(?:mac|tag)"\s*:\s*"[A-Za-z0-9+/=_-]{16,}"/g,
+    regex: /"ciphertext"\s*:\s*"[A-Za-z0-9+/=_-]{16,}"[^{}]{0,1000}?"(?:mac|tag)"\s*:\s*"[A-Za-z0-9+/=_-]{16,}"/g,
   },
 ];
 
