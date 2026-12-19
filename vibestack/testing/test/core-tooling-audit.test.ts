@@ -188,6 +188,10 @@ describe("redact.ts secret leak and DAG fixes", () => {
       ["userPassword: {CLEARTEXT}hunter2secretvalue", "{CLEARTEXT}hunter2secretvalue"],
       ["$bcrypt$2b$12$LJ3m4y9cLYpQapfLpJKBkOeK9s8d7f6g5h4j3k2l1z0x9c8v7b6n5", "$bcrypt$2b$12$"],
       [":pbkdf2:sha256:100000:64:Y3JlZGVudGlhbA==:aGFzaC12YWx1ZS1mb3ItdGVzdGluZy1wdXJwb3Nlcw==", ":pbkdf2:sha256:100000:64:"],
+      ["rolpassword SCRAM-SHA-256$4096:c2FsdHNhbHRzYWx0$Y3JlZGVudGlhbC1oYXNoLXZhbHVlLWZvci10ZXN0aW5n:aGFzaC12YWx1ZS1mb3ItdGVzdGluZy1wdXJwb3Nlcw==", "SCRAM-SHA-256$4096:"],
+      ["sha256$c2FsdHNhbHQ$9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "sha256$c2FsdHNhbHQ$"],
+      ["sha1$c2FsdHNhbHQ$a94a8fe5ccb19ba61c4c0873d391e987982fbbd3", "sha1$c2FsdHNhbHQ$"],
+      ["md5$c2FsdHNhbHQ$5d41402abc4b2a76b9719d911017c592", "md5$c2FsdHNhbHQ$"],
     ];
     for (const [text, secret] of samples) {
       const scrubbed = redactStringSecrets(text);
@@ -225,6 +229,8 @@ describe("redact.ts secret leak and DAG fixes", () => {
       "cost factor $2y$10$ in the example is illustrative",
       "the {noop} marker and {CLEARTEXT} scheme are documented by name",
       "balloon hashing and yescrypt are password KDFs",
+      "SCRAM-SHA-256 is the default Postgres password encoding",
+      "sha256: checksum and sha1: digest are documented by name",
     ];
     for (const text of benign) {
       expect(redactStringSecrets(text)).toBe(text);
