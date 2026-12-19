@@ -29,6 +29,42 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites pngquant", () => {
+  it("counts the PNG files a pngquant run writes", () => {
+    expect(shellWrites("pngquant gen/a.png", "/repo")).toEqual(["/repo/gen/a-fs8.png"]);
+    expect(shellWrites("pngquant --nofs 64 gen/a.png gen/b.png", "/repo")).toEqual(["/repo/gen/a-or8.png", "/repo/gen/b-or8.png"]);
+    expect(shellWrites("pngquant -f --ext .png --quality 70-95 gen/a.png", "/repo")).toEqual(["/repo/gen/a.png"]);
+    expect(shellWrites("pngquant --ext=-small.png gen/a.png", "/repo")).toEqual(["/repo/gen/a-small.png"]);
+    expect(shellWrites("pngquant -o out/b.png gen/a.png", "/repo")).toEqual(["/repo/out/b.png"]);
+    expect(shellWrites("pngquant --output=out/b.png --strip gen/a.png", "/repo")).toEqual(["/repo/out/b.png"]);
+    expect(shellWrites("npx pngquant gen/a.png", "/repo")).toEqual(["/repo/gen/a-fs8.png"]);
+    expect(shellWrites("cd gen && pngquant a.png", "/repo")).toEqual(["/repo/gen/a-fs8.png"]);
+    expect(shellWrites("pngquant --posterize 4 gen/a.png", "/repo")).toEqual(["/repo/gen/a-ie-fs8.png"]);
+    expect(shellWrites("pngquant -- gen/a.png", "/repo")).toEqual(["/repo/gen/a-fs8.png"]);
+  });
+
+  it("does not count pngquant forms that write no claimed file", () => {
+    for (const command of [
+      "pngquant --help gen/a.png",
+      "pngquant -V gen/a.png",
+      "pngquant -o - gen/a.png",
+      "pngquant - gen/a.png",
+      "pngquant gen/a.jpg",
+      "pngquant gen/a.png -f",
+      "pngquant --bogus gen/a.png",
+      "pngquant --ext .png --output out.png gen/a.png",
+      "pngquant -o out.png gen/a.png gen/b.png",
+      "echo pngquant gen/a.png",
+      "pngquant --speed 11 gen/a.png",
+      "pngquant --quality 95-70 gen/a.png",
+      "pngquant --ext .png *.png",
+      "pngquant 999 gen/a.png",
+    ]) {
+      expect(shellWrites(command, "/repo")).toEqual([]);
+    }
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
