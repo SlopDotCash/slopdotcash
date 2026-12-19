@@ -112,6 +112,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "nueform-api-key", regex: /\bnf_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "lettr-api-key", regex: /\blttr_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "volt-api-key", regex: /\bvsk_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "jetrack-api-key", regex: /\bbj_live_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
