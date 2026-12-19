@@ -76,6 +76,15 @@ export const formatStamp = (s: fs.BigIntStats) => `${s.dev}:${s.ino}:${s.size}:$
 /** Installed files as they are: a reinstall writes them again, at a new inode, size or modification or change time, which a copy or an archive cannot set back. */
 export const stamp = (files: string[]) => files.map((f) => formatStamp(fs.statSync(f, { bigint: true }))).join(" ");
 
+function isExecutableFile(candidate: string): boolean {
+  try {
+    if (!fs.statSync(candidate, { throwIfNoEntry: false })?.isFile()) return false;
+    if (!WINDOWS) fs.accessSync(candidate, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
 /** An executable from the toolchain's dependencies, wherever npm put it: beside the tools, or in the project. */
 export function findBin(cmd: string, root: string): string | undefined {
   // On Windows pnpm installs a `.cmd` shim beside the extensionless shell script, and only the shim runs there.
@@ -83,7 +92,7 @@ export function findBin(cmd: string, root: string): string | undefined {
   for (let dir of [path.join(import.meta.dirname, ".."), root]) {
     for (;;) {
       const candidate = path.join(dir, "node_modules/.bin", name);
-      if (fs.existsSync(candidate)) return candidate;
+      if (isExecutableFile(candidate)) return candidate;
       if (dir === path.dirname(dir)) break;
       dir = path.dirname(dir);
     }
