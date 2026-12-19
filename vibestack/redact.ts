@@ -609,7 +609,8 @@ interface EncodedCredentialMatch {
 }
 
 // A textual span may carry benign neighbours around the encoded credential
-// (`next=%2Fcb%3Ftoken%3D…`, `token%3D…%26page%3D2`). Shrink to the encoded
+// (`next=%2Fcb%3Ftoken%3D…`, `token%3D…%26page%3D2`, `status%3Dok,token%3D…`).
+// Shrink to the encoded
 // credential alone, but only across a separator boundary and only when the
 // part left behind carries no credential evidence of its own, so shrinking
 // can never strand half a secret.
@@ -625,15 +626,17 @@ function shrinkEncodedSpan(
   };
   for (let cut = 1; cut < end; cut += 1) {
     const boundary =
-      /[?&#=;]/.test(span[cut - 1]!) || /^%(?:3F|26|23|3B)/i.test(span.slice(cut, cut + 3));
+      /[?&#=;,]/.test(span[cut - 1]!) || /^%(?:3F|26|23|3B|2C)/i.test(span.slice(cut, cut + 3));
     if (!boundary) continue;
-    if (evidence(span.slice(cut, end)) && !evidence(span.slice(start, cut))) {
-      start = cut;
+    // An encoded comma is a field separator like a literal one: keep it with the field before it.
+    const from = /^%2C/i.test(span.slice(cut, cut + 3)) ? cut + 3 : cut;
+    if (evidence(span.slice(from, end)) && !evidence(span.slice(start, from))) {
+      start = from;
     }
   }
   for (let cut = end - 1; cut > start; cut -= 1) {
     const boundary =
-      /[?&#;]/.test(span[cut]!) || /^%(?:3F|26|23|3B)/i.test(span.slice(cut, cut + 3));
+      /[?&#;,]/.test(span[cut]!) || /^%(?:3F|26|23|3B|2C)/i.test(span.slice(cut, cut + 3));
     if (!boundary) continue;
     if (evidence(span.slice(start, cut)) && !evidence(span.slice(cut, end))) {
       end = cut;
