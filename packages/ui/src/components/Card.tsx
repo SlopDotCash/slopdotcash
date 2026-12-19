@@ -15,8 +15,14 @@ export function Card({ asChild = false, className, ...props }: CardProps) {
 }
 
 /** The name of what a `Card` holds. */
-export function CardTitle({ className, ...props }: CardTitleProps) {
-  return <h3 className={cn("text-base leading-none font-semibold", className)} {...props} />;
+export function CardTitle({ className, children, ...props }: CardTitleProps) {
+  const blank = children === null || children === undefined || children === false || (typeof children === "string" && !children.trim());
+  const title = blank ? "Untitled" : typeof children === "string" ? children.trim() : children;
+  return (
+    <h3 className={cn("text-base leading-none font-semibold", className)} {...props}>
+      {title}
+    </h3>
+  );
 }
 
 /** The actions of a `Card`, in a row at its end. */
