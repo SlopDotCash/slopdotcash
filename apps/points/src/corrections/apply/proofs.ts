@@ -17,9 +17,11 @@ export function connectedLabels(candidates: number, members: readonly number[], 
   //@ ensures \result.length === candidates
   //@ ensures forall(k, 0 <= k && k < candidates ==> 0 <= \result[k] && \result[k] < candidates)
   //@ ensures forall(j, 0 <= j && j < members.length ==> forall(k, 0 <= k && k < members.length && sources[j] === sources[k] ==> \result[members[j]] === \result[members[k]]))
+  const candidateCount = Number.isFinite(candidates) ? Math.max(0, Math.floor(candidates)) : 0;
+  const ownerCount = Number.isFinite(sourceCount) ? Math.max(0, Math.floor(sourceCount)) : 0;
   let labels: number[] = [];
   let candidate = 0;
-  while (candidate < candidates) {
+  while (candidate < candidateCount) {
     //@ invariant 0 <= candidate && candidate <= candidates
     //@ invariant labels.length === candidate
     //@ invariant forall(k, 0 <= k && k < candidate ==> labels[k] === k)
@@ -29,7 +31,7 @@ export function connectedLabels(candidates: number, members: readonly number[], 
   }
   const owners: number[] = [];
   let source = 0;
-  while (source < sourceCount) {
+  while (source < ownerCount) {
     //@ invariant 0 <= source && source <= sourceCount
     //@ invariant owners.length === source
     //@ invariant forall(k, 0 <= k && k < source ==> owners[k] === -1)
@@ -46,11 +48,15 @@ export function connectedLabels(candidates: number, members: readonly number[], 
     //@ invariant forall(k, 0 <= k && k < sourceCount ==> -1 <= owners[k] && owners[k] < candidates)
     //@ invariant forall(j, 0 <= j && j < member ==> owners[sources[j]] >= 0 && labels[members[j]] === labels[owners[sources[j]]])
     //@ decreases members.length - member
-    const owner = owners[sources[member]];
-    if (owner < 0) {
-      owners[sources[member]] = members[member];
-    } else {
-      labels = relabeled(labels, labels[members[member]], labels[owner]);
+    const memberIndex = members[member];
+    const sourceIndex = sources[member];
+    if (Number.isInteger(memberIndex) && memberIndex >= 0 && memberIndex < candidateCount && Number.isInteger(sourceIndex) && sourceIndex >= 0 && sourceIndex < ownerCount) {
+      const owner = owners[sourceIndex];
+      if (owner < 0) {
+        owners[sourceIndex] = memberIndex;
+      } else {
+        labels = relabeled(labels, labels[memberIndex], labels[owner]);
+      }
     }
     member = member + 1;
   }
