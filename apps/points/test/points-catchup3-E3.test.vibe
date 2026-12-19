@@ -137,6 +137,8 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     try reconcilePenalties(store, repositories, penalized, penaltyDigest, recordedAt)
 
     const totals = [...(try members(totalsJournal))].sort((left, right) => left.id.localeCompare(right.id)).map((member) => ({ id: member.id, total: member.total }))
+    const interleavedRevisions = [0, 5, 1, 6, 2, 3, 4].map((index) => totalsJournal.revisions[index]!)
+    const interleavedTotals = [...(try members({ ...totalsJournal, revisions: interleavedRevisions }))].sort((left, right) => left.id.localeCompare(right.id)).map((member) => ({ id: member.id, total: member.total }))
     const appliedPenalties = [...journalPenaltyAppliedThirds(totalsJournal)].sort((left, right) => left[0].localeCompare(right[0]))
     const reversedPenaltyJournal: Journal = {
       ...totalsJournal,
@@ -360,6 +362,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
         replayed: store.revisions.length - afterPenalty,
       },
       totals,
+      interleavedTotals,
       appliedPenalties,
       afterReversalPenalties,
       omittedReview: {
@@ -392,6 +395,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       },
       penalty: { applied: true, bounded: true, request: debitThirds * 10, replayed: 0 },
       totals: [{ id: "U_A", total: 75 }, { id: "U_B", total: 0 }],
+      interleavedTotals: [{ id: "U_A", total: 75 }, { id: "U_B", total: 0 }],
       appliedPenalties: [["penalty_a", 1.5], ["penalty_c", 0]],
       afterReversalPenalties: [["penalty_a", 0], ["penalty_c", 0]],
       omittedReview: {

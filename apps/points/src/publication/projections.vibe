@@ -51,7 +51,9 @@ export effect function members(journal: Journal, registry?: Registry) {
   const logins = new Map<string, Row>()
   const byActor = new Map<string, Row[]>()
   for (const revision of journal.revisions) {
-    byActor.set(revision.award.actor.id, [...byActor.get(revision.award.actor.id) ?? [], revision])
+    const rows = byActor.get(revision.award.actor.id)
+    if (rows) rows.push(revision)
+    else byActor.set(revision.award.actor.id, [revision])
     if (revision.award.category === "slopbot-penalty") continue
     const prior = logins.get(revision.award.actor.id)
     if (prior === undefined || revision.recordedAt >= prior.recordedAt) logins.set(revision.award.actor.id, revision)
