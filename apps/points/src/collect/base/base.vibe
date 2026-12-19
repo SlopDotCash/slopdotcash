@@ -104,6 +104,7 @@ export effect function readDocumentFile(path: string) {
       if (read === 0) throw refused("the file is cut off")
       at += read
     }
+    if (Number(try file.read(new Uint8Array(1))) > 0) throw refused("the file changed while it was read")
     return bytes
   })
 }
