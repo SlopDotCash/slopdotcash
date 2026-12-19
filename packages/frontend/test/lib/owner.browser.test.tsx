@@ -1,6 +1,6 @@
 import { base58Encode, base64Encode } from "@repo/platform/chain/solana";
 import { webCrypto } from "@repo/platform/crypto";
-import { PLEDGED_FUNDS_SELECTOR, escrowAbi, evmAddress, factoryAbi } from "@repo/settlement/chain/evm/abi";
+import { PLEDGED_FUNDS_SELECTOR, PLEDGE_ERROR_SELECTORS, escrowAbi, evmAddress, factoryAbi } from "@repo/settlement/chain/evm/abi";
 import { depositCalldata, expirePledgeCalldata, pledgeMonthsCalldata, setMonthlyCommitmentCalldata } from "@repo/settlement/chain/evm/actions";
 import { EVENT_TOPICS } from "@repo/settlement/chain/evm/events";
 import { vaultKey } from "@repo/settlement/chain/evm/factories";
@@ -1130,6 +1130,25 @@ describe("Month locks", () => {
   ] as const)("a lock batch with %s evidence stays pending", async (shape) => {
     expect(await batched(shape)).toMatchObject({ phase: "LockChecking", reloads: 0, batches: 1, transactions: 0 });
   });
+
+  // spec/frontend/vaultLocks.md, "Story: Review a month lock before the wallet is asked"
+  it.each([
+    ["the vault's InvalidInput revert", Object.assign(new Error("Internal JSON-RPC error."), { code: -32603, data: { code: 3, message: "execution reverted", data: PLEDGE_ERROR_SELECTORS.InvalidInput } }), "The months changed while the lock was sent, for example at the start of a new month. Review the lock again."],
+    ["a wallet's InvalidInputRpcError", Object.assign(new Error("Missing or invalid parameters."), { name: "InvalidInputRpcError", code: -32000 }), "Missing or invalid parameters."],
+  ])("a lock whose gas estimate fails with %s says so and asks the wallet nothing", async (_shape, error, said) => {
+    const pledges: Pledges = new Map();
+    const chain = fakeChain({ atomic: false, send: "mine", pledges, current, estimateReverts: { call: selector("pledgeMonths"), error } });
+    const runtime = cardRuntime({ owner, evm: nativeVault, solana: undefined });
+    const refused = await runtime.runPromise(Effect.gen(function* () {
+      announce("6f7a8b9c-0d1e-4f2a-8b3c-5d6e7f8a9b0c", chain.provider);
+      const connection = yield* evmCard;
+      yield* readCard(rowOf(nativeVault, pledges, 10n * ether), 10n * ether, nowSeconds());
+      yield* connectCard(connection);
+      yield* reviewCard(connection, 1, "1", "", ether);
+      return yield* Effect.match(sendCard(connection), { onFailure: (failure) => failure.message, onSuccess: () => "sent" });
+    }));
+    expect({ refused, sends: chain.seen.filter((method) => method === "eth_sendTransaction").length }).toEqual({ refused: said, sends: 0 });
+  }, 20_000);
 
   it("a lapsed month is released with expirePledge by a connected wallet that is not the owner's, whose own lock review is refused", async () => {
     const lapsed = monthAfter(current, -3);

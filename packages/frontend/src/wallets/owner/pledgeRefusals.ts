@@ -7,28 +7,39 @@ export interface ContractError {
   readonly selector: string;
 }
 
-const nestedKeys = ["data", "message", "cause", "error", "details", "name", "errorName"] as const;
+const nestedKeys = ["data", "message", "cause", "error", "details"] as const;
+const nameKeys = ["name", "errorName"] as const;
 const deepest = 4;
 
+interface ErrorParts {
+  readonly text: ReadonlyArray<string>;
+  readonly names: ReadonlyArray<string>;
+}
+
 /** @throws {never} */
-export function errorText(caught: unknown): ReadonlyArray<string> {
+function errorParts(caught: unknown): ErrorParts {
   const seen = new Set<object>();
   const text: string[] = [];
+  const names: string[] = [];
   const collect = (value: unknown, depth: number): void => {
     if (depth > deepest) return;
     if (typeof value === "string") text.push(value);
     if (typeof value !== "object" || value === null || seen.has(value)) return;
     seen.add(value);
-    for (const key of nestedKeys) collect((value as Readonly<Record<string, unknown>>)[key], depth + 1);
+    const record = value as Readonly<Record<string, unknown>>;
+    for (const key of nameKeys) if (typeof record[key] === "string") names.push(record[key]);
+    for (const key of nestedKeys) collect(record[key], depth + 1);
   };
   collect(caught, 0);
-  return text;
+  return { text, names };
 }
 
 /** @throws {never} */
 export function contractError(caught: unknown, error: ContractError): boolean {
   const selector = error.selector.toLowerCase();
-  return errorText(caught).some((part) => part.toLowerCase().includes(selector) || part.includes(error.name));
+  const { text, names } = errorParts(caught);
+  return text.some((part) => part.toLowerCase().includes(selector) || part.includes(error.name))
+    || names.some((name) => name === error.name || name === `${error.name}()`);
 }
 
 const pledgedFunds: ContractError = { name: PLEDGED_FUNDS_ERROR, selector: PLEDGED_FUNDS_SELECTOR };
