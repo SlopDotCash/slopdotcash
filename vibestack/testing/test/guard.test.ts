@@ -79,6 +79,10 @@ describe("output tools", () => {
       ["lz4 in.json spec/lock.json", [`${root}/spec/lock.json`]],
       ["gcc -O2 -o spec/lock.json main.c", [`${root}/spec/lock.json`]],
       ["gcc -MF spec/lock.json -c main.c", [`${root}/spec/lock.json`]],
+      ["curl -A --help -o spec/lock.json https://example.com/x", [`${root}/spec/lock.json`]],
+      ["wget --header --spider -O spec/lock.json https://example.com/x", [`${root}/spec/lock.json`]],
+      ["gcc -Dfoo -o spec/lock.json main.c", [`${root}/spec/lock.json`]],
+      ["gcc -Wno-unused -Iinclude -std=c++17 -o spec/lock.json main.c", [`${root}/spec/lock.json`]],
       ["go -C spec build -o lock.json ./...", [`${root}/spec/lock.json`]],
       ["tsc --outDir .spec-cache", [`${root}/.spec-cache`]],
       ["esbuild main.ts --outfile=spec/lock.json", [`${root}/spec/lock.json`]],
@@ -105,6 +109,7 @@ describe("output tools", () => {
     ];
     for (const [command, expected] of writes) expect(shellWrites(command, root)).toEqual(expected);
     expect(kind("curl -o spec/lock.json https://example.com/x")).toBe("deny");
+    expect(kind("curl -A --help -o spec/lock.json https://example.com/x")).toBe("deny");
     expect(kind("tar cf test/traces/run1.json src")).toBe("ask");
     expect(kind("cd spec && wget https://example.com/lock.json")).toBe("deny");
     expect(kind("cd test/traces && unzip ../bundle.zip")).toBe("ask");
@@ -121,7 +126,8 @@ describe("output tools", () => {
       "unzip -l bundle.zip", "unzip -p bundle.zip", "7z l bundle.7z", "7z x -so bundle.7z",
       "unrar t bundle.rar", "cabextract -l bundle.cab", "jar tf bundle.jar",
       "gzip -c in.json", "gzip -t in.json.gz", "gzip -l in.json.gz", "zstd -t in.json.zst",
-      "gcc -fsyntax-only main.c", "tsc --noEmit --outDir .spec-cache", "vite dev --outDir .spec-cache",
+      "gcc -fsyntax-only main.c", "gcc -fsyntax-only -o spec/lock.json main.c",
+      "gcc -Dfoo main.c", "gcc -Wno-unused main.c", "gcc -std=c++17 -c main.c", "tsc --noEmit --outDir .spec-cache", "vite dev --outDir .spec-cache",
       "deno run main.ts", "bun run main.ts", "cargo run", "webpack --output-filename bundle.js",
       "flac -t in.flac", "patch --dry-run -o spec/lock.json in.txt fix.patch",
       "ssh-keygen -y -f key.pem", "docker load -i image.tar", "helm lint chart",
