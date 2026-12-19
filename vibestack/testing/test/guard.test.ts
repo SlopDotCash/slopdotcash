@@ -109,6 +109,14 @@ describe("interpreter code-string payloads", () => {
     expect(deletes(`expect -c "file delete test/x.test.ts"`)).toEqual(["/repo/test/x.test.ts"]);
     expect(writes(`pwsh -Command "Set-Content -Path gen/f -Value x"`)).toEqual(["/repo/gen/f"]);
     expect(deletes(`pwsh -Command "Remove-Item test/x.test.ts"`)).toEqual(["/repo/test/x.test.ts"]);
+    // PowerShell takes every word after -Command as the command, and its flag names are
+    // case-insensitive: the unquoted and lowercase forms name the same delete.
+    expect(deletes(`pwsh -Command Remove-Item test/x.test.ts`)).toEqual(["/repo/test/x.test.ts"]);
+    expect(deletes(`pwsh -c Remove-Item test/x.test.ts`)).toEqual(["/repo/test/x.test.ts"]);
+    expect(deletes(`pwsh -command "Remove-Item test/x.test.ts"`)).toEqual(["/repo/test/x.test.ts"]);
+    expect(writes(`pwsh -command Set-Content -Path gen/f -Value x`)).toEqual(["/repo/gen/f"]);
+    expect(deletes(`pwsh -EncodedCommand UgBlAG0AbwB2AGUALQBJAHQAZQBtACAAdABlAHMAdAAvAHgALgB0AGUAcwB0AC4AdABzAA==`)).toEqual(["/repo/test/x.test.ts"]);
+    expect(deletes(`pwsh -encodedcommand UgBlAG0AbwB2AGUALQBJAHQAZQBtACAAdABlAHMAdAAvAHgALgB0AGUAcwB0AC4AdABzAA==`)).toEqual(["/repo/test/x.test.ts"]);
   });
 
   it("judges a payload by the same owned, evidence and test rules as a redirect or rm", () => {
