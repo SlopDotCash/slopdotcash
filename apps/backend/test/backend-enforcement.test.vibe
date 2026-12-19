@@ -289,6 +289,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const afterRelease = try area.request("/api/v1/project-account-bans")
     const [ban] = try area.sql("SELECT b.enforcement_id FROM project_maintainer_bans b JOIN project_enforcements e ON e.id = b.enforcement_id WHERE e.project_id = 'malice-demo'")
     const stored = try area.sql("SELECT b.github_id, b.github_login, (SELECT COUNT(*) FROM project_account_reinstatements r WHERE r.ban_enforcement_id = b.enforcement_id AND r.github_id = b.github_id) AS released FROM project_maintainer_bans b JOIN project_enforcements e ON e.id = b.enforcement_id WHERE e.project_id = 'malice-demo'")
+    const listed = try area.request("/api/v1/admin/projects", { as: b })
+    const listedEntry = (field(listed.body, "projects") as ReadonlyArray<unknown>).find((candidate) => field(candidate, "id") === "malice-demo")
+    const listedRecords = (field(listedEntry, "enforcement", "records") as ReadonlyArray<unknown>).map((record) => ({
+      action: field(record, "action"),
+      maintainerBans: field(record, "maintainerBans") ?? null,
+      accountReinstatements: field(record, "accountReinstatements"),
+    }))
     try same({
       selfBan: outcome(selfBan),
       decided: [outcome(decided), field(decided.body, "preview", "maintainerBans")],
@@ -296,6 +303,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       appeals: [outcome(appealed), field(appealed.body, "record", "actorRole"), outcome(again), field(mine.body, "appeals")],
       reinstated: [outcome(bannerReinstates), outcome(independentReinstates), field(independentReinstates.body, "record", "accountReinstatements")],
       afterRelease: field(afterRelease.body, "bans"),
+      listedRecords,
       stored,
     }, {
       selfBan: [409, "rejected"],
@@ -304,6 +312,11 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       appeals: [[200, null], "banned-account", [409, "appeal_open"], [{ projectId: "malice-demo", state: "banned", appeal: "requested" }]],
       reinstated: [[403, "independent_review_required"], [200, null], [{ banEnforcementId: String(ban?.enforcement_id), githubId: responsible, githubLogin: "responsible-41" }]],
       afterRelease: [],
+      listedRecords: [
+        { action: "ban", maintainerBans: null, accountReinstatements: [] },
+        { action: "ban", maintainerBans: [{ githubId: responsible, githubLogin: "responsible-41" }], accountReinstatements: [] },
+        { action: "reinstate_accounts", maintainerBans: null, accountReinstatements: [{ banEnforcementId: String(ban?.enforcement_id), githubId: responsible, githubLogin: "responsible-41" }] },
+      ],
       stored: [{ github_id: responsible, github_login: "responsible-41", released: 1 }],
     })
   })
