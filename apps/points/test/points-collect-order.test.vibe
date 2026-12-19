@@ -6,7 +6,7 @@ const candidate = (id: string, number: number, mergedAt: string) =>
   ({ outcome: { id, number, mergedAt, author: { id: "actor-1", kind: "User" } }, projectId: "p" }) as unknown as HydrationCandidate
 
 layer(webCrypto, { excludeTestServices: true })((it) => {
-  it.effect('Merged census detail selection orders by merged instant, not timestamp spelling (spec/points/publication.md, exact order)', () => effect {
+  it.effect('Merged census detail selection orders by merged instant, not timestamp spelling (spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window")', () => effect {
     assert.isTrue("2026-12-18T10:00:00+07:00".localeCompare("2026-12-18T08:00:00Z") > 0)
     const selected = selectDetailedMergedPullRequestIds([
       candidate("PRR_b", 7, "2026-12-18T10:00:00+07:00"),
@@ -19,7 +19,7 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
     assert.deepStrictEqual([...selected], ["PRR_f", "PRR_e", "PRR_d", "PRR_c", "PRR_a"])
   })
 
-  it.effect('Merged census detail selection ties break by outcome ID code units, not the runtime collation (spec/points/publication.md, exact order)', () => effect {
+  it.effect('Merged census detail selection ties break by outcome ID code units, not the runtime collation (spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window")', () => effect {
     assert.isTrue("PRR_a".localeCompare("PRR_A", "en") < 0)
     const selected = selectDetailedMergedPullRequestIds(
       ["PRR_c", "PRR_A", "PRR_b", "PRR_C", "PRR_a", "PRR_B"].map((id) => candidate(id, 7, "2026-12-18T04:00:00Z")), 0)
