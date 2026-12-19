@@ -34,7 +34,7 @@ export function campaignTick(campaign: Campaign, frame: CampaignFrame): Campaign
     case "deleting":
       return frame.characters > 0
         ? { delayMs: heroDeleteMs, next: { ...frame, characters: frame.characters - 1 } }
-        : { delayMs: heroGapMs, next: { action: (frame.action + 1) % campaign.actions.length, characters: 0, phase: "typing" } };
+        : { delayMs: heroGapMs, next: { action: campaign.actions.length === 0 ? 0 : (frame.action + 1) % campaign.actions.length, characters: 0, phase: "typing" } };
     case "typing":
       return frame.characters < actionOf(campaign, frame).length
         ? { delayMs: heroTypeMs, next: { ...frame, characters: frame.characters + 1 } }
