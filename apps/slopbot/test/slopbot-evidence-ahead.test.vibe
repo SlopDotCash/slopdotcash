@@ -12,6 +12,7 @@ import { graphqlClient } from "@repo/points/collect"
 import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { historyOrigin, workUnitHistoryPath } from "@repo/ports/slopbot"
 import { collectValueInputs } from "../src/value/collect/inputs.vibe"
+import { evidenceAheadOf } from "../src/value/collect/evidenceAhead.vibe"
 import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
 import { historyIdentity, journalUnserved, recordedConsole } from "./support/collectWorld.vibe"
 import { type Seeded, acceptanceRecorder, bindingOf, mergedAt, outcomeOf, policyOf, producer, recordOf, repository, seeded } from "./support/evidenceWorker.vibe"
@@ -199,5 +200,29 @@ describe(`Collect pull request evidence beside the in-order reader (${rule})`, (
       try decided(recorded, true, reads)
       try same({ identity: count(reads, /^\/repos\/ada\/widgets$/u), header: count(reads, /\/commits\/[a-f0-9]{40}\?per_page=1$/u) }, { identity: 1, header: 0 })
     }
+  }, 90_000)
+
+  it.live("asked joint member evidence stays inside the evidence window until the loop takes it", () => effect {
+    const started: number[] = []
+    effect function read(member: number) {
+      started.push(member)
+      return member
+    }
+    const ahead = evidenceAheadOf(read)
+    effect function until(count: number) {
+      for (let tries = 0; tries < 200 && started.length < count; tries += 1) try Effect.sleep("10 millis")
+    }
+    try ahead.start(1, () => [])
+    try ahead.ask(Array.from({ length: 12 }, (_, index) => ({ key: `member${index + 1}`, position: 1, request: index + 1 })))
+    try until(8)
+    try Effect.sleep("100 millis")
+    try same(started, [1, 2, 3, 4, 5, 6, 7, 8])
+    for (let member = 1; member <= 12; member += 1) {
+      const ready = try ahead.take(`member${member}`)
+      try same(ready === undefined, false)
+      try until(Math.min(12, 8 + member))
+    }
+    try same(started, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    try ahead.stop()
   }, 90_000)
 })
