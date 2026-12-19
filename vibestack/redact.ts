@@ -795,6 +795,7 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
         for (const reason of matchStringSecretPatterns(paramVal)) {
           out.push({ path: `${currentPath}?${paramKey}`, reason });
         }
+        scanInlinePathCredentials(paramVal, `${currentPath}?${paramKey}`, out);
       }
     }
     scanSecretPathSegments(parsed.pathname, currentPath, out);
@@ -805,8 +806,14 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
         scanSecretPathSegments(q === -1 ? frag : frag.slice(0, q), currentPath, out);
         if (q !== -1) {
           for (const [fragKey, fragVal] of new URLSearchParams(frag.slice(q + 1))) {
-            if (!isRedactedToken(fragVal) && isSecretParamName(fragKey)) {
+            if (isRedactedToken(fragVal)) continue;
+            if (isSecretParamName(fragKey)) {
               out.push({ path: `${currentPath}#${fragKey}`, reason: `unredacted-secret-fragment:${fragKey}` });
+            } else {
+              for (const reason of matchStringSecretPatterns(fragVal)) {
+                out.push({ path: `${currentPath}#${fragKey}`, reason });
+              }
+              scanInlinePathCredentials(fragVal, `${currentPath}#${fragKey}`, out);
             }
           }
         }
@@ -819,6 +826,7 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
             for (const reason of matchStringSecretPatterns(fragVal)) {
               out.push({ path: `${currentPath}#${fragKey}`, reason });
             }
+            scanInlinePathCredentials(fragVal, `${currentPath}#${fragKey}`, out);
           }
         }
       }
