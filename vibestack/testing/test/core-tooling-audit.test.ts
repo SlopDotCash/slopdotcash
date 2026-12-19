@@ -180,6 +180,14 @@ describe("redact.ts secret leak and DAG fixes", () => {
       ['{"password_digits": [1, 2, 3, 4]}', "1, 2, 3, 4"],
       ["pin: 9876", "9876"],
       ["passcode=passcodevalue1", "passcodevalue1"],
+      ["otp_code: 483920", "483920"],
+      ["user_pin=7391", "7391"],
+      ["db_pwd=hunter2value", "hunter2value"],
+      ["user_passcode=passcodevalue2", "passcodevalue2"],
+      ["totp_code: 112233", "112233"],
+      ["level=info mnemonic: alpha bravo charlie delta echo", "bravo charlie"],
+      ['passphrase = "valid correct horse battery"', "correct horse"],
+      ["password: [hunter2secret]", "hunter2secret"],
     ];
     for (const [text, chunk] of leaks) {
       const scrubbed = redactStringSecrets(text);
