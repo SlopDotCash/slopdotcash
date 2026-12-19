@@ -46,14 +46,16 @@ export effect function observed(network: EnabledNetwork, held: Held, tokens: Rea
   let state: Fee = { ...initial, network: network.network, runtime: held.runtime }
   for (const token of tokens) state = try apply(state, { type: "addToken", asset: token.asset }, signedIn("Worker"))
   const counted: Array<string> = []
+  const receiptAt = new Map<string, number>()
   for (const transfer of income.transfers) {
     if (!native.has(transfer.token)) continue
     const token = position.get(transfer.token) ?? 0
-    const receipt = counted.indexOf(transfer.receipt) + 1 || counted.length + 1
+    const receipt = receiptAt.get(transfer.receipt) ?? counted.length + 1
     const fact = { receipt, token, amount: try exact(transfer.amount, transfer.token, transfer.receipt), toFeeWallet: true, sameAsset: token > 0, finalized: true }
     const next = apply(state, { type: "receiveFee", transfer: fact }, signedIn("Worker")) catch () => undefined
     if (next === undefined) continue
     state = next
+    if (!receiptAt.has(transfer.receipt)) receiptAt.set(transfer.receipt, receipt)
     counted.push(transfer.receipt)
   }
   for (const topUp of income.topUps) {
@@ -61,11 +63,13 @@ export effect function observed(network: EnabledNetwork, held: Held, tokens: Rea
     const next = apply(state, { type: "receiveTopUp", token, amount: try exact(topUp.amount, topUp.token, "top-up") }, signedIn("Worker")) catch () => undefined
     if (next !== undefined) state = next
   }
+  const counterOf = new Map<string, VaultCounter>()
+  for (const counter of income.counters) if (!counterOf.has(counter.token)) counterOf.set(counter.token, counter)
   const observed: Array<Observed> = []
   for (const token of tokens) {
     const index = position.get(token.address) ?? 0
     const holding = state.holdings[index - 1]
-    const counter = income.counters.find((entry) => entry.token === token.address)
+    const counter = counterOf.get(token.address)
     observed.push({
       address: token.address,
       asset: token.asset,
