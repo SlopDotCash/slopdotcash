@@ -26,17 +26,21 @@ export type TransactionStatusProps = Omit<ComponentProps<"div">, "children" | "o
 /** A wallet transaction as its owner tracks it: its state, its hash in full and its page on the network's explorer. */
 // spec/ui/status.md, "A presentation is a tone, an icon and a word"
 export function TransactionStatus({ presentation, hash, hashLabel = "Transaction hash", explorerUrl, explorerLabel = "View on explorer", onCopy, actions, className, ...props }: TransactionStatusProps) {
+  const shownHash = hash?.trim() ? hash.trim() : undefined;
+  const shownExplorerUrl = explorerUrl?.trim() ? explorerUrl.trim() : undefined;
+  const shownHashLabel = hashLabel.trim() ? hashLabel.trim() : "Transaction hash";
+  const shownExplorerLabel = explorerLabel.trim() ? explorerLabel.trim() : "View on explorer";
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", className)} {...props}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Status presentation={presentation} aria-live={politeness.Polite} />
-        {explorerUrl === undefined ? null : (
-          <ExternalLink href={explorerUrl} className={cn(target, "text-sm text-primary underline underline-offset-4 hover:decoration-2")}>
-            {explorerLabel}
+        {shownExplorerUrl === undefined ? null : (
+          <ExternalLink href={shownExplorerUrl} className={cn(target, "text-sm text-primary underline underline-offset-4 hover:decoration-2")}>
+            {shownExplorerLabel}
           </ExternalLink>
         )}
       </div>
-      {hash === undefined ? null : <Address value={hash} label={hashLabel} copyLabel={`Copy ${hashLabel.toLowerCase()}`} onCopy={onCopy} />}
+      {shownHash === undefined ? null : <Address value={shownHash} label={shownHashLabel} copyLabel={`Copy ${shownHashLabel.toLowerCase()}`} onCopy={onCopy} />}
       {actions === undefined ? null : <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
