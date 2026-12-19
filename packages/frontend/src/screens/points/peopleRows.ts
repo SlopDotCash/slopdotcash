@@ -22,9 +22,12 @@ export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMa
   const stewards = new Map<string, string[]>();
   for (const project of projects) {
     const verified = objectOf(project.authority)?.state === "verified";
-    const nodeId = objectOf(objectOf(objectOf(project.steward)?.github))?.nodeId;
-    if (!verified || typeof nodeId !== "string" || typeof project.name !== "string") continue;
-    stewards.set(nodeId, [...(stewards.get(nodeId) ?? []), project.name]);
+    const rawNodeId = objectOf(objectOf(objectOf(project.steward)?.github))?.nodeId;
+    const nodeId = typeof rawNodeId === "string" ? rawNodeId.trim() : "";
+    const name = typeof project.name === "string" ? project.name.trim() : "";
+    if (!verified || nodeId === "" || name === "") continue;
+    const known = stewards.get(nodeId) ?? [];
+    if (!known.includes(name)) stewards.set(nodeId, [...known, name]);
   }
   return stewards;
 }
@@ -32,11 +35,21 @@ export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMa
 /** @throws {never} */
 export function listedPeople(census: ProfileIndex | undefined, members: ReadonlyArray<Person> | undefined): ReadonlyArray<ListedPerson> {
   const byId = new Map<string, ListedPerson>();
-  for (const person of census?.people ?? []) byId.set(person.id, { id: person.id, login: person.login, merged: profileCounts(person).merged });
-  for (const member of members ?? []) {
-    const known = byId.get(member.actor.id);
-    byId.set(member.actor.id, { id: member.actor.id, login: known?.login ?? member.actor.login, merged: known?.merged ?? null, member });
+  for (const person of census?.people ?? []) {
+    const id = person.id.trim();
+    if (id === "") continue;
+    const merged = profileCounts(person).merged;
+    byId.set(id, { id, login: person.login.trim(), merged: Number.isSafeInteger(merged) && merged >= 0 ? merged : null });
   }
-  return [...byId.values()].sort((left, right) => left.login.localeCompare(right.login));
+  for (const member of members ?? []) {
+    const id = member.actor.id.trim();
+    if (id === "") continue;
+    const known = byId.get(id);
+    const login = known?.login !== undefined && known.login !== "" ? known.login : member.actor.login.trim();
+    byId.set(id, { id, login, merged: known?.merged ?? null, member });
+  }
+  return [...byId.values()]
+    .filter((person) => person.login !== "")
+    .sort((left, right) => left.login.toLowerCase().localeCompare(right.login.toLowerCase()) || left.id.localeCompare(right.id));
 }
 
