@@ -51,3 +51,42 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites img2webp", () => {
+  it("counts the output file an img2webp run writes", () => {
+    expect(shellWrites("img2webp in0.png -o gen/out.webp", "/repo")).toEqual(["/repo/gen/out.webp"]);
+    expect(shellWrites("img2webp -loop 2 in0.png -lossy in1.jpg -d 80 in2.tiff -o gen/out.webp", "/repo")).toEqual(["/repo/gen/out.webp"]);
+    expect(shellWrites("img2webp -min_size -mixed in0.png in1.png -o gen/out.webp", "/repo")).toEqual(["/repo/gen/out.webp"]);
+    expect(shellWrites("img2webp -kmin 9 -kmax 17 -sharp_yuv -v in0.png -o gen/out.webp", "/repo")).toEqual(["/repo/gen/out.webp"]);
+    expect(shellWrites("img2webp -lossless -q 70 -m 3 in0.png -o gen/out.webp", "/repo")).toEqual(["/repo/gen/out.webp"]);
+    expect(shellWrites("img2webp -loop 0 in0.png -o gen/out.webp", "/repo")).toEqual(["/repo/gen/out.webp"]);
+    expect(shellWrites("/usr/bin/img2webp in0.png -o gen/out.webp", "/repo")).toEqual(["/repo/gen/out.webp"]);
+    expect(shellWrites("npx img2webp in0.png -o gen/out.webp", "/repo")).toEqual(["/repo/gen/out.webp"]);
+    expect(shellWrites("cd gen && img2webp ../in0.png -o out.webp", "/repo")).toEqual(["/repo/gen/out.webp"]);
+    expect(shellWrites("img2webp in0.png -o /tmp/out.webp", "/repo")).toEqual(["/tmp/out.webp"]);
+    expect(shellWrites("img2webp -o gen/out.webp in0.png in1.jpg", "/repo")).toEqual(["/repo/gen/out.webp"]);
+    expect(shellWrites("img2webp -d 100 -q 75.5 in0.png -o gen/out.webp", "/repo")).toEqual(["/repo/gen/out.webp"]);
+  });
+
+  it("claims nothing without -o or an input, or for help, unknown options, bad values, and unexpandable operands", () => {
+    for (const line of [
+      "img2webp in0.png", "img2webp args.txt",
+      "img2webp in0.png -o -", "img2webp in0.png -o /dev/null",
+      "img2webp -h in0.png -o gen/out.webp",
+      "img2webp -help in0.png -o gen/out.webp",
+      "img2webp -version in0.png -o gen/out.webp",
+      "img2webp -bogus in0.png -o gen/out.webp",
+      "img2webp -q 101 in0.png -o gen/out.webp",
+      "img2webp -m 7 in0.png -o gen/out.webp",
+      "img2webp -loop -1 in0.png -o gen/out.webp",
+      "img2webp -d soon in0.png -o gen/out.webp",
+      "img2webp -near_lossless 60 in0.png -o gen/out.webp",
+      "img2webp in0.png -o", "img2webp -o gen/out.webp",
+      "img2webp -- in0.png -o gen/out.webp",
+      "img2webp in0.png -o gen/*.webp", "img2webp in0.png -o ~/out.webp",
+      "img2webp in0.png -o $OUT",
+      "img2webp in0.png -o gen/a.webp -o gen/b.webp",
+      "echo img2webp in0.png -o gen/out.webp",
+    ]) expect(shellWrites(line, "/repo")).toEqual([]);
+  });
+});
