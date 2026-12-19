@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { People } from "../src/client/accounts.vibe"
+
+describe("people cursor shape", () => {
+  it("names its shaped fields", () => {
+    assert.strictEqual(Schema.is(People)({ people: [], next: "cursor" }), true)
+    assert.strictEqual(Schema.is(People)({ people: [], next: null }), true)
+    assert.strictEqual(Schema.is(People)({ people: [], next: "" }), false)
+  })
+})

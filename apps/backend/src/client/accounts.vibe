@@ -21,7 +21,8 @@ export schema Person {
   readonly x: XProfile | null
 }
 
-export schema People { readonly people: ReadonlyArray<Person>; readonly next: string | null }
+const PeopleNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema People { readonly people: ReadonlyArray<Person>; readonly next: PeopleNonemptyText | null }
 
 export schema LookedUpMember {
   readonly actor: MemberActor
