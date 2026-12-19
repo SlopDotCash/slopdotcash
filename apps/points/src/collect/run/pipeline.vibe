@@ -15,6 +15,7 @@ import { checkpointMessage } from "../../ingestion/read.vibe"
 import type { PointsJournal } from "../../kernels/records/records.schema.ts"
 import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
 import { type Actor, traceDoublingFromMs } from "../../score/facts.vibe"
+import { refusalText } from "../../score/assemble/holds.vibe"
 import { parseDirectCommitWorkUnitRecord } from "../../score/merges.vibe"
 import { readRegistry } from "../../snapshot/adaptPr.vibe"
 import { atomicWrite, attempt } from "../../snapshot/files.vibe"
@@ -633,7 +634,7 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
 
 effect function finishedAudit(request: CollectRequest, implementationRequest: ImplementationRequest | undefined, bounds: WindowBounds, recollection: Recollection, collected: MergedWork<OpenCollection>, work: MergedWork<OpenCollection>, first: Collection, firstRaw: unknown, reuse: DeltaReuse, sinceMs: number) {
   const found: DeltaAudit[] = []
-  const audit: DeltaAudit = auditPass(request, implementationRequest, bounds, recollection, collected, work, first, firstRaw, reuse, sinceMs, found) catch (error) => ({ sampled: found[0]?.sampled ?? 0, mismatches: found[0]?.mismatches ?? [], excused: found[0]?.excused ?? 0, failed: error._tag })
+  const audit: DeltaAudit = auditPass(request, implementationRequest, bounds, recollection, collected, work, first, firstRaw, reuse, sinceMs, found) catch (error) => ({ sampled: found[0]?.sampled ?? 0, mismatches: found[0]?.mismatches ?? [], excused: found[0]?.excused ?? 0, failed: error._tag, reason: refusalText(error).slice(0, 500) })
   return audit
 }
 

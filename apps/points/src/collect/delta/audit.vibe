@@ -18,6 +18,7 @@ export interface DeltaAudit {
   readonly mismatches: ReadonlyArray<AuditMismatch>
   readonly excused: number
   readonly failed?: string
+  readonly reason?: string
 }
 
 const updatedAtQuery = `
@@ -63,7 +64,7 @@ export function readingOnly(memo: ImplementationMemo | undefined, live: Readonly
 }
 
 function canonical(value: unknown): string {
-  if (value instanceof Map) return canonical([...value.entries()])
+  if (value instanceof Map) return `[${[...value.entries()].map(canonical).sort().join(",")}]`
   if (value instanceof Set) return canonical([...value.values()])
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`
   if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "undefined"

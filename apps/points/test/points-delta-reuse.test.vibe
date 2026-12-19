@@ -611,6 +611,17 @@ describe(`The check carries the first pass's answers for what it did not sample 
     }
   })
 
+  it.live("per-commit counts that differ only in the order their commits are listed are no mismatch, and another count is one", () => effect {
+    const passOf = (entries: ReadonlyArray<readonly [string, number]>) => ({ implementation: { acceptanceNodes: new Map(), history: { acceptedTextAttribution: new Map([["PR_1", { commits: new Map(entries) }]]), acceptedImplementationDigests: new Map() } } }) as unknown as Collection
+    const first = passOf([[sha("a1"), 3], [sha("b2"), 4]])
+    const verdict = (live: Collection) => implementationVerdicts(first, live.implementation, new Set(["PR_1"]), 0)
+    provide graphOver(new Map(), []) {
+      const listed = try verdict(passOf([[sha("b2"), 4], [sha("a1"), 3]]))
+      const changed = try verdict(passOf([[sha("b2"), 3], [sha("a1"), 4]]))
+      try check(() => assert.deepStrictEqual([listed.mismatches, changed.mismatches], [[], [{ nodeId: "PR_1", paths: ["line proof"] }]]))
+    }
+  })
+
   it.live("a delta's check names the sampled pull request that a wrong first answer held as a repeat of another, and asks for no other line proof twice", () => effect {
     const world = try Effect.try(() => seeded())
     const proving = try Effect.try(() => [3, 4, 5].map((lines) => branchedPull(world, `proof-${lines}`, lines, after(-60 * lines))))
