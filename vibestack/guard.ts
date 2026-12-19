@@ -354,7 +354,7 @@ function payloadCode(words: string[], stdin: string[]): { lang: Lang; code: stri
     return undefined;
   }
   const codes: string[] = [];
-  let script = false, programFile = false;
+  let script = false, programFile = false, encoded = false;
   for (let at = 0; at < args.length; at++) {
     const arg = args[at]!;
     if (arg === "--") {
@@ -371,6 +371,18 @@ function payloadCode(words: string[], stdin: string[]): { lang: Lang; code: stri
     }
     const eq = arg.indexOf("=");
     const flag = eq === -1 ? arg : arg.slice(0, eq);
+    // PowerShell flag names are case-insensitive, and -Command/-c takes every remaining word as
+    // the command. Read both that and -EncodedCommand before the generic and clustered branches,
+    // which would otherwise capture one word ("Remove-Item") or the flag's tail ("ommand").
+    if (entry.lang === "powershell" && /^-(?:command|c)$/i.test(flag)) {
+      codes.push([eq === -1 ? undefined : arg.slice(eq + 1), ...args.slice(at + 1)].filter((word) => word !== undefined).join(" "));
+      break;
+    }
+    if (entry.lang === "powershell" && /^-(?:encodedcommand|enc|e)$/i.test(flag)) {
+      const code = eq === -1 ? args[++at] : arg.slice(eq + 1);
+      if (code !== undefined) { codes.push(code); encoded = true; }
+      break;
+    }
     if (entry.code.includes(flag)) {
       const code = eq === -1 ? args[++at] : arg.slice(eq + 1);
       if (code !== undefined) codes.push(code);
@@ -396,14 +408,13 @@ function payloadCode(words: string[], stdin: string[]): { lang: Lang; code: stri
     if (entry.lang === "python") {
       if (arg === "-m" || arg.startsWith("-m")) { script = true; break; }
     }
-    if (entry.lang === "powershell" && /^-(?:command|c)$/i.test(flag)) { codes.push(args.slice(at + 1).join(" ")); break; }
     // Any other flag: `--flag=value` carries its value; a bare flag is taken to carry none, so a following
     // operand is still read as the script/program rather than swallowed.
   }
   if (codes.length) {
     const code = entry.repeat === "last" ? codes.at(-1)! : codes.join("\n");
     // PowerShell's -EncodedCommand is base64 UTF-16LE code, named on the command line like any other payload.
-    if (entry.lang === "powershell" && args.some((arg) => /^-(?:encodedcommand|enc|e)$/i.test(arg))) {
+    if (entry.lang === "powershell" && encoded) {
       try { return { lang: entry.lang, code: Buffer.from(code, "base64").toString("utf16le") }; } catch { return undefined; }
     }
     return { lang: entry.lang, code };
@@ -767,19 +778,21 @@ function namedPath(code: string, masked: string, at: number, lang: Lang, env: En
   return primary;
 }
 
-/** Variables the payload binds to literal paths (or lists of them) before `before`, in order. */
-function payloadEnv(code: string, masked: string, lang: Lang, before: number): Env {
-  const env: Env = new Map();
-  interface Event { at: number; apply: () => void }
-  const events: Event[] = [];
+interface PayloadEvent { at: number; loop?: boolean; apply: (env: Env) => void }
+// The assignment/loop scan of the most recent payload, kept so judging each call in a large
+// heredoc does not rescan the whole payload once per call.
+let payloadEventCache: { code: string; masked: string; lang: Lang; events: PayloadEvent[]; snapshots: Map<number, Env> } | undefined;
+
+function payloadEvents(code: string, masked: string, lang: Lang): PayloadEvent[] {
+  if (payloadEventCache?.code === code && payloadEventCache.masked === masked && payloadEventCache.lang === lang) return payloadEventCache.events;
+  const events: PayloadEvent[] = [];
   const assign = /(?:^|[;\n{}])\s*(?:(?:const|let|var|my|local|our|state|final|val)\s+)?(\$|@|%)?([A-Za-z_]\w*)\s*(\+=|\.=|\.\.=|<-|\|\|=|=(?![=>]))|(\$|@|%)?([A-Za-z_]\w*)\s*:=/g;
   let match: RegExpExecArray | null;
   while ((match = assign.exec(masked))) {
-    if (match.index >= before) break;
     const name = (match[2] ?? match[6])!;
     const operator = match[3] ?? ":=";
     const rhs = match.index + match[0].length;
-    events.push({ at: match.index, apply: () => {
+    events.push({ at: match.index, apply: (env) => {
       const value = namedPath(code, masked, rhs, lang, env);
       if (!value) { if (operator === "=" || operator === "<-" || operator === ":=") env.delete(name); return; }
       if (operator === "+=" || operator === ".=" || operator === "..=") {
@@ -791,11 +804,11 @@ function payloadEnv(code: string, masked: string, lang: Lang, before: number): E
   }
   // Iteration over a literal list binds its element: `for f in [...]`, `[...].forEach(f => ...)`, `each { |f| }`,
   // `foreach my $f (qw(...))`, `foreach ($files as $f)`, `for _, f in ipairs({...})`.
-  const bindList = (at: number, name: string, exprAt: number) => events.push({ at, apply: () => {
+  const bindList = (at: number, name: string, exprAt: number) => events.push({ at, loop: true, apply: (env) => {
     const value = namedPath(code, masked, exprAt, lang, env);
     if (value) env.set(name, { values: value.values });
   } });
-  const bindReceiver = (at: number, name: string, receiverEnd: number) => events.push({ at, apply: () => {
+  const bindReceiver = (at: number, name: string, receiverEnd: number) => events.push({ at, loop: true, apply: (env) => {
     // The receiver ends just before `.forEach`/`.each`: a literal list or a bound list variable.
     let start = receiverEnd;
     while (start > 0 && /\s/.test(masked[start - 1]!)) start--;
@@ -828,12 +841,38 @@ function payloadEnv(code: string, masked: string, lang: Lang, before: number): E
   ];
   for (const [pattern, handle] of loops) {
     let loop: RegExpExecArray | null;
-    while ((loop = pattern.exec(masked))) {
-      if (loop.index >= before && /[;\n]/.test(masked.slice(before, loop.index))) break;
-      handle(loop);
-    }
+    while ((loop = pattern.exec(masked))) handle(loop);
   }
-  for (const event of events.sort((a, b) => a.at - b.at)) event.apply();
+  events.sort((a, b) => a.at - b.at);
+  payloadEventCache = { code, masked, lang, events, snapshots: new Map() };
+  return events;
+}
+
+/** Variables the payload binds to literal paths (or lists of them) before `before`, in order. */
+function payloadEnv(code: string, masked: string, lang: Lang, before: number): Env {
+  const events = payloadEvents(code, masked, lang);
+  const cache = payloadEventCache!;
+  // Start from a snapshot of the events well before the call, so each call applies only the
+  // events since the snapshot instead of every assignment in the payload.
+  const stride = Math.max(32, Math.ceil(events.length / 16));
+  let count = 0;
+  while (count < events.length && events[count]!.at < before) count++;
+  const boundary = Math.floor(count / stride) * stride;
+  let snapshot = cache.snapshots.get(boundary);
+  if (!snapshot) {
+    let from = 0;
+    snapshot = new Map();
+    for (const [at, saved] of cache.snapshots) if (at <= boundary && at > from) { from = at; snapshot = new Map(saved); }
+    for (let i = from; i < boundary; i++) events[i]!.apply(snapshot);
+    cache.snapshots.set(boundary, snapshot);
+  }
+  const env: Env = new Map(snapshot);
+  for (let i = boundary; i < count; i++) events[i]!.apply(env);
+  // A loop binding counts while the call is in the loop's statement, even when the loop header
+  // itself sits after the call's index; the statement ends at the next separator.
+  let limit = before;
+  while (limit < masked.length && masked[limit] !== ";" && masked[limit] !== "\n") limit++;
+  for (let i = count; i < events.length && events[i]!.at < limit; i++) if (events[i]!.loop) events[i]!.apply(env);
   return env;
 }
 
