@@ -1,6 +1,7 @@
-// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
+// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
 import type { ProjectEvent } from "@repo/settlement/kernels/eventPool";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
+import { storedHttpsUrl } from "@repo/backend/projects/definition";
 import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
@@ -64,7 +65,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   terms: Schema.optional(Schema.Struct({ externalPrize: Schema.optional(Schema.NullOr(Schema.Struct({ rulesUrl: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.terms?.externalPrize === undefined || project.terms.externalPrize === null || (typeof project.terms.externalPrize.rulesUrl === "string" && project.terms.externalPrize.rulesUrl.length <= 500 && !/[\s\\]/u.test(project.terms.externalPrize.rulesUrl) && /^https:\/\/[^/\\\s]/iu.test(project.terms.externalPrize.rulesUrl) && URL.parse(project.terms.externalPrize.rulesUrl) !== null && URL.parse(project.terms.externalPrize.rulesUrl).protocol === "https:" && URL.parse(project.terms.externalPrize.rulesUrl).username === "" && URL.parse(project.terms.externalPrize.rulesUrl).password === "" && URL.parse(project.terms.externalPrize.rulesUrl).hash === "" && URL.parse(project.terms.externalPrize.rulesUrl).hostname.replace(/\.$/u, "").split(".").every((label) => label !== "")), { expected: "the external prize rules url is an allowed https url still holds" }));
+}).check(Schema.makeFilter((project) => project.terms?.externalPrize === undefined || project.terms.externalPrize === null || storedHttpsUrl(project.terms.externalPrize.rulesUrl), { expected: "an external prize whose rules URL is an allowed HTTPS URL" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 

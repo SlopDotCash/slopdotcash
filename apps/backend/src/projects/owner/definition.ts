@@ -90,12 +90,23 @@ function text(value: unknown, field: string, { min = 1, max = 500, pattern }: Bo
 
 const httpsAddress = /^https:\/\/[^/\\\s]/iu;
 
+function allowedHttps(value: string, parsed: URL, expectedOrigin: string | undefined, allowEmptyLabelHost: boolean): boolean {
+  const hostname = parsed.hostname.replace(/\.$/u, "");
+  return httpsAddress.test(value) && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === "" && (expectedOrigin === undefined || parsed.origin === expectedOrigin) && (allowEmptyLabelHost || hostname.split(".").every((label) => label !== ""));
+}
+
+/** @throws {never} */
+export function storedHttpsUrl(value: unknown): boolean {
+  if (typeof value !== "string" || value.length < 1 || value.length > 500) return false;
+  const parsed = URL.parse(value);
+  return parsed !== null && allowedHttps(value, parsed, undefined, true);
+}
+
 function url(value: unknown, field: string, expectedOrigin?: string, allowEmptyLabelHost = false): string {
   const result = text(value, field, { max: 500 });
   const parsed = URL.parse(result);
   if (parsed === null) fail(`${field} is not a URL`);
-  const hostname = parsed.hostname.replace(/\.$/u, "");
-  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!allowEmptyLabelHost && hostname.split(".").some((label) => label === ""))) fail(`${field} is not an allowed HTTPS URL`);
+  if (!allowedHttps(result, parsed, expectedOrigin, allowEmptyLabelHost)) fail(`${field} is not an allowed HTTPS URL`);
   return result;
 }
 
