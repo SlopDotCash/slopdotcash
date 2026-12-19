@@ -98,5 +98,8 @@ export function storedPlan(storage: SlotStorage | undefined, key: string): Owner
 
 /** @throws {never} */
 export function periodOf(nowMs: number): string {
-  return new Date(nowMs).toISOString().slice(0, 7);
+  const date = new Date(nowMs);
+  const year = date.getUTCFullYear();
+  const usable = Number.isFinite(date.getTime()) && year >= 0 && year <= 9999 ? date : new Date();
+  return `${String(usable.getUTCFullYear()).padStart(4, "0")}-${String(usable.getUTCMonth() + 1).padStart(2, "0")}`;
 }
