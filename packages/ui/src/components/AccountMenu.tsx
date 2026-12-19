@@ -34,21 +34,25 @@ const item =
  * spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs".
  */
 export function AccountMenu({ login, avatarUrl, points, children, onSignOut, loading = false, signOutLabel = "Sign out" }: AccountMenuProps) {
+  const shownLogin = login.trim() ? login.trim() : "Account";
+  const shownAvatarUrl = avatarUrl?.trim() ? avatarUrl.trim() : undefined;
+  const shownPoints = points?.trim() ? points.trim() : undefined;
+  const shownSignOutLabel = signOutLabel.trim() ? signOutLabel.trim() : "Sign out";
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger className={cn(focusRing, target, "inline-flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm hover:bg-accent data-[state=open]:bg-accent motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
-        <Avatar name={login} src={avatarUrl} />
-        <span className="sr-only">{login}</span>
-        {points ? <span className="font-mono tabular-nums">{points}</span> : null}
+        <Avatar name={shownLogin} src={shownAvatarUrl} />
+        <span className="sr-only">{shownLogin}</span>
+        {shownPoints ? <span className="font-mono tabular-nums">{shownPoints}</span> : null}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content align="end" sideOffset={6} data-ui-popover="" className={cn(popover, "max-h-[min(var(--radix-dropdown-menu-content-available-height,100dvh),calc(100dvh-5rem))] min-w-48 max-w-[calc(100vw-2rem)] overflow-y-auto p-1")}>
-          <Menu.Label className="truncate px-2 py-1.5 text-sm font-medium">{login}</Menu.Label>
+          <Menu.Label className="truncate px-2 py-1.5 text-sm font-medium">{shownLogin}</Menu.Label>
           {children}
           <Menu.Separator className="my-1 h-px bg-border" />
           <Menu.Item className={item} onSelect={onSignOut} {...controlState(false, loading)}>
             {loading ? <StatusIcon icon="Spinner" /> : <LogOut aria-hidden className="size-4" />}
-            {signOutLabel}
+            {shownSignOutLabel}
           </Menu.Item>
         </Menu.Content>
       </Menu.Portal>
