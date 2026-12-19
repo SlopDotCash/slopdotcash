@@ -61,6 +61,19 @@ afterEach(() => {
 });
 
 describe("redact.ts secret leak and DAG fixes", () => {
+  it("redacts upAPI and Oru'el and EsportsOdds and MDDB API keys and flags them in findSecrets", () => {
+    const hex = "0123456789abcdef".repeat(3);
+    for (const prefix of ["upapi_", "oruel_", "eo_live_", "mddb_live_"]) {
+      const token = prefix + hex;
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `prefixes upapi_ oruel_ eo_live_ mddb_live_ short ${"upapi_" + "a".repeat(47)} ${"oruel_" + "b".repeat(49)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+
   it("redacts numeric values under secret keys and flags them in findSecrets", () => {
     const payload = { password: 123456, credentials: { pin: 4321 }, password_digits: [1, 2, 3, 4], token_count: 42, auth: true };
     const scrubbed = redactPayload(payload);
