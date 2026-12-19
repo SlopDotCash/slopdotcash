@@ -50,6 +50,14 @@ function sanitizeLogOutput(output: string): string {
 function trimCandidatePunctuation(raw: string): string {
   let candidate = raw.trim();
   while (candidate.length > 0) {
+    if (candidate.endsWith("**") || candidate.endsWith("__") || candidate.endsWith("~~")) {
+      candidate = candidate.slice(0, -2);
+      continue;
+    }
+    if (/[*_~]$/u.test(candidate)) {
+      candidate = candidate.slice(0, -1);
+      continue;
+    }
     if (/[.,;:!?)}]$/u.test(candidate)) {
       candidate = candidate.slice(0, -1);
       continue;
