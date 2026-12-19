@@ -271,6 +271,11 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
         const owned = try sent("notifications@slop.cash", "seven@example.test", mime("n1", "seven@example.test"))
         try captureMail(mail, { githubId: "8", from: "notifications@slop.cash", to: "eight@example.test", mime: mime("n8", "eight@example.test") })
         const invalid = captureMail(mail, { githubId: "07", from: "notifications@slop.cash", to: "x@example.test", mime: mime("n7", "x@example.test") }) catch (error) => error._tag
+        for (let index = 0; index < 101; index++) {
+          try fs.writeFileString(path.join(mail, `7-9999999999999-00000000-0000-4000-8000-${String(index).padStart(12, "0")}.json`), "{}", { mode: 0o600 })
+        }
+        try fs.makeDirectory(path.join(mail, "7-9999999999999-ffffffff-ffff-4fff-8fff-ffffffffffff.json"), { mode: 0o700 })
+        try fs.writeFileString(path.join(mail, "7-1000000000000-00000000-0000-4000-8000-000000000000.json"), JSON.stringify({ githubId: "7", from: "notifications@slop.cash", to: "older@example.test", mime: mime("n0", "older@example.test") }), { mode: 0o600 })
         const captured = (try fs.readDirectory(mail)).filter((name) => name.endsWith(".json"))
         const fileModes = new Set<number>()
         for (const name of captured) fileModes.add(try modeOf(path.join(mail, name)))
@@ -300,10 +305,10 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
             [foreignReturn.status, try parsed(foreignReturn.text)],
             handoff.asked,
           ],
-          mail: [[early, unnamed, unowned, owned], invalid, captured.length, [...fileModes], try modeOf(mail)],
+          mail: [[early, unnamed, unowned, owned], invalid, captured.length, [...fileModes].sort((a, b) => a - b), try modeOf(mail)],
           health: [health.status, try parsed(health.text), misdirected.status],
           enrollment: [verification.status, enrolled.status, enrolled.text.includes(enrolling), enrolled.text.includes(`href="${origin}/inbox#verify-email=`), enrolled.text.includes(`${stagingInbox}#verify-email=`)],
-          view: [posted.status, anonymous.status, own.status, own.cache, own.robots, own.text.includes("seven@example.test"), own.text.includes("eight@example.test"), own.text.includes(`href="${origin}/inbox"`), own.text.includes("href=\"https://evil.example")],
+          view: [posted.status, anonymous.status, own.status, own.cache, own.robots, own.text.includes("seven@example.test"), own.text.includes("eight@example.test"), own.text.includes("older@example.test"), own.text.includes(`href="${origin}/inbox"`), own.text.includes("href=\"https://evil.example")],
           bridge: [[foreign.status, try parsed(foreign.text)], [wrongAudience.status, try parsed(wrongAudience.text)], [unknownFlow.status, try parsed(unknownFlow.text)], missing.status],
           privacy: try devRouteHolders(),
         }, {
@@ -322,10 +327,10 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
             [502, { error: "invalid_identity_response" }],
             [`POST ${productionIdentity}/v1/local/start`, `POST ${productionIdentity}/v1/local/poll`, `POST ${productionIdentity}/v1/local/start`, `POST ${productionIdentity}/v1/local/poll`],
           ],
-          mail: [["Local mail capture is not ready", "Local capture message has no delivery identity", "Local capture message has ambiguous ownership", undefined], "MailRefused", 3, [0o600], 0o700],
+          mail: [["Local mail capture is not ready", "Local capture message has no delivery identity", "Local capture message has ambiguous ownership", undefined], "MailRefused", 106, [0o600, 0o700], 0o700],
           health: [200, { origin, privateIntake: true, email: "local-capture" }, 421],
           enrollment: [202, 200, true, true, false],
-          view: [405, 401, 200, "private, no-store", "noindex", true, false, true, false],
+          view: [405, 401, 200, "private, no-store", "noindex", true, false, true, true, false],
           bridge: [[403, { error: "origin_forbidden" }], [400, { error: "invalid_audience" }], [410, { error: "flow_expired" }], 404],
           privacy: ["apps/operations/src/local/dev/serve.vibe"],
         })
