@@ -6,8 +6,7 @@ import type { RepositoryRegistry } from "../../client/snapshot/schema.vibe"
 import type { SearchStats } from "../../ingestion/search.vibe"
 import type { WindowBounds } from "../../window/window.vibe"
 import type { DecodedBase } from "../base/base.vibe"
-import { type KindQualifier, type SearchQualifier, type SearchTarget, collectSearchReferences, preflightRepository } from "../merged/census.vibe"
-import { commitLineLoader } from "../merged/commits.vibe"
+import { type KindQualifier, type SearchQualifier, type SearchTarget, collectSearchIds, preflightRepository } from "../merged/census.vibe"
 import { eventLogOrigin, eventPage, maxEventPages } from "../merged/keptLog.vibe"
 import type { NodeReference, ReferenceKind } from "../merged/wire.vibe"
 import type { Collection } from "../run/pipeline.vibe"
@@ -158,31 +157,44 @@ function relations(collection: Collection) {
   for (const [id, markers] of collection.implementation?.markers ?? []) {
     if (markers.acceptedOrdinaryCommitOid !== undefined) group(units, `oid:${markers.acceptedOrdinaryCommitOid}`, [id])
   }
-  return { owners, references, units }
+  return { held: known as ReadonlySet<string>, owners, references, units }
 }
 
-export function relatedClosure(collection: Collection, seeds: ReadonlySet<string>): ReadonlySet<string> {
-  const { owners, references, units } = relations(collection)
+export interface CarriedRelations {
+  readonly held: ReadonlySet<string>
+  readonly references: ReadonlyMap<string, ReadonlySet<string>>
+}
+
+export function carriedRelations(collection: Collection): CarriedRelations {
+  const { held, references } = relations(collection)
+  return { held, references }
+}
+
+export function relatedClosure(collection: Collection, seeds: ReadonlySet<string>, carried?: CarriedRelations): ReadonlySet<string> {
+  const { held, owners, references, units } = relations(collection)
+  const base = carried ?? { held, references }
+  const reused = (from: string, id: string) => base.held.has(id) && (base.references.get(from)?.has(id) ?? false)
   const result = new Set<string>()
   const referenced = new Set<string>()
   const grouped = new Set<string>()
   const hubs = new Set<string>()
-  const pending: Array<readonly [string, boolean]> = []
+  const pending: Array<readonly [string, string | undefined]> = []
   for (const id of seeds) {
-    pending.push([id, false])
+    pending.push([id, undefined])
     const owner = owners.get(id)
-    if (owner !== undefined) pending.push([owner, false])
+    if (owner !== undefined) pending.push([owner, undefined])
   }
   while (pending.length > 0) {
-    const [id, byReference] = pending.pop() ?? ["", true]
+    const [id, from] = pending.pop() ?? ["", undefined]
     if (id.startsWith(hub)) {
-      for (const next of units.get(id) ?? []) if (!next.startsWith(hub)) pending.push([next, false])
+      for (const next of units.get(id) ?? []) if (!next.startsWith(hub)) pending.push([next, undefined])
       continue
     }
+    if (from !== undefined && reused(from, id)) continue
     result.add(id)
-    if (!byReference && !referenced.has(id)) {
+    if (from === undefined && !referenced.has(id)) {
       referenced.add(id)
-      for (const next of references.get(id) ?? []) pending.push([next, true])
+      for (const next of references.get(id) ?? []) pending.push([next, id])
     }
     if (!grouped.has(id)) {
       grouped.add(id)
@@ -191,7 +203,7 @@ export function relatedClosure(collection: Collection, seeds: ReadonlySet<string
           if (hubs.has(next)) continue
           hubs.add(next)
         }
-        pending.push([next, false])
+        pending.push([next, undefined])
       }
     }
   }
@@ -225,7 +237,7 @@ effect function listedOpen(repository: Repository, kind: "IssueItem" | "PullRequ
 
 effect function searched(target: SearchTarget, repositoryNodeId: string, stats: SearchStats, rereads: Rereads | undefined, fromMs: number, toMs: number, qualifier: SearchQualifier, kindQualifier: KindQualifier, expectedKind: ReferenceKind) {
   const seen = new Set<string>()
-  const references: ReadonlyArray<NodeReference> = try collectSearchReferences({ target, fromMs, toMs, qualifier, kindQualifier, expectedKind, stats, commitLines: commitLineLoader(), repositoryNodeId, seen, ...(rereads === undefined ? {} : { rereads }) })
+  const references: ReadonlyArray<NodeReference> = try collectSearchIds({ target, fromMs, toMs, qualifier, kindQualifier, expectedKind, stats, repositoryNodeId, seen, ...(rereads === undefined ? {} : { rereads }) })
   return { references, seen } satisfies Searched
 }
 

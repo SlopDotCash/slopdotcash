@@ -4,7 +4,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Response as WebResponse } from "miniflare"
 import { webCrypto } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
-import { GitHub } from "@repo/platform/github"
+import { GitHub, github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
 import { temporaryFailure } from "@repo/platform/program"
 import { type GitHubFake, conditionalGitHub } from "@repo/platform/testing/github"
@@ -500,6 +500,55 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
         unconfirmed: { answer: [heldSources(first.result), credited(first.result)], stats: stats(0, 1, 0, 0, 1), recorded: [outcome.id] },
         changed: { answer: [heldSources(first.result), credited(first.result)], stats: stats(0, 1, 0, 0, 1), recorded: [outcome.id] },
       })
+    }
+  })
+
+  it.live("a pull request with more files than GitHub lists is held before its evidence is read, and closed originals are read several at a time with every read recorded for the answer", () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectory()
+      const kept = try seededKept()
+      const numbers = [3, 4, 5, 6]
+      const heads: string[] = []
+      for (const number of numbers) {
+        const head = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: `other-${number}`, parents: [kept.base], message: `Other ${number}`, author: "linus", date: "2026-11-02T00:00:00Z", files: { [`other-${number}.ts`]: `export const n = ${number};\n` } }))
+        heads.push(head)
+        try Effect.try(() => kept.fake.world.addPull({ repo: keptRepository, number, author: "linus", title: `Other ${number}`, state: "closed", createdAt: "2026-11-02T00:00:00Z", closedAt: "2026-11-04T00:00:00Z", headSha: head, commits: [head] }))
+      }
+      const copied = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "late", parents: [kept.base], message: "Late", author: "grace", date: "2026-11-05T12:00:00Z", files: { "late.ts": "export const late = 1;\n" } }))
+      const merge = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "late-merge", parents: [kept.base, copied], message: "Merge pull request #20", author: "grace", date: "2026-11-06T00:00:00Z", files: { "late.ts": "export const late = 1;\n" } }))
+      try Effect.try(() => kept.fake.world.addPull({ repo: keptRepository, number: 20, author: "grace", title: "Late", createdAt: "2026-11-05T12:00:00Z", headSha: copied, commits: [copied], mergedAt: "2026-11-06T00:00:00Z", mergeCommit: merge, mergedBy: "grace" }))
+      try Effect.try(() => kept.fake.world.addComment(keptRepository, 20, { author: "grace", body: "Replaces #3, #4, #5 and #6.", createdAt: "2026-11-06T01:00:00Z" }))
+      const pull = try Effect.try(() => kept.fake.world.pull(keptRepository, 20))
+      const outcome = { id: pull.nodeId, url: pullUrl(20), number: 20, headRefOid: copied, updatedAt: pull.updatedAt, mergedAt: "2026-11-06T00:00:00Z", closedAt: null, commits: [{ oid: copied, author: null, parentCount: 1 }] } satisfies CensusOutcome
+      const census = { value: [], attribution: [outcome] } satisfies ValueCensus
+      const cutoffAt = try cutoffWhere(outcome.id, false)
+      const flight = { files: 20, open: new Set<string>(), peak: 0 }
+      const observed: typeof kept.fake.handler = async (request) => {
+        const path = new URL(request.url).pathname
+        const original = /\/pulls\/([3-6])\/files$/u.exec(path)?.[1]
+        if (original !== undefined) {
+          flight.open.add(original)
+          flight.peak = Math.max(flight.peak, flight.open.size)
+          for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
+        }
+        const response = await kept.fake.handler(request)
+        if (original !== undefined) flight.open.delete(original)
+        if (path !== `/repos/${keptRepository}/pulls/20` || flight.files === 20) return response
+        return WebResponse.json({ ...await response.json() as object, changed_files: flight.files })
+      }
+      const over = Layer.provide(github({ token: Redacted.make(kept.token), userAgent: "slopbot-retained" }), outboundVia({ fetch: async (request) => asFetch(observed)(request) }))
+      const reads = { fake: kept.fake, token: kept.token, github: over, repositories: [registeredKept(kept)] } satisfies Reads
+      const evidenceReads = () => keptRequested(kept, /^GET \/repos\/ada\/kept\/(?:pulls\/\d+\/(?:files|commits)|commits\/)/u)
+      const read = try attributed(reads, try memoFrom("", `${directory}/read.json`), cutoffAt, census)
+      const timelines = (try memoEntries(`${directory}/read.json`)).attributions.map((entry) => (entry["reads"] as ReadonlyArray<{ readonly kind: string; readonly variables?: { readonly number?: number } }>).flatMap((item) => item.kind === "graphql" ? [item.variables?.number] : []).sort((left, right) => (left ?? 0) - (right ?? 0)))
+      const reused = try attributed(reads, try memoFrom(`${directory}/read.json`, `${directory}/reused.json`), cutoffAt, census)
+      try same({ holds: heldSources(read.result), credits: credited(read.result), recorded: read.recorded, timelines, together: flight.peak > 1, reused: reused.stats },
+        { holds: [], credits: [], recorded: [outcome.id], timelines: [[3, 4, 5, 6, 20]], together: true, reused: stats(1, 0, 0, 0, 0) })
+      flight.files = 3501
+      const before = evidenceReads()
+      const large = try attributed(reads, try memoFrom("", `${directory}/large.json`), cutoffAt, census)
+      try same({ holds: heldSources(large.result), evidence: evidenceReads() - before }, { holds: [[outcome.id, "#20: Incomplete files: 3000/3501"]], evidence: 0 })
     }
   })
 

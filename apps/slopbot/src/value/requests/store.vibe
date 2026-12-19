@@ -55,6 +55,7 @@ export interface Projection {
 }
 
 export const parkedChecksPerRun = 20
+export const parkedCheckGapSeconds = 3600
 
 export interface Scope {
   readonly name: string
@@ -517,12 +518,14 @@ effect function checkedTarget(target: Target) {
   return (try checkParked(target, observation)) ?? 0
 }
 
-export effect function resumeParked(limit = parkedChecksPerRun) {
+export effect function resumeParked(limit = parkedChecksPerRun, gapSeconds = parkedCheckGapSeconds) {
+  const checkedBefore = try isoAt(((try nowSeconds()) - gapSeconds) * 1000)
   const targets = try rows(ParkedRow, sql`SELECT parked.repository_id, parked.owner, parked.repo FROM (
       SELECT DISTINCT r.repository_id, r.owner, r.repo FROM slopbot_value_processing p
       JOIN slopbot_value_requests r ON r.delivery_id = p.delivery_id WHERE ${parkedRow}
     ) parked LEFT JOIN slopbot_value_parked_checks c
       ON c.repository_id = parked.repository_id AND c.owner = parked.owner AND c.repo = parked.repo
+    WHERE c.checked_at IS NULL OR c.checked_at <= ${checkedBefore}
     ORDER BY c.checked_at IS NOT NULL, c.checked_at, parked.repository_id, parked.owner, parked.repo LIMIT ${limit}`)
   const results = try Effect.forEach(targets, (row) => effect {
     const target: Target = { repositoryId: row.repository_id, owner: row.owner, repo: row.repo }

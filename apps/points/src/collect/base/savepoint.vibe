@@ -5,7 +5,7 @@ import type { PullRequestEvidence } from "../evidence/artifacts.vibe"
 import type { ImplementationCollected } from "../implementation/facts.vibe"
 import type { MergedWork } from "../merged/collection.vibe"
 import type { Collection, OpenCollection } from "../run/pipeline.vibe"
-import { BaseRefused, type BaseRun, type CollectionMode, decodeDocument, encodeDocument, readHeader, text, writeDocument } from "./base.vibe"
+import { BaseRefused, type BaseRun, type CollectionMode, decodeDocument, encodeDocument, readDocumentFile, readHeader, text, writeDocument } from "./base.vibe"
 
 export const savepointFormat = "slop-collection-savepoint-v1"
 
@@ -70,7 +70,7 @@ export function savepointUsable(saved: SavepointMeta, run: Omit<BaseRun, "codeDi
 export effect function readSavepoint(path: string) {
   const fs = try FileSystem.FileSystem
   if (!(try fs.exists(path))) return undefined
-  return try decodeSavepoint(try fs.readFile(path))
+  return try decodeSavepoint(try readDocumentFile(path))
 }
 
 export effect function writeSavepoint(path: string, read: SavedRead, meta: SavepointMeta) {
