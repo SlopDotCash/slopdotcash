@@ -260,7 +260,7 @@ jobs:
         env:
           TASKS: >-
             ${{ (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/staging') && 'build typecheck //#lint:js //#lint:css //#analyze //#formal:check' ||
-                github.event_name == 'push' && 'build typecheck //#lint:js //#lint:css //#formal:check' || 'build typecheck //#lint:js //#lint:css' }}
+                'build typecheck //#lint:js //#lint:css //#formal:check' }}
         run: |
           read -ra tasks <<< "$TASKS"
           pnpm all "${tasks[@]}" --filter='!@repo/contracts' --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
@@ -272,16 +272,16 @@ jobs:
           node vibestack/spec.ts emulate audit
           node vibestack/spec.ts qa status --summary
       - name: Generate over the newest spec cache for the generation memo
-        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         run: node vibestack/spec.ts gen
       - id: overlay
-        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         run: |
           [[ -d .git/vibestack-spec-cache ]] || exit 0
           find .git/vibestack-spec-cache -type f \( -links 1 -o ! -name '*.json.zst' \) -delete
           find .git/vibestack-spec-cache -type f -name '*.json.zst' -print -quit | grep -q . && echo "populated=true" >> "$GITHUB_OUTPUT"
           du -sh .git/vibestack-spec-cache
-      - if: steps.overlay.outputs.populated == 'true'
+      - if: ${{ !cancelled() && steps.overlay.outputs.populated == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .git/vibestack-spec-cache
