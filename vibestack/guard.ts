@@ -273,11 +273,76 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The output file a `heif-enc` run writes, when its documented options name image inputs and one `-o` output; nothing for help, params, or anything unrecognized. */
+function heifEncWrites(args: string[]): string[] {
+  const flags = new Set(["lossless", "no-alpha", "no-thumb-alpha", "verbose", "avif"]);
+  const short: Record<string, string> = { q: "quality", t: "thumb", o: "output", b: "depth", p: "param" };
+  const unclaimable = (value: string) => !value || value === "-" || ["/dev/null", "/dev/stdout", "/dev/stderr"].includes(value)
+    || value.startsWith("~") || /[*?[\]{}$`]/.test(value) || value.endsWith("/") || [".", ".."].includes(path.basename(value));
+  const intIn = (value: string, low: number, high: number) => /^\d+$/.test(value) && Number(value) >= low && Number(value) <= high;
+  let output: string | undefined;
+  const take = (name: string, value: string): boolean => {
+    if (!value || /[$`]/.test(value)) return false;
+    if (name === "output") {
+      if (output !== undefined || unclaimable(value)) return false;
+      output = value;
+      return true;
+    }
+    if (name === "quality") return intIn(value, 0, 100);
+    if (name === "thumb" || name === "depth") return intIn(value, 1, Number.MAX_SAFE_INTEGER);
+    if (name === "param") return /^[\w:.-]+=[^\s]+$/.test(value) && !/[*?[\]{}~]/.test(value);
+    return false;
+  };
+  const positional: string[] = [];
+  let rest = false;
+  for (let at = 0; at < args.length; at++) {
+    const arg = args[at]!;
+    if (rest || arg === "-" || !arg.startsWith("-")) { positional.push(arg); continue; }
+    if (arg === "--") { rest = true; continue; }
+    const nextValue = (): string | undefined => {
+      const next = args[at + 1];
+      if (next === undefined || (next.startsWith("-") && next !== "-" && !/^-\d/.test(next))) return undefined;
+      at++;
+      return next;
+    };
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+      const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+      if (name === "help" || name === "params") return [];
+      if (flags.has(name)) {
+        if (inline !== undefined) return [];
+        continue;
+      }
+      const value = inline ?? nextValue();
+      if (value === undefined || !take(name, value)) return [];
+      continue;
+    }
+    const letters = arg.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (letter === "h" || letter === "P") return [];
+      if (letter === "L" || letter === "v" || letter === "A") continue;
+      const name = short[letter];
+      if (!name) return [];
+      const attached = letters.slice(i + 1);
+      const value = attached ? (attached.startsWith("=") ? undefined : attached) : nextValue();
+      if (value === undefined || !take(name, value)) return [];
+      break;
+    }
+  }
+  if (output === undefined || positional.length < 1) return [];
+  if (positional.some((input) => unclaimable(input) || !/\.(?:jpg|jpeg|png|y4m)$/i.test(input))) return [];
+  return [output];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a `heif-enc` output file, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const encoded = verb === "heif-enc" ? heifEncWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...encoded].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
