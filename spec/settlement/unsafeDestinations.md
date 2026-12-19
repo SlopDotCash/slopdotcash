@@ -2,9 +2,9 @@
 
 PRD sections 7 and 12: an accepted cycle manifest and the signed reports
 that a payout destination is unsafe are evidence a later pull request may
-extend but never rewrite. Development runs this gate on every pull request,
-from the trusted base only (`.github/workflows/unsafe-destination-transitions.yml`,
-called from `pr-hygiene.yml`). Sources at development `8660a6121`:
+extend but never rewrite. Development runs this gate on every pull request
+that changes `cycles/`, from the trusted base only
+(`.github/workflows/unsafe-destination-transitions.yml`). Sources at development `8660a6121`:
 `scripts/check-unsafe-destination-transitions.ts`
 (`inspectUnsafeDestinationTransitions`,
 `verifyUnsafeDestinationTransitionAuthorities`) and

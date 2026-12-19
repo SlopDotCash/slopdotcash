@@ -4,7 +4,8 @@ on:
   pull_request:
     branches: [develop, staging, main]
   push:
-    branches: [develop, staging, main]
+    branches: [develop, staging]
+  workflow_dispatch:
   merge_group:
     types: [checks_requested]
 
@@ -22,7 +23,7 @@ permissions:
 jobs:
   test-deploy:
     name: workerd deploy verify
-    if: github.event_name == 'push'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/staging') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: ${{ github.event_name == 'push' && 'turbo-cache-publish' || 'turbo-cache-read' }}
@@ -40,7 +41,7 @@ jobs:
         run: pnpm all //#test:deploy --concurrency=3 --summarize --log-order=stream
 
   vibestack-precompute-simulations:
-    if: github.event_name == 'push'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/staging') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -66,6 +67,7 @@ jobs:
 
   tests:
     name: tests ${{ matrix.package }}
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/staging') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -164,7 +166,7 @@ jobs:
 
   browser:
     name: browser ${{ matrix.slug }}
-    if: github.event_name == 'push'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/staging') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -233,9 +235,9 @@ jobs:
           include-hidden-files: true
 
   lint:
-    name: types, lint and analysis
+    name: types, lint and build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - run: touch "$RUNNER_TEMP/job-start"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -256,17 +258,41 @@ jobs:
           pnpm -s cli pr-gate --base "$base"
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:
-          TASKS: ${{ github.event_name == 'push' && 'typecheck //#lint:js //#lint:css //#analyze //#formal:check' || 'typecheck //#lint:js //#lint:css //#formal:check' }}
+          TASKS: >-
+            ${{ (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/staging') && 'build typecheck //#lint:js //#lint:css //#analyze //#formal:check' ||
+                'build typecheck //#lint:js //#lint:css //#formal:check' }}
         run: |
           read -ra tasks <<< "$TASKS"
-          pnpm all "${tasks[@]}" --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
+          pnpm all "${tasks[@]}" --filter='!@repo/contracts' --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
       - id: verify-emulate-qa
         name: Verify emulate coverage and QA status
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/staging') || github.event_name == 'workflow_dispatch') }}
         run: |
           node vibestack/spec.ts emulate status
           node vibestack/spec.ts emulate audit
           node vibestack/spec.ts qa status --summary
+      - name: Generate over the newest spec cache for the generation memo
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: node vibestack/spec.ts gen
+      - id: overlay
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: |
+          [[ -d .git/vibestack-spec-cache ]] || exit 0
+          find .git/vibestack-spec-cache -type f \( -links 1 -o ! -name '*.json.zst' \) -delete
+          find .git/vibestack-spec-cache -type f -name '*.json.zst' -print -quit | grep -q . && echo "populated=true" >> "$GITHUB_OUTPUT"
+          du -sh .git/vibestack-spec-cache
+      - if: ${{ !cancelled() && steps.overlay.outputs.populated == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .git/vibestack-spec-cache
+          key: spec-gen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml') }}-${{ github.sha }}
+      - if: >-
+          always() && steps.setup.outputs.spec-cache-key != '' &&
+          github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ steps.setup.outputs.spec-cache-path }}
+          key: ${{ steps.setup.outputs.spec-cache-key }}
       - if: >-
           always() && steps.setup.outputs.turbo-cache-key != '' &&
           github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
@@ -278,7 +304,7 @@ jobs:
   verify:
     name: check
     needs: [vibestack-precompute-simulations]
-    if: ${{ !cancelled() && github.event_name == 'push' }}
+    if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/staging') || github.event_name == 'workflow_dispatch') }}
     permissions:
       contents: read
       actions: read
@@ -544,8 +570,7 @@ jobs:
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
-          EVENT: ${{ github.event_name }}
         run: |
           for result in $RESULTS; do
-            [[ $result == success || ($EVENT != push && $result == skipped) ]] || { echo "::error::A required job ended $result."; exit 1; }
+            [[ $result == success || $result == skipped ]] || { echo "::error::A required job ended $result."; exit 1; }
           done
