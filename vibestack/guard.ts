@@ -273,11 +273,104 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The output file an `avifenc` run writes, when its documented options name image inputs and one output; nothing for help, version, or anything unrecognized. */
+function avifencWrites(args: string[]): string[] {
+  const flags = new Set(["no-overwrite", "lossless", "premultiply", "sharpyuv", "stdin", "progressive", "layered",
+    "ignore-exif", "ignore-xmp", "ignore-profile", "ignore-icc", "ignore-alpha", "ignore-gain-map", "autotiling"]);
+  const short: Record<string, string> = { q: "qcolor", s: "speed", j: "jobs", o: "output", d: "depth", y: "yuv", r: "range", g: "grid", c: "codec", k: "keyframe", a: "advanced" };
+  const unclaimable = (value: string) => !value || value === "-" || ["/dev/null", "/dev/stdout", "/dev/stderr"].includes(value)
+    || value.startsWith("~") || /[*?[\]{}$`]/.test(value) || value.endsWith("/") || [".", ".."].includes(path.basename(value));
+  const intIn = (value: string, low: number, high: number) => /^\d+$/.test(value) && Number(value) >= low && Number(value) <= high;
+  let output: string | undefined, stdin = false, inputFormat = false;
+  const take = (name: string, value: string): boolean => {
+    if (!value || /[$`]/.test(value)) return false;
+    if (name === "output") {
+      if (output !== undefined || unclaimable(value)) return false;
+      output = value;
+      return true;
+    }
+    if (["qcolor", "qalpha", "qgain-map"].includes(name)) return intIn(value, 0, 100);
+    if (name === "speed") return intIn(value, 0, 10) || value === "default" || value === "d";
+    if (name === "jobs") return value === "all" || intIn(value, 1, Number.MAX_SAFE_INTEGER);
+    if (name === "depth") return /^(?:8(?:,8)?|10|12(?:,[48])?)$/.test(value);
+    if (name === "yuv") return ["auto", "444", "422", "420", "400"].includes(value);
+    if (name === "range") return ["limited", "l", "full", "f"].includes(value);
+    if (name === "codec") return ["aom", "rav1e", "svt"].includes(value);
+    if (name === "input-format") { inputFormat = ["jpeg", "png", "y4m", "auto"].includes(value); return inputFormat; }
+    if (name === "cicp" || name === "nclx") return /^\d+\/\d+\/\d+$/.test(value);
+    if (name === "grid") return /^[1-9]\d*x[1-9]\d*$/.test(value);
+    if (["exif", "xmp", "icc"].includes(name)) return !unclaimable(value);
+    if (name === "timescale" || name === "fps") return /^\d+(?:\.\d+)?$/.test(value) && Number(value) > 0;
+    if (name === "keyframe") return intIn(value, 0, Number.MAX_SAFE_INTEGER);
+    if (name === "target-size" || name === "duration") return intIn(value, 1, Number.MAX_SAFE_INTEGER);
+    if (name === "pasp") return /^[1-9]\d*,[1-9]\d*$/.test(value);
+    if (name === "crop") return /^\d+,\d+,\d+,\d+$/.test(value);
+    if (name === "clap") return /^-?\d+(?:,-?\d+){7}$/.test(value);
+    if (name === "irot") return intIn(value, 0, 3);
+    if (name === "imir") return value === "0" || value === "1";
+    if (name === "clli") return /^\d+,\d+$/.test(value);
+    if (name === "repetition-count") return value === "infinite" || intIn(value, 0, Number.MAX_SAFE_INTEGER);
+    if (name === "tilerowslog2" || name === "tilecolslog2") return intIn(value, 0, 6);
+    if (name === "scaling-mode") return /^[1-9]\d*(?:\/[1-9]\d*)?$/.test(value);
+    if (name === "advanced") return /^[A-Za-z][\w:.-]*(?:=[^\s]*)?$/.test(value);
+    return false;
+  };
+  const positional: string[] = [];
+  let rest = false;
+  for (let at = 0; at < args.length; at++) {
+    const arg = args[at]!;
+    if (rest || arg === "-" || !arg.startsWith("-")) { positional.push(arg); continue; }
+    if (arg === "--") { rest = true; continue; }
+    const nextValue = (): string | undefined => {
+      const next = args[at + 1];
+      if (next === undefined || (next.startsWith("-") && next !== "-" && !/^-\d/.test(next))) return undefined;
+      at++;
+      return next;
+    };
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      const raw = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+      const name = raw.replace(/:(?:u|update)$/, "");
+      const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+      if (name === "help" || name === "version") return [];
+      if (flags.has(name)) {
+        if (inline !== undefined || name !== raw) return [];
+        if (name === "stdin") stdin = true;
+        continue;
+      }
+      const value = inline ?? nextValue();
+      if (value === undefined || !take(name, value)) return [];
+      continue;
+    }
+    const letters = arg.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (letter === "h" || letter === "V") return [];
+      if (letter === "l" || letter === "p") continue;
+      const name = short[letter];
+      if (!name) return [];
+      let attached = letters.slice(i + 1).replace(/^:(?:u|update)(?=$)/, "");
+      if (attached.startsWith(":u") || attached.startsWith(":update")) attached = attached.replace(/^:(?:u|update)/, "");
+      const value = attached ? (attached.startsWith("=") ? undefined : attached) : nextValue();
+      if (value === undefined || !take(name, value)) return [];
+      break;
+    }
+  }
+  const inputs = stdin || output !== undefined ? positional : positional.slice(0, -1);
+  const claimed = output ?? (stdin ? positional[0] : positional.at(-1));
+  if (claimed === undefined || unclaimable(claimed)) return [];
+  if (stdin ? inputs.length !== (output === undefined ? 1 : 0) : inputs.length < 1) return [];
+  if (!stdin && inputs.some((input) => unclaimable(input) || (!inputFormat && !/\.(?:jpg|jpeg|png|y4m)$/i.test(input)))) return [];
+  return [claimed];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and an `avifenc` output file, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const encoded = verb === "avifenc" ? avifencWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...encoded].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
