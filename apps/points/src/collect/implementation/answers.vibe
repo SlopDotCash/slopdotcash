@@ -68,7 +68,7 @@ export effect function sampledEvidence(repositories: ReadonlyArray<MergedReposit
   for (const { preflight, outcomes } of repositories) {
     const sampled = outcomes.filter(({ id }) => sample.has(id))
     if (sampled.length === 0) continue
-    const oids = new Set(sampled.flatMap(({ commits }) => (commits ?? []).filter(({ parentCount }) => parentCount === 1).map(({ oid }) => oid)))
+    const oids = new Set(sampled.flatMap(({ commits }) => (commits ?? []).map(({ oid }) => oid)))
     const acceptances: CurrentAcceptance[] = []
     for (const outcome of outcomes) {
       const read: CurrentAcceptance | undefined = currentAcceptance(nodes.get(outcome.id), outcome, "sampled evidence") catch () => undefined
