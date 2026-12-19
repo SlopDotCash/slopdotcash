@@ -5,9 +5,10 @@
  * the escrow and submission deposit programs; that file is hash-pinned, so it cannot name a third.
  */
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const COMMAND =
   "cargo build-sbf --manifest-path programs/slop-prize/Cargo.toml --arch v3 --tools-version v1.57 -- --locked";
@@ -54,8 +55,24 @@ if (
   bytes.includes(REHEARSAL_MARKER)
 )
   throw new Error("The slop-prize artifact bytes fail verification");
-mkdirSync("target/deploy", { recursive: true });
-const temporary = "target/deploy/.slop_prize.so.tmp";
-writeFileSync(temporary, bytes, { mode: 0o644 });
-renameSync(temporary, "target/deploy/slop_prize.so");
+const programRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const output = join(programRoot, "target/deploy");
+mkdirSync(output, { recursive: true });
+// A symlinked target/deploy must not redirect the verified program outside
+// the Solana workspace, and the staging name must not be one a planted
+// symlink can already occupy: prepare-test-program.mjs checks both.
+const rest = relative(realpathSync(programRoot), realpathSync(output));
+if (rest === "" || rest.startsWith("..") || isAbsolute(rest))
+  throw new Error("The slop-prize output escapes the program workspace");
+const temporary = join(output, `.slop_prize-${randomUUID()}.tmp`);
+try {
+  writeFileSync(temporary, bytes, { flag: "wx", mode: 0o644 });
+  renameSync(temporary, join(output, "slop_prize.so"));
+} finally {
+  try {
+    unlinkSync(temporary);
+  } catch {
+    // The rename consumed the staging file.
+  }
+}
 console.log(JSON.stringify({ sha256: manifest.sha256, sizeBytes: bytes.length }));
