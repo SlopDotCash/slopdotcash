@@ -8,6 +8,7 @@ const onCreate = fn();
 const onRegisterExisting = fn();
 const onConfirmUnsent = fn();
 const onEnterHash = fn();
+const onCheck = fn();
 const owner = "0x5e1f0000000000000000000000000000000000b0";
 const summary = { network: "base-mainnet", owner, asset: "USDC", capDisplay: "1,000 USDC", automatic: true };
 const onDeposit = fn();
@@ -49,7 +50,7 @@ export const meta: ComponentMeta<VaultSetupProps> = {
     onCreate,
     onChangeReview: fn(),
     onRegisterExisting,
-    onCheck: fn(),
+    onCheck,
     onEnterHash,
     onConfirmUnsent,
     onClearUnreadable: fn(),
@@ -102,11 +103,14 @@ export const meta: ComponentMeta<VaultSetupProps> = {
     },
     // spec/frontend/ownerVault.md, "A wallet reply settles only its own attempt; an unclear one waits for the owner"
     RefusedCandidate: async () => {
+      onCheck.mockClear();
       onEnterHash.mockClear();
+      await userEvent.click(screen.getByRole("button", { name: "Check transaction" }));
+      await expect(onCheck).toHaveBeenCalledTimes(1);
       const corrected = "0x1d4c0a4b0e3c7d2f1e6a5b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708129c";
       await userEvent.type(screen.getByRole("textbox", { name: "Transaction hash" }), corrected);
       await userEvent.click(screen.getByRole("button", { name: "Check transaction" }));
-      await expect(onEnterHash.mock.calls).toEqual([[corrected]]);
+      await expect([onCheck.mock.calls.length, onEnterHash.mock.calls]).toEqual([1, [[corrected]]]);
     },
     // spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"
     Unclear: async () => {
