@@ -217,6 +217,62 @@ export function isResponseShapeLike(value: unknown): boolean {
   );
 }
 
+/**
+ * Separator-less compound credential key names (`secretkey`, `accesstoken`,
+ * `clientsecret`, ...). The word-based checks in {@link isSecretKeyName} only
+ * see a secret word when a separator or camelCase boundary splits it out, so
+ * the whole concatenated family needs one explicit table. Deliberately absent:
+ * public/primary/sort key names and benign lookalikes (`monkey`, `keyboard`,
+ * `tokenizer`), which stay readable.
+ */
+const SECRET_COMPOUND_KEY_NAMES: ReadonlySet<string> = (() => {
+  const compounds = [
+    // *key
+    "secretkey", "accesskey", "signingkey", "encryptionkey", "decryptionkey",
+    "masterkey", "sessionkey", "authkey", "sharedkey", "walletkey",
+    "servicekey", "appkey", "clientkey", "serverkey", "consumerkey",
+    "licensekey", "activationkey", "productkey", "symmetrickey",
+    "webhookkey", "cookiekey", "credentialkey",
+    // *token
+    "authtoken", "accesstoken", "refreshtoken", "sessiontoken",
+    "bearertoken", "csrftoken", "xsrftoken", "idtoken", "apitoken",
+    "clienttoken", "servicetoken", "jwttoken", "oauthtoken",
+    "verificationtoken", "resettoken", "invitationtoken", "activationtoken",
+    "confirmationtoken", "passwordresettoken",
+    // *secret
+    "clientsecret", "appsecret", "sharedsecret", "apisecret",
+    "webhooksecret", "signingsecret", "sessionsecret", "authsecret",
+    "jwtsecret", "cookiesecret", "consumersecret", "mastersecret",
+    "servicesecret", "serversecret", "encryptionsecret",
+    // *password / *phrase / *credential / *code
+    "masterpassword", "userpassword", "accountpassword", "apppassword",
+    "seedphrase", "recoveryphrase", "backupphrase", "mnemonicphrase",
+    "secretpassphrase", "clientcredential", "usercredential",
+    "accountcredential", "servicecredential", "authcode", "accesscode",
+    "passcode", "verificationcode", "resetcode", "securitycode",
+    "backupcode", "recoverycode",
+    // key material and hashes of credentials
+    "keypair", "privatekeypair", "passwordhash", "secrethash", "tokenhash",
+  ];
+  const names = new Set<string>();
+  for (const compound of compounds) {
+    names.add(compound);
+    names.add(`${compound}s`);
+  }
+  return names;
+})();
+
+function isSecretCompoundKeyName(words: readonly string[]): boolean {
+  // A compound may be the whole name (`secretkey`), one separated word of it
+  // (`user_secretkey`), or its concatenated tail (`usersecretkey`).
+  if (words.some((word) => SECRET_COMPOUND_KEY_NAMES.has(word))) return true;
+  const concatenated = words.join("");
+  for (const compound of SECRET_COMPOUND_KEY_NAMES) {
+    if (concatenated.length > compound.length && concatenated.endsWith(compound)) return true;
+  }
+  return false;
+}
+
 function splitIdentifierWords(key: string): string[] {
   return key
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
@@ -234,6 +290,7 @@ export function isSecretKeyName(key: string): boolean {
   const normalized = words.join("_");
   if (SAFE_TELEMETRY_KEYS.has(normalized)) return false;
   if (normalized === "session" || normalized === "session_id" || normalized === "sid") return true;
+  if (isSecretCompoundKeyName(words)) return true;
   for (const word of words) {
     if (
       word === "secret" ||
