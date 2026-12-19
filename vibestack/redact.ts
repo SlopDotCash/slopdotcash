@@ -101,7 +101,6 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "anova-pat", regex: /\banova-(?=[A-Za-z0-9_]*[0-9])[A-Za-z0-9_]{20,}(?![A-Za-z0-9_])/g },
   { name: "telldus-api-token", regex: /\btdpat_(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
   { name: "prefix-dev-api-key", regex: /\bpfx_(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{30,}(?![A-Za-z0-9])/g },
-  { name: "bluesky-app-password", regex: /\b(?=[a-z2-7-]*[2-7])[a-z2-7]{4}(?:-[a-z2-7]{4}){3}(?![a-z2-7-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
@@ -128,6 +127,9 @@ const ANKR_PATH_KEY_RE = /^(\/(?:premium-(?:http|ws)\/)?[a-z0-9_-]+\/(?:ws\/)?)[
 const EVM_PRIVATE_KEY_CONTEXT_RE = /(?:private|signer|deployer|mnemonic|seed|secret|key)/i;
 const EVM_PRIVATE_KEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
 const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
+const BLUESKY_APP_PASSWORD_CONTEXT_RE = /(?:bluesky|bsky|atproto|app[\s_-]?passw(?:or)?d)/i;
+const BLUESKY_APP_PASSWORD_RE = /(?<![A-Za-z0-9_-])[a-z2-7]{4}(?:-[a-z2-7]{4}){3}(?![A-Za-z0-9_-])/g;
+const BLUESKY_APP_PASSWORD_CONTEXT_WINDOW = 64;
 
 const INLINE_ABSOLUTE_URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s"'`<>()]+/gi;
 const INLINE_SECRET_PARAM_RE =
@@ -308,13 +310,34 @@ function isRedactedToken(value: string): boolean {
   }
 }
 
+function hasNearbyBlueskyContext(text: string, start: number, end: number): boolean {
+  const before = text.slice(Math.max(0, start - BLUESKY_APP_PASSWORD_CONTEXT_WINDOW), start);
+  const after = text.slice(end, end + BLUESKY_APP_PASSWORD_CONTEXT_WINDOW);
+  return BLUESKY_APP_PASSWORD_CONTEXT_RE.test(before) || BLUESKY_APP_PASSWORD_CONTEXT_RE.test(after);
+}
+
+function redactBlueskyAppPasswords(text: string, keyContext: boolean): string {
+  BLUESKY_APP_PASSWORD_RE.lastIndex = 0;
+  return text.replace(BLUESKY_APP_PASSWORD_RE, (match: string, offset: number) =>
+    keyContext || hasNearbyBlueskyContext(text, offset, offset + match.length) ? REDACTED : match,
+  );
+}
+
+function containsBlueskyAppPassword(text: string, keyContext: boolean): boolean {
+  BLUESKY_APP_PASSWORD_RE.lastIndex = 0;
+  for (const m of text.matchAll(BLUESKY_APP_PASSWORD_RE)) {
+    if (keyContext || hasNearbyBlueskyContext(text, m.index, m.index + m[0].length)) return true;
+  }
+  return false;
+}
+
 function redactPatternMatches(text: string): string {
   let out = text;
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
   }
-  return out;
+  return redactBlueskyAppPasswords(out, false);
 }
 
 function redactParamString(raw: string): string {
@@ -358,6 +381,13 @@ function hasSolanaKeypairContext(currentKey?: string, inheritedSecretKey?: strin
   return Boolean(
     (currentKey && SOLANA_KEYPAIR_CONTEXT_RE.test(currentKey)) ||
     (inheritedSecretKey && SOLANA_KEYPAIR_CONTEXT_RE.test(inheritedSecretKey)),
+  );
+}
+
+function hasBlueskyKeyContext(currentKey?: string, inheritedSecretKey?: string): boolean {
+  return Boolean(
+    (currentKey && BLUESKY_APP_PASSWORD_CONTEXT_RE.test(currentKey)) ||
+    (inheritedSecretKey && BLUESKY_APP_PASSWORD_CONTEXT_RE.test(inheritedSecretKey)),
   );
 }
 
@@ -505,7 +535,8 @@ function redactValueInner(
       return value.length === 0 ? "" : REDACTED;
     }
     const scrubbed = currentKey && URL_LIKE_KEY.test(currentKey) ? redactUrl(value) : redactStringSecrets(value);
-    return hasEvmKeyContext(currentKey, inheritedSecretKey) ? redactContextualEvmPrivateKeys(scrubbed) : scrubbed;
+    const keyScrubbed = hasBlueskyKeyContext(currentKey, inheritedSecretKey) ? redactBlueskyAppPasswords(scrubbed, true) : scrubbed;
+    return hasEvmKeyContext(currentKey, inheritedSecretKey) ? redactContextualEvmPrivateKeys(keyScrubbed) : keyScrubbed;
   }
   if (typeof value === "number" || typeof value === "bigint") {
     return inheritedSecretKey !== undefined ? REDACTED : value;
@@ -566,6 +597,7 @@ function matchStringSecretPatterns(text: string): string[] {
     pattern.regex.lastIndex = 0;
     if (pattern.regex.test(text)) reasons.push(pattern.name);
   }
+  if (containsBlueskyAppPassword(text, false)) reasons.push("bluesky-app-password");
   return reasons;
 }
 
@@ -671,6 +703,9 @@ function scanSecretsInner(
     }
     const sawEvmPrivateKey = hasEvmKeyContext(currentKey, inheritedSecretKey) && containsEvmPrivateKey(value);
     if (sawEvmPrivateKey) out.push({ path: currentPath, reason: "evm-private-key" });
+    const sawBlueskyAppPassword = !patterns.includes("bluesky-app-password")
+      && hasBlueskyKeyContext(currentKey, inheritedSecretKey) && containsBlueskyAppPassword(value, true);
+    if (sawBlueskyAppPassword) out.push({ path: currentPath, reason: "bluesky-app-password" });
     const parsedWhole = (Boolean(currentKey && URL_LIKE_KEY.test(currentKey)) || isRelativeUrlString(value))
       && scanUrlSecrets(value, currentPath, out);
     if (!parsedWhole) {
@@ -680,7 +715,7 @@ function scanSecretsInner(
       }
     }
     scanInlineSecretParams(value, currentPath, out);
-    if (patterns.length === 0 && !sawEvmPrivateKey && inheritedSecretKey !== undefined) {
+    if (patterns.length === 0 && !sawEvmPrivateKey && !sawBlueskyAppPassword && inheritedSecretKey !== undefined) {
       out.push({ path: currentPath, reason: `unredacted-secret-field:${inheritedSecretKey}` });
     }
     return;

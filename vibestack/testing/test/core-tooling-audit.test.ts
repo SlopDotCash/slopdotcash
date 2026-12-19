@@ -22,6 +22,7 @@ import { installQuintEvaluator } from "../../doctor.ts";
 import { machineRules, vibestackConfig, withWorkspaceBarrels } from "../../eslint.ts";
 import { explored, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
+import { attachQaProbes } from "../../qa/evidence.ts";
 import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
@@ -144,11 +145,41 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
-  it("redacts Anova and Telldus and prefix.dev and Bluesky credentials and flags them in findSecrets", () => {
-    const tokens = ["anova-Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9","anova-Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1","tdpat_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv","tdpat_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0Ds","pfx_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx","pfx_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0","ab2d-ef3h-ij4l-mn5p","zy7x-wv6u-ts5r-qp4o"];
-    for (const token of tokens) { expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end"); expect(findSecrets({ note: token }).length).toBeGreaterThan(0); expect(findSecrets(redactPayload({ note: token }))).toEqual([]); }
-    const benign = "anova-short anova-abcdefghijklmnopqrst tdpat_short tdpat_abcdefghijklmnopqrst pfx_short pfx_abcdefghijklmnopqrstuvwxyzABCD abcd-efgh-ijkl-mnop abcd-1234-wxyz-7890";
-    expect(redactStringSecrets(benign)).toBe(benign); expect(findSecrets({ note: benign })).toEqual([]);
+  it("redacts Anova and Telldus and prefix.dev credentials and flags them in findSecrets", () => {
+    const tokens = [
+      "anova-Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9",
+      "anova-Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1",
+      "tdpat_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv",
+      "tdpat_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0Ds",
+      "pfx_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx",
+      "pfx_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "anova-short anova-abcdefghijklmnopqrst tdpat_short tdpat_abcdefghijklmnopqrst pfx_short pfx_abcdefghijklmnopqrstuvwxyzABCD";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+
+  it("redacts Bluesky app passwords only in credential context", async () => {
+    const passwords = ["ab2d-ef3h-ij4l-mn5p", "qwer-tyui-opas-dfgh"];
+    for (const password of passwords) {
+      expect(redactStringSecrets(`bluesky app password ${password} end`)).toBe("bluesky app password [REDACTED] end");
+      expect(findSecrets({ note: `atproto login ${password}` }).length).toBeGreaterThan(0);
+      expect(findSecrets({ blueskyLogin: password }).length).toBeGreaterThan(0);
+      expect(redactPayload({ blueskyLogin: password })).toEqual({ blueskyLogin: "[REDACTED]" });
+      expect(findSecrets(redactPayload({ note: `bsky ${password}` }))).toEqual([]);
+    }
+    const route = "/jobs/test-case-2345-data";
+    expect(redactUrl(route)).toBe(route);
+    expect(redactUrl(`https://example.test${route}`)).toBe(`https://example.test${route}`);
+    expect(redactStringSecrets(`visited ${route}`)).toBe(`visited ${route}`);
+    expect(findSecrets({ url: route, note: route })).toEqual([]);
+    const probes = attachQaProbes({ url: () => route, on: () => undefined });
+    expect((await probes.collect()).url).toBe(route);
   });
 });
 
