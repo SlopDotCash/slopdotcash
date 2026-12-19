@@ -335,9 +335,16 @@ const ENCODED_DESCRIPTOR_VALUES = new Set([
 
 const ENCODED_LABEL_ALIASES = new Set(["pwd", "pin", "passcode", "otp", "totp"]);
 
+const SHORT_CODE_LABELS = new Set(["pin", "passcode", "otp", "totp"]);
+
 function isSecretAssignment(label: string, rawValue: string): boolean {
   const value = rawValue.replace(/[.)]+$/, "");
-  if (value.length < 4) return false;
+  // A short numeric code is still a credential under a code label
+  // (`pin=123`, `otp=123`); other labels keep the 4-character floor so
+  // benign short values (`page=2`) stay untouched.
+  const shortCode =
+    SHORT_CODE_LABELS.has(label.toLowerCase()) && /^\d{3}$/.test(value);
+  if (value.length < 4 && !shortCode) return false;
   if (ENCODED_DESCRIPTOR_VALUES.has(value.toLowerCase())) return false;
   if (
     value.startsWith("<") ||
@@ -427,8 +434,8 @@ const HTML_NAMED_ENTITIES: Readonly<Record<string, string>> = {
 function htmlEntityDecode(span: string): string {
   let out = span;
   for (let round = 0; round < 3; round += 1) {
-    if (!/&(?:#\d+|#x[0-9A-Fa-f]+|[A-Za-z]+);/.test(out)) break;
-    out = out.replace(/&(#\d+|#x[0-9A-Fa-f]+|[A-Za-z]+);/g, (full, body: string) => {
+    if (!/&(?:#\d+|#(?:x|X)[0-9A-Fa-f]+|[A-Za-z]+);/.test(out)) break;
+    out = out.replace(/&(#\d+|#(?:x|X)[0-9A-Fa-f]+|[A-Za-z]+);/g, (full, body: string) => {
       if (body.startsWith("#x") || body.startsWith("#X")) {
         const code = Number.parseInt(body.slice(2), 16);
         return code <= 0x10ffff ? String.fromCodePoint(code) : full;
@@ -479,7 +486,9 @@ function printableBytesToString(bytes: readonly number[]): string | undefined {
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 function base64Decode(span: string): string | undefined {
-  const unpadded = span.replace(/=+$/, "");
+  // MIME-style wrapping carries the same blob across whitespace/newlines.
+  const compact = span.replace(/\s+/g, "");
+  const unpadded = compact.replace(/=+$/, "");
   if (unpadded.length < 16 || unpadded.length % 4 === 1) return undefined;
   const bytes: number[] = [];
   let accumulator = 0;
@@ -543,7 +552,7 @@ function decodedSecretEvidence(decoded: string, depth = 0): boolean {
     if (transformed !== decoded && decodedSecretEvidence(transformed, depth + 1)) return true;
   }
   const trimmed = decoded.trim();
-  if (/^[A-Za-z0-9+/=_-]{16,}$/.test(trimmed)) {
+  if (/^[A-Za-z0-9+/=_\s-]{16,}$/.test(trimmed)) {
     const innerBase64 = base64Decode(trimmed);
     if (innerBase64 !== undefined && decodedSecretEvidence(innerBase64, depth + 1)) return true;
     const innerHex = hexDecode(trimmed);
@@ -570,7 +579,7 @@ const ENCODED_CREDENTIAL_DECODERS: readonly EncodedCredentialDecoder[] = [
   {
     name: "html-entity",
     candidate:
-      /[A-Za-z0-9._~!$'()*+,;=:@/?#[\]-]*(?:&(?:#\d+|#x[0-9A-Fa-f]+|[A-Za-z]+);[A-Za-z0-9._~!$'()*+,;=:@/?#[\]-]*)+/g,
+      /[A-Za-z0-9._~!$'()*+,;=:@/?#[\]-]*(?:&(?:#\d+|#(?:x|X)[0-9A-Fa-f]+|[A-Za-z]+);[A-Za-z0-9._~!$'()*+,;=:@/?#[\]-]*)+/g,
     decode: htmlEntityDecode,
     textual: true,
   },
@@ -596,7 +605,8 @@ const ENCODED_CREDENTIAL_DECODERS: readonly EncodedCredentialDecoder[] = [
   },
   {
     name: "base64",
-    candidate: /\b[A-Za-z0-9+/_-]{16,}={0,2}(?![A-Za-z0-9+/_=-])/g,
+    candidate:
+      /\b(?:[A-Za-z0-9+/_-]{8,}(?:[ \t\r\n]+[A-Za-z0-9+/_-]{8,})+={0,2}|[A-Za-z0-9+/_-]{16,}={0,2})(?![A-Za-z0-9+/_=-])/g,
     decode: base64Decode,
     textual: false,
   },
@@ -620,6 +630,13 @@ function shrinkEncodedSpan(
 ): readonly [number, number] {
   let start = 0;
   let end = span.length;
+  // Bound the work: each evidence() call re-decodes and re-runs the full
+  // predicate, so trying every separator boundary in a near-8192-char
+  // separator-dense span is quadratic. Cap attempts per side; when the cap
+  // is spent the whole span is redacted instead of shrunk, which is the
+  // safe direction (never a stranded secret).
+  const MAX_SHRINK_ATTEMPTS = 32;
+  let attempts = 0;
   const evidence = (text: string): boolean => {
     const decoded = decoder.decode(text);
     return decoded !== undefined && decoded !== text && decodedSecretEvidence(decoded);
@@ -628,16 +645,21 @@ function shrinkEncodedSpan(
     const boundary =
       /[?&#=;,]/.test(span[cut - 1]!) || /^%(?:3F|26|23|3B|2C)/i.test(span.slice(cut, cut + 3));
     if (!boundary) continue;
+    if (attempts >= MAX_SHRINK_ATTEMPTS) break;
+    attempts += 1;
     // An encoded comma is a field separator like a literal one: keep it with the field before it.
     const from = /^%2C/i.test(span.slice(cut, cut + 3)) ? cut + 3 : cut;
     if (evidence(span.slice(from, end)) && !evidence(span.slice(start, from))) {
       start = from;
     }
   }
+  attempts = 0;
   for (let cut = end - 1; cut > start; cut -= 1) {
     const boundary =
       /[?&#;,]/.test(span[cut]!) || /^%(?:3F|26|23|3B|2C)/i.test(span.slice(cut, cut + 3));
     if (!boundary) continue;
+    if (attempts >= MAX_SHRINK_ATTEMPTS) break;
+    attempts += 1;
     if (evidence(span.slice(start, cut)) && !evidence(span.slice(cut, end))) {
       end = cut;
     }
@@ -652,17 +674,32 @@ function findEncodedCredentialMatches(text: string): EncodedCredentialMatch[] {
     for (const match of text.matchAll(decoder.candidate)) {
       const span = match[0];
       if (span.length > 8192) continue;
-      const decoded = decoder.decode(span);
-      if (decoded === undefined || decoded === span) continue;
-      if (!decodedSecretEvidence(decoded)) continue;
-      let start = match.index;
-      let end = match.index + span.length;
-      if (decoder.textual) {
-        const [innerStart, innerEnd] = shrinkEncodedSpan(decoder, span);
-        start += innerStart;
-        end = match.index + innerEnd;
+      // A whitespace-joined base64 candidate may have absorbed a benign
+      // neighbouring word; if the whole span carries no evidence, retry
+      // each chunk alone so a real blob beside prose still redacts.
+      const tries: readonly (readonly [string, number])[] =
+        decoder.name === "base64" && /\s/.test(span)
+          ? [
+              [span, 0],
+              ...[...span.matchAll(/\S+/g)].map(
+                (chunk) => [chunk[0], chunk.index] as const,
+              ),
+            ]
+          : [[span, 0]];
+      for (const [candidate, offset] of tries) {
+        const decoded = decoder.decode(candidate);
+        if (decoded === undefined || decoded === candidate) continue;
+        if (!decodedSecretEvidence(decoded)) continue;
+        let start = match.index + offset;
+        let end = start + candidate.length;
+        if (decoder.textual) {
+          const [innerStart, innerEnd] = shrinkEncodedSpan(decoder, candidate);
+          start += innerStart;
+          end = match.index + offset + innerEnd;
+        }
+        found.push({ start, end, name: decoder.name });
+        break;
       }
-      found.push({ start, end, name: decoder.name });
     }
   }
   found.sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start));
