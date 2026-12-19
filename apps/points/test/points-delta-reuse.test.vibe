@@ -10,20 +10,23 @@ import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { decodeBase, encodeBase } from "../src/collect/base/base.vibe"
 import { revived, written } from "./support/canonical.ts"
 import { type ImplementationRequest, implementationFacts } from "../src/collect/implementation/facts.vibe"
+import { implementationAnswers, sampledEvidence } from "../src/collect/implementation/answers.vibe"
 import { type ImplementationMemo, emptyImplementationMemo, parseImplementationMemo } from "../src/collect/implementation/memo.vibe"
 import { type AcceptedLineProof, ImplementationEvidenceUnavailable, type LineProofReader, type ProofReader } from "../src/collect/implementation/native.vibe"
 import type { MergedOutcome } from "../src/collect/merged/wire.vibe"
 import type { PointsJournal } from "../src/kernels/records/records.schema.ts"
 import { pointKey } from "../src/kernels/records/ids.vibe"
-import { readingOnly } from "../src/collect/delta/audit.vibe"
+import { implementationVerdicts, readingOnly } from "../src/collect/delta/audit.vibe"
+import { type DeltaAudit } from "../src/collect/delta/audit.vibe"
+import { auditSample } from "../src/collect/memo/memo.vibe"
 import { deltaReuse } from "../src/collect/delta/unchanged.vibe"
-import { type Collection, type CollectRequest, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
+import { type Collection, type CollectRequest, SnapshotAssembly, collectRun } from "../src/collect/run/pipeline.vibe"
 import { Graphql, graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { books } from "../src/score/book.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { deltaWorld, touch } from "./support/delta/world.ts"
+import { branchedPull, deltaWorld, touch } from "./support/delta/world.ts"
 import { type Seeded, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -38,6 +41,7 @@ const codeDigest = "c".repeat(64)
 interface Run {
   readonly collection: Collection
   readonly raw: unknown
+  readonly audit?: DeltaAudit
 }
 
 interface Asked {
@@ -115,11 +119,11 @@ effect function collected(world: Seeded, cutoffMs: number, asked: Asked, extra: 
   const runs: Run[] = []
   const request: CollectRequest = { registryPath: `${directory}/registry.json`, cutoffMs, dataRoot: directory, output: `${directory}/leaderboard.json`, ...extra }
   provide collectionLayers(world, recordingAcceptance(deltaWorld(world).fetcher, asked), runs) {
-    try collectSnapshot(request)
+    const { audit } = try collectRun(request)
+    const run = runs.at(0)
+    if (run === undefined) throw new NoCollection({ message: "the run assembled no collection" })
+    return { ...run, ...(audit === undefined ? {} : { audit }) } satisfies Run
   }
-  const run = runs.at(-1)
-  if (run === undefined) throw new NoCollection({ message: "the run assembled no collection" })
-  return run
 }
 
 effect function savedBase(collection: Collection) {
@@ -205,12 +209,16 @@ function proofOf(source: { readonly headSha: string; readonly submittedOids: Rea
 
 const provable: LineProofReader = (_repository, source) => Effect.succeed(proofOf(source))
 
+function repositoriesOf(outcomes: ReadonlyArray<MergedOutcome>) {
+  return [{ target: { id: repository, projectId: "feed", owner: "feedforagents", name: "feed", expectedNodeId: "R_widgets" },
+    preflight: { id: "R_widgets", updatedAt: "2026-11-10T00:00:00.000Z" }, outcomes, detailed: [], reviewed: [], closedUnmerged: [], closedIssues: [] }]
+}
+
 effect function facts(given: Fixture, memo: ImplementationMemo | undefined, lines: string[], saved?: { readonly nodes: ReadonlyMap<string, unknown>; readonly unchanged: (id: string) => boolean }, strict = false, read = provable, extra: Partial<ImplementationRequest> = {}) {
   return try implementationFacts({
     windowFrom: "2026-11-01T00:00:00.000Z",
     recordedThrough: "2026-11-10T00:00:00.000Z",
-    repositories: [{ target: { id: repository, projectId: "feed", owner: "feedforagents", name: "feed", expectedNodeId: "R_widgets" },
-      preflight: { id: "R_widgets", updatedAt: "2026-11-10T00:00:00.000Z" }, outcomes: given.outcomes, detailed: [], reviewed: [], closedUnmerged: [], closedIssues: [] }],
+    repositories: repositoriesOf(given.outcomes),
     request: {
       proofs: noProofs,
       readLines: (named, source) => {
@@ -237,12 +245,12 @@ function sortedEntries<V>(map: ReadonlyMap<string, V> | undefined) {
   return [...(map ?? new Map<string, V>())].sort(([left], [right]) => left.localeCompare(right))
 }
 
-function single(number: number, mergedAt: string, accepted = sha(`${number}d`)) {
+function single(number: number, mergedAt: string, accepted = sha(`${number}d`), additions = 2) {
   const id = `PR_${number}`
   const url = `https://github.com/${repository}/pull/${number}`
   const head = sha(`${number}b`)
   const author = { id: `U_${number}`, login: `fixture-${number}`, avatarUrl: "", url: `https://github.com/fixture-${number}`, kind: "User" }
-  const counts = { additions: 2, deletions: 0 }
+  const counts = { additions, deletions: 0 }
   const outcome: MergedOutcome = { id, number, url, title: id, mergedAt, headRefOid: head, author, body: "", createdAt: mergedAt, updatedAt: mergedAt, baseRefName: "develop", ...counts, commits: [{ oid: head, parentCount: 1, author, ...counts }] }
   const node = { __typename: "PullRequest", id, number, url, state: "MERGED", mergedAt, repository: { id: "R_widgets", isPrivate: false }, headRefOid: head, changedFiles: 1, ...counts,
     commits: { totalCount: 1, pageInfo: { hasNextPage: false }, nodes: [{ commit: { oid: head, parents: { totalCount: 1 } } }] },
@@ -498,6 +506,105 @@ describe(`Reuse an unchanged item's saved answers (${rule})`, () => {
           assert.deepStrictEqual([sortedEntries(sample.history.acceptedImplementationDigests), hooked, errors.length, untouched], [[...currentDigests], 2, logged.length, saved])
         })
       }
+    }
+  })
+})
+
+const check50 = `spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"`
+
+describe(`The check carries the first pass's answers for what it did not sample (${check50})`, () => {
+  it.live("a sampled pull request and what it is compared with are read live although the carried and the saved answers are wrong, and nothing else is computed again, proved or not", () => effect {
+    const lines = fixture()
+    const day = (number: number) => `2026-11-${String(number).padStart(2, "0")}T00:00:00.000Z`
+    const same = [4, 5].map((number) => single(number, day(number)))
+    const other = [6, 7, 8].map((number) => single(number, day(number), sha(`${number}d`), 3))
+    const earlierSame = single(10, "2026-10-10T00:00:00.000Z")
+    const earlierOther = [11, 12, 13].map((number) => single(number, `2026-10-${number}T00:00:00.000Z`, sha(`${number}d`), 3))
+    const singles = [...same, ...other, earlierSame, ...earlierOther]
+    const honestNodes = new Map<string, unknown>([...lines.nodes, ...singles.map(({ node }) => [node.id, node] as const)])
+      .set("PR_12", null).set("PR_13", { ...earlierOther[2]?.node, mergeCommit: null })
+    const wrongNodes = new Map(honestNodes).set("PR_10", single(10, "2026-10-10T00:00:00.000Z", sha("7a")).node)
+    const given: Fixture = { outcomes: [...lines.outcomes, ...same, ...other].map((row) => "outcome" in row ? row.outcome : row), nodes: honestNodes }
+    const digestOf = (accepted: string) => `${accepted.slice(0, 4)}${"1".repeat(60)}`
+    const wrong = "8".repeat(64)
+    const proofsWith = (asked: string[], first: boolean): ProofReader => (_repository, sources) => {
+      asked.push(...sources.map(({ id }) => id))
+      return Effect.succeed({
+        digests: new Map(sources.filter(({ id }) => id !== "PR_6" && id !== "PR_7").map(({ id, mergeSha }) => [id, first && id === "PR_4" ? wrong : digestOf(mergeSha)] as const)),
+        unavailable: new Set(sources.filter(({ id }) => id === "PR_7").map(({ id }) => id)),
+      })
+    }
+    const readWith = (first: boolean): LineProofReader => (_repository, source) => effect {
+      if (source.id === "PR_3") throw new ImplementationEvidenceUnavailable({ message: "fetch failed" })
+      if (source.id === "PR_2") return undefined
+      return first ? { ...proofOf(source), digest: wrong } : proofOf(source)
+    }
+    provide books, webCrypto, Console.Console = recording([]) {
+      const journalled = try rewarded([earlierSame, ...earlierOther].map(({ outcome }) => outcome))
+      const journal = () => Effect.succeed(journalled)
+      const memo = emptyImplementationMemo()
+      const answers = implementationAnswers()
+      const sample = new Set(["PR_1", "PR_4"])
+      provide graphOver(wrongNodes, []) {
+        const first = try facts(given, memo, [], undefined, false, readWith(true), { proofs: proofsWith([], true), journal, answers })
+        const nodes = first.acceptanceNodes ?? new Map<string, unknown>()
+        const live = try sampledEvidence(repositoriesOf(given.outcomes), nodes, answers, sample)
+        const askedNodes: Array<ReadonlyArray<string>> = []
+        const askedDigests: string[] = []
+        const askedLines: string[] = []
+        provide graphOver(honestNodes, askedNodes) {
+          const checked = try facts(given, readingOnly(memo, live), askedLines, { nodes, unchanged: (id) => !live.has(id) }, false, readWith(false), { proofs: proofsWith(askedDigests, false), journal, carried: { answers, live } })
+          const asked = askedNodes.flat().sort()
+          const firstPass = { implementation: first } as unknown as Collection
+          const verdict = try implementationVerdicts(firstPass, checked, sample, 0)
+          const unsampled = (entries: ReadonlyMap<string, unknown>) => sortedEntries(entries).filter(([id]) => !live.has(id))
+          try check(() => {
+            assert.deepStrictEqual([...live].sort(), ["PR_1", "PR_10", "PR_4", "PR_5"])
+            assert.deepStrictEqual([...answers.digests.values()].filter((answer) => answer === "unprovable" || answer === "unavailable").sort(), ["unavailable", "unprovable"])
+            assert.deepStrictEqual([...answers.lines.values()].filter((answer) => typeof answer === "string").sort(), ["unavailable", "unprovable"])
+            assert.deepStrictEqual([...answers.earlier.values()].map(({ id, observation }) => [id, observation === "unavailable" ? observation : observation.kind]), [["PR_10", "candidate"], ["PR_11", "candidate"], ["PR_12", "unavailable"], ["PR_13", "unresolved"]])
+            assert.deepStrictEqual([asked, askedDigests.sort(), askedLines], [["PR_1", "PR_10", "PR_4", "PR_5"], ["PR_10", "PR_4", "PR_5"], ["PR_1"]])
+            assert.strictEqual(checked.history.acceptedImplementationDigests.get("PR_4"), digestOf(same[0]?.accepted ?? ""))
+            assert.deepStrictEqual([...checked.history.previousImplementationDigests].filter((digest) => digest.includes(digestOf(sha("7a")))), [])
+            assert.deepStrictEqual(unsampled(checked.history.acceptedImplementationDigests), unsampled(first.history.acceptedImplementationDigests))
+            assert.deepStrictEqual(unsampled(checked.history.acceptedTextAttribution ?? new Map()), [["PR_2", null], ["PR_3", null]])
+            assert.deepStrictEqual([...checked.history.unresolvedImplementationSources].sort(), [...first.history.unresolvedImplementationSources].sort())
+            assert.isTrue(checked.history.unresolvedImplementationSources.has("PR_7"))
+            assert.deepStrictEqual(verdict, { sampled: 2, mismatches: [{ nodeId: "PR_1", paths: ["implementation digest"] }, { nodeId: "PR_4", paths: ["implementation digest"] }], excused: 0 })
+          })
+        }
+      }
+    }
+  })
+
+  it.live("a delta's check names the sampled pull request that a wrong first answer held as a repeat of another, and asks for no other line proof twice", () => effect {
+    const world = try Effect.try(() => seeded())
+    const proving = try Effect.try(() => [3, 4, 5].map((lines) => branchedPull(world, `proof-${lines}`, lines, after(-60 * lines))))
+    provide layers(world) {
+      try scoped(effect {
+        const first = asked()
+        const base = try savedBase((try collected(world, start, first, { implementation: implementationRequest(first, emptyImplementationMemo()) })).collection)
+        const [id = "", , original = ""] = proving
+        let cutoff = start + 60 * minute
+        while ((try auditSample(id, iso(cutoff))) % 50 !== 0) cutoff += 1000
+        const deltaAsked = asked()
+        const answered = new Set<string>()
+        const readLines: LineProofReader = (_repository, source) => {
+          const again = answered.has(source.id)
+          answered.add(source.id)
+          deltaAsked.lines.push(source.id)
+          if (source.id === original) return Effect.succeed({ ...proofOf(source), digest: "8".repeat(64) })
+          if (source.id !== id) return Effect.succeed(undefined)
+          return Effect.succeed(again ? proofOf(source) : { ...proofOf(source), digest: "8".repeat(64) })
+        }
+        const delta = try collected(world, cutoff, deltaAsked, { mode: "delta", base, implementation: { ...implementationRequest(deltaAsked, emptyImplementationMemo()), readLines } })
+        const timesAsked = proving.map((proved) => [proved, deltaAsked.lines.filter((line) => line === proved).length])
+        try check(() => {
+          assert.deepStrictEqual([...new Set(first.lines)].sort(), [...proving].sort())
+          assert.deepStrictEqual(timesAsked, proving.map((proved) => [proved, proved === id ? 2 : 1]))
+          assert.deepStrictEqual(delta.audit?.mismatches.map(({ nodeId, paths }) => [nodeId, paths.includes("implementation digest")]), [[id, true]])
+        })
+      })
     }
   })
 })
