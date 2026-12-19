@@ -273,11 +273,144 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+function flacWrites(args: string[]): string[] {
+  const safe = (word: string) => word !== "" && !/[*?[\]~$`]/.test(word) && !word.endsWith("/") && ![".", ".."].includes(path.basename(word)) && !["/dev/null", "/dev/stdout", "/dev/stderr"].includes(word);
+  const intIn = (word: string, lo: number, hi: number) => /^\d+$/.test(word) && Number(word) >= lo && Number(word) <= hi;
+  const longFlags = new Set(["decode", "force", "silent", "totally-silent", "warnings-as-errors", "verify", "fast", "best", "mid-side", "adaptive-mid-side", "exhaustive-model-search", "qlp-coeff-precision-search", "lax", "limit-min-bitrate", "ignore-chunk-sizes", "replay-gain", "ogg", "force-aiff-format", "force-rf64-format", "force-wave64-format", "force-legacy-wave-format", "force-extensible-wave-format", "force-aiff-c-none-format", "force-aiff-c-sowt-format", "force-raw-format", "delete-input-file", "preserve-modtime", "keep-foreign-metadata", "keep-foreign-metadata-if-present", "no-utf8-convert", "decode-through-errors", "decode-chained-stream", "no-adaptive-mid-side", "no-cued-seekpoints", "no-decode-through-errors", "no-delete-input-file", "no-preserve-modtime", "no-keep-foreign-metadata", "no-exhaustive-model-search", "no-force", "no-lax", "no-mid-side", "no-ogg", "no-padding", "no-qlp-coeff-prec-search", "no-replay-gain", "no-residual-gnuplot", "no-residual-text", "no-seektable", "no-silent", "no-verify", "no-warnings-as-errors"]);
+  const apodization = (word: string) => word.split(",").every((fn) => {
+    const match = /^([a-z_0-9]+)(?:\(([^()]*)\))?$/.exec(fn);
+    if (!match) return false;
+    const [, name, param] = match;
+    if (["bartlett", "bartlett_hann", "blackman", "blackman_harris_4term_92db", "connes", "flattop", "hamming", "hann", "kaiser_bessel", "nuttall", "rectangle", "triangle", "welch"].includes(name!)) return param === undefined;
+    if (name === "gauss") return param !== undefined && /^(?:\d+(?:\.\d+)?|\.\d+)(?:e-?\d+)?$/i.test(param) && Number(param) > 0 && Number(param) <= 0.5;
+    if (name === "tukey") return param !== undefined && /^(?:\d+(?:\.\d+)?|\.\d+)(?:e-?\d+)?$/i.test(param) && Number(param) >= 0 && Number(param) <= 1;
+    if (["partial_tukey", "punchout_tukey", "subdivide_tukey"].includes(name!)) {
+      if (param === undefined) return false;
+      const parts = param.split("/");
+      return /^[1-9]\d*$/.test(parts[0]!) && parts.length <= 3 && parts.slice(1).every((part) => /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:e-?\d+)?$/i.test(part));
+    }
+    return false;
+  });
+  const positionals: string[] = [];
+  let output: string | undefined, decode = false, ogg = false, forceRaw = false, ended = false;
+  let derivedExt: string | undefined;
+  const setOutput = (value: string) => {
+    if (output !== undefined || !safe(value) || value === "-") return false;
+    output = value;
+    return true;
+  };
+  const valueOk = (name: string, value: string): boolean => {
+    switch (name) {
+      case "output-name": return setOutput(value);
+      case "skip": return /^(?:\d+|\d+:\d+(?:\.\d+)?)$/.test(value);
+      case "until": return /^[+-]?(?:\d+|\d+:\d+(?:\.\d+)?)$/.test(value);
+      case "cue": return /^(?:\d+\.\d+)?(?:-\d+\.\d+)?$/.test(value) && value !== "" && value !== "-";
+      case "max-lpc-order": return intIn(value, 0, 32);
+      case "blocksize": return intIn(value, 16, 65535);
+      case "rice-partition-order": {
+        const parts = value.split(",");
+        return parts.length <= 2 && parts.every((part) => intIn(part, 0, 15)) && (parts.length === 1 || Number(parts[0]) <= Number(parts[1]));
+      }
+      case "apodization": return apodization(value);
+      case "qlp-coeff-precision": return value === "0" || intIn(value, 5, 16);
+      case "threads": return intIn(value, 0, 128);
+      case "cuesheet": case "picture": return safe(value);
+      case "seekpoint": return /^(?:X|\d+|\d+x|(?:\d+(?:\.\d+)?|\.\d+)s)$/.test(value);
+      case "padding": case "serial-number": case "input-size": return /^\d+$/.test(value);
+      case "tag": return /^[A-Za-z0-9_][A-Za-z0-9_ -]*=.+$/.test(value) && !/[$`]/.test(value);
+      case "tag-from-file": return /^[A-Za-z0-9_][A-Za-z0-9_ -]*=.+$/.test(value) && !/[$`]/.test(value);
+      case "sign": return value === "signed" || value === "unsigned";
+      case "endian": return value === "big" || value === "little";
+      case "channels": return intIn(value, 1, 8);
+      case "bps": return intIn(value, 4, 32);
+      case "sample-rate": return intIn(value, 1, 655350);
+      default: return false;
+    }
+  };
+  const shortValue = (letter: string, value: string): boolean => {
+    switch (letter) {
+      case "o": return valueOk("output-name", value);
+      case "l": return valueOk("max-lpc-order", value);
+      case "b": return valueOk("blocksize", value);
+      case "r": return valueOk("rice-partition-order", value);
+      case "A": return valueOk("apodization", value);
+      case "q": return valueOk("qlp-coeff-precision", value);
+      case "j": return valueOk("threads", value);
+      case "S": return valueOk("seekpoint", value);
+      case "P": return valueOk("padding", value);
+      case "T": return valueOk("tag", value);
+      default: return false;
+    }
+  };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!ended && word === "--") { ended = true; continue; }
+    if (!ended && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (/^compression-level-[0-8]$/.test(name)) {
+        if (value !== undefined) return [];
+        continue;
+      }
+      if (longFlags.has(name)) {
+        if (value !== undefined) return [];
+        if (name === "decode") decode = true;
+        if (name === "ogg") ogg = true;
+        if (name === "no-ogg") ogg = false;
+        if (name === "force-raw-format") { forceRaw = true; derivedExt = ".raw"; }
+        if (name === "force-aiff-format") derivedExt = ".aiff";
+        if (name === "force-rf64-format") derivedExt = ".rf64";
+        if (name === "force-wave64-format") derivedExt = ".w64";
+        continue;
+      }
+      if (value === undefined) value = args[++at];
+      if (value === undefined || value === "" || !valueOk(name, value)) return [];
+      continue;
+    }
+    if (!ended && word.startsWith("-") && word !== "-") {
+      const cluster = word.slice(1);
+      for (let i = 0; i < cluster.length; i++) {
+        const letter = cluster[i]!;
+        if (/^[0-8]$/.test(letter)) continue;
+        if ("dfswVmMepF".includes(letter)) {
+          if (letter === "d") decode = true;
+          continue;
+        }
+        if ("olbrAqjSPT".includes(letter)) {
+          const value = cluster.slice(i + 1) || args[++at];
+          if (value === undefined || value === "" || !shortValue(letter, value)) return [];
+          break;
+        }
+        return [];
+      }
+      continue;
+    }
+    positionals.push(word);
+  }
+  if (positionals.length > 1) return [];
+  const input = positionals[0];
+  if (input === undefined) return output === undefined ? [] : [output];
+  if (input === "-") return output === undefined ? [] : [output];
+  if (!safe(input)) return [];
+  const ext = path.extname(input).toLowerCase();
+  if (decode) {
+    if (![".flac", ".oga", ".ogg"].includes(ext)) return [];
+  } else if (!forceRaw && ![".wav", ".w64", ".rf64", ".aif", ".aiff", ".flac", ".oga", ".ogg", ".raw"].includes(ext)) return [];
+  if (output !== undefined) return [output];
+  if (!decode && ogg) return [];
+  const targetExt = decode ? (derivedExt ?? ".wav") : ".flac";
+  return [ext === "" ? `${input}${targetExt}` : `${input.slice(0, -ext.length)}${targetExt}`];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
+    const [tool, ...args] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const flac = tool === "flac" ? flacWrites(args) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...flac].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
