@@ -30,6 +30,7 @@ schema DueRow {
   readonly comment_id: number | null
   readonly updated_at: string
   readonly next_check_at: string | null
+  readonly auto_close_at: string | null
   readonly stable_minor: string
   readonly asked_at: string
   readonly paid_at: string | null
@@ -89,7 +90,7 @@ export effect function dispatchFeeChecks() {
   const later = try isoAt(nowMillis + askLeaseMillis)
   const settings = try projectSettings()
   const settingOn = JSON.stringify([...settings].filter(([, setting]) => feeSettingOn(setting)).map(([projectId]) => projectId))
-  const due = try rows(DueRow, sql`SELECT g.repository_id, g.pull_number, g.installation_id, g.owner, g.repo, i.project_id, i.item, g.state, g.reason, g.comment_id, g.updated_at, g.next_check_at, i.stable_minor, i.asked_at, i.paid_at, i.outcome
+  const due = try rows(DueRow, sql`SELECT g.repository_id, g.pull_number, g.installation_id, g.owner, g.repo, i.project_id, i.item, g.state, g.reason, g.comment_id, g.updated_at, g.next_check_at, g.auto_close_at, i.stable_minor, i.asked_at, i.paid_at, i.outcome
     FROM slopbot_fee_gates g
     JOIN submission_fee_items i ON i.repository_id = g.repository_id AND i.pull_number = g.pull_number
     WHERE (g.next_check_at IS NOT NULL AND g.next_check_at <= ${at})
