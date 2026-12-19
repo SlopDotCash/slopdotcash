@@ -154,7 +154,7 @@ lemma RunFacts(t: string, i: int)
 lemma JoinNoWwwDot(t: string, i: int, r: string)
   requires 0 <= i < |t|
   requires r == neutralizedFrom(t, i + 1)
-  requires forall k: int :: 0 <= k < |r| ==> !unsafeAt(r, k)
+  requires forall k: int :: 1 <= k < |r| ==> !unsafeAt(r, k)
   ensures forall k: int :: 0 <= k < |neutralizedFrom(t, i)| ==> !wwwDotAt(neutralizedFrom(t, i), k)
 {
   PieceFacts(t, i);
@@ -191,7 +191,10 @@ lemma NeutralizedFromFacts(t: string, i: int)
   ensures i < |t| && (t[i] as int) == 47 ==> (|neutralizedFrom(t, i)| >= 2 <==> i + 1 < |t|)
   ensures i + 1 < |t| && (t[i] as int) == 47 && (t[i + 1] as int) == 60 ==> (neutralizedFrom(t, i)[1] as int) == 38
   ensures i + 1 < |t| && (t[i] as int) == 47 && (t[i + 1] as int) != 60 ==> (neutralizedFrom(t, i)[1] as int) == (t[i + 1] as int)
-  ensures forall k: int :: 0 <= k < |neutralizedFrom(t, i)| ==> !unsafeAt(neutralizedFrom(t, i), k)
+  // From index 1 on the output carries its own preceding character; index 0
+  // is safe when i == 0, but a suffix starting at a GH- inside a word
+  // ("HIGH-123" from the G) only reads safe with that preceding character.
+  ensures forall k: int :: (1 <= k < |neutralizedFrom(t, i)| || (i == 0 && 0 <= k < |neutralizedFrom(t, i)|)) ==> !unsafeAt(neutralizedFrom(t, i), k)
   decreases |t| - i
 {
   if i < |t| {
@@ -208,11 +211,24 @@ lemma NeutralizedFromFacts(t: string, i: int)
     if c == 47 && i + 1 < |t| {
       assert !wwwDotAt(t, i + 1);
     }
-    forall k: int | 0 <= k < |n|
+    forall k: int | 1 <= k < |n| || (i == 0 && 0 <= k < |n|)
       ensures !unsafeAt(n, k)
     {
-      if k >= |p| {
+      if k > |p| {
         ShiftUnsafe(p, r, k - |p|);
+      } else if k == |p| {
+        // The boundary: r[0] may start a GH- that was inside a word in t
+        // (preceding character t[i], a word character, piece(t, i) the
+        // single character), in which case n[k - 1] is that word character
+        // and ghRefAt(n, k) is false; every other unsafe shape at the
+        // boundary is unsafe in r from index 1 or is wwwDotAt, excluded
+        // by JoinNoWwwDot.
+        ShiftUnsafe(p, r, 0);
+        if ghRefAt(n, k) {
+          assert !isWordChar(n[k - 1] as int);
+          assert ghRefAt(t, i + 1);
+          assert |piece(t, i + 1)| == 2;
+        }
       } else {
         assert n[k] == p[k];
         if k + 1 < |p| {
@@ -251,8 +267,10 @@ lemma NeutralizedFromFacts(t: string, i: int)
               assert n[3] == neutralizedFrom(t, i + 3)[0];
               NeutralizedFromFacts(t, i + 3);
               assert (t[i + 3] as int) == (n[3] as int);
-              assert ghRefAt(t, i);
-              assert |p| == 2;
+              if i == 0 || !isWordChar(t[i - 1] as int) {
+                assert ghRefAt(t, i);
+                assert |p| == 2;
+              }
             }
           }
           if c == 58 && |n| > 2 && (n[1] as int) == 47 {
