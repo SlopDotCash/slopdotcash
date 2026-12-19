@@ -128,7 +128,13 @@ effect function walkDeliveries(summary: RedeliverySummary) {
         continue
       }
       if (walk.top === null) {
-        if (age < redeliverySettleSeconds) continue
+        if (age < redeliverySettleSeconds) {
+          if (acceptedDeliveryStatus(entry.status_code)) {
+            acceptedLater.add(entry.guid)
+            if (entry.redelivery) try markAccepted(entry.guid, at)
+          }
+          continue
+        }
         walk = { ...walk, top: order }
       }
       if (order <= scan.examined || age > redeliveryWindowSeconds) {
