@@ -146,7 +146,10 @@ export function money(minor: string, terms: Pick<CaseTerms, "currency" | "decima
 
 /** @throws {never} */
 export function caseTitle(record: Pick<SecurityCase, "id" | "advisory">): string {
-  return record.advisory?.ghsa ?? `Case ${record.id.slice(-8)}`;
+  const ghsa = record.advisory?.ghsa.trim() ?? "";
+  if (ghsa !== "") return ghsa;
+  const id = record.id.trim().slice(-8);
+  return id === "" ? "Case" : `Case ${id}`;
 }
 
 /** @throws {never} */
@@ -244,8 +247,8 @@ export function eventActor(kind: string): Actor {
 
 /** @throws {never} */
 export function ownerResponse(record: SecurityCase): string | null {
-  const event = [...(record.events ?? [])].reverse().find((entry) => responseKinds.has(entry.kind) && entry.reason);
-  return event?.reason ?? null;
+  const event = [...(record.events ?? [])].reverse().find((entry) => responseKinds.has(entry.kind) && entry.reason?.trim());
+  return event?.reason?.trim() ?? null;
 }
 
 /** @throws {never} */
