@@ -166,5 +166,18 @@ layer(World, { timeout: "120 seconds" })((it) => {
     const rest = try run(t0 + 65 * minute)
     const after = try run(t0 + 70 * minute)
     try same({ capped: capped.posts.length, cappedNewest: capped.posts[0], rest: rest.posts, after: after.posts }, { capped: 100, cappedNewest: big(1104), rest: [big(1004), big(1003), big(1002), big(1001), big(1000)], after: [] })
+
+    try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan")]))
+    world.entries = [
+      entry(2002, "h", 200, t0 + 88 * minute, true),
+      entry(2001, "h", 503, t0 + 60 * minute),
+      entry(2000, "i", 503, t0 + 59 * minute),
+    ]
+    const fresh = try run(t0 + 90 * minute)
+    try same({ posts: fresh.posts, skipped: fresh.skipped }, { posts: [big(2000)], skipped: 1 })
+    try same(try records(), [
+      { guid: "h", attempts: 0, last_redelivered: 0, accepted: 1 },
+      { guid: "i", attempts: 1, last_redelivered: t0 + 59 * minute, accepted: 0 },
+    ])
   })
 })
