@@ -273,11 +273,51 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The files a documented `optipng [options] [--] files...` run writes: each `.png` operand in place, under `-dir`, or the single `-out` file; nothing for `-simulate`, help/version, `-backup`/`-keep`, an external-format operand without `-out`, or an unrecognized option. */
+function optipngWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "optipng" || words.some((word) => /[*?[\]$`]/.test(word))) return [];
+  const noValue = new Set(["-clobber", "-fix", "-force", "-preserve", "-quiet", "-silent", "-verbose", "-full", "-nb", "-nc", "-np", "-nx", "-nz", "-snip"]);
+  const operands: string[] = [];
+  let out: string | undefined, outDir: string | undefined, optionsEnded = false;
+  const valueOk = (name: string, value: string) =>
+    name === "strip" ? value === "all"
+    : name === "o" ? /^\d+$/.test(value)
+    : name === "i" ? /^[01]$/.test(value)
+    : name === "zw" ? /^\d+k?$/.test(value)
+    : /^\d+(?:[-,]\d+)*$/.test(value);
+  for (let at = 1; at < words.length; at++) {
+    const word = words[at]!;
+    if (!optionsEnded && word === "--") { optionsEnded = true; continue; }
+    if (optionsEnded || !word.startsWith("-") || word === "-") { operands.push(word); continue; }
+    if (["-simulate", "-help", "-h", "-?", "-version", "-v", "-backup", "-keep"].includes(word)) return [];
+    if (noValue.has(word)) continue;
+    const equals = /^-(dir|out|o|f|i|zc|zm|zs|zw|strip)=(.+)$/.exec(word);
+    const attached = equals ? undefined : /^-(o|f|i|zc|zm|zs|zw)(\d[\d,-]*k?)$/.exec(word);
+    const separate = equals || attached ? undefined : /^-(dir|out|o|f|i|zc|zm|zs|zw|strip)$/.exec(word);
+    const match = equals ?? attached ?? separate;
+    if (!match) return [];
+    const value = separate ? words[++at] : match[2]!;
+    if (value === undefined || value.startsWith("~")) return [];
+    if (match[1] === "out" || match[1] === "dir") {
+      if ((match[1] === "out" ? out : outDir) !== undefined) return [];
+      if (match[1] === "out") out = value; else outDir = value;
+    } else if (!valueOk(match[1]!, value)) return [];
+  }
+  if (!operands.length || operands.some((operand) => operand === "-" || operand.startsWith("~"))) return [];
+  if (out !== undefined) return operands.length === 1 ? [path.resolve(dir, out)] : [];
+  if (operands.some((operand) => !/^[^/]+\.png$/i.test(path.basename(operand)) || path.basename(operand).length <= 4)) return [];
+  return operands.map((operand) => outDir === undefined ? path.resolve(dir, operand) : path.resolve(dir, outDir, path.basename(operand)));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files an `optipng` run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [
+      ...[...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)),
+      ...optipngWrites(command(words), dir),
+    ];
   });
 }
 
