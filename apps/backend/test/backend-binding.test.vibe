@@ -257,6 +257,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const challenged = try pay(member, "bind-challenge", request)
     const typed = field(challenged, "typedData") as { readonly domain: Record<string, unknown>; readonly message: Record<string, string> }
     const expiresAt = typed.message.expiresAt ?? ""
+    const misnamed = ["", "   ", "EIP712Domain", "Foo"].map((primaryType) => Schema.is(BindingChallenge)({ claimId: field(challenged, "claimId"), typedData: { ...typed, primaryType } }))
     const signature = try evmSign(evmKey, try consentDigest(challenged))
     const consent = { ...request, expectedVersion: String(chainVersion), expiresAt, signature }
 
@@ -272,14 +273,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same({
       wallet: wallet.authorized,
       refused: [outcome(unknownVault), outcome(foreignClaim), outcome(extraField), outcome(tooSoon), outcome(tooLate), outcome(otherSigner), outcome(highS)],
-      challenged: [challenged.status, field(challenged, "claimId"), typed.domain, { ...typed.message, expiresAt: Number(expiresAt) - now >= 90 * 86400 - 60 }],
+      challenged: [challenged.status, field(challenged, "claimId"), typed.domain, { ...typed.message, expiresAt: Number(expiresAt) - now >= 90 * 86400 - 60 }, Schema.is(BindingChallenge)(challenged.body), misnamed],
       authorized: [authorized.status, authorized.body, repeated.status],
       stored: stored.map((row) => ({ ...row, v: ["1b", "1c"].includes(String(row.v)) })),
       chain: [...new Set(rpcCalls)],
     }, {
       wallet: [200, null],
       refused: [[400, "unknown_deployment"], [409, "claim_not_current"], [400, "invalid_request"], [400, "authorization_expires_too_soon"], [400, "authorization_expires_too_late"], [403, "wallet_signature_required"], [403, "wallet_signature_required"]],
-      challenged: [200, wallet.claimId, { name: "SlopProjectEscrow", version: "5", chainId: "84532", verifyingContract: evmVault }, { actorId: "301", destination, expectedVersion: "3", claimDigest: typed.message.claimDigest, expiresAt: true }],
+      challenged: [200, wallet.claimId, { name: "SlopProjectEscrow", version: "5", chainId: "84532", verifyingContract: evmVault }, { actorId: "301", destination, expectedVersion: "3", claimDigest: typed.message.claimDigest, expiresAt: true }, true, [false, false, false, false]],
       authorized: [200, { authorized: true, expiresAt }, 200],
       stored: [{ claim_id: wallet.claimId, network: "base-sepolia", vault: evmVault, chain_id: "84532", expected_version: "3", expires_at: expiresAt, v: true }],
       chain: ["eth_chainId", "eth_call"],

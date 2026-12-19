@@ -41,10 +41,9 @@ export schema BindingMessageView {
   readonly expiresAt: string
 }
 
-const BindingTypedDataNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema BindingTypedDataView {
   readonly types: BindingTypesView
-  readonly primaryType: BindingTypedDataNonemptyText
+  readonly primaryType: "DestinationBinding"
   readonly domain: BindingDomainView
   readonly message: BindingMessageView
 }
