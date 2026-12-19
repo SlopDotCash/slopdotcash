@@ -129,6 +129,35 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(cleanedAws).not.toContain("oauthcode123");
   });
 
+  it("redacts Conduitt and Trakyo and LILT and Iteradian API keys and flags them in findSecrets", () => {
+    const hex40 = "0123456789abcdef".repeat(2) + "01234567";
+    const hex64 = "0123456789abcdef".repeat(4);
+    const cases: Array<[string, string]> = [
+      [`ck_live_${hex40}`, "conduitt-api-key"],
+      [`ck_test_${hex40}`, "conduitt-api-key"],
+      [`tky_live_${"0123456789abcdef".repeat(2)}`, "trakyo-api-key"],
+      [`lilt_${hex40}`, "lilt-api-key"],
+      [`itrd_live_${hex64}`, "iteradian-api-key"],
+      [`itrd_test_${hex64}`, "iteradian-api-key"],
+    ];
+    for (const [token, reason] of cases) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token })).toEqual([{ path: "$.note", reason }]);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "prefixes ck_live_ ck_test_ tky_live_ lilt_ itrd_live_ itrd_test_ mentioned",
+      `ck_live_${"a".repeat(39)}`, `ck_live_${"a".repeat(41)}`,
+      `ck_test_${"b".repeat(39)}`, `ck_test_${"b".repeat(41)}`,
+      `tky_live_${"c".repeat(31)}`, `tky_live_${"c".repeat(33)}`,
+      `lilt_${"d".repeat(39)}`, `lilt_${"d".repeat(41)}`,
+      `itrd_live_${"e".repeat(63)}`, `itrd_live_${"e".repeat(65)}`,
+      `itrd_test_${"f".repeat(63)}`, `itrd_test_${"f".repeat(65)}`,
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+
   it("redacts session credentials and inline auth params the URL path already catches", () => {
     const value = "opaque123456";
     expect(redactHeaders({ "x-session-id": value, "x-request-id": "req1" })).toEqual({
