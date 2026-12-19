@@ -144,6 +144,34 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts GameDesignerX, PicX, Talonic, and Ossprey API keys in free-form strings and payloads", () => {
+    const hex32 = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6";
+    const hex64 = `${hex32}e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2`;
+    const tokens = [`gdx_${hex32}`, `pxsk_${hex32}`, `tlnc_${hex32}`, `ospy_${hex64}`];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets(`leak ${token} end`)).toHaveLength(1);
+      expect(redactPayload({ note: token })).toEqual({ note: "[REDACTED]" });
+    }
+    const benign = [
+      `gdx_${hex32.slice(1)}`,
+      `pxsk_${hex32.slice(1)}`,
+      `tlnc_${hex32.slice(1)}`,
+      `ospy_${hex64.slice(1)}`,
+      `gdx_${hex32}a`,
+      `pxsk_${hex32}a`,
+      `tlnc_${hex32}a`,
+      `ospy_${hex64}a`,
+      `gd_${hex32}`,
+      `pxs_${hex32}`,
+      `tln_${hex32}`,
+      `osp_${hex64}`,
+    ];
+    for (const value of benign) {
+      expect(redactStringSecrets(`ok ${value} end`)).toBe(`ok ${value} end`);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
