@@ -231,12 +231,20 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
   const top = new Map<string, string>();
   const metadata = new Map<string, string>();
   let inMetadata = false;
+  let folded: { readonly key: string; raw: string } | undefined;
 
   for (const rawLine of block.split(/\r?\n/u)) {
     if (rawLine.trim() === "" || rawLine.trimStart().startsWith("#")) continue;
     const isIndented = rawLine.startsWith(" ") || rawLine.startsWith("\t");
     if (isIndented) {
-      if (!inMetadata) return { ok: false, message: `Unexpected indented frontmatter line: ${rawLine.trim()}` };
+      if (!inMetadata) {
+        if (folded === undefined) return { ok: false, message: `Unexpected indented frontmatter line: ${rawLine.trim()}` };
+        folded.raw = `${folded.raw} ${rawLine.trim().replace(/\s+#.*$/u, "")}`;
+        const reparsed = parseScalar(folded.raw);
+        if (reparsed === undefined) return { ok: false, message: `Invalid frontmatter value for "${folded.key}".` };
+        top.set(folded.key, reparsed);
+        continue;
+      }
       const sep = rawLine.indexOf(":");
       if (sep < 0) return { ok: false, message: `Invalid metadata entry: ${rawLine.trim()}` };
       const key = rawLine.slice(0, sep).trim();
@@ -247,6 +255,7 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
       continue;
     }
     inMetadata = false;
+    folded = undefined;
     const sep = rawLine.indexOf(":");
     if (sep < 0) return { ok: false, message: `Invalid frontmatter line: ${rawLine.trim()}` };
     const key = rawLine.slice(0, sep).trim();
@@ -268,6 +277,10 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
     if (parsed === undefined) return { ok: false, message: `Invalid frontmatter value for "${key}".` };
     if (top.has(key)) return { ok: false, message: `Duplicate key in SKILL.md frontmatter: ${key}.` };
     top.set(key, parsed);
+    const plain = rest.trim();
+    if (plain !== "" && !plain.startsWith('"') && !plain.startsWith("'") && !plain.startsWith(">") && !plain.startsWith("|")) {
+      folded = { key, raw: rest.replace(/\s+#.*$/u, "") };
+    }
   }
 
   const name = top.get("name")?.trim();
