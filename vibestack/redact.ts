@@ -150,7 +150,9 @@ function jwkPrivateFieldsInString(text: string): readonly string[] {
 }
 
 function jwkFieldValueRe(fields: readonly string[]): RegExp {
-  const names = fields.filter((f) => f !== "oth").join("|");
+  // RSA `oth` entries carry their own private members `r`/`d`/`t` (RFC 7518
+  // §6.3.2.7); `d` is already listed, so add `r` and `t` for the string path.
+  const names = [...fields.filter((f) => f !== "oth"), ...(fields.includes("oth") ? ["r", "t"] : [])].join("|");
   return new RegExp(`((['"])(?:${names})\\2\\s*:\\s*(['"]))[A-Za-z0-9_-]{8,}(\\3)`, "g");
 }
 
