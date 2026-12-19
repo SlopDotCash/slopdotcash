@@ -144,6 +144,19 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Vertra and HyperJobs and Tether and BRON API keys and flags them in findSecrets", () => {
+    const hex = "0123456789abcdef".repeat(3);
+    const tokens = [`vc_live_${hex}`, `hj_live_${hex}`, `tth_${hex}`, `brk_${hex}`];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `vertra vc_live_ prefix, hyperjobs hj_live_ prefix, tether tth_ prefix, bron brk_ prefix, vc_live_${"a".repeat(47)}, hj_live_${"b".repeat(49)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
