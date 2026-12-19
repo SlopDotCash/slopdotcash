@@ -923,17 +923,29 @@ function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => b
       continue;
     }
     if (onChar(ch, i) === true) return;
-    if (ch === "[" || ch === "{") {
+    if ((ch === "[" || ch === "{") && scalarStart) {
+      // A bracket only opens a flow collection at a scalar start; mid-scalar
+      // it is a literal glob character (character class / brace expansion),
+      // so a following apostrophe stays literal too.
       flowDepth++;
       scalarStart = true;
-    } else if (ch === "]" || ch === "}") {
-      flowDepth = Math.max(0, flowDepth - 1);
+    } else if ((ch === "]" || ch === "}") && flowDepth > 0) {
+      flowDepth--;
       scalarStart = false;
     } else if (ch === "," && flowDepth > 0) {
       scalarStart = true;
-    } else if (ch === ":" && (text[i + 1] === undefined || /[\s[{]/u.test(text[i + 1]!))) {
+    } else if (
+      ch === ":" &&
+      (text[i + 1] === undefined || /[\s[{'"]/u.test(text[i + 1]!))
+    ) {
       scalarStart = true;
-    } else if (!/\s/u.test(ch) && !(ch === "-" && scalarStart)) {
+    } else if (
+      !/\s/u.test(ch) &&
+      !(ch === "-" && scalarStart && flowDepth === 0 && (text[i + 1] === undefined || /\s/u.test(text[i + 1]!)))
+    ) {
+      // A leading "-" only keeps the scalar start when it is the block
+      // sequence indicator (outside flow, followed by space or end of
+      // line); "-'a/*" is a plain scalar whose apostrophe is literal.
       scalarStart = false;
     }
   }
