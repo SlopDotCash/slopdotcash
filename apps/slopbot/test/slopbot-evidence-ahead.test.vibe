@@ -11,6 +11,7 @@ import { asFetch } from "@repo/platform/testing/quotes"
 import { graphqlClient } from "@repo/points/collect"
 import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { historyOrigin, workUnitHistoryPath } from "@repo/ports/slopbot"
+import { evidenceAheadOf } from "../src/value/collect/evidenceAhead.vibe"
 import { collectValueInputs } from "../src/value/collect/inputs.vibe"
 import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
 import { historyIdentity, journalUnserved, recordedConsole } from "./support/collectWorld.vibe"
@@ -199,5 +200,30 @@ describe(`Collect pull request evidence beside the in-order reader (${rule})`, (
       try decided(recorded, true, reads)
       try same({ identity: count(reads, /^\/repos\/ada\/widgets$/u), header: count(reads, /\/commits\/[a-f0-9]{40}\?per_page=1$/u) }, { identity: 1, header: 0 })
     }
+  }, 90_000)
+
+  it.live("planning resumes after queued reads are discarded as stale", () => effect {
+    const gate = try Deferred.make<void>()
+    const plannedPositions: number[] = []
+    effect function read(position: number) {
+      try Deferred.await(gate)
+      return position
+    }
+    const ahead = evidenceAheadOf(read)
+    effect function untilPlanned(count: number) {
+      for (let tries = 0; tries < 200 && plannedPositions.length < count; tries += 1) try Effect.sleep("10 millis")
+    }
+    try ahead.start(30, (position) => {
+      plannedPositions.push(position)
+      return [{ key: `k${position}`, position, request: position }]
+    })
+    try untilPlanned(12)
+    try same(plannedPositions.length, 12)
+    try ahead.advance(13)
+    try Effect.sleep("100 millis")
+    try Deferred.succeed(gate, undefined)
+    try untilPlanned(20)
+    try same(plannedPositions.length >= 20, true)
+    try ahead.stop()
   }, 90_000)
 })
