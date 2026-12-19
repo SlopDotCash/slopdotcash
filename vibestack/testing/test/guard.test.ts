@@ -52,7 +52,6 @@ describe("shell comments", () => {
   });
 });
 
-
 describe("shellWrites heif-enc", () => {
   it("counts the output file a heif-enc run writes", () => {
     for (const [command, output] of [
