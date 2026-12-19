@@ -51,3 +51,62 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("file-placement verbs", () => {
+  it("counts what cp, mv, ln, install, touch, mkdir and rsync put down as writes", () => {
+    const writes: [string, string[]][] = [
+      ["cp notes.txt spec/lock.json", ["/repo/spec/lock.json"]],
+      ["cp a.txt b.txt test/traces/", ["/repo/test/traces/a.txt", "/repo/test/traces/b.txt"]],
+      ["cp -t test/traces a.txt b.txt", ["/repo/test/traces/a.txt", "/repo/test/traces/b.txt"]],
+      ["cp --target-directory=test/traces a.txt", ["/repo/test/traces/a.txt"]],
+      ["cp --target-directory test/traces a.txt", ["/repo/test/traces/a.txt"]],
+      ["cp -S .bak a.txt build/", ["/repo/build/a.txt"]],
+      ["cp -- notes.txt spec/lock.json", ["/repo/spec/lock.json"]],
+      ["mv notes.txt spec/lock.json", ["/repo/spec/lock.json"]],
+      ["mv -t .spec-cache a.txt", ["/repo/.spec-cache/a.txt"]],
+      ["install -m 644 notes.txt spec/lock.json", ["/repo/spec/lock.json"]],
+      ["install -t test/traces notes.txt", ["/repo/test/traces/notes.txt"]],
+      ["install -d .spec-cache/sub", ["/repo/.spec-cache/sub"]],
+      ["install --directory build/x build/y", ["/repo/build/x", "/repo/build/y"]],
+      ["ln -s /tmp/x spec/lock.json", ["/repo/spec/lock.json"]],
+      ["ln -t test/traces notes.txt", ["/repo/test/traces/notes.txt"]],
+      ["ln /tmp/x", ["/repo/x"]],
+      ["touch spec/lock.json", ["/repo/spec/lock.json"]],
+      ["touch -d @0 .spec-cache/x", ["/repo/.spec-cache/x"]],
+      ["touch -r ref.txt a.txt b.txt", ["/repo/a.txt", "/repo/b.txt"]],
+      ["mkdir -p .spec-cache/sub", ["/repo/.spec-cache/sub"]],
+      ["mkdir -m 755 build/x", ["/repo/build/x"]],
+      ["rsync -a notes.txt spec/lock.json", ["/repo/spec/lock.json"]],
+      ["rsync -av --exclude '*.log' notes.txt test/traces/", ["/repo/test/traces/notes.txt"]],
+      ["rsync -av src/ build/", ["/repo/build"]],
+    ];
+    for (const [command, expected] of writes) expect(shellWrites(command, "/repo")).toEqual(expected);
+  });
+
+  it("does not count sources, remote destinations or a lone operand as writes", () => {
+    for (const command of [
+      "cp spec/lock.json notes.txt",
+      "ln -s spec/lock.json link.json",
+      "rsync -a notes.txt user@host:/srv/x",
+      "rsync -e ssh -av notes.txt host:/srv/",
+      "cp notes.txt",
+      "echo cp notes.txt spec/lock.json",
+    ]) {
+      expect(shellWrites(command, "/repo")).not.toContain("/repo/spec/lock.json");
+    }
+    expect(shellWrites("cp spec/lock.json notes.txt", "/repo")).toEqual(["/repo/notes.txt"]);
+    expect(shellWrites("rsync -a notes.txt user@host:/srv/x", "/repo")).toEqual([]);
+    expect(shellWrites("cp notes.txt", "/repo")).toEqual([]);
+  });
+
+  it("asks or refuses placement onto evidence and tool-owned files, and allows the rest", () => {
+    const kind = (command: string) => decide({ tool: "Bash", command, cwd: `${import.meta.dirname}/../../..` }).kind;
+    expect(kind("cp notes.txt spec/lock.json")).toBe("deny");
+    expect(kind("mv a.txt .spec-cache/x")).toBe("deny");
+    expect(kind("touch test/traces/run.json")).toBe("ask");
+    expect(kind("cp -t test/traces a.txt")).toBe("ask");
+    expect(kind("cp notes.txt copy.txt")).toBe("allow");
+    expect(kind("mkdir -p build/out")).toBe("allow");
+    expect(kind("rsync -a src/ build/")).toBe("allow");
+  });
+});
