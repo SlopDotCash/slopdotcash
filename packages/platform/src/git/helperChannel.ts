@@ -11,7 +11,7 @@ export type HelperReply =
 
 export interface HelperProcess {
   /** @throws {never} */
-  send(request: HelperRequest): void;
+  send(request: HelperRequest): boolean;
   /** @throws {never} */
   close(): void;
   /** @throws {never} */
@@ -43,10 +43,13 @@ export function startHelper(program: URL, execArgv: ReadonlyArray<string>, onRep
   });
   return {
     send: (request) => {
+      if (ended || !child.connected) return false;
       try {
         child.send(request, unsent);
+        return true;
       } catch {
         end("could not be asked");
+        return false;
       }
     },
     close: () => {
