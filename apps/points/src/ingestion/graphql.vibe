@@ -266,6 +266,23 @@ export effect function executeNodeBatch(document: string, ids: ReadonlyArray<str
   }
 }
 
+function outgoing(authority: string, token: Redacted.Redacted<string>, document: string, variables: Variables, restPath: string | undefined) {
+  const headers = { accept: "application/vnd.github+json", authorization: `Bearer ${Redacted.value(token)}`, "content-type": "application/json", "user-agent": graphqlUserAgent, "x-github-api-version": "2022-11-28" }
+  if (restPath !== undefined) return HttpClientRequest.get(`${authority}${restPath}`, { headers })
+  return HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(`${authority}/graphql`, { headers }), { query: document, variables })
+}
+
+function limitedDiscussionDelay(status: number, headers: Readonly<Record<string, string>>, secondary: number | undefined, now: number): { readonly answer: ProbeAnswer; readonly delay: number | undefined } {
+  const primary = headers["x-ratelimit-remaining"] === "0"
+  const rawRetry = headers["retry-after"]
+  const retryAfter = rawRetry !== undefined && decimalHeader.test(rawRetry) && Number.isSafeInteger(Number(rawRetry) * 1_000) ? Number(rawRetry) * 1_000 : undefined
+  if (!primary && secondary === undefined && retryAfter === undefined && status !== 429) return { answer: "ProbeForbidden", delay: undefined }
+  const primaryDelay = rateLimitHints(headers, now).primaryDelay
+  const reset = primary && primaryDelay > 0 ? primaryDelay : undefined
+  const unhinted = status === 429 && !primary && secondary === undefined && retryAfter === undefined ? 60_000 : 0
+  return { answer: "ProbeRateLimited", delay: primary && reset === undefined ? undefined : Math.max(reset ?? 0, secondary ?? 0, retryAfter ?? 0, unhinted) }
+}
+
 export function graphqlClient(options: GraphqlOptions) {
   return Layer.effect(Graphql, effect {
     const timeoutMs = options.requestTimeoutMs ?? graphqlRequestTimeoutMs
@@ -327,12 +344,6 @@ export function graphqlClient(options: GraphqlOptions) {
       rateLimit = { ...current, cost: 0, consumedDuringRun: consumedCost, remaining: current.limit }
     }
 
-    function outgoing(document: string, variables: Variables, restPath: string | undefined) {
-      const headers = { accept: "application/vnd.github+json", authorization: `Bearer ${Redacted.value(token)}`, "content-type": "application/json", "user-agent": graphqlUserAgent, "x-github-api-version": "2022-11-28" }
-      if (restPath !== undefined) return HttpClientRequest.get(`${authority}${restPath}`, { headers })
-      return HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(`${authority}/graphql`, { headers }), { query: document, variables })
-    }
-
     effect function exchanged(request: HttpClientRequest.HttpClientRequest, label: string, limitMs: number = timeoutMs) {
       const read = effect {
         const response = try client.execute(request)
@@ -361,7 +372,7 @@ export function graphqlClient(options: GraphqlOptions) {
       for (let attempt = 1; attempt <= maxGraphqlRequestAttempts; attempt += 1) {
         if (restPath === undefined) try ensureBudget(1)
         requests += 1
-        const exchange = try exchanged(outgoing(document, active, restPath), label)
+        const exchange = try exchanged(outgoing(authority, token, document, active, restPath), label)
         if (exchange.kind === "transient") {
           if (attempt === maxGraphqlRequestAttempts) {
             const message = exchange.timedOut
@@ -470,16 +481,8 @@ export function graphqlClient(options: GraphqlOptions) {
 
     effect function limitedDiscussion(budget: Budget, status: number, headers: Readonly<Record<string, string>>, body: string, deadlineMs: number) {
       const secondary = try secondaryRateLimitDelayMs(status, headers, body)
-      const primary = headers["x-ratelimit-remaining"] === "0"
-      const rawRetry = headers["retry-after"]
-      const retryAfter = rawRetry !== undefined && decimalHeader.test(rawRetry) && Number.isSafeInteger(Number(rawRetry) * 1_000) ? Number(rawRetry) * 1_000 : undefined
-      if (!primary && secondary === undefined && retryAfter === undefined && status !== 429) return try deferredDiscussion(budget, "ProbeForbidden", undefined, deadlineMs)
-      const now = try Clock.currentTimeMillis
-      const primaryDelay = rateLimitHints(headers, now).primaryDelay
-      const reset = primary && primaryDelay > 0 ? primaryDelay : undefined
-      const unhinted = status === 429 && !primary && secondary === undefined && retryAfter === undefined ? 60_000 : 0
-      const delay = primary && reset === undefined ? undefined : Math.max(reset ?? 0, secondary ?? 0, retryAfter ?? 0, unhinted)
-      return try deferredDiscussion(budget, "ProbeRateLimited", delay, deadlineMs)
+      const { answer, delay } = limitedDiscussionDelay(status, headers, secondary, try Clock.currentTimeMillis)
+      return try deferredDiscussion(budget, answer, delay, deadlineMs)
     }
 
     effect function referenceDiscussion(variables: DiscussionVariables, deadlineMs: number) {
@@ -490,7 +493,7 @@ export function graphqlClient(options: GraphqlOptions) {
       const limitMs = Math.min(timeoutMs, deadlineMs - startedAt)
       if (limitMs <= 0) return null
       requests += 1
-      const exchange = exchanged(outgoing(historicalDiscussionQuery, { ...variables }, undefined), "GitHub GraphQL", limitMs) catch effect (error) => {
+      const exchange = exchanged(outgoing(authority, token, historicalDiscussionQuery, { ...variables }, undefined), "GitHub GraphQL", limitMs) catch effect (error) => {
         if (error._tag === "GraphqlBoundary") return { kind: "transient", timedOut: false } satisfies Exchange
         throw error
       }
