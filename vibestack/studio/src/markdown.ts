@@ -45,7 +45,11 @@ const orderKey = (file: string, specDir = "spec") => {
   if (file === rootIndex) return "/";
   return file.replace(/\/index\.md$/, "/");
 };
-export const specOrder = (a: string, b: string, specDir = "spec") => orderKey(a, specDir).localeCompare(orderKey(b, specDir));
+export const specOrder = (a: string, b: string, specDir = "spec") => {
+  const left = orderKey(a, specDir);
+  const right = orderKey(b, specDir);
+  return left < right ? -1 : left > right ? 1 : 0;
+};
 
 /**
  * The outline of a spec's text. Numbers run from 1 in the order of the text, and each story and rule keeps the key it
