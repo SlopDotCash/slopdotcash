@@ -52,41 +52,41 @@ const timeFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "sh
 
 /** @throws {never} */
 export function kindLabel(kind: string): string {
-  return checkKinds.find(([id]) => id === kind)?.[1] ?? kind;
+  return checkKinds.find(([id]) => id === kind)?.[1] ?? (kind.trim() || "Check");
 }
 
 /** @throws {never} */
 export function verdictLabel(verdict: string): string {
-  return verdicts.find(([id]) => id === verdict)?.[1] ?? verdict;
+  return verdicts.find(([id]) => id === verdict)?.[1] ?? (verdict.trim() || "Verdict");
 }
 
 /** @throws {never} */
 export function phaseLabel(phase: string): string {
-  return phaseLabels[phase] ?? phase;
+  return Object.hasOwn(phaseLabels, phase) ? phaseLabels[phase] : phase.trim() || "Check";
 }
 
 /** @throws {never} */
 export function deadlineLabel(phase: string): string | undefined {
-  return deadlineLabels[phase];
+  return Object.hasOwn(deadlineLabels, phase) ? deadlineLabels[phase] : undefined;
 }
 
 /** @throws {never} */
 export function noticeText(notice: string): string | undefined {
-  return noticeTexts[notice];
+  return Object.hasOwn(noticeTexts, notice) ? noticeTexts[notice] : undefined;
 }
 
 /** @throws {never} */
 export function usdc(minor: string): string {
-  return /^[0-9]{1,30}$/u.test(minor) ? `${formatBaseUnits({ value: BigInt(minor), decimals: 6 })} USDC` : minor;
+  return /^[0-9]{1,30}$/u.test(minor) ? `${formatBaseUnits({ value: BigInt(minor), decimals: 6 })} USDC` : minor.trim() || "—";
 }
 
 /** @throws {never} */
 export function sharePercent(shareBps: number): string {
-  return `${(shareBps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+  return Number.isFinite(shareBps) ? `${(shareBps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%` : "—";
 }
 
 /** @throws {never} */
 export function utcTime(iso: string): string {
   const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? iso : `${timeFormat.format(at)} UTC`;
+  return Number.isNaN(at.getTime()) ? iso.trim() || "—" : `${timeFormat.format(at)} UTC`;
 }
