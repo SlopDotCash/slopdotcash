@@ -1,6 +1,6 @@
 // spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"
 import { vectors } from "../../kernels/vectors.ts";
-import { builtManifest, changedFields, editorMessages, initialDraft, type ManifestDraft, withProjectField } from "./editor.ts";
+import { builtManifest, changeLabel, changedFields, editorMessages, initialDraft, type ManifestDraft, withProjectField } from "./editor.ts";
 import { appealLabel, availableActions, resultLabel, stateLabel } from "./enforcement.ts";
 import { networkConversions, wellFormedReport } from "./feeReport.ts";
 import { clearEnforcement, decisionEnforcement, feeReport, projects } from "./fixtures.ts";
@@ -117,4 +117,19 @@ export const enforcementLabelsNameOnlyKnownStates = vectors<string, string>(
     ["appeal:toString", "toString"],
   ],
   (name) => name.startsWith("result:") ? resultLabel(name.slice(7)) : name.startsWith("appeal:") ? appealLabel(name.slice(7)) : stateLabel(name),
+);
+
+
+export const editorChangeLabelsNameOnlyKnownFields = vectors<string, string>(
+  [
+    ["name", "Project name"],
+    ["listingTier", "Discovery placement"],
+    ["customField", "custom Field"],
+    ["toString", "to String"],
+    ["constructor", "constructor"],
+    ["__proto__", "__proto__"],
+    ["hasOwnProperty", "has Own Property"],
+    ["valueOf", "value Of"],
+  ],
+  changeLabel,
 );
