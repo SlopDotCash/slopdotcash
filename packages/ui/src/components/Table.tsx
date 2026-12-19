@@ -24,8 +24,9 @@ const arrows = { ascending: ArrowUp, descending: ArrowDown, none: ArrowUpDown };
 
 /** Rows of values in columns. A wide table scrolls sideways within a region a keyboard can reach. */
 export function Table({ label, className, ...props }: TableProps) {
+  const shownLabel = typeof label === "string" && label.trim() ? label.trim() : "Table";
   return (
-    <div role="region" aria-label={label} tabIndex={0} className={cn(focusRing, "w-full overflow-x-auto border-y border-border")}>
+    <div role="region" aria-label={shownLabel} tabIndex={0} className={cn(focusRing, "w-full overflow-x-auto border-y border-border")}>
       <table className={cn("w-full caption-top text-sm", className)} {...props} />
     </div>
   );
@@ -48,9 +49,13 @@ export function TableRow({ className, ...props }: TableRowProps) {
 
 /** A column header; with `onSort` it sorts the rows and says in which order through `aria-sort`. */
 export function TableHead({ sort, onSort, scope = "col", className, children, ...props }: TableHeadProps) {
-  const Arrow = arrows[sort ?? "none"];
+  const recordedSort = typeof sort === "string" ? sort.trim().toLowerCase() : "";
+  const shownSort = (["ascending", "descending", "none"] as const).find((key) => key === recordedSort);
+  const Arrow = arrows[shownSort ?? "none"];
+  const recordedScope = typeof scope === "string" ? scope.trim().toLowerCase() : "";
+  const shownScope = (["col", "row", "colgroup", "rowgroup"] as const).find((key) => key === recordedScope) ?? "col";
   return (
-    <th scope={scope} aria-sort={sort ?? (onSort && "none")} className={cn(onSort ? "h-11 py-0" : "py-3.75", "px-2.5 text-left font-bold whitespace-nowrap text-foreground", className)} {...props}>
+    <th scope={shownScope} aria-sort={shownSort ?? (onSort ? "none" : undefined)} className={cn(onSort ? "h-11 py-0" : "py-3.75", "px-2.5 text-left font-bold whitespace-nowrap text-foreground", className)} {...props}>
       {onSort ? (
         <button type="button" onClick={onSort} className={cn(focusRing, target, "inline-flex items-center gap-1 rounded-sm hover:text-primary motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
           {children}
