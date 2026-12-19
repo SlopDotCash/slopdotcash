@@ -144,6 +144,115 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts assignment-shaped credentials in free text and config through one table and predicate", () => {
+    const leaks: readonly (readonly [string, string])[] = [
+      ["DB_PASSWORD=Sup3rSecretValue99", "Sup3rSecretValue99"],
+      ["export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI7K7MDENGbPxRfiCYzEXAMPLEKEY", "wJalrXUtnFEMI7K7MDENG"],
+      ["password: hunter2hunter2", "hunter2hunter2"],
+      ["api_key: 'plainkeyvalue12345'", "plainkeyvalue12345"],
+      ['{"client_secret": "jsonsecretvalue42", "name": "app"}', "jsonsecretvalue42"],
+      ["Server=db.internal;User Id=admin;Password=Dsnp4ssw0rdValue;Database=prod", "Dsnp4ssw0rdValue"],
+      ["host=db.internal port=5432 user=admin password=libpqp4ssvalue dbname=prod", "libpqp4ssvalue"],
+      ["deploy --api-key cliflagkeyvalue777 --region eu", "cliflagkeyvalue777"],
+      ["deploy --password=cliequalsvalue888", "cliequalsvalue888"],
+      ["auth_token = spacedtokenvalue123", "spacedtokenvalue123"],
+      ["refresh-token: dashedtokenvalue456", "dashedtokenvalue456"],
+      ["privateKey: camelcasekeyvalue789", "camelcasekeyvalue789"],
+      ["mnemonic: legal winner thank year wave sausage worth useful legal winner thank yellow", "sausage worth"],
+      ["seed_phrase: alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima", "charlie delta"],
+      ["Pwd=odbcpasswordvalue1", "odbcpasswordvalue1"],
+      ["credentials: admin:credpairvalue99", "credpairvalue99"],
+      ["session_id=sessvalue123456; Path=/; HttpOnly", "sessvalue123456"],
+      ["cookie: session=cookievalue12345; theme=dark", "cookievalue12345"],
+      ["x-api-key: headerstylekey123", "headerstylekey123"],
+      ['passphrase = "quoted phrase value 42"', "quoted phrase value"],
+      ["SIGNING_KEY=signingkeyvalue31415\nPORT=8080", "signingkeyvalue31415"],
+      ["webhook_secret=whvalue987654321,other=1", "whvalue987654321"],
+      ["token: 123456", "123456"],
+      ["otp_secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", "JBSWY3DPEHPK3PXP"],
+      ["'password': 'singlequotedvalue5'", "singlequotedvalue5"],
+      ["apiKey=camelapikeyvalue2024", "camelapikeyvalue2024"],
+      ["key: barekeyvalue123", "barekeyvalue123"],
+      ["<password>xmlpassvalue42</password>", "xmlpassvalue42"],
+      ["password := gopassvalue123", "gopassvalue123"],
+      ['"api_key" => "rubypassvalue99"', "rubypassvalue99"],
+      ['{"password_digits": [1, 2, 3, 4]}', "1, 2, 3, 4"],
+      ["pin: 9876", "9876"],
+      ["passcode=passcodevalue1", "passcodevalue1"],
+      ["otp_code: 483920", "483920"],
+      ["user_pin=7391", "7391"],
+      ["db_pwd=hunter2value", "hunter2value"],
+      ["user_passcode=passcodevalue2", "passcodevalue2"],
+      ["totp_code: 112233", "112233"],
+      ["level=info mnemonic: alpha bravo charlie delta echo", "bravo charlie"],
+      ['passphrase = "valid correct horse battery"', "correct horse"],
+      ["password: [hunter2secret]", "hunter2secret"],
+    ];
+    for (const [text, chunk] of leaks) {
+      const scrubbed = redactStringSecrets(text);
+      expect(scrubbed, text).not.toContain(chunk);
+      expect(findSecrets(text).length, text).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed), text).toEqual([]);
+    }
+    // Non-secret neighbours survive.
+    expect(redactStringSecrets("Server=db.internal;Password=Dsnp4ssw0rdValue;Database=prod")).toContain("Database=prod");
+    expect(redactStringSecrets("SIGNING_KEY=signingkeyvalue31415\nPORT=8080")).toContain("PORT=8080");
+    expect(redactStringSecrets("deploy --api-key cliflagkeyvalue777 --region eu")).toContain("--region eu");
+    // The same family is caught on payload, header, and URL surfaces.
+    const payload = { note: "creds password=payloadpass123 end", nested: [{ msg: "api_key: nestedkeyvalue42" }] };
+    expect(JSON.stringify(redactPayload(payload))).not.toContain("payloadpass123");
+    expect(JSON.stringify(redactPayload(payload))).not.toContain("nestedkeyvalue42");
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(2);
+    expect(findSecrets(redactPayload(payload))).toEqual([]);
+    expect(redactHeaders({ "x-debug": "token=headertokenvalue9" })["x-debug"]).not.toContain("headertokenvalue9");
+    expect(redactUrl("https://example.test/cb?q=password%3Durlpassvalue77&page=2")).not.toContain("urlpassvalue77");
+  });
+
+  it("leaves benign assignment-shaped text byte-identical and unflagged", () => {
+    const benign = [
+      "password policy: 12 characters minimum",
+      "token count: 42",
+      "secret ingredient: love",
+      "api key rotation: monthly",
+      "password: required",
+      "password: [REDACTED]",
+      "token: <your-token-here>",
+      "api_key: ${API_KEY}",
+      "password: {{ vault_password }}",
+      "secret: true",
+      "auth: false",
+      "token: null",
+      "password: string",
+      "password: ****",
+      "password: xxxxxxxx",
+      "keyboard: mechanical",
+      "author: someone",
+      "primary_key: 42",
+      "sort_key: name",
+      "monkey: banana",
+      "token_count=42",
+      "max_tokens: 4096",
+      "password field is empty",
+      "the secret: it was the butler",
+      "session_count: 3",
+      "password: %DB_PASSWORD%",
+      "api_key: process.env.API_KEY",
+      "token: undefined",
+      "credentials: none",
+      "password: expired",
+      "deploy --region eu --verbose",
+      "color: red; font-size: 12px",
+      "--token-count 42",
+      "<password>required</password>",
+      "api_key: $API_KEY",
+      "password: <redacted>",
+    ];
+    for (const text of benign) {
+      expect(redactStringSecrets(text), text).toBe(text);
+      expect(findSecrets(text), text).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
