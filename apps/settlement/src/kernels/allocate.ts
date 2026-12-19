@@ -15,7 +15,7 @@ export interface ActorShare {
 
 export type Allocation = { readonly kind: "Allocated"; readonly shares: readonly ActorShare[] } | { readonly kind: "Refused" };
 
-const storable = (recipient: WeightedActor) => Number.isSafeInteger(recipient.actor) && recipient.weight >= 0n;
+const storable = (recipient: WeightedActor) => Number.isSafeInteger(recipient.actor) && recipient.actor > 0 && recipient.weight >= 0n;
 
 /** @throws {never} */
 export function allocate(total: bigint, recipients: readonly WeightedActor[]): Allocation {
