@@ -26,32 +26,37 @@ const contributorStates: Readonly<Record<CycleContributorState, string>> = {
   paid: "Paid",
 };
 
+function stateOf(state: string): string {
+  return state.trim().toLowerCase();
+}
+
 /** @throws {never} */
 export function contributorStateLabel(state: CycleContributorState): string {
-  return contributorStates[state];
+  return contributorStates[stateOf(state) as CycleContributorState];
 }
 
 /** @throws {never} */
 export function cycleStateLabel(state: CycleState): string {
-  return cycleStates[state];
+  return cycleStates[stateOf(state) as CycleState];
 }
 
 /** @throws {never} */
 export function awaitingApproval(cycle: Lifecycle, nowMs: number): boolean {
-  return cycle.state === "review" && cycle.approvedAt === null && cycle.reviewEndsAt !== null && Date.parse(cycle.reviewEndsAt) <= nowMs;
+  return stateOf(cycle.state) === "review" && cycle.approvedAt === null && cycle.reviewEndsAt !== null && Date.parse(cycle.reviewEndsAt) <= nowMs;
 }
 
 /** @throws {never} */
 export function cycleLifecycleLabel(cycle: Lifecycle, nowMs: number): string {
-  return awaitingApproval(cycle, nowMs) ? "Awaiting approval" : cycleStates[cycle.state];
+  return awaitingApproval(cycle, nowMs) ? "Awaiting approval" : cycleStateLabel(cycle.state);
 }
 
 /** @throws {never} */
 export function cycleLifecyclePresentation(cycle: Lifecycle, nowMs: number): StatusProps["presentation"] {
   const label = cycleLifecycleLabel(cycle, nowMs);
-  if (cycle.state === "paid") return { tone: "Positive", icon: "Check", label };
-  if (cycle.state === "wound-up" || awaitingApproval(cycle, nowMs)) return { tone: "Caution", icon: "Clock", label };
-  if (cycle.state === "closed-no-awards") return { tone: "Neutral", icon: "Slash", label };
+  const state = stateOf(cycle.state);
+  if (state === "paid") return { tone: "Positive", icon: "Check", label };
+  if (state === "wound-up" || awaitingApproval(cycle, nowMs)) return { tone: "Caution", icon: "Clock", label };
+  if (state === "closed-no-awards") return { tone: "Neutral", icon: "Slash", label };
   return { tone: "Notice", icon: "Dot", label };
 }
 
