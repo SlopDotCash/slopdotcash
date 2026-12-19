@@ -2,7 +2,7 @@ import { assert, expect, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
 import type { Collection } from "../src/collect/run/pipeline.vibe"
-import { longestPart } from "../src/collect/base/canonical.ts"
+import { longestPart, revivedFromParts } from "../src/collect/base/canonical.ts"
 import { type SavepointMeta, decodeSavepoint, encodeSavepoint, savepointUsable } from "../src/collect/base/savepoint.vibe"
 import { type CollectionBaseFile, type BaseRun, baseUsable, collectionBaseFormat, decodeBase, encodeBase, readBaseFromEnv, writeBaseToEnv } from "../src/collect/base/base.vibe"
 
@@ -88,6 +88,14 @@ it.effect('Evaluator awards keep their file bytes, and undefined entries and big
     assert.isTrue(base.collection.evaluatedContributions?.value.awards[0]?.bytes instanceof Uint8Array)
     assert.include(Exit.isFailure(why) ? String(why.cause) : "", "work: outcomes: at: non-plain object ([object Date])")
   })
+})
+
+it('A saved value that is not the shape its tag names is refused, not read as other bytes or entries (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => {
+  const corrupt: ReadonlyArray<unknown> = [{ "$bytes": [256] }, { "$bytes": [-1] }, { "$bytes": [1.5] }, { "$bytes": "abc" }, { "$parts": [0] }, { "$map": ["ab"] }, { "$map": [[1]] }]
+  const outcomes = corrupt.map((value) => { try { revivedFromParts(value, [42]); return "accepted" } catch { return "refused" } })
+  assert.deepStrictEqual(outcomes, corrupt.map(() => "refused"))
+  assert.deepStrictEqual(revivedFromParts({ "$bytes": [0, 255] }, []), new Uint8Array([0, 255]))
+  assert.deepStrictEqual(revivedFromParts({ "$parts": [0] }, [[1, 2]]), [1, 2])
 })
 
 it('A base whose last full read is in the future is not used (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => {
