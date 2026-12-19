@@ -273,11 +273,147 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+function soxWrites(args: string[]): string[] {
+  const safe = (word: string) => word !== "" && !/[*?[\]~$`]/.test(word) && !word.endsWith("/") && ![ ".", ".."].includes(path.basename(word)) && !word.startsWith("/dev/");
+  const numeric = (word: string) => /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:e-?\d+)?$/i.test(word);
+  const positiveInt = (word: string) => /^[1-9]\d*$/.test(word);
+  const types = new Set("8svx aac aif aifc aiff aiffc al amb amr au avr awb caf cdda cdr cvs cvsd cvu dat dvms f32 f4 f64 f8 fap flac fssd gsm gsrt hcom htk ima ircam la lpc lpc10 lu m4a mat mat4 mat5 maud mid midi mp2 mp3 nist oga ogg opus paf prc pvf raw s1 s16 s2 s24 s3 s32 s4 s8 sb sd2 sds sf sl sln smp snd sndfile sndr sndt sou sox sph sw txw u1 u16 u2 u24 u3 u32 u4 u8 ub ul uw vms voc vox w64 wav wavpcm wma wve xa xi".split(" "));
+  const devices = new Set(["alsa", "ao", "coreaudio", "oss", "ossdsp", "pulseaudio", "sndio"]);
+  const playlists = new Set(["m3u", "pls"]);
+  const encodings = ["signed-integer", "unsigned-integer", "floating-point", "a-law", "u-law", "mu-law", "oki-adpcm", "ima-adpcm", "ms-adpcm", "gsm-full-rate"];
+  const encodingOk = (word: string) => ["signed", "unsigned", "float"].includes(word) || encodings.filter((name) => name.startsWith(word)).length === 1;
+  const effects = new Set("allpass band bandpass bandreject bass bend biquad chorus channels compand contrast crop dcshift deemph delay dither divide downsample earwax echo echos equalizer fade filter fir firfit flanger gain highpass hilbert input input# key loudness lowpass mcompand mixer newfile noiseprof noisered norm oops output output# overdrive pad pan phaser pitch polyphase rabbit rate remix repeat resample restart reverb reverse riaa silence sinc spectrogram speed splice stat stats stretch swap synth tempo treble tremolo trim upsample vad vol".split(" "));
+  interface Operand { word: string; kind: string; type?: string; inputOnly: boolean; outputOnly: boolean }
+  const files: Operand[] = [];
+  let pendingType: string | undefined, pendingInputOnly = false, pendingOutputOnly = false, ended = false, stopAt = -1;
+  const addFile = (word: string, kind: string) => {
+    files.push({ word, kind, type: pendingType, inputOnly: pendingInputOnly, outputOnly: pendingOutputOnly });
+    pendingType = undefined; pendingInputOnly = false; pendingOutputOnly = false;
+  };
+  const valueOk = (name: string, value: string): boolean => {
+    switch (name) {
+      case "buffer": case "input-buffer": case "channels": return positiveInt(value);
+      case "bits": return positiveInt(value) && Number(value) <= 64;
+      case "combine": return ["concatenate", "merge", "mix", "mix-power", "multiply", "sequence"].includes(value);
+      case "play-rate-arg": return /^--?[a-z][a-z-]*$/.test(value);
+      case "plot": return value === "off";
+      case "replay-gain": return ["track", "album", "off"].includes(value);
+      case "temp": return safe(value) || value === "." || value === "..";
+      case "comment-file": pendingOutputOnly = true; return safe(value);
+      case "volume": pendingInputOnly = true; return numeric(value);
+      case "compression": pendingOutputOnly = true; return numeric(value);
+      case "encoding": return encodingOk(value);
+      case "rate": return /^(?:\d+(?:\.\d+)?|\.\d+)k?$/.test(value) && Number(value.replace(/k$/, "")) > 0;
+      case "type":
+        if (!types.has(value) && !devices.has(value) && !playlists.has(value)) return false;
+        pendingType = value;
+        return true;
+      case "endian": return ["little", "big", "swap"].includes(value);
+      case "add-comment": case "comment": pendingOutputOnly = true; return true;
+      default: return false;
+    }
+  };
+  const longValues = new Set(["buffer", "input-buffer", "combine", "play-rate-arg", "plot", "replay-gain", "temp", "volume", "bits", "channels", "encoding", "rate", "type", "endian", "compression", "add-comment", "comment", "comment-file"]);
+  const longFlags = new Set(["clobber", "no-clobber", "no-dither", "guard", "magic", "multi-threaded", "single-threaded", "no-show-progress", "show-progress", "reverse-nibbles", "reverse-bits"]);
+  const shortValues: Record<string, string> = { b: "bits", c: "channels", e: "encoding", r: "rate", t: "type", v: "volume", C: "compression" };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!ended && word === "--") { ended = true; continue; }
+    if (word === ":" || effects.has(word)) {
+      if (files.length < 2) return [];
+      stopAt = at;
+      break;
+    }
+    if (!ended && (word === "-d" || word === "--default-device")) { addFile(word, "device"); continue; }
+    if (!ended && (word === "-n" || word === "--null")) { addFile(word, "null"); continue; }
+    if (!ended && (word === "-p" || word === "--sox-pipe")) { addFile(word, "pipe-out"); continue; }
+    if (!ended && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const attached = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "help" || name === "version" || name === "help-effect" || name === "help-format" || name === "effects-file") return [];
+      if (name === "i" || name === "info") return [];
+      if (name === "norm") {
+        if (attached !== undefined && !numeric(attached)) return [];
+        continue;
+      }
+      if (name === "ignore-length") {
+        if (attached !== undefined) return [];
+        pendingInputOnly = true;
+        continue;
+      }
+      if (name === "no-glob") {
+        if (attached !== undefined) return [];
+        continue;
+      }
+      if (longFlags.has(name)) {
+        if (attached !== undefined) return [];
+        continue;
+      }
+      if (!longValues.has(name)) return [];
+      const value = attached ?? args[++at];
+      if (value === undefined || !valueOk(name, value)) return [];
+      continue;
+    }
+    if (!ended && word.startsWith("-") && word !== "-") {
+      if (word === "-h") return [];
+      const letters = word.slice(1);
+      let ok = true;
+      for (let i = 0; i < letters.length && ok; i++) {
+        const letter = letters[i]!;
+        if ("DGmMqRSTLBxNX".includes(letter)) continue;
+        if (letter === "V") {
+          ok = /^\d*$/.test(letters.slice(i + 1));
+          break;
+        }
+        const name = shortValues[letter];
+        if (!name) { ok = false; break; }
+        const rest = letters.slice(i + 1);
+        const value = rest !== "" ? rest : args[++at];
+        ok = value !== undefined && valueOk(name, value);
+        break;
+      }
+      if (!ok) return [];
+      continue;
+    }
+    if (word === "-") { addFile(word, "stdin"); continue; }
+    if (word.startsWith("|")) {
+      if (/[$`]/.test(word)) return [];
+      addFile(word, "pipe-in");
+      continue;
+    }
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(word)) { addFile(word, "url"); continue; }
+    if (/[$`~]/.test(word) || word.endsWith("/") || [".", ".."].includes(path.basename(word))) return [];
+    if (word.startsWith("/dev/") && word !== "/dev/stdin") return [];
+    addFile(word, /[*?[]/.test(word) ? "glob" : "file");
+  }
+  if (stopAt !== -1) {
+    const rest = args.slice(stopAt);
+    if (rest.some((word) => ["newfile", "spectrogram", "noiseprof", "output#"].includes(word))) return [];
+    if (rest.includes("restart") && !rest.includes(":")) return [];
+  }
+  if (files.length < 2) return [];
+  const output = files.at(-1)!;
+  const inputs = files.slice(0, -1);
+  if (inputs.some((file) => file.outputOnly)) return [];
+  if (output.inputOnly || output.kind !== "file" || !safe(output.word)) return [];
+  if (output.type !== undefined) {
+    if (!types.has(output.type)) return [];
+  } else {
+    const ext = path.extname(output.word).slice(1).toLowerCase();
+    if (!types.has(ext)) return [];
+  }
+  return [output.word];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
+    const [tool, ...args] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const sox = tool === "sox" ? soxWrites(args) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...sox].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
