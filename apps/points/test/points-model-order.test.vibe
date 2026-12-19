@@ -1,0 +1,19 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { uniqueSorted } from "../src/client/snapshot/checks.vibe"
+import { sortedModels } from "../src/score/ranks.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Published model and client lists order by code units, not runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    assert.isTrue("meta/model-aBc".localeCompare("meta/model-Bcd", "en") < 0)
+    assert.deepStrictEqual(uniqueSorted(["meta/model-aBc", "meta/model-Bcd"]), ["meta/model-Bcd", "meta/model-aBc"])
+    assert.deepStrictEqual(uniqueSorted(["meta/model-Bcd", "meta/model-aBc"]), ["meta/model-Bcd", "meta/model-aBc"])
+    assert.deepStrictEqual(sortedModels(["meta/model-aBc", "meta/model-Bcd"]), ["meta/model-Bcd", "meta/model-aBc"])
+    assert.deepStrictEqual(sortedModels(["acme/alpha", "acme/Zeta"]), ["acme/Zeta", "acme/alpha"])
+    assert.deepStrictEqual(uniqueSorted(["acme/alpha", "acme/Zeta"]), ["acme/Zeta", "acme/alpha"])
+    assert.deepStrictEqual(uniqueSorted(["b-model", "a-model", "b-model"]), ["a-model", "b-model"])
+    assert.deepStrictEqual(sortedModels(["b-model", "a-model", "b-model"]), ["a-model", "b-model"])
+    assert.deepStrictEqual(uniqueSorted(["zeta", "alpha"]), ["alpha", "zeta"])
+    assert.deepStrictEqual(sortedModels(["zeta", "alpha"]), ["alpha", "zeta"])
+  })
+})

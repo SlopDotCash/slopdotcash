@@ -248,5 +248,5 @@ export function compareCodeUnits(left: string, right: string): number {
 }
 
 export function uniqueSorted(values: Iterable<string>): ReadonlyArray<string> {
-  return [...new Set(values)].sort((left, right) => left.localeCompare(right, "en"))
+  return [...new Set(values)].sort(compareCodeUnits)
 }
