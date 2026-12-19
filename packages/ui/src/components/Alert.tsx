@@ -21,10 +21,12 @@ export type AlertProps = ComponentProps<"div"> &
  * A message about what just happened, announced as its owning spec decides.
  */
 export function Alert({ variant, announcement = variant === "warn" || variant === "destructive" ? "Assertive" : "Polite", action, className, children, ...props }: AlertProps) {
+  const words = typeof children === "string" ? children.trim() || "Notice" : children;
+  const shownAction = typeof action === "string" && !action.trim() ? null : action;
   return (
-    <div role={announcer[announcement]} className={cn(alertVariants({ variant }), className)} {...props}>
-      <div className="min-w-0 flex-1">{children}</div>
-      {action}
+    <div {...props} role={announcer[announcement]} className={cn(alertVariants({ variant }), className)}>
+      <div className="min-w-0 flex-1">{words}</div>
+      {shownAction}
     </div>
   );
 }
