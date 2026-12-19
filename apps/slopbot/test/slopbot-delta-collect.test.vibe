@@ -1,19 +1,22 @@
 // spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"; spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
-import { webCrypto } from "@repo/platform/crypto"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { outboundVia } from "@repo/platform/http"
 import { temporaryFailure } from "@repo/platform/program"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { auditSample, auditedAt } from "@repo/points/collect"
 import { collect } from "../src/programs/collect.vibe"
+import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
 import { type CollectWorld, collectWorld, inDirectory, recordedConsole } from "./support/collectWorld.vibe"
 import { pruned, retimed, saved } from "./support/deltaBase.ts"
+import { producer } from "./support/evidenceWorker.vibe"
 
 const modes = 'spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"'
 const verify = 'spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"'
 const resume = 'spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it"'
 const audit = 'spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"'
+const equalRecord = `spec/points/census.md, "A pull request read again whose record is the base's keeps its saved value decision"`
 const dayMs = 86_400_000
 
 interface Ran {
@@ -412,6 +415,47 @@ describe(`A failed read is finished by a later run (${resume})`, () => {
         compared: compared.outcome,
         comparedSaved: (try readJson(savepoint))["mode"],
       }, { first: "completed", savedOnce: 1, stage: "everything", mode: "delta", finished: "completed", askedAgain: 0, published: expected, label: "delta", audited: 0, noBase: 1, newBase: false, marked: false, oldBaseKept: true, compared: "completed", comparedSaved: "full" })
+    }
+  })
+})
+
+describe(`A pull request read again whose record is the base's keeps its saved value decision (${equalRecord})`, () => {
+  it.live(`an event its record already shows costs no evidence request and gives the decision a live read gives (${equalRecord})`, () => effect {
+    provide NodeServices.layer, webCrypto {
+      const world = try collectWorld()
+      const id = soloId(world)
+      const listed = try Effect.try(() => world.github.fake.world.repo("ada/widgets"))
+      const pull = try Effect.try(() => world.github.fake.world.pull("ada/widgets", world.solo))
+      const record = {
+        schemaVersion: "slop-value-record:v1", projectId: "widgets", repository: "ada/widgets", repositoryNodeId: listed.nodeId, repositoryDatabaseId: listed.id,
+        pullRequestNodeId: id, pullRequestNumber: world.solo, headSha: pull.headSha, mergeSha: pull.mergeCommit, occurredAt: pull.mergedAt, policySha: pull.headSha,
+        sourceDigest: "f".repeat(64), rubricVersion: valueRubricVersion, assessedAt: "2026-11-01T00:00:00.000Z", ...producer, supersedes: null, revisionReason: null,
+        assessment: { status: "unresolved", tier: null, rationale: "No separate value evidence", dimensions: { alignment: "unknown", impact: "unknown", complexity: "unknown", verification: "unknown", maintenance: "unknown", overlap: "unknown" }, evidenceUrls: [], relatedPullRequests: [], limitations: ["Value not established"], reviews: [] },
+      }
+      const json = JSON.stringify(record)
+      world.feed.rows.set(`single:${world.solo}`, [{ sequence: 1, record_digest: try sha256Hex(json), record_json: json, recorded_at: record.assessedAt }])
+      let cutoffMs = Date.parse(world.cutoffAt)
+      while (auditedAt(try auditSample(id, new Date(cutoffMs).toISOString()), 50)) cutoffMs -= 1000
+      const cutoffAt = new Date(cutoffMs).toISOString()
+      const first = `${world.outputDirectory}/base/first.json`
+      const base = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "full", SLOP_COLLECTION_BASE_OUT: first }, cutoffAt)
+      const delta = (event: string, action: string) => effect {
+        world.feed.events.splice(0, world.feed.events.length, { seq: 1, event, action, repository: "ada/widgets", repositoryNodeId: listed.nodeId, itemNumber: world.solo, nodeIds: [id], receivedAt: world.cutoffAt })
+        const before = world.requests.length
+        const ran = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: first }, cutoffAt)
+        const { source: _source, generatedAt: _generatedAt, ...snapshot } = try readJson(world.leaderboardPath)
+        const evidence = world.requests.slice(before).filter((request) => new URL(request.url).pathname.startsWith(`/repos/ada/widgets/pulls/${world.solo}`)).length
+        return { ...ran, snapshot, evidence, counts: matching(ran.lines, /value decisions: /u)[0] ?? "" }
+      }
+      const shown = try delta("pull_request", "closed")
+      const unshown = try delta("pull_request_review_comment", "created")
+      try same({
+        outcomes: [base.outcome, shown.outcome, unshown.outcome],
+        shown: [shown.evidence, /single reused 1, own change 0/u.test(shown.counts)],
+        unshown: [unshown.evidence > 0, /single reused 0, own change 1/u.test(unshown.counts)],
+        snapshot: shown.snapshot,
+        rest: matching(shown.lines, /REST requests [0-9]+ counted, [0-9]+ answered 304/u).length > 0,
+      }, { outcomes: ["completed", "completed", "completed"], shown: [0, true], unshown: [true, true], snapshot: unshown.snapshot, rest: true })
     }
   })
 })
