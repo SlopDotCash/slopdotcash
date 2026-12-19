@@ -27,17 +27,27 @@ export type MeterProps = Omit<ComponentProps<"figure">, "children"> & {
  */
 // spec/designSystem/index.md, "Each tone is a role that is readable as text"
 export function Meter({ label, segments, legend = true, className, ...props }: MeterProps) {
+  const shownLabel = typeof label === "string" && label.trim() ? label.trim() : "Meter";
+  const parts = segments.map(({ label: part, value, tone }) => {
+    const recordedTone = typeof tone === "string" ? tone.trim().toLowerCase() : "";
+    const shownTone = (Object.keys(tones) as Array<keyof typeof tones>).find((key) => key.toLowerCase() === recordedTone) ?? "Neutral";
+    return {
+      part: typeof part === "string" && part.trim() ? part.trim() : "Segment",
+      count: Number.isFinite(value) && value > 0 ? value : 0,
+      tone: shownTone,
+    };
+  });
   return (
-    <figure aria-label={label} className={cn("flex flex-col gap-2", className)} {...props}>
+    <figure aria-label={shownLabel} className={cn("flex flex-col gap-2", className)} {...props}>
       <div aria-hidden className="flex h-2 w-full gap-px overflow-hidden rounded-lg bg-secondary">
-        {segments.map(({ label: part, value, tone }) => value > 0 && <div key={part} className={tones[tone].fill} style={{ flexGrow: value }} />)}
+        {parts.map(({ part, count, tone }, index) => count > 0 && <div key={`${index}:${part}`} className={tones[tone].fill} style={{ flexGrow: count }} />)}
       </div>
       <ul className={cn("flex flex-wrap gap-x-4 gap-y-1 text-sm", !legend && "sr-only")}>
-        {segments.map(({ label: part, value, tone }) => (
-          <li key={part} className="flex items-center gap-1.5 text-muted-foreground">
+        {parts.map(({ part, count, tone }, index) => (
+          <li key={`${index}:${part}`} className="flex items-center gap-1.5 text-muted-foreground">
             <span aria-hidden className={cn("size-2 rounded-sm", tones[tone].fill)} />
             {part}
-            <span className="font-mono text-foreground tabular-nums">{value}</span>
+            <span className="font-mono text-foreground tabular-nums">{count}</span>
           </li>
         ))}
       </ul>
