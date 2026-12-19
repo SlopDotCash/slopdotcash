@@ -34,7 +34,8 @@ function resolve(gap: CoverageGap, scope: CoverageScope): Resolution {
 
 /** @throws {never} */
 export function worstCoverage(states: ReadonlyArray<VerifiedCoverage>): VerifiedCoverage {
-  return states.reduce<VerifiedCoverage>((worst, state) => (RANK[state] > RANK[worst] ? state : worst), "complete");
+  const known = states.map((state) => (Object.hasOwn(RANK, state) ? state : "missing"));
+  return known.reduce<VerifiedCoverage>((worst, state) => ((RANK[state] ?? 3) > (RANK[worst] ?? 3) ? state : worst), "complete");
 }
 
 function verifiedArea(evidence: ScannerEvidence, threat: ScanArea, scope: CoverageScope): VerifiedCoverage {
