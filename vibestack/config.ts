@@ -957,7 +957,12 @@ function scanYamlUnquoted(
       scalarStart = true;
     } else if (
       ch === ":" &&
-      (text[i + 1] === undefined || /[\s[{'"]/u.test(text[i + 1]!))
+      (text[i + 1] === undefined ||
+        /\s/u.test(text[i + 1]!) ||
+        // In flow context "a:'b'" is a mapping pair, so a quote/bracket
+        // right after the colon starts a scalar; in block context the same
+        // characters are plain-scalar content ("a:'b/*" is one pattern).
+        (flowDepth > 0 && /[[{'"]/u.test(text[i + 1]!)))
     ) {
       scalarStart = true;
     } else if (
