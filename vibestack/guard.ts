@@ -273,11 +273,92 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The output file a `qrencode` run writes, when its documented options name exactly one; nothing for stdout, help, version or structured forms, or anything unrecognized. */
+function qrencodeWrites(args: string[]): string[] {
+  const types = new Set(["PNG", "PNG32", "EPS", "SVG", "XPM", "ANSI", "ANSI256", "ASCII", "ASCIIi", "UTF8", "UTF8i", "ANSIUTF8", "ANSIUTF8i", "ANSI256UTF8"]);
+  const flags = new Set(["kanji", "casesensitive", "ignorecase", "8bit", "micro", "rle", "svg-path", "inline", "strict-version", "verbose"]);
+  const short: Record<string, string> = { o: "output", r: "read-from", s: "size", l: "level", v: "symversion", m: "margin", d: "dpi", t: "type" };
+  const unclaimable = (value: string) => !value || value === "-" || ["/dev/null", "/dev/stdout", "/dev/stderr"].includes(value)
+    || value.startsWith("~") || /[*?[\]{}$`]/.test(value) || value.endsWith("/") || [".", ".."].includes(path.basename(value));
+  let output: string | undefined;
+  let readFrom = false, micro = false, symversion: number | undefined, inputs = 0, rest = false;
+  const take = (name: string, value: string): boolean => {
+    if (name === "output") {
+      if (output !== undefined || unclaimable(value)) return false;
+      output = value;
+    } else if (name === "read-from") {
+      if (unclaimable(value)) return false;
+      readFrom = true;
+    } else if (name === "size" || name === "dpi") {
+      if (!/^\d+$/.test(value) || Number(value) <= 0) return false;
+    } else if (name === "margin") {
+      if (!/^\d+$/.test(value)) return false;
+    } else if (name === "level") {
+      if (!/^[LMQH]$/.test(value)) return false;
+    } else if (name === "symversion") {
+      if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 40) return false;
+      symversion = Number(value);
+    } else if (name === "type") {
+      if (!types.has(value)) return false;
+    } else if (name === "foreground" || name === "background") {
+      if (!/^[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/.test(value)) return false;
+    } else return false;
+    return true;
+  };
+  for (let at = 0; at < args.length; at++) {
+    const arg = args[at]!;
+    if (rest || arg === "-" || !arg.startsWith("-")) {
+      if (arg.startsWith("~") || /[*?[\]{}$`]/.test(arg)) return [];
+      inputs++;
+      continue;
+    }
+    if (arg === "--") { rest = true; continue; }
+    const nextValue = (): string | undefined => {
+      const next = args[at + 1];
+      if (next === undefined || (next.startsWith("-") && next !== "-" && !/^-\d/.test(next))) return undefined;
+      at++;
+      return next;
+    };
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+      const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+      if (name === "help" || name === "version" || name === "structured") return [];
+      if (flags.has(name)) {
+        if (inline !== undefined) return [];
+        if (name === "micro") micro = true;
+        continue;
+      }
+      const value = inline ?? nextValue();
+      if (value === undefined || !take(name, value)) return [];
+      continue;
+    }
+    const letters = arg.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (letter === "k" || letter === "c" || letter === "i" || letter === "8") continue;
+      if (letter === "M") { micro = true; continue; }
+      if (letter === "h" || letter === "V" || letter === "S") return [];
+      const name = short[letter];
+      if (!name) return [];
+      const attached = letters.slice(i + 1);
+      const value = attached ? (attached.startsWith("=") ? undefined : attached) : nextValue();
+      if (value === undefined || !take(name, value)) return [];
+      break;
+    }
+  }
+  if (output === undefined || inputs > 1 || (readFrom && inputs > 0)) return [];
+  if (micro && symversion !== undefined && symversion > 4) return [];
+  return [output];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a `qrencode` output file, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const rendered = verb === "qrencode" ? qrencodeWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...rendered].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
