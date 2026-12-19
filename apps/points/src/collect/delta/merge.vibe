@@ -15,7 +15,7 @@ import { type IssueRecord, type PullRequestRecord, type ReviewRecord, hydrateIss
 import { MergedRecordInvalid, type MergedOutcome, type NodeReference, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
 import { type OpenRecords, openRecords, recordedHydration } from "../run/openFacts.vibe"
 import type { Collection, OpenCollection } from "../run/pipeline.vibe"
-import { type ChangedSet, DeltaRefused, type OpenListing, relatedClosure } from "./changed.vibe"
+import { type ChangedSet, DeltaRefused, type OpenListing, carriedRelations, relatedClosure } from "./changed.vibe"
 import type { Rereads } from "./dirty.vibe"
 
 export { DeltaRefused }
@@ -46,8 +46,9 @@ const deltaNodeStatesQuery = `
   query LeaderboardDeltaNodeStates($ids: [ID!]!) {
     nodes(ids: $ids) {
       __typename
-      ... on PullRequest { id state mergedAt closedAt repository { id } }
-      ... on Issue { id state closedAt repository { id } }
+      id
+      ... on PullRequest { state mergedAt closedAt repository { id } }
+      ... on Issue { state closedAt repository { id } }
     }
     rateLimit { cost limit remaining resetAt }
   }
@@ -345,7 +346,8 @@ effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newI
       newlyMerged.push({ id: reference.id })
     }
   }
-  if (newlyMerged.length > 0) state.counts = new Map([...state.counts, ...try collectReviewCensus(newlyMerged, 2)])
+  if (newlyMerged.length > 0) state.counts = new Map([...state.counts, ...try collectReviewCensus(newlyMerged, 2, input.rereads)])
+  for (const fresh of state.byRepository.values()) for (const id of input.rereads?.failed ?? []) if (!state.counts.has(id)) fresh.merged.delete(id)
   const { plan } = mergedPlan(input.base.work, freshOutcomesOf(state), state.counts, reread, window)
   for (const { target, preflight } of state.repositories) {
     const fresh = state.byRepository.get(preflight.id)
@@ -368,7 +370,7 @@ effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newI
     const reviewed: ReadonlyArray<ReviewRecord> = [...try hydrateReviewedPullRequests(valueReviewed, true, "merged", input.rereads), ...try hydrateReviewedPullRequests(legacyReviewed, false, "merged", input.rereads)]
     for (const record of detailed) fresh.detailed.set(record.id, record)
     for (const record of reviewed) fresh.reviewed.set(record.id, record)
-    state.counts = try reconcileReviewCensus(state.counts, [...detailed, ...reviewed], input.rereads?.dirty)
+    state.counts = try reconcileReviewCensus(state.counts, [...detailed, ...reviewed], input.rereads)
     const closedUnmerged = stillClosedUnmerged(try hydratePullRequests(references(states.closedPulls, "PullRequest"), "closed", target, preflight.id, input.rereads), input.rereads?.dirty)
     if (closedUnmerged === undefined) throw new MergedRecordInvalid({ message: "Closed unmerged pull requests changed during hydration" })
     for (const pull of closedUnmerged) fresh.closedUnmerged.set(pull.id, pull)
@@ -439,6 +441,7 @@ export effect function deltaWork<E, R>(input: DeltaInput<E, R>) {
   try withinLimits(input, 1, reread.size)
   const state = try freshState(input, repositories)
   const failed = input.rereads?.failed ?? new Set<string>()
+  const carried = carriedRelations(input.base)
   let pending: ReadonlyArray<string> = [...seeds]
   for (let round = 1; ; round += 1) {
     try withinLimits(input, round, reread.size)
@@ -446,13 +449,15 @@ export effect function deltaWork<E, R>(input: DeltaInput<E, R>) {
     const kept = new Set([...reread].filter((id) => !failed.has(id)))
     const fresh = try freshWork(input, state, kept)
     const merged = mergeWork(input.base.work, fresh.work, kept, input.window)
-    const reached = relatedClosure({ ...input.base, work: merged.work, ...openOf(merged.work) }, seeds)
+    const reached = relatedClosure({ ...input.base, work: merged.work, ...openOf(merged.work) }, seeds, carried)
     const extra = [...new Set([...merged.stale, ...fresh.missing, ...reached])].filter((id) => !reread.has(id))
     const kindChanged = [...merged.stale].some((id) => kept.has(id))
     if (extra.length === 0 && !kindChanged) {
-      try confirmReviewCensus(fresh.work, input.rereads?.dirty)
+      const earlier = new Set(failed)
+      try confirmReviewCensus(fresh.work, input.rereads)
+      const gone = [...failed].filter((id) => !earlier.has(id))
       try Console.log(`[slop.cash] delta read ${reread.size} items again in ${round} round${round === 1 ? "" : "s"}`)
-      return { work: withoutItems(merged.work, new Set([...merged.stale].filter((id) => failed.has(id)))), ids: fresh.ids, reread: kept as ReadonlySet<string> }
+      return { work: withoutItems(merged.work, new Set([...[...merged.stale].filter((id) => failed.has(id)), ...gone])), ids: fresh.ids, reread: new Set([...kept].filter((id) => !failed.has(id))) as ReadonlySet<string> }
     }
     for (const id of extra) reread.add(id)
     pending = extra

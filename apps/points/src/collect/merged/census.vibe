@@ -1,13 +1,13 @@
 // spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"; spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"
 import { Graphql, ensureStartingBudget, executeNodeBatch, graphqlPageSize, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
 import { type SearchStats, collectSearch, searchRange } from "../../ingestion/search.vibe"
-import { collectReviewCensus, type ReviewCensus } from "../../census/reviews.vibe"
+import { collectReviewCensus, presentNodes, type ReviewCensus } from "../../census/reviews.vibe"
 import type { AuditedSource } from "../../corrections/reviewed/packet.vibe"
-import { type CommitLineLoader, completeOutcomeCommits } from "./commits.vibe"
-import { type Rereads, searchRangeMarker } from "../delta/dirty.vibe"
+import { type CommitLineLoader, completeOutcomeCommits, withCoAuthors } from "./commits.vibe"
+import { type Rereads, goneIds, leaveOutGone, searchRangeMarker } from "../delta/dirty.vibe"
 import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
 import { selectDetailed } from "./detailSelection.ts"
-import { ActorNode, MergedRecordInvalid, type MergedOutcome, type NodeReference, type OutcomeCommitIdentity, OutcomeCommitConnection, type ReferenceKind, actorOf, arrayAt, chunks, commitSha, decoded, outcomeCommitsOf, preflightQuery, readChanged, reviewedMergedNodesQuery, searchReferencesQuery } from "./wire.vibe"
+import { ActorNode, MergedRecordInvalid, itemMalformed, leaveOutMalformed, type MergedOutcome, type NodeReference, type OutcomeCommit, type OutcomeCommitIdentity, OutcomeCommitConnection, type ReferenceKind, actorOf, arrayAt, chunks, commitSha, decoded, outcomeCommitsOf, preflightQuery, readChanged, reviewedMergedNodesQuery, searchIdsQuery, searchReferencesQuery } from "./wire.vibe"
 
 export type SearchQualifier = "closed" | "merged" | "updated"
 export type KindQualifier = "is:issue is:closed" | "is:pr is:merged" | "is:pr is:closed is:unmerged" | "is:pr" | "is:issue"
@@ -35,6 +35,7 @@ schema SearchPullRequest {
   readonly body: string
   readonly createdAt: string
   readonly updatedAt: string
+  readonly lastEditedAt?: string | null
   readonly mergedAt: string | null
   readonly author: ActorNode | null
   readonly additions: number
@@ -76,6 +77,7 @@ export effect function pullRequestOutcome(node: SearchPullRequest, path: string)
     body: node.body,
     createdAt: node.createdAt,
     updatedAt: node.updatedAt,
+    ...(node.lastEditedAt === undefined ? {} : { lastEditedAt: node.lastEditedAt }),
     mergedAt: node.mergedAt,
     headRefOid: try commitSha(node.headRefOid, `${path}.headRefOid`),
     author: try actorOf(node.author, `${path}.author`),
@@ -107,7 +109,7 @@ export effect function searchReference(value: unknown, path: string, expectedKin
   } satisfies NodeReference
 }
 
-effect function searchPage(target: SearchTarget, qualifier: SearchQualifier, kindQualifier: KindQualifier, expectedKind: ReferenceKind, range: string, after: string | null, pageSize: number) {
+effect function searchPage(target: SearchTarget, qualifier: SearchQualifier, kindQualifier: KindQualifier, expectedKind: ReferenceKind, range: string, after: string | null, pageSize: number, rereads?: Rereads) {
   const data = try (try Graphql).execute(searchReferencesQuery, {
     searchQuery: `repo:${target.owner}/${target.name} ${kindQualifier} ${qualifier}:${range}`,
     after,
@@ -116,9 +118,19 @@ effect function searchPage(target: SearchTarget, qualifier: SearchQualifier, kin
   })
   const { search } = try decoded(SearchData, data, "data")
   const nodes: NodeReference[] = []
-  for (const [index, node] of search.nodes.entries()) nodes.push(try searchReference(node, `data.search.nodes[${index}]`, expectedKind, qualifier === "merged"))
+  for (const [index, node] of search.nodes.entries()) {
+    const read: NodeReference | undefined = searchReference(node, `data.search.nodes[${index}]`, expectedKind, qualifier === "merged") catch effect (error) => {
+      const { id } = decoded(Identified, node, "data.search.nodes") catch effect () => { throw error }
+      if (rereads === undefined) throw error
+      try leaveOutMalformed(rereads, id, "search result cannot be read whole", error)
+      return { id, kind: expectedKind, outcome: null, commitPage: null } satisfies NodeReference
+    }
+    nodes.push(read)
+  }
   return { totalCount: search.issueCount, nodes, hasNextPage: search.pageInfo.hasNextPage, endCursor: search.pageInfo.endCursor }
 }
+
+schema Identified { readonly id: string }
 
 export interface SearchCensus<E, R> {
   readonly target: SearchTarget
@@ -143,28 +155,56 @@ effect function rereadReference<E, R>(reference: NodeReference, census: SearchCe
   return read
 }
 
+effect function goneReference(reference: NodeReference, rereads: Rereads) {
+  try leaveOutGone(rereads, [reference.id])
+  return undefined
+}
+
 effect function outcomeCommits<E, R>(reference: NodeReference, census: SearchCensus<E, R>) {
   if (census.rereads === undefined) return { reference, commits: try completeOutcomeCommits(reference, census.target) }
   let current = reference
   for (let reread = 0; ; reread += 1) {
-    const read: { readonly commits: ReadonlyArray<OutcomeCommitIdentity> | null } | undefined = Effect.map(completeOutcomeCommits(current, census.target), (commits) => ({ commits })) catch effect (error) => {
+    const read: { readonly commits: ReadonlyArray<OutcomeCommitIdentity> | null } | "gone" | "malformed" | undefined = Effect.map(completeOutcomeCommits(current, census.target), (commits) => ({ commits })) catch effect (error) => {
+      if (goneIds(error)?.has(reference.id) === true) return "gone" as const
+      if (itemMalformed(error) && census.rereads !== undefined) {
+        try leaveOutMalformed(census.rereads, reference.id, "pull request commits cannot be read whole", error)
+        return "malformed" as const
+      }
       if (!readChanged(error)) throw error
       return undefined
     }
+    if (read === "malformed") return undefined
+    if (read === "gone") return try goneReference(reference, census.rereads)
     if (read !== undefined) return { reference: current, commits: read.commits }
     if (itemReadOutcome(reread, false, false, false) !== "ItemReadAgain") {
       census.rereads.failed.add(reference.id)
       census.rereads.dirty.add(reference.id, "pull request changed while its commits were read")
       return undefined
     }
-    current = try rereadReference(current, census)
+    const again: NodeReference | undefined = rereadReference(current, census) catch effect (error) => {
+      if (goneIds(error)?.has(reference.id) !== true) throw error
+      return undefined
+    }
+    if (again === undefined) return try goneReference(reference, census.rereads)
+    current = again
   }
 }
 
+interface CompletedReference {
+  readonly reference: NodeReference
+  readonly outcome: MergedOutcome
+  readonly commits: ReadonlyArray<OutcomeCommitIdentity>
+}
+
+function goneCommits(error: unknown): ReadonlySet<string> {
+  return new Set(typeof error === "object" && error !== null && "goneCommits" in error && Array.isArray(error.goneCommits) ? error.goneCommits as ReadonlyArray<string> : [])
+}
+
 effect function completedReferences<E, R>(searched: ReadonlyArray<NodeReference>, census: SearchCensus<E, R>) {
-  const completed: { readonly reference: NodeReference; readonly outcome: MergedOutcome; readonly commits: ReadonlyArray<OutcomeCommitIdentity> }[] = []
+  const completed: CompletedReference[] = []
   const references: NodeReference[] = []
   for (const original of searched) {
+    if (census.rereads?.failed.has(original.id) === true) continue
     const read = try outcomeCommits(original, census)
     if (read === undefined) continue
     const reference = read.reference
@@ -173,14 +213,41 @@ effect function completedReferences<E, R>(searched: ReadonlyArray<NodeReference>
   }
   if (completed.length === 0) return references.map((reference) => ({ ...reference, commitPage: null }) satisfies NodeReference)
   if (census.repositoryNodeId === null) throw new MergedRecordInvalid({ message: "Commit statistics require a verified repository identity" })
-  const hydrated = try census.commitLines.hydrate(census.repositoryNodeId, completed.flatMap((entry) => entry.commits))
+  const { repositoryNodeId } = census
   const outcomes = new Map<string, MergedOutcome>()
-  let offset = 0
-  for (const entry of completed) {
-    outcomes.set(entry.reference.id, { ...entry.outcome, commits: hydrated.slice(offset, offset + entry.commits.length) })
-    offset += entry.commits.length
+  const pending: ReadonlyArray<CompletedReference>[] = [completed]
+  while (pending.length > 0) {
+    const listed = pending.shift() ?? []
+    if (listed.length === 0) continue
+    const read = effect {
+      const authored = try withCoAuthors(listed)
+      return try census.commitLines.hydrate(repositoryNodeId, authored.flatMap((entry) => entry.commits))
+    }
+    const hydrated: ReadonlyArray<OutcomeCommit> | undefined = read catch effect (error) => {
+      const { rereads } = census
+      const [only] = listed
+      if (rereads === undefined || only === undefined) throw error
+      const gone = goneCommits(error)
+      const dropped = new Set(listed.flatMap((entry) => entry.commits.some((commit) => gone.has(commit.id)) ? [entry.reference.id] : []))
+      if (dropped.size > 0) {
+        try leaveOutGone(rereads, [...dropped])
+        pending.unshift(listed.filter((entry) => !dropped.has(entry.reference.id)))
+        return undefined
+      }
+      if (!itemMalformed(error)) throw error
+      const middle = Math.floor(listed.length / 2)
+      if (middle > 0) pending.unshift(listed.slice(0, middle), listed.slice(middle))
+      else try leaveOutMalformed(rereads, only.reference.id, "pull request commits cannot be read whole", error)
+      return undefined
+    }
+    if (hydrated === undefined) continue
+    let offset = 0
+    for (const entry of listed) {
+      outcomes.set(entry.reference.id, { ...entry.outcome, commits: hydrated.slice(offset, offset + entry.commits.length) })
+      offset += entry.commits.length
+    }
   }
-  return references.map((reference) => ({ ...reference, outcome: outcomes.get(reference.id) ?? reference.outcome, commitPage: null }) satisfies NodeReference)
+  return references.filter((reference) => census.rereads?.failed.has(reference.id) !== true).map((reference) => ({ ...reference, outcome: outcomes.get(reference.id) ?? reference.outcome, commitPage: null }) satisfies NodeReference)
 }
 
 export effect function collectSearchReferences<E, R>(census: SearchCensus<E, R>) {
@@ -188,7 +255,7 @@ export effect function collectSearchReferences<E, R>(census: SearchCensus<E, R>)
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > graphqlPageSize) throw new MergedRecordInvalid({ message: "Initial search page size must be an integer from 1 to 100" })
   return try collectSearch({
     read: (range, after) => effect {
-      const page = try searchPage(census.target, census.qualifier, census.kindQualifier, census.expectedKind, range, after, pageSize)
+      const page = try searchPage(census.target, census.qualifier, census.kindQualifier, census.expectedKind, range, after, pageSize, census.rereads)
       for (const node of page.nodes) census.seen?.add(node.id)
       return page
     },
@@ -200,6 +267,36 @@ export effect function collectSearchReferences<E, R>(census: SearchCensus<E, R>)
       if (census.repositoryNodeId !== null) census.rereads?.dirty.add(searchRangeMarker({ repositoryNodeId: census.repositoryNodeId, qualifier: census.qualifier, kindQualifier: census.kindQualifier, fromMs, toMs }), reason)
     } }),
   }, census.fromMs, census.toMs, (leaf) => completedReferences(leaf, census))
+}
+
+schema SearchIdNode { readonly id?: string }
+schema SearchIdsData {
+  readonly search: { readonly issueCount: number; readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null }; readonly nodes: ReadonlyArray<SearchIdNode> }
+}
+
+export effect function collectSearchIds(census: Omit<SearchCensus<never, never>, "commitLines">) {
+  const pageSize = census.pageSize ?? graphqlPageSize
+  const references: ReadonlyArray<NodeReference> = try collectSearch({
+    read: (range, after) => effect {
+      const data = try (try Graphql).execute(searchIdsQuery, { searchQuery: `repo:${census.target.owner}/${census.target.name} ${census.kindQualifier} ${census.qualifier}:${range}`, after, pageSize })
+      const { search } = try decoded(SearchIdsData, data, "data")
+      const nodes: NodeReference[] = []
+      for (const node of search.nodes) {
+        if (node.id === undefined || node.id === "") throw new MergedRecordInvalid({ message: "GitHub search result is missing its immutable node ID" })
+        census.seen?.add(node.id)
+        nodes.push({ id: node.id, kind: census.expectedKind, outcome: null, commitPage: null })
+      }
+      return { totalCount: search.issueCount, nodes, hasNextPage: search.pageInfo.hasNextPage, endCursor: search.pageInfo.endCursor }
+    },
+    id: (reference: NodeReference) => reference.id,
+    stats: census.stats,
+    ...(census.rereads === undefined ? {} : { churn: (ids: ReadonlyArray<string>, range: string, fromMs: number, toMs: number) => {
+      const reason = `search ${census.qualifier}:${range} of ${census.target.owner}/${census.target.name} changed while listing`
+      for (const id of ids) census.rereads?.dirty.add(id, reason)
+      if (census.repositoryNodeId !== null) census.rereads?.dirty.add(searchRangeMarker({ repositoryNodeId: census.repositoryNodeId, qualifier: census.qualifier, kindQualifier: census.kindQualifier, fromMs, toMs }), reason)
+    } }),
+  }, census.fromMs, census.toMs)
+  return references
 }
 
 schema ReviewedNodeRepository { readonly repository: { readonly id: string } }
@@ -237,19 +334,31 @@ export effect function completeReviewedMergedReferences<E, R>(searched: Readonly
   return [...searched, ...(try completedReferences(added, census))]
 }
 
+effect function requestedReference(node: unknown, path: string, id: string, repositoryNodeId: string | null) {
+  const source = try decoded(ReviewedNodeRepository, node, path)
+  const reference = try searchReference(node, path, "PullRequest", true)
+  if (repositoryNodeId === null || source.repository.id !== repositoryNodeId || reference.id !== id) {
+    throw new MergedRecordInvalid({ message: "A merged pull request read by id is not the one requested in its repository" })
+  }
+  return reference
+}
+
 export effect function mergedReferencesByIds<E, R>(ids: ReadonlyArray<string>, census: SearchCensus<E, R>) {
   const read: NodeReference[] = []
-  for (const group of chunks(ids, reviewDetailBatchSize)) {
-    const nodes = try arrayAt((try executeNodeBatch(reviewedMergedNodesQuery, group)).nodes, "merged nodes")
+  for (const asked of chunks(ids, reviewDetailBatchSize)) {
+    const { ids: group, data } = try presentNodes(reviewedMergedNodesQuery, asked, census.rereads)
+    if (data === undefined) continue
+    const nodes = try arrayAt(data.nodes, "merged nodes")
     if (group.length !== nodes.length) throw new MergedRecordInvalid({ message: "Merged nodes read by id are incomplete" })
     for (const [index, node] of nodes.entries()) {
       const path = `merged nodes[${index}]`
-      const source = try decoded(ReviewedNodeRepository, node, path)
-      const reference = try searchReference(node, path, "PullRequest", true)
-      if (census.repositoryNodeId === null || source.repository.id !== census.repositoryNodeId || reference.id !== group[index]) {
-        throw new MergedRecordInvalid({ message: "A merged pull request read by id is not the one requested in its repository" })
+      const id = group[index] ?? ""
+      const reference: NodeReference | undefined = requestedReference(node, path, id, census.repositoryNodeId) catch effect (error) => {
+        if (census.rereads === undefined) throw error
+        try leaveOutMalformed(census.rereads, id, "merged pull request cannot be read whole", error)
+        return undefined
       }
-      read.push(reference)
+      if (reference !== undefined) read.push(reference)
     }
   }
   return try completedReferences(read, census)
@@ -299,7 +408,8 @@ export function hydrationPlanOf(candidates: ReadonlyArray<HydrationCandidate>, v
   return { detailEligibleIds: selectDetailedMergedPullRequestIds(candidates, verificationFromMs), hydratedIds: selectDetailedMergedPullRequestIds(candidates, verificationFromMs, reviewed), reviewCounts }
 }
 
-export effect function planMergedPullRequestHydration(candidates: ReadonlyArray<HydrationCandidate>, verificationFromMs: number) {
+export effect function planMergedPullRequestHydration(candidates: ReadonlyArray<HydrationCandidate>, verificationFromMs: number, rereads?: Rereads) {
   if (!Number.isFinite(verificationFromMs)) throw new MergedRecordInvalid({ message: "verificationWindowFrom must be a valid date" })
-  return hydrationPlanOf(candidates, verificationFromMs, try collectReviewCensus(candidates.map(({ outcome }) => ({ id: outcome.id })), 2))
+  const reviewCounts = try collectReviewCensus(candidates.map(({ outcome }) => ({ id: outcome.id })), 2, rereads)
+  return hydrationPlanOf(candidates.filter(({ outcome }) => reviewCounts.has(outcome.id)), verificationFromMs, reviewCounts)
 }

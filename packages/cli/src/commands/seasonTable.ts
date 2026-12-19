@@ -6,7 +6,7 @@ import { inBatches, maxPublicJsonBytes, readJson, readText } from "./publicRead.
 import { normalizeOrigin } from "./verifyLive.ts";
 
 const maxShardBytes = 8 * 1024 * 1024;
-const maxLeaderboardBytes = 64 * 1024 * 1024;
+const maxLeaderboardBytes = 256 * 1024 * 1024;
 const maxRevisionListBytes = 64 * 1024 * 1024;
 
 function rate(bps: number | null): string {

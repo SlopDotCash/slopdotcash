@@ -1,13 +1,14 @@
-// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/workUnits.md, "A pull request found only by reference in another UTC month is left out"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/workUnits.md, "A carrier too large to read whole is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/workUnits.md, "A mention joins two pull requests only from someone with standing"; spec/slopbot/workUnits.md, "A pull request found only by reference in another UTC month is left out"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/workUnits.md, "A carrier too large to read whole is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
 import { parsedJson as parsedText } from "@repo/platform/git/bytes"
 import { GitHub } from "@repo/platform/github"
-import { sameRepositoryCommitHints } from "@repo/points/corrections"
-import { type Discovery, joins, largeCarrier, octopusCarries, promotedCarrier, referenceOtherMonth, unreadUnmergedLeftOut } from "../../../gen/slopbot__workUnits.effect.vibe"
+import { githubDiscussionReferences, sameRepositoryCommitHints } from "@repo/points/corrections"
+import { type Discovery, joins, largeCarrier, linkedMention, mentionLeftOut, octopusCarries, promotedCarrier, referenceOtherMonth, unreadUnmergedLeftOut } from "../../../gen/slopbot__workUnits.effect.vibe"
 import type { AcceptanceFailure } from "../evidence/acceptance.vibe"
 import { collectEvidence } from "../evidence/collect.vibe"
 import { type ContextSelection, collectContext, validContextSelections } from "../evidence/context.vibe"
 import { type Evidence, type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { HistoryUnreadable, parsedJson, recordByDigest, verifiedLegacyHead } from "../history/read.vibe"
+import { editsReappear } from "../retained/copy.vibe"
 import { noChangePromotionDeferralOnly } from "./acceptance.vibe"
 import { type AcceptedCommitCensus, type Selection, sharedCensus } from "./census.vibe"
 import { nativeMergeDeferralOnly } from "./native.vibe"
@@ -46,7 +47,8 @@ schema CommitPull {
   readonly base: PullBase
 }
 schema RepositoryIdentity { readonly id: number; readonly node_id: string; readonly private: boolean }
-schema PullSize { readonly commits: number; readonly merged_at: string | null; readonly comments?: number; readonly base: { readonly ref: string } }
+schema Person { readonly node_id: string }
+schema PullSize { readonly commits: number; readonly merged_at: string | null; readonly comments?: number; readonly base: { readonly ref: string }; readonly state: string; readonly user: Person | null }
 schema HintComment { readonly body: string; readonly user: { readonly type: string } | null }
 
 const indirectHintWords = /\b(?:merged?|integrat(?:ed|ion)|landed|cherry-?picked|commits?)\b/iu
@@ -149,6 +151,7 @@ effect function contextOf(repository: GroupRepository, evidence: Evidence, retai
 interface Candidate extends Selection {
   readonly discovery: Discovery
   readonly foundAt?: number
+  readonly holder?: Evidence
 }
 
 function discovered(discovery: Discovery, selections: ReadonlyArray<Selection>, foundAt?: number): Candidate[] {
@@ -166,6 +169,36 @@ interface Visit {
   readonly repository: GroupRepository
   readonly seed: WorkUnitSource | undefined
   readonly requestMonth: number
+  readonly unlinkedRead: { count: number }
+}
+
+const strangers = { sameAuthor: false, writtenByMerger: false }
+const unpaired = { sameRepository: false, unacceptedIsEarlier: false, oneAccepted: false, editsReappear: false }
+
+function mentionOf(holder: Evidence, selected: Candidate, candidate: typeof PullSize.Type) {
+  const author = candidate.user?.node_id
+  const merger = holder.pull.merged_by?.node_id
+  if (author === undefined) return strangers
+  const written = merger === undefined ? [] : [{ user: holder.pull.user, body: holder.pull.body ?? "" }, ...holder.comments, ...holder.reviewComments, ...holder.reviews].filter((entry) => entry.user?.node_id === merger).map((entry) => entry.body)
+  return {
+    sameAuthor: author === holder.pull.user.node_id,
+    writtenByMerger: githubDiscussionReferences(holder.repository, written).some((target) => target.number === selected.number && target.repository.toLowerCase() === selected.repository.toLowerCase()),
+  }
+}
+
+function isAccepted(evidence: Evidence) {
+  return evidence.pull.merged_at !== null || evidence.indirectAcceptance !== undefined
+}
+
+function pairingOf(holder: Evidence, candidate: Evidence) {
+  const holderAccepted = isAccepted(holder)
+  const [accepted, other] = holderAccepted ? [holder, candidate] : [candidate, holder]
+  return {
+    sameRepository: holder.repositoryNodeId === candidate.repositoryNodeId,
+    unacceptedIsEarlier: other.pull.number < accepted.pull.number,
+    oneAccepted: holderAccepted !== isAccepted(candidate),
+    editsReappear: editsReappear(other, accepted),
+  }
 }
 
 function utcMonth(at: number): number {
@@ -179,8 +212,20 @@ effect function visitSource(visit: Visit, startAt: number) {
   const identity = try answer(`/repos/${repository.id}`, RepositoryIdentity)
   if (identity === undefined || identity.private) return try incomplete("repository-unreadable", selected)
   if (!(try reads.authorize({ repository: repository.id, repositoryDatabaseId: identity.id, repositoryNodeId: identity.node_id }))) return try incomplete("repository-unauthorized", selected)
+  let mention = strangers
   if (visit.seed === undefined) {
     const size = try answer(`/repos/${repository.id}/pulls/${selected.number}`, PullSize)
+    if (size !== undefined && selected.discovery === "ByReference" && selected.holder !== undefined) {
+      mention = mentionOf(selected.holder, selected, size)
+      if (size.state === "open") return "LeftOut"
+      if (!linkedMention(mention)) {
+        const holderMerged = selected.holder.pull.merged_at !== null
+        const earlier = holderMerged ? selected.number < selected.holder.pull.number : selected.holder.pull.number < selected.number
+        const merged = size.merged_at !== null
+        if (repository.id !== selected.holder.repository || (holderMerged && merged) || (holderMerged !== merged && !earlier) || visit.unlinkedRead.count >= groupSourceLimit) return "Unlinked"
+        visit.unlinkedRead.count += 1
+      }
+    }
     const mergedAt = size === undefined ? Number.NaN : millis(size.merged_at)
     if (Number.isFinite(mergedAt) && (joins(selected.discovery, true, mergedAt, startAt) === "LeftOut" || (Number.isFinite(visit.requestMonth) && referenceOtherMonth(selected.discovery, utcMonth(mergedAt), visit.requestMonth)))) return "LeftOut"
     if (size !== undefined && promotedCarrier(selected.discovery, millis(size.merged_at) || 0, selected.foundAt ?? 0, repository.integrationBranch === "" || size.base.ref === repository.integrationBranch)) return "LeftOut"
@@ -202,6 +247,7 @@ effect function visitSource(visit: Visit, startAt: number) {
   if (joined !== "Joins") return joined
   if (Number.isFinite(visit.requestMonth) && referenceOtherMonth(selected.discovery, utcMonth(occurred), visit.requestMonth)) return "LeftOut"
   if (unreadUnmergedLeftOut(visit.seed !== undefined, evidence.pull.merged_at !== null, evidence.indirectAcceptance !== undefined, deferredOnly(evidence))) return "LeftOut"
+  if (selected.holder !== undefined && mentionLeftOut(selected.discovery, false, mention, linkedMention(mention) ? unpaired : pairingOf(selected.holder, evidence))) return "Unlinked"
   if (!deferredOnly(evidence)) return try incomplete("member-evidence-incomplete", selected, evidence.limitations)
   const previous = try currentWorkUnitRecord(evidence.repositoryNodeId, evidence.pull.node_id)
   const retained = retainedSelections(previous?.record_json, evidence.pull.node_id)
@@ -232,6 +278,7 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
   const commitCarrierCache = new Map<string, ReadonlyArray<Selection>>()
   const censuses = new Map<string, AcceptedCommitCensus>()
   const requestMonth = utcMonth(millis(seed.evidence.pull.merged_at ?? seed.evidence.indirectAcceptance?.observedOnBranchAt ?? seed.evidence.pull.closed_at))
+  const unlinkedRead = { count: 0 }
   for (let position = 0; position < queue.length; position += 1) {
     const selected = queue[position]
     if (selected === undefined) break
@@ -248,7 +295,8 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
       if (joins(selected.discovery, false, 0, startAt) === "LeftOut") continue
       return try incomplete("repository-outside-project", selected)
     }
-    const visited = try visitSource({ selected, repository, seed: position === 0 ? seed : undefined, requestMonth }, startAt)
+    const visited = try visitSource({ selected, repository, seed: position === 0 ? seed : undefined, requestMonth, unlinkedRead }, startAt)
+    if (visited === "Unlinked") continue
     if (visited === "LeftOut") {
       if (selected.discovery === "ByReference") historicalReferences.add(key)
       continue
@@ -274,7 +322,7 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
       const merge = carryingMerge(evidence)
       if (merge !== undefined) queue.push(...discovered("ByCarrier", census.carriers.get(merge) ?? [], acceptedAt))
     }
-    for (const related of evidence.relatedPullRequests) queue.push({ repository: related.repository, number: related.number, nodeId: related.id, discovery: "ByReference" })
+    for (const related of evidence.relatedPullRequests) queue.push({ repository: related.repository, number: related.number, nodeId: related.id, discovery: "ByReference", holder: evidence })
     queue.push(...discovered("ByMembership", siblingsOf(visited.previous)))
   }
   return [...sources.values()]

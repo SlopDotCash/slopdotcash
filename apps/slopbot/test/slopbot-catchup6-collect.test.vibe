@@ -4,7 +4,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Response as WebResponse } from "miniflare"
 import { webCrypto } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
-import { GitHub } from "@repo/platform/github"
+import { GitHub, github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
 import { temporaryFailure } from "@repo/platform/program"
 import { type GitHubFake, conditionalGitHub } from "@repo/platform/testing/github"
@@ -503,6 +503,55 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
     }
   })
 
+  it.live("a pull request with more files than GitHub lists is held before its evidence is read, and closed originals are read several at a time with every read recorded for the answer", () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectory()
+      const kept = try seededKept()
+      const numbers = [3, 4, 5, 6]
+      const heads: string[] = []
+      for (const number of numbers) {
+        const head = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: `other-${number}`, parents: [kept.base], message: `Other ${number}`, author: "linus", date: "2026-11-02T00:00:00Z", files: { [`other-${number}.ts`]: `export const n = ${number};\n` } }))
+        heads.push(head)
+        try Effect.try(() => kept.fake.world.addPull({ repo: keptRepository, number, author: "linus", title: `Other ${number}`, state: "closed", createdAt: "2026-11-02T00:00:00Z", closedAt: "2026-11-04T00:00:00Z", headSha: head, commits: [head] }))
+      }
+      const copied = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "late", parents: [kept.base], message: "Late", author: "grace", date: "2026-11-05T12:00:00Z", files: { "late.ts": "export const late = 1;\n" } }))
+      const merge = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "late-merge", parents: [kept.base, copied], message: "Merge pull request #20", author: "grace", date: "2026-11-06T00:00:00Z", files: { "late.ts": "export const late = 1;\n" } }))
+      try Effect.try(() => kept.fake.world.addPull({ repo: keptRepository, number: 20, author: "grace", title: "Late", createdAt: "2026-11-05T12:00:00Z", headSha: copied, commits: [copied], mergedAt: "2026-11-06T00:00:00Z", mergeCommit: merge, mergedBy: "grace" }))
+      try Effect.try(() => kept.fake.world.addComment(keptRepository, 20, { author: "grace", body: "Replaces #3, #4, #5 and #6.", createdAt: "2026-11-06T01:00:00Z" }))
+      const pull = try Effect.try(() => kept.fake.world.pull(keptRepository, 20))
+      const outcome = { id: pull.nodeId, url: pullUrl(20), number: 20, headRefOid: copied, updatedAt: pull.updatedAt, mergedAt: "2026-11-06T00:00:00Z", closedAt: null, commits: [{ oid: copied, author: null, parentCount: 1 }] } satisfies CensusOutcome
+      const census = { value: [], attribution: [outcome] } satisfies ValueCensus
+      const cutoffAt = try cutoffWhere(outcome.id, false)
+      const flight = { files: 20, open: new Set<string>(), peak: 0 }
+      const observed: typeof kept.fake.handler = async (request) => {
+        const path = new URL(request.url).pathname
+        const original = /\/pulls\/([3-6])\/files$/u.exec(path)?.[1]
+        if (original !== undefined) {
+          flight.open.add(original)
+          flight.peak = Math.max(flight.peak, flight.open.size)
+          for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
+        }
+        const response = await kept.fake.handler(request)
+        if (original !== undefined) flight.open.delete(original)
+        if (path !== `/repos/${keptRepository}/pulls/20` || flight.files === 20) return response
+        return WebResponse.json({ ...await response.json() as object, changed_files: flight.files })
+      }
+      const over = Layer.provide(github({ token: Redacted.make(kept.token), userAgent: "slopbot-retained" }), outboundVia({ fetch: async (request) => asFetch(observed)(request) }))
+      const reads = { fake: kept.fake, token: kept.token, github: over, repositories: [registeredKept(kept)] } satisfies Reads
+      const evidenceReads = () => keptRequested(kept, /^GET \/repos\/ada\/kept\/(?:pulls\/\d+\/(?:files|commits)|commits\/)/u)
+      const read = try attributed(reads, try memoFrom("", `${directory}/read.json`), cutoffAt, census)
+      const timelines = (try memoEntries(`${directory}/read.json`)).attributions.map((entry) => (entry["reads"] as ReadonlyArray<{ readonly kind: string; readonly variables?: { readonly number?: number } }>).flatMap((item) => item.kind === "graphql" ? [item.variables?.number] : []).sort((left, right) => (left ?? 0) - (right ?? 0)))
+      const reused = try attributed(reads, try memoFrom(`${directory}/read.json`, `${directory}/reused.json`), cutoffAt, census)
+      try same({ holds: heldSources(read.result), credits: credited(read.result), recorded: read.recorded, timelines, together: flight.peak > 1, reused: reused.stats },
+        { holds: [], credits: [], recorded: [outcome.id], timelines: [[3, 4, 5, 6, 20]], together: true, reused: stats(1, 0, 0, 0, 0) })
+      flight.files = 3501
+      const before = evidenceReads()
+      const large = try attributed(reads, try memoFrom("", `${directory}/large.json`), cutoffAt, census)
+      try same({ holds: heldSources(large.result), evidence: evidenceReads() - before }, { holds: [[outcome.id, "#20: Incomplete files: 3000/3501"]], evidence: 0 })
+    }
+  })
+
   it.live("a sampled hold that read full evidence is recomputed and compared, one difference computes every later sampled answer live, an answer that changes and a GET answer that changes are computed live and recorded again, and an answer the memo reader would refuse is not saved", () => effect {
     provide NodeServices.layer, webCrypto {
       const fs = try FileSystem.FileSystem
@@ -717,6 +766,53 @@ describe('A failed GitHub read is read again in place and the stage is not resta
       const retried = try saved("retried")
       try same({ ...retried, pullReads: retried.pullReads - 1 }, clean)
       try same({ kind: clean.result.kind, recorded: clean.recorded.length, notReusable: clean.notReusable }, { kind: "loaded", recorded: 2, notReusable: 0 })
+    }
+  })
+
+  it.live('one pull request whose attribution or value history cannot be read is held in a full or delta collection and stops a strict one, and refusals past the limit stop both (spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault")', () => effect {
+    provide NodeServices.layer, webCrypto {
+      const attribution = try attributionOutcome(try seeded())
+      const garbled = (broken: (pull: string | null) => boolean) => {
+        const history = emptyHistory(feedOf())
+        const handler: typeof history = async (request) => broken(new URL(request.url).searchParams.get("pull")) ? WebResponse.json({ records: "garbled" }) : history(request)
+        return handler
+      }
+      const read = (history: ReturnType<typeof emptyHistory>, census: ValueCensus, refuseTimeline = false) => effect {
+        const world = try seeded()
+        if (refuseTimeline) try Effect.try(() => refuseNextTimeline(world.fake))
+        const reads = widgetsReads(world)
+        const net = internet({ github: reads.fake.handler, hosts: { [feedHost]: history } })
+        const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
+        const services = Layer.mergeAll(reads.github, Layer.provide(graphqlClient({ token: Redacted.make(reads.token) }), outbound), acceptanceRecorder().layer)
+        provide Layer.provide(collectValueInputs({ repositories: reads.repositories, journalCopy: false, attributionLog: { write: () => undefined } }), Layer.mergeAll(services, outbound, webCrypto, systemGit, NodeServices.layer)) {
+          return try loaded(census)
+        }
+      }
+      const second = (pull: string | null) => pull === "2"
+      const listed = () => {
+        const reasons = new Map<string, string>()
+        return { reasons, add: (id: string, reason: string) => { reasons.set(id, reason) } }
+      }
+      const tolerantDirty = listed()
+      const tolerant = try read(garbled(second), { value: valueOutcomes(3), attribution: [], dirty: tolerantDirty })
+      const strict = try read(garbled(second), { value: valueOutcomes(3), attribution: [] })
+      const systemic = try read(garbled(() => true), { value: valueOutcomes(30), attribution: [], dirty: listed() })
+      const timelineDirty = listed()
+      const timeline = try read(emptyHistory(feedOf()), { value: [], attribution: [attribution], dirty: timelineDirty }, true)
+      const strictTimeline = try read(emptyHistory(feedOf()), { value: [], attribution: [attribution] }, true)
+      try same({
+        tolerant: { holds: heldSources(tolerant), decided: "inputs" in tolerant ? tolerant.inputs.valueDecisions.map((row) => row.sourceId) : [], dirty: [...tolerantDirty.reasons.keys()] },
+        strict: strict.kind,
+        systemic: systemic.kind,
+        timeline: { holds: heldSources(timeline), dirty: [...timelineDirty.reasons.keys()] },
+        strictTimeline: strictTimeline.kind,
+      }, {
+        tolerant: { holds: [["PR_value_2", "assembly-refused"]], decided: ["PR_value_1", "PR_value_3"], dirty: ["PR_value_2"] },
+        strict: "ValueEvidenceRefused",
+        systemic: "ValueEvidenceRefused",
+        timeline: { holds: [[attribution.id, "assembly-refused"]], dirty: [attribution.id] },
+        strictTimeline: "ValueEvidenceRefused",
+      })
     }
   })
 

@@ -1,0 +1,135 @@
+// spec/slopbot/historyReadAhead.md, "With the copy, pull request evidence is collected a few reads ahead of the in-order reader, which alone decides"
+import { GitHub, decoded } from "@repo/platform/github"
+import { evidenceReaders, evidenceStarts } from "../../../gen/slopbot__historyReadAhead.effect.vibe"
+
+const identityPath = /^\/repos\/[^/?#]+\/[^/?#]+$/u
+
+export interface AheadRead<T> {
+  readonly key: string
+  readonly position: number
+  readonly request: T
+}
+
+interface Started<A, E> {
+  readonly position: number
+  readonly planned: boolean
+  readonly result: Deferred.Deferred<Exit.Exit<A, E>>
+}
+
+export function readersLimited(inner: GitHub.Shape, limit: Semaphore.Semaphore): GitHub.Shape {
+  return {
+    ...inner,
+    json: (path, schema, options) => Semaphore.withPermit(limit, inner.json(path, schema, options)),
+    pages: (path, itemSchema, options) => Semaphore.withPermit(limit, inner.pages(path, itemSchema, options)),
+    graphql: (query, variables, schema, options) => Semaphore.withPermit(limit, inner.graphql(query, variables, schema, options)),
+    bytes: (path, limitBytes, options) => Semaphore.withPermit(limit, inner.bytes(path, limitBytes, options)),
+    status: (path) => Semaphore.withPermit(limit, inner.status(path)),
+  }
+}
+
+export function identitiesOnce(inner: GitHub.Shape): GitHub.Shape {
+  const answers = new Map<string, unknown>()
+  return {
+    ...inner,
+    json: (path, schema, options) => effect {
+      if (!identityPath.test(path) || options?.accept !== undefined) return try inner.json(path, schema, options)
+      const answer: unknown = answers.has(path) ? answers.get(path) : try inner.json(path, Schema.Unknown, options)
+      answers.set(path, answer)
+      return try decoded(schema, answer, path)
+    },
+  }
+}
+
+export function evidenceAheadOf<T, A, E, R>(read: (request: T) => A!E!R) {
+  const started = new Map<string, Started<A, E>>()
+  const taken = new Set<string>()
+  const planned: AheadRead<T>[] = []
+  const asked: AheadRead<T>[] = []
+  let at = 0
+  let waiters: Array<Deferred.Deferred<void>> = []
+  let background: Fiber.Fiber<void> | undefined = undefined
+
+  effect function changed() {
+    const waiting = waiters
+    waiters = []
+    for (const waiter of waiting) try Deferred.succeed(waiter, undefined)
+  }
+
+  function wanted(item: AheadRead<T>) {
+    return item.position >= at && !taken.has(item.key) && !started.has(item.key)
+  }
+
+  function next() {
+    for (let item = asked.shift(); item !== undefined; item = asked.shift()) if (wanted(item)) return { item, planned: false }
+    if (!evidenceStarts([...started.values()].filter((entry) => entry.planned).length)) return undefined
+    for (let item = planned.shift(); item !== undefined; item = planned.shift()) if (wanted(item)) return { item, planned: true }
+    return undefined
+  }
+
+  effect function worker() {
+    while (true) {
+      const result = try Deferred.make<Exit.Exit<A, E>>()
+      const waiter = try Deferred.make<void>()
+      const found = next()
+      if (found === undefined) {
+        waiters.push(waiter)
+        try Deferred.await(waiter)
+        continue
+      }
+      const { item } = found
+      started.set(item.key, { position: item.position, planned: found.planned, result })
+      try changed()
+      try Deferred.succeed(result, try exit(read(item.request)))
+    }
+  }
+
+  effect function plan<X, Q>(count: number, readsOf: (position: number) => ReadonlyArray<AheadRead<T>>!X!Q) {
+    const none: ReadonlyArray<AheadRead<T>> = []
+    let position = 1
+    while (position <= count) {
+      const waiter = try Deferred.make<void>()
+      if (!evidenceStarts(planned.length)) {
+        waiters.push(waiter)
+        try Deferred.await(waiter)
+        continue
+      }
+      const reads: ReadonlyArray<AheadRead<T>> = position <= at ? none : readsOf(position) catch () => none
+      position += 1
+      planned.push(...reads)
+      if (reads.length > 0) try changed()
+    }
+  }
+
+  return {
+    effect start<X, Q>(count: number, readsOf: (position: number) => ReadonlyArray<AheadRead<T>>!X!Q) {
+      const readers = Array.from({ length: evidenceReaders }, (_, index) => index)
+      background = try Effect.forkChild(effect {
+        try.all [plan(count, readsOf), Effect.forEach(readers, () => worker(), { concurrency: "unbounded", discard: true })]
+        return undefined
+      })
+    },
+    effect ask(reads: ReadonlyArray<AheadRead<T>>) {
+      asked.push(...reads)
+      try changed()
+    },
+    effect advance(position: number) {
+      at = position
+      for (const [key, entry] of started) if (entry.position < at) started.delete(key)
+      try changed()
+    },
+    effect take(key: string) {
+      taken.add(key)
+      const entry = started.get(key)
+      if (entry === undefined) return undefined
+      const result = try Deferred.await(entry.result)
+      started.delete(key)
+      try changed()
+      return result
+    },
+    effect stop() {
+      const active = background
+      background = undefined
+      if (active !== undefined) try Fiber.interrupt(active)
+    },
+  }
+}

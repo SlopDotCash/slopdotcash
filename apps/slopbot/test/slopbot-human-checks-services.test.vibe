@@ -10,10 +10,11 @@ import { D1, d1, first, rows, sql } from "@repo/platform/d1"
 import { type Actor, Caller, Unauthenticated } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
 import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
 import { type Anvil, anvil, artifact, deploy, forgeBuild } from "@repo/platform/testing/chains"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { Members, type ProjectView, Registry, Restrictions, Wallets } from "@repo/ports/backend"
-import type { CheckTerms, HumanChecksMode } from "../gen/slopbot__humanChecks.effect.vibe"
+import { type CheckTerms, type HumanChecksMode, deliveryWindowSeconds } from "../gen/slopbot__humanChecks.effect.vibe"
 import { HumanChecksRpc, HumanChecksSettings } from "../src/humanChecks/config.vibe"
 import { humanCheckRoutes } from "../src/humanChecks/routes.vibe"
 import { humanChecksPass } from "../src/humanChecks/scan.vibe"
@@ -319,6 +320,12 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const repeated = try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/deliver`, { verdict: "ReadyToSubmit", notes: "Reviewed the diff." })
     const changedVerdict = try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/deliver`, { verdict: "NeedsChanges", notes: "Reviewed the diff." })
     const changedNotes = try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/deliver`, { verdict: "ReadyToSubmit", notes: "Reviewed the diff again." })
+    const afterWindow = settableClock((try Clock.currentTimeMillis) + (deliveryWindowSeconds + 1) * 1000)
+    const expired = try effect {
+      provide afterWindow.layer {
+        return try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/deliver`, { verdict: "ReadyToSubmit", notes: "Reviewed the diff." })
+      }
+    }
     const hidden = try call(requesterId, "GET", `/api/v1/human-checks/${checkId}`)
     try send(bench.chain, bench.checker, bench.deposits, try encodeCall(bench.abi, "deliver", [depositId, reportDigest]))
     try scanned(bench)
@@ -337,6 +344,7 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         delivered: delivered.status,
         repeated: [repeated.status, repeated.body.reportDigest],
         changed: [changedVerdict.status, changedNotes.status],
+        expired: expired.status,
         hidden: [hidden.body.phase, hidden.body.delivery],
         shown: [shown.body.phase, (shown.body.delivery as { reportDigest?: string } | null)?.reportDigest],
         final: final.body.phase,
@@ -350,6 +358,7 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         delivered: 200,
         repeated: [200, reportDigest],
         changed: [409, 409],
+        expired: 409,
         hidden: ["Assigned", null],
         shown: ["Delivered", reportDigest],
         final: "Released",

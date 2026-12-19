@@ -1,0 +1,41 @@
+// spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"
+import { millisOf } from "@repo/platform/clock"
+import type { Collection } from "../../collect/run/pipeline.vibe"
+import type { Actor } from "../facts.vibe"
+
+interface Named { readonly id: string; readonly login: string }
+
+function isActor(value: object): value is Actor {
+  return "id" in value && "login" in value && "avatarUrl" in value && "url" in value && "kind" in value
+}
+
+function isWeight(value: object): value is { readonly actorNodeId: string; readonly actorLogin: string } {
+  return "actorNodeId" in value && "actorLogin" in value
+}
+
+function newestActors(collection: Collection) {
+  const newest = new Map<string, { readonly actor: Actor; readonly at: number }>()
+  for (const record of [...collection.work.outcomes, ...collection.work.closedUnmergedPullRequests, ...collection.openPullRequests, ...collection.openIssues]) {
+    const at = millisOf(record.updatedAt)
+    if (record.author !== null && at > (newest.get(record.author.id)?.at ?? -1)) newest.set(record.author.id, { actor: record.author, at })
+  }
+  return new Map([...newest].map(([id, { actor }]) => [id, actor] as const))
+}
+
+export function settledActors<T>(snapshot: T, collection: Collection): T {
+  const actors = newestActors(collection)
+  const logins = new Map<string, string>([...actors.values()].map((actor: Named) => [actor.id, actor.login] as const))
+  const settled = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(settled)
+    if (typeof value !== "object" || value === null) return value
+    if (isActor(value)) {
+      const actor = actors.get(value.id) ?? value
+      actors.set(value.id, actor)
+      logins.set(actor.id, actor.login)
+      return actor
+    }
+    const copy = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, settled(item)]))
+    return isWeight(value) ? { ...copy, actorLogin: logins.get(value.actorNodeId) ?? value.actorLogin } : copy
+  }
+  return settled(snapshot) as T
+}

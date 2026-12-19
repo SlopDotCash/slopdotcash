@@ -1,10 +1,11 @@
 // spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"
-import { reusesSaved } from "../../../gen/points__census.effect.vibe"
+import { relatedUnchanged, reusesSaved } from "../../../gen/points__census.effect.vibe"
 import type { Collection } from "../run/pipeline.vibe"
 
 export interface DeltaReuse {
   readonly base: Collection
   readonly unchanged: (id: string) => boolean
+  readonly relatedUnchanged: (id: string) => boolean
 }
 
 export function baseItemIds(base: Collection) {
@@ -20,5 +21,9 @@ export function baseItemIds(base: Collection) {
 
 export function deltaReuse(base: Collection, reread: ReadonlySet<string>, live: ReadonlySet<string> = new Set()): DeltaReuse {
   const known = baseItemIds(base)
-  return { base, unchanged: (id) => reusesSaved(true, known.has(id), reread.has(id) || live.has(id)) }
+  return {
+    base,
+    unchanged: (id) => reusesSaved(true, known.has(id), reread.has(id) || live.has(id)),
+    relatedUnchanged: (id) => relatedUnchanged(true, reread.has(id) || live.has(id)),
+  }
 }

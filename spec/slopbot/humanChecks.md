@@ -488,10 +488,11 @@ The assigned checker delivers from their own browser session within the
 delivery window: the verdict, notes and, for a hands-on kind, the evidence
 digest, and the host computes the report digest, the SHA-256 of the canonical
 delivery. The checker's own wallet then calls `deliver` with that digest.
-Repeating the identical browser delivery while the check is still assigned
-answers the recorded digest again, so a wallet step that failed or was
-refused can be retried from the same form; a different report is refused,
-because the browser delivery happens once.
+Repeating the identical browser delivery from the assigned checker's own
+browser within the delivery window answers the recorded digest again, so a
+wallet step that failed or was refused can be retried from the same form.
+A different report or a retry outside the delivery window is refused;
+the browser delivery happens once.
 Until a finalized `Delivered` event carrying the same digest arrives, the
 requester sees no verdict, notes or evidence, so reading the work never
 precedes the end of the requester's right to revoke. When the delivery lands
@@ -511,6 +512,9 @@ pure def deliverCheck(c: HumanCheck, by: int, verdict: CheckVerdict, reportDiges
   { ...c, verdict: verdict, reportDigest: reportDigest, evidence: evidence, browserDelivered: true }
 pure def matchedDelivery(c: HumanCheck, digest: str): bool =
   c.checker > 0 and c.browserDelivered and digest != "" and digest == c.reportDigest
+pure def repeatDeliveryAllowed(c: HumanCheck, by: int, reportDigest: str, channel: CO::SignInChannel): bool =
+  c.phase == Assigned and by == c.checker and matchedDelivery(c, reportDigest)
+    and c.now < c.assignedAt + deliveryWindowSeconds and CO::personChannel(channel)
 pure def canObserveDelivered(c: HumanCheck, digest: str, eventKey: int, finalized: bool): bool =
   c.phase == Assigned and digest != "" and fresh(c, eventKey, finalized)
 pure def observeDelivered(c: HumanCheck, digest: str, eventKey: int, finalized: bool): HumanCheck =

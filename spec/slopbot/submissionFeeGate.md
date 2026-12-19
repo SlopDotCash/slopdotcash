@@ -42,7 +42,7 @@ without reserving it). `PullFacts` is the fee check's read of the pull
 request, the installation and the project's contributor scope. A shell
 obligation remains: no fact is taken from request text.
 
-## Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask
+## Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask
 
 > As a project owner who turned the submission fee on, I want Slopbot to ask
 > a new outside contributor for the refundable deposit once, hold its free
@@ -87,7 +87,7 @@ type FeeGate = { now: int, gate: GateState, commentId: int, nextCheckAt: int, up
 pure val askLeaseSeconds = 600
 pure val recheckSeconds = 86400
 pure val daySeconds = 86400
-pure val unpaidCloseSeconds = 86400
+pure val unpaidCloseSeconds = 3600
 pure val noItem: FeeItem = { present: false, paid: false, paidAt: 0, amountMinor: 0, settlement: NoSettlement }
 pure val initial: FeeGate = { now: 1793491200, gate: NoGate, commentId: 0, nextCheckAt: 0, updatedAt: 0, feeItem: noItem,
   labelNeeded: false, labelPaid: false, reviewsQueued: 0, closedUnpaid: false }
@@ -137,7 +137,7 @@ released gate, or an asking gate whose ten-minute lease ran out; any other
 job meanwhile waits without writing. The claim upserts the unpaid item at
 the setting's amount (the amount is fixed at the first real ask), then
 writes the one fee comment and the label `slopbot:fee-needed`, and records
-the gate asked with the comment's ID and a check due a day later
+the gate asked with the comment's ID and a check due an hour later
 (`unpaidCloseSeconds`). The comment carries the marker
 `<!-- slopbot:fee -->`; it is the stored comment, or found again only by the
 App's own account and the marker, never by text alone, so a pasted marker
@@ -450,10 +450,10 @@ pure def clearCheck(g: FeeGate, facts: FeeFacts, pull: PullFacts): FeeGate =
 pure def sometimesAskedAgain(g: FeeGate): bool = g.gate == Asked and g.reviewsQueued > 0 and not(g.feeItem.paid)
 ```
 
-### An ask still unpaid a day later closes the pull request
+### An ask still unpaid an hour later closes the pull request
 
 The fee check of an asked gate whose item is still unpaid closes the pull
-request when the ask is at least a day old (`unpaidCloseSeconds` after the
+request when the ask is at least an hour old (`unpaidCloseSeconds` after the
 gate was asked), the project's setting is still on, the pull request is
 open, not merged and in the project's contributor scope, and Slopbot has not
 closed it for the fee before. The label `slopbot:fee-needed` stays, so the
@@ -461,14 +461,14 @@ closed pull request is never sized and its reviews earn no credit
 ([reviews](../points/reviews.md), "A pull request closed by its own author
 credits no review"). A pull request that closes a `slop-wanted` issue is
 left open, one whose link cannot be read is checked again a day later, and a
-check that comes before the day is over keeps the ask's timer. An ask
+check that comes before the hour is over keeps the ask's timer. An ask
 without a timer (made before this rule, when its comment promised no close,
 or asked again after a withdrawn payment) never closes, and a
 [marketplace](./marketplace.md) gate-only repository is never closed for a
 fee. The deposit can still be paid afterwards and a maintainer can
 reopen the pull request; Slopbot never reopens it. The gate stays asked and
 clears its timer; a close GitHub does not confirm keeps the claim's timer,
-so the check runs again (operator decision, 14 December 2026).
+so the check runs again (operator decision, 14 December 2026; the wait was cut from a day to an hour by operator decision, 16 December 2026).
 
 ```quint
 pure def timedAsk(g: FeeGate): bool =
@@ -576,7 +576,7 @@ pure val namedValues = Set({ ownRepository: true, addedAt: 3, finishedAt: 0 }, {
   { ownRepository: true, addedAt: 3, finishedAt: 9 })
 pure val commentIdValues = Set(41, 0)
 pure val paidAtValues = Set(1793491200, 0)
-pure val secondsValues = Set(60, 600, 86400, 604800, 1209600)
+pure val secondsValues = Set(60, 600, 3600, 86400, 604800, 1209600)
 pure val nowValues = Set(1793491200, 1794700800, 1795000000)
 pure val askedItem: FeeItem = { present: true, paid: false, paidAt: 0, amountMinor: 2000000, settlement: NoSettlement }
 pure val gValues = Set(initial, { ...initial, gate: Recorded, updatedAt: 1793491200 },

@@ -1652,7 +1652,7 @@ describe("Every part reads the same published fee terms", () => {
       "in SLOP on Robinhood Chain at half",
       "a merge sends it back, and so do 14 days without a maintainer decision",
       "closed without a merge for 7 days",
-      "still unpaid 24 hours after Slopbot asks is closed",
+      "still unpaid 1 hour after Slopbot asks is closed",
       "The report is stored at once and screened once the deposit is recorded",
       "A report is never closed or deleted for an unpaid deposit.",
       "divided by all Points on that project in that UTC month",
