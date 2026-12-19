@@ -82,7 +82,7 @@ export function feeWays(options: ReadonlyArray<FeeOptionTerms>): FeeWay[] {
     address.test(option.contract)
       ? [{
           network: option.network,
-          networkName: `${networkNames[option.network] ?? option.network}${option.chainId === null ? "" : ` (chain ${option.chainId})`}`,
+          networkName: `${Object.hasOwn(networkNames, option.network) ? networkNames[option.network] : option.network}${option.chainId === null ? "" : ` (chain ${option.chainId})`}`,
           symbol: option.symbol,
           token: option.token,
           contract: option.contract,
