@@ -1,4 +1,5 @@
 // spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"; spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/journal.md, "Payout recognition is appended once per recipient, project and cycle"
+import { millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import type { PublicVaultPayment } from "@repo/ports/settlement"
 import type { Award, Revision as Row } from "../kernels/records/canonical.ts"
@@ -162,7 +163,11 @@ function netOf(netBase: string) {
 }
 
 function byIndexing(left: PublicVaultPayment, right: PublicVaultPayment) {
-  return (instantOf(left.indexedAt) ?? 0) - (instantOf(right.indexedAt) ?? 0) || compareCodeUnits(left.id, right.id)
+  const leftAt = millisOf(left.indexedAt)
+  const rightAt = millisOf(right.indexedAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return leftAt - rightAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return compareCodeUnits(left.id, right.id)
 }
 
 export effect function vaultRecognitions(vaults: ReadonlyArray<ActorVaultPayments>, digest: string) {
