@@ -22407,7 +22407,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "1d908f70ab6d1612d9f09d4581559143da34cc724d2775afd0fafb0a884c00b0",
+      "sha256": "e3b7afb5e6bf8e45dcd907602f85bf9ea7a56af0c0dc512ff6b92e09f33cbdb3",
       "module": "points__census",
       "stories": [
         {
@@ -22679,7 +22679,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one",
-          "line": 717,
+          "line": 718,
           "definitions": [
             "deltaLookbackMs",
             "changedSinceMs",
@@ -22695,7 +22695,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
-          "line": 783,
+          "line": 784,
           "definitions": [
             "inDeltaWindow",
             "baseKept",
@@ -22716,7 +22716,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
-          "line": 843,
+          "line": 844,
           "definitions": [
             "reusesSaved",
             "lawStrictAndFullNeverReuse",
@@ -22726,12 +22726,17 @@
             "lawRelatedReadAgainIsNeverUnchanged",
             "decisionReused",
             "lawChangedRowsRecompute",
-            "lawMemberReadAgainRecomputes"
+            "lawMemberReadAgainRecomputes",
+            "AuditedEntry",
+            "auditedEntry",
+            "lawUnreadAuditKeepsTheEntry",
+            "lawADifferenceNeverKeepsTheEntry",
+            "lawUnprovableEntryIsDropped"
           ]
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 910,
+          "line": 924,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -22745,7 +22750,7 @@
         },
         {
           "heading": "Story: Delta collection / A full read is saved before its last steps, and a later run finishes from it",
-          "line": 976,
+          "line": 990,
           "definitions": [
             "savedReadMaxAgeMs",
             "ResumeVerdict",
@@ -22757,7 +22762,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 1025,
+          "line": 1039,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22770,7 +22775,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently",
-          "line": 1064,
+          "line": 1078,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -22814,17 +22819,17 @@
         },
         {
           "target": "./collectionMemo.md",
-          "line": 915
+          "line": 929
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 916
+          "line": 930
         }
       ]
     },
     {
       "path": "spec/points/collectionMemo.md",
-      "sha256": "bc3f90de4d23cdf92c4931fbde28865e9dd750674ac0a8a95cc88e9bde16094a",
+      "sha256": "95c0e1f3aee68aa9eb7289dfb696a5a3971964592bc4caa96d72ab3bc0177e50",
       "module": "points__collectionMemo",
       "stories": [
         {
@@ -22952,7 +22957,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach",
-          "line": 332,
+          "line": 335,
           "definitions": [
             "carriedPrior",
             "partialMemo",
@@ -22965,7 +22970,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / Simulation samples include a matching, a changed-rules, a changed-code, an expired and a future memo, and a held earlier answer",
-          "line": 371,
+          "line": 374,
           "definitions": [
             "matchingMemo",
             "expiredMemo",
@@ -24507,7 +24512,7 @@
     },
     {
       "path": "spec/points/localGitObjects.md",
-      "sha256": "56adb964a2119788e6208d3f399dc44f467419d9449fdc3fcdd3ce978284b697",
+      "sha256": "1e4e0e92d9b54e2701bfe6e5326dd38e011a0884aa4436a9f709479a808ac5e4",
       "module": "points__localGitObjects",
       "stories": [
         {
@@ -24548,8 +24553,19 @@
           ]
         },
         {
-          "heading": "Story: Read immutable Git objects without spending the GitHub allowance / Simulation samples include exact, conditional and recursive commit reads and uncertain objects",
+          "heading": "Story: Read immutable Git objects without spending the GitHub allowance / A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give",
           "line": 99,
+          "definitions": [
+            "ProofObjectSource",
+            "proofObjectSource",
+            "lawUnusableCloneAsksGithub",
+            "lawMissingObjectAsksGithub",
+            "lawFailedCloneFetchAsksGithub"
+          ]
+        },
+        {
+          "heading": "Story: Read immutable Git objects without spending the GitHub allowance / Simulation samples include exact, conditional and recursive commit reads and uncertain objects",
+          "line": 141,
           "definitions": [
             "treeRead",
             "gitReadValues",
@@ -41987,7 +42003,7 @@
     },
     {
       "path": "spec/slopbot/historyReadAhead.md",
-      "sha256": "93f821e06f48a8d2dd1aa3eee7572609660a614e8372bc52c4f127a1f37a5355",
+      "sha256": "58b0d43ceb5cb25652e2c8123705f06af7189b853cbfd4cb43b46295f2954540",
       "module": "slopbot__historyReadAhead",
       "stories": [
         {
@@ -42069,8 +42085,20 @@
           ]
         },
         {
-          "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
+          "heading": "Story: Save waiting on the first history pages without changing a decision / With the copy, pull request evidence is collected a few reads ahead of the in-order reader, which alone decides",
           "line": 219,
+          "definitions": [
+            "evidenceReaders",
+            "evidenceWindow",
+            "evidenceAhead",
+            "evidenceStarts",
+            "lawEvidenceNeedsTheCopy",
+            "lawEvidenceStaysInWindow"
+          ]
+        },
+        {
+          "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
+          "line": 258,
           "definitions": [
             "concurrencyValues",
             "outcomeCountValues",
@@ -44873,7 +44901,7 @@
     },
     {
       "path": "spec/slopbot/valueEvidence.md",
-      "sha256": "c23444cf04010b54e885ee7f92f60ad74e70295357d48198501c0df9c662a3c4",
+      "sha256": "0a05ae24a233fc9d9a10cf3b330d7b0c693c9e83ccee319e60812788923fd118",
       "module": "slopbot__valueEvidence",
       "stories": [
         {
@@ -44905,7 +44933,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / A merge with more than two parents that has the head as a parent integrates that head",
-          "line": 83,
+          "line": 85,
           "definitions": [
             "octopusIntegratesHead",
             "lawTwoParentsNeverOctopus",
@@ -44915,7 +44943,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / Absence is proved only by a hash-verified tree, never by a 404",
-          "line": 105,
+          "line": 107,
           "definitions": [
             "TreeRead",
             "PathLookup",
@@ -44932,7 +44960,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / A blob, tree or binary claim counts only when its git object hash matches the bytes read",
-          "line": 150,
+          "line": 152,
           "definitions": [
             "ObjectKind",
             "ObjectRead",
@@ -44954,7 +44982,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / Line counts come from the exact patch or from hash-verified file text, and must sum to the commit's totals",
-          "line": 211,
+          "line": 213,
           "definitions": [
             "LineSource",
             "FileLines",
@@ -44974,7 +45002,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / An accepted-patch replay counts only when every submitted file replays onto the accepted parent to the exact accepted bytes",
-          "line": 282,
+          "line": 284,
           "definitions": [
             "ReplayFile",
             "ReplayProof",
@@ -44988,7 +45016,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow",
-          "line": 322,
+          "line": 324,
           "definitions": [
             "CensusPull",
             "CensusQuery",
@@ -45006,7 +45034,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / A complete census is shared for an hour after the source it serves was accepted",
-          "line": 374,
+          "line": 376,
           "definitions": [
             "censusShareMillis",
             "censusReusable",
