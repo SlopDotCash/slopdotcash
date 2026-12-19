@@ -165,6 +165,7 @@ describe("redact.ts secret leak and DAG fixes", () => {
       `addr_sk1${rep(bech32, 58)}`,
       JSON.stringify({ kty: "EC", crv: "P-256", x: rep("Ab3-_xY9", 43), y: rep("Cd4-_zW8", 43), d: rep("Ef5-_vU7", 43) }),
       JSON.stringify({ kty: "RSA", n: rep("Ab3-_xY9", 100), e: "AQAB", d: rep("Ef5-_vU7", 100), p: rep("Gh6-_tS6", 50) }),
+      JSON.stringify({ kty: "RSA", n: rep("Ab3-_xY9", 100), e: "AQAB", oth: [{ r: rep("Qr1-_jI1", 50), d: rep("St2-_hG0", 50), t: rep("Uv3-_fE9", 50) }] }),
       JSON.stringify({ kty: "oct", alg: "HS256", k: rep("Ab3-_xY9", 43) }),
       JSON.stringify({ kty: "OKP", crv: "Ed25519", x: rep("Ab3-_xY9", 43), d: rep("Ef5-_vU7", 43) }),
     ];
@@ -198,6 +199,10 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(scrubbedRsa.d).toBe("[REDACTED]");
     expect(scrubbedRsa.oth).toEqual([{ r: "[REDACTED]", d: "[REDACTED]", t: "[REDACTED]" }]);
     expect(findSecrets(scrubbedRsa)).toEqual([]);
+    const scrubbedOth = redactStringSecrets(JSON.stringify(rsaJwk));
+    expect(scrubbedOth).not.toContain(rsaJwk.oth[0]!.r);
+    expect(scrubbedOth).not.toContain(rsaJwk.oth[0]!.t);
+    expect(findSecrets(scrubbedOth)).toEqual([]);
     expect(redactPayload({ kty: "oct", alg: "HS256", k: rep("Ab3-_xY9", 43) }).k).toBe("[REDACTED]");
   });
 
