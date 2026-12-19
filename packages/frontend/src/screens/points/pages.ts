@@ -3,9 +3,9 @@ import { type PageEvent, type Pages, usePagination } from "@repo/ui";
 
 /** @throws {never} */
 export function usePages(requested: number, count: number | undefined, size: number, onPage?: (page: number) => void): readonly [Pages, (event: PageEvent) => void] {
-  const start = Math.max(1, Math.trunc(requested) || 1);
+  const start = Number.isFinite(requested) ? Math.max(1, Math.trunc(requested) || 1) : 1;
   const [pages, send] = usePagination({ page: start, pages: start });
-  const wanted = count === undefined ? undefined : Math.max(1, Math.ceil(count / size));
+  const wanted = count === undefined || !Number.isFinite(count) || !Number.isSafeInteger(size) || size < 1 ? undefined : Math.max(1, Math.ceil(count / size));
   if (wanted !== undefined && pages.pages !== wanted) send({ type: "resize", count: wanted });
   const move = (event: PageEvent) => {
     send(event);
@@ -17,5 +17,7 @@ export function usePages(requested: number, count: number | undefined, size: num
 
 /** @throws {never} */
 export function pageRows<T>(rows: ReadonlyArray<T>, pages: Pages, size: number): ReadonlyArray<T> {
-  return rows.slice((pages.page - 1) * size, pages.page * size);
+  const page = Math.trunc(pages.page);
+  if (!Number.isFinite(page) || page < 1 || !Number.isSafeInteger(size) || size < 1) return [];
+  return rows.slice((page - 1) * size, page * size);
 }
