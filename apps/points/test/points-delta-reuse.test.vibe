@@ -577,6 +577,16 @@ describe(`The check carries the first pass's answers for what it did not sample 
     }
   })
 
+  it.effect("an earlier pull request whose head is a merge commit of the sampled pull request is read live with it", () => effect {
+    const sampled = single(4, "2026-11-04T00:00:00.000Z")
+    const earlierHead = sha("11b")
+    const outcome: MergedOutcome = { ...sampled.outcome, commits: [...(sampled.outcome.commits ?? []), { oid: earlierHead, parentCount: 2, author: sampled.outcome.author, additions: 0, deletions: 0 }] }
+    const answers = implementationAnswers()
+    answers.earlier.set("earlier", { id: "PR_11", repositoryNodeId: "R_widgets", observation: { kind: "candidate", shape: "3/3/0", source: { id: "PR_11", headSha: earlierHead, mergeSha: sha("11d"), mergeParentShas: [], mergeTreeSha: sha("11e"), firstParentTreeSha: sha("11f") } } })
+    const live = try sampledEvidence(repositoriesOf([outcome]), new Map(), answers, new Set(["PR_4"]))
+    try check(() => assert.deepStrictEqual([...live].sort(), ["PR_11", "PR_4"]))
+  })
+
   it.live("a delta's check names the sampled pull request that a wrong first answer held as a repeat of another, and asks for no other line proof twice", () => effect {
     const world = try Effect.try(() => seeded())
     const proving = try Effect.try(() => [3, 4, 5].map((lines) => branchedPull(world, `proof-${lines}`, lines, after(-60 * lines))))
