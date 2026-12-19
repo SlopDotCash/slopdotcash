@@ -52,8 +52,20 @@ function provisionalFits(award: Award): boolean {
   return !award.provisional || award.category === "merged-pull-request" || award.category === "substantive-review";
 }
 
+function nonBlank(text: string): boolean {
+  let i = 0;
+  while (i < text.length) {
+    //@ invariant 0 <= i && i <= text.length
+    //@ decreases text.length - i
+    const code = text.charCodeAt(i);
+    if (code !== 32 && code !== 9 && code !== 10 && code !== 11 && code !== 12 && code !== 13) return true;
+    i = i + 1;
+  }
+  return false;
+}
+
 function keyFits(award: Award): boolean {
-  return award.sourceId.length > 0 && award.workUnitId.length > 0;
+  return nonBlank(award.sourceId) && nonBlank(award.workUnitId);
 }
 
 function awardFits(revision: Revision, generatedAt: string): boolean {

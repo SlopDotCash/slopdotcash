@@ -38,6 +38,12 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
     const emptySourceKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "merged-pull-request", sourceId: "" })
     const emptySource = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: emptySourceKey, category: "merged-pull-request", amount: 30, sourceId: "", provisional: false } })
     const emptyWorkUnit = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: mergedKey, category: "merged-pull-request", amount: 30, workUnitId: "", provisional: false } })
+    const blankSourceKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "merged-pull-request", sourceId: " " })
+    const blankSource = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: blankSourceKey, category: "merged-pull-request", amount: 30, sourceId: " ", provisional: false } })
+    const blankWorkUnit = try rewritten(first, { previous: null, sourceRule: "slop-score-v2", award: { ...first.award, key: mergedKey, category: "merged-pull-request", amount: 30, workUnitId: " \t", provisional: false } })
+    const provisionalMerged = try rewritten(first, { previous: first.id, sourceRule: "slop-score-v2", award: { ...first.award, key: mergedKey, category: "merged-pull-request", amount: 5, provisional: true } })
+    const reviewKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "substantive-review", sourceId: first.award.sourceId })
+    const provisionalReview = try rewritten(first, { previous: first.id, sourceRule: "slop-score-v2", award: { ...first.award, key: reviewKey, category: "substantive-review", amount: 10, provisional: true } })
     const ordered = journal.revisions.filter((revision) => {
       const occurred = instantOf(revision.award.occurredAt)
       const recorded = instantOf(revision.recordedAt)
@@ -58,6 +64,10 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       try outcome(text.replace(firstText, `${firstText},${fullPayout.text}`)),
       try outcome(text.replace(firstText, `${firstText},${emptySource.text}`)),
       try outcome(text.replace(firstText, `${firstText},${emptyWorkUnit.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${blankSource.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${blankWorkUnit.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${provisionalMerged.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${provisionalReview.text}`)),
     ]
     try Effect.try(() => assert.deepStrictEqual({
       revisions: journal.revisions.length,
@@ -87,6 +97,10 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
         "accepted",
         `RevisionMismatch ${emptySource.id} award`,
         `RevisionMismatch ${emptyWorkUnit.id} award`,
+        `RevisionMismatch ${blankSource.id} award`,
+        `RevisionMismatch ${blankWorkUnit.id} award`,
+        "accepted",
+        "accepted",
       ],
     }))
   })
