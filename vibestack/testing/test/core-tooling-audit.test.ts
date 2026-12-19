@@ -129,6 +129,31 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(cleanedAws).not.toContain("oauthcode123");
   });
 
+  it("redacts Lane.Chat and Voyager and Pozy and Flyn API keys and flags them in findSecrets", () => {
+    const hex48 = "0123456789abcdef".repeat(3);
+    const hex64 = "0123456789abcdef".repeat(4);
+    const cases: Array<[string, string]> = [
+      [`lck_${hex48}`, "lane-chat-api-key"],
+      [`vy_live_${hex64}`, "voyager-api-key"],
+      [`pz_live_${hex64}`, "pozy-api-key"],
+      [`flyn_sk_live_${hex64}`, "flyn-api-key"],
+    ];
+    for (const [token, reason] of cases) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token })).toEqual([{ path: "$.note", reason }]);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "prefixes lck_ vy_live_ pz_live_ flyn_sk_live_ mentioned",
+      `lck_${"a".repeat(47)}`, `lck_${"a".repeat(49)}`,
+      `vy_live_${"b".repeat(63)}`, `vy_live_${"b".repeat(65)}`,
+      `pz_live_${"c".repeat(63)}`, `pz_live_${"c".repeat(65)}`,
+      `flyn_sk_live_${"d".repeat(63)}`, `flyn_sk_live_${"d".repeat(65)}`,
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+
   it("redacts session credentials and inline auth params the URL path already catches", () => {
     const value = "opaque123456";
     expect(redactHeaders({ "x-session-id": value, "x-request-id": "req1" })).toEqual({
