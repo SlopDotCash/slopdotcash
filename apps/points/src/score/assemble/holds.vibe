@@ -226,7 +226,7 @@ export effect function assembleHolding<A, E, R>(collection: Collection, run: (co
     const { held, issues, awards } = refusedItems(collection, next)
     const total = held.size + issues.size + awards.size
     if (!assemblyRetried(fresh.length, total - fresh.length, accepted)) {
-      try Console.error(`[slop.cash] assembly stops: ${fresh.length === 0 ? "the refusal names no item that is not already held" : `${total} held items pass the limit of ${assemblyHoldLimit(accepted)}`}`)
+      try Console.error(`[slop.cash] assembly stops: ${fresh.length === 0 ? "the refusal names no item that is not already held" : `${total} held items pass the limit of ${assemblyHoldLimit(accepted)}`}: ${refusalText(outcome.error).slice(0, 500)}`)
       throw outcome.error
     }
     refused = next
