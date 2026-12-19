@@ -32,8 +32,10 @@ export function claimableAmount(leaf: bigint, claimed: bigint, distributorPaused
   //@ ensures distributorPaused ==> \result === 0
   //@ ensures !distributorPaused && leaf >= claimed ==> \result === leaf - claimed
   //@ ensures leaf < claimed ==> \result === 0
-  if (distributorPaused || leaf < claimed) return 0n;
-  return leaf - claimed;
+  const leafAmount = leaf > 0n ? leaf : 0n;
+  const claimedAmount = claimed > 0n ? claimed : 0n;
+  if (distributorPaused || leafAmount < claimedAmount) return 0n;
+  return leafAmount - claimedAmount;
 }
 
 /** @throws {never} */
@@ -50,10 +52,12 @@ export function claimsView(evidence: ClaimsEvidence): ClaimsView {
   //@ ensures evidence.posted && evidence.cacheKnown && (!evidence.rootFiled || evidence.claimed + claimableAmount(evidence.leaf, evidence.claimed, evidence.distributorPaused) > evidence.accrued) ==> \result.status === "Failed"
   if (!evidence.posted) return { status: "Hidden", claimable: 0n, pending: 0n };
   if (!evidence.cacheKnown) return { status: "Unknown", claimable: 0n, pending: 0n };
-  const claimable = claimableAmount(evidence.leaf, evidence.claimed, evidence.distributorPaused);
-  if (!evidence.rootFiled || evidence.claimed + claimable > evidence.accrued) return { status: "Failed", claimable: 0n, pending: 0n };
+  const accrued = evidence.accrued > 0n ? evidence.accrued : 0n;
+  const claimed = evidence.claimed > 0n ? evidence.claimed : 0n;
+  const claimable = claimableAmount(evidence.leaf, claimed, evidence.distributorPaused);
+  if (!evidence.rootFiled || claimed + claimable > accrued) return { status: "Failed", claimable: 0n, pending: 0n };
   if (evidence.stale) return { status: "Stale", claimable: 0n, pending: 0n };
-  return { status: "Ready", claimable, pending: evidence.accrued - evidence.claimed - claimable };
+  return { status: "Ready", claimable, pending: accrued - claimed - claimable };
 }
 
 /** @throws {never} */
