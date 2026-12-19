@@ -159,6 +159,9 @@ describe("redact.ts secret leak and DAG fixes", () => {
       ["https://example.com/cb%3Ftoken%3Dsupersecretvalue123", "supersecretvalue123"],
       ["password&#61;hunter2secretvalue", "hunter2secretvalue"],
       ["token&#x3d;supersecretvalue123", "supersecretvalue123"],
+      ["token&#X3D;supersecretvalue123", "supersecretvalue123"],
+      ["pin%3D123", "123"],
+      ["otp%3D123", "123"],
       ["api&#95;key=supersecretvalue123", "supersecretvalue123"],
       ["ghp&#95;1234567890abcdefghij", "1234567890abcdefghij"],
       ["Bearer&#32;supersecretvalue123", "supersecretvalue123"],
@@ -172,6 +175,8 @@ describe("redact.ts secret leak and DAG fixes", () => {
       ["ｔｏｋｅｎ＝supersecretvalue123", "supersecretvalue123"],
       ["ｐａｓｓｗｏｒｄ：hunter2secretvalue", "hunter2secretvalue"],
       ["blob cGFzc3dvcmQ9aHVudGVyMnNlY3JldHZhbHVl", "cGFzc3dvcmQ9aHVudGVyMnNlY3JldHZhbHVl"],
+      ["blob cGFzc3dvcmQ9aHVudGVy\nMnNlY3JldHZhbHVl", "MnNlY3JldHZhbHVl"],
+      ["blob cGFzc3dvcmQ9aHVudGVy MnNlY3JldHZhbHVl", "MnNlY3JldHZhbHVl"],
       ["blob YXBpX2tleTogc3VwZXJzZWNyZXR2YWx1ZTEyMw==", "YXBpX2tleTogc3VwZXJzZWNyZXR2YWx1ZTEyMw=="],
       ["blob Z2hwXzEyMzQ1Njc4OTBhYmNkZWZnaGlq", "Z2hwXzEyMzQ1Njc4OTBhYmNkZWZnaGlq"],
       ["blob aHR0cHM6Ly9hbGljZTpodW50ZXIyc2VjcmV0dmFsdWVAZGIuZXhhbXBsZS5jb20vcHJvZA==", "aHR0cHM6Ly9hbGljZTpodW50ZXIyc2VjcmV0dmFsdWVAZGIuZXhhbXBsZS5jb20vcHJvZA=="],
@@ -198,6 +203,14 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(redactStringSecrets("token%3Dsupersecretvalue123,status%3Dok")).toBe("[REDACTED],status%3Dok");
     expect(redactStringSecrets("status%3Dok%2Ctoken%3Dsupersecretvalue123")).toBe("status%3Dok%2C[REDACTED]");
     expect(redactStringSecrets("token%3Dsupersecretvalue123%2Cstatus%3Dok")).toBe("[REDACTED]%2Cstatus%3Dok");
+    // Worst case: a near-8192-char separator-dense span must stay bounded
+    // (shrink attempts are capped) and still redact the credential.
+    const dense = `${"a%3Db%26".repeat(900)}token%3Dsupersecretvalue123`;
+    const started = Date.now();
+    const scrubbedDense = redactStringSecrets(dense);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(scrubbedDense).not.toContain("supersecretvalue123");
+    expect(findSecrets(scrubbedDense)).toEqual([]);
   });
 
   it("leaves benign encoded text byte-identical and unflagged", () => {
@@ -220,6 +233,8 @@ describe("redact.ts secret leak and DAG fixes", () => {
       "ｈｅｌｌｏ＝ｗｏｒｌｄ",
       "ｐａｇｅ＝2",
       "blob aGVsbG8gd29ybGQsIHRoaXMgaXMgYmVuaWdu",
+      "blob aGVsbG8gd29ybGQs\nIHRoaXMgaXMgYmVuaWdu",
+      "page%3D123",
       "blob eyJwYWdlIjoyLCJzb3J0IjoibmFtZSJ9",
       "blob eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
       "blob eyJ0b2tlbl9jb3VudCI6NDJ9",
