@@ -116,6 +116,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
   },
+  { name: "purpletgo-api-key", regex: /\b(?:pgo_live_|fnl_live_)[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "jamdesk-api-key", regex: /\bjd_live_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "canarylytics-live-key", regex: /\bcly_live_[0-9a-f]{32}(?![0-9a-fA-F])/g },
+  { name: "tronbattery-api-key", regex: /\btb_live_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
 ];
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
