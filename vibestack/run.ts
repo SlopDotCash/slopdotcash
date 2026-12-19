@@ -1208,7 +1208,7 @@ export function parseCommandString(command: string): ParsedCommand | undefined {
     env[match[1]!] = match[2]!;
     idx += 1;
   }
-  if (idx >= tokens.length) return undefined;
+  if (idx >= tokens.length || tokens[idx]!.value.trim() === "") return undefined;
   return {
     command: tokens[idx]!.value,
     args: tokens.slice(idx + 1).map((t) => t.value),
