@@ -51,3 +51,28 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites zopfli", () => {
+  it("counts the compressed file each zopfli input writes", () => {
+    expect(shellWrites("zopfli gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("zopfli gen/a.txt gen/b.js", "/repo")).toEqual(["/repo/gen/a.txt.gz", "/repo/gen/b.js.gz"]);
+    expect(shellWrites("zopfli --gzip gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("zopfli --zlib gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.zz"]);
+    expect(shellWrites("zopfli --deflate gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.deflate"]);
+    expect(shellWrites("zopfli -v --i50 gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("/usr/bin/zopfli gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("npx zopfli gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("cd gen && zopfli a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+    expect(shellWrites("zopfli -- gen/a.txt", "/repo")).toEqual(["/repo/gen/a.txt.gz"]);
+  });
+
+  it("claims nothing for stdout, help, unknown or late options, and unexpandable operands", () => {
+    for (const line of [
+      "zopfli -h gen/a.txt", "zopfli --help gen/a.txt", "zopfli --version gen/a.txt",
+      "zopfli -c gen/a.txt", "zopfli -v -c gen/a.txt", "zopfli -", "zopfli",
+      "zopfli gen/a.txt --zlib", "zopfli --bogus gen/a.txt", "zopfli --i0 gen/a.txt",
+      "zopfli --i gen/a.txt", "zopfli --gzip --zlib gen/a.txt", "zopfli gen/*.txt",
+      "zopfli ~/a.txt", "zopfli $FILE", "zopfli --gzip=1 gen/a.txt",
+    ]) expect(shellWrites(line, "/repo")).toEqual([]);
+  });
+});
