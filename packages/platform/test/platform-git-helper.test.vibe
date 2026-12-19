@@ -2,7 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { sha256Of } from "../src/git/bytes.ts"
 import { helpedGit, helperConcurrency } from "../src/git/helper.vibe"
-import { groupAlive } from "../src/git/helperChannel.ts"
+import { groupAlive, startHelper } from "../src/git/helperChannel.ts"
 import { type GitCall, type Output, gitAt, runGit } from "../src/git/process.vibe"
 import { ownPid, processAlive, recordingConsole, startNode } from "./support/git/helperHost.ts"
 
@@ -151,5 +151,12 @@ layer(NodeServices.layer, { excludeTestServices: true, timeout: "2 minutes" })((
     const gone = try ended(pid)
     for (let poll = 0; poll < 500 && processAlive(helper); poll += 1) try Effect.sleep(Duration.millis(20))
     try same({ before, gone, helper: processAlive(helper) }, { before: { git: true, separate: true }, gone: true, helper: false })
+  })
+
+  it.effect('A request sent after the helper has gone is refused at once, so its caller runs git directly instead of waiting for an answer that cannot come (spec/points/localGitObjects.md, "A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give")', () => effect {
+    const refused = try Effect.promise(() => new Promise<boolean>((resolve) => {
+      const helper = startHelper(new URL("./support/git/absent.js", import.meta.url), sources, () => undefined, () => resolve(helper.send({ kind: "stop", id: 1 })))
+    }))
+    try same(refused, false)
   })
 })
