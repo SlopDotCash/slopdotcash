@@ -59,10 +59,11 @@ export function monthBounds(projectId: string, publicMonths: ReadonlyArray<strin
   const firstPeriod = formatPeriod(FIRST_PERIOD);
   const earliest = months[0];
   const latest = months.at(-1);
-  const current = parsePeriod(new Date(nowMs).toISOString().slice(0, 7));
+  const now = new Date(nowMs);
+  const current = Number.isFinite(now.getTime()) ? parsePeriod(now.toISOString().slice(0, 7)) : undefined;
   const lastClosed = current === undefined ? firstPeriod : shiftMonth(formatPeriod(current), -1);
-  const reachable = lastReachableMonth(projectId, Math.floor(nowMs / 1000), parsePeriod(lastClosed) ?? FIRST_PERIOD);
-  const last = isPeriod(reachable) ? formatPeriod(reachable) : lastClosed;
+  const reachable = current === undefined ? undefined : lastReachableMonth(projectId, Math.floor(nowMs / 1000), parsePeriod(lastClosed) ?? FIRST_PERIOD);
+  const last = reachable !== undefined && isPeriod(reachable) ? formatPeriod(reachable) : lastClosed;
   const first = earliest !== undefined && earliest < firstPeriod ? earliest : firstPeriod;
   const recordedElizaOctober = projectId === "eliza" && lastClosed >= elizaOctober && cycleCaps?.some(({ cycleId }) => cycleId === elizaOctober) === true;
   return {
@@ -74,6 +75,7 @@ export function monthBounds(projectId: string, publicMonths: ReadonlyArray<strin
 
 /** @throws {never} */
 export function monthsBetween(first: string, last: string): ReadonlyArray<string> {
+  if (parsePeriod(first) === undefined || parsePeriod(last) === undefined) return [];
   const months: string[] = [];
   for (let month = first; month <= last && months.length < 1200; month = shiftMonth(month, 1)) {
     months.push(month);
@@ -146,7 +148,12 @@ export function isoOf(seconds: number): string {
 
 /** @throws {never} */
 export function isCut(parsed: ParsedGross, proposed: string): boolean {
-  return parsed.kind === "Parsed" && BigInt(parsed.base) < BigInt(proposed);
+  if (parsed.kind !== "Parsed") return false;
+  try {
+    return BigInt(parsed.base) < BigInt(proposed);
+  } catch {
+    return false;
+  }
 }
 
 const awardFacts: Readonly<Record<MonthlyAwardState, AwardFacts>> = {
