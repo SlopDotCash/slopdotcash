@@ -316,6 +316,45 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     try Effect.try(() => assert.deepStrictEqual(candidates.map((source) => source.id), ["PR_single"]))
   })
 
+  it.effect('A line source names each submitted commit once and includes the head (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths")', () => effect {
+    const base = "1".repeat(40)
+    const head = "2".repeat(40)
+    const merge = "3".repeat(40)
+    const tree0 = "6".repeat(40)
+    const tree1 = "7".repeat(40)
+    const node = {
+      id: "PR_multi",
+      headRefOid: head,
+      changedFiles: 1,
+      additions: 10,
+      deletions: 2,
+      mergeCommit: { oid: merge, additions: 10, deletions: 2, tree: { oid: tree1 }, parents: { totalCount: 1, nodes: [{ oid: base, tree: { oid: tree0 } }] } },
+      commits: { totalCount: 2, pageInfo: { hasNextPage: true }, nodes: [{ commit: { oid: head, parents: { totalCount: 1 } } }] },
+    }
+    const outcome = {
+      id: "PR_multi",
+      number: 1,
+      url: "https://github.com/a/b/pull/1",
+      title: "Multi",
+      body: "",
+      author: actor("alice"),
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-02T00:00:00.000Z",
+      mergedAt: "2026-12-02T00:00:00.000Z",
+      baseRefName: "develop",
+      headRefOid: head,
+      additions: 10,
+      deletions: 2,
+      reviews: [],
+      comments: [],
+    }
+    const member = (oid: string) => ({ oid, parentCount: 1, author: actor("alice"), additions: 5, deletions: 1 })
+    const duplicated = try currentAcceptance(node, { ...outcome, commits: [member("a".repeat(40)), member("a".repeat(40))] }, "duplicated")
+    const headless = try currentAcceptance(node, { ...outcome, commits: [member("a".repeat(40)), member("b".repeat(40))] }, "headless")
+    const complete = try currentAcceptance(node, { ...outcome, commits: [member("a".repeat(40)), member(head)] }, "complete")
+    try Effect.try(() => assert.deepStrictEqual([duplicated.lineSource, headless.lineSource, complete.lineSource?.submittedOids], [undefined, undefined, ["a".repeat(40), head]]))
+  })
+
   it.effect('Linear multi-commit PRs without internal merge commits still harden self-canceling churn from 2026-12 onward, and multi-commit rebase acceptedLines matches rebasedBaseTree (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths")', () => scoped(effect {
     const alice = actor("alice")
     const bob = actor("bob")
