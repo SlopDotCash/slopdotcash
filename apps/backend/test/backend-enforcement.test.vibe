@@ -315,6 +315,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       listedRecords: [
         { action: "ban", maintainerBans: null, accountReinstatements: [] },
         { action: "ban", maintainerBans: [{ githubId: responsible, githubLogin: "responsible-41" }], accountReinstatements: [] },
+        { action: "request_reinstatement", maintainerBans: null, accountReinstatements: [] },
         { action: "reinstate_accounts", maintainerBans: null, accountReinstatements: [{ banEnforcementId: String(ban?.enforcement_id), githubId: responsible, githubLogin: "responsible-41" }] },
       ],
       stored: [{ github_id: responsible, github_login: "responsible-41", released: 1 }],
