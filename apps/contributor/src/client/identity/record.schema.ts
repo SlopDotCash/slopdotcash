@@ -87,12 +87,20 @@ const decodeRecord = Schema.decodeUnknownResult(IdentityRecord, { onExcessProper
 
 export type IdentityCheck = { readonly kind: "valid"; readonly record: IdentityRecord } | { readonly kind: "invalid"; readonly reason: string };
 
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+    return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${canonical(entry)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
 /** @throws {never} */
 export function validateIdentityRecord(value: unknown): IdentityCheck {
   const decoded = decodeRecord(value);
   if (Result.isFailure(decoded)) return { kind: "invalid", reason: decoded.failure.message };
-  const identifiers = (value as { readonly identifiers: unknown }).identifiers;
-  if (JSON.stringify(identifiers) !== JSON.stringify(IDENTITY_RECORD.identifiers)) {
+  if (canonical(decoded.success.identifiers) !== canonical(IDENTITY_RECORD.identifiers)) {
     return { kind: "invalid", reason: "identifiers does not match slop-identity-v1" };
   }
   return { kind: "valid", record: decoded.success };
