@@ -129,6 +129,33 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(cleanedAws).not.toContain("oauthcode123");
   });
 
+  it("redacts TrueStat and rendoc and Launchlist and DobProtocol API keys and flags them in findSecrets", () => {
+    const hex48 = "0123456789abcdef".repeat(3);
+    const hex64 = "0123456789abcdef".repeat(4);
+    const cases: Array<[string, string]> = [
+      [`ts_live_${hex48}`, "truestat-api-key"],
+      [`ts_test_${hex48}`, "truestat-api-key"],
+      [`rd_live_${hex64}`, "rendoc-api-key"],
+      [`ll_live_${hex48}`, "launchlist-api-key"],
+      [`dob_ak_${hex64}`, "dobprotocol-api-key"],
+    ];
+    for (const [token, reason] of cases) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token })).toEqual([{ path: "$.note", reason }]);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "prefixes ts_live_ ts_test_ rd_live_ ll_live_ dob_ak_ mentioned",
+      `ts_live_${"a".repeat(47)}`, `ts_live_${"a".repeat(49)}`,
+      `ts_test_${"b".repeat(47)}`, `ts_test_${"b".repeat(49)}`,
+      `rd_live_${"c".repeat(63)}`, `rd_live_${"c".repeat(65)}`,
+      `ll_live_${"d".repeat(47)}`, `ll_live_${"d".repeat(49)}`,
+      `ll_live_${"D".repeat(48)}`,
+      `dob_ak_${"e".repeat(63)}`, `dob_ak_${"e".repeat(65)}`,
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
   it("redacts session credentials and inline auth params the URL path already catches", () => {
     const value = "opaque123456";
     expect(redactHeaders({ "x-session-id": value, "x-request-id": "req1" })).toEqual({
