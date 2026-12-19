@@ -32,8 +32,8 @@ const diagnosticExcerptLimit = 300
 const permanentFetchPattern = /not our ref|unadvertised object|couldn't find remote ref|no such ref|repository (?:'.*' )?not found|returned error: (?:400|401|404|410)|authentication failed|fsck|corrupt|invalid object|bad object|hash mismatch|did not send all necessary objects|unable to update url base from redirection|redirect/iu
 const transientFetchPattern = /returned error: (?:403|408|429|5\d\d)|rpc failed|unexpected disconnect|early eof|connection reset|recv failure|failed to connect|could not resolve|timed out|timeout|ssl_error|ssl_read|ssl_connect|gnutls_handshake|tls connection|http\/2|transfer closed|empty reply|remote end hung up|temporary failure|try again|rate limit|too many requests|service unavailable|bad gateway|gateway time-?out|unable to access/iu
 
-function sanitizeDiagnostic(text: string): string {
-  const stripped = [...text]
+function cleanedDiagnostic(text: string): string {
+  return [...text]
     .map((character) => {
       const code = character.charCodeAt(0)
       return code < 32 || code === 127 ? " " : character
@@ -42,14 +42,14 @@ function sanitizeDiagnostic(text: string): string {
     .replace(/https?:\/\/[^@\s/]+@/giu, "https://***@")
     .replace(/\s+/gu, " ")
     .trim()
-  return stripped.length <= diagnosticExcerptLimit ? stripped : `${stripped.slice(0, diagnosticExcerptLimit - 3)}...`
 }
 
 function classifyFetchFailure(status: number | null, stderr: string): FetchFailure {
-  const detail = sanitizeDiagnostic(stderr)
+  const cleaned = cleanedDiagnostic(stderr)
+  const detail = cleaned.length <= diagnosticExcerptLimit ? cleaned : `${cleaned.slice(0, diagnosticExcerptLimit - 3)}...`
   if (status === null) return { kind: "transient", status: null, detail: detail === "" ? "git fetch failed or timed out" : detail }
-  if (permanentFetchPattern.test(detail)) return { kind: "permanent", status, detail }
-  if (transientFetchPattern.test(detail)) return { kind: "transient", status, detail }
+  if (permanentFetchPattern.test(cleaned)) return { kind: "permanent", status, detail }
+  if (transientFetchPattern.test(cleaned)) return { kind: "transient", status, detail }
   return { kind: "permanent", status, detail }
 }
 
