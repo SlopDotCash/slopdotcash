@@ -23,3 +23,26 @@ describe("waiting on an already-aborted signal", () => {
     expect(addEventListener).not.toHaveBeenCalled();
   }, 1000);
 });
+
+describe("aborting while waiting", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("nextAddressChange resolves when the signal aborts during the wait", async () => {
+    vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const controller = new AbortController();
+    const waiting = nextAddressChange(controller.signal);
+    controller.abort();
+    await waiting;
+  }, 1000);
+
+  it("nextRevalidation resolves when the signal aborts during the wait", async () => {
+    vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    vi.stubGlobal("document", { addEventListener: vi.fn(), removeEventListener: vi.fn(), visibilityState: "hidden" });
+    const controller = new AbortController();
+    const waiting = nextRevalidation(controller.signal);
+    controller.abort();
+    await waiting;
+  }, 1000);
+});
