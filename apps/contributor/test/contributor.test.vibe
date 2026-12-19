@@ -1233,13 +1233,15 @@ layer(Layer.mergeAll(Layer.provide(SiteBuilt, NodeServices.layer), NodeServices.
 
     const sitemapIndex = { schemaVersion: "1", generatedAt: fixedGeneratedAt, cycles: [sitemapCycle] }
     const sitemapWritten = try sitemapRun(sitemapIndex)
+    const codeUnitOrderRun = (try sitemapRun({ ...sitemapIndex, cycles: [{ ...sitemapCycle, projectId: "a-b" }, { ...sitemapCycle, projectId: "a_b" }] })).ran
+    const misorderedCycleRun = (try sitemapRun({ ...sitemapIndex, cycles: [{ ...sitemapCycle, projectId: "a_b" }, { ...sitemapCycle, projectId: "a-b" }] })).ran
     const repeatedCycleRun = (try sitemapRun({ ...sitemapIndex, cycles: [sitemapCycle, sitemapCycle] })).ran
     const unexpectedFieldRun = (try sitemapRun({ ...sitemapIndex, cycles: [{ ...sitemapCycle, extra: true }] })).ran
     const withoutRegistry = try sitemapRemoved()
 
     const committed = ["committed", "committed", "committed"]
     try Effect.try(() => assert.deepStrictEqual(
-      { committedRun, committedOutputs, committedStatuses, committedContracts, globalDesktopHandoff, editedRun, editedStatuses, untrackedRun, invalidEntryRun, invalidMaintainerRun, missingVersionTwoRun, missingVersionThreeRun, twoFileRun, refusalsWroteNothing: JSON.stringify(afterRefusals) === JSON.stringify(editedOutputs), sitemapWritten, repeatedCycleRun, unexpectedFieldRun, withoutRegistry },
+      { committedRun, committedOutputs, committedStatuses, committedContracts, globalDesktopHandoff, editedRun, editedStatuses, untrackedRun, invalidEntryRun, invalidMaintainerRun, missingVersionTwoRun, missingVersionThreeRun, twoFileRun, refusalsWroteNothing: JSON.stringify(afterRefusals) === JSON.stringify(editedOutputs), sitemapWritten, codeUnitOrderRun, misorderedCycleRun, repeatedCycleRun, unexpectedFieldRun, withoutRegistry },
       {
         committedRun: { code: 0, refusal: undefined },
         committedOutputs: expected,
@@ -1256,6 +1258,8 @@ layer(Layer.mergeAll(Layer.provide(SiteBuilt, NodeServices.layer), NodeServices.
         twoFileRun: { code: 1, refusal: "SiteRefused: [Slop] slop-contributor must remain one reviewable SKILL.md" },
         refusalsWroteNothing: true,
         sitemapWritten: { ran: { code: 0, refusal: undefined }, sitemap: expectedSitemap },
+        codeUnitOrderRun: { code: 0, refusal: undefined },
+        misorderedCycleRun: { code: 1, refusal: "SiteRefused: [Slop] cycle index is not canonically ordered" },
         repeatedCycleRun: { code: 1, refusal: "SiteRefused: [Slop] cycle index repeats a project cycle" },
         unexpectedFieldRun: { code: 1, refusal: "SiteRefused: [Slop] the cycle index has unexpected or missing fields" },
         withoutRegistry: { ran: { code: 0, refusal: undefined }, sitemap: false },

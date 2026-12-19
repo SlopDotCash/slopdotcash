@@ -62,7 +62,7 @@ export effect function validIndex(value: unknown) {
   for (let position = 1; position < index.cycles.length; position += 1) {
     const previous = index.cycles[position - 1]
     const current = index.cycles[position]
-    if (previous !== undefined && current !== undefined && (previous.cycleId < current.cycleId || (previous.cycleId === current.cycleId && previous.projectId.localeCompare(current.projectId) > 0)))
+    if (previous !== undefined && current !== undefined && (previous.cycleId < current.cycleId || (previous.cycleId === current.cycleId && previous.projectId > current.projectId)))
       return try refused("cycle index is not canonically ordered")
   }
   return index
