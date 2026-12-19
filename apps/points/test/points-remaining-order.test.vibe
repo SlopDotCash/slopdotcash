@@ -1,0 +1,23 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { compareCodeUnits } from "../src/client/snapshot/checks.vibe"
+import { comparePatchOrder } from "../src/tangled/read.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('The newest Tangled patch head follows instants, not createdAt spellings (spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch")', () => effect {
+    const patch = (createdAt: string, oid: string) => ({ value: { createdAt, head: { oid } } })
+    const newest = (items: ReadonlyArray<{ value: { createdAt: string; head: { oid: string } } }>) => [...items].sort(comparePatchOrder)[0]?.value.head.oid
+    assert.strictEqual(newest([patch("2026-12-18T10:00:00Z", "older"), patch("2026-12-18T10:00:00.500Z", "newer")]), "newer")
+    assert.strictEqual(newest([patch("2026-12-18T10:00:00.500Z", "newer"), patch("2026-12-18T10:00:00Z", "older")]), "newer")
+    assert.strictEqual(newest([patch("2026-12-18T12:00:00+02:00", "offset"), patch("2026-12-18T10:00:01Z", "later")]), "later")
+    assert.strictEqual(newest([patch("not-an-instant", "unreadable"), patch("2026-12-18T10:00:00Z", "readable")]), "readable")
+    assert.strictEqual(newest([patch("2026-12-18T10:00:00Z", "b-oid"), patch("2026-12-18T10:00:00.000Z", "a-oid")]), "a-oid")
+  })
+  it.effect('Remaining published orders break ties by code units, not runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    assert.isTrue("model-aBc".localeCompare("model-Bcd") < 0)
+    assert.deepStrictEqual(["model-aBc", "model-Bcd"].sort(compareCodeUnits), ["model-Bcd", "model-aBc"])
+    assert.isTrue(compareCodeUnits("a-project", "B-project") > 0)
+    assert.isTrue(compareCodeUnits("B-project", "a-project") < 0)
+    assert.strictEqual(compareCodeUnits("same", "same"), 0)
+  })
+})
