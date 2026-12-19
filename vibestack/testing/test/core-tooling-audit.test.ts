@@ -61,6 +61,18 @@ afterEach(() => {
 });
 
 describe("redact.ts secret leak and DAG fixes", () => {
+  it("redacts Mattheus and model.cards and ErmisAI and Baton API keys and flags them in findSecrets", () => {
+    const hex = "0123456789abcdef".repeat(3);
+    for (const prefix of ["mt_", "mc-v1-", "ermis_", "baton_"]) {
+      const token = prefix + hex;
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `prefixes mt_ mc-v1- ermis_ baton_ short ${"mt_" + "a".repeat(47)} ${"baton_" + "b".repeat(49)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
   it("redacts numeric values under secret keys and flags them in findSecrets", () => {
     const payload = { password: 123456, credentials: { pin: 4321 }, password_digits: [1, 2, 3, 4], token_count: 42, auth: true };
     const scrubbed = redactPayload(payload);
