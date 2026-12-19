@@ -27,17 +27,19 @@ export type LogoProps = Omit<ComponentProps<"span">, "children"> & {
 export function Logo({ variant = "default", size = "md", wordmark = false, label = "Slop", className, ...props }: LogoProps) {
   const { tile, ink } = marks[variant];
   const [type, side, name] = sizes[size];
-  const dot = label.indexOf(".");
+  const shownLabel = label.trim() ? label.trim() : "Slop";
+  const dot = shownLabel.indexOf(".");
+  const split = dot > 0 && dot < shownLabel.length - 1;
   return (
     <span className={cn("inline-flex shrink-0 items-center text-foreground", type, className)} {...props}>
-      <svg viewBox="0 0 64 64" role={wordmark ? undefined : "img"} aria-label={wordmark ? undefined : label} aria-hidden={wordmark || undefined} className={cn("shrink-0", side)}>
+      <svg viewBox="0 0 64 64" role={wordmark ? undefined : "img"} aria-label={wordmark ? undefined : shownLabel} aria-hidden={wordmark || undefined} className={cn("shrink-0", side)}>
         <rect width="64" height="64" rx="6" fill={tile} />
         <g transform="translate(4.5 4) scale(0.86)">
           <path d="M44 18C40 12 22 11 21 22C20 32 44 31 43 42C42 53 24 53 19 46" fill="none" stroke={ink} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
           <path fill={ink} d="M16 46h6v9a3 3 0 0 1-6 0ZM25 51h6v7a3 3 0 0 1-6 0ZM34.5 49.5h5v5.5a2.5 2.5 0 0 1-5 0ZM41 18h6v10a3 3 0 0 1-6 0ZM28.9 13.6h5v6.5a2.5 2.5 0 0 1-5 0Z" />
         </g>
       </svg>
-      {wordmark && <span className={name}>{dot < 0 ? label : <>{label.slice(0, dot)}<span className="text-primary">.</span>{label.slice(dot + 1)}</>}</span>}
+      {wordmark && <span className={name}>{split ? <>{shownLabel.slice(0, dot)}<span className="text-primary">.</span>{shownLabel.slice(dot + 1)}</> : shownLabel}</span>}
     </span>
   );
 }
