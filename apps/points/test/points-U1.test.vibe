@@ -33,7 +33,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
     const payoutSourceId = `payout:2026-01:${first.award.actor.id}`
     const payoutKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "payout-received", sourceId: payoutSourceId })
     const payoutAward = { ...first.award, key: payoutKey, category: "payout-received", sourceId: payoutSourceId, workUnitId: payoutSourceId, sourceUrl: `https://slop.cash/cycles/${first.award.projectId}/2026-01`, provisional: false }
-    const priorPayout = journal.revisions.find((revision) => revision.award.key === payoutKey)
+    const priorPayout = journal.revisions.filter((revision) => revision.award.key === payoutKey).slice(-1)[0]
     const zeroPayout = try rewritten(first, { previous: priorPayout?.id ?? null, sourceRule: "verified-payout-v1", award: { ...payoutAward, amount: 0 } })
     const fullPayout = try rewritten(first, { previous: priorPayout?.id ?? null, sourceRule: "verified-payout-v1", award: { ...payoutAward, amount: 25 } })
     const emptySourceKey = try pointKey({ projectId: first.award.projectId, actorId: first.award.actor.id, category: "merged-pull-request", sourceId: "" })
