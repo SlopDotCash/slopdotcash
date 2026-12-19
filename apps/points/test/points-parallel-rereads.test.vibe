@@ -98,6 +98,18 @@ describe(`Requests in flight share one budget (${budget})`, () => {
     }
   })
 
+  it.live("a successful answer reporting an unsound rate limit is refused, not accounted", () => effect {
+    for (const rateLimit of [{ cost: -5, remaining: 999_999 }, { cost: 1, remaining: 10_001 }, { resetAt: "not-a-date" }]) {
+      const github = parallelGithub({ rateLimit })
+      provide client(github) {
+        const graphql = try Graphql
+        const refused = try Effect.exit(graphql.execute(nodes, { ids: ["PR_1"] }))
+        const unloaded = try Effect.exit(graphql.rateLimit())
+        try same([Exit.isFailure(refused), Exit.isFailure(unloaded), try graphql.requestCount()], [true, true, 1])
+      }
+    }
+  })
+
   it.live("an answer another one overtook never raises what remains", () => effect {
     const github = parallelGithub({ delayMs: (request) => [0, 40, 1, 1, 1][request] ?? 0 })
     provide client(github) {
