@@ -1,11 +1,12 @@
-// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
+// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"
+import { exactUtcMonthStart } from "@repo/backend/monthStart";
 import type { ProjectEvent } from "@repo/settlement/kernels/eventPool";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String), countsFrom: Schema.optional(Schema.String) }).check(Schema.makeFilter((repository) => repository.countsFrom === undefined || (/^[0-9]{4}-[0-9]{2}-01T00:00:00\.000Z$/u.test(repository.countsFrom) && !Number.isNaN(new Date(repository.countsFrom).getTime()) && new Date(repository.countsFrom).toISOString() === repository.countsFrom), { expected: "the project repository counts-from time is an exact utc month start still still still still still still still still holds" }));
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String), countsFrom: Schema.optional(Schema.String) }).check(Schema.makeFilter((repository) => repository.countsFrom === undefined || exactUtcMonthStart(repository.countsFrom), { expected: "a repository's countsFrom to be an exact UTC month start" }));
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),

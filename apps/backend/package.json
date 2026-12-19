@@ -25,6 +25,7 @@
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"
     },
+    "./monthStart": "./src/projects/monthStart.ts",
     "./nodeId": "./src/projects/nodeId.ts",
     "./owner/classify": "./src/projects/owner/classify.ts",
     "./points": {

@@ -2,6 +2,7 @@
 import { catchUpCanMove, catchUpCanStart } from "../../../gen/backend__backlogRule.ts";
 import { maxCap, minCap } from "../../../gen/backend__intakeCap.ts";
 import { honorSystemValid, maxShareBasisPoints, pledgeWithinLimits, type PrizeTerms, prizeRevisionAccepted, railFeeBasisPoints } from "../../../gen/backend__projects.ts";
+import { exactUtcMonthStart } from "../monthStart.ts";
 import { githubUserIdFromNodeId } from "../nodeId.ts";
 import { legacyHolder } from "../store/legacy.ts";
 import { readyLabelProblem } from "./readyLabel.ts";
@@ -575,9 +576,7 @@ function validateRepository(value: unknown, index: number): Json {
   if (presentIdentityKeys.length === 3) {
     text(repository.githubId, `${field}.githubId`, { max: 20, pattern: /^[1-9][0-9]*$/u });
     text(repository.nodeId, `${field}.nodeId`, { max: 100 });
-    const countsFrom = text(repository.countsFrom, `${field}.countsFrom`, { max: 24, pattern: /^[0-9]{4}-[0-9]{2}-01T00:00:00\.000Z$/u });
-    const parsed = new Date(countsFrom);
-    if (Number.isNaN(parsed.getTime()) || parsed.toISOString() !== countsFrom) fail(`${field}.countsFrom must be an exact UTC month start`);
+    if (!exactUtcMonthStart(repository.countsFrom)) fail(`${field}.countsFrom must be an exact UTC month start`);
   }
   const id = text(repository.id, `${field}.id`, { max: 201, pattern: repositoryPathPattern });
   const aliases = repository.aliases ?? [];
