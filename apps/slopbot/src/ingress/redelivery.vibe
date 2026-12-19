@@ -123,6 +123,17 @@ effect function forgetCandidate(guid: string) {
   try (try D1).run(sql`DELETE FROM slopbot_webhook_redelivery_pending WHERE guid = ${guid}`)
 }
 
+effect function forgetCandidates(guids: ReadonlyArray<string>) {
+  const all = [...new Set(guids)]
+  for (let start = 0; start < all.length; start += 90) {
+    try (try D1).batch(all.slice(start, start + 90).map((guid) => sql`DELETE FROM slopbot_webhook_redelivery_pending WHERE guid = ${guid}`))
+  }
+}
+
+effect function forgetPendingAfter(examined: number) {
+  try (try D1).run(sql`DELETE FROM slopbot_webhook_redelivery_pending WHERE delivered_order > ${examined}`)
+}
+
 effect function walkDeliveries(summary: RedeliverySummary) {
   const app = try GitHubApp
   const configured = try Effect.serviceOption(GitHubAuthority)
@@ -132,6 +143,7 @@ effect function walkDeliveries(summary: RedeliverySummary) {
   const at = try isoAt(nowMillis)
   const scan = try scanState()
   const resumed = scan.walk_top !== null && scan.walk_cursor !== null && cursorPath.test(scan.walk_cursor)
+  if (scan.walk_top !== null && !resumed) try forgetPendingAfter(scan.examined)
   let walk: Walk = resumed ? { top: scan.walk_top, url: scan.walk_cursor ?? firstPage } : { top: null, url: firstPage }
   const acceptedLater = new Set<string>()
   const candidates = try pendingCandidates()
@@ -140,6 +152,7 @@ effect function walkDeliveries(summary: RedeliverySummary) {
     const bearer = Redacted.make(try app.appJwt())
     const answer = exchanged(exchange, { method: "GET", url: `${authority}${url}`, accept: githubJson, bearer }, pageLimitBytes) catch effect (error) => {
       if (url !== firstPage && (error._tag === "GitHubRefused" || error._tag === "NotFound" || error._tag === "GitHubMalformed")) {
+        try forgetPendingAfter(scan.examined)
         try saveScan(scan.examined, undefined, at)
       }
       throw error
@@ -147,6 +160,7 @@ effect function walkDeliveries(summary: RedeliverySummary) {
     summary.pages += 1
     const entries = try decoded(DeliveryPage, try parsed(withExactIds(answer.bytes), "/app/hook/deliveries"), "/app/hook/deliveries")
     const records = try recordsOf([...new Set(entries.filter((entry) => failedDeliveryStatus(entry.status_code) || (entry.redelivery && acceptedDeliveryStatus(entry.status_code))).map((entry) => entry.guid))])
+    const acceptedOnPage: string[] = []
     let ended = false
     for (const entry of entries) {
       const age = ageSecondsOf(entry.delivered_at, nowMillis)
@@ -166,6 +180,8 @@ effect function walkDeliveries(summary: RedeliverySummary) {
       summary.seen += 1
       if (acceptedDeliveryStatus(entry.status_code)) {
         acceptedLater.add(entry.guid)
+        acceptedOnPage.push(entry.guid)
+        candidates.delete(entry.guid)
         if (entry.redelivery) try markAccepted(entry.guid, at)
         continue
       }
@@ -179,11 +195,12 @@ effect function walkDeliveries(summary: RedeliverySummary) {
       }
       candidates.set(entry.guid, { guid: entry.guid, id: entry.id, order, status: entry.status_code })
     }
+    try forgetCandidates(acceptedOnPage)
     const next = ended ? undefined : nextCursor(answer.headers.link, authority)
     if (next === undefined) {
       try saveCandidates(candidates, at)
       try saveScan(walk.top ?? scan.examined, undefined, at)
-      const ordered = [...candidates.values()].sort((a, b) => b.order - a.order)
+      const ordered = [...(try pendingCandidates()).values()].sort((a, b) => b.order - a.order)
       for (const candidate of ordered) {
         const age = Math.floor((nowMillis - candidate.order) / 1000)
         if (acceptedLater.has(candidate.guid) || age > redeliveryWindowSeconds) {
