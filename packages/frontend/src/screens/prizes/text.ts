@@ -87,5 +87,7 @@ export const cutText = (cut: number) => `${cut} more ${cut === 1 ? "account" : "
 
 export function prizeExplorer(network: string, vault: string): string {
   if (network === "solana-mainnet") return `https://explorer.solana.com/address/${encodeURIComponent(vault)}`;
-  return `${evmExplorerOrigin(network === "base-mainnet" ? "base" : "robinhood")}/address/${vault}`;
+  if (network === "base-mainnet") return `${evmExplorerOrigin("base")}/address/${encodeURIComponent(vault)}`;
+  if (network === "robinhood-mainnet") return `${evmExplorerOrigin("robinhood")}/address/${encodeURIComponent(vault)}`;
+  return "";
 }
