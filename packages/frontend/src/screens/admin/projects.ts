@@ -76,8 +76,8 @@ const projectSections: Readonly<Record<AdminView, ProjectSection>> = { AdminOver
 /** @throws {never} */
 export function adminAddressOf(address: string): AdminAddress {
   const url = new URL(address, "https://slop.invalid");
-  const project = url.searchParams.get("project") || null;
-  const section = url.searchParams.get("section");
+  const project = url.searchParams.get("project")?.trim() || null;
+  const section = url.searchParams.get("section")?.trim().toLowerCase() ?? null;
   const param = section === null ? "SectionAbsent" : Object.hasOwn(sectionParams, section) ? (sectionParams[section] ?? "SectionOther") : "SectionOther";
   return { project, view: adminView({ section: param, projectSelected: project !== null, vettingFragment: url.hash === "#admin-vetting" }) };
 }
@@ -108,9 +108,16 @@ export function projectPresentation(project: AdminProject): Presentation {
 /** @throws {never} */
 export function shownProjects(projects: ReadonlyArray<AdminProject>, selected: string | null, query: string): ReadonlyArray<AdminProject> {
   const needle = query.trim().toLowerCase();
+  const wanted = selected?.trim() || null;
+  const seen = new Set<string>();
   return [...projects]
     .sort((a, b) => Number(b.enforcement.decisionRequired) - Number(a.enforcement.decisionRequired))
-    .filter((project) => (selected ? project.id === selected : `${project.id} ${project.manifest.name} ${project.manifest.repositories.map((repository) => repository.id).join(" ")}`.toLowerCase().includes(needle)));
+    .filter((project) => {
+      const id = project.id.trim();
+      if (id === "" || seen.has(id)) return false;
+      seen.add(id);
+      return wanted ? id === wanted : `${project.id} ${project.manifest.name} ${project.manifest.repositories.map((repository) => repository.id).join(" ")}`.toLowerCase().includes(needle);
+    });
 }
 
 /** @throws {never} */
