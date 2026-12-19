@@ -5,7 +5,7 @@ export type NetworkPays = (network: string) => boolean;
 
 /** @throws {never} */
 export function paymentsOn(project: ListedProject, networkPays: NetworkPays): boolean {
-  return project.reward.kind !== "external-prize-share" && (project.escrow?.deployments ?? []).some((deployment) => networkPays(deployment.network));
+  return project.reward.kind !== "external-prize-share" && (project.escrow?.deployments ?? []).some((deployment) => networkPays(deployment.network.trim().toLowerCase()));
 }
 
 /** @throws {never} */
