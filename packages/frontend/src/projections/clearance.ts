@@ -60,16 +60,17 @@ function unique(badges: ReadonlyArray<ClearanceBadge>): ReadonlyArray<ClearanceB
 }
 
 function checksOf(facts: ScanClearanceFacts, assessment: ScannedAssessment): { readonly checks: ReadonlyArray<ClearanceBadge>; readonly slopSide: boolean } {
-  const repositoryClear = facts.flaggedChecks.length === 0 && facts.checksNotRun.length === 0 && facts.incompleteSurfaces.length === 0 && facts.openFindings.length === 0 && assessment.heldArtifacts === 0;
+  const openFindings = facts.openFindings.filter((finding) => finding.count > 0);
+  const repositoryClear = facts.flaggedChecks.length === 0 && facts.checksNotRun.length === 0 && facts.incompleteSurfaces.length === 0 && openFindings.length === 0 && assessment.heldArtifacts === 0;
   const location = assessment.findingsLocation;
   const passed = badge("success", "pass", "No check flagged");
   const slopSide = repositoryClear && (location === undefined || location === "template");
   const clear = !repositoryClear ? [] : slopSide ? [passed] : location === "repository" || location === "both" ? [passed, badge("warning", "note", location === "both" ? "Findings: repository + template" : "Findings: repository")] : [];
   const flagged = facts.flaggedChecks.map((threat) => {
-    const open = facts.openFindings.find((finding) => finding.category === threat)?.count ?? 0;
+    const open = openFindings.find((finding) => finding.category === threat)?.count ?? 0;
     return badge("danger", "fail", `${words(threat)} flagged${open > 0 ? ` · ${open} high` : ""}`);
   });
-  const findings = facts.openFindings.filter((finding) => !facts.flaggedChecks.includes(finding.category)).map((finding) => badge("danger", "fail", `${words(finding.category)} · ${finding.count} high`));
+  const findings = openFindings.filter((finding) => !facts.flaggedChecks.includes(finding.category)).map((finding) => badge("danger", "fail", `${words(finding.category)} · ${finding.count} high`));
   const notRun = facts.checksNotRun.map((threat) => badge("neutral", "skip", `${words(threat)} not run`));
   return { checks: [...clear, ...flagged, ...findings, ...notRun], slopSide };
 }
