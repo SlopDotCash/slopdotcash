@@ -112,6 +112,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "gamedesignerx-api-key", regex: /\bgdx_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "picx-api-key", regex: /\bpxsk_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "talonic-api-key", regex: /\btlnc_[0-9a-fA-F]{32}(?![0-9a-fA-F])/g },
+  { name: "ossprey-api-key", regex: /\bospy_[0-9a-f]{64}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
