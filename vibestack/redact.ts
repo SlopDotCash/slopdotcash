@@ -359,7 +359,8 @@ const NON_CREDENTIAL_ASSIGNMENT_VALUES = new Set([
 ]);
 
 function isAssignmentSecretKey(key: string): boolean {
-  return ASSIGNMENT_KEY_ALIASES.has(splitIdentifierWords(key).join("_")) || isSecretKeyName(key);
+  if (SAFE_TELEMETRY_KEYS.has(key.toLowerCase())) return false;
+  return splitIdentifierWords(key).some((word) => ASSIGNMENT_KEY_ALIASES.has(word)) || isSecretKeyName(key);
 }
 
 function isPhraseAssignmentKey(key: string): boolean {
@@ -376,20 +377,21 @@ function isNonCredentialAssignmentValue(raw: string): boolean {
   if (!value || isRedactedToken(value) || value === "[REDACTED") return true;
   const lower = value.toLowerCase();
   if (NON_CREDENTIAL_ASSIGNMENT_VALUES.has(lower)) return true;
-  const firstWord = lower.split(/\s+/)[0]!;
-  if (value.includes(" ") && NON_CREDENTIAL_ASSIGNMENT_VALUES.has(firstWord)) return true;
   if (/^<[^>]*>$/.test(value)) return true;
   if (/^\$\{[^}]*\}$/.test(value) || /^\$[A-Za-z_][A-Za-z0-9_]*$/.test(value)) return true;
   if (/^\{\{.*\}\}$/.test(value)) return true;
   if (/^%[A-Za-z_][A-Za-z0-9_]*%$/.test(value)) return true;
   if (/^(?:process\.env|os\.environ|env)\./.test(value)) return true;
   if (/^[*•·xX._-]{3,}$/.test(value)) return true;
-  if (/^\[\s*\]$/.test(value) || /^\[[A-Za-z][^\]]*\]$/.test(value)) return true;
+  if (/^\[\s*\]$/.test(value) || /^\[\s*(?:redacted|example|placeholder|masked|hidden|tbd|todo)\s*\]$/i.test(value)) return true;
   if (/^(?:your|insert|enter|replace)[-_]/i.test(value)) return true;
   return false;
 }
 
 const ASSIGNMENT_KEY_SRC = String.raw`[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*`;
+// Phrase values run to end of line, so the phrase pattern must only start at a
+// phrase key itself; a generic key would consume a later mnemonic on the line.
+const ASSIGNMENT_PHRASE_KEY_SRC = String.raw`(?:[A-Za-z0-9_-]*?(?:mnemonic|passphrase)[A-Za-z0-9_-]*|(?:seed|recovery|backup)[-_]phrase)`;
 const ASSIGNMENT_PREFIX_SRC = String.raw`(?:^|(?<=[\s;,\{\[\(>?&#.:]))`;
 const ASSIGNMENT_VALUE_SRC = String.raw`(?:(?<q>["'\x60])(?<qval>(?:\\.|(?!\k<q>)[^\\])*)\k<q>|(?<ref>\$\{[^}\n]*\}|\{\{[^}\n]*\}\})|(?<br>\[[^\]\n]*\])|(?<bare>[^\s;,)\]}>"'\x60<]+))`;
 
@@ -407,8 +409,8 @@ const SECRET_ASSIGNMENT_PATTERNS: readonly AssignmentPattern[] = [
   {
     name: "phrase-assignment",
     regex: new RegExp(
-      String.raw`${ASSIGNMENT_PREFIX_SRC}(?<head>(?<keypart>${ASSIGNMENT_KEY_SRC})\s*(?::=|=(?!=)|:(?![=:]))\s*)(?<bare>[^\n;,}\]"'\x60<]+)`,
-      "g",
+      String.raw`${ASSIGNMENT_PREFIX_SRC}(?<head>(?<keypart>${ASSIGNMENT_PHRASE_KEY_SRC})\s*(?::=|=(?!=)|:(?![=:]))\s*)(?<bare>[^\n;,}\]"'\x60<]+)`,
+      "gi",
     ),
   },
   {
