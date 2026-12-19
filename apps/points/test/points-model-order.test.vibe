@@ -39,5 +39,7 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
     assert.isFalse(isUniqueSortedEitherOrder(["b-model", "a-model"]))
     assert.isFalse(isUniqueSortedEitherOrder(["a-model", "a-model"]))
     assert.isFalse(matchesUniqueSortedEitherOrder(["acme/one"], ["acme/two"]))
+    assert.isFalse(matchesUniqueSortedEitherOrder(["a\0b"], ["a", "b"]))
+    assert.isFalse(isUniqueSortedEitherOrder(["a\0b", "a", "b"]))
   })
 })
