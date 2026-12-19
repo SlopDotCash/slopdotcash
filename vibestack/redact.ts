@@ -338,9 +338,6 @@ const AUTH_SCHEMES: Readonly<Record<string, "opaque" | "params">> = {
   "goog4-rsa-sha256": "params",
 };
 
-/** Schemes whose word is ordinary prose in any other casing, matched only in canonical case. */
-const AUTH_SCHEME_EXACT_CASE = new Set(["mac", "ntlm", "spnego", "aws", "aws4-hmac-sha256", "goog4-rsa-sha256"]);
-
 const AUTH_SCHEME_HEAD_RE =
   /(?<![A-Za-z0-9_-])(aws4-hmac-sha256|goog4-rsa-sha256|sharedkey|negotiate|kerberos|signature|apikey|digest|mutual|spnego|oauth|token|hawk|ntlm|mac|aws)(?![A-Za-z0-9_-])/gi;
 
@@ -390,6 +387,8 @@ function isSecretAuthParamName(name: string): boolean {
  */
 function isCredentialLikeSchemeToken(token: string, afterAuthorizationLabel: boolean): boolean {
   if (afterAuthorizationLabel) return token.length >= 4;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(token)) return false;
+  if (/^\d{4}-\d{2}-\d{2}($|[^0-9])/.test(token)) return false;
   const colon = token.indexOf(":");
   if (colon > 0) return token.length - colon - 1 >= 8;
   if (token.length < 8) return false;
@@ -414,7 +413,6 @@ function scanAuthSchemeCredentials(text: string): AuthSchemeHit[] {
     const scheme = schemeText.toLowerCase();
     const kind = AUTH_SCHEMES[scheme];
     if (kind === undefined) continue;
-    if (AUTH_SCHEME_EXACT_CASE.has(scheme) && schemeText !== schemeText.toUpperCase()) continue;
     const start = head.index;
     const afterHead = start + schemeText.length;
     if (kind === "opaque") {
@@ -426,7 +424,7 @@ function scanAuthSchemeCredentials(text: string): AuthSchemeHit[] {
       const hasSecret = !isRedactedToken(token) && isCredentialLikeSchemeToken(token, labelled);
       const end = afterHead + m[1]!.length + token.length;
       hits.push({ scheme, start, end, replacement: `${schemeText}${m[1]}${REDACTED}`, hasSecret });
-      AUTH_SCHEME_HEAD_RE.lastIndex = end;
+      if (hasSecret) AUTH_SCHEME_HEAD_RE.lastIndex = end;
     } else {
       let cursor = afterHead;
       let replacement = schemeText;
@@ -449,7 +447,7 @@ function scanAuthSchemeCredentials(text: string): AuthSchemeHit[] {
       }
       if (paramCount === 0) continue;
       hits.push({ scheme, start, end: cursor, replacement, hasSecret });
-      AUTH_SCHEME_HEAD_RE.lastIndex = cursor;
+      if (hasSecret) AUTH_SCHEME_HEAD_RE.lastIndex = cursor;
     }
   }
   return hits;
