@@ -12,7 +12,7 @@ export type ProgressProps = Omit<ComponentProps<typeof ProgressPrimitive.Root>, 
 /** A bar for work whose length is known. Name it with `aria-label`. */
 export function Progress({ value, max = 100, className, ...props }: ProgressProps) {
   const scale = Number.isFinite(max) && max > 0 ? max : 100;
-  const done = value == null || Number.isNaN(value) || scale !== max ? null : Math.min(Math.max(value, 0), scale);
+  const done = value == null || !Number.isFinite(value) || scale !== max ? null : Math.min(Math.max(value, 0), scale);
   return (
     <ProgressPrimitive.Root value={done} max={scale} className={cn("h-2 w-full overflow-hidden rounded-lg bg-secondary", className)} {...props}>
       <ProgressPrimitive.Indicator

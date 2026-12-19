@@ -5,7 +5,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { Checkbox, CopyButton, initialOf, Pagination, ProjectCard, usePagination } from "../src/index.ts";
+import { Checkbox, CopyButton, initialOf, Pagination, Progress, ProjectCard, usePagination } from "../src/index.ts";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const previous = environment.IS_REACT_ACT_ENVIRONMENT;
@@ -126,4 +126,23 @@ it("shows a name's first grapheme whole as its initial, never half a character",
   expect(initialOf("")).toBe("");
   const host = show(<ProjectCard name={"\u{1f680} Rocket"} />);
   expect(host.querySelector("span[aria-hidden]")?.textContent).toBe("\u{1f680}");
+});
+
+it("a progress amount with no usable scale is indeterminate, never a NaN bar", () => {
+  for (const props of [
+    { value: 5, max: 0 },
+    { value: 5, max: -10 },
+    { value: 5, max: Number.NaN },
+    { value: Number.NaN, max: 100 },
+    { value: Infinity, max: 100 },
+  ]) {
+    const host = show(<Progress aria-label="Work" {...props} />);
+    const bar = host.querySelector('[role="progressbar"]');
+    expect(bar?.getAttribute("aria-valuenow")).toBeNull();
+    expect(bar?.getAttribute("aria-valuemax")).toBe("100");
+    expect(host.innerHTML).not.toContain("NaN");
+  }
+  const host = show(<Progress aria-label="Work" value={25} max={100} />);
+  expect(host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("25");
+  expect(host.innerHTML).toContain("scaleX(0.25)");
 });
