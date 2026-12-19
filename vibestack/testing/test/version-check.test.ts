@@ -135,6 +135,42 @@ describe("version-check semver, cache, and project detection", () => {
     expect(detectProjectVibestack(bomPackage).specifier).toBe("1.2.3");
   });
 
+  it("resolves the whole pnpm specifier family: named catalogs, flow mappings, quoted ranges, every dependency field, portal links", () => {
+    const moving = "https://github.com/lalalune/vibestack/releases/latest/download/vibestack.tgz";
+    const cases: Array<[Record<string, unknown>, string | undefined, Record<string, unknown>]> = [
+      [{ devDependencies: { vibestack: "catalog:tools" } }, "catalogs:\n  tools:\n    vibestack: 1.2.3\n", { specifier: "1.2.3" }],
+      [{ devDependencies: { vibestack: "catalog:tools" } }, `catalogs:\n  tools:\n    vibestack: ${moving}\n`, { specifier: moving, movingLatestUrl: true }],
+      [{ devDependencies: { vibestack: "catalog:my-tools" } }, "catalogs:\n  'my-tools':\n    \"vibestack\": '1.2.3'\n", { specifier: "1.2.3" }],
+      [{ devDependencies: { vibestack: "catalog:" } }, "catalog: { react: 19.0.0, vibestack: 1.2.3 }\n", { specifier: "1.2.3" }],
+      [{ devDependencies: { vibestack: "catalog:tools" } }, "catalogs: { tools: { vibestack: 1.2.3 } }\n", { specifier: "1.2.3" }],
+      [{ devDependencies: { vibestack: "catalog:" } }, 'catalog:\n  vibestack: ">=1.2.3 <2.0.0"\n', { specifier: ">=1.2.3 <2.0.0" }],
+      [{ devDependencies: { vibestack: "catalog:" } }, "catalog:\n  vibestack: '>=1.2.3 <2.0.0'\n", { specifier: ">=1.2.3 <2.0.0" }],
+      [{ devDependencies: { vibestack: "catalog:" } }, "catalog:\n  vibestack: >=1.2.3 <2.0.0\n", { specifier: ">=1.2.3 <2.0.0" }],
+      [{ devDependencies: { vibestack: "catalog:" } }, "catalog:\n  vibestack : 1.2.3\n", { specifier: "1.2.3" }],
+      [{ peerDependencies: { vibestack: "catalog:" } }, "catalog:\n  vibestack: 1.2.3\n", { specifier: "1.2.3" }],
+      [{ optionalDependencies: { vibestack: "1.2.3" } }, undefined, { specifier: "1.2.3" }],
+      [{ peerDependencies: { vibestack: moving } }, undefined, { specifier: moving, movingLatestUrl: true }],
+      [{ devDependencies: { vibestack: "portal:../vibestack" } }, undefined, { isLocalLink: true }],
+      [{ devDependencies: { vibestack: "catalog:" } }, "x-pin: &pin 1.2.3\ncatalog:\n  vibestack: *pin\n", { specifier: "1.2.3" }],
+      [{ devDependencies: { vibestack: "catalog:" } }, "catalog:\n  vibestack: &pin 1.2.3\n", { specifier: "1.2.3" }],
+      [{ devDependencies: { vibestack: "catalog:" } }, "catalogs:\n  tools:\n    vibestack: 9.9.9\ncatalog:\n  vibestack: 1.2.3\n", { specifier: "1.2.3" }],
+      [{ devDependencies: { vibestack: "catalog:tools" } }, "catalogs:\n  tools:\n    vibestack: portal:../vibestack\n", { specifier: "portal:../vibestack", isLocalLink: true }],
+      // Benign controls: a miss stays unresolved, other sections and catalogs never answer, comments are not entries.
+      [{ devDependencies: { vibestack: "catalog:other" } }, "catalog:\n  vibestack: 1.2.3\ncatalogs:\n  tools:\n    vibestack: 9.9.9\n", { specifier: "catalog:other" }],
+      [{ devDependencies: { vibestack: "catalog:tools" } }, "catalogs:\n  other:\n    vibestack: 9.9.9\n  tools:\n    react: 19.0.0\n", { specifier: "catalog:tools" }],
+      [{ devDependencies: { vibestack: "catalog:" } }, "catalog:\n  # vibestack: 9.9.9\n  react: 19.0.0\n", { specifier: "catalog:" }],
+      [{ devDependencies: { vibestack: "catalog:" } }, "overrides:\n  vibestack: 9.9.9\ncatalog:\n  react: 19.0.0\n", { specifier: "catalog:" }],
+      [{ devDependencies: { vibestack: "catalog:" } }, "catalog:\n  vibestack: 1.2.3 # pinned\n", { specifier: "1.2.3", movingLatestUrl: false, isLocalLink: false }],
+      [{ dependencies: { vibestack: "^1.2.3" } }, undefined, { specifier: "^1.2.3", isLocalLink: false, movingLatestUrl: false }],
+    ];
+    for (const [pkg, workspace, want] of cases) {
+      const dir = makeTempDir("vs-ver-specifier-");
+      writeJson(path.join(dir, "package.json"), { name: "specifier-app", ...pkg });
+      if (workspace !== undefined) writeFile(path.join(dir, "pnpm-workspace.yaml"), workspace);
+      expect(detectProjectVibestack(dir)).toMatchObject(want);
+    }
+  });
+
   it("honors cache TTL, negative cache, offline fail-open, CI skip, and env overrides", () => {
     const dir = makeTempDir("vs-ver-cache-");
     const cacheFile = path.join(dir, "latest-release.json");
