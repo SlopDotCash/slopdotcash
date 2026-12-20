@@ -1,0 +1,46 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("bazel local repository discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers local_repository paths declared in WORKSPACE and MODULE.bazel", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bazel-local-"));
+    try {
+      for (const dir of ["libs/one", "libs/two", "libs/old", "libs/three", "libs/four"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "WORKSPACE"), 'workspace(name = "x")\nlocal_repository(name = "one", path = "libs/one")\n# local_repository(name = "old", path = "libs/old")\nnew_local_repository(\n    name = "two",\n    path = "libs/two",\n    build_file_content = "exports_files([])",\n)\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.rmSync(path.join(root, "WORKSPACE"));
+      fs.writeFileSync(path.join(root, "MODULE.bazel"), 'module(name = "x")\nlocal_repository(name = "one", path = "libs/one")\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, "MODULE.bazel"));
+      fs.writeFileSync(path.join(root, "WORKSPACE"), "local_repository(name = 'three', path = 'libs/three', build_file_content = \"\"\"\n# not a comment\nlocal_repository(name = \"old\", path = \"libs/old\")\n\"\"\")\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, "WORKSPACE"));
+      fs.writeFileSync(path.join(root, "MODULE.bazel"), 'local_repo = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "local_repository")\nlocal_repo(name = "four", path = "libs/four")\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("does not take a path spelled inside another argument string", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bazel-stringpath-"));
+    try {
+      for (const dir of ["libs/old", "libs/two"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "VALUE = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "WORKSPACE.bazel"), "new_local_repository(name = \"two\", build_file_content = \"path = 'libs/old'\", path = \"libs/two\")\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, "libs", "two"), { recursive: true, force: true });
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
