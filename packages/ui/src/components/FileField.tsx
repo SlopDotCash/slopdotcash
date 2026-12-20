@@ -32,6 +32,7 @@ export type FileFieldProps = Omit<ComponentProps<"input">, "type" | "children" |
  * A file picker with the chosen file's preview and a remove action. Name it with a `Field`, a `Label` or `aria-label`.
  */
 export function FileField({ onFiles, file, preview, onRemove, chooseLabel = "Choose file", icon = <ImageUp aria-hidden className="size-4" />, removeLabel = "Remove", removeVisible = false, loading = false, invalid = false, disabled = false, className, ...props }: FileFieldProps) {
+  const chosen = file?.trim() ? file : undefined;
   return (
     <div className={cn("flex flex-wrap items-center gap-4", className)}>
       {preview ? <div className="size-16 shrink-0 overflow-hidden rounded-md border border-border bg-muted *:size-full *:object-cover">{preview}</div> : null}
@@ -53,9 +54,9 @@ export function FileField({ onFiles, file, preview, onRemove, chooseLabel = "Cho
         {chooseLabel}
       </label>
       <span role="status" className="min-w-0 text-sm break-all text-foreground">
-        {file}
+        {chosen}
       </span>
-      {file && onRemove ? (
+      {chosen && onRemove ? (
         <Button
           variant={removeVisible ? "outline" : "ghost"}
           size={removeVisible ? "md" : "icon"}
