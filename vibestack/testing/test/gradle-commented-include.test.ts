@@ -36,6 +36,10 @@ describe("gradle commented include", () => {
       expect(auditExternalServices(root).scannedFiles).toBe(1);
       fs.writeFileSync(path.join(root, "settings.gradle.kts"), 'include(":app")\nproject(":app").projectDir = file("modules/app")\n');
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "settings.gradle.kts"), 'include(":app")\nproject(":app").projectDir = file("modules/../modules/app")\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "settings.gradle.kts"), 'include(":app")\nproject(":app").projectDir = file("' + path.join(root, "modules", "app") + '")\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
