@@ -17,5 +17,7 @@ export function usePages(requested: number, count: number | undefined, size: num
 
 /** @throws {never} */
 export function pageRows<T>(rows: ReadonlyArray<T>, pages: Pages, size: number): ReadonlyArray<T> {
-  return rows.slice((pages.page - 1) * size, pages.page * size);
+  const page = Number.isFinite(pages.page) ? Math.max(1, Math.trunc(pages.page)) : 1;
+  const per = Number.isFinite(size) && size >= 1 ? Math.trunc(size) : Math.max(1, rows.length);
+  return rows.slice((page - 1) * per, page * per);
 }
