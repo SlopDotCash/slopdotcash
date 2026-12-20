@@ -963,16 +963,65 @@ function parseGradleIncludedModules(root: string): string[] {
 }
 
 function parseAnchorProgramDirs(root: string): string[] {
-  if (!fs.existsSync(path.join(root, "Anchor.toml"))) return [];
-  const programsDir = path.join(root, "programs");
+  const anchorPath = path.join(root, "Anchor.toml");
+  if (!fs.existsSync(anchorPath)) return [];
+  const dirs = new Set<string>();
+  // Declared paths must stay inside the project: refuse absolute paths and
+  // any ".." segment rather than following them out of the root.
+  const isSafeRel = (rel: string): boolean =>
+    !!rel && !path.isAbsolute(rel) && !/^[a-zA-Z]:/.test(rel) &&
+    !rel.split("/").some((seg) => seg === ".." || SKIP_DIR_NAMES.has(seg));
+  const addProgramDir = (rel: string): void => {
+    const clean = normalizeRelPosix(rel).replace(/\/Cargo\.toml$/, "");
+    if (!isSafeRel(clean)) return;
+    dirs.add(clean.endsWith("/src") ? clean : `${clean}/src`);
+  };
+
+  // Anchor.toml [workspace] members declares the program crate paths
+  // relative to Anchor.toml (e.g. ["programs/*", "other_place/my_program"]);
+  // [workspace] exclude lists paths to skip after resolving members.
+  // ([programs.<cluster>] values are program addresses, not paths.)
+  let members: string[] = [];
+  const excluded = new Set<string>();
   try {
-    return fs.readdirSync(programsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !SKIP_DIR_NAMES.has(entry.name))
-      .map((entry) => `programs/${entry.name}/src`)
-      .sort();
-  } catch {
-    return [];
+    const text = fs.readFileSync(anchorPath, "utf8");
+    members = parseTomlStringArray(text, /^\[\s*workspace\s*\]$/, "members");
+    for (const pat of parseTomlStringArray(text, /^\[\s*workspace\s*\]$/, "exclude")) {
+      const clean = normalizeRelPosix(pat).replace(/\/Cargo\.toml$/, "");
+      if (!isSafeRel(clean)) continue;
+      excluded.add(clean);
+      for (const expanded of expandWorkspacePattern(root, clean)) excluded.add(expanded);
+    }
+  } catch { /* unreadable Anchor.toml: fall back to programs/ enumeration */ }
+  const isExcluded = (rel: string): boolean => {
+    const clean = normalizeRelPosix(rel).replace(/\/src$/, "");
+    for (const ex of excluded) {
+      if (clean === ex || clean.startsWith(`${ex}/`)) return true;
+    }
+    return false;
+  };
+  for (const pat of members) {
+    const clean = normalizeRelPosix(pat);
+    if (!isSafeRel(clean.replace(/\/\*$/, ""))) continue;
+    for (const memberDir of expandWorkspacePattern(root, clean)) {
+      if (!isExcluded(memberDir)) addProgramDir(memberDir);
+    }
   }
+
+  // Default layout: every non-skipped directory under programs/, following
+  // symlinked program directories (Dirent.isDirectory() is false for links).
+  try {
+    for (const entry of fs.readdirSync(path.join(root, "programs"), { withFileTypes: true })) {
+      if (SKIP_DIR_NAMES.has(entry.name)) continue;
+      const isDir = entry.isDirectory() ||
+        (entry.isSymbolicLink() &&
+          fs.statSync(path.join(root, "programs", entry.name), { throwIfNoEntry: false })?.isDirectory());
+      if (isDir && !isExcluded(`programs/${entry.name}`)) {
+        dirs.add(`programs/${entry.name}/src`);
+      }
+    }
+  } catch { /* missing/unreadable programs/ yields no default candidates */ }
+  return [...dirs].sort();
 }
 
 function hasDirectPythonFiles(dirPath: string): boolean {
@@ -1050,7 +1099,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   if (fs.existsSync(cargoPath)) {
     try {
       const cargoText = fs.readFileSync(cargoPath, "utf8");
-      const members = parseTomlStringArray(cargoText, /^\[workspace\]$/i, "members");
+      const members = parseTomlStringArray(cargoText, /^\[\s*workspace\s*\]$/i, "members");
       for (const pat of members) {
         for (const memberDir of expandWorkspacePattern(root, pat)) {
           if (isIgnoredDir(memberDir, ignoreDirs)) continue;
