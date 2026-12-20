@@ -864,6 +864,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       val = val.slice(1, -1).replace(/''/g, "'");
     } else if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
       const inner = val.slice(1, -1);
+      let invalid = false;
       const simple: Record<string, string> = { "0": "\0", a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r", e: "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\" };
       let decoded = "";
       for (let i = 0; i < inner.length; i++) {
@@ -873,12 +874,15 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
             const len = esc === "x" ? 2 : esc === "u" ? 4 : 8;
             const hex = inner.slice(i + 1, i + 1 + len);
             if (hex.length === len && /^[0-9A-Fa-f]+$/.test(hex)) {
-              decoded += String.fromCodePoint(Number.parseInt(hex, 16));
+              const codePoint = Number.parseInt(hex, 16);
+              if (codePoint > 0x10ffff) invalid = true;
+              else decoded += String.fromCodePoint(codePoint);
               i += len;
             } else decoded += esc;
           } else decoded += simple[esc] ?? esc;
         } else decoded += inner[i];
       }
+      if (invalid) return;
       val = decoded;
     }
     val = val.trim();
@@ -901,6 +905,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
     for (let i = 0; i < body.length; i++) {
       const ch = body[i]!;
       if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && body[i + 1] === "'") i++;
       else if (quote && ch === quote) quote = "";
       else if (!quote && (ch === '"' || ch === "'") && atScalarStart(body, i)) quote = ch;
       else if (!quote && ch === "{") braceDepth++;
@@ -918,6 +923,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
     for (let i = 0; i < buf.length; i++) {
       const ch = buf[i]!;
       if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && buf[i + 1] === "'") i++;
       else if (quote && ch === quote) quote = "";
       else if (!quote && (ch === '"' || ch === "'") && atScalarStart(buf, i)) quote = ch;
       else if (!quote && ch === "]") return i;
