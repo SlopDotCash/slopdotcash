@@ -3,5 +3,5 @@
 
 export function tokenLengthAllowed(length: number): boolean {
   //@ ensures \result === (40 <= length && length <= 128)
-  return 40 <= length && length <= 128;
+  return Number.isInteger(length) && 40 <= length && length <= 128;
 }
