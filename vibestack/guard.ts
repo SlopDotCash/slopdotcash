@@ -273,11 +273,500 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * A media converter's options: the short letters, `--long` names and single-dash `-long` names (ImageMagick,
+ * optipng, MP4Box) whose value is a file or directory it writes, the options whose value is an input or a
+ * setting to skip over, so `cwebp -resize 640 480 in.png -o gen/out.webp` and `optipng -o2 gen/in.png` (where
+ * `-o` is the optimisation level, not an output) write only what they name, and option values worth capturing
+ * because a default output is derived from them (a destination directory, a format, an extension).
+ */
+interface MediaSpec {
+  short?: string; long?: string[]; single?: string[];
+  skipShort?: string; skipLong?: string[]; skipSingle?: string[];
+  captureShort?: string; captureLong?: string[]; captureSingle?: string[];
+  pairsShort?: string; quadsShort?: string; pairsSingle?: string[]; quadsSingle?: string[]; flagSingle?: string[];
+}
+const MEDIA_OUTPUTS: Record<string, MediaSpec> = {
+  lame: { skipShort: "bBqVms", skipLong: ["--preset", "--abr", "--tt", "--ta", "--tl", "--ty", "--tc", "--tn", "--tg", "--ti", "--tv", "--scale", "--resample", "--bitwidth"] },
+  flac: { short: "o", long: ["--output-name"], captureLong: ["--output-prefix"], skipShort: "bST", skipLong: ["--blocksize", "--seekpoint", "--tag", "--tag-from-file", "--picture", "--cuesheet", "--serial-number", "--until", "--skip", "--cue", "--compression-level", "--max-lpc-order", "--qlp-coeff-precision", "--min-residual-partition-order", "--max-residual-partition-order", "--rice-partition-order", "--apodization", "--limit-min-bitrate", "--input-size", "--padding"] },
+  oggenc: { short: "o", long: ["--output"], skipShort: "qbmMtaldcNG", skipLong: ["--quality", "--bitrate", "--min-bitrate", "--max-bitrate", "--title", "--artist", "--album", "--date", "--comment", "--tracknum", "--genre", "--raw-bits", "--raw-rate", "--raw-chan", "--raw-endianness", "--serial", "--resample", "--advanced-encode-option"] },
+  oggdec: { short: "o", long: ["--output"] },
+  opusenc: { skipLong: ["--bitrate", "--framesize", "--comp", "--expect-loss", "--max-delay", "--title", "--artist", "--album", "--comment", "--picture", "--raw-rate", "--raw-chan", "--raw-endianness", "--serial", "--padding", "--save-range"] },
+  opusdec: { skipLong: ["--rate", "--gain", "--save-range"] },
+  speexenc: { skipLong: ["--bitrate", "--abr", "--comp", "--nframes", "--title", "--author", "--comment"] },
+  speexdec: {},
+  mpg123: { short: "w", long: ["--wav", "--au", "--cdr", "--f32", "--s32"], skipShort: "boagfrnk", skipLong: ["--buffer", "--output", "--dev", "--audiodev", "--gain", "--scale", "--rate", "--skip", "--frames", "--encoding", "--list"] },
+  mpg321: { short: "w", skipShort: "boa" },
+  faad: { short: "o", skipShort: "sf" },
+  fdkaac: { short: "o", long: ["--output"], skipShort: "bp", skipLong: ["--bitrate", "--bitrate-mode", "--profile", "--title", "--artist", "--album", "--genre", "--date", "--track", "--comment", "--composer", "--grouping", "--artwork", "--gapless-mode", "--bandwidth", "--raw-channels", "--raw-rate", "--raw-format"] },
+  wavpack: { skipShort: "bw", skipLong: ["--bitrate", "--blocksize", "--bytes-per-sample", "--channel-mask", "--chunk-size", "--extra-mode", "--gain", "--predefined-tag", "--raw-pcm", "--sample-rate", "--skip", "--until", "--write-binary-tag", "--write-tag"] },
+  wvunpack: { short: "o", long: ["--output"], skipLong: ["--bits-per-sample", "--raw-pcm", "--skip", "--until"] },
+  twolame: { skipShort: "bm", skipLong: ["--bitrate", "--mode", "--preset", "--psymodel", "--ath", "--padding", "--scale", "--scale-l", "--scale-r"] },
+  aften: { skipShort: "bq", skipLong: ["--bitrate", "--quality", "--acmod"] },
+  cwebp: { short: "o", skipShort: "qmz", skipSingle: ["preset", "metadata", "alpha_q", "alpha_method", "alpha_filter", "filter", "sharpness", "near_lossless", "size", "psnr", "pass", "segments", "sns", "partition_limit", "pre", "blend_alpha", "hint"], flagSingle: ["lossless", "sharp_yuv", "strong", "nostrong", "mt", "exact", "af", "jpeg_like", "alpha_cleanup", "progress", "short", "quiet"], pairsSingle: ["resize"], quadsSingle: ["crop"] },
+  dwebp: { short: "o", skipSingle: ["alpha"] },
+  gif2webp: { short: "o", skipShort: "qm", skipSingle: ["metadata"] },
+  img2webp: { short: "o", skipShort: "qm", skipSingle: ["d", "loop", "kmin", "kmax", "f", "metadata"] },
+  webpmux: { short: "o", skipSingle: ["frame", "loop", "bgcolor", "dispose", "blend", "set", "get", "strip"], flagSingle: ["info"] },
+  avifenc: { skipShort: "qsj", skipLong: ["--min", "--max", "--speed", "--quality", "--depth", "--yuv", "--cicp", "--range", "--tilerows", "--tilecols", "--jobs", "--exif", "--xmp", "--icc", "--codec", "--clap", "--pasp", "--irot", "--imir"] },
+  avifdec: { skipShort: "j", skipLong: ["--jobs", "--depth", "--upscaling"] },
+  cjxl: { skipShort: "qde", skipLong: ["--quality", "--distance", "--effort", "--num_threads", "--photon_noise", "--dec-hints", "--brotli_effort", "--iterations"] },
+  djxl: { skipLong: ["--num_threads", "--output_format"] },
+  "heif-enc": { short: "o", long: ["--output"], skipShort: "qp", skipLong: ["--quality", "--encoder", "--encoder-params", "--bit-depth", "--compression", "--thumbnail"] },
+  "heif-convert": { skipLong: ["--quality"] },
+  "heif-dec": { skipLong: ["--quality"] },
+  jpegtran: { single: ["outfile"], skipSingle: ["copy", "rotate", "crop", "scale", "restart", "smooth", "sample", "dct", "maxmemory", "memdst"] },
+  cjpeg: { single: ["outfile"], skipSingle: ["quality", "restart", "smooth", "sample", "dct", "maxmemory"] },
+  djpeg: { single: ["outfile"], skipSingle: ["scale", "crop", "maxmemory"] },
+  optipng: { captureSingle: ["out", "dir", "log"], skipShort: "o", skipSingle: ["strip", "keep"] },
+  pngquant: { long: ["--output"], captureLong: ["--ext", "--output-dir"], skipLong: ["--quality", "--speed", "--posterize", "--map", "--remap"] },
+  jpegoptim: { short: "d", long: ["--dest"], skipShort: "mS", skipLong: ["--max", "--size", "--threshold"] },
+  pngcrush: { captureShort: "de", skipShort: "cglmwz", skipSingle: ["rem", "bkgd", "trns", "max", "gamma"], flagSingle: ["reduce", "brute", "fix", "force", "new", "noreduce", "oldtimestamp", "rle", "save", "speed", "srgb", "ow", "double_gamma", "huffman_only", "loco", "no_limits", "old", "pplt", "replace_gamma", "splt", "ster", "time_stamp", "version"], pairsSingle: ["res", "text"] },
+  zopflipng: { skipLong: ["--iterations", "--splitting", "--filters"] },
+  gifsicle: { short: "o", long: ["--output"], skipLong: ["--colors", "--resize", "--resize-width", "--resize-height", "--resize-touch", "--scale", "--crop", "--delay", "--loopcount", "--disposal", "--transparent", "--background", "--comment", "--extension", "--gamma", "--lossy", "--resize-method", "--dither", "--resize-colors"] },
+  gifski: { short: "o", long: ["--output"], skipLong: ["--fps", "--quality", "--width", "--height", "--repeat", "--resize-w", "--resize-h", "--motion-quality", "--lossy-quality"] },
+  potrace: { short: "o", long: ["--output"], skipShort: "brxWHaOtu", skipLong: ["--backend", "--resolution", "--xscale", "--yscale", "--width", "--height", "--alphamax", "--opttolerance", "--turdsize", "--unit", "--color", "--fillcolor"] },
+  autotrace: { single: ["output-file"], skipSingle: ["output-format", "input-format", "color-count", "background-color", "corner-always-threshold", "corner-surround", "corner-threshold", "despeckle-level", "despeckle-tightness", "error-threshold", "filter-iterations", "line-reversion-threshold", "line-threshold", "tangent-surround"], flagSingle: ["centerline", "preserve-thin-lines", "remove-adjacent-corners"] },
+  "rsvg-convert": { short: "o", long: ["--output"], skipShort: "whdpxyzfb", skipLong: ["--width", "--height", "--dpi-x", "--dpi-y", "--x-zoom", "--y-zoom", "--zoom", "--format", "--background-color", "--stylesheet", "--top", "--left", "--page-width", "--page-height"] },
+  cairosvg: { short: "o", long: ["--output"], skipShort: "fWHsdb", skipLong: ["--format", "--output-width", "--output-height", "--scale", "--dpi", "--background", "--url"] },
+  resvg: { skipShort: "whz", skipLong: ["--width", "--height", "--zoom", "--dpi", "--background", "--fit-to", "--resources-dir", "--font-family", "--font-size", "--serif-family", "--sans-serif-family", "--cursive-family", "--fantasy-family", "--monospace-family", "--use-fonts-dir", "--export-id", "--shape-rendering", "--text-rendering", "--image-rendering", "--stylesheet"] },
+  inkscape: { short: "o", long: ["--export-filename"], captureLong: ["--export-type"], skipLong: ["--export-area", "--export-width", "--export-height", "--export-dpi", "--export-background", "--export-background-opacity", "--export-id", "--export-margin", "--actions", "--action-list", "--verb", "--select", "--export-css"] },
+  svgo: { short: "o", long: ["--output"], captureShort: "fi", skipShort: "p", skipLong: ["--config", "--precision", "--datauri", "--eol", "--indent", "--exclude"] },
+  scour: { short: "o", long: ["--out"], skipShort: "i", skipLong: ["--in", "--indent-type", "--indent-depth"] },
+  HandBrakeCLI: { short: "o", long: ["--output"], skipShort: "ieqbwhas", skipLong: ["--input", "--preset", "--encoder", "--quality", "--vb", "--ab", "--arate", "--mixdown", "--encoder-preset", "--encoder-tune", "--encoder-profile", "--encoder-level", "--maxWidth", "--maxHeight", "--crop", "--modulus", "--display-width", "--par", "--rotate", "--denoise", "--sharpen", "--deblock", "--decomb", "--subtitle", "--subname", "--chapter", "--angle", "--title", "--format", "--start-at", "--stop-at", "--previews"] },
+  mkvmerge: { short: "o", long: ["--output"], skipLong: ["--title", "--language", "--track-name", "--default-track", "--forced-track", "--compression", "--split", "--ui-language", "--command-line-charset", "--output-charset", "--priority", "--deterministic", "--link-to-previous", "--link-to-next", "--append-to", "--chapter-language", "--chapters", "--global-tags", "--tags", "--attachment-name", "--attachment-mime-type", "--attachment-description", "--attach-file", "--attach-file-once", "--split-duration", "--sync", "--default-duration", "--fix-bitstream-timing-information", "--nalu-size-length", "--blockadd", "--max-blockadd-id", "--reduce-to-core", "--remove-dialog-normalization-gain", "--timestamp-scale", "--cluster-length", "--meta-seek-size", "--seek-head-size", "--segment-uid", "--segment-filename", "--segment-title", "--previous-segment-uid", "--next-segment-uid", "--segmentinfo", "--max-audio-sync"] },
+  ffmpegthumbnailer: { short: "o", skipShort: "isqt" },
+  "darktable-cli": { skipLong: ["--width", "--height", "--core", "--configdir", "--library", "--tmpdir", "--cachedir", "--datadir", "--moduledir", "--localedir", "--luacmd", "--noiseprofiles"] },
+  "rawtherapee-cli": { short: "o", skipShort: "cpj" },
+  dcraw: { skipShort: "qHostbkSnm", pairsShort: "gC", quadsShort: "Ar", skipSingle: ["P", "K"] },
+};
+
+/** One converter command read as getopt reads it: `--output=x`, `--output x`, `-ox`, `-o x`, `-outfile x`, past the input options' values. */
+function mediaScan(rest: string[], spec: MediaSpec): { values: string[]; operands: string[]; captured: Record<string, string[]> } {
+  const { short = "", long = [], single = [], skipShort = "", skipLong = [], skipSingle = [], captureShort = "", captureLong = [], captureSingle = [], pairsShort = "", quadsShort = "", pairsSingle = [], quadsSingle = [], flagSingle = [] } = spec;
+  const values: string[] = [], operands: string[] = [], captured: Record<string, string[]> = {};
+  const capture = (name: string, value: string) => { (captured[name] ??= []).push(value); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("--") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = eq === -1 ? rest[at + 1] : word.slice(eq + 1);
+      if (long.includes(name)) { if (value) values.push(value); if (eq === -1) at++; }
+      else if (captureLong.includes(name)) { if (value) capture(name, value); if (eq === -1) at++; }
+      else if (skipLong.includes(name) && eq === -1) at++;
+      continue;
+    }
+    if (word.startsWith("-") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(1) : word.slice(1, eq);
+      if (flagSingle.includes(name)) continue;
+      if (single.includes(name) || captureSingle.includes(name) || skipSingle.includes(name) || pairsSingle.includes(name) || quadsSingle.includes(name)) {
+        const value = eq === -1 ? rest[at + 1] : word.slice(eq + 1);
+        if (single.includes(name) && value) values.push(value);
+        if (captureSingle.includes(name) && value) capture(name, value);
+        if (eq === -1) at += quadsSingle.includes(name) ? 4 : pairsSingle.includes(name) ? 2 : 1;
+        continue;
+      }
+    }
+    if (word.startsWith("-") && word.length > 1) {
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        const tail = word.slice(j + 1);
+        if (short.includes(letter) || captureShort.includes(letter) || skipShort.includes(letter) || pairsShort.includes(letter) || quadsShort.includes(letter)) {
+          const value = tail.startsWith("=") ? tail.slice(1) : tail || rest[at + 1];
+          if (short.includes(letter) && value) values.push(value);
+          if (captureShort.includes(letter) && value) capture(letter, value);
+          if (!tail) at += quadsShort.includes(letter) ? 4 : pairsShort.includes(letter) ? 2 : 1;
+          break;
+        }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  return { values: values.filter((value) => value && value !== "-"), operands, captured };
+}
+
+/** A converter's input with its extension swapped for the output's: `media/in.wav` encoded as MP3 is `media/in.mp3`. */
+const mediaDerived = (input: string, extension: string) => input.replace(/\.[^/.]+$/, "") + `.${extension}`;
+/** The first captured value under any of `names`. */
+const mediaFirst = (captured: Record<string, string[]>, ...names: string[]) => names.map((name) => captured[name]?.[0]).find(Boolean);
+
+/** An ImageMagick output operand as the file it names: `png:gen/out.png` is `gen/out.png`; `null:`, `info:` and `-` name no file. */
+const magickOutput = (operand: string): string | undefined => {
+  if (!operand || operand === "-" || /^(?:null|info|fd|txt|histogram|preview|show|win|x):/.test(operand)) return undefined;
+  const prefixed = /^([a-z][a-z0-9]*):(.+)$/i.exec(operand);
+  if (prefixed && /^(?:png|jpg|jpeg|gif|webp|avif|tiff?|bmp|svg|pdf|ico|ppm|pgm|pnm|pam|heic|jxl|mp4|mov|avi|mkv|webm|ps|eps|miff|magick)$/i.test(prefixed[1]!)) return prefixed[2];
+  return operand;
+};
+
+/** ImageMagick's options: single-dash names, most taking a value, `-write` naming an extra file and `-path`/`-format` where mogrify puts its output. */
+const MAGICK_SPEC: MediaSpec = {
+  captureSingle: ["write", "path", "format"],
+  flagSingle: ["append", "average", "clamp", "contrast", "identify", "ping", "quiet", "regard-warnings", "render", "respect-parenthesis", "silent", "synchronize", "taint", "unique", "verbose", "version", "monitor", "moments", "features", "mosaic", "negate", "normalize", "strip", "flip", "flop", "transpose", "transverse", "monochrome", "auto-orient", "equalize", "enhance", "despeckle", "antialias", "fft", "ift"],
+  skipSingle: ["resize", "quality", "density", "font", "pointsize", "fill", "stroke", "strokewidth", "background", "gravity", "crop", "rotate", "extent", "thumbnail", "define", "set", "label", "comment", "profile", "depth", "colorspace", "units", "compress", "sampling-factor", "interlace", "type", "alpha", "channel", "evaluate", "function", "level", "gamma", "brightness-contrast", "modulate", "sharpen", "blur", "gaussian-blur", "unsharp", "scale", "sample", "liquid-rescale", "distort", "morphology", "convolve", "limit", "size", "geometry", "page", "border", "frame", "raise", "shave", "chop", "splice", "roll", "swirl", "implode", "wave", "spread", "noise", "paint", "charcoal", "edge", "emboss", "sepia-tone", "solarize", "threshold", "posterize", "ordered-dither", "remap", "debug", "clone", "delete", "insert", "duplicate", "sigmoidal-contrast", "contrast-stretch", "linear-stretch", "adaptive-resize", "adaptive-sharpen", "adaptive-blur", "adaptive-threshold", "lat", "canny", "hough-lines", "mean-shift", "mode", "median", "statistic", "evaluate-sequence", "complex", "fx", "window", "map", "storage-type", "metric", "tile", "mode", "virtual-pixel", "option", "caption", "kerning", "interline-spacing", "interword-spacing", "style", "stretch", "weight", "family", "encoding", "direction", "align", "undercolor", "box", "draw", "annotate", "background", "blend", "blue-primary", "bordercolor", "borderwidth", "brightness", "channel-fx", "colorize", "colors", "compose", "cycle", "decipher", "encipher", "endian", "extract", "family", "filter", "floodfill", "foreground", "frame", "fuzz", "green-primary", "highlight-color", "implode", "intensity", "intent", "lat", "mattecolor", "opaque", "ordered-dither", "orient", "paint", "point", "polaroid", "preview", "print", "process", "quantize", "raise", "red-primary", "region", "repage", "roll", "rotate", "sampling-factor", "scene", "seed", "segment", "selective-blur", "sepia-tone", "set", "shade", "shadow", "shared-memory", "shear", "sigmoidal-contrast", "sketch", "solarize", "sparse-color", "splice", "spread", "statistic", "stretch", "stroke", "strokewidth", "style", "support", "swap", "texture", "threshold", "thumbnail", "tile", "tint", "transparent", "transparent-color", "treedepth", "type", "units", "unsharp", "verbose", "view", "vignette", "virtual-pixel", "visual", "wave", "weight", "white-point", "window", "window-group", "write-mask", "read-mask", "mask", "morph", "motion-blur", "opaque", "ordered-dither", "orient", "paint", "ping", "point", "polaroid", "preview", "print", "process", "quantize", "quiet", "raise", "red-primary", "regard-warnings", "region", "render", "repage", "respect-parenthesis", "roll", "rotate", "sampling-factor", "scene", "seed", "segment", "selective-blur", "sepia-tone", "set", "shade", "shadow", "shared-memory", "shear", "sigmoidal-contrast", "silent", "sketch", "solarize", "sparse-color", "splice", "spread", "statistic", "stretch", "stroke", "strokewidth", "style", "support", "swap", "synchronize", "taint", "texture", "threshold", "thumbnail", "tile", "tint", "transparent", "transparent-color", "treedepth", "type", "unique", "units", "unsharp", "verbose", "version", "view", "vignette", "virtual-pixel", "visual", "wave", "weight", "white-point", "window", "window-group", "write-mask", "read-mask", "mask", "morph", "mosaic", "motion-blur"],
+};
+
+/** The files an ImageMagick or GraphicsMagick command writes: the last operand, the `-write` files, and mogrify's operands rewritten in place, under `-path` or with `-format`'s extension. */
+function magickWrites(verb: string, rest: string[]): string[] {
+  if (verb === "magick" || verb === "gm") {
+    const sub = rest[0] ?? "";
+    if (/^(?:convert|mogrify|composite|montage|compare|stream|import|identify|animate|display|conjure|batch)$/.test(sub)) return magickWrites(sub, rest.slice(1));
+    if (verb === "gm") return [];
+    return magickWrites("convert", rest);
+  }
+  if (/^(?:identify|animate|display|conjure|batch)$/.test(verb)) return [];
+  const { operands, captured } = mediaScan(rest, MAGICK_SPEC);
+  const written = (captured.write ?? []).map(magickOutput).filter((file): file is string => Boolean(file));
+  if (verb === "mogrify") {
+    const dir = mediaFirst(captured, "path");
+    const format = mediaFirst(captured, "format");
+    return [...written, ...operands.filter((input) => input !== "-").map((input) => {
+      const named = format ? mediaDerived(input, format) : input;
+      return dir ? path.posix.join(dir, path.basename(named)) : named;
+    })];
+  }
+  const least = verb === "import" ? 1 : verb === "composite" || verb === "compare" ? 3 : 2;
+  if (operands.length < least) return written;
+  const output = magickOutput(operands.at(-1)!);
+  return output ? [...written, output] : written;
+}
+
+/** ffmpeg's options that take a value (the name before any `:stream` suffix), and the ones whose value is itself a file ffmpeg writes. */
+const FFMPEG_VALUES = new Set(["f", "c", "codec", "vcodec", "acodec", "scodec", "b", "ab", "vb", "r", "s", "aspect", "ss", "t", "to", "vf", "af", "filter", "filter_complex", "filter_complex_script", "filter_script", "map", "metadata", "preset", "crf", "maxrate", "minrate", "bufsize", "g", "movflags", "pix_fmt", "ar", "ac", "q", "qscale", "frames", "vframes", "aframes", "dframes", "target", "profile", "level", "threads", "loglevel", "v", "progress", "pass", "x264-params", "x265-params", "tune", "bf", "refs", "keyint_min", "scenecut", "vsync", "fps_mode", "start_number", "itsoffset", "timestamp", "disposition", "streamid", "program", "channel_layout", "sample_fmt", "tag", "attach", "stream_loop", "loop", "framerate", "video_size", "input_format", "avioflags", "probesize", "analyzeduration", "fflags", "flags", "flags2", "cpuflags", "hwaccel", "hwaccel_device", "init_hw_device", "filter_hw_device", "vaapi_device", "qsv_device", "bsf", "absf", "vbsf", "sbsf", "shortest_buf_duration", "muxrate", "muxpreload", "muxdelay", "packetsize", "frag_duration", "frag_size", "min_frag_duration", "moov_size", "rtsp_transport", "user_agent", "headers", "http_proxy", "timeout", "listen_timeout", "protocol_whitelist", "whitelist", "blacklist", "allowed_extensions", "seekable", "chunk_size", "rw_timeout", "stimeout", "buffer_size", "max_delay", "err_detect", "hls_time", "hls_list_size", "hls_flags", "segment_time", "segment_format", "segment_list_size", "segment_list_type", "segment_list_flags", "segment_clocktime_offset", "segment_clocktime_wrap_duration", "segment_time_delta", "segment_start_number", "segment_wrap", "reference_stream", "map_channel", "map_metadata", "map_chapters", "stats_period", "timelimit", "max_alloc", "frame_drop_threshold", "max_error_rate", "bits_per_raw_sample", "vol", "async", "dts_delta_threshold", "dts_error_threshold", "indexmem", "itsscale", "max_muxing_queue_size", "muxing_queue_data_threshold", "readrate", "readrate_catchup", "readrate_initial_burst", "start_time", "thread_queue_size", "ts_offset", "aq-mode", "gop", "keyint", "min-keyint", "forced-idr", "rc-lookahead", "mbtree", "weightp", "psy-rd", "deblock", "slices", "slice-max-size", "nal-hrd", "aud", "pic-struct", "bluray-compat", "intra-refresh", "constrained-intra", "cabac", "8x8dct", "b-pyramid", "b-adapt", "direct", "me", "subme", "trellis", "fast-pskip", "mixed-refs", "chroma-qp-offset", "ipratio", "pbratio", "qcomp", "qpmin", "qpmax", "qpstep", "vbv-maxrate", "vbv-bufsize", "vbv-init", "crf-max", "zones", "qpfile", "cplxblur", "partitions", "intra", "inter", "global-header", "level-idc", "profile:v", "forced_subs_only", "canvas_size", "sub_charenc", "sub_charenc_mode", "fix_sub_duration", "premultiply", "sub_text_format", "default_mode", "text_format", "keep_ass_markup", "stream_group", "stream_group_map", "map_stream_group", "lavfi", "graph", "graph_desc", "sinks", "sources"]);
+const FFMPEG_WRITES = new Set(["passlogfile", "segment_list", "hls_segment_filename", "dump_attachment", "sdp_file"]);
+const FFMPEG_INFO = new Set(["-version", "-h", "-help", "--help", "-formats", "-codecs", "-encoders", "-decoders", "-filters", "-devices", "-protocols", "-muxers", "-demuxers", "-bsfs", "-pix_fmts", "-sample_fmts", "-layouts", "-colors", "-hwaccels", "-buildconf", "-sources", "-sinks"]);
+
+/** The files ffmpeg or avconv writes: every operand that is not an `-i` input or an option's value, and the list, segment and pass-log files its options name. `-` and stream URLs name no file. */
+function ffmpegWrites(rest: string[]): string[] {
+  if (rest.some((word) => FFMPEG_INFO.has(word))) return [];
+  const out: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word.startsWith("-") && word.length > 1) {
+      const eq = word.indexOf("=");
+      const name = (eq === -1 ? word.slice(1) : word.slice(1, eq)).split(":")[0]!;
+      const value = eq === -1 ? rest[at + 1] : word.slice(eq + 1);
+      if (name === "i") { if (eq === -1) at++; continue; }
+      if (FFMPEG_WRITES.has(name)) { if (value && value !== "-") out.push(value); if (eq === -1) at++; continue; }
+      if (FFMPEG_VALUES.has(name) && eq === -1) at++;
+      continue;
+    }
+    if (word !== "-" && word !== "/dev/null" && !/^(?:[a-z][a-z0-9+.-]*):\/\//i.test(word) && !/^(?:pipe|fd):/.test(word)) out.push(word);
+  }
+  return out;
+}
+
+/** SoX's effects: the first one ends the file operands, so the operand before it is the output. */
+const SOX_EFFECTS = new Set(["allpass", "band", "bandpass", "bandreject", "bass", "bend", "biquad", "channels", "chorus", "compand", "contrast", "dcshift", "deemph", "delay", "dither", "divide", "downsample", "earwax", "echo", "echos", "equalizer", "fade", "fir", "flanger", "gain", "highpass", "hilbert", "ladspa", "loudness", "lowpass", "mcompand", "noisered", "norm", "oops", "overdrive", "pad", "phaser", "pitch", "rate", "remix", "repeat", "reverb", "reverse", "riaa", "silence", "sinc", "spectrogram", "speed", "splice", "stat", "stats", "stretch", "swap", "synth", "tempo", "treble", "tremolo", "trim", "upsample", "vad", "vibro", "vol"]);
+
+/** The file SoX or rec writes: the last operand before the effects (the only one for `rec`, or after a null `-n` input), plus a spectrogram effect's `-o` file or its default `spectrogram.png`. A `-n`, `-d` or `-p` output names no file. */
+function soxWrites(verb: string, rest: string[]): string[] {
+  const operands: string[] = [];
+  let nullInput = false, nullOutput = false, spectrogram: string | undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (SOX_EFFECTS.has(word) && operands.length) {
+      if (word === "spectrogram") {
+        spectrogram = "spectrogram.png";
+        for (let j = at + 1; j < rest.length; j++) if (rest[j] === "-o" && rest[j + 1]) spectrogram = rest[j + 1];
+      }
+      break;
+    }
+    if (word === "-n" || word === "--null") { if (operands.length) nullOutput = true; else nullInput = true; continue; }
+    if ((word === "-d" || word === "-p") && operands.length) { nullOutput = true; continue; }
+    if (word.startsWith("--")) {
+      if (/^--(?:combine|buffer|temp|play-rate-arg)=/.test(word)) continue;
+      if (/^--(?:combine|buffer|temp)$/.test(word)) at++;
+      continue;
+    }
+    if (word.startsWith("-") && word.length > 1) {
+      const letter = [...word.slice(1)].find((ch) => "rcbetv".includes(ch));
+      if (letter && word.endsWith(letter)) at++;
+      continue;
+    }
+    operands.push(word);
+  }
+  const out: string[] = [];
+  const output = verb === "rec" || nullInput ? operands[0] : operands.length >= 2 ? operands.at(-1) : undefined;
+  if (output && output !== "-" && !nullOutput) out.push(output);
+  if (spectrogram) out.push(spectrogram);
+  return out;
+}
+
+/** The files a metadata editor writes: exiftool's, exiv2's, metaflac's and mkvpropedit's operands when the command modifies them, and the copy or export file it names. Reading tags writes nothing. */
+function metadataWrites(verb: string, rest: string[]): string[] {
+  if (verb === "metaflac") {
+    const exports: string[] = [], operands: string[] = [];
+    let modifies = false;
+    for (const word of rest) {
+      const exported = /^--export-(?:picture|tags|cuesheet)-to=(.+)$/.exec(word);
+      if (exported) exports.push(exported[1]!);
+      else if (/^--(?:set-tag|remove-tag|remove-all-tags|import-picture-from|add-replay-gain|remove-replay-gain|set-tag-from-file|append)(?:=|$)/.test(word)) modifies = true;
+      else if (!word.startsWith("-")) operands.push(word);
+    }
+    return [...exports, ...(modifies ? operands : [])];
+  }
+  if (verb === "mkvpropedit") {
+    const operands = rest.filter((word) => !word.startsWith("-"));
+    const modifies = rest.some((word) => /^--(?:edit|set|add-attachment|replace-attachment|delete-attachment|tags|chapters|attachment-name|attachment-mime-type|attachment-description|delete-track-statistics-tags|add-track-statistics-tags)(?:=|$)/.test(word));
+    return modifies && operands[0] ? [operands[0]] : [];
+  }
+  if (verb === "exiv2") {
+    const operands: string[] = [];
+    let modifies = false, extract: string | undefined, dir: string | undefined;
+    for (let at = 0; at < rest.length; at++) {
+      const word = rest[at]!;
+      if (/^-[Madcir]$/.test(word)) { modifies = word !== "-e"; if (word === "-e") extract = rest[at + 1]; at++; continue; }
+      if (word === "-e") { extract = rest[at + 1]; at++; continue; }
+      if (word === "-l") { dir = rest[at + 1]; at++; continue; }
+      if (/^-[QgKpS]$/.test(word)) { at++; continue; }
+      if (word === "-T") { modifies = true; continue; }
+      if (!word.startsWith("-")) operands.push(word);
+    }
+    if (extract) return operands.map((input) => {
+      const named = mediaDerived(input, extract === "x" ? "xmp" : "exv");
+      return dir ? path.posix.join(dir, path.basename(named)) : named;
+    });
+    return modifies ? operands : [];
+  }
+  // exiftool
+  const operands: string[] = [];
+  let modifies = false, copy: string | undefined, writePattern: string | undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "-o") { copy = rest[at + 1]; at++; continue; }
+    if (word === "-W") { writePattern = rest[at + 1]; at++; continue; }
+    if (/^-(?:p|@|config|ext|d|api|sep|charset|lang|progress|srcfile)$/.test(word)) { if (word === "-srcfile") modifies = true; at++; continue; }
+    if (/^-[\w:]+[-+<]?=/.test(word) || /^-[\w:]+</.test(word) || /^-(?:tagsFromFile|geotag|overwrite_original)(?:=|$)/.test(word)) {
+      modifies = true;
+      if (/^-(?:tagsFromFile|geotag)$/.test(word)) at++;
+      continue;
+    }
+    const csv = /^-csv=(.+)$/.exec(word);
+    if (csv) { writePattern = csv[1]; continue; }
+    if (!word.startsWith("-")) operands.push(word);
+  }
+  if (writePattern) return [writePattern];
+  if (copy) return operands.length > 1 || copy.endsWith("/") ? operands.map((input) => path.posix.join(copy!, path.basename(input))) : [copy];
+  return modifies ? operands : [];
+}
+
+/** The file mkvextract writes for each track or attachment spec (`1:gen/subs.srt`) and for its chapters or tags operand. */
+function mkvextractWrites(rest: string[]): string[] {
+  const out: string[] = [];
+  for (let at = 2; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--parse-mode") { at++; continue; }
+    if (word.startsWith("-")) continue;
+    const spec = /^\d+:(.+)$/.exec(word);
+    if (spec) out.push(spec[1]!);
+    else if (/^(?:chapters|tags|timestamps|cuesheet)$/.test(rest[1] ?? "")) out.push(word);
+  }
+  return out;
+}
+
+/** The file MP4Box writes: its `-new` or `-out` target, the manifest a `-dash` run derives, or the operand an edit option rewrites in place. */
+function mp4boxWrites(rest: string[]): string[] {
+  const { values, operands, captured } = mediaScan(rest, {
+    single: ["new", "out"],
+    captureSingle: ["dash"],
+    skipSingle: ["add", "cat", "rem", "set-meta", "itags", "brand", "ab", "inter", "fps", "split", "split-size", "splitx", "splits", "frag", "rap", "bs-switching", "profile", "single", "segment-name", "segment-ext", "segment-duration", "timescale", "lang", "name", "udta", "meta", "info", "set", "del", "addi", "remi", "m3u8", "dash-profile", "init-segment", "subsegs-per-sidx"],
+  });
+  if (values.length) return values;
+  if (captured.dash && operands[0]) return [mediaDerived(operands[0], "mpd").replace(/\.mpd$/, "_dash.mpd")];
+  const edits = rest.some((word) => /^-(?:add|cat|rem|set-meta|itags|brand|ab|inter|hint|isma|isom|3gp|split|split-size|splitx|splits|frag|rap|set|del|addi|remi)(?:=|$)/.test(word));
+  return edits && operands[0] ? [operands[0]] : [];
+}
+
+/** The files macOS `sips` writes: its `--out` target, or its operands when a modifying option rewrites them in place. */
+function sipsWrites(rest: string[]): string[] {
+  const operands: string[] = [];
+  let out: string | undefined, modifies = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--out") { out = rest[at + 1]; at++; continue; }
+    if (/^-(?:s|z|c)$/.test(word) || /^--(?:setProperty|cropToHeightWidth|padToHeightWidth|resampleHeightWidth)$/.test(word)) { modifies = true; at += 2; continue; }
+    if (/^-(?:r|f)$/.test(word) || /^--(?:rotate|flip|resampleWidth|resampleHeight|resampleHeightWidthMax|matchTo|embedProfile|padColor)$/.test(word)) { modifies = true; at++; continue; }
+    if (/^--(?:addIcon|deleteColorManagementProperties)$/.test(word)) { modifies = true; continue; }
+    if (/^-(?:g)$/.test(word) || /^--(?:getProperty|verify|help|version)$/.test(word)) { at++; continue; }
+    if (!word.startsWith("-")) operands.push(word);
+  }
+  if (out) return [out];
+  return modifies ? operands : [];
+}
+
+/** libvips operations whose output is the operand at the named index: `vips copy in out`, `vips thumbnail in out 200`, `vips join a b out`. */
+const VIPS_OUTPUTS: Record<string, number> = {
+  copy: 1, thumbnail: 1, dzsave: 1, resize: 1, crop: 1, extract_area: 1, embed: 1, flip: 1, rot: 1,
+  invert: 1, gamma: 1, gaussblur: 1, sharpen: 1, shrink: 1, zoom: 1, affine: 1, similarity: 1,
+  smartcrop: 1, extract_band: 1, bandmean: 1, cast: 1, colourspace: 1, falsecolour: 1, flatten: 1,
+  join: 2, insert: 2, composite: 2, bandjoin: 2, ifthenelse: 3,
+};
+
+/**
+ * The files a media converter writes, through one output-option table plus one predicate per command-line
+ * shape: the output ffmpeg and ImageMagick name last, the file an encoder derives beside its input, the
+ * operands an optimiser or metadata editor rewrites in place, and the target an `-o`/`--output`/`-outfile`
+ * option names. Probing, identifying, version and stdout forms write nothing the guard can name.
+ */
+function mediaWrites(verb: string, rest: string[]): string[] {
+  if (rest.some((word) => /^(?:--version|--help|-version|-help)$/.test(word))) return [];
+  switch (verb) {
+    case "ffmpeg": case "avconv":
+      return ffmpegWrites(rest);
+    case "convert": case "magick": case "gm": case "mogrify": case "composite": case "montage": case "compare": case "stream": case "import": case "identify":
+      return magickWrites(verb, rest);
+    case "sox": case "rec":
+      return soxWrites(verb, rest);
+    case "exiftool": case "exiv2": case "metaflac": case "mkvpropedit":
+      return metadataWrites(verb, rest);
+    case "mkvextract":
+      return mkvextractWrites(rest);
+    case "MP4Box":
+      return mp4boxWrites(rest);
+    case "sips":
+      return sipsWrites(rest);
+    case "vips": {
+      const at = VIPS_OUTPUTS[rest[0] ?? ""];
+      if (at === undefined) return [];
+      const { operands } = mediaScan(rest.slice(1), { skipLong: ["--vips-concurrency", "--vips-cache-max", "--vips-cache-max-memory", "--vips-cache-max-files"] });
+      const output = operands[at];
+      return output && output !== "-" ? [output] : [];
+    }
+    case "inkscape": {
+      const { values, operands, captured } = mediaScan(rest, MEDIA_OUTPUTS.inkscape!);
+      const old = rest.map((word) => /^--export-(?:png|pdf|ps|eps|svg|emf|wmf)=(.+)$/.exec(word)?.[1]).filter((file): file is string => Boolean(file));
+      if (values.length || old.length) return [...values, ...old];
+      const type = mediaFirst(captured, "--export-type");
+      return type && operands[0] ? [mediaDerived(operands[0], type)] : [];
+    }
+    case "flac": {
+      if (rest.some((word) => /^(?:-t|--test|-c|--stdout)$/.test(word))) return [];
+      const { values, operands, captured } = mediaScan(rest, MEDIA_OUTPUTS.flac!);
+      if (values.length) return values;
+      const prefix = mediaFirst(captured, "--output-prefix");
+      const extension = rest.some((word) => /^(?:-d|--decode)$/.test(word)) ? "wav" : "flac";
+      return operands.filter((input) => input !== "-").map((input) =>
+        prefix ? path.posix.join(prefix, path.basename(mediaDerived(input, extension))) : mediaDerived(input, extension));
+    }
+    case "lame": case "twolame": {
+      const { operands } = mediaScan(rest, MEDIA_OUTPUTS[verb]!);
+      if (operands.length >= 2) return operands[1] === "-" ? [] : [operands[1]!];
+      if (!operands[0] || operands[0] === "-") return [];
+      const extension = verb === "lame" && rest.includes("--decode") ? "wav" : verb === "lame" ? "mp3" : "mp2";
+      return [mediaDerived(operands[0], extension)];
+    }
+    case "oggenc": case "oggdec": case "faad": case "fdkaac": case "heif-enc": {
+      const { values, operands } = mediaScan(rest, MEDIA_OUTPUTS[verb]!);
+      if (values.length) return values;
+      const extension = { oggenc: "ogg", oggdec: "wav", faad: "wav", fdkaac: "m4a", "heif-enc": "heic" }[verb]!;
+      return operands.filter((input) => input !== "-").map((input) => mediaDerived(input, extension));
+    }
+    case "wavpack": case "wvunpack": {
+      if (verb === "wvunpack" && rest.some((word) => /^(?:-c|--stdout|-t|--test)$/.test(word))) return [];
+      const { values, operands } = mediaScan(rest, MEDIA_OUTPUTS[verb]!);
+      if (values.length) return values;
+      if (operands.length >= 2) return operands[1] === "-" ? [] : [operands[1]!];
+      return operands[0] && operands[0] !== "-" ? [mediaDerived(operands[0], verb === "wavpack" ? "wv" : "wav")] : [];
+    }
+    case "opusenc": case "speexenc": case "aften": case "avifenc": case "avifdec": case "cjxl": case "djxl":
+    case "heif-convert": case "heif-dec": case "resvg": case "zopflipng": case "darktable-cli": {
+      if (verb === "resvg" && rest.some((word) => /^(?:--query-all|--list-fonts)$/.test(word))) return [];
+      const { operands } = mediaScan(rest, MEDIA_OUTPUTS[verb]!);
+      const output = operands[1];
+      return output && output !== "-" ? [output] : [];
+    }
+    case "opusdec": case "speexdec": {
+      const { operands } = mediaScan(rest, MEDIA_OUTPUTS[verb]!);
+      if (operands.length >= 2) return operands[1] === "-" ? [] : [operands[1]!];
+      return verb === "opusdec" && operands[0] && operands[0] !== "-" ? [mediaDerived(operands[0], "wav")] : [];
+    }
+    case "optipng": {
+      const { operands, captured } = mediaScan(rest, MEDIA_OUTPUTS.optipng!);
+      const log = captured.log ?? [];
+      if (rest.some((word) => /^-(?:simulate|s)$/.test(word))) return log;
+      const out = mediaFirst(captured, "out");
+      if (out) return [out, ...log];
+      const dir = mediaFirst(captured, "dir");
+      return [...operands.filter((input) => input !== "-").map((input) => dir ? path.posix.join(dir, path.basename(input)) : input), ...log];
+    }
+    case "pngquant": {
+      const { values, operands, captured } = mediaScan(rest, MEDIA_OUTPUTS.pngquant!);
+      if (values.length) return values;
+      const ext = mediaFirst(captured, "--ext") ?? "-fs8.png";
+      const dir = mediaFirst(captured, "--output-dir");
+      return operands.filter((input) => input !== "-").map((input) => {
+        const named = input.replace(/\.[^/.]+$/, "") + ext;
+        return dir ? path.posix.join(dir, path.basename(named)) : named;
+      });
+    }
+    case "jpegoptim": {
+      if (rest.some((word) => /^(?:-n|--noaction|--stdout)$/.test(word))) return [];
+      const { values, operands } = mediaScan(rest, MEDIA_OUTPUTS.jpegoptim!);
+      const dir = values[0];
+      return operands.filter((input) => input !== "-").map((input) => dir ? path.posix.join(dir, path.basename(input)) : input);
+    }
+    case "pngcrush": {
+      const { operands, captured } = mediaScan(rest, MEDIA_OUTPUTS.pngcrush!);
+      const dir = mediaFirst(captured, "d");
+      const ext = mediaFirst(captured, "e");
+      if (rest.includes("-ow")) return operands;
+      if (dir || ext) return operands.filter((input) => input !== "-").map((input) => {
+        const named = ext ? input.replace(/\.[^/.]+$/, "") + ext : input;
+        return dir ? path.posix.join(dir, path.basename(named)) : named;
+      });
+      if (operands.length >= 2) return operands[1] === "-" ? [] : [operands[1]!];
+      return operands[0] ? ["pngout.png"] : [];
+    }
+    case "gifsicle": {
+      const { values, operands } = mediaScan(rest, MEDIA_OUTPUTS.gifsicle!);
+      if (values.length) return values;
+      if (rest.includes("--batch")) return operands.filter((input) => input !== "-");
+      if (rest.includes("--explode")) return operands.filter((input) => input !== "-").map((input) => `${input}.000`);
+      return [];
+    }
+    case "svgo": {
+      if (rest.includes("--show-plugins")) return [];
+      const { values, operands, captured } = mediaScan(rest, MEDIA_OUTPUTS.svgo!);
+      if (values.length) return values;
+      const folder = mediaFirst(captured, "f");
+      if (folder) return [folder];
+      return [...(captured.i ?? []), ...operands].filter((input) => input !== "-");
+    }
+    case "dcraw": {
+      if (rest.some((word) => /^-(?:i|c)$/.test(word) || /^-[a-zA-Z]*[ic][a-zA-Z]*$/.test(word) && !/^-[qHos tbkSnm]/.test(word))) return [];
+      const { operands } = mediaScan(rest, MEDIA_OUTPUTS.dcraw!);
+      const extension = rest.some((word) => /^-[a-zA-Z]*e/.test(word)) ? "thumb.jpg" : rest.some((word) => /^-[a-zA-Z]*T/.test(word)) ? "tiff" : rest.some((word) => /^-[a-zA-Z]*[Dd]/.test(word)) ? "pgm" : "ppm";
+      return operands.filter((input) => input !== "-").map((input) => mediaDerived(input, extension));
+    }
+    case "mkvmerge": {
+      if (rest.some((word) => word === "-i" || word.startsWith("--identify"))) return [];
+      return mediaScan(rest, MEDIA_OUTPUTS.mkvmerge!).values;
+    }
+    case "HandBrakeCLI": {
+      if (rest.some((word) => /^(?:--scan|--preset-list)$/.test(word))) return [];
+      return mediaScan(rest, MEDIA_OUTPUTS.HandBrakeCLI!).values;
+    }
+    case "cwebp": case "dwebp": case "gif2webp": case "img2webp": case "webpmux": case "jpegtran": case "cjpeg":
+    case "djpeg": case "gifski": case "potrace": case "autotrace": case "rsvg-convert": case "cairosvg":
+    case "scour": case "ffmpegthumbnailer": case "rawtherapee-cli": case "mpg123": case "mpg321":
+      return mediaScan(rest, MEDIA_OUTPUTS[verb]!).values;
+    default:
+      return [];
+  }
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the output a media converter names or derives, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const [mediaVerb, ...mediaRest] = command(words);
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...mediaWrites(mediaVerb ?? "", mediaRest)]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
