@@ -294,7 +294,7 @@ interface GeoScan {
 const geoTakes = (takes: Record<string, number>, name: string): number | undefined =>
   Object.hasOwn(takes, name) ? takes[name] : undefined;
 
-function geoScan(args: string[], takes: Record<string, number> = {}, singleDash = false): GeoScan {
+function geoScan(args: string[], takes: Record<string, number> = {}, singleDash = false, knownFlags?: Set<string>): GeoScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
   let optionsEnded = false;
@@ -305,7 +305,7 @@ function geoScan(args: string[], takes: Record<string, number> = {}, singleDash 
     if (word.startsWith("--") || (singleDash && word.length > 2)) {
       const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
       const name = eq === -1 ? body : body.slice(0, eq);
-      const count = geoTakes(takes, name);
+      const count = geoTakes(takes, name) ?? (knownFlags !== undefined && !knownFlags.has(name) ? 1 : undefined);
       if (eq !== -1) record(name, body.slice(eq + 1));
       else if (count !== undefined) {
         if (args[at + 1] === undefined) record(name, "");
@@ -316,7 +316,8 @@ function geoScan(args: string[], takes: Record<string, number> = {}, singleDash 
     const letters = word.slice(1);
     for (let i = 0; i < letters.length; i++) {
       const letter = letters[i]!;
-      const count = geoTakes(takes, letter);
+      const count = geoTakes(takes, letter)
+        ?? (knownFlags !== undefined && letters.length === 1 && !knownFlags.has(letter) ? 1 : undefined);
       if (count === undefined) { flags.add(letter); continue; }
       const attached = letters.slice(i + 1).replace(/^=/, "");
       if (attached) record(letter, attached);
@@ -332,13 +333,38 @@ function geoScan(args: string[], takes: Record<string, number> = {}, singleDash 
 /**
  * A segment's command with a delegating runner taken off its front, and a tool fetched or run by name read as
  * the tool itself: `pnpm exec tippecanoe`, `uvx --from osmium osmium`, `conda run -n geo gdal_translate`,
- * `grass gen/loc --exec r.out.gdal …`, `python3 gdal_calc.py …`. A package script (`pnpm run gis`) is not a
+ * `grass gen/loc --exec r.out.gdal …`, `python3 gdal_calc.py …`, and the plain delegating forms
+ * `env GDAL_DATA=… gdal_translate …`, `sudo gdal_translate …`, `timeout 60 gdal_translate …` and
+ * `python3 -m osgeo_utils.gdal_translate …`. A package script (`pnpm run gis`) is not a
  * geospatial tool.
  */
 function geoCommand(words: string[]): string[] {
   let at = 0;
   for (;;) {
-    const verb = words[at] ?? "";
+    const verb = path.basename(words[at] ?? "");
+    if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
+    const wrapper = Object.hasOwn(WRAPPERS, verb) ? WRAPPERS[verb]! : undefined;
+    if (wrapper !== undefined) {
+      for (at++; at < words.length; at++) {
+        const word = words[at]!;
+        if (/^[A-Za-z_]\w*=/.test(word)) continue;
+        if (!wrapper.options || !word.startsWith("-")) break;
+        if (word === "--") { at++; break; }
+        if (takesValue(word, wrapper)) at++;
+      }
+      continue;
+    }
+    if (verb === "timeout") {
+      at++;
+      const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
+      for (; words[at]?.startsWith("-") && words[at] !== "--"; at++) {
+        const word = words[at]!;
+        if (values.has(word) || (/^-[ks]$/.test(word))) at++;
+      }
+      if (words[at] === "--") at++;
+      at++; // the duration: `timeout 60 gdal_translate ...` runs the command after it
+      continue;
+    }
     if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
       let next = at + 1;
       for (; words[next]?.startsWith("-"); next++) if (RUNNER_VALUES.has(words[next]!)) next++;
@@ -366,16 +392,30 @@ function geoCommand(words: string[]): string[] {
       continue;
     }
     if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    if (verb === "grass") {
+      const exec = words.indexOf("--exec", at);
+      if (exec !== -1 && words[exec + 1] !== undefined) { at = exec + 1; continue; }
+    }
     break;
   }
   const rest = words.slice(at);
   if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
-  if (rest[0] === "grass") {
-    const exec = rest.indexOf("--exec");
-    if (exec !== -1 && rest[exec + 1] !== undefined) return rest.slice(exec + 1);
-  }
-  if (/^python[0-9.]*$/.test(rest[0] ?? "") && rest[1] !== undefined) {
-    return [path.basename(rest[1]), ...rest.slice(2)];
+  if (/^python[0-9.]*$/.test(rest[0] ?? "")) {
+    // `python3 -m osgeo_utils.gdal_translate ...` runs that module as the tool, past python's own
+    // options (`-u`, `-W ignore`, `-X dev`); a script path is the tool by its file name.
+    for (let next = 1; next < rest.length; next++) {
+      const word = rest[next]!;
+      if (word === "--") return rest[next + 1] === undefined ? rest : [path.basename(rest[next + 1]!), ...rest.slice(next + 2)];
+      if (word === "-m" || /^-m\S/.test(word)) {
+        const module = word === "-m" ? rest[next + 1] : word.slice(2);
+        if (module === undefined) return rest;
+        return [module.split(".").at(-1)!, ...rest.slice(word === "-m" ? next + 2 : next + 1)];
+      }
+      if (word === "-c" || word === "-") return rest; // code or stdin, not a named tool
+      if (/^-[WX]$/.test(word)) { next++; continue; }
+      if (word.startsWith("-")) continue;
+      return [path.basename(word), ...rest.slice(next + 1)];
+    }
   }
   return rest;
 }
@@ -443,6 +483,8 @@ const GDAL_VALUES: Record<string, number> = {
   txe: 2, tye: 2, l: 1, burn: 1, init: 1, optim: 1, srcband: 1, dstband: 1, values: 1, nodata: 1, maxdist: 1,
   distunits: 1, st: 1, md: 1, si: 1, targetDir: 1, ps: 2, overlap: 1, levels: 1, tileIndex: 1,
   tileIndexField: 1, csv: 1, csvDelim: 1, outfile: 1, calc: 1, type: 1, NoDataValue: 1, format: 1,
+  dim: 1, mapFieldType: 1, fieldmap: 1, s_coord_epoch: 1, t_coord_epoch: 1, a_coord_epoch: 1,
+  clipdstlayer: 1, clipdstwhere: 1, clipdstsql: 1, zfield: 1, forceNullable: 1, gcp_srs: 1,
   creation_option: 1, o: 1, p: 1, z: 1, g: 1, t: 1, c: 1, w: 1, u: 1, x: 1, y: 1, k: 1, n: 1,
 };
 
@@ -454,6 +496,17 @@ const GDAL_VALUES: Record<string, number> = {
 const GDAL2TILES_VALUES: Record<string, number> = Object.fromEntries(
   Object.entries(GDAL_VALUES).filter(([name]) => !["e", "k", "n", "x"].includes(name)));
 
+/** GDAL's boolean settings, so an option in neither table is read as taking a value (see `gdalFirst`). */
+const GDAL_FLAGS = new Set([
+  "append", "update", "overwrite", "progress", "skipfailures", "explodecollections", "preserve_fid",
+  "unsetFid", "unsetFieldWidth", "relaxedFieldNameMatch", "addfields", "unsetDefault", "resolveDomains",
+  "wrapdateline", "nomd", "separate", "tap", "allow_projection_difference", "addalpha", "hidenodata",
+  "write_absolute_path", "accept_different_schemas", "crop_to_cutline", "multi", "ro", "clean", "q",
+  "quiet", "strict", "stats", "approx_stats", "norat", "unscale", "tps", "rpc", "geoloc", "makevalid",
+  "simplifyPreserveTopology", "preserveMetadata", "checkXY", "help", "version", "constructor", "toString",
+  "hasOwnProperty",
+]);
+
 /** A GDAL utility whose last operand is the dataset it writes: `gdal_translate gen/in.tif gen/out.tif`. */
 const gdalLast = (args: string[]) => {
   const { operands } = geoScan(args, GDAL_VALUES, true);
@@ -462,7 +515,10 @@ const gdalLast = (args: string[]) => {
 
 /** A GDAL utility whose first operand is the dataset it writes: `ogr2ogr gen/out.gpkg gen/in.geojson`. */
 const gdalFirst = (args: string[]) => {
-  const scan = geoScan(args, GDAL_VALUES, true);
+  // The output is the first operand, so an option the tables do not name cannot be read as a flag: its
+  // value would become that operand and the write would be reported on the value instead of the output.
+  // An unnamed option is therefore read as taking one value, past the known boolean settings above.
+  const scan = geoScan(args, GDAL_VALUES, true, GDAL_FLAGS);
   const listed = geoNamed(scan, "input_file_list").length > 0;
   return scan.operands.length >= 2 || (listed && scan.operands.length >= 1)
     ? geoTargets([scan.operands[0]]) : [];
