@@ -72,6 +72,8 @@ export interface WalletFailure {
 
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const shownIconPattern = /^data:image\/(?:png|jpeg|webp|svg\+xml)[;,]/u;
+const rdnsPattern = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/iu;
+const controlCharacter = /\p{Cc}/u;
 const failureMessageLimit = 300;
 
 const legacyEvmNames = [
@@ -103,8 +105,8 @@ function isEip1193(value: unknown): value is Eip1193 {
 export function announcementOf(detail: unknown): Announcement | undefined {
   if (!isRecord(detail) || !isRecord(detail.info) || !isEip1193(detail.provider)) return undefined;
   const { uuid, name, rdns, icon } = detail.info;
-  if (typeof uuid !== "string" || !uuidV4.test(uuid) || typeof name !== "string" || name.trim() === "" || typeof rdns !== "string" || typeof icon !== "string") return undefined;
-  return { uuid: uuid.toLowerCase(), name, rdns, icon, provider: detail.provider };
+  if (typeof uuid !== "string" || !uuidV4.test(uuid) || typeof name !== "string" || name.trim() === "" || controlCharacter.test(name) || typeof rdns !== "string" || !rdnsPattern.test(rdns) || typeof icon !== "string") return undefined;
+  return { uuid: uuid.toLowerCase(), name: name.trim(), rdns: rdns.toLowerCase(), icon, provider: detail.provider };
 }
 
 /** @throws {never} */
