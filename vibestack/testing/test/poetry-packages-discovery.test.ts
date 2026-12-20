@@ -28,6 +28,20 @@ describe("poetry packages discovery (spec/governance.md, \"Story: Complete the a
       expect(auditExternalServices(root).scannedFiles).toBe(1);
       fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\npackages = [\n  { include = "pkgone", from = "libs" }, # ] not the end\n  { include = "pkgthree" },\n]\n');
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[ tool.poetry ]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '["tool"."poetry"]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), "['tool'.poetry]\npackages = [{ include = \"pkgone\", from = \"libs\" }]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), "[ \"tool\" . 'poetry' ] # main package\npackages = [{ include = \"pkgone\", from = \"libs\" }]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '["TOOL"."POETRY"]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry.dependencies]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry.dependencies]\npackages = [{ include = "pkgthree" }]\n[ tool.poetry ]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
