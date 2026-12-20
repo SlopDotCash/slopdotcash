@@ -278,6 +278,8 @@ interface LocScan {
   operands: string[];
   options: Map<string, string[]>;
   flags: Set<string>;
+  /** Help, version or a dry run parsed as the tool's own flag, so it writes nothing. */
+  quiet: boolean;
 }
 
 /**
@@ -290,10 +292,16 @@ interface LocScan {
  * when none follows, and `--` ends the options. A letter's meaning is the tool's: msgmerge's `-U` rewrites
  * its first operand where msggrep's `-i` only ignores case, and po4a-translate's `-o` passes a plugin
  * option where msgfmt's `-o` names the file. Option tables are read with `Object.hasOwn`, so
- * `--constructor` is an unknown flag, never a setting.
+ * `--constructor` is an unknown flag, never a setting. Help, version and `--dry-run`
+ * count only where the tool itself parses them as its own flag: a `--help` an option
+ * takes as its value (`msggrep -e --help -o gen/hits.po`), one after `--`, or one
+ * belonging to a trailing command the tool runs (`msgfilter -o gen/fr.po sed --help`,
+ * where the first operand starts that command and ends the tool's own options) is
+ * not the tool asking, and the file it writes still counts.
  */
-function locScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): LocScan {
+function locScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set(), trailingCommand = false): LocScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  let quiet = false;
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
   const countOf = (name: string) => (Object.hasOwn(takes, name) ? takes[name] : undefined);
   const valueLike = (word: string | undefined) => word !== undefined && (!word.startsWith("-") || /^-\d/.test(word) || word === "-");
@@ -309,12 +317,19 @@ function locScan(args: string[], takes: Record<string, number> = {}, optional: S
     for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(name, args[++at]!);
     return at;
   };
-  let optionsEnded = false;
+  let optionsEnded = false, trailing = false;
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
+    if (trailing) { operands.push(word); continue; }
     if (optionsEnded || word === "-" || !word.startsWith("-") && !word.startsWith("+")
-      || (/^-\d/.test(word) && countOf(word[1]!) === undefined && countOf(word.slice(1).split("=")[0]!) === undefined)) { operands.push(word); continue; }
+      || (/^-\d/.test(word) && countOf(word[1]!) === undefined && countOf(word.slice(1).split("=")[0]!) === undefined)) {
+      operands.push(word);
+      if (trailingCommand) trailing = true;
+      continue;
+    }
     if (word === "--") { optionsEnded = true; continue; }
+    const asking = /^-{1,2}(help|version|dry-run)$/.exec(word);
+    if (asking && (countOf(asking[1]!) ?? 0) === 0) { quiet = true; flags.add(asking[1]!); continue; }
     if (word.startsWith("+")) {
       const body = word.slice(1), eq = body.indexOf("=");
       const name = eq === -1 ? body.split("+")[0]! : body.slice(0, eq);
@@ -347,7 +362,7 @@ function locScan(args: string[], takes: Record<string, number> = {}, optional: S
       break;
     }
   }
-  return { operands, options, flags };
+  return { operands, options, flags, quiet };
 }
 
 /**
@@ -469,12 +484,14 @@ function locLocal(target: string | undefined): string | undefined {
 const locTargets = (targets: (string | undefined)[]) =>
   [...new Set(targets.map(locLocal).filter((target): target is string => target !== undefined))];
 
-/** The subcommand after a tool's global options, and the arguments after it: a subcommand form runs. */
-function locSub(args: string[], takes: Record<string, number> = {}): [string, string[]] {
+/** The subcommand after a tool's global options, the arguments after it, and whether a global help, version or dry-run flag came first: a subcommand form runs. */
+function locSub(args: string[], takes: Record<string, number> = {}): [string, string[], boolean] {
+  let quiet = false;
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
-    if (!word.startsWith("-") || word === "-") return [word, args.slice(at + 1)];
-    if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2)];
+    if (!word.startsWith("-") || word === "-") return [word, args.slice(at + 1), quiet];
+    if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2), quiet];
+    if (/^-{1,2}(?:help|version|dry-run)$/.test(word)) quiet = true;
     if (word.startsWith("--")) {
       const body = word.slice(2), eq = body.indexOf("=");
       if (eq === -1) at += (Object.hasOwn(takes, body) ? takes[body]! : 0);
@@ -484,15 +501,11 @@ function locSub(args: string[], takes: Record<string, number> = {}): [string, st
     const first = [...letters].findIndex((letter) => Object.hasOwn(takes, letter));
     if (first !== -1 && first === letters.length - 1) at += takes[letters[first]!]!;
   }
-  return ["", []];
+  return ["", [], quiet];
 }
 
-/** Whether a command only asks for help or a version, so it writes nothing however it is spelled. */
-const locAsking = (args: string[]) => /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "")
-  || args.some((word) => /^(?:--help|-help|--version|-version)$/.test(word));
-
-/** Whether a command is a dry run, so it writes nothing however it is spelled. */
-const locDry = (args: string[]) => args.some((word) => /^-{1,2}dry-run$/.test(word));
+/** Whether a command opens by asking for help or a version as a bare subcommand (`pybabel help`, `formatjs version`); a dashed flag counts only where the tool's own scan parses it, never as an option's value or a trailing command's argument. */
+const locAsking = (args: string[]) => /^(?:help|version)$/.test(args[0] ?? "");
 
 /** A file's stem: `gen/fr.po` is `gen/fr`, and a name with no extension is itself. */
 const locStem = (file: string) => file.replace(/\[[^\]]*\]$/, "").replace(/\.[^/.]+$/, "");
@@ -501,7 +514,10 @@ const LOC_SILENT = () => [] as string[];
 
 /** The values of a tool's named output options: `msgfmt -o gen/fr.mo po/fr.po` writes `gen/fr.mo`, and the catalog is only read. */
 const locNamedOut = (takes: Record<string, number>, ...names: string[]) =>
-  (args: string[]) => locTargets(locNamed(locScan(args, takes), ...names));
+  (args: string[]) => {
+    const scan = locScan(args, takes);
+    return scan.quiet ? [] : locTargets(locNamed(scan, ...names));
+  };
 
 /** Place `name` in `dir` unless it already carries a path there. */
 const locPlace = (dir: string | undefined, name: string) =>
@@ -531,6 +547,7 @@ function xgettextWrites(args: string[]): string[] {
     s: 0, "sort-output": 0, F: 0, "sort-by-file": 0, "omit-header": 0, i: 0, indent: 0,
     "no-wrap": 0, strict: 0, "properties-output": 0, "stringtable-output": 0, qt: 0, kde: 0, boost: 0,
   });
+  if (scan.quiet) return [];
   const named = locNamed(scan, "o", "output");
   if (named.length) return locTargets(named);
   const domain = locNamed(scan, "d", "default-domain").at(-1) ?? "messages";
@@ -547,6 +564,7 @@ function msginitWrites(args: string[]): string[] {
     i: 1, input: 1, o: 1, "output-file": 1, l: 1, locale: 1, w: 1, width: 1,
     "no-translator": 0, "properties-input": 0, "stringtable-input": 0,
   });
+  if (scan.quiet) return [];
   const named = locNamed(scan, "o", "output-file");
   if (named.length) return locTargets(named);
   const locale = locNamed(scan, "l", "locale").at(-1);
@@ -567,6 +585,7 @@ function msgmergeWrites(args: string[]): string[] {
     F: 0, "sort-by-file": 0, "multi-domain": 0, lang: 1, "for-msgfmt": 0,
     q: 0, quiet: 0, v: 0, verbose: 0, backup: 0,
   });
+  if (scan.quiet) return [];
   const targets = [...locNamed(scan, "o", "output-file")];
   const definition = scan.operands[0];
   if ((scan.flags.has("U") || scan.flags.has("update")) && definition !== undefined) {
@@ -593,6 +612,7 @@ function msgfmtWrites(args: string[]): string[] {
     desktop: 0, xml: 0, "check-format": 0, "check-header": 0, "check-domain": 0,
     v: 0, verbose: 0, q: 0, quiet: 0,
   });
+  if (scan.quiet) return [];
   const named = locNamed(scan, "o", "output-file");
   if (named.length) {
     return locTargets(named.map((name) =>
@@ -621,13 +641,17 @@ const gettextFilter = (extra: Record<string, number> = {}) => locNamedOut({
  * writes and `-i` the one it reads, while the operands are the filter itself
  * (`msgfilter -i po/fr.po -o gen/fr.po sed -e s/a/b/`), never a catalog.
  */
-const msgfilterWrites = locNamedOut({
-  i: 1, input: 1, o: 1, "output-file": 1, w: 1, width: 1, "no-wrap": 0, lang: 1, "keep-header": 0,
-}, "o", "output-file");
+const msgfilterWrites = (args: string[]) => {
+  const scan = locScan(args, {
+    i: 1, input: 1, o: 1, "output-file": 1, w: 1, width: 1, "no-wrap": 0, lang: 1, "keep-header": 0,
+  }, new Set(), true);
+  return scan.quiet ? [] : locTargets(locNamed(scan, "o", "output-file"));
+};
 
 /** gettextize installs the gettext infrastructure: the `po/` directory, and `intl/` too under `--intl`. */
 function gettextizeWrites(args: string[]): string[] {
   const scan = locScan(args, { copy: 0, intl: 0, f: 0, force: 0 });
+  if (scan.quiet) return [];
   return locTargets(["po", ...(scan.flags.has("intl") ? ["intl"] : [])]);
 }
 
@@ -646,6 +670,7 @@ function translatePairWrites(args: string[]): string[] {
     "invert-match": 0, "ignore-case": 0, regexp: 0, accel: 1, rewrite: 1,
     usefuzzy: 0, "use-fuzzy": 0, var: 1, format: 1, style: 1,
   });
+  if (scan.quiet) return [];
   const named = locNamed(scan, "o", "output");
   if (named.length) return locTargets(named);
   return scan.operands.length >= 2 ? locTargets([scan.operands[1]]) : [];
@@ -661,7 +686,8 @@ function translatePairWrites(args: string[]): string[] {
  * `merge` write only their `-o`. An `update --check` writes nothing.
  */
 function pybabelWrites(args: string[]): string[] {
-  const [sub, rest] = locSub(args);
+  const [sub, rest, quiet] = locSub(args);
+  if (quiet) return [];
   const takes = {
     o: 1, "output-file": 1, i: 1, "input-file": 1, d: 1, directory: 1, "output-dir": 1,
     l: 1, locale: 1, D: 1, domain: 1, F: 1, "mapping-file": 1, k: 1, keywords: 1,
@@ -673,6 +699,7 @@ function pybabelWrites(args: string[]): string[] {
     header: 1, "header-comment": 1, "creation-date": 1, "revision-date": 1,
   };
   const scan = locScan(rest, takes);
+  if (scan.quiet) return [];
   const named = locNamed(scan, "o", "output-file");
   if (sub === "extract" || sub === "concat" || sub === "merge") return locTargets(named);
   if (sub !== "init" && sub !== "update" && sub !== "compile") return [];
@@ -701,7 +728,8 @@ function pybabelWrites(args: string[]): string[] {
  * not catalog tools here.
  */
 function djangoWrites(args: string[]): string[] {
-  const [sub, rest] = locSub(args, { settings: 1, pythonpath: 1 });
+  const [sub, rest, quiet] = locSub(args, { settings: 1, pythonpath: 1 });
+  if (quiet) return [];
   if (sub !== "makemessages" && sub !== "compilemessages") return [];
   const scan = locScan(rest, {
     l: 1, locale: 1, d: 1, domain: 1, e: 1, extension: 1, i: 1, ignore: 1,
@@ -709,6 +737,7 @@ function djangoWrites(args: string[]): string[] {
     "use-fuzzy": 0, f: 0, symlink: 0, s: 0, v: 1, verbosity: 1, settings: 1, pythonpath: 1,
     "no-color": 0, "force-color": 0, traceback: 0, skip: 0,
   });
+  if (scan.quiet) return [];
   const locales = locNamed(scan, "l", "locale");
   const domain = locNamed(scan, "d", "domain").at(-1) ?? "django";
   if (sub === "makemessages") {
@@ -728,13 +757,15 @@ function djangoWrites(args: string[]): string[] {
  * operand folder. `verify` and `lint` only report.
  */
 function formatjsWrites(args: string[]): string[] {
-  const [sub, rest] = locSub(args);
+  const [sub, rest, quiet] = locSub(args);
+  if (quiet) return [];
   const scan = locScan(rest, {
     "out-file": 1, "messages-dir": 1, format: 1, "id-interpolation-pattern": 1,
     "pseudo-locale": 1, "additional-component-names": 1, "additional-function-names": 1,
     "pragma": 1, ast: 0, flatten: 0, "extract-source-location": 0, "skip-errors": 0,
     "preserve-whitespace": 0, "throws": 0,
   });
+  if (scan.quiet) return [];
   if (sub === "extract") return locTargets([...locNamed(scan, "out-file"), ...locNamed(scan, "messages-dir")]);
   if (sub === "compile") return locTargets(locNamed(scan, "out-file"));
   if (sub === "compile-folder") return scan.operands.length >= 2 ? locTargets([scan.operands[1]]) : [];
@@ -751,6 +782,7 @@ function i18nextParserWrites(args: string[]): string[] {
     o: 1, output: 1, c: 1, config: 1, l: 1, locales: 1, silent: 0, verbose: 0,
     "fail-on-warnings": 0, "fail-on-update": 0, "create-old-catalogs": 0, "keep-removed": 0,
   });
+  if (scan.quiet) return [];
   return locTargets(locNamed(scan, "o", "output").map(locTemplateDir));
 }
 
@@ -760,8 +792,10 @@ function i18nextParserWrites(args: string[]): string[] {
  * literal directory is the write.
  */
 function vueI18nExtractWrites(args: string[]): string[] {
-  const [sub, rest] = locSub(args);
+  const [sub, rest, quiet] = locSub(args);
+  if (quiet) return [];
   const scan = locScan(rest, { vueFiles: 1, languageFiles: 1, output: 1, add: 0, remove: 0 });
+  if (scan.quiet) return [];
   const targets = [...locNamed(scan, "output")];
   if (sub === "add" || sub === "remove" || scan.flags.has("add") || scan.flags.has("remove")) {
     targets.push(...locNamed(scan, "languageFiles").map(locTemplateDir));
@@ -775,16 +809,19 @@ function vueI18nExtractWrites(args: string[]): string[] {
  * default; its reporting commands (`health`, `missing`, `unused`) only print.
  */
 function i18nTasksWrites(args: string[]): string[] {
-  const [sub] = locSub(args, { c: 1, config: 1 });
+  const [sub, rest, quiet] = locSub(args, { c: 1, config: 1 });
+  if (quiet || locScan(rest).quiet) return [];
   return /^(?:normalize|add-missing|remove-unused|translate-missing)$/.test(sub)
     ? locTargets(["config/locales"]) : [];
 }
 
 /** Paraglide's compiler writes the generated messages under its `--outdir`, `src/paraglide` by default. */
 function paraglideWrites(args: string[]): string[] {
-  const [sub, rest] = locSub(args);
+  const [sub, rest, quiet] = locSub(args);
+  if (quiet) return [];
   if (sub !== "compile") return [];
   const scan = locScan(rest, { outdir: 1, project: 1, strategy: 1, "emit-gitignore": 0, silent: 0 });
+  if (scan.quiet) return [];
   return locTargets([locNamed(scan, "outdir").at(-1) ?? "src/paraglide"]);
 }
 
@@ -800,6 +837,7 @@ function intltoolMergeWrites(args: string[]): string[] {
     r: 0, "rfc822deb-style": 0, s: 0, "schemas-style": 0, u: 0, "quoted-style": 0,
     x: 0, "xml-style": 0, m: 0, "multiple-output": 0, p: 0, "pass-through": 0,
   });
+  if (scan.quiet) return [];
   const targets = [...locNamed(scan, "c", "cache")];
   if (scan.operands.length >= 3) targets.push(scan.operands[2]!);
   return locTargets(targets);
@@ -811,6 +849,7 @@ function intltoolMergeWrites(args: string[]): string[] {
  */
 function intltoolExtractWrites(args: string[]): string[] {
   const scan = locScan(args, { type: 1, srcdir: 1, local: 0, update: 0 });
+  if (scan.quiet) return [];
   const input = scan.operands[0];
   if (input === undefined) return [];
   const dir = locNamed(scan, "srcdir").at(-1);
@@ -828,6 +867,7 @@ function intltoolUpdateWrites(args: string[]): string[] {
     p: 0, pot: 0, m: 0, "maintain": 0, r: 0, remove: 0, g: 1, "gettext-package": 1,
     d: 0, dist: 0, "no-backup": 0, verbose: 0,
   });
+  if (scan.quiet) return [];
   if (scan.flags.has("p") || scan.flags.has("pot")) return locTargets(["."]);
   const language = scan.operands[0];
   return language === undefined ? [] : locTargets([`${language}.po`]);
@@ -851,12 +891,15 @@ const po4aTakes = {
 };
 function po4aWrites(args: string[]): string[] {
   const scan = locScan(args, po4aTakes);
+  if (scan.quiet) return [];
   if (scan.operands.length === 0) return [];
   if (scan.flags.has("no-update") && scan.flags.has("no-translations")) return [];
   return locTargets(["."]);
 }
-const po4aNamed = (...names: string[]) => (args: string[]) =>
-  locTargets(locNamed(locScan(args, po4aTakes), ...names));
+const po4aNamed = (...names: string[]) => (args: string[]) => {
+  const scan = locScan(args, po4aTakes);
+  return scan.quiet ? [] : locTargets(locNamed(scan, ...names));
+};
 
 /**
  * Qt's catalog tools: lupdate writes every `.ts` its `-ts` options name, and
@@ -871,6 +914,7 @@ function lupdateWrites(args: string[]): string[] {
     I: 1, "include-path": 1, "no-obsolete": 0, "no-sort": 0, "no-recursive": 0,
     recursive: 0, silent: 0, verbose: 0, "pro-debug": 0, "disable-heuristic": 1,
   });
+  if (scan.quiet) return [];
   const named = locNamed(scan, "ts");
   if (named.length) return locTargets(named);
   return scan.operands.some((operand) => operand.endsWith(".pro")) ? locTargets(["."]) : [];
@@ -879,6 +923,7 @@ function lreleaseWrites(args: string[]): string[] {
   const scan = locScan(args, {
     qm: 1, compress: 0, nounfinished: 0, removeidentical: 0, silent: 0, idbased: 0, verbose: 0,
   });
+  if (scan.quiet) return [];
   const named = locNamed(scan, "qm");
   if (named.length) return locTargets(named);
   return locTargets(scan.operands.map((operand) => `${locStem(operand)}.qm`));
@@ -889,6 +934,7 @@ function lconvertWrites(args: string[]): string[] {
     "source-language": 1, "no-obsolete": 0, "sort-contexts": 0, "drop-translations": 0,
     locations: 1, "no-sort": 0,
   });
+  if (scan.quiet) return [];
   const named = locNamed(scan, "o", "output");
   if (named.length) return locTargets(named);
   return scan.operands.length >= 2 ? locTargets([scan.operands[1]]) : [];
@@ -900,6 +946,7 @@ function lconvertWrites(args: string[]): string[] {
  */
 function genstringsWrites(args: string[]): string[] {
   const scan = locScan(args, { o: 1, s: 1, a: 0, u: 0, q: 0 });
+  if (scan.quiet) return [];
   return locTargets([locPlace(locNamed(scan, "o").at(-1), "Localizable.strings")]);
 }
 
@@ -925,6 +972,7 @@ function plutilWrites(args: string[]): string[] {
     integer: 1, float: 1, bool: 1, data: 1, date: 1, xml: 1, json: 1, p: 0, lint: 0,
     s: 0, "use-key-names": 0,
   });
+  if (scan.quiet) return [];
   const named = locNamed(scan, "o");
   if (named.length) return locTargets(named);
   const editing = ["convert", "replace", "insert", "remove"].some((name) => scan.options.has(name));
@@ -939,9 +987,11 @@ function plutilWrites(args: string[]): string[] {
  */
 function native2asciiWrites(args: string[]): string[] {
   const scan = locScan(args, { encoding: 1, reverse: 0 });
+  if (scan.quiet) return [];
   return scan.operands.length >= 2 ? locTargets([scan.operands[1]]) : [];
 }
 function resgenWrites(args: string[]): string[] {
+  if (args.some((word) => /^-{1,2}(?:help|version|dry-run)$/.test(word))) return [];
   const operands = args.filter((word) => !word.startsWith("/") && !word.startsWith("-"));
   const compile = args.findIndex((word) => /^\/compile:/i.test(word));
   if (compile !== -1) {
@@ -969,6 +1019,7 @@ function recodeWrites(args: string[]): string[] {
     l: 0, list: 0, f: 0, force: 0, v: 0, verbose: 0, q: 0, quiet: 0, p: 0,
     s: 0, silent: 0, t: 0, touch: 0, strict: 0, diacritics: 0, sequence: 0,
   });
+  if (scan.quiet) return [];
   return scan.operands.length >= 2 ? locTargets(scan.operands.slice(1)) : [];
 }
 function encaWrites(args: string[]): string[] {
@@ -976,6 +1027,7 @@ function encaWrites(args: string[]): string[] {
     x: 1, L: 1, g: 0, guess: 0, d: 0, details: 0, i: 0, interpret: 0, p: 0,
     r: 0, "human-readable": 0, t: 0, e: 0, c: 0, list: 1, languages: 0, version: 0,
   });
+  if (scan.quiet) return [];
   return scan.options.has("x") ? locTargets(scan.operands) : [];
 }
 function convmvWrites(args: string[]): string[] {
@@ -983,6 +1035,7 @@ function convmvWrites(args: string[]): string[] {
     f: 1, from: 1, t: 1, to: 1, exec: 1, notest: 0, list: 0, r: 0, recursive: 0,
     i: 0, interactive: 0, lower: 0, upper: 0, replace: 0, "unescape": 0, "nosmart": 0,
   });
+  if (scan.quiet) return [];
   return scan.flags.has("notest") ? locTargets(scan.operands) : [];
 }
 
@@ -999,6 +1052,7 @@ const icuDerived = (ext: string, javaExt?: string) => (args: string[]) => {
     c: 1, copyright: 1, "java-package": 1, "bundle-name": 1, k: 0, strict: 0,
     "write-java": 0, j: 0, v: 0, verbose: 0, q: 0, quiet: 0,
   });
+  if (scan.quiet) return [];
   const dir = locNamed(scan, "d", "destdir").at(-1);
   const suffix = javaExt !== undefined && (scan.flags.has("write-java") || scan.flags.has("j")) ? javaExt : ext;
   return locTargets(scan.operands.map((operand) =>
@@ -1008,6 +1062,7 @@ function derbWrites(args: string[]): string[] {
   const scan = locScan(args, {
     d: 1, destdir: 1, s: 1, sourcedir: 1, e: 1, encoding: 1, k: 0, "to-stdout": 0,
   });
+  if (scan.quiet) return [];
   const dir = locNamed(scan, "d", "destdir").at(-1);
   if (dir === undefined || scan.flags.has("to-stdout")) return [];
   return locTargets(scan.operands.map((operand) => locPlace(dir, `${locStem(operand.split("/").at(-1)!)}.txt`)));
@@ -1022,6 +1077,7 @@ function pkgdataWrites(args: string[]): string[] {
     L: 1, library: 1, s: 1, sourcedir: 1, I: 1, install: 1, f: 0, force: 0,
     v: 0, verbose: 0, q: 0, quiet: 0,
   });
+  if (scan.quiet) return [];
   return locTargets([locNamed(scan, "d", "destdir").at(-1) ?? "."]);
 }
 
@@ -1104,7 +1160,7 @@ function locWrites(words: string[]): string[] {
   }
   const versioned = /^(msgfmt|xgettext|msgmerge|pybabel|formatjs|lupdate|lrelease)\d[\d._-]*$/.exec(verb);
   if (versioned) verb = versioned[1]!;
-  if (locAsking(args) || locDry(args)) return locTargets(extra);
+  if (locAsking(args)) return locTargets(extra);
   const tool = Object.hasOwn(LOC_TOOLS, verb) ? LOC_TOOLS[verb] : undefined;
   return locTargets([...extra, ...(tool === undefined ? [] : tool(args))]);
 }
