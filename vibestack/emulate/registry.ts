@@ -1000,7 +1000,20 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
       try {
         const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
+        const uvExcluded = new Set<string>();
+        for (const pat of parseTomlStringArray(pyText, /^\[tool\.uv\.workspace\]$/i, "exclude")) {
+          for (const expanded of expandWorkspacePattern(absBase, pat)) uvExcluded.add(expanded);
+        }
+        const uvDirs: string[] = [];
+        for (const pat of parseTomlStringArray(pyText, /^\[tool\.uv\.workspace\]$/i, "members")) {
+          for (const memberDir of expandWorkspacePattern(absBase, pat)) {
+            if (!uvExcluded.has(memberDir) && ![...uvExcluded].some((ex) => memberDir.startsWith(`${ex}/`))) {
+              uvDirs.push(memberDir);
+            }
+          }
+        }
         for (const pkg of [
+          ...uvDirs,
           ...parseTomlStringArray(pyText, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
