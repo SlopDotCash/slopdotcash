@@ -273,11 +273,391 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** One cryptographic tool's arguments read as the tool reads them: operands, each option's values, and its flags. */
+interface CryptoScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  flags: Set<string>;
+}
+
+/** How one cryptographic tool spells the options that take a value, so a setting is never mistaken for a file it writes. */
+interface CryptoSpec {
+  /** Long option names (without dashes) that take the next word, or `=value`, as their value. */
+  values?: string[];
+  /** Short option letters that take the rest of their word, or the next word, as their value. */
+  short?: string;
+  /** The tool spells long options with one dash too: `openssl -out gen/key.pem`, `keytool -keystore gen/ks`, `mkcert -cert-file gen/c.pem`. */
+  singleDash?: boolean;
+  /** Where the tool writes, from its scan; empty when it only reads, prints, or writes somewhere unnameable. */
+  writes: (scan: CryptoScan, args: string[]) => string[];
+}
+
+/**
+ * Scan a cryptographic tool's arguments past its settings' values, so `gpg -r alice -e gen/secret.txt`,
+ * `openssl req -newkey rsa:2048 -keyout gen/key.pem -out gen/csr.pem` and `age -r age1… -o gen/out.age in.txt`
+ * write only what they name: `--output=gen/x`, `--output gen/x` and `-ogen/x` all name the same setting,
+ * and `--` ends the options.
+ */
+function cryptoScan(args: string[], spec: CryptoSpec): CryptoScan {
+  const values = new Set(spec.values ?? []), short = spec.short ?? "";
+  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-") || /^-\d/.test(word)) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("--") || spec.singleDash) {
+      const body = word.slice(word.startsWith("--") ? 2 : 1);
+      const eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const takes = values.has(name) || (name.length === 1 && short.includes(name));
+      if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (takes && args[at + 1] !== undefined) record(name, args[++at]!);
+      else if (takes) record(name, "");
+      else flags.add(name);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (!short.includes(letter)) { flags.add(letter); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else if (args[at + 1] !== undefined) record(letter, args[++at]!);
+      else record(letter, "");
+      break;
+    }
+  }
+  return { operands, options, flags };
+}
+
+/** A segment's command with a delegating runner taken off its front: `pnpm exec cosign`, `uv run sops`, `bundle exec …`. A package script (`pnpm run sign`) is not a cryptographic tool and stays as it is. */
+function cryptoCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bunx)$/.test(verb)) {
+      let next = at + 1;
+      for (; words[next]?.startsWith("-"); next++) if (RUNNER_VALUES.has(words[next]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
+      break;
+    }
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
+  return rest;
+}
+
+/** The last value an option was given, under any of its spellings. */
+const cryptoOption = ({ options }: CryptoScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []).filter(Boolean).at(-1);
+
+/** Whether the scan carries any of these flags or valued options. */
+const cryptoHas = ({ options, flags }: CryptoScan, ...names: string[]) => names.some((name) => flags.has(name) || options.has(name));
+
+/** A file name a cryptographic tool can be said to write: not stdout, a device, a URL, or a name only the shell can resolve. */
+const cryptoTarget = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && target !== "/dev/null" && target !== "/dev/stdout"
+  && !/[$`]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target);
+
+/** The usable targets among these, in order, each once. */
+const cryptoTargets = (targets: (string | undefined)[]) => [...new Set(targets.filter(cryptoTarget))];
+
+/** The named output option, under any of its spellings: `-o`, `--output`, `-out`. */
+const cryptoNamed = (scan: CryptoScan, ...names: string[]) => [cryptoOption(scan, ...names)];
+
+/** A derived name beside its input: `gen/secret.txt` and `.gpg` are `gen/secret.txt.gpg`. */
+const cryptoDerived = (file: string, suffix: string) => (cryptoTarget(file) ? `${file}${suffix}` : undefined);
+
+/** The name a decryption derives: `gen/secret.txt.gpg` is `gen/secret.txt`, a name with no such suffix gains `.out`. */
+const cryptoStripped = (file: string) =>
+  cryptoTarget(file) ? (/\.(?:gpg|pgp|asc)$/i.test(file) ? file.replace(/\.(?:gpg|pgp|asc)$/i, "") : `${file}.out`) : undefined;
+
+/**
+ * The cryptographic tools: each tool's settings that take a value, and where it writes — its named output,
+ * the file it rewrites in place, or the name it derives from its input. A form that only reads (verify, list,
+ * fingerprint), prints to stdout, or keeps its result in a keyring or home directory the command does not name
+ * writes nothing the guard can name.
+ */
+const CRYPTO_TOOLS: Record<string, CryptoSpec> = {
+  // GnuPG: encrypting, signing and armouring derive a name beside each operand; decrypting and exporting print
+  // unless `-o` names a file, and a bare encrypted operand decrypts to the name it derives.
+  ...Object.fromEntries(["gpg", "gpg2"].map((name): [string, CryptoSpec] => [name, {
+    values: ["output", "recipient", "local-user", "homedir", "keyring", "secret-keyring", "primary-keyring", "trustdb-name", "options", "passphrase", "passphrase-file", "passphrase-fd", "pinentry-mode", "digest-algo", "cipher-algo", "compress-algo", "s2k-mode", "s2k-digest-algo", "s2k-cipher-algo", "s2k-count", "comment", "charset", "encrypt-to", "default-key", "default-recipient", "sender", "keyserver", "export-options", "import-options", "list-options", "verify-options", "cert-digest-algo", "personal-digest-preferences", "personal-cipher-preferences", "personal-compress-preferences", "default-preference-list", "notation-data", "cert-notation", "sig-notation", "set-notation", "attribute-file", "status-fd", "logger-fd", "command-fd", "output-dir", "log-file", "debug-level", "tofu-policy", "group", "keyid-format", "display-charset", "agent-program", "dirmngr-program", "override-session-key", "session-key", "compliance", "keyserver-options", "auto-key-locate", "trust-model", "set-filesize", "max-output", "input-size-hint", "reader-port", "card-timeout", "request-origin", "faked-system-time", "default-sig-expire", "default-key-expire", "sig-keyserver-url", "sig-policy-url", "cert-policy-url", "photo-viewer", "exec-path", "exec-charset", "gnupghome", "quick-add-uid", "quick-set-expire", "quick-set-primary-uid", "quick-revoke-uid", "quick-add-key"],
+    short: "oruNz",
+    writes: (scan) => {
+      if (cryptoHas(scan, "version", "help", "list-keys", "list-public-keys", "list-secret-keys", "list-packets", "list-sigs", "list-signatures", "show-keys", "check-signatures", "verify", "fingerprint", "card-status", "K", "k")) return [];
+      const named = cryptoOption(scan, "o", "output");
+      if (named) return [named];
+      const armoured = cryptoHas(scan, "a", "armor");
+      const suffix = armoured ? ".asc" : ".gpg";
+      const dir = cryptoOption(scan, "output-dir");
+      const beside = (file: string, derived: string | undefined) =>
+        derived === undefined ? undefined : dir ? path.join(dir, path.basename(derived)) : derived;
+      if (cryptoHas(scan, "b", "detach-sign")) return scan.operands.map((file) => beside(file, cryptoDerived(file, armoured ? ".asc" : ".sig")));
+      if (cryptoHas(scan, "clearsign")) return scan.operands.map((file) => beside(file, cryptoDerived(file, ".asc")));
+      if (cryptoHas(scan, "e", "encrypt", "c", "symmetric", "s", "sign", "store", "encrypt-files", "sign-files", "symmetric-files"))
+        return scan.operands.map((file) => beside(file, cryptoDerived(file, suffix)));
+      if (cryptoHas(scan, "enarmor")) return scan.operands.map((file) => beside(file, cryptoDerived(file, ".asc")));
+      if (cryptoHas(scan, "dearmor")) return scan.operands.map((file) => beside(file, cryptoStripped(file)));
+      if (cryptoHas(scan, "d", "decrypt", "decrypt-files"))
+        return cryptoHas(scan, "multifile", "decrypt-files") ? scan.operands.map((file) => beside(file, cryptoStripped(file))) : [];
+      if (cryptoHas(scan, "import", "recv-keys", "fetch-keys", "refresh-keys", "search-keys", "locate-keys", "locate-external-keys", "gen-key", "full-gen-key", "quick-gen-key", "quick-add-key", "quick-add-uid", "edit-key", "sign-key", "lsign-key", "quick-sign-key", "quick-lsign-key", "delete-key", "delete-secret-key", "delete-secret-and-public-key", "change-pin", "passwd", "export", "export-secret-keys", "export-secret-subkeys", "export-ssh-key", "send-keys"))
+        return [];
+      // No mode named: an encrypted operand decrypts to the name it derives, anything else is read as a key.
+      return scan.operands.filter((file) => /\.(?:gpg|pgp|asc)$/i.test(file)).map((file) => beside(file, cryptoStripped(file)));
+    },
+  }])),
+  // OpenSSL: one dash, and the subcommand says which named outputs are files it writes; the rest print.
+  openssl: {
+    singleDash: true,
+    values: ["out", "keyout", "in", "key", "cert", "CA", "CAkey", "CAfile", "CApath", "CAserial", "CRLfile", "config", "pass", "passin", "passout", "name", "extensions", "extfile", "days", "newkey", "subj", "serial", "signature", "signkey", "verify", "digest", "md", "K", "iv", "S", "iter", "provider", "provider-path", "propquery", "engine", "writerand", "keylogfile", "sess_out", "sess_in", "resp_out", "req_out", "reqin", "signer", "recip", "inkey", "certfile", "keyfile", "inform", "outform", "keyform", "certform", "nameopt", "certopt", "startdate", "enddate", "checkend", "purpose", "policy", "spkac", "challenge", "untrusted", "trusted", "CRL", "reqexts", "addext", "copy_extensions", "mac", "macopt", "sigopt", "verifyopt", "hmac", "pkeyopt", "peerkey", "sigfile", "algorithm", "bits", "connect", "proxy", "bind", "cipher", "ciphersuites", "curves", "sigalgs", "client_sigalgs", "groups", "alpn", "servername", "psk", "psk_identity", "srp_user", "srp_password", "verify_hostname", "verify_email", "verify_ip", "verify_name", "attime", "auth_level", "host", "port", "path", "url", "issuer", "rsigner", "rkey", "ndays", "nrequest", "timeout", "index", "queryfile", "token_in", "token_out", "data", "section", "chain", "crl", "ess_cert_id_alg", "rand", "keylen", "saltlen", "scrypt_N", "scrypt_r", "scrypt_p", "paramfile", "genparam", "setalias", "setserial", "next_serial", "crl_reason", "crl_compromise", "crl_CA_compromise", "crl_lastupdate", "crl_nextupdate", "crlexts", "verify_depth", "provider-path"],
+    writes: (scan) => {
+      const sub = scan.operands[0] ?? "";
+      if (/^(?:verify|version|help|list|commands|prime|passwd|speed|engine|asn1parse|errstr|nseq|info|fipsinstall|kdf|mac|storeutl)$/.test(sub)) return [];
+      const out = cryptoOption(scan, "out", "keyout", "resp_out", "req_out", "sess_out", "keylogfile", "writerand");
+      const writes: (string | undefined)[] = [];
+      if (/^(?:genrsa|genpkey|genec|ecparam|gendsa|dsaparam|dhparam|req|x509|ca|crl|pkcs12|pkcs8|pkcs7|cms|smime|ts|ocsp|rand|dgst|pkeyutl|rsautl|enc|base64|pkey|rsa|ec|dsa|s_client|s_server|spkac|srp|pkeyparam|genpkey)$/.test(sub)) {
+        writes.push(cryptoOption(scan, "out"), cryptoOption(scan, "keyout"), cryptoOption(scan, "resp_out"), cryptoOption(scan, "req_out"), cryptoOption(scan, "sess_out"), cryptoOption(scan, "keylogfile"), cryptoOption(scan, "writerand"));
+      } else if (out) writes.push(out);
+      if (cryptoHas(scan, "CAcreateserial")) {
+        const ca = cryptoOption(scan, "CA");
+        if (ca && cryptoTarget(ca)) writes.push(/\.[^./]+$/.test(ca) ? ca.replace(/\.[^./]+$/, ".srl") : `${ca}.srl`);
+      }
+      return writes;
+    },
+  },
+  // age and rage print unless `-o` names a file; their key generators do the same.
+  ...Object.fromEntries(["age", "rage"].map((name): [string, CryptoSpec] => [name, {
+    values: ["output", "recipient", "recipients-file", "identity", "plugin"],
+    short: "orRij",
+    writes: (scan) => cryptoHas(scan, "h", "help", "version") ? [] : cryptoNamed(scan, "o", "output"),
+  }])),
+  ...Object.fromEntries(["age-keygen", "rage-keygen"].map((name): [string, CryptoSpec] => [name, {
+    values: ["output"],
+    short: "o",
+    writes: (scan) => cryptoHas(scan, "y", "h", "help", "version") ? [] : cryptoNamed(scan, "o", "output"),
+  }])),
+  // minisign: signing derives `.minisig` beside each operand or writes the named signature; generating writes
+  // the named secret key and the public key (`minisign.pub` where it runs, unless `-p` names it).
+  minisign: {
+    values: [],
+    short: "spxtcmP",
+    writes: (scan) => {
+      if (cryptoHas(scan, "V")) return [];
+      if (cryptoHas(scan, "G")) return [cryptoOption(scan, "s"), cryptoOption(scan, "p") ?? "minisign.pub"];
+      if (cryptoHas(scan, "R")) return [cryptoOption(scan, "p") ?? "minisign.pub"];
+      if (cryptoHas(scan, "C")) return [cryptoOption(scan, "s")];
+      if (cryptoHas(scan, "S")) {
+        const sig = cryptoOption(scan, "x");
+        if (sig) return [sig];
+        const message = cryptoOption(scan, "m");
+        const files = message ? [message] : scan.operands;
+        return files.map((file) => cryptoDerived(file, ".minisig"));
+      }
+      return [];
+    },
+  },
+  // signify: generating writes both named keys; signing writes the named signature or one derived from the message.
+  signify: {
+    values: [],
+    short: "psmx",
+    writes: (scan) => {
+      if (cryptoHas(scan, "V", "C")) return [];
+      if (cryptoHas(scan, "G")) return [cryptoOption(scan, "p"), cryptoOption(scan, "s")];
+      if (cryptoHas(scan, "S")) return [cryptoOption(scan, "x") ?? cryptoDerived(cryptoOption(scan, "m") ?? "", ".sig")];
+      return [];
+    },
+  },
+  // sops prints unless `--output` names a file; `-i` and the editing subcommands rewrite their operand.
+  sops: {
+    values: ["output", "age", "pgp", "kms", "azure-kv", "gcp-kms", "hc-vault-transit", "input-type", "output-type", "config", "filename-override", "shamir-secret-sharing-threshold", "unencrypted-suffix", "encrypted-suffix", "unencrypted-regex", "encrypted-regex", "indent"],
+    short: "",
+    writes: (scan) => {
+      const named = cryptoOption(scan, "output");
+      if (named) return [named];
+      if (cryptoHas(scan, "i", "in-place")) return scan.operands;
+      const sub = scan.operands[0] ?? "";
+      if (/^(?:set|unset|updatekeys)$/.test(sub)) return scan.operands.slice(1, 2);
+      return [];
+    },
+  },
+  // mkcert: one dash, and the certificate and key derive from the first domain unless named; `-pkcs12` a bundle.
+  mkcert: {
+    singleDash: true,
+    values: ["cert-file", "key-file", "p12-file"],
+    writes: (scan) => {
+      if (cryptoHas(scan, "install", "uninstall", "CAROOT", "help", "h")) return [];
+      const first = scan.operands[0];
+      if (!first && !cryptoOption(scan, "cert-file", "key-file", "p12-file")) return [];
+      const stem = first ? `${first.replace(/^\*\./, "_wildcard.")}${scan.operands.length > 1 ? `+${scan.operands.length - 1}` : ""}` : undefined;
+      if (cryptoHas(scan, "pkcs12")) return [cryptoOption(scan, "p12-file") ?? (stem ? `${stem}.p12` : undefined)];
+      return [cryptoOption(scan, "cert-file") ?? (stem ? `${stem}.pem` : undefined),
+        cryptoOption(scan, "key-file") ?? (stem ? `${stem}-key.pem` : undefined)];
+    },
+  },
+  // ssh-keygen: generating writes the named key and its `.pub`; signing a public key derives `-cert.pub`;
+  // hashing or removing a known-hosts entry rewrites that file and leaves its `.old` backup.
+  "ssh-keygen": {
+    values: [],
+    short: "tfbNPCInVzsaOM",
+    writes: (scan) => {
+      const file = cryptoOption(scan, "f");
+      if (cryptoHas(scan, "y", "e", "l", "L", "F", "r", "B", "A", "q") && !cryptoHas(scan, "R", "H", "s")) return [];
+      if (cryptoHas(scan, "R", "H")) return file ? [file, `${file}.old`] : [];
+      if (cryptoHas(scan, "s")) return scan.operands.map((operand) => operand.replace(/\.pub$/, "-cert.pub") === operand ? `${operand}-cert.pub` : operand.replace(/\.pub$/, "-cert.pub"));
+      if (cryptoHas(scan, "p", "c", "U")) return file ? [file] : [];
+      if (cryptoHas(scan, "M")) return cryptoOption(scan, "M") === "generate" && file ? [file] : [];
+      if (cryptoHas(scan, "K")) return [];
+      return file ? [file, `${file}.pub`] : [];
+    },
+  },
+  // keytool: one dash; the keystore is rewritten by the commands that change it, exports write the named file.
+  keytool: {
+    singleDash: true,
+    values: ["keystore", "file", "infile", "outfile", "destkeystore", "srckeystore", "alias", "storepass", "keypass", "dname", "keyalg", "keysize", "validity", "storetype", "srcstoretype", "deststoretype", "ext", "sigalg", "startdate", "srcalias", "destalias", "srcstorepass", "deststorepass", "destkeypass", "srckeypass", "groupname", "providername", "providerclass", "providerarg", "providerpath", "new", "id", "signer", "signerkeypass", "signerkeystore", "signerstorepass", "signerstoretype"],
+    writes: (scan) => {
+      if (cryptoHas(scan, "list", "printcert", "printcertreq", "printcrl", "help")) return [];
+      const writes: (string | undefined)[] = [];
+      if (cryptoHas(scan, "genkeypair", "genkey", "genseckey", "importcert", "import", "delete", "changealias", "keypasswd", "storepasswd", "importpass", "gencert", "genCRL"))
+        writes.push(cryptoOption(scan, "keystore"));
+      if (cryptoHas(scan, "importkeystore")) writes.push(cryptoOption(scan, "destkeystore"));
+      if (cryptoHas(scan, "exportcert", "export", "certreq", "genCRL")) writes.push(cryptoOption(scan, "file"));
+      if (cryptoHas(scan, "gencert")) writes.push(cryptoOption(scan, "outfile"));
+      return writes;
+    },
+  },
+  // jarsigner signs its jar in place, or writes the named signed jar; verifying only reads.
+  jarsigner: {
+    singleDash: true,
+    values: ["keystore", "storepass", "keypass", "sigfile", "signedjar", "digestalg", "sigalg", "tsa", "tsacert", "certchain", "providername", "providerclass", "providerarg", "providerpath", "timestamper", "tsapolicyid", "tsadigestalg"],
+    writes: (scan) => cryptoHas(scan, "verify") ? [] : [cryptoOption(scan, "signedjar") ?? scan.operands[0]],
+  },
+  // codesign signs its operands in place (or removes their signature); displaying and verifying only read,
+  // and `--detach` names the detached signature file.
+  codesign: {
+    values: ["entitlements", "requirements", "identifier", "prefix", "detach", "options"],
+    short: "s",
+    writes: (scan) => {
+      if (cryptoHas(scan, "d", "display", "v", "verify", "h", "help")) return [];
+      const detach = cryptoOption(scan, "detach");
+      return detach ? [detach] : scan.operands;
+    },
+  },
+  // cosign: signing a blob writes only the signature, certificate or bundle it names; generating a key pair
+  // writes the named prefix's `.key` and `.pub`.
+  cosign: {
+    values: ["output-signature", "output-certificate", "output-file", "bundle", "key", "cert", "output-key-prefix", "password", "fulcio-url", "rekor-url", "oidc-issuer", "oidc-client-id", "oidc-client-secret", "oidc-redirect-url", "identity-token", "signature", "certificate", "certificate-chain", "certificate-identity", "certificate-oidc-issuer", "annotations", "payload", "predicate", "type", "output", "attachment", "platform", "tag", "repository", "registry", "username", "keychain", "signing-config", "trusted-root", "timestamp-server-url", "timestamp-certificate-chain"],
+    short: "a",
+    writes: (scan) => {
+      const sub = scan.operands[0] ?? "";
+      if (/^(?:verify|verify-blob|verify-attestation|public-key|version|help|tree|triangulate|save|load|copy|dockerfile-release|generate|initialize|policy|trusted-root|signing-config)$/.test(sub)
+        && sub !== "generate-key-pair") return [];
+      if (sub === "generate-key-pair") {
+        const prefix = cryptoOption(scan, "output-key-prefix");
+        return prefix ? [`${prefix}.key`, `${prefix}.pub`] : [];
+      }
+      return [cryptoOption(scan, "output-signature"), cryptoOption(scan, "output-certificate"), cryptoOption(scan, "output-file"), cryptoOption(scan, "bundle")];
+    },
+  },
+  // Sequoia's sq prints unless `--output` names a file; a detached signature may name its own file.
+  sq: {
+    values: ["output", "signature-file", "recipient", "for", "signer", "password-file", "cert", "cert-file", "key", "key-file", "name", "email", "userid", "expires", "expires-in", "creation-time", "cipher-suite", "profile", "own-key", "own-cert", "sender", "signer-file", "recipient-file", "for-file", "transport", "not-before", "not-after", "validity", "reason", "message", "output-file", "input", "input-file"],
+    short: "o",
+    writes: (scan) => scan.operands[0] === "verify" ? []
+      : [cryptoOption(scan, "o", "output", "output-file"), scan.operands[0] === "sign" ? cryptoOption(scan, "signature-file") : undefined],
+  },
+  // step: the certificate and key are operands of the creating subcommands, as are a key pair's two files.
+  step: {
+    values: ["ca-url", "root", "provisioner", "password-file", "kty", "curve", "size", "not-after", "not-before", "san", "password", "provisioner-password-file", "token", "audience", "subject", "issuer", "kid", "x5c-cert", "x5c-key", "context", "profile", "template", "set", "set-file"],
+    short: "",
+    writes: (scan) => {
+      const [a, b, ...rest] = scan.operands;
+      if (a === "ca" && b === "certificate") return rest.slice(1, 3);
+      if (a === "certificate" && (b === "create" || b === "sign")) return rest.slice(1, 3);
+      if (a === "crypto" && b === "keypair") return rest.slice(0, 2);
+      return [];
+    },
+  },
+  // cfssljson writes the named prefix's certificate, key and request.
+  cfssljson: {
+    singleDash: true,
+    values: ["bare", "f"],
+    writes: (scan) => {
+      const bare = cryptoOption(scan, "bare");
+      return bare ? [`${bare}.pem`, `${bare}-key.pem`, `${bare}.csr`] : [];
+    },
+  },
+  // certbot keeps certificates in its own tree unless the paths are named.
+  certbot: {
+    values: ["cert-path", "key-path", "fullchain-path", "chain-path", "config-dir", "work-dir", "logs-dir", "email", "domains", "domain", "server", "authenticator", "installer", "webroot-path", "webroot-map", "manual-auth-hook", "manual-cleanup-hook", "pre-hook", "post-hook", "deploy-hook", "renew-hook", "cert-name", "key-type", "elliptic-curve", "rsa-key-size", "preferred-challenges", "http-01-port", "https-port", "account"],
+    short: "dmaiw",
+    writes: (scan) => [cryptoOption(scan, "cert-path"), cryptoOption(scan, "key-path"), cryptoOption(scan, "fullchain-path"), cryptoOption(scan, "chain-path")],
+  },
+  // lego writes the first domain's certificate and key under its path's certificates directory.
+  lego: {
+    values: ["domains", "domain", "email", "path", "server", "key-type", "http.port", "http.webroot", "http.delayed-check", "tls.port", "dns", "dns.resolvers", "dns-timeout", "pfx.pass", "pfx.format", "ari-wait", "run-hook", "renew-hook", "renew-days", "preferred-chain", "kid", "hmac", "account", "user-agent", "cert.timeout", "cert.name", "cert.csr", "csr", "private-key"],
+    short: "d",
+    writes: (scan) => {
+      const sub = scan.operands[0] ?? "";
+      if (!/^(?:run|renew)$/.test(sub)) return [];
+      const domain = (cryptoOption(scan, "domains", "domain", "d") ?? "").split(",")[0];
+      if (!domain || !cryptoTarget(domain)) return [];
+      const dir = path.join(cryptoOption(scan, "path") ?? ".lego", "certificates");
+      return [path.join(dir, `${domain}.crt`), path.join(dir, `${domain}.key`)];
+    },
+  },
+  // acme.sh installs a certificate to the files it names.
+  "acme.sh": {
+    values: ["key-file", "cert-file", "fullchain-file", "ca-file", "reloadcmd", "domain", "home", "config-home", "cert-home", "accountemail", "server", "dns", "webroot", "keylength", "days", "log", "log-level", "ca-bundle", "ca-path", "accountkey", "accountconf", "useragent", "listen-v4", "listen-v6", "httpport", "tlsport", "pre-hook", "post-hook", "renew-hook", "deploy-hook", "local-address", "challenge-alias", "domain-alias"],
+    short: "d",
+    writes: (scan) => cryptoHas(scan, "install-cert")
+      ? [cryptoOption(scan, "key-file"), cryptoOption(scan, "cert-file"), cryptoOption(scan, "fullchain-file"), cryptoOption(scan, "ca-file")]
+      : [],
+  },
+  // htpasswd rewrites its password file operand; `-n` prints the entry and `-v` only verifies.
+  htpasswd: {
+    values: [],
+    short: "C",
+    writes: (scan) => cryptoHas(scan, "n", "v", "h", "help") ? [] : scan.operands.slice(0, 1),
+  },
+};
+
+/** The files a cryptographic tool in this segment writes: its named output, its in-place operand, or the name it derives. */
+function cryptoWrites(words: string[]): string[] {
+  const [verb, ...args] = cryptoCommand(words);
+  const spec = verb !== undefined && Object.hasOwn(CRYPTO_TOOLS, verb) ? CRYPTO_TOOLS[verb]! : undefined;
+  if (!spec) return [];
+  if (args.some((arg) => arg === "--help" || arg === "-h" || arg === "--version" || arg === "-version" || arg === "version" && verb !== "openssl")) {
+    // A help or version form writes nothing, except where the word is an operand the tool still acts on.
+    if (verb !== "step" && verb !== "cosign" && verb !== "lego" && verb !== "certbot") return [];
+  }
+  return cryptoTargets(spec.writes(cryptoScan(args, spec), args));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a cryptographic tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...cryptoWrites(words)]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
