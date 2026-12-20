@@ -542,6 +542,7 @@ async function readRegistryResponseText(response: Response): Promise<string> {
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
+  try {
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -553,6 +554,9 @@ async function readRegistryResponseText(response: Response): Promise<string> {
     }
     size += value.length;
     chunks.push(value);
+  }
+  } finally {
+    reader.releaseLock();
   }
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
