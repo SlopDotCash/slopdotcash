@@ -75,6 +75,11 @@ describe("truffle contracts discovery (spec/governance.md, \"Story: Complete the
         "truffle-config.js": "module.exports = { contracts_directory: \".\" };\n",
       }));
       expect(auditExternalServices(roots[4]!).scannedFiles).toBe(3);
+      roots.push(make({
+        "contracts/Token.sol": sol, "old/Token.sol": sol, "old/Other.sol": sol,
+        "truffle-config.js": "const dir = \"old\"; module.exports = { contracts_directory: `./${dir}` };\n",
+      }));
+      expect(auditExternalServices(roots[5]!).scannedFiles).toBe(1);
     } finally {
       for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
     }
