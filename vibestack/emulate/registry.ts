@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { ServerResponse } from "node:http";
 import path from "node:path";
-import { loadConfig } from "../config.ts";
+import { loadConfig, parsePnpmWorkspacePackages } from "../config.ts";
 import { parseTomlStringArray } from "../util.ts";
 import {
   CORS_HEADERS,
@@ -853,33 +853,15 @@ function inferServiceFromEnv(envVar: string): string {
 function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; readonly excludes: string[] } | undefined {
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
-  const content = fs.readFileSync(wsFile, "utf8");
+  const patterns = parsePnpmWorkspacePackages(fs.readFileSync(wsFile, "utf8"));
+  if (patterns === undefined) return undefined;
   const includes: string[] = [];
   const excludes: string[] = [];
-  let inPackages = false;
-  for (const rawLine of content.split(/\r?\n/)) {
-    const noComment = rawLine.replace(/#.*$/, "");
-    if (!noComment.trim()) continue;
-    if (/^\s*packages\s*:\s*$/.test(noComment)) {
-      inPackages = true;
-      continue;
-    }
-    if (inPackages) {
-      if (!/^\s/.test(noComment)) {
-        inPackages = false;
-        continue;
-      }
-      const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(noComment);
-      if (!itemMatch) continue;
-      let val = itemMatch[1]!.trim();
-      if ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"'))) {
-        val = val.slice(1, -1);
-      }
-      val = val.trim();
-      if (!val) continue;
-      if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
-      else includes.push(normalizeRelPosix(val));
-    }
+  for (const pattern of patterns) {
+    const val = pattern.trim();
+    if (!val) continue;
+    if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
+    else includes.push(normalizeRelPosix(val));
   }
   return includes.length > 0 ? { includes, excludes } : undefined;
 }
