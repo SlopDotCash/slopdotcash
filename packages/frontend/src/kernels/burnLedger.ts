@@ -123,7 +123,10 @@ export function ledgerView(ledger: BurnLedger): LedgerView | undefined {
   const bought = parseBaseUnits(ledger.bought);
   const burned = parseBaseUnits(ledger.burned);
   const entries = complete(ledger.lines.map(entryOf));
-  const legs = complete(ledger.legs.filter((leg) => leg.kind === "bridge").map(bridgeLegOf));
+  const bridgeLegs = ledger.legs.filter((leg) => leg.kind === "bridge");
+  const legKeys = bridgeLegs.map((leg) => `${leg.network}\0${leg.network === "solana" ? leg.token : leg.token.toLowerCase()}`);
+  if (new Set(legKeys).size !== legKeys.length) return undefined;
+  const legs = complete(bridgeLegs.map(bridgeLegOf));
   if (bought === undefined || burned === undefined || entries === undefined || legs === undefined) return undefined;
   return {
     bought: slopText(bought),
