@@ -975,10 +975,14 @@ function scanYamlUnquoted(
         if (!brackets.pop()!.literal) flowDepth--;
         scalarStart = false;
       }
-    } else if (ch === "," && flowDepth > 0) {
+    } else if (ch === "," && flowDepth > 0 && !brackets.some((bracket) => bracket.literal)) {
+      // A comma inside a literal brace expansion / character class is glob
+      // content, not a flow separator, so it must not make a following
+      // apostrophe a quote opener ("a{b,'c}/*" is one plain pattern).
       scalarStart = true;
     } else if (
       ch === ":" &&
+      !brackets.some((bracket) => bracket.literal) &&
       (text[i + 1] === undefined ||
         /\s/u.test(text[i + 1]!) ||
         // In flow context a bracket right after the colon starts a nested
