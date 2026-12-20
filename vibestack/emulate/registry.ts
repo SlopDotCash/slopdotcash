@@ -1016,8 +1016,8 @@ function parseBuckCellDirs(root: string): string[] {
         cells.delete(match[1]!);
         continue;
       }
-      const rel = normalizeRelPosix(raw);
-      if (rel && rel !== "." && !rel.split("/").includes("..")) cells.set(match[1]!, rel);
+      const rel = raw === "." || raw === "./" ? "." : normalizeRelPosix(raw);
+      if (rel && !rel.split("/").includes("..")) cells.set(match[1]!, rel);
       else cells.delete(match[1]!);
     }
   }
