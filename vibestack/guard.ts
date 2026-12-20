@@ -273,11 +273,190 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The in-place rewriters: tools beyond `sed -i` and `perl -i` that rewrite the files they are given instead of
+ * printing. Each entry names the parser its command line needs. Some are switched on by a flag (`awk -i inplace`,
+ * `ruby -i`, `yq -i`, `ruplacer --go`, `comby -in-place`, `ast-grep -U`), some rewrite by default (`sponge`, `sd`,
+ * and the line editors `ed`/`ex`, whose file operand is their edit buffer); the printing, preview, dry-run and
+ * read-only forms of each write nothing. A pattern, expression, program or script operand is read, not written, and
+ * an option's value is never mistaken for a file. Where a tool rewrites a whole tree and no path is named, the
+ * working directory itself is counted, since that is the finest place the command line names.
+ */
+const REWRITERS: Record<string, string> = {
+  ...Object.fromEntries(["awk", "gawk"].map((name) => [name, "awk"])),
+  ...Object.fromEntries(["ruby", "jruby"].map((name) => [name, "ruby"])),
+  sponge: "sponge", yq: "yq", sd: "sd", ruplacer: "ruplacer", comby: "comby",
+  ...Object.fromEntries(["ast-grep", "sg"].map((name) => [name, "ast-grep"])),
+  ...Object.fromEntries(["ed", "ex", "red"].map((name) => [name, "ed"])),
+};
+
+interface Scan { operands: string[]; flags: Set<string>; values: Map<string, string[]> }
+
+/** An argument list read as its tool reads it: operands, the flags present, and each value option's values. */
+function scan(args: string[], longValues: Set<string>, shortValues: string, singleDashLong = new Set<string>(), twoValueLong = new Set<string>()): Scan {
+  const operands: string[] = [], flags = new Set<string>(), values = new Map<string, string[]>();
+  const take = (name: string, value: string) => values.set(name, [...(values.get(name) ?? []), value]);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { operands.push(...args.slice(at + 1)); break; }
+    const long = word.startsWith("--") ? word.slice(2)
+      : word.startsWith("-") && singleDashLong.has(word.slice(1).split("=")[0]!) ? word.slice(1) : undefined;
+    if (long !== undefined) {
+      const eq = long.indexOf("=");
+      const name = eq === -1 ? long : long.slice(0, eq);
+      flags.add(name);
+      if (eq !== -1) take(name, long.slice(eq + 1));
+      else if (twoValueLong.has(name)) { take(name, args[++at] ?? ""); take(name, args[++at] ?? ""); }
+      else if (longValues.has(name)) take(name, args[++at] ?? "");
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        flags.add(letter);
+        if (shortValues.includes(letter)) { take(letter, word.slice(i + 1) || (args[++at] ?? "")); break; }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  return { operands, flags, values };
+}
+
+const helped = ({ flags }: Scan) => flags.has("help") || flags.has("version");
+const named = (files: string[]) => files.filter((file) => file && file !== "-");
+
+/** awk: `-i inplace` (gawk's extension) rewrites the file operands after the program; `-f`/`-e`/`-E` supply the program, and `var=value` operands assign, not write. */
+function awkWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["assign", "field-separator", "file", "include", "load", "source", "exec"]), "FvfeilEW");
+  if (helped(found)) return [];
+  const inplace = [...(found.values.get("i") ?? []), ...(found.values.get("include") ?? [])].includes("inplace");
+  if (!inplace) return [];
+  const programGiven = ["f", "file", "e", "source", "E", "exec"].some((name) => found.values.has(name));
+  return named(found.operands.slice(programGiven ? 0 : 1)).filter((file) => !/^[A-Za-z_]\w*=/.test(file));
+}
+
+/** ruby: `-i[ext]` rewrites the file operands; `-e` supplies the script, else the first operand is the script and is only read, and `-C` is where it runs. */
+function rubyWrites(args: string[]): string[] {
+  let inplace = false, scriptGiven = false, chdir = "";
+  const operands: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { operands.push(...args.slice(at + 1)); break; }
+    if (word === "--help" || word === "--version") return [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq === -1 && ["encoding", "external-encoding", "internal-encoding", "dump"].includes(name)) at++;
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if (letter === "i") { inplace = true; break; }
+        if ("erICFKET".includes(letter)) {
+          const value = word.slice(i + 1) || (args[++at] ?? "");
+          if (letter === "e") scriptGiven = true;
+          if (letter === "C") chdir = value;
+          break;
+        }
+        if ("x0W".includes(letter)) break;
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (!inplace) return [];
+  return named(operands.slice(scriptGiven ? 0 : 1)).map((file) => chdir && !path.isAbsolute(file) ? path.join(chdir, file) : file);
+}
+
+/** yq: `-i` rewrites the file operands after the expression; `--from-file` supplies the expression, and a non-eval subcommand writes nothing. */
+function yqWrites(args: string[]): string[] {
+  if (["completion", "help"].includes(args[0] ?? "")) return [];
+  const rest = ["eval", "e", "eval-all", "ea"].includes(args[0] ?? "") ? args.slice(1) : args;
+  const found = scan(rest, new Set(["output-format", "input-format", "indent", "split-exp", "from-file", "front-matter"]),
+    "opIsf", new Set(), new Set(["arg", "argfile", "rawfile", "slurpfile"]));
+  if (helped(found) || !(found.flags.has("i") || found.flags.has("inplace") || found.flags.has("in-place"))) return [];
+  const expressionGiven = found.values.has("from-file") || found.values.has("f");
+  return named(found.operands.slice(expressionGiven ? 0 : 1));
+}
+
+/** sd: rewrites the file operands after the find and replace patterns, unless `-p` previews; no files means stdin to stdout. */
+function sdWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["flags", "max-replacements"]), "fc");
+  if (helped(found) || found.flags.has("p") || found.flags.has("preview")) return [];
+  return named(found.operands.slice(2));
+}
+
+/** ruplacer: a dry run unless `--go`; the paths after the pattern and replacement, or the working directory. */
+function ruplacerWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["type", "type-not", "glob"]), "");
+  if (helped(found) || !found.flags.has("go")) return [];
+  const paths = named(found.operands.slice(2));
+  return paths.length ? paths : ["."];
+}
+
+/** comby: `-in-place` rewrites the paths after the match and rewrite templates (one template with `-match-only`), or the working directory; `-diff`/`-count`/`-stdin` only report. */
+function combyWrites(args: string[]): string[] {
+  const single = new Set(["in-place", "diff", "count", "json-lines", "stdin", "match-only", "rewrite-only", "matcher", "rule", "exclude", "exclude-dir", "extensions", "timeout", "help", "verbose", "color"]);
+  const found = scan(args, new Set(["matcher", "rule", "exclude", "exclude-dir", "extensions", "timeout"]), "", single);
+  if (helped(found) || !found.flags.has("in-place")) return [];
+  if (["diff", "count", "json-lines", "stdin"].some((flag) => found.flags.has(flag))) return [];
+  const paths = named(found.operands.slice(found.flags.has("match-only") ? 1 : 2));
+  return paths.length ? paths : ["."];
+}
+
+/** ast-grep: `-U`/`--update-all` (or `--interactive`) rewrites the path operands, or the working directory; without it, it only prints. `sg` must also name a pattern, rewrite or rule, since `sg` is also setgroups. */
+function astGrepWrites(verb: string, args: string[]): string[] {
+  if (["new", "test", "lsp", "completions", "docs", "help"].includes(args[0] ?? "")) return [];
+  const subcommand = ["run", "scan"].includes(args[0] ?? "") ? args[0] : undefined;
+  const found = scan(subcommand ? args.slice(1) : args,
+    new Set(["pattern", "rewrite", "lang", "selector", "strictness", "context", "before", "after", "color", "config", "rule", "filter", "max-results", "threads", "jobs", "report-style"]), "prlCABcj");
+  if (helped(found)) return [];
+  if (!(found.flags.has("U") || found.flags.has("update-all") || found.flags.has("interactive"))) return [];
+  const namedPattern = ["p", "pattern", "r", "rewrite", "rule"].some((name) => found.values.has(name));
+  if (verb === "sg" && !namedPattern && subcommand !== "scan") return [];
+  const paths = named(found.operands);
+  return paths.length ? paths : ["."];
+}
+
+/** ed/ex: the file operand is the edit buffer a `w` writes; `-R` is read-only, and `+command` words are not files. */
+function edWrites(args: string[]): string[] {
+  const found = scan(args, new Set(), "pctw");
+  if (helped(found) || found.flags.has("R")) return [];
+  return named(found.operands.filter((word) => !word.startsWith("+"))).slice(0, 1);
+}
+
+/** The files an in-place rewriter command rewrites, by the parser its table entry names. */
+function rewriterWrites(words: string[]): string[] {
+  const kind = words[0] && Object.hasOwn(REWRITERS, words[0]) ? REWRITERS[words[0]] : undefined;
+  if (!kind) return [];
+  const args = words.slice(1);
+  switch (kind) {
+    case "awk": return awkWrites(args);
+    case "ruby": return rubyWrites(args);
+    case "sponge": {
+      const found = scan(args, new Set(), "");
+      return helped(found) ? [] : named(found.operands).slice(0, 1);
+    }
+    case "yq": return yqWrites(args);
+    case "sd": return sdWrites(args);
+    case "ruplacer": return ruplacerWrites(args);
+    case "comby": return combyWrites(args);
+    case "ast-grep": return astGrepWrites(words[0]!, args);
+    case "ed": return edWrites(args);
+    default: return [];
+  }
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files an in-place rewriter rewrites, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const effective = command(words);
+    const [verb, ...rest] = effective;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const edited = edits ? rest.filter((word) => !word.startsWith("-")) : [];
+    return [...writes, ...edited, ...rewriterWrites(effective)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
