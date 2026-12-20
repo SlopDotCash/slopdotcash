@@ -236,7 +236,9 @@ export function specOfModule(module: string, workspace: Workspace): string | und
 export function resolveSpecImport(from: string, specifier: string, workspace: Workspace): string | undefined {
   const base = posix.normalize(posix.join(posix.dirname(from), specifier));
   for (const candidate of [`${base}.md`, `${base}/index.md`]) if (workspace.tracked.has(candidate)) return candidate;
-  const std = `vibestack/std/${posix.basename(specifier)}.md`;
+  const name = specifier.startsWith("./") ? specifier.slice(2) : specifier;
+  if (name === "" || name.includes("/") || name === "." || name === "..") return undefined;
+  const std = `vibestack/std/${name}.md`;
   return workspace.tracked.has(std) ? std : undefined;
 }
 
