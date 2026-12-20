@@ -28,4 +28,19 @@ describe("bazel local repository discovery (spec/governance.md, \"Story: Complet
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("does not take a path spelled inside another argument string", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bazel-stringpath-"));
+    try {
+      for (const dir of ["libs/old", "libs/two"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "VALUE = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "WORKSPACE.bazel"), "new_local_repository(name = \"two\", build_file_content = \"path = 'libs/old'\", path = \"libs/two\")\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, "libs", "two"), { recursive: true, force: true });
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
