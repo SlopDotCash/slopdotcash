@@ -95,7 +95,8 @@ export function attesterSignature(prepared: Uint8Array): Uint8Array {
 /** @throws {never} */
 export function withAttesterSignature(wire: Uint8Array, signature: Uint8Array): Uint8Array {
   const copy = Uint8Array.from(wire);
-  copy.set(signature.slice(0, 64), 1);
+  const room = Math.max(0, Math.min(64, copy.length - 1));
+  if (room > 0) copy.set(signature.slice(0, room), 1);
   return copy;
 }
 
