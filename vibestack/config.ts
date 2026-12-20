@@ -1106,6 +1106,36 @@ export function workspaceMemberDirs(root: string): string[] {
   return [...new Set(found)].sort((a, b) => a.localeCompare(b));
 }
 
+function decodeTomlBasicEscape(slice: string, slashIdx: number): { value: string; next: number } {
+  const esc = slice[slashIdx + 1]!;
+  const simple: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", '"': '"', "\\": "\\" };
+  if (esc === "u" || esc === "U") {
+    const len = esc === "u" ? 4 : 8;
+    const hex = slice.slice(slashIdx + 2, slashIdx + 2 + len);
+    if (hex.length === len && /^[0-9A-Fa-f]+$/.test(hex)) {
+      const code = Number.parseInt(hex, 16);
+      if (code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)) {
+        return { value: String.fromCodePoint(code), next: slashIdx + 1 + len };
+      }
+    }
+    return { value: `\\${esc}`, next: slashIdx + 1 };
+  }
+  if (esc in simple) return { value: simple[esc]!, next: slashIdx + 1 };
+  return { value: `\\${esc}`, next: slashIdx + 1 };
+}
+
+function stripTomlComment(line: string): string {
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quote === "\"" && ch === "\\") i++;
+    else if (quote && ch === quote) quote = "";
+    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+    else if (!quote && ch === "#") return line.slice(0, i);
+  }
+  return line;
+}
+
 function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: string): string[] {
   const lines = text.split(/\r?\n/);
   let inSection = false;
@@ -1113,7 +1143,7 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
   let buf = "";
   const keyRe = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`);
   for (const rawLine of lines) {
-    const line = rawLine.replace(/#.*$/, "");
+    const line = stripTomlComment(rawLine);
     const trimmed = line.trim();
     if (!collecting && /^\[[^\]]+\]$/.test(trimmed)) {
       inSection = sectionRe.test(trimmed);
@@ -1128,12 +1158,33 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
     } else {
       buf += ` ${line}`;
     }
-    if (collecting && buf.includes("]")) {
-      const closeIdx = buf.indexOf("]");
+    let closeIdx = -1;
+    if (collecting) {
+      let quote = "";
+      for (let i = 0; i < buf.length; i++) {
+        const ch = buf[i]!;
+        if (quote === "\"" && ch === "\\") i++;
+        else if (quote && ch === quote) quote = "";
+        else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+        else if (!quote && ch === "]") { closeIdx = i; break; }
+      }
+    }
+    if (collecting && closeIdx >= 0) {
       const slice = buf.slice(0, closeIdx + 1);
       const out: string[] = [];
-      for (const match of slice.matchAll(/["']([^"']+)["']/g)) {
-        if (match[1]) out.push(match[1]);
+      for (let i = 0; i < slice.length; i++) {
+        const quote = slice[i]!;
+        if (quote !== "\"" && quote !== "'") continue;
+        let value = "";
+        for (i++; i < slice.length && slice[i] !== quote; i++) {
+          if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) {
+            const decoded = decodeTomlBasicEscape(slice, i);
+            value += decoded.value;
+            i = decoded.next;
+          }
+          else value += slice[i];
+        }
+        if (value) out.push(value);
       }
       return out;
     }
