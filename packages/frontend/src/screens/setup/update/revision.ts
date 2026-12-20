@@ -193,7 +193,10 @@ export function pendingRepositories(text: string): ReadonlyArray<PendingReposito
   const value = parsed(text);
   if (!Array.isArray(value) || value.length > maxPendingRepositories || !value.every(exactEntry)) return [];
   const decoded = decodePending(value);
-  return Result.isSuccess(decoded) && decoded.success.every(({ entry }) => validAdded(entry)) ? decoded.success : [];
+  if (!Result.isSuccess(decoded) || !decoded.success.every(({ entry }) => validAdded(entry))) return [];
+  const ids = decoded.success.map(({ entry }) => entry.id.toLowerCase());
+  const githubIds = decoded.success.map(({ entry }) => entry.githubId);
+  return new Set(ids).size === ids.length && new Set(githubIds).size === githubIds.length ? decoded.success : [];
 }
 
 /** @throws {never} */
