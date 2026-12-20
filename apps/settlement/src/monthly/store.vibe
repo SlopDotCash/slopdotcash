@@ -726,12 +726,14 @@ effect function freezeWrites(key: MonthKey, loaded: Loaded, next: Monthly, actor
   const deployment = servedDeploymentOf(manifest, loaded.facts.served)
   if (deployment === undefined) throw new ManifestInvalid({ projectId: key.projectId, issue: "no single served vault" })
   const frozenAt = try isoAt(next.now * 1000)
+  const shareByActor = new Map<string, (typeof next.shares)[number]>()
+  for (const share of next.shares) if (!shareByActor.has(String(share.actor))) shareByActor.set(String(share.actor), share)
   const snapshot = try executionSnapshot({
     base: { projectId: key.projectId, period: formatPeriod(key.period), manifestSha256: found.manifest_sha256, sourceSnapshotSha256: found.source_snapshot_sha256, capBase: found.cap_base },
     rows: loaded.rows.proposed.map((row) => ({
       githubUserId: row.github_user_id,
       login: row.github_login,
-      grossBase: fromAmount(next.shares.find((share) => String(share.actor) === row.github_user_id)?.amount ?? [0]),
+      grossBase: fromAmount(shareByActor.get(row.github_user_id)?.amount ?? [0]),
       sourceDigest: row.source_digest,
     })),
     allocationSequence: next.sequence,
