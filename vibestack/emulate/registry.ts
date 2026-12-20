@@ -1015,7 +1015,13 @@ function parseRushProjectDirs(root: string): string[] {
     const raw = folder.trim();
     if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
     const rel = normalizeRelPosix(raw);
-    if (!rel || rel === "." || rel.split("/").includes("..")) continue;
+    // A project at the repo root ("." or "./") maps to the root itself,
+    // represented as "" so the caller candidates the root "src".
+    if (rel === "." || (rel === "" && /^\.[\\/]+$/.test(raw))) {
+      dirs.push("");
+      continue;
+    }
+    if (!rel || rel.split("/").includes("..")) continue;
     dirs.push(rel);
   }
   return [...new Set(dirs)];
@@ -1111,7 +1117,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   }
 
   for (const rushDir of parseRushProjectDirs(root)) {
-    candidate(`${rushDir}/src`);
+    candidate(rushDir ? `${rushDir}/src` : "src");
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
