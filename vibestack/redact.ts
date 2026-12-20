@@ -112,6 +112,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "voidhex-api-key", regex: /\bvh_live_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "raven-api-key", regex: /\brvn_live_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "anzenv-api-key", regex: /\banzenv_sk_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "malumail-api-key", regex: /\bmm_[0-9a-f]{48}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
