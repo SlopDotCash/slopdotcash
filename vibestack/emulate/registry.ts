@@ -967,9 +967,45 @@ function parseDenoWorkspaceDirs(root: string): string[] {
     const denoPath = path.join(root, name);
     if (!fs.existsSync(denoPath)) continue;
     try {
-      const text = fs.readFileSync(denoPath, "utf8")
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/^\s*\/\/.*$/gm, "");
+      const raw = fs.readFileSync(denoPath, "utf8");
+      let text = "";
+      let inString = false;
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i]!;
+        if (inString) {
+          text += ch;
+          if (ch === "\\" && i + 1 < raw.length) text += raw[++i];
+          else if (ch === '"') inString = false;
+          continue;
+        }
+        if (ch === '"') { inString = true; text += ch; continue; }
+        if (ch === "/" && raw[i + 1] === "/") {
+          while (i < raw.length && raw[i] !== "\n") i++;
+          text += "\n";
+          continue;
+        }
+        if (ch === "/" && raw[i + 1] === "*") {
+          i += 2;
+          while (i < raw.length && !(raw[i] === "*" && raw[i + 1] === "/")) i++;
+          i++;
+          continue;
+        }
+        if (ch === ",") {
+          let j = i + 1;
+          for (;;) {
+            while (j < raw.length && /\s/.test(raw[j]!)) j++;
+            if (raw[j] === "/" && raw[j + 1] === "/") {
+              while (j < raw.length && raw[j] !== "\n") j++;
+            } else if (raw[j] === "/" && raw[j + 1] === "*") {
+              j += 2;
+              while (j < raw.length && !(raw[j] === "*" && raw[j + 1] === "/")) j++;
+              j += 2;
+            } else break;
+          }
+          if (raw[j] === "]" || raw[j] === "}") continue;
+        }
+        text += ch;
+      }
       const parsed = JSON.parse(text) as { workspace?: unknown };
       if (!Array.isArray(parsed.workspace)) return [];
       const dirs: string[] = [];
