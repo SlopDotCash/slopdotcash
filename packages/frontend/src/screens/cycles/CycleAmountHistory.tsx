@@ -17,7 +17,8 @@ export type CycleAmountHistoryProps = {
 
 /** @throws {never} */
 export function usdcText(minor: string): string {
-  return formatRewardMinor(parseBaseUnits(minor) ?? 0n);
+  const parsed = parseBaseUnits(minor);
+  return parsed === undefined ? "—" : formatRewardMinor(parsed);
 }
 
 export function CycleAmountHistory({ amounts }: CycleAmountHistoryProps) {
