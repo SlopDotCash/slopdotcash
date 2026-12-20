@@ -58,7 +58,7 @@ describe("hardhat sources discovery (spec/governance.md, \"Story: Complete the a
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
-  it("is not desynced by a regex literal containing quotes and reads quoted paths/sources keys", () => {
+  it("is not desynced by a regex literal containing quotes, reads quoted keys, and anchors to the exported config", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-hardhat-regex-"));
     try {
       fs.mkdirSync(path.join(root, "contracts"), { recursive: true });
@@ -81,6 +81,27 @@ describe("hardhat sources discovery (spec/governance.md, \"Story: Complete the a
         "const ghost = /paths: { sources: '.\\/custom-contracts' }/;\nexport default { solidity: \"0.8.24\" };\n",
       );
       expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(
+        path.join(root, "hardhat.config.ts"),
+        "const other = { paths: { sources: \"./contracts\" } };\nexport default { paths: { sources: \"./custom-contracts\" } };\n",
+      );
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(
+        path.join(root, "hardhat.config.js"),
+        "const other = { paths: { sources: \"./contracts\" } };\nmodule.exports = { paths: { sources: \"./custom-contracts\" } };\n",
+      );
+      fs.rmSync(path.join(root, "hardhat.config.ts"));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(
+        path.join(root, "hardhat.config.js"),
+        "const other = { paths: { sources: \"./custom-contracts\" } };\nmodule.exports = { solidity: \"0.8.24\" };\n",
+      );
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(
+        path.join(root, "hardhat.config.js"),
+        "const other = { paths: { sources: \"./contracts\" } };\nconst config = { paths: { sources: \"./custom-contracts\" } };\nmodule.exports = config;\n",
+      );
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
