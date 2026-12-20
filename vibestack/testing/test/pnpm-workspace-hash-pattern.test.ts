@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readPnpmWorkspaceDirs } from "../../emulate/registry.ts";
 
-describe("pnpm workspace hash pattern", () => {
+describe("pnpm workspace hash pattern (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
   it("keeps a hash inside a quoted or plain workspace pattern and still strips real comments", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-hash-"));
     try {
