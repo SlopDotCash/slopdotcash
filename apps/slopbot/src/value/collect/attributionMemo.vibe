@@ -2,7 +2,7 @@
 import { sha256Of } from "@repo/platform/git/bytes"
 import { GitHub, type GitHubFailure, decoded } from "@repo/platform/github"
 import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AttributionPullDependency, type AttributionReadDependency, type AttributionReferenceDependency, Graphql, attributionReadLimit, canonicalJson } from "@repo/points/collect"
-import { confirmedMissingReference, missingReferenceItem, referenceTimelineRequest, valueReferenceQuery } from "../evidence/references.vibe"
+import { confirmedMissingReference, missingReferenceItem, referenceTimelineRequest, referenceTimelineSelection, valueReferenceQuery } from "../evidence/references.vibe"
 
 type Fields = Readonly<Record<string, unknown>>
 
@@ -24,6 +24,7 @@ const referenceSelection = "id isPrivate nameWithOwner issueOrPullRequest(number
 const pullBatch = 100
 const incomingBatch = 20
 const referenceBatch = 25
+const timelineBatch = 20
 
 function fieldsOf(value: unknown): Fields | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Fields : undefined
@@ -104,11 +105,22 @@ function readKey(read: AttributionReadDependency) {
   return read.kind === "get" ? canonicalJson(["get", read.path]) : canonicalJson(["graphql", read.query, read.variables])
 }
 
-function timelineNodes(value: unknown) {
-  const items = fieldsOf(fieldsOf(fieldsOf(fieldsOf(value)?.["repository"])?.["pullRequest"])?.["timelineItems"])
+function timelinePage(value: unknown) {
+  const pull = fieldsOf(fieldsOf(fieldsOf(value)?.["repository"])?.["pullRequest"])
+  const items = fieldsOf(pull?.["timelineItems"])
   const nodes = items?.["nodes"]
-  const complete = fieldsOf(items?.["pageInfo"])?.["hasNextPage"] !== true
-  return Array.isArray(nodes) && complete ? nodes as ReadonlyArray<unknown> : undefined
+  if (!Array.isArray(nodes)) return undefined
+  const info = fieldsOf(items?.["pageInfo"])
+  return { pullId: pull?.["id"], nodes: nodes as ReadonlyArray<unknown>, complete: info?.["hasNextPage"] !== true, endCursor: info?.["endCursor"] }
+}
+
+function timelineNodes(value: unknown) {
+  const page = timelinePage(value)
+  return page?.complete === true ? page.nodes : undefined
+}
+
+function isTimelineRead(read: AttributionReadDependency): read is Extract<AttributionReadDependency, { readonly kind: "graphql" }> {
+  return read.kind === "graphql" && read.query === timelineQuery
 }
 
 export type AttributionObservation =
@@ -138,6 +150,7 @@ export function attributionRecorder(spellings: ReadonlyArray<string>, repository
   const subresources = new Set<number>()
   const references = new Map<string, AttributionReferenceDependency>()
   const reads = new Map<string, AttributionReadDependency>()
+  const ownPages: unknown[] = []
   const reasons: string[] = []
   const observed: AttributionObservation[] = []
   let incoming: string[] | undefined = undefined
@@ -179,6 +192,14 @@ export function attributionRecorder(spellings: ReadonlyArray<string>, repository
 
   function observeIncoming(nodes: ReadonlyArray<unknown>) {
     incoming = nodes.map(normalizeIncoming).sort()
+  }
+
+  function observeOwnPageAgain(variables: Readonly<Record<string, unknown>>, data: unknown) {
+    const page = timelinePage(data)
+    if (page === undefined) return refuse("incoming references are unavailable")
+    if ((variables["cursor"] ?? null) === null) ownPages.length = 0
+    ownPages.push(...page.nodes)
+    if (page.complete && canonicalJson(ownPages.map(normalizeIncoming).sort()) !== canonicalJson(incoming)) refuse("a read changed during the computation")
   }
 
   function ownTimeline(variables: Readonly<Record<string, unknown>>) {
@@ -239,10 +260,14 @@ export function attributionRecorder(spellings: ReadonlyArray<string>, repository
         if (repository === undefined || repository["isPrivate"] !== false || fieldsOf(repository["issueOrPullRequest"]) === undefined) return refuse("reference is private, renamed or unavailable")
         return apply({ kind: "reference", dependency: { owner, name, number: Number(variables["number"]), repository } })
       }
+      if (query === timelineQuery && ownTimeline(variables) && incoming !== undefined && (timelinePage(data)?.complete === false || (variables["cursor"] ?? null) !== null)) return observeOwnPageAgain(variables, data)
       if (query === timelineQuery && incoming === undefined && ownTimeline(variables)) {
-        const nodes = timelineNodes(data)
-        if (nodes === undefined) return refuse("incoming references span several pages")
-        return observeIncoming(nodes)
+        const page = timelinePage(data)
+        if (page === undefined) return refuse("incoming references are unavailable")
+        if ((variables["cursor"] ?? null) === null) ownPages.length = 0
+        ownPages.push(...page.nodes)
+        if (page.complete) observeIncoming(ownPages)
+        return
       }
       apply({ kind: "read", dependency: { kind: "graphql", query, variables, answer: graphqlAnswer(data) } })
     },
@@ -353,6 +378,48 @@ effect function liveRead(read: AttributionReadDependency) {
   return answer
 }
 
+effect function timelinesOf(asked: ReadonlyArray<readonly [string, AttributionReadDependency]>) {
+  const live = new Map<string, string>()
+  for (const group of batches(asked, timelineBatch)) {
+    const variables: Record<string, unknown> = {}
+    const declarations: string[] = []
+    const fields: string[] = []
+    for (const [index, [, read]] of group.entries()) {
+      if (!isTimelineRead(read)) continue
+      variables[`o${index}`] = read.variables["owner"]
+      variables[`n${index}`] = read.variables["name"]
+      variables[`x${index}`] = read.variables["number"]
+      variables[`c${index}`] = read.variables["cursor"] ?? null
+      declarations.push(`$o${index}:String!,$n${index}:String!,$x${index}:Int!,$c${index}:String`)
+      fields.push(`r${index}:repository(owner:$o${index},name:$n${index})${referenceTimelineSelection.replace("$number", `$x${index}`).replace("$cursor", `$c${index}`)}`)
+    }
+    const answer = try fenceAnswer(`query SlopAttributionTimelineFences(${declarations.join(",")}){${fields.join(" ")} rateLimit{cost limit remaining resetAt}}`, variables)
+    if (answer === undefined) continue
+    for (const [index, [key]] of group.entries()) {
+      const repository = answer[`r${index}`]
+      if (repository !== undefined) live.set(key, graphqlAnswer({ repository }))
+    }
+  }
+  return live
+}
+
+effect function wholeIncoming(fence: AttributionMemoFence) {
+  const [owner, name] = (pullUrl.exec(fence.url)?.[1] ?? "").split("/")
+  const sources: string[] = []
+  const cursors = new Set<string | null>()
+  for (let cursor: string | null = null; !cursors.has(cursor);) {
+    cursors.add(cursor)
+    const answer = try fenceAnswer(timelineQuery, { owner, name, number: fence.number, cursor })
+    const page = timelinePage(answer)
+    if (page === undefined) return undefined
+    sources.push(...page.nodes.map(normalizeIncoming))
+    if (page.complete) return { id: page.pullId, sources }
+    if (typeof page.endCursor !== "string" || page.endCursor === "") return undefined
+    cursor = page.endCursor
+  }
+  return undefined
+}
+
 export effect function revalidateAttributionEntries(entries: ReadonlyArray<AttributionMemoEntry>) {
   const pullIds = [...new Set(entries.flatMap((entry) => entry.pulls.map((pull) => pull.id)))]
   const livePulls = new Map<string, string>()
@@ -367,6 +434,7 @@ export effect function revalidateAttributionEntries(entries: ReadonlyArray<Attri
     }
   }
 
+  const paged = new Set<string>()
   const incomingIds = [...new Set(entries.map((entry) => entry.outcomeId))]
   const liveIncoming = new Map<string, string>()
   for (const ids of batches(incomingIds, incomingBatch)) {
@@ -376,9 +444,17 @@ export effect function revalidateAttributionEntries(entries: ReadonlyArray<Attri
       const id = pull?.["id"]
       const items = fieldsOf(pull?.["timelineItems"])
       const listed = items?.["nodes"]
-      if (pull?.["__typename"] === "PullRequest" && id === ids[index] && typeof id === "string" && Array.isArray(listed) && fieldsOf(items?.["pageInfo"])?.["hasNextPage"] === false)
-        liveIncoming.set(id, canonicalJson((listed as ReadonlyArray<unknown>).map(normalizeIncoming).sort()))
+      if (pull?.["__typename"] !== "PullRequest" || id !== ids[index] || typeof id !== "string" || !Array.isArray(listed)) continue
+      const more = fieldsOf(items?.["pageInfo"])?.["hasNextPage"]
+      if (more === true) paged.add(id)
+      if (more === false) liveIncoming.set(id, canonicalJson((listed as ReadonlyArray<unknown>).map(normalizeIncoming).sort()))
     }
+  }
+
+  for (const entry of entries) {
+    if (!paged.has(entry.outcomeId)) continue
+    const whole = try wholeIncoming(entry.fence)
+    if (whole?.id === entry.outcomeId) liveIncoming.set(entry.outcomeId, canonicalJson(whole.sources.sort()))
   }
 
   const referenceKeys = new Map<string, AttributionReferenceDependency>()
@@ -410,8 +486,8 @@ export effect function revalidateAttributionEntries(entries: ReadonlyArray<Attri
     && liveIncoming.get(entry.outcomeId) === canonicalJson(entry.incoming)
     && entry.references.every((reference) => liveReferences.get(canonicalJson([reference.owner, reference.name, reference.number])) === canonicalJson(reference.repository)))
   const recorded = new Map(fencesHold.flatMap((entry) => entry.reads.map((read) => [readKey(read), read] as const)))
-  const liveReads = new Map<string, string>()
-  try Effect.forEach([...recorded], ([key, read]) => effect {
+  const liveReads = try timelinesOf([...recorded].filter(([, read]) => isTimelineRead(read)))
+  try Effect.forEach([...recorded].filter(([, read]) => !isTimelineRead(read)), ([key, read]) => effect {
     const answer = try liveRead(read)
     if (answer !== undefined) liveReads.set(key, answer)
   }, { concurrency: readConcurrency, discard: true })
