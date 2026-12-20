@@ -1007,7 +1007,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
         const uvDirs: string[] = [];
         for (const pat of parseTomlStringArray(pyText, /^\[tool\.uv\.workspace\]$/i, "members")) {
           for (const memberDir of expandWorkspacePattern(absBase, pat)) {
-            if (!uvExcluded.has(memberDir) && ![...uvExcluded].some((ex) => memberDir.startsWith(`${ex}/`))) {
+            if (memberDir !== "." && fs.existsSync(path.join(absBase, memberDir, "pyproject.toml")) && !uvExcluded.has(memberDir) && ![...uvExcluded].some((ex) => memberDir.startsWith(`${ex}/`))) {
               uvDirs.push(memberDir);
             }
           }
