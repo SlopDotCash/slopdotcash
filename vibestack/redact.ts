@@ -112,10 +112,15 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "statalog-api-key", regex: /\bst_[0-9a-f]{64}(?![0-9a-fA-F])/g },
+  { name: "nxwork-api-key", regex: /\bnxw_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "dbackup-api-key", regex: /\bdbackup_[0-9a-f]{60}(?![0-9a-fA-F])/g },
+  { name: "onboard-api-key", regex: /\bonb_live_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
   },
+  
 ];
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
