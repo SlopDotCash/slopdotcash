@@ -856,10 +856,121 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   const content = fs.readFileSync(wsFile, "utf8");
   const includes: string[] = [];
   const excludes: string[] = [];
+  const unescapeDouble = (value: string): string =>
+    value.replace(/\\(x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)/gs, (_match, esc: string) => {
+      if (/^[xuU]/.test(esc)) {
+        const code = Number.parseInt(esc.slice(1), 16);
+        return code <= 0x10ffff ? String.fromCodePoint(code) : esc;
+      }
+      const table: Record<string, string> = { "0": "\0", a: "\x07", b: "\b", t: "\t", n: "\n", v: "\x0b", f: "\f", r: "\r", e: "\x1b", " ": " " };
+      return table[esc] ?? esc;
+    });
+  const decodeScalar = (raw: string): string => {
+    let val = raw.trim();
+    let negated = false;
+    if (val.startsWith("!")) {
+      negated = true;
+      val = val.slice(1).trim();
+    }
+    if (val.startsWith("'") && val.endsWith("'") && val.length > 1) {
+      val = val.slice(1, -1).replace(/''/g, "'");
+    } else if (val.startsWith('"') && val.endsWith('"') && val.length > 1) {
+      val = unescapeDouble(val.slice(1, -1));
+    }
+    val = val.trim();
+    if (!negated && val.startsWith("!")) {
+      negated = true;
+      val = val.slice(1).trim();
+    }
+    if (negated) excludes.push(normalizeRelPosix(val));
+    else if (val) includes.push(normalizeRelPosix(val));
+    return val;
+  };
+  const stripYamlComment = (line: string): string => {
+    let quote = "";
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && line[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'")) {
+        const before = line.slice(0, i).trimEnd();
+        if (!before || /[-![,:]$/.test(before)) quote = ch;
+      } else if (!quote && ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) return line.slice(0, i);
+    }
+    return line;
+  };
+  const splitFlowItems = (body: string): string[] => {
+    const items: string[] = [];
+    let quote = "";
+    let current = "";
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i]!;
+      if (quote === '"' && ch === "\\" && i + 1 < body.length) {
+        current += ch + body[++i];
+        continue;
+      }
+      if (quote === "'" && ch === "'" && body[i + 1] === "'") {
+        current += "''";
+        i++;
+        continue;
+      }
+      if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'")) {
+        const before = current.trimEnd();
+        if (!before || before.endsWith("!")) quote = ch;
+      }
+      if (!quote && ch === ",") {
+        items.push(current);
+        current = "";
+        continue;
+      }
+      current += ch;
+    }
+    if (current.trim()) items.push(current);
+    return items;
+  };
+  const flowEnd = (body: string): number => {
+    let quote = "";
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && body[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'")) {
+        const before = body.slice(0, i).trimEnd();
+        if (!before || /[!,[]$/.test(before)) quote = ch;
+      } else if (!quote && ch === "]") return i;
+    }
+    return -1;
+  };
   let inPackages = false;
+  let flowBody: string | undefined;
   for (const rawLine of content.split(/\r?\n/)) {
-    const noComment = rawLine.replace(/#.*$/, "");
+    const noComment = stripYamlComment(rawLine);
+    if (flowBody !== undefined) {
+      flowBody += `\n${noComment}`;
+      const end = flowEnd(flowBody);
+      if (end >= 0) {
+        for (const item of splitFlowItems(flowBody.slice(0, end))) decodeScalar(item);
+        flowBody = undefined;
+        inPackages = false;
+      }
+      continue;
+    }
     if (!noComment.trim()) continue;
+    const flowStart = /^\s*packages\s*:\s*\[(.*)$/.exec(noComment);
+    if (flowStart) {
+      const end = flowEnd(flowStart[1]!);
+      if (end >= 0) {
+        for (const item of splitFlowItems(flowStart[1]!.slice(0, end))) decodeScalar(item);
+        inPackages = false;
+      } else {
+        flowBody = flowStart[1]!;
+        inPackages = true;
+      }
+      continue;
+    }
     if (/^\s*packages\s*:\s*$/.test(noComment)) {
       inPackages = true;
       continue;
@@ -871,15 +982,11 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       }
       const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(noComment);
       if (!itemMatch) continue;
-      let val = itemMatch[1]!.trim();
-      if ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"'))) {
-        val = val.slice(1, -1);
-      }
-      val = val.trim();
-      if (!val) continue;
-      if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
-      else includes.push(normalizeRelPosix(val));
+      decodeScalar(itemMatch[1]!);
     }
+  }
+  if (flowBody !== undefined) {
+    for (const item of splitFlowItems(flowBody)) decodeScalar(item);
   }
   return includes.length > 0 ? { includes, excludes } : undefined;
 }
