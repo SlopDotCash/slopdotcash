@@ -39,9 +39,10 @@ const baseUnitsPattern = /^[1-9][0-9]{0,38}$/u;
 export function reportDepositStatus(value: unknown): ReportDepositStatus | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const { state, amount, payPath } = value as Record<string, unknown>;
-  if (typeof state !== "string" || !Object.hasOwn(statusText, state)) return null;
+  const recorded = typeof state === "string" ? state.trim().toLowerCase() : "";
+  if (!Object.hasOwn(statusText, recorded)) return null;
   return {
-    state: state as ReportDepositState,
+    state: recorded as ReportDepositState,
     amountText: typeof amount === "string" && baseUnitsPattern.test(amount) ? `${formatBaseUnits({ value: BigInt(amount), decimals: slopDecimals })} SLOP` : null,
     payPath: typeof payPath === "string" && payPathPattern.test(payPath) ? payPath : null,
   };
