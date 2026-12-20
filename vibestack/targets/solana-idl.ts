@@ -788,7 +788,17 @@ export function validateCodamaParity(
   );
   const ixByNorm = new Map<string, CodamaInstructionNode>();
   for (const ix of program.instructions) {
-    ixByNorm.set(normalizeName(ix.name), ix);
+    const ixNorm = normalizeName(ix.name);
+    if (ixByNorm.has(ixNorm)) {
+      issues.push({
+        code: "instruction-undocumented",
+        severity: "error",
+        subject: ix.name,
+        message: `Codama instruction "${ix.name}" is declared more than once; each instruction name may be declared only once`,
+      });
+    } else {
+      ixByNorm.set(ixNorm, ix);
+    }
   }
 
   const matchedIxs = new Set<string>();
@@ -830,7 +840,20 @@ export function validateCodamaParity(
     }
 
     const ixAccountNames = new Set(ix.accounts.map((a) => normalizeName(a.name)));
-    const ixArgsByNorm = new Map(ix.arguments.map((a) => [normalizeName(a.name), a]));
+    const ixArgsByNorm = new Map<string, CodamaInstructionArgumentNode>();
+    for (const arg of ix.arguments) {
+      const argNorm = normalizeName(arg.name);
+      if (ixArgsByNorm.has(argNorm)) {
+        issues.push({
+          code: "arg-extra",
+          severity: "error",
+          subject: `${ix.name}.${arg.name}`,
+          message: `Codama instruction "${ix.name}" declares argument "${arg.name}" more than once; each argument name may be declared only once`,
+        });
+      } else {
+        ixArgsByNorm.set(argNorm, arg);
+      }
+    }
     const matchedArgs = new Set<string>();
 
     for (const p of t.params) {
