@@ -119,11 +119,40 @@ describe("package managers", () => {
     expect(shellWrites("cd gen && yarn why lodash", "/repo")).toEqual([]);
   });
 
+  it("counts a hyphenated attached short-option value as its destination", () => {
+    expect(shellWrites("pip install -ttest-traces requests", "/repo")).toEqual(["/repo/test-traces"]);
+    expect(shellWrites("conda create -ptest-traces python=3.12", "/repo")).toEqual(["/repo/test-traces"]);
+    expect(shellWrites("composer -dtest-traces install", "/repo")).toEqual(["/repo/test-traces/vendor"]);
+    expect(shellWrites("pnpm -Cgen-app add lodash", "/repo")).toEqual(["/repo/gen-app/package.json", "/repo/gen-app/pnpm-lock.yaml", "/repo/gen-app/node_modules"]);
+    expect(shellWrites("composer -working-dir=gen require a/b", "/repo")).toEqual(["/repo/gen/composer.json", "/repo/gen/composer.lock", "/repo/gen/vendor"]);
+    expect(shellWrites("nuget restore -PackagesDirectory gen/packages", "/repo")).toEqual(["/repo/gen/packages"]);
+  });
+
+  it("counts every destination a command names, not just the last", () => {
+    expect(shellWrites("gem install -i gen/gems -n gen/bin rake", "/repo")).toEqual(["/repo/gen/gems", "/repo/gen/bin"]);
+    expect(shellWrites("gem install --install-dir gen/gems --bindir gen/bin rake", "/repo")).toEqual(["/repo/gen/gems", "/repo/gen/bin"]);
+  });
+
+  it("counts the manifest a project-creating subcommand writes", () => {
+    expect(shellWrites("cd gen && npm init -y", "/repo")).toEqual(["/repo/gen/package.json"]);
+    expect(shellWrites("cd gen && yarn init -y", "/repo")).toEqual(["/repo/gen/package.json"]);
+    expect(shellWrites("cd gen && pnpm init", "/repo")).toEqual(["/repo/gen/package.json"]);
+    expect(shellWrites("cd gen && bun init -y", "/repo")).toEqual(["/repo/gen/package.json"]);
+    expect(shellWrites("cd gen && cargo init", "/repo")).toEqual(["/repo/gen/Cargo.toml"]);
+    expect(shellWrites("cargo new gen/app", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("cd gen && go mod init example.com/x", "/repo")).toEqual(["/repo/gen/go.mod"]);
+    expect(shellWrites("npm create vite@latest gen/app", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("pnpm create vite gen/app", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("npm init vite@latest gen/app", "/repo")).toEqual(["/repo/gen/app"]);
+  });
+
   it("asks before installing into recorded evidence", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
     expect(kind("cd test/traces && npm install")).toBe("ask");
     expect(kind("pip install --target test/traces requests")).toBe("ask");
     expect(kind("composer -d test/traces install")).toBe("ask");
+    expect(kind("pip install -ttest/traces requests")).toBe("ask");
+    expect(kind("cd test/traces && npm init -y")).toBe("ask");
     expect(kind("cd src && npm install")).toBe("allow");
   });
 });
