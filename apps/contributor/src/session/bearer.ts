@@ -44,12 +44,13 @@ export function claimsTimely(issuedAt: number, expiresAt: number, now: number, o
 //@ pure
 export function roleKept(role: string, operatorListed: boolean): boolean {
   //@ ensures \result === (role !== "operator" || operatorListed)
-  return role !== "operator" || operatorListed;
+  return role.trim().toLowerCase() !== "operator" || operatorListed;
 }
 
 /** @throws {never} */
 //@ pure
 export function writerRole(role: string): boolean {
   //@ ensures \result === (role === "contributor" || role === "project_owner" || role === "operator")
-  return role === "contributor" || role === "project_owner" || role === "operator";
+  const named = role.trim().toLowerCase();
+  return named === "contributor" || named === "project_owner" || named === "operator";
 }
