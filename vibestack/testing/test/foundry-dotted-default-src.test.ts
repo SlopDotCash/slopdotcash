@@ -27,6 +27,10 @@ describe("foundry dotted default src (spec/governance.md, \"Story: Complete the 
       expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.writeFileSync(path.join(root, "foundry.toml"), '[profile.ci]\nsrc = "ci-src"\n[profile.default]\nsrc = "contracts"\n');
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "foundry.toml"), '[profile]\ndefault.src = "contracts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "foundry.toml"), '[profile]\n"ci".src = "ci-src"\n"default".\'src\' = "contracts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
