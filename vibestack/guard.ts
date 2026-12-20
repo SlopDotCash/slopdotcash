@@ -301,33 +301,33 @@ interface PackageTool {
 const JS_VALUES = ["registry", "cache", "cache-dir", "userconfig", "globalconfig", "tag", "otp", "proxy", "https-proxy", "cert", "key", "cafile", "loglevel", "reporter", "filter", "workspace", "save-prefix", "before", "store-dir", "virtual-store-dir", "modules-dir", "node-linker", "hoist-pattern", "public-hoist-pattern", "catalog-mode", "resolution-mode", "mode", "supported-architectures", "cpu", "os", "libc", "engine-strict", "script-shell", "init-module", "global-folder", "global-dir", "prefix", "cwd", "dir"];
 const PACKAGES: Record<string, PackageTool> = {
   npm: {
-    subs: { install: ["package.json", "package-lock.json", "node_modules"], i: ["package.json", "package-lock.json", "node_modules"], add: ["package.json", "package-lock.json", "node_modules"], ci: ["node_modules"], uninstall: ["package.json", "package-lock.json", "node_modules"], remove: ["package.json", "package-lock.json", "node_modules"], rm: ["package.json", "package-lock.json", "node_modules"], un: ["package.json", "package-lock.json", "node_modules"], update: ["package.json", "package-lock.json", "node_modules"], up: ["package.json", "package-lock.json", "node_modules"], dedupe: ["package-lock.json", "node_modules"], prune: ["node_modules"], rebuild: ["node_modules"], link: ["node_modules"], unlink: ["node_modules"], version: ["package.json", "package-lock.json"], "audit fix": ["package.json", "package-lock.json", "node_modules"], "pkg set": ["package.json"], "pkg delete": ["package.json"] },
+    subs: { init: ["package.json"], install: ["package.json", "package-lock.json", "node_modules"], i: ["package.json", "package-lock.json", "node_modules"], add: ["package.json", "package-lock.json", "node_modules"], ci: ["node_modules"], uninstall: ["package.json", "package-lock.json", "node_modules"], remove: ["package.json", "package-lock.json", "node_modules"], rm: ["package.json", "package-lock.json", "node_modules"], un: ["package.json", "package-lock.json", "node_modules"], update: ["package.json", "package-lock.json", "node_modules"], up: ["package.json", "package-lock.json", "node_modules"], dedupe: ["package-lock.json", "node_modules"], prune: ["node_modules"], rebuild: ["node_modules"], link: ["node_modules"], unlink: ["node_modules"], version: ["package.json", "package-lock.json"], "audit fix": ["package.json", "package-lock.json", "node_modules"], "pkg set": ["package.json"], "pkg delete": ["package.json"] },
     base: ["prefix"], values: JS_VALUES, valueShort: "w", global: ["global"], globalShort: "g",
   },
   pnpm: {
-    subs: { install: ["package.json", "pnpm-lock.yaml", "node_modules"], i: ["package.json", "pnpm-lock.yaml", "node_modules"], add: ["package.json", "pnpm-lock.yaml", "node_modules"], remove: ["package.json", "pnpm-lock.yaml", "node_modules"], rm: ["package.json", "pnpm-lock.yaml", "node_modules"], update: ["package.json", "pnpm-lock.yaml", "node_modules"], up: ["package.json", "pnpm-lock.yaml", "node_modules"], dedupe: ["pnpm-lock.yaml", "node_modules"], prune: ["node_modules"], rebuild: ["node_modules"], fetch: ["node_modules"], import: ["pnpm-lock.yaml"], patch: ["package.json", "patches"], "patch-commit": ["package.json", "patches"], "approve-builds": ["package.json"], link: ["node_modules"], unlink: ["node_modules"], "audit fix": ["package.json", "pnpm-lock.yaml"] },
+    subs: { init: ["package.json"], install: ["package.json", "pnpm-lock.yaml", "node_modules"], i: ["package.json", "pnpm-lock.yaml", "node_modules"], add: ["package.json", "pnpm-lock.yaml", "node_modules"], remove: ["package.json", "pnpm-lock.yaml", "node_modules"], rm: ["package.json", "pnpm-lock.yaml", "node_modules"], update: ["package.json", "pnpm-lock.yaml", "node_modules"], up: ["package.json", "pnpm-lock.yaml", "node_modules"], dedupe: ["pnpm-lock.yaml", "node_modules"], prune: ["node_modules"], rebuild: ["node_modules"], fetch: ["node_modules"], import: ["pnpm-lock.yaml"], patch: ["package.json", "patches"], "patch-commit": ["package.json", "patches"], "approve-builds": ["package.json"], link: ["node_modules"], unlink: ["node_modules"], "audit fix": ["package.json", "pnpm-lock.yaml"] },
     operandSubs: { deploy: "" }, base: ["dir", "cwd"], baseShort: "C", dest: ["global-dir"], values: JS_VALUES, valueShort: "wF", global: ["global"], globalShort: "g",
   },
   yarn: {
-    subs: { install: ["package.json", "yarn.lock", "node_modules"], add: ["package.json", "yarn.lock", "node_modules"], remove: ["package.json", "yarn.lock", "node_modules"], up: ["package.json", "yarn.lock", "node_modules"], upgrade: ["package.json", "yarn.lock", "node_modules"], import: ["yarn.lock"], dedupe: ["yarn.lock", "node_modules"], link: ["node_modules"], unlink: ["node_modules"], "set version": [".yarnrc.yml", ".yarn"], "plugin import": [".yarnrc.yml", ".yarn"] },
+    subs: { init: ["package.json"], install: ["package.json", "yarn.lock", "node_modules"], add: ["package.json", "yarn.lock", "node_modules"], remove: ["package.json", "yarn.lock", "node_modules"], up: ["package.json", "yarn.lock", "node_modules"], upgrade: ["package.json", "yarn.lock", "node_modules"], import: ["yarn.lock"], dedupe: ["yarn.lock", "node_modules"], link: ["node_modules"], unlink: ["node_modules"], "set version": [".yarnrc.yml", ".yarn"], "plugin import": [".yarnrc.yml", ".yarn"] },
     base: ["cwd", "prefix"], dest: ["global-folder"], values: JS_VALUES, global: ["global"], globalShort: "g",
   },
   bun: {
-    subs: { install: ["package.json", "bun.lock", "bun.lockb", "node_modules"], i: ["package.json", "bun.lock", "bun.lockb", "node_modules"], add: ["package.json", "bun.lock", "bun.lockb", "node_modules"], remove: ["package.json", "bun.lock", "bun.lockb", "node_modules"], rm: ["package.json", "bun.lock", "bun.lockb", "node_modules"], update: ["package.json", "bun.lock", "bun.lockb", "node_modules"], patch: ["package.json", "patches"], link: ["node_modules"], unlink: ["node_modules"] },
+    subs: { init: ["package.json"], install: ["package.json", "bun.lock", "bun.lockb", "node_modules"], i: ["package.json", "bun.lock", "bun.lockb", "node_modules"], add: ["package.json", "bun.lock", "bun.lockb", "node_modules"], remove: ["package.json", "bun.lock", "bun.lockb", "node_modules"], rm: ["package.json", "bun.lock", "bun.lockb", "node_modules"], update: ["package.json", "bun.lock", "bun.lockb", "node_modules"], patch: ["package.json", "patches"], link: ["node_modules"], unlink: ["node_modules"] },
     base: ["cwd"], values: [...JS_VALUES, "backend", "concurrent-scripts", "network-concurrency"], global: ["global"], globalShort: "g",
   },
   deno: {
-    subs: { add: ["deno.json", "deno.lock"], remove: ["deno.json", "deno.lock"], vendor: ["vendor"] },
+    subs: { init: ["deno.json"], add: ["deno.json", "deno.lock"], remove: ["deno.json", "deno.lock"], vendor: ["vendor"] },
     destSubs: ["install"], dest: ["root"], values: ["config", "lock", "import-map", "node-modules-dir"], valueShort: "c", global: ["global"], globalShort: "g",
   },
   cargo: {
-    subs: { add: ["Cargo.toml", "Cargo.lock"], remove: ["Cargo.toml", "Cargo.lock"], rm: ["Cargo.toml", "Cargo.lock"], update: ["Cargo.lock"], "generate-lockfile": ["Cargo.lock"] },
-    destSubs: ["install"], operandSubs: { vendor: "vendor" }, fileBase: ["manifest-path"], dest: ["root"],
+    subs: { init: ["Cargo.toml"], add: ["Cargo.toml", "Cargo.lock"], remove: ["Cargo.toml", "Cargo.lock"], rm: ["Cargo.toml", "Cargo.lock"], update: ["Cargo.lock"], "generate-lockfile": ["Cargo.lock"] },
+    destSubs: ["install"], operandSubs: { vendor: "vendor", new: "" }, fileBase: ["manifest-path"], dest: ["root"],
     values: ["features", "package", "bin", "example", "test", "bench", "target", "target-dir", "registry", "index", "git", "branch", "tag", "rev", "path", "version", "vers", "message-format", "color", "config", "jobs", "profile", "sync"],
     valueShort: "FpZ",
   },
   go: {
-    subs: { get: ["go.mod", "go.sum"], "mod tidy": ["go.mod", "go.sum"], "mod edit": ["go.mod"], "mod vendor": ["vendor"], "work use": ["go.work"], "work edit": ["go.work"], "work sync": ["go.work.sum"] },
+    subs: { get: ["go.mod", "go.sum"], "mod init": ["go.mod"], "work init": ["go.work"], "mod tidy": ["go.mod", "go.sum"], "mod edit": ["go.mod"], "mod vendor": ["vendor"], "work use": ["go.work"], "work edit": ["go.work"], "work sync": ["go.work.sum"] },
     baseShort: "C", fileBase: ["modfile"], values: ["tags", "mod", "overlay", "exec", "toolexec", "compiler", "gccgoflags", "gcflags", "ldflags", "asmflags", "pkgdir", "installsuffix", "buildmode", "covermode", "coverpkg"],
   },
   pip: {
@@ -337,14 +337,14 @@ const PACKAGES: Record<string, PackageTool> = {
     valueShort: "ifcre", global: ["user"],
   },
   uv: {
-    subs: { add: ["pyproject.toml", "uv.lock", ".venv"], remove: ["pyproject.toml", "uv.lock", ".venv"], sync: ["uv.lock", ".venv"], lock: ["uv.lock"], "pip sync": [".venv"], "pip uninstall": [".venv"] },
+    subs: { init: ["pyproject.toml"], add: ["pyproject.toml", "uv.lock", ".venv"], remove: ["pyproject.toml", "uv.lock", ".venv"], sync: ["uv.lock", ".venv"], lock: ["uv.lock"], "pip sync": [".venv"], "pip uninstall": [".venv"] },
     destSubs: ["tool install"], operandSubs: { venv: ".venv" }, base: ["project", "directory"], baseShort: "C",
     dest: ["target", "prefix", "tool-dir", "install-dir"], fileDest: ["output-file"], fileDestShort: "o",
     values: ["python", "index-url", "extra-index-url", "index", "default-index", "find-links", "constraint", "requirement", "editable", "config-settings", "platform", "python-platform", "python-version", "resolution", "prerelease", "fork-strategy", "exclude-newer", "cache-dir", "config-file", "keyring-provider", "extra", "group", "only-group", "no-group", "package", "member", "script", "with", "with-requirements", "from", "index-strategy", "torch-backend", "cuda-driver-version", "link-mode"],
     valueShort: "pcre", global: ["system", "user"],
   },
   poetry: {
-    subs: { add: ["pyproject.toml", "poetry.lock", ".venv"], remove: ["pyproject.toml", "poetry.lock", ".venv"], update: ["poetry.lock", ".venv"], lock: ["poetry.lock"], install: ["poetry.lock", ".venv"], sync: ["poetry.lock", ".venv"], export: [] },
+    subs: { init: ["pyproject.toml"], add: ["pyproject.toml", "poetry.lock", ".venv"], remove: ["pyproject.toml", "poetry.lock", ".venv"], update: ["poetry.lock", ".venv"], lock: ["poetry.lock"], install: ["poetry.lock", ".venv"], sync: ["poetry.lock", ".venv"], export: [] },
     base: ["directory"], baseShort: "C", fileDest: ["output"], fileDestShort: "o",
     values: ["python", "extras", "group", "source", "format", "without", "with", "only"], valueShort: "E",
   },
@@ -371,7 +371,7 @@ const PACKAGES: Record<string, PackageTool> = {
     valueShort: "j",
   },
   composer: {
-    subs: { require: ["composer.json", "composer.lock", "vendor"], remove: ["composer.json", "composer.lock", "vendor"], update: ["composer.lock", "vendor"], install: ["vendor"], "dump-autoload": ["vendor"], dumpautoload: ["vendor"], bump: ["composer.json"] },
+    subs: { init: ["composer.json"], require: ["composer.json", "composer.lock", "vendor"], remove: ["composer.json", "composer.lock", "vendor"], update: ["composer.lock", "vendor"], install: ["vendor"], "dump-autoload": ["vendor"], dumpautoload: ["vendor"], bump: ["composer.json"] },
     base: ["working-dir"], baseShort: "d",
     values: ["repository", "ignore-platform-req"],
   },
@@ -420,14 +420,21 @@ function packageWrites(words: string[], dir: string): string[] {
     const hits = [...long.keys()].filter((known) => known.startsWith(name));
     return hits.length === 1 ? hits[0]! : name;
   };
-  let base = dir, explicitBase = false, dest: string | undefined, fileDest: string | undefined;
+  let base = dir, explicitBase = false, fileDest: string | undefined;
+  const dests: string[] = [];
   let dry = false, global = false, noSave = false, lockOnly = false, auditFix = false, pythonEnv: string | undefined;
   const operands: string[] = [];
   for (let at = 0; at < rest.length; at++) {
     const word = rest[at]!;
     if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
     if (!word.startsWith("-") || word === "-") { operands.push(word); continue; }
-    const longWord = /^--/.test(word) || (/^-[A-Za-z][A-Za-z-]*=/.test(word) || /^-[A-Za-z][A-Za-z-]*$/.test(word)) && (word.includes("-", 1) || long.has(resolveLong(word.replace(/^-/, "").split("=")[0]!.toLowerCase())));
+    // A single-dash word is a long option only when its name (or a unique abbreviation of it) is a known one
+    // (`-PackagesDirectory`, `-working-dir=gen`); a hyphenated attached short value (`-ttest-traces`, `-Cgen-app`)
+    // must fall through to the short-cluster parser, or its destination is never recorded.
+    const singleDash = /^-[A-Za-z][A-Za-z-]*(?:=.*)?$/s.test(word) ? word.slice(1).split("=")[0]!.toLowerCase() : undefined;
+    const resolved = singleDash === undefined ? undefined : resolveLong(singleDash);
+    // An abbreviation needs three letters, or a short cluster (`-n gen/bin`, `-i gen/gems`) reads as one.
+    const longWord = /^--/.test(word) || (singleDash !== undefined && (long.has(singleDash) || (singleDash.length >= 3 && resolved !== singleDash && long.has(resolved!))));
     if (longWord) {
       const [raw, attached] = word.replace(/^-+/, "").split(/=(.*)/s, 2) as [string, string?];
       const name = resolveLong(raw.toLowerCase());
@@ -440,7 +447,7 @@ function packageWrites(words: string[], dir: string): string[] {
       else if (name === "fix") auditFix = attached !== "false";
       else if (kind === "base" && value) { base = path.resolve(dir, value); explicitBase = true; }
       else if (kind === "fileBase" && value) { base = path.resolve(dir, path.dirname(value)); explicitBase = true; }
-      else if (kind === "dest" && value) dest = path.resolve(dir, value);
+      else if (kind === "dest" && value) dests.push(path.resolve(dir, value));
       else if (kind === "fileDest" && value) fileDest = path.resolve(dir, value);
       else if (kind === "global") global = attached !== "false";
       else if (name === "python" && value && verb === "uv") pythonEnv = path.resolve(dir, path.dirname(path.dirname(value)));
@@ -455,20 +462,25 @@ function packageWrites(words: string[], dir: string): string[] {
       if (!kind) continue;
       const value = cluster.slice(i + 1).replace(/^=/, "") || rest[++at];
       if (kind === "base" && value) { base = path.resolve(dir, value); explicitBase = true; }
-      else if (kind === "dest" && value) dest = path.resolve(dir, value);
+      else if (kind === "dest" && value) dests.push(path.resolve(dir, value));
       else if (kind === "fileDest" && value) fileDest = path.resolve(dir, value);
       break;
     }
   }
   if (dry || !operands.length) return [];
-  if (operands[0] === "global") return dest ? [dest] : explicitBase ? [base] : [];
+  const uniqueDests = [...new Set(dests)];
+  if (operands[0] === "global") return uniqueDests.length ? uniqueDests : explicitBase ? [base] : [];
   const pair = operands.slice(0, 2).join(" ");
   if (fileDest && ((verb === "uv" && pair === "pip compile") || (verb === "poetry" && operands[0] === "export"))) return [fileDest];
-  if (tool.destSubs?.includes(pair) || tool.destSubs?.includes(operands[0]!)) return dest ? [dest] : [];
+  if (tool.destSubs?.includes(pair) || tool.destSubs?.includes(operands[0]!)) return uniqueDests;
+  // `npm create vite@latest gen/app` (and the `npm init <starter>` alias) scaffolds the directory named after
+  // the starter, or the project directory itself when none is named.
+  if (["npm", "pnpm", "yarn", "bun"].includes(verb) && (operands[0] === "create" || (verb === "npm" && operands[0] === "init" && operands[1] !== undefined)))
+    return [path.resolve(base, operands[2] ?? ".")];
   const operandSub = tool.operandSubs?.[operands[0]!];
   if (operandSub !== undefined) return [path.resolve(dir, operands[1] ?? operandSub)];
   if (verb === "uv" && pair === "pip install") {
-    if (dest) return [dest];
+    if (uniqueDests.length) return uniqueDests;
     if (global) return [];
     return [path.join(pythonEnv ?? base, ".venv")];
   }
@@ -477,11 +489,11 @@ function packageWrites(words: string[], dir: string): string[] {
   let files = tool.subs[pair] ?? tool.subs[operands[0]!];
   if (!files && operands[0] === "audit" && auditFix) files = tool.subs["audit fix"];
   if (!files) return [];
-  if (verb === "nuget" && dest) return [dest];
-  if (global) return dest ? [dest] : explicitBase ? [base] : [];
+  if (verb === "nuget" && uniqueDests.length) return uniqueDests;
+  if (global) return uniqueDests.length ? uniqueDests : explicitBase ? [base] : [];
   if (lockOnly) files = files.filter((file) => /lock/i.test(file));
   if (noSave) files = files.filter((file) => /^(?:node_modules|vendor|\.venv|obj)$/.test(file));
-  return [...files.map((file) => path.join(base, file)), ...(dest ? [dest] : [])];
+  return [...files.map((file) => path.join(base, file)), ...uniqueDests];
 }
 
 /** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a package manager rewrites, each resolved where it runs. */
