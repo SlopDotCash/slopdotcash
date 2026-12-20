@@ -1,0 +1,23 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("cocoapods local pod discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers local pods declared with a path in the Podfile", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pods-"));
+    try {
+      for (const dir of ["libs/one", "libs/two", "libs/old"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Mod.swift"), "public let value = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "Podfile"), "platform :ios, '15.0'\ntarget 'App' do\n  pod 'One', :path => 'libs/one'\n  pod 'Two', path: 'libs/two'\n  # pod 'Old', :path => 'libs/old'\n  pod 'Remote', '~> 1.0'\nend\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.rmSync(path.join(root, "Podfile"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
