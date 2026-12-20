@@ -962,14 +962,14 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
-function parsePantsSourceRootDirs(root: string): string[] {
+function parsePantsSourceRootDirs(root: string): { dirs: string[]; excludes: string[] } {
   const pantsPath = path.join(root, "pants.toml");
-  if (!fs.existsSync(pantsPath)) return [];
+  if (!fs.existsSync(pantsPath)) return { dirs: [], excludes: [] };
   let text: string;
   try {
     text = fs.readFileSync(pantsPath, "utf8");
   } catch {
-    return [];
+    return { dirs: [], excludes: [] };
   }
   const expandSegments = (segments: string[]): string[] => {
     let current = [""];
@@ -1020,9 +1020,12 @@ function parsePantsSourceRootDirs(root: string): string[] {
       else includes.push(clean);
     }
   }
-  return [...new Set(includes)].filter(
-    (dir) => !excludes.some((ex) => dir === ex || dir.startsWith(`${ex}/`)),
-  );
+  return {
+    dirs: [...new Set(includes)].filter(
+      (dir) => !excludes.some((ex) => dir === ex || dir.startsWith(`${ex}/`)),
+    ),
+    excludes: [...new Set(excludes)],
+  };
 }
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
@@ -1033,7 +1036,7 @@ function hasDirectPythonFiles(dirPath: string): boolean {
   return false;
 }
 
-function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
+function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): { dirs: string[]; ignoreDirs: string[] } {
   const dirs = new Set<string>();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
@@ -1113,7 +1116,8 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     candidate(`${gradleMod}/src/main`);
   }
 
-  for (const pantsDir of parsePantsSourceRootDirs(root)) {
+  const pants = parsePantsSourceRootDirs(root);
+  for (const pantsDir of pants.dirs) {
     candidate(pantsDir);
   }
 
@@ -1131,7 +1135,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
       }
     }
   }
-  return [...dirs].sort();
+  return { dirs: [...dirs].sort(), ignoreDirs: [...ignoreDirs, ...pants.excludes] };
 }
 
 function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly string[], out: string[]): void {
@@ -1669,9 +1673,11 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
     ...(options?.ignoreDirs ?? []).map((d) => normalizeRelPosix(d.trim())).filter(Boolean),
   ];
 
-  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs);
+  const discovered = options?.scanDirs ? undefined : discoverSrcDirs(resolvedRoot, ignoreDirs);
+  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discovered!.dirs;
+  const walkIgnoreDirs = discovered ? discovered.ignoreDirs : ignoreDirs;
   const rawFiles: string[] = [];
-  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, ignoreDirs, rawFiles);
+  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, walkIgnoreDirs, rawFiles);
   const files = [...new Set(rawFiles)].sort();
 
   const byService = new Map<string, ExternalServiceReference[]>();
