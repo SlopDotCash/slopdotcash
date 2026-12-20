@@ -273,11 +273,162 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** One placement command's arguments read as the tool reads them: operands, and each option's value (or true for a flag). */
+interface PlacementScan { operands: string[]; options: Map<string, string | true> }
+
+/**
+ * Scan a placement tool's arguments past its settings' values, so `cp -S .bak src gen/dst` writes only what it names:
+ * `--target-directory=gen`, `--target-directory gen`, `-t gen`, `-tgen` and `-rtgen` all name the same directory, a
+ * long option that takes an optional value (`--backup`, `--preserve`) takes it only attached, and `--` ends the options.
+ */
+function placementScan(args: string[], longValues: Set<string>, shortValues: string): PlacementScan {
+  const operands: string[] = [], options = new Map<string, string | true>();
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) options.set(name, word.slice(eq + 1));
+      else if (longValues.has(name) && at + 1 < args.length) options.set(name, args[++at]!);
+      else options.set(name, true);
+      continue;
+    }
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if (shortValues.includes(letter)) {
+        const attached = word.slice(i + 1);
+        if (attached) options.set(letter, attached.replace(/^=/, ""));
+        else if (at + 1 < args.length) options.set(letter, args[++at]!);
+        break;
+      }
+      options.set(letter, true);
+    }
+  }
+  return { operands, options };
+}
+
+/** Whether a destination is somewhere else: `host:path`, `user@host:path`, `rsync://…`, a daemon's `host::module`. */
+const placementRemote = (operand: string) => /^[^\s/:]+::/.test(operand) || /^[a-z][a-z0-9+.-]*:\/\//i.test(operand) || /^[^/\s]+:/.test(operand);
+
+/** The last component of a path operand, trailing slashes taken off: what a copy into a directory is called there. */
+const placementBase = (operand: string, remote = false) => {
+  const local = remote && placementRemote(operand) ? operand.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]+/i, "").replace(/^[^/\s]+:/, "") : operand;
+  return path.basename(local.replace(/\/+$/, "")) || local;
+};
+
+/** A destination inside a directory operand: `gen/` and `gen` both hold `src/foo.txt` as `gen/foo.txt`. */
+const placementIn = (dir: string, operand: string, remote = false) => `${dir.replace(/\/+$/, "")}/${placementBase(operand, remote)}`;
+
+/** The backup a `-b`/`--backup`/`-S` placement leaves beside each destination, unless backups are turned off. */
+function placementBackups(dests: string[], { options }: PlacementScan, suffixImpliesBackup: boolean): string[] {
+  const backup = options.get("backup");
+  if (backup === "none" || backup === "off") return [];
+  if (!options.has("b") && backup === undefined && !(suffixImpliesBackup && (options.has("S") || options.has("suffix")))) return [];
+  const suffix = options.get("S") ?? options.get("suffix");
+  const ending = typeof suffix === "string" ? suffix : backup === "numbered" || backup === "t" || backup === "existing" || backup === "nil" ? ".~1~" : "~";
+  return dests.map((dest) => dest + ending);
+}
+
+/**
+ * Where a copy-shaped command (`cp`, `mv`, `install`, `ln`, `scp`, `rsync`) puts each source: into the
+ * `-t`/`--target-directory` directory when one is named, else the last operand — a directory holding every source by
+ * its basename when there are several or it ends in a slash, the destination itself for a single source. With
+ * `--parents` the source's whole path is kept under the directory. A remote destination writes nothing here.
+ */
+function placementDests(scan: PlacementScan, remote: boolean, backups: "coreutils" | "rsync" | "none" = "coreutils", contentsSlash = false): string[] {
+  const { operands, options } = scan;
+  const target = options.get("t") ?? options.get("target-directory");
+  const sources = typeof target === "string" ? operands : operands.slice(0, -1);
+  const dest = typeof target === "string" ? target : operands.at(-1);
+  if (dest === undefined || !sources.length) return [];
+  if (remote && placementRemote(dest)) return [];
+  const into = typeof target === "string" || sources.length > 1 || dest.endsWith("/");
+  const dests = into
+    ? [...new Set(sources.map((source) => contentsSlash && source.endsWith("/") ? dest.replace(/\/+$/, "") || dest
+      : options.has("parents") ? `${dest.replace(/\/+$/, "")}/${source.replace(/^\.?\//, "")}` : placementIn(dest, source, remote)))]
+    : [dest];
+  return [...dests, ...(backups === "none" ? [] : placementBackups(dests, scan, backups === "coreutils"))];
+}
+
+/**
+ * The files one placement command writes: the destination a copy, move, install, link, `scp` or `rsync` puts each
+ * source at (a link's name, never its target), `dd`'s `of=`, the operands `truncate`, `touch`, `mkdir` and `mkfifo`
+ * create or resize, and `rsync`'s log and batch files. Delegations are read through (`pnpm exec cp …`, `busybox mv …`,
+ * `uv run rsync …`); a dry run, a listing and a remote destination write nothing here.
+ */
+function placementWrites(words: string[]): string[] {
+  let [verb, ...args] = words;
+  for (;;) {
+    if (/^(?:pnpm|npm|yarn|bun)$/.test(verb ?? "")) {
+      let at = 0;
+      while (args[at]?.startsWith("-")) at += RUNNER_VALUES.has(args[at]!) ? 2 : 1;
+      if (!/^(?:exec|dlx|x)$/.test(args[at] ?? "")) break;
+      [verb, ...args] = args.slice(at + 1);
+    } else if (/^(?:npx|bunx|busybox|toybox)$/.test(verb ?? "")) {
+      let at = 0;
+      while (args[at]?.startsWith("-")) at++;
+      [verb, ...args] = args.slice(at);
+    } else if ((verb === "uv" && args[0] === "run") || (verb === "bundle" && args[0] === "exec") || (verb === "pipx" && args[0] === "run")) {
+      let at = 1;
+      while (args[at]?.startsWith("-")) at += /^(?:--with|--python|-p|--from|--spec)$/.test(args[at]!) ? 2 : 1;
+      [verb, ...args] = args.slice(at);
+    } else break;
+    if (verb?.includes("/")) verb = path.basename(verb);
+  }
+  const writes = ((): string[] => {
+    switch (verb) {
+      case "cp": case "gcp": case "mv": case "gmv":
+        return placementDests(placementScan(args, new Set(["target-directory", "suffix"]), "St"), false);
+      case "install": case "ginstall": {
+        const scan = placementScan(args, new Set(["target-directory", "suffix", "mode", "owner", "group", "strip-program"]), "Stmog");
+        return scan.options.has("d") || scan.options.has("directory") ? scan.operands : placementDests(scan, false);
+      }
+      case "ln": case "gln": {
+        const scan = placementScan(args, new Set(["target-directory", "suffix"]), "St");
+        if (scan.operands.length === 1 && !scan.options.has("t") && !scan.options.has("target-directory")) {
+          const dest = placementBase(scan.operands[0]!);
+          return [dest, ...placementBackups([dest], scan, true)];
+        }
+        return placementDests(scan, false);
+      }
+      case "scp":
+        return placementDests(placementScan(args, new Set([]), "PiFolcJS"), true, "none");
+      case "rsync": {
+        const scan = placementScan(args, new Set(["rsh", "rsync-path", "exclude", "include", "exclude-from", "include-from", "files-from", "out-format", "log-file", "password-file", "port", "timeout", "contimeout", "bwlimit", "chmod", "chown", "usermap", "groupmap", "temp-dir", "partial-dir", "backup-dir", "suffix", "filter", "iconv", "address", "sockopts", "max-size", "min-size", "max-delete", "write-batch", "only-write-batch", "read-batch", "block-size", "modify-window", "protocol", "config"]), "efT");
+        if (scan.options.has("n") || scan.options.has("dry-run") || scan.options.has("list-only")) return [];
+        const extra = ["log-file", "write-batch", "only-write-batch"]
+          .map((name) => scan.options.get(name)).filter((value): value is string => typeof value === "string");
+        const backupDir = scan.options.get("backup-dir");
+        if ((scan.options.has("b") || scan.options.has("backup")) && typeof backupDir === "string") extra.push(backupDir);
+        return [...placementDests(scan, true, typeof backupDir === "string" ? "none" : "rsync", true), ...extra];
+      }
+      case "dd": {
+        const of = args.find((arg) => arg.startsWith("of="))?.slice(3);
+        return of ? [of] : [];
+      }
+      case "truncate":
+        return placementScan(args, new Set(["size", "reference"]), "sr").operands;
+      case "touch":
+        return placementScan(args, new Set(["date", "time", "reference"]), "dtrA").operands;
+      case "mkdir": case "gmkdir":
+        return placementScan(args, new Set(["mode"]), "m").operands;
+      case "mkfifo":
+        return placementScan(args, new Set(["mode"]), "m").operands;
+      default:
+        return [];
+    }
+  })();
+  return writes.filter((target) => target && target !== "-" && !/^\/dev\/(?:null|stdout|stderr|full)$/.test(target));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where a placement command (`cp`, `mv`, `install`, `ln`, `scp`, `rsync`, `dd`, `truncate`, `touch`, `mkdir`, `mkfifo`) puts its files, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb ? placementWrites([verb, ...rest]) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
