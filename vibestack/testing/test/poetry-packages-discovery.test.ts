@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { auditExternalServices } from "../../emulate/registry.ts";
 
-describe("poetry packages discovery", () => {
+describe("poetry packages discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
   it("discovers tool.poetry packages with and without a from directory", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-poetry-"));
     try {
@@ -20,6 +20,10 @@ describe("poetry packages discovery", () => {
       expect(auditExternalServices(root).scannedFiles).toBe(1);
       fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry ]\npackages = [{ include = "pkgone", from = "libs" }]\n');
       expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[TOOL.POETRY]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.Poetry]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
       fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\n# packages = [{ include = "pkgthree" }, { include = "pkgtwo", from = "libs" }]\npackages = [{ include = "pkgone", from = "libs" }]\n');
       expect(auditExternalServices(root).scannedFiles).toBe(1);
     } finally {
