@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { auditExternalServices } from "../../emulate/registry.ts";
 
-describe("foundry inline profile src", () => {
+describe("foundry inline profile src (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
   it("reads src from an inline-table default profile instead of falling back to src", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-foundry-inline-"));
     try {
