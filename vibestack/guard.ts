@@ -273,11 +273,291 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * A document or static-site builder's options: the short letters, `--long` names and single-dash `-long` names
+ * (the TeX engines) whose value is a file or directory it writes, the options whose value is an input to skip
+ * over, so `hugo -s site -d gen/out` and `pdflatex -interaction=nonstopmode doc.tex` write only what they name,
+ * and option values worth capturing because a default output is derived from them (a source root, a format).
+ */
+interface DocSpec {
+  short?: string; long?: string[]; single?: string[];
+  skipShort?: string; skipLong?: string[]; skipSingle?: string[];
+  captureShort?: string; captureLong?: string[]; captureSingle?: string[];
+}
+const DOC_OUTPUTS: Record<string, DocSpec> = {
+  hugo: { short: "d", long: ["--destination"], captureShort: "s", captureLong: ["--source"], skipShort: "bte", skipLong: ["--baseURL", "--config", "--theme", "--environment", "--layoutDir", "--contentDir", "--dataDir", "--staticDir", "--cacheDir"] },
+  jekyll: { short: "d", long: ["--destination"], captureShort: "s", captureLong: ["--source"], skipLong: ["--config", "--layouts", "--plugins", "--theme"] },
+  mkdocs: { short: "d", long: ["--site-dir"], skipShort: "f", skipLong: ["--config-file", "--theme", "--theme-dir"] },
+  mdbook: { short: "d", long: ["--dest-dir"], skipShort: "o", skipLong: ["--open"] },
+  zola: { short: "o", long: ["--output-dir"], captureShort: "r", captureLong: ["--root"], skipShort: "u", skipLong: ["--base-url", "--config"] },
+  eleventy: { long: ["--output"], skipLong: ["--input", "--config", "--pathprefix", "--formats", "--port"] },
+  "11ty": { long: ["--output"], skipLong: ["--input", "--config", "--pathprefix", "--formats", "--port"] },
+  vitepress: { long: ["--outDir", "--out-dir"], skipLong: ["--port", "--base", "--config"] },
+  astro: { long: ["--outDir", "--out-dir"], captureLong: ["--root"], skipLong: ["--config", "--port", "--host"] },
+  docusaurus: { long: ["--out-dir", "--outDir"], skipLong: ["--config", "--port", "--host", "--locale"] },
+  asciidoctor: { short: "D", long: ["--destination-dir"], captureShort: "bo", captureLong: ["--backend", "--out-file"], skipShort: "ar", skipLong: ["--attribute", "--require", "--doctype", "--base-dir", "--source-dir"] },
+  typst: { captureShort: "f", captureLong: ["--format"], skipLong: ["--root", "--font-path", "--input", "--package-path", "--package-cache-path", "--cert", "--diagnostic-format"] },
+  latexmk: { single: ["outdir", "output-directory", "auxdir", "aux-directory"], long: ["--outdir", "--output-directory", "--auxdir", "--aux-directory"], captureSingle: ["jobname", "outdir", "output-directory"], captureLong: ["--jobname", "--outdir", "--output-directory"], skipSingle: ["pdflatex", "xelatex", "lualatex", "latex", "interaction", "e", "r"], skipLong: ["--pdflatex", "--interaction"] },
+  tectonic: { short: "o", long: ["--outdir"], skipLong: ["--outfmt", "--format", "--web-bundle", "--bundle", "--target"] },
+  libreoffice: { long: ["--outdir"], captureLong: ["--convert-to"], skipLong: ["--infilter", "--convert-images-to", "--env", "--language"] },
+  soffice: { long: ["--outdir"], captureLong: ["--convert-to"], skipLong: ["--infilter", "--convert-images-to", "--env", "--language"] },
+  unoconv: { short: "o", long: ["--output"], captureShort: "f", captureLong: ["--format"], skipShort: "e", skipLong: ["--export", "--doctype", "--connection", "--template"] },
+  abiword: { short: "o", long: ["--to-name"], captureShort: "t", captureLong: ["--to"], skipLong: ["--plugin", "--import-extension", "--export-extension"] },
+  ssconvert: { skipLong: ["--export-type", "--import-type", "--export-encoding", "--import-encoding"] },
+  quarto: { long: ["--output-dir"], captureLong: ["--output", "--to"], skipLong: ["--profile", "--execute-params", "--log"] },
+  nbconvert: { long: ["--output-dir"], captureLong: ["--to", "--output"], skipLong: ["--template", "--theme", "--config", "--reveal-prefix"] },
+  weasyprint: { skipShort: "s", skipLong: ["--stylesheet", "--base-url", "--encoding", "--media-type", "--pdf-variant", "--pdf-version"] },
+  wkhtmltopdf: { skipLong: ["--page-size", "--page-width", "--page-height", "--margin-top", "--margin-bottom", "--margin-left", "--margin-right", "--encoding", "--zoom", "--dpi", "--header-html", "--footer-html", "--header-center", "--footer-center", "--orientation", "--title", "--user-style-sheet", "--cookie", "--custom-header", "--proxy", "--username", "--password"] },
+  wkhtmltoimage: { skipLong: ["--width", "--height", "--encoding", "--zoom", "--quality", "--format", "--crop-x", "--crop-y", "--crop-w", "--crop-h", "--cookie", "--custom-header", "--proxy", "--username", "--password"] },
+  prince: { short: "o", long: ["--output"], skipShort: "s", skipLong: ["--style", "--baseurl", "--input", "--media", "--page-size", "--pdf-profile", "--license-file"] },
+  makeinfo: { short: "o", long: ["--output"], skipShort: "I", skipLong: ["--include", "--css-ref", "--init-file", "--macro-expand", "--set-customization-variable"] },
+  texi2pdf: { short: "o", long: ["--output"], captureLong: ["--build-dir"], skipShort: "I", skipLong: ["--include", "--command"] },
+  texi2dvi: { short: "o", long: ["--output"], captureLong: ["--build-dir"], skipShort: "I", skipLong: ["--include", "--command"] },
+  "sphinx-build": { short: "wd", long: ["--doctree-dir"], skipShort: "bctjaD", skipLong: ["--builder", "--conf-dir", "--jobs", "--tag", "--define", "--nitpicky"] },
+};
+
+/** One builder command read as getopt reads it: `--output=x`, `--output x`, `-ox`, `-o x`, `-outdir=x` and `-outdir x`, past the input options' values. */
+function docScan(rest: string[], spec: DocSpec): { values: string[]; operands: string[]; captured: Record<string, string[]> } {
+  const { short = "", long = [], single = [], skipShort = "", skipLong = [], skipSingle = [], captureShort = "", captureLong = [], captureSingle = [] } = spec;
+  const values: string[] = [], operands: string[] = [], captured: Record<string, string[]> = {};
+  const capture = (name: string, value: string) => { (captured[name] ??= []).push(value); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("--") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = eq === -1 ? rest[at + 1] : word.slice(eq + 1);
+      if (long.includes(name)) { if (value) values.push(value); if (eq === -1) at++; }
+      else if (captureLong.includes(name)) { if (value) capture(name, value); if (eq === -1) at++; }
+      else if (skipLong.includes(name) && eq === -1) at++;
+      continue;
+    }
+    if (word.startsWith("-") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(1) : word.slice(1, eq);
+      if (single.includes(name) || captureSingle.includes(name) || skipSingle.includes(name)) {
+        const value = eq === -1 ? rest[at + 1] : word.slice(eq + 1);
+        if (single.includes(name) && value) values.push(value);
+        if (captureSingle.includes(name) && value) capture(name, value);
+        if (eq === -1) at++;
+        continue;
+      }
+    }
+    if (word.startsWith("-") && word.length > 1) {
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        const tail = word.slice(j + 1);
+        if (short.includes(letter) || captureShort.includes(letter) || skipShort.includes(letter)) {
+          const value = tail.startsWith("=") ? tail.slice(1) : tail || rest[at + 1];
+          if (short.includes(letter) && value) values.push(value);
+          if (captureShort.includes(letter) && value) capture(letter, value);
+          if (!tail) at++;
+          break;
+        }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  return { values: values.filter((value) => value && value !== "-"), operands, captured };
+}
+
+/** A builder's input with its extension swapped for the output's: `docs/guide.adoc` built as HTML is `docs/guide.html`. */
+const derived = (input: string, extension: string) => input.replace(/\.[^/.]+$/, "") + `.${extension}`;
+/** The first captured value under any of `names`. */
+const first = (captured: Record<string, string[]>, ...names: string[]) => names.map((name) => captured[name]?.[0]).find(Boolean);
+
+/** Where a TeX engine writes: the `-output-directory` (and `-aux-directory`) it is given, and the PDF or DVI named by `-jobname` or the input, inside it. */
+function texWrites(verb: string, rest: string[]): string[] {
+  if (rest.some((word) => /^--?(?:version|help)$/.test(word))) return [];
+  const spec: DocSpec = {
+    single: ["output-directory", "aux-directory"], long: ["--output-directory", "--aux-directory"],
+    captureSingle: ["jobname", "output-format", "output-directory"], captureLong: ["--jobname", "--output-format", "--output-directory"],
+    skipSingle: ["interaction", "fmt", "progname", "translate-file", "cnf-line", "mktex", "shell-escape", "recorder"],
+    skipLong: ["--interaction", "--fmt", "--progname", "--translate-file", "--cnf-line", "--mktex"],
+  };
+  const { values, operands, captured } = docScan(rest, spec);
+  const input = operands.find((operand) => !operand.startsWith("\\"));
+  if (!input) return values;
+  const format = first(captured, "output-format", "--output-format") ?? (verb === "latex" || verb === "platex" || verb === "uplatex" ? "dvi" : "pdf");
+  const job = first(captured, "jobname", "--jobname") ?? path.basename(input).replace(/\.[^/.]+$/, "");
+  const outDir = first(captured, "output-directory", "--output-directory");
+  return [...values, path.posix.join(outDir ?? ".", `${job}.${format}`)];
+}
+
+/**
+ * The files a document or static-site builder writes, through one output-option table plus one predicate per
+ * command-line shape: an output directory a site build fills (a default one when none is named), the file a
+ * converter derives beside its input or in `--outdir`, and the operands a two-operand converter writes last.
+ * Serving, checking, version and stdout forms write nothing the guard can name.
+ */
+function docWrites(verb: string, rest: string[]): string[] {
+  if (rest.some((word) => /^(?:--version|--help|-h)$/.test(word))) return [];
+  const spec = DOC_OUTPUTS[verb];
+  switch (verb) {
+    case "hugo": {
+      if (/^(?:server|new|config|version|help|gen|env|list|mod)$/.test(rest[0] ?? "")) return [];
+      const { values, captured } = docScan(rest, spec!);
+      const source = first(captured, "s", "--source");
+      return values.length ? values : [source ? path.posix.join(source, "public") : "public"];
+    }
+    case "jekyll": {
+      if (rest[0] && rest[0] !== "build") return [];
+      const { values, captured } = docScan(rest.slice(rest[0] === "build" ? 1 : 0), spec!);
+      const source = first(captured, "s", "--source");
+      return values.length ? values : [source ? path.posix.join(source, "_site") : "_site"];
+    }
+    case "mkdocs": {
+      if (rest[0] !== "build") return [];
+      const { values } = docScan(rest.slice(1), spec!);
+      return values.length ? values : ["site"];
+    }
+    case "mdbook": {
+      if (rest[0] && rest[0] !== "build") return [];
+      const { values, operands } = docScan(rest.slice(rest[0] === "build" ? 1 : 0), spec!);
+      return values.length ? values : [operands[0] ? path.posix.join(operands[0], "book") : "book"];
+    }
+    case "zola": {
+      if (rest[0] !== "build") return [];
+      const { values, captured } = docScan(rest.slice(1), spec!);
+      const root = first(captured, "r", "--root");
+      return values.length ? values : [root ? path.posix.join(root, "public") : "public"];
+    }
+    case "eleventy": case "11ty": {
+      const { values } = docScan(rest, spec!);
+      return values.length ? values : ["_site"];
+    }
+    case "vitepress": {
+      if (rest[0] !== "build") return [];
+      const { values, operands } = docScan(rest.slice(1), spec!);
+      return values.length ? values : [path.posix.join(operands[0] ?? ".", ".vitepress", "dist")];
+    }
+    case "astro": {
+      if (rest[0] !== "build") return [];
+      const { values, captured } = docScan(rest.slice(1), spec!);
+      const root = first(captured, "--root");
+      return values.length ? values : [root ? path.posix.join(root, "dist") : "dist"];
+    }
+    case "docusaurus": {
+      if (rest[0] !== "build") return [];
+      const { values, operands } = docScan(rest.slice(1), spec!);
+      return values.length ? values : [operands[0] ? path.posix.join(operands[0], "build") : "build"];
+    }
+    case "gitbook": case "honkit": {
+      if (rest[0] !== "build") return [];
+      const { operands } = docScan(rest.slice(1), {});
+      return [operands[1] ?? (operands[0] ? path.posix.join(operands[0], "_book") : "_book")];
+    }
+    case "sphinx-build": {
+      const { values, operands } = docScan(rest, spec!);
+      return operands.length >= 2 ? [...values, operands.at(-1)!] : values;
+    }
+    case "asciidoctor": {
+      const { values, operands, captured } = docScan(rest, spec!);
+      const outFile = first(captured, "o", "--out-file");
+      if (outFile === "-") return [];
+      const destDir = values[0];
+      if (outFile) return [outFile];
+      const backend = first(captured, "b", "--backend") ?? "html5";
+      const extension = backend.startsWith("docbook") ? "xml" : backend === "manpage" ? "1" : "html";
+      return operands.filter((operand) => operand !== "-").map((input) =>
+        destDir ? path.posix.join(destDir, path.basename(derived(input, extension))) : derived(input, extension));
+    }
+    case "typst": {
+      if (!/^(?:compile|watch)$/.test(rest[0] ?? "")) return [];
+      const { operands, captured } = docScan(rest.slice(1), spec!);
+      const [input, output] = operands;
+      if (!input || input === "-") return output && output !== "-" ? [output] : [];
+      if (output) return output === "-" ? [] : [output];
+      return [derived(input, first(captured, "f", "--format") ?? "pdf")];
+    }
+    case "pdflatex": case "xelatex": case "lualatex": case "latex": case "platex": case "uplatex": case "luajitlatex":
+      return texWrites(verb, rest);
+    case "latexmk": {
+      if (rest.some((word) => /^-(?:c|C)$/.test(word))) return [];
+      const { values, operands, captured } = docScan(rest, spec!);
+      const input = operands[0];
+      if (!input) return values;
+      const job = first(captured, "jobname", "--jobname") ?? path.basename(input).replace(/\.[^/.]+$/, "");
+      const outDir = first(captured, "outdir", "output-directory", "--outdir", "--output-directory");
+      return [...values, path.posix.join(outDir ?? ".", `${job}.pdf`)];
+    }
+    case "tectonic": {
+      const args = rest[0] === "-X" ? rest.slice(1) : rest;
+      if (args[0] && args[0] !== "compile" && !/\.(?:tex|latex)$/.test(args[0]) && args[0].startsWith("-") === false) return [];
+      const { values, operands } = docScan(args[0] === "compile" ? args.slice(1) : args, spec!);
+      const input = operands[0];
+      if (!input) return values;
+      return [...values, path.posix.join(values[0] ?? ".", path.basename(derived(input, "pdf")))];
+    }
+    case "libreoffice": case "soffice": {
+      const { values, operands, captured } = docScan(rest, spec!);
+      const format = first(captured, "--convert-to");
+      if (!format) return [];
+      const extension = format.split(":")[0]!.toLowerCase();
+      const outDir = values[0];
+      return operands.map((input) => path.posix.join(outDir ?? ".", path.basename(derived(input, extension))));
+    }
+    case "unoconv": case "abiword": {
+      const { values, operands, captured } = docScan(rest, spec!);
+      if (values.length) return values;
+      const format = first(captured, "f", "--format", "t", "--to") ?? "pdf";
+      return operands.map((input) => derived(input, format.split(":")[0]!.toLowerCase()));
+    }
+    case "ssconvert": case "weasyprint": case "wkhtmltopdf": case "wkhtmltoimage":
+    case "rst2html": case "rst2html5": case "rst2latex": case "rst2man": case "rst2odt": case "rst2xml": case "docutils": {
+      const { operands } = docScan(rest, spec ?? {});
+      const output = operands.at(-1);
+      return operands.length >= 2 && output && output !== "-" ? [output] : [];
+    }
+    case "prince": {
+      const { values, operands } = docScan(rest, spec!);
+      return values.length ? values : operands.filter((input) => input !== "-").map((input) => derived(input, "pdf"));
+    }
+    case "makeinfo": case "texi2pdf": case "texi2dvi": {
+      const { values, operands, captured } = docScan(rest, spec!);
+      if (values.length) return values;
+      const buildDir = first(captured, "--build-dir");
+      const extension = verb === "makeinfo" ? (rest.includes("--html") ? "html" : "info") : verb === "texi2pdf" ? "pdf" : "dvi";
+      return operands.map((input) => buildDir ? path.posix.join(buildDir, path.basename(derived(input, extension))) : derived(input, extension));
+    }
+    case "quarto": {
+      if (rest[0] !== "render") return [];
+      const { values, operands, captured } = docScan(rest.slice(1), spec!);
+      const output = first(captured, "--output");
+      const outDir = values[0];
+      if (output) return [outDir ? path.posix.join(outDir, output) : output];
+      if (outDir) return [outDir];
+      const input = operands[0];
+      const to = first(captured, "--to");
+      return input && /\.[^/.]+$/.test(input) ? [derived(input, to && to !== "html" ? to : "html")] : ["_book"];
+    }
+    case "jupyter": case "nbconvert": {
+      const args = verb === "jupyter" ? (rest[0] === "nbconvert" ? rest.slice(1) : undefined) : rest;
+      if (!args || args.includes("--stdout")) return [];
+      const { values, operands, captured } = docScan(args, DOC_OUTPUTS.nbconvert!);
+      const output = first(captured, "--output");
+      const outDir = values[0];
+      if (output) return [outDir ? path.posix.join(outDir, output) : output];
+      const to = first(captured, "--to") ?? "html";
+      const extension = ({ script: "py", markdown: "md", latex: "tex", rst: "rst", asciidoc: "adoc" } as Record<string, string>)[to] ?? to;
+      return operands.map((input) => outDir ? path.posix.join(outDir, path.basename(derived(input, extension))) : derived(input, extension));
+    }
+    default:
+      return [];
+  }
+}
+
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the output a document or static-site builder names or derives, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const [docVerb, ...docRest] = command(words);
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...docWrites(docVerb ?? "", docRest)]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
