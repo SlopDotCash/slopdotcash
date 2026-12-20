@@ -63,6 +63,8 @@ describe("shellWrites image tools", () => {
     ["docker build --iidfile gen/image.id -t app .", ["/repo/gen/image.id"]],
     ["docker buildx bake --metadata-file gen/bake.json app", ["/repo/gen/bake.json"]],
     ["docker --context ci build --output type=local,dest=gen/ctx .", ["/repo/gen/ctx"]],
+    ["docker -H tcp://127.0.0.1:2375 build --output type=local,dest=gen/host .", ["/repo/gen/host"]],
+    ["docker -Htcp://127.0.0.1:2375 build --output type=local,dest=gen/host .", ["/repo/gen/host"]],
     ["docker save -o gen/app.tar app:latest", ["/repo/gen/app.tar"]],
     ["docker image save --output=gen/app.tar app", ["/repo/gen/app.tar"]],
     ["docker export --output gen/rootfs.tar app", ["/repo/gen/rootfs.tar"]],

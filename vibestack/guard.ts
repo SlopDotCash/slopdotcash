@@ -376,8 +376,8 @@ function imageSub(args: string[], values: string[] = [], short = ""): [string, s
     const word = args[at]!;
     if (!word.startsWith("-") || word === "-") return [word, args.slice(at + 1)];
     if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2)];
-    if (word.startsWith("--") || (singleDash && word.length > 2)) {
-      const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
+    if (word.startsWith("--")) {
+      const body = word.slice(2), eq = body.indexOf("=");
       if (eq === -1 && takes.has(body)) at++;
       continue;
     }
