@@ -113,8 +113,10 @@ export effect function fileMonth(period: Period) {
   const ledgers = try ClosedMonth
   const inputs: ProjectMonth[] = []
   const projects: Array<{ readonly projectId: string; readonly weightUsdMicro: string; readonly ledgerSha256: string }> = []
+  const seenProjectIds = new Set<string>()
   for (const project of [...sources].sort((a, b) => byText(a.projectId, b.projectId))) {
-    if (project.projectId === "" || projects.some((seen) => seen.projectId === project.projectId)) return invalid(project.projectId, "project")
+    if (project.projectId === "" || seenProjectIds.has(project.projectId)) return invalid(project.projectId, "project")
+    seenProjectIds.add(project.projectId)
     const reserved = decimalAmount(project.reservedUsdMicro)
     if (reserved === undefined) return invalid(project.projectId, "weight")
     const funded = project.usdMicro && project.obligationsCreated && positiveAmount(reserved)
@@ -130,13 +132,15 @@ export effect function fileMonth(period: Period) {
   const totalText = fromAmount(total).toString()
   const sourceDigest = try sha256Hex(JSON.stringify({ period: month, contributorShare: pool.contributorShare, placedBefore: pool.placedBefore, projects, inputs }))
   const result = distribute(period, total, inputs)
+  const partsByProject = new Map<string, (typeof result.projects)[number]>()
+  for (const candidate of result.projects) if (!partsByProject.has(candidate.project)) partsByProject.set(candidate.project, candidate)
   const filing: Filing = {
     period: month,
     sourceDigest,
     contributorShare: pool.contributorShare,
     placedBefore: pool.placedBefore,
     projects: projects.map((project) => {
-      const part = result.projects.find((candidate) => candidate.project === project.projectId)
+      const part = partsByProject.get(project.projectId)
       return { ...project, part: part === undefined ? "0" : fromAmount(part.part).toString(), placed: part === undefined ? "0" : fromAmount(part.placed).toString() }
     }),
     entries: result.entries.map((entry) => ({ githubId: String(entry.actor), role: entry.role === "Maintainer" ? "maintainer" : "contributor", projectId: entry.project, amount: fromAmount(entry.amount).toString() })),
