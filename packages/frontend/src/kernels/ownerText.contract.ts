@@ -11,6 +11,9 @@ export const anUnfundedProjectsOwnTextLosesEachSentenceThatStatesAnAmount = vect
     [["Earn 10M EPYH. Rebuild the node.", "EPYH"], "Rebuild the node."],
     [["Earn 530k $FLYAI. Grow the brain.", "FLYAI"], "Grow the brain."],
     [["Fix issues #40 to #45 in 3 repositories. Uses $FLYAI.", "FLYAI"], "Fix issues #40 to #45 in 3 repositories. Uses $FLYAI."],
+    [["Earn 530k $FLYAI. Grow the brain.", "$FLYAI"], "Grow the brain."],
+    [["Earn 530k FLYAI. Grow the brain.", "$FLYAI"], "Grow the brain."],
+    [["Uses $FLYAI. Build rooms.", "$FLYAI"], "Uses $FLYAI. Build rooms."],
   ],
   ([text, symbol]) => withoutAmounts(text, symbol),
 );
