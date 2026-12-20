@@ -968,7 +968,11 @@ function parseNxSourceDirs(root: string): string[] {
     const clean = raw.trim();
     if (!clean || clean.startsWith("/") || /^[A-Za-z]:[\\/]/.test(clean)) return;
     const rel = normalizeRelPosix(clean);
-    if (!rel || rel === "." || rel.split("/").includes("..")) return;
+    if (rel.split("/").includes("..")) return;
+    if (!rel) {
+      if (/^\.(?:[\\/]+)?$/.test(clean)) dirs.push(".");
+      return;
+    }
     dirs.push(rel);
   };
   const scanProjectJson = (relDir: string, depth: number): void => {
