@@ -273,11 +273,76 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+function djpegWrites(args: string[]): string[] {
+  const safe = (word: string) => word !== "" && !/[*?[\]~$`]/.test(word) && !word.endsWith("/") && ![".", ".."].includes(path.basename(word)) && !word.startsWith("/dev/") && !word.includes("://");
+  const formats: Record<string, string[]> = {
+    "-bmp": ["bmp"], "-os2": ["bmp"], "-gif": ["gif"], "-gif0": ["gif"],
+    "-png": ["png"], "-pnm": ["ppm", "pgm"], "-targa": ["tga"],
+  };
+  const flags = new Set(["-fast", "-grayscale", "-greyscale", "-rgb", "-noicc", "-nosmooth", "-onepass", "-nooverwrite", "-memsrc", "-report", "-strict", "-verbose", "-debug"]);
+  const positionals: string[] = [];
+  let format: string | undefined, outfile: string | undefined, icc: string | undefined;
+  const valueOk = (name: string, value: string): boolean => {
+    switch (name) {
+      case "-colors": case "-quantize": return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 256;
+      case "-scale": {
+        const m = /^(\d+)\/(\d+)$/.exec(value);
+        return m !== null && Number(m[2]) > 0 && (Number(m[1]) * 8) % Number(m[2]) === 0 && Number(m[1]) * 8 / Number(m[2]) >= 1 && Number(m[1]) * 8 / Number(m[2]) <= 16;
+      }
+      case "-precision": return value === "12";
+      case "-dct": return ["int", "fast", "float"].includes(value);
+      case "-dither": return ["fs", "ordered", "none"].includes(value);
+      case "-icc": icc = value; return safe(value) && /\.(?:icc|icm)$/i.test(value);
+      case "-map": return safe(value) && /\.(?:gif|ppm)$/i.test(value);
+      case "-maxmemory": return /^\d+[mM]?$/.test(value) && Number.parseInt(value, 10) > 0;
+      case "-maxscans": return /^\d+$/.test(value) && Number(value) >= 1;
+      case "-outfile": if (outfile !== undefined) return false; outfile = value; return safe(value) && value !== "-";
+      case "-skip": {
+        const m = /^(\d+),(\d+)$/.exec(value);
+        return m !== null && Number(m[1]) <= Number(m[2]);
+      }
+      case "-crop": {
+        const m = /^(\d+)x(\d+)\+(\d+)\+(\d+)$/.exec(value);
+        return m !== null && Number(m[1]) >= 1 && Number(m[2]) >= 1;
+      }
+      default: return false;
+    }
+  };
+  const values = new Set(["-colors", "-quantize", "-scale", "-precision", "-dct", "-dither", "-icc", "-map", "-maxmemory", "-maxscans", "-outfile", "-skip", "-crop"]);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word.startsWith("-") && word !== "-") {
+      if (word === "-version") return [];
+      if (formats[word]) {
+        if (format !== undefined && format !== word) return [];
+        format = word;
+        continue;
+      }
+      if (flags.has(word)) continue;
+      if (!values.has(word)) return [];
+      const value = args[++at];
+      if (value === undefined || !valueOk(word, value)) return [];
+      continue;
+    }
+    positionals.push(word);
+  }
+  if (positionals.length > 1 || outfile === undefined) return [];
+  const input = positionals[0];
+  if (input !== undefined && (!safe(input) || !/\.jpe?g$/i.test(input))) return [];
+  const extensions = format ? formats[format]! : ["ppm", "pgm"];
+  if (outfile === input || !extensions.some((ext) => outfile!.toLowerCase().endsWith(`.${ext}`))) return [];
+  if (icc !== undefined && (icc === input || icc === outfile)) return [];
+  return icc === undefined ? [outfile] : [outfile, icc];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
+    const [tool, ...args] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const djpeg = tool?.split("/").at(-1) === "djpeg" ? djpegWrites(args) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...djpeg].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
