@@ -48,6 +48,16 @@ function amountFits(award: Award): boolean {
   return award.category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0;
 }
 
+// No legacy acceptance path is needed for the three checks below:
+// spec/points/journal.md already forbids every form they refuse in any
+// retained revision (alwaysRevisionsWellFormed: a provisional award is
+// MergedWork or Review; amountAllowed: PayoutReceived is exactly 25;
+// validKey: source and work unit are positive identifiers), and payout
+// recognition's only producer (payoutRecognition/awards.vibe) emits 25
+// for eligible recipients and nothing otherwise. A retained journal
+// holding a zero payout, a provisional non-review award or a blank key
+// would already violate the spec, so refusing it here restates the
+// invariant rather than breaking a conforming journal.
 function provisionalFits(award: Award): boolean {
   return !award.provisional || award.category === "merged-pull-request" || award.category === "substantive-review";
 }
