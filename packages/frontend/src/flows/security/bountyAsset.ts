@@ -79,7 +79,7 @@ export function rewardAssetChoice(choice: Pick<FundingChoice, "network" | "asset
 /** @throws {never} */
 export function assetBaseUnits(text: string, decimals: number): BaseUnits {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > tokenDecimals) return { kind: "invalid", message: "amount decimals must be an integer from 0 to 36" };
-  const match = plainAmount.exec(text);
+  const match = plainAmount.exec(text.trim());
   if (match === null) return { kind: "invalid", message: "amount must be a plain decimal number" };
   const fraction = match[2] ?? "";
   if (fraction.length > decimals) return { kind: "invalid", message: `amount has more decimal places than the asset's ${decimals}` };
