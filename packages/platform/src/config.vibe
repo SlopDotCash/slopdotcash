@@ -82,8 +82,9 @@ export const productionBeaconTag = `<script defer src="https://static.cloudflare
 
 export function withProductionBeacon(html: string) {
   if (html.includes("static.cloudflareinsights.com")) return html
-  if (html.split("</body>").length - 1 !== 1) return undefined
-  return html.replaceAll("</body>", `${productionBeaconTag}</body>`)
+  const closing = html.match(/<\/body\s*>/giu)
+  if (closing === null || closing.length !== 1) return undefined
+  return html.replace(/<\/body\s*>/iu, (tag) => `${productionBeaconTag}${tag}`)
 }
 
 export function localDevelopmentOrigin(origin: string) {
