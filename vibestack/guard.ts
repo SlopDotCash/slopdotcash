@@ -273,11 +273,239 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The downloaders: tools that fetch a URL or a repository into a file or a directory the command line names, or names
+ * by the URL's last segment. Each entry says which options take a value that is not a file, which name the output
+ * file, the directory it lands in, and the side files (a cookie jar, a log, a saved session), and how the written
+ * name is chosen: `remote` only when a flag asks for the URL's name (`curl -O`), `default` unless an output is named
+ * (`wget`, `aria2c`, `axel`), `flag` only with a download flag or an output (`http`, `xh`), and the clone and
+ * release forms, whose written directory is named or taken from the repository.
+ */
+const DOWNLOADERS: Record<string, {
+  naming: "remote" | "default" | "flag";
+  values: Set<string>; letters: string;
+  output: Set<string>; outputLetters: string;
+  dir: Set<string>; dirLetters: string;
+  extra: Set<string>; extraLetters: string;
+  input: Set<string>; inputLetters: string;
+}> = {
+  curl: {
+    naming: "remote", output: new Set(["--output"]), outputLetters: "o",
+    dir: new Set(["--output-dir"]), dirLetters: "",
+    extra: new Set(["--cookie-jar", "--dump-header", "--trace", "--trace-ascii", "--etag-save", "--hsts", "--alt-svc", "--libcurl", "--stderr"]), extraLetters: "cD",
+    input: new Set(), inputLetters: "",
+    values: new Set(["--abstract-unix-socket", "--aws-sigv4", "--cacert", "--capath", "--cert", "--cert-type", "--ciphers", "--config", "--connect-timeout", "--connect-to", "--continue-at", "--cookie", "--crlfile", "--curves", "--data", "--data-ascii", "--data-binary", "--data-raw", "--data-urlencode", "--delegation", "--dns-interface", "--dns-ipv4-addr", "--dns-ipv6-addr", "--doh-url", "--engine", "--expect100-timeout", "--form", "--form-string", "--ftp-account", "--ftp-alternative-to-user", "--ftp-method", "--ftp-port", "--ftp-ssl-ccc-mode", "--happy-eyeballs-timeout-ms", "--haproxy-client-ip", "--header", "--hostpubmd5", "--hostpubsha256", "--interface", "--ipfs-gateway", "--json", "--keepalive-time", "--key", "--key-type", "--krb", "--limit-rate", "--local-port", "--login-options", "--mail-auth", "--mail-from", "--mail-rcpt", "--max-filesize", "--max-redirs", "--max-time", "--netrc-file", "--oauth2-bearer", "--pass", "--pinnedpubkey", "--preproxy", "--proto", "--proto-default", "--proto-redir", "--proxy", "--proxy-cacert", "--proxy-capath", "--proxy-cert", "--proxy-cert-type", "--proxy-ciphers", "--proxy-crlfile", "--proxy-header", "--proxy-key", "--proxy-key-type", "--proxy-pass", "--proxy-pinnedpubkey", "--proxy-service-name", "--proxy-tls13-ciphers", "--proxy-tlsauthtype", "--proxy-tlspassword", "--proxy-tlsuser", "--proxy-user", "--proxy1.0", "--pubkey", "--quote", "--random-file", "--range", "--rate", "--referer", "--request", "--request-target", "--resolve", "--retry", "--retry-delay", "--retry-max-time", "--sasl-authzid", "--service-name", "--socks5", "--socks5-hostname", "--speed-limit", "--speed-time", "--ssl-ciphers", "--telnet-option", "--tftp-blksize", "--time-cond", "--tls-max", "--tls13-ciphers", "--tlsauthtype", "--tlspassword", "--tlsuser", "--trace-config", "--unix-socket", "--upload-file", "--url-query", "--user", "--user-agent", "--variable", "--write-out"]),
+    letters: "AbdeEFHKmPQrTtUuwxXYyz",
+  },
+  wget: {
+    naming: "default", output: new Set(["--output-document"]), outputLetters: "O",
+    dir: new Set(["--directory-prefix"]), dirLetters: "P",
+    extra: new Set(["--save-cookies", "--warc-file"]), extraLetters: "oa",
+    input: new Set(["--input-file"]), inputLetters: "i",
+    values: new Set(["--accept", "--accept-regex", "--base", "--bind-address", "--bind-dns-address", "--body-data", "--body-file", "--ca-certificate", "--ca-directory", "--certificate", "--certificate-type", "--ciphers", "--connect-timeout", "--crl-file", "--cut-dirs", "--default-page", "--dns-timeout", "--domains", "--exclude-directories", "--exclude-domains", "--execute", "--header", "--http-password", "--http-user", "--ignore-tags", "--include-directories", "--level", "--limit-rate", "--load-cookies", "--local-encoding", "--max-redirect", "--method", "--password", "--post-data", "--post-file", "--prefer-family", "--private-key", "--private-key-type", "--progress", "--proxy-password", "--proxy-user", "--quota", "--random-file", "--read-timeout", "--referer", "--regex-type", "--reject", "--reject-regex", "--remote-encoding", "--restrict-file-names", "--retry-on-http-error", "--secure-protocol", "--start-pos", "--timeout", "--tries", "--use-askpass", "--user", "--user-agent", "--wait", "--waitretry", "--warc-header", "--warc-max-size", "--warc-tempdir"]),
+    letters: "ABDeILQRTtUwX",
+  },
+  aria2c: {
+    naming: "default", output: new Set(["--out"]), outputLetters: "o",
+    dir: new Set(["--dir"]), dirLetters: "d",
+    extra: new Set(["--save-session", "--log", "--save-cookies", "--server-stat-of"]), extraLetters: "l",
+    input: new Set(["--input-file"]), inputLetters: "i",
+    values: new Set(["--all-proxy", "--all-proxy-passwd", "--all-proxy-user", "--async-dns-server", "--bt-exclude-tracker", "--bt-external-ip", "--bt-max-peers", "--bt-max-open-files", "--bt-min-crypto-level", "--bt-prioritize-piece", "--bt-request-peer-speed-limit", "--bt-stop-timeout", "--bt-tracker", "--bt-tracker-connect-timeout", "--bt-tracker-interval", "--bt-tracker-timeout", "--ca-certificate", "--certificate", "--checksum", "--conf-path", "--connect-timeout", "--console-log-level", "--dht-entry-point", "--dht-entry-point6", "--dht-file-path", "--dht-file-path6", "--dht-listen-port", "--dht-message-timeout", "--disk-cache", "--download-result", "--dscp", "--event-poll", "--external-ip", "--file-allocation", "--follow-metalink", "--follow-torrent", "--ftp-passwd", "--ftp-proxy", "--ftp-proxy-passwd", "--ftp-proxy-user", "--ftp-type", "--ftp-user", "--gid", "--header", "--http-passwd", "--http-proxy", "--http-proxy-passwd", "--http-proxy-user", "--http-user", "--https-proxy", "--https-proxy-passwd", "--https-proxy-user", "--interface", "--listen-port", "--load-cookies", "--log-level", "--lowest-speed-limit", "--max-connection-per-server", "--max-concurrent-downloads", "--max-download-limit", "--max-download-result", "--max-file-not-found", "--max-mmap-limit", "--max-overall-download-limit", "--max-overall-upload-limit", "--max-resume-failure-tries", "--max-tries", "--max-upload-limit", "--metalink-base-uri", "--metalink-language", "--metalink-location", "--metalink-os", "--metalink-preferred-protocol", "--metalink-version", "--min-split-size", "--min-tls-version", "--multiple-interface", "--netrc-path", "--no-file-allocation-limit", "--on-bt-download-complete", "--on-download-complete", "--on-download-error", "--on-download-pause", "--on-download-start", "--on-download-stop", "--optimize-concurrent-downloads", "--peer-agent", "--peer-id-prefix", "--piece-length", "--private-key", "--proxy-method", "--referer", "--retry-wait", "--rpc-certificate", "--rpc-listen-port", "--rpc-max-request-size", "--rpc-passwd", "--rpc-private-key", "--rpc-secret", "--save-session-interval", "--seed-ratio", "--seed-time", "--select-file", "--server-stat-if", "--server-stat-timeout", "--split", "--stop", "--stop-with-process", "--stream-piece-selector", "--summary-interval", "--timeout", "--uri-selector", "--user-agent"]),
+    letters: "jkstuUx",
+  },
+  axel: {
+    naming: "default", output: new Set(["--output"]), outputLetters: "o",
+    dir: new Set(), dirLetters: "", extra: new Set(), extraLetters: "",
+    input: new Set(), inputLetters: "",
+    values: new Set(["--num-connections", "--max-speed", "--header", "--user-agent"]),
+    letters: "nsHU",
+  },
+  ...Object.fromEntries(["http", "https", "xh"].map((name) => [name, {
+    naming: "flag" as const, output: new Set(["--output"]), outputLetters: "o",
+    dir: new Set(name === "xh" ? ["--download-dir"] : []), dirLetters: "",
+    extra: new Set(["--session"]), extraLetters: "",
+    input: new Set(), inputLetters: "",
+    values: new Set(["--auth", "--auth-type", "--aws-auth", "--cert", "--cert-key", "--ciphers", "--default-scheme", "--format-options", "--history-print", "--max-headers", "--max-redirects", "--pretty", "--print", "--proxy", "--raw", "--session-read-only", "--ssl", "--style", "--timeout", "--verify"]),
+    letters: "aAHpstx",
+  }])),
+};
+
+/** The name a download of this URL lands under: its last path segment, without query or fragment; undefined when it has none. */
+function urlName(url: string): string | undefined {
+  const bare = url.split(/[?#]/)[0]!;
+  const pathPart = /^[a-z][a-z0-9+.-]*:\/\//i.test(bare) ? bare.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "") : bare;
+  if (pathPart.endsWith("/")) return undefined;
+  const name = pathPart.split("/").pop() ?? "";
+  if (!name || name === "." || name === "..") return undefined;
+  try { return decodeURIComponent(name); } catch { return name; }
+}
+
+/** A written file under the directory a downloader was told to use, an absolute name standing as it is. */
+const under = (dir: string | undefined, file: string) => !dir || path.isAbsolute(file) ? file : path.join(dir, file);
+
+/**
+ * The files one segment's downloader writes, as named where it runs. Read-only forms count nothing: no output named
+ * for `curl` or `http`, a spider or dry run, stdout (`-o -`), and help or version. A name the command line cannot
+ * tell — a header's file name, a list of URLs in a file, a torrent's or a release's contents, a recursive mirror —
+ * counts the directory it lands in, since that is the finest place the command line names.
+ */
+function downloadWrites(words: string[], dir: string): string[] {
+  const [verb, ...args] = words;
+  if (verb === "git") return cloneWrites(args);
+  if (verb === "gh") return ghWrites(args);
+  const spec = verb !== undefined && Object.hasOwn(DOWNLOADERS, verb) ? DOWNLOADERS[verb]! : undefined;
+  if (!spec) return [];
+  const written: string[] = [], urls: string[] = [];
+  let output: string | undefined, outDir: string | undefined, pending: string | undefined;
+  let remoteNext = false, remoteAll = false, headerName = false, download = false;
+  let suppress = false, unknown = false, operandsOnly = false;
+  const take = (kind: string, value: string) => {
+    if (kind === "output") { if (spec.naming === "remote") pending = value; else output = value; }
+    else if (kind === "dir") outDir = value;
+    else if (kind === "extra") written.push(value);
+    else if (kind === "input") unknown = true;
+  };
+  const flag = (name: string) => {
+    if (name === "--remote-name" || name === "O" && verb === "curl") remoteNext = true;
+    else if (name === "--remote-name-all") remoteAll = true;
+    else if (name === "--remote-header-name" || name === "J" && verb === "curl") headerName = true;
+    else if (name === "--download" || name === "d" && spec.naming === "flag") download = true;
+    else if (name === "--spider" || name === "--dry-run" || name === "--offline" || name === "--show-files") suppress = true;
+    else if (name === "--recursive" || name === "--mirror" || name === "--page-requisites" || name === "--content-disposition"
+      || (verb === "wget" && /^[rmp]$/.test(name)) || name === "--bt-save-metadata") unknown = true;
+  };
+  const operand = (word: string) => {
+    if (spec.naming === "flag" && (urls.length || /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(word))) return;
+    if (spec.naming === "remote") {
+      if (pending !== undefined) { if (pending !== "-") written.push(under(outDir, pending)); }
+      else if (remoteNext || remoteAll) { const name = urlName(word); if (headerName) written.push(outDir ?? "."); else if (name) written.push(under(outDir, name)); }
+      pending = undefined; remoteNext = false;
+    } else urls.push(word);
+  };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (operandsOnly || !word.startsWith("-") || word === "-") { operand(word); continue; }
+    if (word === "--") { operandsOnly = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version") return [];
+      const kind = spec.output.has(name) ? "output" : spec.dir.has(name) ? "dir" : spec.extra.has(name) ? "extra"
+        : spec.input.has(name) ? "input" : spec.values.has(name) || name === "--url" || name === "--index-out" ? "value" : undefined;
+      if (kind) {
+        const value = eq === -1 ? args[++at] ?? "" : word.slice(eq + 1);
+        if (name === "--url") operand(value);
+        else if (name === "--index-out") written.push(value.replace(/^\d+=/, ""));
+        else take(kind, value);
+      } else flag(name);
+      continue;
+    }
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if (letter === "h" && verb !== "http" && verb !== "https" || letter === "V" && verb !== "aria2c" || letter === "v" && verb === "aria2c") return [];
+      const kind = spec.outputLetters.includes(letter) ? "output" : spec.dirLetters.includes(letter) ? "dir"
+        : spec.extraLetters.includes(letter) ? "extra" : spec.inputLetters.includes(letter) ? "input"
+        : spec.letters.includes(letter) ? "value" : undefined;
+      if (kind) {
+        take(kind, i + 1 < word.length ? word.slice(i + 1) : args[++at] ?? "");
+        break;
+      }
+      flag(letter);
+    }
+  }
+  if (suppress) return written;
+  if (spec.naming === "remote") return written;
+  if (output !== undefined) {
+    if (output === "-") return written;
+    if (verb === "axel" && (output.endsWith("/") || (() => { try { return fs.statSync(path.resolve(dir, output)).isDirectory(); } catch { return false; } })())) {
+      written.push(under(output, urlName(urls[0] ?? "") ?? "."));
+    } else written.push(output);
+    return written;
+  }
+  if (spec.naming === "flag" && !download) return written;
+  if (unknown || urls.some((url) => /^magnet:/.test(url) || /\.(?:torrent|metalink|meta4)(?:[?#]|$)/.test(url))) written.push(outDir ?? ".");
+  else for (const url of urls) written.push(under(outDir, urlName(url) ?? (verb === "wget" ? "index.html" : ".")));
+  return written;
+}
+
+/** The directory a `git clone` writes, git's own `-C` taken as where it runs; undefined when the segment clones nothing. */
+function cloneWrites(args: string[]): string[] {
+  let base = "", at = 0;
+  for (; args[at]?.startsWith("-"); at++) {
+    const word = args[at]!;
+    if (word === "--help" || word === "--version") return [];
+    if (word === "-C") base = path.join(base, args[++at] ?? "");
+    else if (word === "-c" || word === "--git-dir" || word === "--work-tree" || word === "--namespace") at++;
+  }
+  if (args[at] !== "clone") return [];
+  const operands: string[] = [], written: string[] = [];
+  let bare = false;
+  const values = new Set(["--branch", "--bundle-uri", "--config", "--depth", "--filter", "--jobs", "--origin", "--reference", "--reference-if-able", "--server-option", "--shallow-exclude", "--shallow-since", "--template", "--upload-pack"]);
+  for (at++; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { operands.push(...args.slice(at + 1)); break; }
+    if (!word.startsWith("-")) { operands.push(word); continue; }
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (name === "--help") return [];
+    if (name === "--bare" || name === "--mirror") bare = true;
+    if (name === "--separate-git-dir") written.push(eq === -1 ? args[++at] ?? "" : word.slice(eq + 1));
+    else if (values.has(name) && eq === -1) at++;
+    else if (/^-[bcjou]$/.test(word)) at++;
+  }
+  const [repo, target] = operands;
+  if (!repo) return written.map((file) => under(base || undefined, file));
+  const name = urlName(repo.replace(/\/+$/, ""))?.replace(/\.git$/, bare ? ".git" : "") ?? ".";
+  return [target ?? name, ...written].map((file) => under(base || undefined, file));
+}
+
+/** The files a `gh release download` or `gh repo clone` writes: the named output, else the directory they land in. */
+function ghWrites(args: string[]): string[] {
+  const release = args[0] === "release" && args[1] === "download";
+  const clone = args[0] === "repo" && args[1] === "clone";
+  if (!release && !clone) return [];
+  const operands: string[] = [], written: string[] = [];
+  let output: string | undefined, outDir: string | undefined;
+  for (let at = 2; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") {
+      for (let i = at + 1; i < args.length; i++) {
+        if (args[i] === "--separate-git-dir") written.push(args[++i] ?? "");
+        else if (args[i]?.startsWith("--separate-git-dir=")) written.push(args[i]!.slice("--separate-git-dir=".length));
+      }
+      break;
+    }
+    if (!word.startsWith("-")) { operands.push(word); continue; }
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    const value = () => eq === -1 ? args[++at] ?? "" : word.slice(eq + 1);
+    if (name === "--help") return [];
+    if (name === "--output" || name === "-O") output = value();
+    else if (name === "--dir" || name === "-D") outDir = value();
+    else if (["--pattern", "--archive", "--repo", "--upstream-remote-name", "-p", "-A", "-R", "-u"].includes(name)) value();
+    else if (/^-[pARDuO]/.test(word) && word.length > 2) {
+      const letter = word[1]!;
+      if (letter === "O") output = word.slice(2);
+      else if (letter === "D") outDir = word.slice(2);
+    }
+  }
+  if (clone) {
+    const [repo, target] = operands;
+    if (repo) written.push(target ?? urlName(repo.replace(/\/+$/, ""))?.replace(/\.git$/, "") ?? ".");
+    return written;
+  }
+  if (output !== undefined) { if (output !== "-") written.push(output); }
+  else written.push(outDir ?? ".");
+  return written;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a downloader fetches into, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const edited = edits ? rest.filter((word) => !word.startsWith("-")) : [];
+    return [...writes, ...edited, ...downloadWrites(words, dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
