@@ -962,6 +962,40 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseSwiftPackageTargetDirs(root: string): string[] {
+  const pkgPath = path.join(root, "Package.swift");
+  if (!fs.existsSync(pkgPath)) return [];
+  try {
+    const text = fs.readFileSync(pkgPath, "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+    const dirs: string[] = [];
+    for (const target of text.matchAll(/\.(?:executableTarget|target)\s*\(/g)) {
+      const start = target.index + target[0].length;
+      let depth = 1;
+      let inString = false;
+      let end = start;
+      for (; end < text.length && depth > 0; end++) {
+        const ch = text[end]!;
+        if (inString) {
+          if (ch === "\\") end++;
+          else if (ch === '"') inString = false;
+        } else if (ch === '"') inString = true;
+        else if (ch === "(") depth++;
+        else if (ch === ")") depth--;
+      }
+      const args = text.slice(start, depth === 0 ? end - 1 : end);
+      const dir = /\bpath\s*:\s*"([^"]+)"/.exec(args)?.[1]?.trim();
+      if (!dir || dir.startsWith("/") || /^[A-Za-z]:[\\/]/.test(dir)) continue;
+      const rel = normalizeRelPosix(dir);
+      if (rel && rel !== "." && !rel.split("/").includes("..")) dirs.push(rel);
+    }
+    return [...new Set(dirs)];
+  } catch {
+    return [];
+  }
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1083,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const swiftDir of parseSwiftPackageTargetDirs(root)) {
+    candidate(swiftDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
