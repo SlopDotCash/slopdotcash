@@ -1,0 +1,43 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("nx source root discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers Nx projects from workspace.json sourceRoot and root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-nx-"));
+    try {
+      for (const mod of ["one", "two"]) {
+        fs.mkdirSync(path.join(root, "libs", mod, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", mod, "src", "client.ts"), "export const x = 1;\n");
+      }
+      fs.writeFileSync(path.join(root, "workspace.json"), JSON.stringify({ version: 2, projects: { one: { root: "libs/one", sourceRoot: "libs/one/src" }, two: { root: "libs/two" } } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.rmSync(path.join(root, "workspace.json"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("discovers modern project.json projects and pins string, malformed, backslash and root sourceRoot forms", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-nx-modern-"));
+    try {
+      for (const rel of ["apps/web/src", "libs/core/lib", "libs/legacy/src", "libs/rooty", "libs/win/src"]) {
+        fs.mkdirSync(path.join(root, rel), { recursive: true });
+        fs.writeFileSync(path.join(root, rel, "client.ts"), "export const x = 1;\n");
+      }
+      fs.writeFileSync(path.join(root, "apps", "web", "project.json"), JSON.stringify({ name: "web" }));
+      fs.writeFileSync(path.join(root, "libs", "core", "project.json"), JSON.stringify({ name: "core", sourceRoot: "libs/core/lib" }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "workspace.json"), JSON.stringify({ version: 2, projects: { legacy: "libs/legacy", rooty: { root: "libs/rooty", sourceRoot: "libs/rooty" }, win: { root: "libs/win", sourceRoot: "libs\\\\win\\\\src" } } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(5);
+      fs.writeFileSync(path.join(root, "workspace.json"), "{ not json");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "workspace.json"), JSON.stringify({ version: 2, projects: ["libs/legacy"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
