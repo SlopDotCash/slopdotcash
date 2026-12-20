@@ -175,7 +175,6 @@ export function UpdateForm({ review, manifest, shown, open, onOpen, onChange, on
               networkFixed={review.assetFixed}
               error={shown}
               onChange={(field, entry) => onChange(fundingFields[field], entry)}
-              promise={{ checked: value.honorSystem === "true", onChange: (checked) => onChange("honorSystem", String(checked)) }}
             />
             {choice.mode === "monthly" ? (
               <TextField

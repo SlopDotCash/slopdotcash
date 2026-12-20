@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { overLimitNotice } from "../gen/backend__backlogRule.ts";
 import { pausedNotice } from "../gen/backend__intakeCap.ts";
 import { wantedLabelName } from "../gen/backend__mergeActivity.ts";
-import { noRankedContributorsText, promiseNoticeText, unlistedShareText } from "../gen/frontend__projections.ts";
+import { noRankedContributorsText, unfundedNoticeText, unlistedShareText } from "../gen/frontend__projections.ts";
 import { contributorPullSearchUrl, leaderboardMethodology, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, type RegisteredRepository, ruleVersion, schemaVersion, scoreWindowDays, verificationWindowDays } from "@repo/points/client";
 import { formatDateTime } from "../src/app/format.ts";
 import { formatRewardMinor } from "../src/kernels/assetText.ts";
@@ -425,7 +425,7 @@ describe("Start contribution or private reporting when", () => {
 
 // spec/frontend/poolListing.md, "Story: Pick a project from the Featured and Community sections"
 describe("Pick a project from the Featured and Community", () => {
-  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
+  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"
   it("every listed project is one card in its own tier", async () => {
     for (const project of [...listed, unpaid, unvaulted, emptyVault]) await list(project);
     for (const project of listed) await vaulted(project);
@@ -1123,7 +1123,7 @@ const promisedPool = pool("j4-pool-promise", 1441, "250000000", "$250", { reward
 
 // spec/frontend/projections.md, "Story: Show a monthly amount only while the vault holds it"
 describe("Show a monthly amount only while the vault holds it", () => {
-  // spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
+  // spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"
   it("Home and /sponsors leave out a pool its vault does not fund, promised or not", async () => {
     const control = pool("j4-pool-control", 1461, "50000000", "$50");
     for (const project of [configuredPool, promisedPool, control]) await list(project);
@@ -1141,16 +1141,17 @@ describe("Show a monthly amount only while the vault holds it", () => {
     await shown({ text: "$250 monthly · Promised · Not vaulted" }).toMatchObject({ count: 0 });
 
     expect((await site.open(`/projects/${promisedPool.id}`)).status).toBe(200);
-    await shown({ text: "/mo · Promised · Not vaulted" }).toMatchObject({ visible: true });
-    await shown({ text: promiseNoticeText, exact: true }).toMatchObject({ visible: true });
-    await shown({ text: "Points only", exact: true }).toMatchObject({ count: 0 });
+    await shown({ text: "Points only", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: unfundedNoticeText, exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "$250" }).toMatchObject({ count: 0 });
 
     expect((await site.open(`/projects/${configuredPool.id}`)).status).toBe(200);
     await shown({ text: "Points only", exact: true }).toMatchObject({ visible: true });
-    await shown({ text: promiseNoticeText, exact: true }).toMatchObject({ count: 0 });
+    await shown({ text: unfundedNoticeText, exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "$500" }).toMatchObject({ count: 0 });
   });
 
-  // spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/vaultSnapshots.md, "The first finalized read of each UTC month is recorded once per vault and never changes"
+  // spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/vaultSnapshots.md, "The first finalized read of each UTC month is recorded once per vault and never changes"
   it("a pool whose registered vault held this month's", async () => {
     const funded = pool("j4-pool-vaulted", 1444, "50000000", "$50", { reward: { chain: "base" } });
     await list(funded);

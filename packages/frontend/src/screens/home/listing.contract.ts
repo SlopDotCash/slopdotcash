@@ -1,7 +1,7 @@
-// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
+// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
 import { vectors } from "../../kernels/vectors.ts";
 import type { SecurityProgramStatus } from "../../kernels/rewardSummary.ts";
-import { bounty, community, configured, funded, held, pointsOnly, pool, prize, promised, reviewed, tokenPool, unread, unreadable, unverified, withdrawn } from "./fixtures.ts";
+import { bounty, community, configured, funded, held, pointsOnly, pool, prize, reviewed, tokenPool, unread, unreadable, withdrawn } from "./fixtures.ts";
 import { type CardReward, cardLines, cardReward, compactPrizeLabel, homeCardView, type HomeCardView, homeDescription, homeProjectOrder, homeProjects, homeSections, projectsViewAddress, projectsViewAt, listedThisMonth, type ListedProject, onSponsors, openOffers, sponsorPoolLine } from "./listing.ts";
 
 const separateBounty = (status: SecurityProgramStatus): ListedProject => ({
@@ -28,10 +28,9 @@ const cycleCapSeparateBounty = named(separateBounty("open"), "cycle-cap-separate
 
 export const cardsTagAPositiveMonthAndNameAnOpenOfferAPrizeOrPointsOnly = vectors<ListedProject, CardReward>([
   [pool, { amount: "$5k", unit: "/mo", tag: "Vaulted" }],
-  [promised, { amount: "250 USDC", unit: "/mo", tag: "Promised", warning: "Not vaulted" }],
-  [unverified, { amount: "250 USDC", unit: "/mo", tag: "Promised", warning: "Vault funding unverified" }],
-  [configured, { amount: "250 USDC", unit: "/mo", tag: "Configured", warning: "Not vaulted" }],
-  [{ ...pool, funding: withdrawn(5_000_000_000n) }, { amount: "5,000 USDC", unit: "/mo", tag: "Configured", warning: "Not vaulted" }],
+  [configured, { amount: "Points only" }],
+  [unreadable(configured, "PoolFailed"), { amount: "Vault funding unverified" }],
+  [{ ...pool, funding: withdrawn(5_000_000_000n) }, { amount: "Points only" }],
   [{ ...pool, funding: pointsOnly }, { amount: "Points only" }],
   [bounty, { amount: "$50k", unit: "/ Critical" }],
   [separateBounty("open"), { amount: "$50k", unit: "/ Finding" }],
@@ -51,13 +50,11 @@ export const aMonthlyPoolIsListedOnlyInAMonthItsVaultsFund = vectors<ListedProje
   [tokenPool, true],
   [{ ...pool, funding: withdrawn(250_000_000n) }, false],
   [configured, false],
-  [promised, false],
-  [unverified, false],
   [{ ...pool, funding: unread(250_000_000n) }, true],
   [unreadable(configured, "PoolFailed"), true],
-  [unreadable(promised, "PoolStale"), true],
+  [unreadable(configured, "PoolStale"), true],
   [unreadable(configured, "PoolLoading"), true],
-  [{ ...separateBounty("open"), funding: promised.funding }, true],
+  [{ ...separateBounty("open"), funding: configured.funding }, true],
   [{ ...pool, funding: pointsOnly }, false],
   [{ ...pool, funding: { ...pointsOnly, read: "PoolFailed" } }, false],
   [{ ...pool, status: "paused", funding: pointsOnly }, false],
@@ -72,15 +69,13 @@ export const sponsorsListAnyStatusButLeaveAHeldProjectOut = vectors<ListedProjec
   [held, false],
   [{ ...pool, funding: pointsOnly }, false],
   [configured, false],
-  [promised, false],
   [unreadable(configured, "PoolFailed"), true],
 ], onSponsors);
 
 export const sponsorsWriteTheMonthWithItsTagOrInTheVault = vectors<ListedProject, string>([
   [pool, "5,000 USDC monthly · in the vault"],
-  [promised, "250 USDC monthly · Promised · Not vaulted"],
-  [configured, "250 USDC monthly · Configured · Not vaulted"],
-  [unverified, "250 USDC monthly · Promised · Vault funding unverified"],
+  [unreadable(configured, "PoolFailed"), "Vault funding unverified"],
+  [{ ...separateBounty("open"), funding: configured.funding }, "Security bounty"],
   [bounty, "Security bounty"],
 ], sponsorPoolLine);
 
@@ -95,7 +90,6 @@ const homeCandidates = [
   named(pool, "loading", { funding: { ...funded(5_000_000_000n), read: "PoolLoading" } }),
   named(pool, "failed-read", { funding: unread(5_000_000_000n) }),
   named(configured, "unvaulted"),
-  named(promised, "promised-only"),
   named(pool, "withdrawn", { funding: withdrawn(5_000_000_000n) }),
   named(tokenPool, "vaulted-token"),
 ];
@@ -128,7 +122,7 @@ export const homeSplitsTheOneOrderIntoFeaturedCardsAndCommunityRows = vectors<Re
 });
 
 export const allProjectsAddsTheProjectsLeftOutOnlyForTheirFunding = vectors<ReadonlyArray<ListedProject>, [string[], string[]]>([
-  [homeCandidates, [["slopdotcash", "prize-lab", "failed-read", "vaulted-token"], ["slopdotcash", "prize-lab", "community-1", "failed-read", "unvaulted", "promised-only", "withdrawn", "vaulted-token"]]],
+  [homeCandidates, [["slopdotcash", "prize-lab", "failed-read", "vaulted-token"], ["slopdotcash", "prize-lab", "community-1", "failed-read", "unvaulted", "withdrawn", "vaulted-token"]]],
   [[bounty, held], [[], []]],
 ], (projects) => [ids(homeProjects(projects, "FundedProjects")), ids(homeProjects(projects, "AllProjects"))]);
 
@@ -144,7 +138,6 @@ const unfunded = { amount: "No pool this month", tag: "Unfunded" } as const;
 export const anUnfundedCardShowsNoAmountAndOpensTheFundingView = vectors<ListedProject, HomeCardView>([
   [pool, { reward: { amount: "$5k", unit: "/mo", tag: "Vaulted" }, lines: ["Maintainer share 10%"], href: "/projects/slopdotcash" }],
   [configured, { reward: unfunded, lines: ["Fund this project"], href: "/projects/configured-pool#funding" }],
-  [promised, { reward: unfunded, lines: ["Fund this project"], href: "/projects/promised-pool#funding" }],
   [reviewed, { reward: { amount: "$5k", unit: "/mo", tag: "Vaulted" }, lines: ["+$300 reviews", "Maintainer share 10%"], href: "/projects/reviewed-pool" }],
   [{ ...reviewed, funding: withdrawn(5_000_000_000n) }, { reward: unfunded, lines: ["+$300 reviews", "Fund this project"], href: "/projects/reviewed-pool#funding" }],
   [prize, { reward: { amount: "Points", unit: "+ external prize" }, lines: [], href: "/projects/prize-lab" }],
@@ -154,9 +147,7 @@ export const aCardOffersFundingOnlyWhenUnfundedWithAVault = vectors<ListedProjec
   [{ ...reviewed, escrow: undefined, funding: withdrawn(5_000_000_000n) }, { reward: unfunded, lines: ["+$300 reviews"], href: "/projects/reviewed-pool" }],
   [community[0], { reward: unfunded, lines: [], href: "/projects/community-1" }],
   [{ ...community[0], escrow: { deployments: [] } }, { reward: unfunded, lines: [], href: "/projects/community-1" }],
-  [unreadable(promised, "PoolFailed"), { reward: { amount: "250 USDC", unit: "/mo", tag: "Promised", warning: "Not vaulted" }, lines: ["Maintainer share 10%"], href: "/projects/promised-pool" }],
-  [unreadable(configured, "PoolFailed"), { reward: { amount: "250 USDC", unit: "/mo", tag: "Configured", warning: "Not vaulted" }, lines: ["Maintainer share 10%"], href: "/projects/configured-pool" }],
-  [unreadable(unverified, "PoolFailed"), { reward: { amount: "250 USDC", unit: "/mo", tag: "Promised", warning: "Vault funding unverified" }, lines: ["Maintainer share 10%"], href: "/projects/unverified-pool" }],
+  [unreadable(configured, "PoolFailed"), { reward: { amount: "Vault funding unverified" }, lines: ["Maintainer share 10%"], href: "/projects/configured-pool" }],
 ], homeCardView);
 
 export const theProjectsViewRoundTripsThroughTheAddress = vectors<string, [string, string, string]>([
@@ -182,6 +173,13 @@ export const homeCutsADescriptionAtFiveHundredCodePoints = vectors<string, strin
   ["a".repeat(501), `${"a".repeat(500)}...`],
   [`${"a".repeat(499)} b`, `${"a".repeat(499)}...`],
   ["\u{1F600}".repeat(501), `${"\u{1F600}".repeat(500)}...`],
+], (description) => homeDescription({ ...pool, description }));
+
+export const anUnfundedCardsDescriptionDropsTheAmountItsOwnerWrote = vectors<ListedProject, string>([
+  [{ ...pool, description: "Build rooms. We pay $2,500 a month." }, "Build rooms. We pay $2,500 a month."],
+  [{ ...configured, description: "Build rooms. We pay $2,500 a month." }, "Build rooms."],
+  [unreadable({ ...configured, description: "Build rooms. We pay $2,500 a month." }, "PoolFailed"), "Build rooms."],
+  [{ ...prize, description: "Win $25,000 in prizes." }, "Win $25,000 in prizes."],
 ], homeDescription);
 
 // spec/security/program.md, "Receipt terms come only from the open published revision"
