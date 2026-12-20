@@ -970,7 +970,7 @@ function parseSwiftPackageTargetDirs(root: string): string[] {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/^\s*\/\/.*$/gm, "");
     const dirs: string[] = [];
-    for (const target of text.matchAll(/\.(?:executableTarget|target)\s*\(/g)) {
+    for (const target of text.matchAll(/\.(?:executableTarget|testTarget|plugin|macro|target)\s*\(/g)) {
       const start = target.index + target[0].length;
       let depth = 1;
       let inString = false;
