@@ -76,7 +76,7 @@ interface Answered {
 }
 
 export function rateLimitMessage(retryAfterSeconds: number | null): string {
-  const wait = retryAfterSeconds === null ? "a few minutes" : retryAfterSeconds < 60 ? "1 minute" : `${Math.ceil(retryAfterSeconds / 60)} minutes`
+  const wait = retryAfterSeconds === null ? "a few minutes" : retryAfterSeconds <= 60 ? "1 minute" : `${Math.ceil(retryAfterSeconds / 60)} minutes`
   return `GitHub is limiting new reports from your account right now. GitHub has no copy of this report. Wait ${wait}, then send it again.`
 }
 
