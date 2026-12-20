@@ -447,7 +447,7 @@ const BUILD_TOOLS: Record<string, BuildTool> = {
     shortValues: "o", stop: ["help", "h", "version", "V"],
   },
   ng: {
-    build: new Set(["build"]), dirLong: ["output-path"],
+    build: new Set(["build"]), out: "dist", dirLong: ["output-path"],
     longValues: new Set(["output-path", "configuration", "project", "base-href", "deploy-url", "optimization", "source-map", "named-chunks", "vendor-chunk", "common-chunk", "output-hashing", "progress", "stats-json", "subresource-integrity", "service-worker", "index", "i18n-file", "i18n-format"]),
     shortValues: "c", stop: ["help", "h", "version"],
   },
@@ -735,7 +735,7 @@ function buildMavenWrites(args: string[]): string[] {
   return [...extra, ...buildUnder(root === "." ? undefined : root, ["target"])];
 }
 
-/** The build directory a `cmake` configure or `--build` writes, or an install's named prefix. */
+/** The build directory a `cmake` configure or `--build` writes, or an install's prefix (`/usr/local` unless `--prefix` names another). */
 function buildCmakeWrites(args: string[]): string[] {
   if (args.includes("--help") || args.includes("--version") || args.includes("-h")) return [];
   const buildAt = args.indexOf("--build");
@@ -747,6 +747,7 @@ function buildCmakeWrites(args: string[]): string[] {
   if (installAt !== -1) {
     const prefixAt = args.findIndex((word) => word === "--prefix" || word.startsWith("--prefix="));
     const prefix = prefixAt === -1 ? undefined : args[prefixAt]!.includes("=") ? args[prefixAt]!.split("=").at(-1) : args[prefixAt + 1];
+    if (prefixAt === -1) return ["/usr/local"];
     return prefix && buildPlaced(prefix) ? [prefix] : [];
   }
   const scan = buildScan(args, new Set(["S", "B", "G", "T", "A", "C", "D", "U", "preset", "toolchain", "install-prefix", "graphviz", "system-information", "find-package", "debug-output", "debug-find", "debug-find-pkg", "debug-find-var", "warn-uninitialized", "warn-unused-vars", "no-warn-unused-cli", "check-system-vars"]), "SBGTACDU");
@@ -757,7 +758,7 @@ function buildCmakeWrites(args: string[]): string[] {
   return scan.operands.length || buildFlag(scan, "S") ? ["."] : [];
 }
 
-/** The build directory a `meson setup` creates or a `meson compile` writes in. */
+/** The build directory a `meson setup` creates or a `meson compile`/`test` writes in (the current directory without `-C`, as with `ninja`), or an install's destdir (`/usr/local` unless `--destdir` stages it elsewhere). */
 function buildMesonWrites(args: string[]): string[] {
   const [sub, ...rest] = args;
   if (sub !== "setup" && sub !== "compile" && sub !== "test" && sub !== "install") return [];
@@ -770,9 +771,11 @@ function buildMesonWrites(args: string[]): string[] {
   if (sub === "install") {
     const dest = buildOption(scan, "destdir");
     if (dest !== undefined) return buildPlaced(dest) ? [dest] : [];
+    return ["/usr/local"];
   }
   const dir = buildOption(scan, "C");
-  return dir && buildPlaced(dir) ? [dir] : [];
+  if (dir !== undefined) return buildPlaced(dir) ? [dir] : [];
+  return ["."];
 }
 
 /** The `zig-out` a `zig build` writes, or the binary a `zig build-exe` and its kin write. */
