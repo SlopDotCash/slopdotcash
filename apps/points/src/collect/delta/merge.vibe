@@ -47,8 +47,8 @@ const deltaNodeStatesQuery = `
     nodes(ids: $ids) {
       __typename
       id
-      ... on PullRequest { state mergedAt closedAt repository { id } }
-      ... on Issue { state closedAt repository { id } }
+      ... on PullRequest { state createdAt mergedAt closedAt repository { id } }
+      ... on Issue { state createdAt closedAt repository { id } }
     }
     rateLimit { cost limit remaining resetAt }
   }
@@ -58,6 +58,7 @@ schema DeltaNodeState {
   readonly __typename: string
   readonly id?: string
   readonly state?: string
+  readonly createdAt?: string
   readonly mergedAt?: string | null
   readonly closedAt?: string | null
   readonly repository?: { readonly id: string }
@@ -331,9 +332,20 @@ effect function freshState<E, R>(input: DeltaInput<E, R>, repositories: Readonly
   return { repositories, byRepository, stats, counts: new Map(), closedIssueCount } satisfies FreshState
 }
 
+function sightStates<E, R>(states: ReadonlyMap<string, DeltaNodeState>, input: DeltaInput<E, R>) {
+  const left = input.rereads?.dirty.left
+  for (const [id, node] of states) {
+    const at = node.mergedAt ?? node.closedAt
+    if (node.repository === undefined || node.state === "OPEN" || typeof at !== "string") continue
+    left?.sight(id, node.repository.id, millisOf(at), millisOf(node.createdAt ?? ""))
+  }
+}
+
 effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newIds: ReadonlyArray<string>, reread: ReadonlySet<string>, round: number) {
   const { window } = input
-  const sorted = sortedStates(try nodeStates(newIds), window)
+  const states = try nodeStates(newIds)
+  sightStates(states, input)
+  const sorted = sortedStates(states, window)
   const empty: Sorted = { merged: [], closedPulls: [], closedIssues: [], openPulls: [], openIssues: [] }
   const counts = { merged: 0, unchanged: 0, openPulls: 0, closedPulls: 0, openIssues: 0, closedIssues: 0 }
   const baseUpdates = new Map(input.base.work.outcomes.map((outcome) => [outcome.id, outcome.updatedAt] as const))

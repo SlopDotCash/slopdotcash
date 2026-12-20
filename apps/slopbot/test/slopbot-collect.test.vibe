@@ -10,7 +10,7 @@ import { outboundVia } from "@repo/platform/http"
 import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { graphqlClient } from "@repo/points/collect"
-import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
+import { type CensusOutcome, type ValueCensus, ValueInputs, attributionChangedLimitation } from "@repo/ports/points"
 import { type ValueInputsOptions, collectValueInputs } from "../src/value/collect/inputs.vibe"
 import { recoverValueSourceFiles } from "../src/value/collect/recovery.vibe"
 import { attributionSourceChanged } from "../src/value/collect/discussion.vibe"
@@ -95,7 +95,7 @@ it.live('Outside strict mode a changed attribution source holds that pull reques
   const list = { add: (nodeId: string, reason: string) => { dirty.set(nodeId, reason) } }
   provide inputsOver(world, feed) {
     const read = try (try ValueInputs).load({ value: [], attribution: [stale], dirty: list })
-    try same({ holds: read.attributionHolds, credits: read.retainedCommitCredits.length, dirty: [...dirty] }, { holds: [{ sourceId: stale.id, limitations: [attributionSourceChanged] }], credits: 0, dirty: [[stale.id, attributionSourceChanged]] })
+    try same({ holds: read.attributionHolds, credits: read.retainedCommitCredits.length, dirty: [...dirty] }, { holds: [{ sourceId: stale.id, limitations: [attributionSourceChanged] }], credits: 0, dirty: [[stale.id, attributionChangedLimitation]] })
   }
   try same({ commitPages: requested(world, /^GET \/repos\/ada\/widgets\/commits\//u), feed: feed.asked.length }, { commitPages: 0, feed: 0 })
 })

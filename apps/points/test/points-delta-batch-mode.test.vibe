@@ -27,6 +27,7 @@ const Started = Layer.effect(Bench, effect {
 })
 
 schema ModeRow { readonly collection_mode: string }
+schema HeldList { readonly ids: string }
 
 const projectId = "widgets"
 const repository = "acme/widgets"
@@ -89,7 +90,7 @@ effect function revision(login: string, user: number, sourceId: string, amount: 
 }
 
 layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`A payout reads only the newest batch a strict collection produced, and never a newer delta batch or its revisions, while the site reads the newest batch of any mode (spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"; spec/settlement/monthly.md, "A month is proposed only from a batch a strict collection produced")`, () => effect {
+  it.effect(`A payout reads only the newest batch a strict collection produced, and never a newer delta batch or its revisions, while the site reads the newest batch of any mode (spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"; spec/settlement/monthly.md, "A month is proposed only from a full read made after it ended, or from a strict batch")`, () => effect {
     const { db } = try Bench
     const repo = { id: repository, githubUrl: "https://github.com/acme/widgets", displayName: "Widgets", description: "", integrationBranch: "main", aliases: [] }
     const manifest = JSON.stringify({ id: projectId, status: "active", reward: {}, repositories: [repo] })
@@ -179,5 +180,32 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
       ],
       ["strict", "delta", undefined, "delta", "full", "full", undefined, undefined, undefined, undefined, undefined],
     )
+  })
+})
+
+layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "180 seconds" })("held items in a fresh database", (it) => {
+  it.effect(`A held item older than the next window stays held through later imports and corrections, and one the window still reads follows the new list (spec/points/window.md, "The snapshot lists every item a full or delta collection left out, with each month it could count in")`, () => effect {
+    const { db } = try Bench
+    const ada = try revision("ada", 1101, "101", 30, "2026-11-21T00:00:00.000Z")
+    const head: Journal = { schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: "2026-12-01T03:00:00.000Z", coverage: [{ repository, from: starts, to: until, digest: "c".repeat(64) }], revisions: [ada] }
+    const held = (id: string, occurredAt: string) => ({ pullRequestId: id, repository, occurredAt })
+    const early = held("PR_early", "2026-11-03T00:00:00.000Z")
+    const late = held("PR_late", "2026-11-25T00:00:00.000Z")
+    const both = [held("PR_both", "2026-10-31T23:59:59.999Z"), held("PR_both", "2026-11-25T00:00:00.000Z")]
+    const old = held("PR_old", "2026-08-01T00:00:00.000Z")
+    effect function holdsOf(digest: string) {
+      return (try first(HeldList, sql`SELECT COALESCE(group_concat(pull_request_id, ' '), '') AS ids FROM (SELECT pull_request_id FROM points_assembly_holds WHERE batch_digest=${digest} ORDER BY pull_request_id, occurred_at)`))?.ids
+    }
+    provide d1(db) {
+      const wait = () => Effect.void
+      const full = try importJournal(head, { wait, mode: "full", holds: [early, late, ...both, old], windowFrom: "2026-11-01T00:00:00.000Z" })
+      assert.deepStrictEqual(try holdsOf(full.digest), "PR_both PR_both PR_early PR_late PR_old")
+      const delta = try importJournal({ ...head, generatedAt: "2026-12-10T03:00:00.000Z" }, { wait, mode: "delta", holds: [], windowFrom: "2026-11-05T00:00:00.000Z" })
+      assert.deepStrictEqual(try holdsOf(delta.digest), "PR_early")
+      const corrected = { ...head, generatedAt: "2026-12-11T03:00:00.000Z" }
+      const digest = try batchDigest(corrected)
+      for (const statement of importStatements(digest, corrected)) try (try D1).run(statement)
+      assert.deepStrictEqual(try holdsOf(digest), "PR_early")
+    }
   })
 })
