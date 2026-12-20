@@ -17,6 +17,13 @@ describe("truffle contracts discovery (spec/governance.md, \"Story: Complete the
       expect(auditExternalServices(root).scannedFiles).toBe(1);
       fs.writeFileSync(path.join(root, "truffle-config.js"), "module.exports = {};\n");
       expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.mkdirSync(path.join(root, "contracts", "sub"), { recursive: true });
+      fs.writeFileSync(path.join(root, "contracts", "sub", "Sub.sol"), "contract Sub {}\n");
+      fs.writeFileSync(path.join(root, "contracts", "sub", "Sub2.sol"), "contract Sub2 {}\n");
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "const path = require(\"path\");\nmodule.exports = { contracts_directory: path.join(__dirname, \"contracts\", \"sub\") };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "const path = require(\"path\");\nmodule.exports = { contracts_directory: path.join(__dirname, \"contracts\", \"..\", \"old\") };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
       fs.rmSync(path.join(root, "truffle-config.js"));
       expect(auditExternalServices(root).scannedFiles).toBe(0);
     } finally {
