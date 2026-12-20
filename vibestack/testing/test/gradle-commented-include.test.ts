@@ -40,6 +40,10 @@ describe("gradle commented include (spec/governance.md, \"Story: Complete the ap
       expect(auditExternalServices(root).scannedFiles).toBe(1);
       fs.writeFileSync(path.join(root, "settings.gradle.kts"), 'include(":app")\nproject(":app").projectDir = file("' + path.join(root, "modules", "app") + '")\n');
       expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "settings.gradle.kts"), 'include(":app")\nproject(":app").projectDir = File("modules/app")\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "settings.gradle.kts"), 'include(":app")\nproject(":app").projectDir = File(rootDir, "modules/app")\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.writeFileSync(path.join(root, "settings.gradle.kts"), 'val note = """\n/* not a comment\n"""\ninclude(":app")\n');
       expect(auditExternalServices(root).scannedFiles).toBe(1);
       fs.rmSync(path.join(root, "settings.gradle.kts"));
