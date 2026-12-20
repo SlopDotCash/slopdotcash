@@ -1,0 +1,29 @@
+// spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
+import { assert, describe, it } from "@effect/vitest"
+import { registeredVaults } from "../src/watch/registry.vibe"
+
+describe("registered vaults", () => {
+  it("refuses a registry whose projects name no vault to watch", () => {
+    assert.deepStrictEqual(
+      registeredVaults({ schemaVersion: "1", projects: [{ id: "example" }] }),
+      { error: "Registry response has no vaults" },
+    )
+    assert.deepStrictEqual(
+      registeredVaults({
+        schemaVersion: "1",
+        projects: [{ id: "example", escrow: { deployments: [{ kind: "prize", vault: "0xabc", network: "base-mainnet" }] } }],
+      }),
+      { error: "Registry response has no vaults" },
+    )
+  })
+
+  it("still lists a monthly vault deployment", () => {
+    assert.deepStrictEqual(
+      registeredVaults({
+        schemaVersion: "1",
+        projects: [{ id: "example", escrow: { deployments: [{ kind: "monthly", vault: "0xabc", network: "base-mainnet" }] } }],
+      }),
+      { vaults: [{ projectId: "example", network: "base-mainnet", vault: "0xabc" }] },
+    )
+  })
+})
