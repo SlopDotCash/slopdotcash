@@ -1010,8 +1010,30 @@ function parseBazelLocalRepositoryDirs(root: string): string[] {
           else if (ch === ")") depth--;
         }
         const args = text.slice(start, depth === 0 ? end - 1 : end);
-        const pathMatch = /\bpath\s*=\s*(?:"([^"]+)"|'([^']+)')/.exec(args);
-        const dir = (pathMatch?.[1] ?? pathMatch?.[2])?.trim();
+        let maskedArgs = "";
+        let argQuote = "";
+        for (let i = 0; i < args.length; i++) {
+          const ch = args[i]!;
+          if (argQuote) {
+            if (ch === "\\" && i + 1 < args.length) { maskedArgs += "  "; i++; }
+            else if (ch === argQuote) { argQuote = ""; maskedArgs += ch; }
+            else maskedArgs += ch === "\n" ? ch : " ";
+          } else {
+            if (ch === '"' || ch === "'") argQuote = ch;
+            maskedArgs += ch;
+          }
+        }
+        const pathMatch = /\bpath\s*=\s*(["'])/.exec(maskedArgs);
+        let dir: string | undefined;
+        if (pathMatch) {
+          const valueStart = pathMatch.index + pathMatch[0].length;
+          let valueEnd = valueStart;
+          while (valueEnd < args.length && args[valueEnd] !== pathMatch[1]) {
+            if (args[valueEnd] === "\\") valueEnd++;
+            valueEnd++;
+          }
+          dir = args.slice(valueStart, valueEnd).trim();
+        }
         if (!dir || dir.startsWith("/") || /^[A-Za-z]:[\\/]/.test(dir)) continue;
         const rel = normalizeRelPosix(dir);
         if (rel && rel !== "." && !rel.split("/").includes("..")) dirs.push(rel);
