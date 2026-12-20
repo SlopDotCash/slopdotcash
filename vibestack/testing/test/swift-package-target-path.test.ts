@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { auditExternalServices } from "../../emulate/registry.ts";
 
-describe("swift package target path", () => {
+describe("swift package target path (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
   it("discovers Package.swift targets at a custom path", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-pkg-"));
     try {
