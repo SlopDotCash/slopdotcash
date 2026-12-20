@@ -138,7 +138,10 @@ function boundedDebit(credit: number, requested: number): number {
 /** @throws {RangeError} */
 export function standingHistory(journal: JournalRows, projectId?: string): StandingHistory {
   const latest = new Map<string, JournalRow>();
-  for (const row of journal.revisions) latest.set(row.award.key, row);
+  for (const row of journal.revisions) {
+    const prior = latest.get(row.award.key);
+    if (prior === undefined || row.recordedAt >= prior.recordedAt) latest.set(row.award.key, row);
+  }
   const named = new Map<string, JournalRow>();
   const logins = new Map<string, Set<string>>();
   for (const row of journal.revisions) {
