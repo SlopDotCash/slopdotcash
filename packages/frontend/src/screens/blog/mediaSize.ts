@@ -7,9 +7,13 @@ export interface MediaSize {
 export async function mediaSizeOf(file: File, video: boolean): Promise<MediaSize> {
   if (!video) {
     const bitmap = await createImageBitmap(file);
-    const size = { width: bitmap.width, height: bitmap.height };
-    bitmap.close();
-    return size;
+    try {
+      const size = { width: bitmap.width, height: bitmap.height };
+      if (size.width <= 0 || size.height <= 0) throw new Error("The image could not be read.");
+      return size;
+    } finally {
+      bitmap.close();
+    }
   }
   const source = URL.createObjectURL(file);
   try {
