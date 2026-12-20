@@ -23879,7 +23879,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "d58a44c9e143635ee685cd3560fde6379900433d3ff4af5103e3715b54051436",
+      "sha256": "8bd96717291d4bb1e57bfcf3f71712e64ddbf4a7066fe4024bb8d0f3ff27c841",
       "module": "points__journal",
       "stories": [
         {
@@ -27012,7 +27012,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "2c5d1187476ed985946c3aca5d4063533d9384bb95e7f0e74b1fec6bd505d9da",
+      "sha256": "0a25f8032495d435e7bf6bb8dd25a44c2d59491b69d320957edc2183cae4b6e0",
       "module": "points__window",
       "stories": [
         {
@@ -27021,7 +27021,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on",
-          "line": 320
+          "line": 327
         }
       ],
       "rules": [
@@ -27139,7 +27139,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 303,
+          "line": 310,
           "definitions": [
             "base",
             "eValues",
@@ -27152,7 +27152,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on / An external prize's event standing is stored once, after its deadline and on complete data, and never changes",
-          "line": 326,
+          "line": 333,
           "definitions": [
             "StandingStep",
             "standingRatingWait",
@@ -27186,11 +27186,11 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 330
+          "line": 337
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 332
+          "line": 339
         }
       ]
     },

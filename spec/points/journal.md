@@ -1174,8 +1174,8 @@ entry stands for a whole month when its window starts no later than the
 month's first counted moment and ends no earlier than the month's end, so it
 was read after the month ended. It stops standing when a later `full` snapshot
 read days of the month without that repository. A later `delta` never undoes
-it: a delta keeps the full read's records, reads again what changed or was left
-out, and its batch carries its own list of what is still left out.
+it: a delta reads again whatever changed or was left out since its own base, and
+its batch carries its own list of what is still left out.
 
 ```quint
 pure val fullReadPrefix = "_full."

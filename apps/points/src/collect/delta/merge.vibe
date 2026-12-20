@@ -47,8 +47,8 @@ const deltaNodeStatesQuery = `
     nodes(ids: $ids) {
       __typename
       id
-      ... on PullRequest { state mergedAt closedAt repository { id } }
-      ... on Issue { state closedAt repository { id } }
+      ... on PullRequest { state createdAt mergedAt closedAt repository { id } }
+      ... on Issue { state createdAt closedAt repository { id } }
     }
     rateLimit { cost limit remaining resetAt }
   }
@@ -58,6 +58,7 @@ schema DeltaNodeState {
   readonly __typename: string
   readonly id?: string
   readonly state?: string
+  readonly createdAt?: string
   readonly mergedAt?: string | null
   readonly closedAt?: string | null
   readonly repository?: { readonly id: string }
@@ -332,17 +333,11 @@ effect function freshState<E, R>(input: DeltaInput<E, R>, repositories: Readonly
 }
 
 function sightStates<E, R>(states: ReadonlyMap<string, DeltaNodeState>, input: DeltaInput<E, R>) {
-  const { rereads, window } = input
-  if (rereads?.dirty.left === undefined) return
-  const carried = new Set((input.base.leftOut ?? []).map((hold) => hold.pullRequestId))
+  const left = input.rereads?.dirty.left
   for (const [id, node] of states) {
     const at = node.mergedAt ?? node.closedAt
     if (node.repository === undefined || node.state === "OPEN" || typeof at !== "string") continue
-    const atMs = millisOf(at)
-    rereads.dirty.left.sight(id, node.repository.id, atMs)
-    if (!carried.has(id) || atMs >= window.fromMs) continue
-    rereads.dirty.add(id, "left out until it passed the window")
-    rereads.dirty.left.leave([id])
+    left?.sight(id, node.repository.id, millisOf(at), millisOf(node.createdAt ?? ""))
   }
 }
 
