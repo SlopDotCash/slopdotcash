@@ -45,4 +45,44 @@ describe("moon projects discovery (spec/governance.md, \"Story: Complete the app
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("treats an apostrophe inside a plain scalar as literal, not a quote", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-moon-apostrophe-"));
+    try {
+      for (const mod of ["it's", "two"]) {
+        fs.mkdirSync(path.join(root, "libs", mod, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", mod, "src", "client.ts"), "export const x = 1;\n");
+      }
+      fs.mkdirSync(path.join(root, ".moon"), { recursive: true });
+      const ws = path.join(root, ".moon", "workspace.yml");
+      fs.writeFileSync(ws, "projects:\n  one: libs/it's # mine\n  two: libs/two\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(ws, "projects: [libs/it's, libs/two]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(ws, "projects: { one: libs/it's, two: libs/two }\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("splits a flow-map entry at the colon outside a quoted key", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-moon-colon-key-"));
+    try {
+      for (const mod of ["one", "two"]) {
+        fs.mkdirSync(path.join(root, "libs", mod, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", mod, "src", "client.ts"), "export const x = 1;\n");
+      }
+      fs.mkdirSync(path.join(root, ".moon"), { recursive: true });
+      const ws = path.join(root, ".moon", "workspace.yml");
+      fs.writeFileSync(ws, "projects: { 'a:b': 'libs/one', two: 'libs/two' }\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(ws, "projects: {\n  'a:b': 'libs/one',\n  two: 'libs/two'\n}\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(ws, "projects:\n  'a:b': 'libs/one'\n  two: 'libs/two'\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
