@@ -184,21 +184,29 @@ interface ScannedFile {
 function walkProtoFiles(realRoot: string): ScannedFile[] {
   const found: ScannedFile[] = [];
   const visit = (dir: string, prefix: string) => {
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      // A directory removed or made unreadable while scanning is skipped, as in collectProtoDirs.
+      return;
+    }
     for (const entry of entries) {
       if (entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
       const full = path.join(dir, entry.name);
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
       const stat = fs.lstatSync(full, { bigint: true, throwIfNoEntry: false });
       if (!stat || stat.isSymbolicLink()) continue;
+      let real: string;
+      try {
+        real = fs.realpathSync(full);
+      } catch {
+        continue;
+      }
       if (stat.isDirectory()) {
-        const realDir = fs.realpathSync(full);
-        if (realDir.startsWith(realRoot + path.sep)) visit(realDir, rel);
-      } else if (stat.isFile()) {
-        const realFile = fs.realpathSync(full);
-        if (realFile.startsWith(realRoot + path.sep)) {
-          found.push({ rel, real: realFile, stat });
-        }
+        if (real.startsWith(realRoot + path.sep)) visit(real, rel);
+      } else if (stat.isFile() && real.startsWith(realRoot + path.sep)) {
+        found.push({ rel, real, stat });
       }
     }
   };
