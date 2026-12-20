@@ -18,6 +18,13 @@ describe("foundry quoted src key", () => {
       expect(auditExternalServices(root).scannedFiles).toBe(1);
       fs.writeFileSync(path.join(root, "foundry.toml"), '\"profile\".\"default\".\'src\' = "contracts"\n');
       expect(auditExternalServices(root).scannedFiles).toBe(1);
+      for (const decoy of ["ci-src", "tooling-src", "literal-key-src"]) {
+        fs.mkdirSync(path.join(root, decoy), { recursive: true });
+        fs.writeFileSync(path.join(root, decoy, "B.sol"), "contract B {}\n");
+      }
+      fs.writeFileSync(path.join(root, "contracts", "A2.sol"), "contract A2 {}\n");
+      fs.writeFileSync(path.join(root, "foundry.toml"), 'profile.ci.src = "ci-src"\ntooling.src = "tooling-src"\n"profile.default".src = "literal-key-src"\n[profile.default]\nsrc = "contracts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
