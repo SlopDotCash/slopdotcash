@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { auditExternalServices } from "../../emulate/registry.ts";
 
-describe("npm workspaces discovery", () => {
+describe("npm workspaces discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
   it("discovers package.json workspaces in array and object form and honours negations", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-npm-ws-"));
     try {
