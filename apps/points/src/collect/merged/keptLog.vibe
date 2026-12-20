@@ -111,6 +111,7 @@ effect function readLog(directory: string, origin: string, now: number) {
   for (let page = 0; page < maxEventPages; page++) {
     const answer = try eventPage(origin, seq)
     if (answer === undefined) break
+    const before = seq
     for (const event of answer.events) {
       if (event.seq <= seq) continue
       const receivedAt = Date.parse(event.receivedAt)
@@ -123,6 +124,7 @@ effect function readLog(directory: string, origin: string, now: number) {
       complete = seq >= answer.newest
       break
     }
+    if (seq === before) break
   }
   if (logFrom === unknownStart && seq === 0 && complete) logFrom = now
   try writeJson(path, { version: 1, seq, logFrom, events } satisfies KeptEvents)
