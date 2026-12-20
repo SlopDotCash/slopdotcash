@@ -444,7 +444,8 @@ const TRANSFER_TOOLS: Record<string, TransferTool> = {
 /**
  * The local files an object-storage transfer writes: the destination of a move (`rclone copy`, `aws s3 cp`,
  * `gsutil rsync`, `gcloud storage cp`, `azcopy copy`, `mc mirror`, `s3cmd get`, `b2 sync`) when that destination is
- * on this machine — an upload, a remote-to-remote copy, a listing and a dry run write nothing here.
+ * on this machine, plus the option files it writes locally (`--log-file`, `-L`, `--manifest-path`) even when the
+ * destination itself is remote or `-` — a listing and a dry run write nothing here.
  */
 function transferWrites(words: string[]): string[] {
   const [verb, ...args] = transferCommand(words);
@@ -465,7 +466,7 @@ function transferWrites(words: string[]): string[] {
     return name && !tool.remote(name) ? [name, ...written] : written;
   }
   const dest = rest.at(-1)!;
-  if (dest === "-" || tool.remote(dest)) return [];
+  if (dest === "-" || tool.remote(dest)) return written;
   const sources = tool.sources ? tool.sources(rest, move) : rest.slice(0, -1);
   return [...transferDests(sources, dest), ...written];
 }
