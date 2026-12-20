@@ -18,7 +18,8 @@ export interface CampaignTick {
 
 /** @throws {never} */
 export function actionOf(campaign: Campaign, frame: CampaignFrame): string {
-  return campaign.actions[frame.action % campaign.actions.length] ?? "";
+  const count = campaign.actions.length;
+  return count === 0 ? "" : campaign.actions[((frame.action % count) + count) % count] ?? "";
 }
 
 /** @throws {never} */
