@@ -411,14 +411,11 @@ The repository step offers the user's public-repository picker and URL entry
 for another public repository, then loads the selected repository facts.
 Project setup previews the public page and both generated skills. Rewards
 presents the approved monthly pool or private-bounty choice and its terms;
-it never adds a second review pool for a new project. A monthly pool also
-offers "Promise this amount on the honor system" ([projections](./projections.md),
-`promiseWarning`): setup and settings start it unchecked, and a project
-saved without it reads unchecked; it can be checked only with a positive
-amount, and a checked promise can always be unchecked; leaving the monthly
-pool clears it. The review shows "Honor system (not vaulted or guaranteed)"
-in place of "Pledge", and settings list an "Honor-system promise" On/Off
-change (development `src/ProjectProposalPage.tsx` at `67fd54fd4`). Existing historical
+it never adds a second review pool for a new project. No form offers an
+honor-system promise (operator decision, 20 December 2026): an amount is
+public only while the vault holds it ([projections](./projections.md),
+`displayedAmount`). Settings keep a promise an earlier revision published
+until the project leaves the monthly pool, and no page shows it. Existing historical
 review commitments retain their terms. A custom image falls back to the
 GitHub owner avatar and never uses a social-preview image.
 
@@ -454,18 +451,15 @@ type SetupPresentation = { projectStep: bool, rewardsStep: bool, reviewStep: boo
   monthlyPoolChoice: bool, privateBountyChoice: bool, secondReviewPool: bool,
   grossAwardVisible: bool, researcherShareVisible: bool, slopShareVisible: bool,
   privateReportTermsVisible: bool, honorSystemOption: bool }
-pure val honorSystemDefault = false
-pure def honorSystemEditable(amountPositive: bool, checked: bool): bool = amountPositive or checked
-pure def honorSystemKept(monthlyPool: bool, checked: bool): bool = monthlyPool and checked
-pure def lawHonorSystemStartsOff(monthlyPool: bool): bool = not(honorSystemKept(monthlyPool, honorSystemDefault))
-pure def lawCheckedPromiseCanAlwaysBeWithdrawn(amountPositive: bool): bool = honorSystemEditable(amountPositive, true)
-pure def lawLeavingTheMonthlyPoolClearsThePromise(checked: bool): bool = not(honorSystemKept(false, checked))
+pure def honorSystemKept(monthlyPool: bool, storedPromise: bool): bool = monthlyPool and storedPromise
+pure def lawNoNewHonorSystemPromise(monthlyPool: bool): bool = not(honorSystemKept(monthlyPool, false))
+pure def lawLeavingTheMonthlyPoolClearsThePromise(storedPromise: bool): bool = not(honorSystemKept(false, storedPromise))
 pure def acceptedSetupPresentation(view: SetupPresentation): bool =
   view.projectStep and view.rewardsStep and view.reviewStep and view.publicRepositoryPicker and
   view.repositoryUrlEntry and view.selectedFactsLoaded and view.publicPreview and
   view.contributorSkillPreview and view.reviewerSkillPreview and view.monthlyPoolChoice and
   view.privateBountyChoice and not(view.secondReviewPool) and view.grossAwardVisible and
-  view.researcherShareVisible and view.slopShareVisible and view.privateReportTermsVisible and view.honorSystemOption
+  view.researcherShareVisible and view.slopShareVisible and view.privateReportTermsVisible and not(view.honorSystemOption)
 pure def projectImage(customImage: str, ownerAvatar: str): str =
   if (customImage != "") customImage else ownerAvatar
 pure def lawImageFallback(ownerAvatar: str): bool = projectImage("", ownerAvatar) == ownerAvatar
@@ -554,7 +548,7 @@ pure val viewValues = Set(
     repositoryUrlEntry: true, selectedFactsLoaded: true, publicPreview: true,
     contributorSkillPreview: true, reviewerSkillPreview: true, monthlyPoolChoice: true,
     privateBountyChoice: true, secondReviewPool: false, grossAwardVisible: true,
-    researcherShareVisible: true, slopShareVisible: true, privateReportTermsVisible: true, honorSystemOption: true }
+    researcherShareVisible: true, slopShareVisible: true, privateReportTermsVisible: true, honorSystemOption: false }
 )
 pure val customImageValues = Set("", "custom-image")
 pure val ownerAvatarValues = Set("owner-avatar")

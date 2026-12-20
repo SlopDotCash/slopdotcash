@@ -1,25 +1,23 @@
 import { expect, screen } from "storybook/test";
 import type { ComponentMeta } from "vibestack/stories";
-import { promiseNoticeText } from "../../../gen/frontend__projections.ts";
-import { bountyProject, funded, honorProject, prizeProject, project, promised, shareNotice, unfunded, unpromised, unread, unreadFunding, unverified, withdrawn } from "./fixtures.ts";
+import { bountyProject, funded, honorProject, prizeProject, project, shareNotice, unfunded, unread, withdrawn } from "./fixtures.ts";
 import type { RewardSummaryProps } from "./RewardSummary.tsx";
 
 export const meta: ComponentMeta<RewardSummaryProps> = {
-  args: { project, funding: funded, promise: unpromised(funded), shareNotice: null },
+  args: { project, funding: funded, shareNotice: null },
   examples: {
-    Withdrawn: { funding: withdrawn, promise: unpromised(withdrawn) },
-    Unread: { funding: unread, promise: unpromised(unread) },
+    Withdrawn: { funding: withdrawn },
+    Unread: { funding: unread },
     Bounty: { project: bountyProject },
-    Prize: { project: prizeProject, funding: unread, promise: unpromised(unread) },
-    Unfunded: { funding: unfunded, promise: unpromised(unfunded) },
-    Promised: { project: honorProject, funding: unfunded, promise: promised },
-    Unverified: { project: honorProject, funding: unreadFunding, promise: unverified },
+    Prize: { project: prizeProject, funding: unread },
+    Unfunded: { funding: unfunded },
+    Promised: { project: honorProject, funding: unfunded },
     Shared: { shareNotice },
   },
   play: {
     // spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"
     Default: async () => {
-      await expect([screen.getByText(/\/mo$/u).textContent, screen.queryByText(promiseNoticeText)]).toEqual(["$500 /mo", null]);
+      await expect(screen.getByText(/\/mo$/u).textContent).toBe("$500 /mo");
     },
     // spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"
     Withdrawn: async () => {
@@ -31,15 +29,11 @@ export const meta: ComponentMeta<RewardSummaryProps> = {
     },
     // spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"
     Unfunded: async () => {
-      await expect([screen.getAllByRole("paragraph").length, screen.queryByText(promiseNoticeText)]).toEqual([1, null]);
+      await expect(screen.getAllByRole("paragraph").map((line) => line.textContent)).toEqual(["Unfunded: this project has no funded pool this month. Work here counts for Points only.", "Points only"]);
     },
-    // spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
+    // spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"
     Promised: async () => {
-      await expect([screen.getByText(promiseNoticeText).textContent, screen.getByText(/\/mo · /u).textContent]).toEqual([promiseNoticeText, "$500 /mo · Promised · Not vaulted"]);
-    },
-    // spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
-    Unverified: async () => {
-      await expect([screen.getByText(promiseNoticeText).textContent, screen.getByText(/\/mo · /u).textContent]).toEqual([promiseNoticeText, "$500 /mo · Promised · Vault funding unverified"]);
+      await expect(screen.getAllByRole("paragraph").map((line) => line.textContent)).toEqual(["Unfunded: this project has no funded pool this month. Work here counts for Points only.", "Points only"]);
     },
     // spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"
     Shared: async () => {

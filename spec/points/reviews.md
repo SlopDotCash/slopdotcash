@@ -255,6 +255,27 @@ pure def lawAssessmentReplacesProvisionalAward(pullId: int, reviewId: int, value
   reviewAwardKey(pullId, reviewId, valueState) == reviewAwardKey(pullId, reviewId, Assessed)
 ```
 
+### A credited review in a part with no size draws on the smallest pool
+
+A joint assessment can credit a review in a work unit it gives no tier, when
+the unit holds only review or validation and no implementation of its own.
+When no credited review of the pull request sits in a unit with a tier, its
+review pool is assessed at the smallest size, as it already is for a pull
+request closed without a merge, so the first reviewer receives one third and
+the pool never grows past it. A pool of no size is not a published size band:
+on 19 December 2026 one such pull request stopped two collections. A review
+record that refuses a step names its pull request, so assembly holds that
+pull request for the run and finishes the rest ([window](./window.md)). A
+`historical` score keeps the rule it was published under (operator decision,
+19 December 2026).
+
+```quint
+pure def reviewPoolSize(largestAssessed: int): int = if (largestAssessed < 10) 10 else largestAssessed
+pure def lawPoolIsNeverUnsized(largestAssessed: int): bool = reviewPoolSize(largestAssessed) >= 10
+pure def lawAssessedPoolIsKept(largestAssessed: int): bool =
+  largestAssessed >= 10 implies reviewPoolSize(largestAssessed) == largestAssessed
+```
+
 ### Simulation samples exercise missing, matching and conflicting evidence
 
 These input sets bound simulation only. The generated guards accept every

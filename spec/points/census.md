@@ -394,6 +394,24 @@ wrong while executing your query". That is a failure of GitHub's own and not a
 refusal (operator decision, 16 December 2026): the client sends the query
 again like a gateway error, at most five times in all with a smaller page each
 time, and a batch that still fails is split like one the gateway cannot build.
+A request that shares the client with others in flight must fit beside them
+(operator decision, 19 December 2026): its own point, 200 points for each
+other one, which is what GitHub has charged a query it gave up on without
+reporting it, and 200 more for each such failure that no later answer has
+accounted for yet. When that does not fit, or no limit has been reported yet,
+it waits for another to finish; alone, it follows the rule above, so only a
+request that is alone waits for a reset. An answer is accounted before its
+place is given up. An answer that another one overtook never raises the
+remaining points of its window and never reopens an earlier window. While one
+request waits out a secondary rate limit none starts, and after it they go one
+at a time until ten minutes have passed without another, then at the usual
+bound again; each further secondary limit doubles that time, and limits that
+overlap count as one. A secondary limit uses up none of the five attempts:
+the client rests as long as GitHub asks, or a minute when it names no time,
+and asks again, until one request has rested ten times or would rest more
+than an hour in all, and only then fails (operator decision, 19 December
+2026: one on the fifth attempt ended a collection). A primary REST limit
+holds only REST.
 Publication is outside the retry. The [ingestion read](./ingestion.md) is a
 separate REST transport with no budget of its own.
 
@@ -787,7 +805,20 @@ Operator decision, 12 December 2026. A delta reads its changed set again with
 the hydration code a full read uses and merges the result into the base. An
 item read again replaces the base's record of the same node id; if the read
 finds it no longer merged, closed or open within the window, it is dropped.
-Every base item not read again is carried unchanged. A merged pull request,
+Every base item not read again is carried unchanged. Merged pull requests are
+read again by id 25 to a query and at most two queries at a time (operator
+decision, 19 December 2026: GitHub gave up on queries of 100 that ask for
+every pull request's line counts, one at a time they took an hour, and four at
+a time met GitHub's secondary limit, which allows GraphQL 60 seconds of server
+time a minute, within five minutes). The
+answers are joined in the order asked, and what a query found gone or
+unreadable is recorded in that order too, so the result does not depend on
+which answer came first. What was accepted for a merged pull request, and for
+an earlier rewarded one, is asked the same way, 25 to a query and at most two
+at a time, joined in the order asked (operator decision, 19 December 2026:
+two of three queries of 100 got no answer within GitHub's ten seconds). Each round says in one line how many ids were
+merged, open or closed pull requests, issues or none of these, and how many
+of the merged ones carry the `updatedAt` the base holds. A merged pull request,
 closed pull request or closed issue whose merge or close time is now before
 the window's start, or not before its end, leaves the merge, exactly as a
 full read at the same cutoff would leave it out. Which merged pull requests
@@ -919,6 +950,55 @@ pure def auditedEntry(read: bool, provable: bool, same: bool): AuditedEntry =
 pure def lawUnreadAuditKeepsTheEntry(provable: bool, same: bool): bool = auditedEntry(false, provable, same) == KeepSavedEntry
 pure def lawADifferenceNeverKeepsTheEntry(provable: bool): bool = auditedEntry(true, provable, false) != KeepSavedEntry
 pure def lawUnprovableEntryIsDropped(same: bool): bool = auditedEntry(true, false, same) == DropEntry
+```
+
+### A pull request read again whose record is the base's keeps its saved value decision
+
+Operator decision, 19 December 2026. A delta reads again many pull requests
+that did not change: an event from while the base was being read names them,
+or they share a group with one that did. For value decisions and the saved
+attribution answers checked with them, a pull request read again counts as
+unchanged when everything the delta collected about it is what the base holds:
+its census outcome with every commit, and its merged, closed unmerged or open
+record with its text, files, reviews and comments where that record has them.
+An equal `updatedAt` is part of that comparison and is never enough alone. It
+still counts as changed when the base does not hold it, when it was left out,
+failed or arrived malformed, when it is on the base's dirty list, the reread
+list or this run's dirty list, when the event log was not read to its end, and
+when an event logged since the base names it with a kind whose fields its
+record does not hold, such as an inline review comment. It also counts as
+changed when any collected item mentions it, or it mentions one, that the base
+did not relate to it, and when a pull request the base did not hold with that
+commit now shares one of its commits. A new Slopbot record for it or its group,
+and a pull request its saved decision relates to that did change, stop the
+reuse as they do for an unchanged pull request. Everything else reads the
+fresh record, the one in fifty live check samples these pull requests with the
+unchanged ones, and a `strict` or `full` collection is not affected.
+
+A value decision also rests on things no collected record holds: the text of
+inline review comments, the diffs and merge commit at the recorded commits,
+the base branch's commit and protection, the incoming references GitHub lists
+from outside the window or from a repository that is not collected, and the
+state of a related pull request outside the window. They are trusted as they
+are for an unchanged pull request, with the same corrections. The run logs how
+many pull requests kept their decision this way and why the rest did not, how
+many single decisions and joint groups were reused or made again and why, how
+many pull requests needed evidence, and how many REST requests counted against
+the hourly limit beside the ones GitHub answered 304.
+
+```quint
+pure def recordUnchanged(equal: bool, dirty: bool, eventsShown: bool, newReference: bool): bool =
+  equal and not(dirty) and eventsShown and not(newReference)
+pure def readDifferently(readAgain: bool, sameRecord: bool): bool = readAgain and not(sameRecord)
+pure def lawDifferentRecordIsChanged(dirty: bool, eventsShown: bool, newReference: bool): bool =
+  not(recordUnchanged(false, dirty, eventsShown, newReference))
+pure def lawDirtyRecordIsChanged(equal: bool, eventsShown: bool, newReference: bool): bool =
+  not(recordUnchanged(equal, true, eventsShown, newReference))
+pure def lawUnshownEventIsChanged(equal: bool, dirty: bool, newReference: bool): bool =
+  not(recordUnchanged(equal, dirty, false, newReference))
+pure def lawNewReferenceIsChanged(equal: bool, dirty: bool, eventsShown: bool): bool =
+  not(recordUnchanged(equal, dirty, eventsShown, true))
+pure def lawUnreadIsNeverDifferent(sameRecord: bool): bool = not(readDifferently(false, sameRecord))
 ```
 
 ### A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded
@@ -1085,11 +1165,30 @@ first pass except the sample's, which it reads live through every path that
 reuses a saved answer: the saved acceptance answer, the attribution memo
 entry, the single and joint value decisions, the saved line proof and the saved
 implementation digest, the last two of which stand when their live read could
-not be made (operator decision, 18 December 2026). It
+not be made (operator decision, 18 December 2026). The first pass's
+answers include the ones that proved nothing: an implementation digest, a line
+proof or an earlier pull request that could not be proved, and, kept apart from
+it, one that could not be read, so an unsampled pull request is never computed
+again. What a sampled pull request needs is read live with it and is never
+carried: every pull request of the window with the same counts of files, added
+and deleted lines, which duplicate checking compares it with, and every
+earlier pull request with those counts or that owns one of its commits
+(operator decision, 19 December 2026). Values are read again only for the
+sample and for every pull request in a joint group with a sampled one, from
+the first pass's copy of the value journals
+([history read-ahead](../slopbot/historyReadAhead.md), "A collection answers
+every history page from one copy of each repository's journals when the feed
+serves them"). Every other decision, hold, credit, held group and context pull
+request, and the source facts of the snapshot, are the first pass's own, so a
+record published while the collection ran cannot change what the second pass
+assembles outside the sample. A pull request the second pass finds
+unavailable is added to the ones the first pass found
+(operator decision, 19 December 2026). It
 assembles both and compares each sampled item's scored result. A difference
 on an item GitHub reports updated since the time the delta looked back to is
 excused, and so is a difference on an item whose value history has other rows
-in the second pass, because Slopbot recorded a value between the two passes
+in the second pass, because Slopbot recorded a value between the two passes,
+which can happen only when the journals could not be copied
 (operator decision, 17 December 2026); any other difference is an audit mismatch: the run logs the node id
 and the paths whose answers differ and publishes the first pass as usual.
 Operator decision, 17 December 2026, replacing the one of 12 December that
@@ -1107,7 +1206,9 @@ run says "the reread list could not be written" and the runner marks the base
 discarded. A wider fault than the sample showed can stay published until the
 next full read; a month's payouts read only a `strict` batch, which reuses no
 base. When the second pass itself cannot finish (a read failed), the
-run logs `delta audit: could not finish (<error>)`, publishes the first pass,
+run logs `delta audit: could not finish (<error>)` and what stopped it, and
+so does an assembly that stops (operator decision, 19 December 2026),
+publishes the first pass,
 saves no base and writes no marker, so the old base stays and the next run is
 a larger delta. Operator decision, 12 December 2026: a pass that fails after
 its live read of the sample's acceptance answers, line proofs and
@@ -1122,6 +1223,9 @@ audits are unchanged.
 ```quint
 pure val deltaAuditOneIn = 50
 pure def auditSampled(sample: int): bool = sample % deltaAuditOneIn == 0
+pure def answerCarried(neededBySample: bool, answered: bool): bool = answered and not(neededBySample)
+pure def lawSampledEvidenceIsNeverCarried(answered: bool): bool = not(answerCarried(true, answered))
+pure def lawAnsweredUnsampledIsCarried(answered: bool): bool = answerCarried(false, answered) == answered
 pure def lawUnfinishedAuditSavesNoBase(succeeded: bool): bool = not(baseSaved(succeeded, false))
 pure def lawUpdatedItemIsExcused(differs: bool): bool = differenceVerdict(differs, true) != Differs
 pure val sampleValues = Set(0, 1, 49, 50, 100)

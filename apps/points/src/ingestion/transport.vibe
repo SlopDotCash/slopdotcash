@@ -1,0 +1,60 @@
+// spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"
+const loggedSleepMs = 5_000
+
+export interface TransportCounts {
+  replies: number
+  waitedMs: number
+  slowestMs: number
+  failures: number
+  failedMs: number
+  halvings: number
+  sleptMs: number
+  restCounted: number
+  restUnchanged: number
+}
+
+export const Transport = Context.Reference<TransportCounts>("points/ingestion/Transport", {
+  defaultValue: () => ({ replies: 0, waitedMs: 0, slowestMs: 0, failures: 0, failedMs: 0, halvings: 0, sleptMs: 0, restCounted: 0, restUnchanged: 0 }),
+})
+
+const seconds = (millis: number) => `${(millis / 1_000).toFixed(1)}s`
+
+export effect function noteReply(elapsedMs: number, failed: boolean) {
+  const counts = try Transport
+  counts.replies += 1
+  counts.waitedMs += elapsedMs
+  counts.slowestMs = Math.max(counts.slowestMs, elapsedMs)
+  if (!failed) return
+  counts.failures += 1
+  counts.failedMs += elapsedMs
+}
+
+export effect function noteRest(status: number) {
+  const counts = try Transport
+  if (status === 304) counts.restUnchanged += 1
+  else counts.restCounted += 1
+}
+
+export effect function restSummary() {
+  const counts = try Transport
+  return `REST requests ${counts.restCounted} counted, ${counts.restUnchanged} answered 304`
+}
+
+export effect function noteSleep(millis: number, reason: string) {
+  const counts = try Transport
+  counts.sleptMs += millis
+  if (millis > loggedSleepMs) try Console.error(`[slop.cash] sleeping ${seconds(millis)} before the next GitHub request: ${reason}`)
+}
+
+export effect function noteHalving(size: number, message: string) {
+  const counts = try Transport
+  counts.halvings += 1
+  try Console.error(`[slop.cash] a batch of ${size} nodes is read in two halves: ${message}`)
+}
+
+export effect function transportSummary() {
+  const counts = try Transport
+  const slowest = counts.slowestMs
+  counts.slowestMs = 0
+  return `GitHub attempts ${counts.replies}, ${seconds(counts.waitedMs)} waiting on answers (slowest ${seconds(slowest)} since the last line); ${counts.failures} gateway failures or timeouts cost ${seconds(counts.failedMs)}; ${counts.halvings} batches halved; ${seconds(counts.sleptMs)} asleep; ${try restSummary()}`
+}

@@ -248,7 +248,10 @@ describe(`Merge a delta into the base (${rule})`, () => {
         try Effect.try(() => touch(world, world.pulls.stacked, after(10)))
         const cutoff = start + 60 * minute
         const full = try collected(world, cutoff)
-        const delta = try collected(world, cutoff, { mode: "delta", base: { ...base, dirty: ["IC_live", "IC_deleted"] } }, (fetcher) => commentNodes(fetcher, "IC_live", "IC_deleted"))
+        const lines: string[] = []
+        const ambient = try Console.Console
+        const delta = try Effect.provideService(collected(world, cutoff, { mode: "delta", base: { ...base, dirty: ["IC_live", "IC_deleted"] } }, (fetcher) => commentNodes(fetcher, "IC_live", "IC_deleted")), Console.Console, { ...ambient, log: (...args: ReadonlyArray<unknown>) => { lines.push(args.join(" ")) } })
+        try Effect.try(() => assert.match(lines.find((line) => line.includes("delta round 1")) ?? "", /^\[slop\.cash\] delta round 1: \d+ ids are \d+ merged pull requests \(\d+ with the base's updatedAt\), \d+ open, \d+ closed unmerged, \d+ open issues, \d+ closed issues and 2 dropped$/u))
         try check(() => {
           assert.deepStrictEqual(scored(delta.raw), scored(full.raw))
           assert.strictEqual(delta.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt, after(10))

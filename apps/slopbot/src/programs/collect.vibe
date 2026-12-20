@@ -1,13 +1,13 @@
 // spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"; spec/points/census.md, "An optional discussion probe starts only with two available points and never waits for quota to probe"; spec/points/collectorToken.md, "A request carrying the original App token gets a fresh one from ten minutes before expiry"; spec/operations/releaseCoverage.md, "A resumed collection is a fresh manual main collection that revalidates every reused response"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"; spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"; spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"; spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"; spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
-import { systemGit } from "@repo/platform/git"
+import { helpedGit } from "@repo/platform/git/helper"
 import { temporaryFailure } from "@repo/platform/program"
-import { type CollectRun, type CollectionMode, type DecodedBase, Graphql, type RateLimitSnapshot, type SavedRead, type Savepoint, type ValueLoad, auditOutcome, baseAfterAudit, verifyBase, startsShort, actionsToken, baseUsable, chainedMemo, collectionRegistryDigest, readRegistry, readSavepoint, savepointUsable, writeSavepoint, collectRun, collectionBaseFormat, collectionPlan, collectionRulesDigest, deltaBaseProblem, dirtyList, newestEventSeq, readBaseFromEnv, scoredComparison, writeBaseToEnv, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, finalizedTracesLayer, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, valueRepositories, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
+import { type CollectRun, type CollectionMode, type DecodedBase, Graphql, type RateLimitSnapshot, type SavedRead, type Savepoint, type ValueLoad, auditOutcome, baseAfterAudit, verifyBase, startsShort, transportSummary, actionsToken, baseUsable, chainedMemo, collectionRegistryDigest, readRegistry, readSavepoint, restSummary, savepointUsable, writeSavepoint, collectRun, collectionBaseFormat, collectionPlan, collectionRulesDigest, deltaBaseProblem, dirtyList, newestEventSeq, readBaseFromEnv, scoredComparison, writeBaseToEnv, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, finalizedTracesLayer, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, valueRepositories, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
 import { ValueEvidenceRefused } from "@repo/ports/points"
 import { collectValueInputs, valueLoad } from "../value/collect/inputs.vibe"
 import { jointEvidence } from "../value/collect/jointEvidence.vibe"
-import { valueJournalCopy } from "../value/collect/journalCopy.vibe"
+import { historyPages, valueJournalCopy } from "../value/collect/journalCopy.vibe"
 import { valueFeedConcurrency } from "../value/collect/warmup.vibe"
 import { collectRetainedMergeReferences } from "../value/retained/reference.vibe"
 import { acceptanceWith } from "../value/workUnits/acceptance.vibe"
@@ -16,6 +16,7 @@ export error DeploymentTierInvalid { message: string }
 export error RegistrySnapshotMissing { message: string }
 export error CollectionModeInvalid { message: string }
 
+const gitHelperProgram = "./gitHelper.js"
 const deferredTags: ReadonlyArray<string> = ["ValueFeedUnavailable", "CollectDeferred"]
 
 effect function setting(name: string) {
@@ -241,7 +242,7 @@ effect function written(args: ReadonlyArray<string>) {
     phases.push({ phase: previous.phase, ms: now - previous.since })
     if (everySeconds !== 0) try Console.error(`[slop.cash] phase: ${phase} (${span(now - startedMs)} in; "${previous.phase}" took ${span(now - previous.since)})`)
   }
-  provide systemGit {
+  provide helpedGit(new URL(gitHelperProgram, import.meta.url)) {
     try scoped(effect {
       const local = try localGitObjectsFromEnv()
       const proofs = try nativeProofReader()
@@ -269,10 +270,11 @@ effect function written(args: ReadonlyArray<string>) {
         })
         const graph = keptNodes === undefined || !keptAnswers ? graphqlClient({ token }) : Layer.provide(keptGraphql(keptNodes), graphqlClient({ token }))
         const reads = Layer.mergeAll(rest, graph, acceptanceWith(collectRetainedMergeReferences))
-        const inputs = Layer.provide(collectValueInputs({ ...valueOptions, ...(memo === undefined ? {} : { memo: { session: memo.session, cutoffAt } }) }), reads)
+        const readOptions = { ...valueOptions, histories: historyPages(journalCopy) }
+        const inputs = Layer.provide(collectValueInputs({ ...readOptions, ...(memo === undefined ? {} : { memo: { session: memo.session, cutoffAt } }) }), reads)
         provide collectorRenewal() {
           provide Layer.mergeAll(rest, graph, inputs, manifests, jointEvidence, Layer.provide(snapshotAssembly, Layer.mergeAll(manifests, jointEvidence, finalizedTraces))) {
-            const auditValues: ValueLoad | undefined = mode === "delta" && audited ? try Effect.provide(valueLoad(valueOptions, () => effect {
+            const auditValues: ValueLoad | undefined = mode === "delta" && audited ? try Effect.provide(valueLoad(readOptions, () => effect {
               if (memo === undefined) return undefined
               const chained = chainedMemo(memo, cutoffAt) catch effect (error) => {
                 throw new ValueEvidenceRefused({ message: `the delta audit could not reopen the collection memo: ${messageOf(error)}` })
@@ -290,7 +292,7 @@ effect function written(args: ReadonlyArray<string>) {
                 const objects = git === undefined ? "" : `; local git objects ${git.served} served, ${git.declined} read from GitHub`
                 const answered = discussions?.stats()
                 const keptCounts = answered === undefined ? "" : `; kept answers ${answered.saved} saved, ${answered.reused} reused`
-                try Console.error(`[slop.cash] progress: ${span(now - startedMs)} in; phase "${current.phase}" for ${span(now - current.since)}; GitHub GraphQL requests ${try graphql.requestCount()}, ${try graphql.availableBudget()} budget points left${answers}${objects}${keptCounts}`)
+                try Console.error(`[slop.cash] progress: ${span(now - startedMs)} in; phase "${current.phase}" for ${span(now - current.since)}; GitHub GraphQL requests ${try graphql.requestCount()}, ${try graphql.availableBudget()} budget points left; ${try transportSummary()}${answers}${objects}${keptCounts}`)
               }
             })
             const dirty = dirtyList()
@@ -387,6 +389,7 @@ effect function written(args: ReadonlyArray<string>) {
       const chained = deltaHalf !== undefined && comparison !== undefined && verifyBase(true, comparison.differences.length > 0) === "BaseFromDeltaHalf" ? deltaHalf : undefined
       const audit = run.audit
       if (audit?.failed !== undefined && audit.mismatches.length === 0) try Console.error(`[slop.cash] delta audit: could not finish (${audit.failed})`)
+      if (audit?.reason !== undefined) try Console.error(`[slop.cash] delta audit stopped: ${audit.reason}`)
       if (audit !== undefined && (audit.failed === undefined || audit.mismatches.length > 0)) {
         try Console.error(`[slop.cash] delta audit: sampled ${audit.sampled}, mismatches ${audit.mismatches.length}, excused ${audit.excused}`)
         for (const mismatch of audit.mismatches) try Console.error(`[slop.cash] delta audit mismatch: ${mismatch.nodeId} (${mismatch.paths.join(", ")})`)
@@ -394,7 +397,7 @@ effect function written(args: ReadonlyArray<string>) {
       const finishedMs = try Clock.currentTimeMillis
       phases.push({ phase: (try Ref.get(progress)).phase, ms: finishedMs - (try Ref.get(progress)).since })
       const baseAge = base === undefined ? "none" : span(startedMs - millisOf(base.producedAt))
-      try Console.error(`[slop.cash] collection summary: mode ${run.mode} (asked ${requested}); base age ${baseAge}; ${sourceCounts(run)}; ${reuseCounts(run)}, line proofs ${implementationMemo?.stats.linesReused ?? 0}; dirty ${run.dirty.length}; GitHub requests ${run.snapshot.source.requestCount}; elapsed ${span(finishedMs - startedMs)} (${phases.filter((entry) => entry.phase !== "starting" || entry.ms > 0).map((entry) => `${entry.phase} ${span(entry.ms)}`).join("; ")})`)
+      try Console.error(`[slop.cash] collection summary: mode ${run.mode} (asked ${requested}); base age ${baseAge}; ${sourceCounts(run)}; ${reuseCounts(run)}, line proofs ${implementationMemo?.stats.linesReused ?? 0}; dirty ${run.dirty.length}; GitHub requests ${run.snapshot.source.requestCount}; ${try restSummary()}; elapsed ${span(finishedMs - startedMs)} (${phases.filter((entry) => entry.phase !== "starting" || entry.ms > 0).map((entry) => `${entry.phase} ${span(entry.ms)}`).join("; ")})`)
       const finishedDelta = resumed?.mode === "delta"
       const after = finishedDelta ? "KeepOldBase" : baseAfterAudit(audit === undefined ? "AuditClean" : auditOutcome(audit.failed === undefined, audit.mismatches.length > 0))
       if (mismatched.length > 0 && base !== undefined && paths.input !== "") {

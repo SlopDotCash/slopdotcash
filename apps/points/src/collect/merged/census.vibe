@@ -4,13 +4,16 @@ import { type SearchStats, collectSearch, searchRange } from "../../ingestion/se
 import { collectReviewCensus, presentNodes, type ReviewCensus } from "../../census/reviews.vibe"
 import type { AuditedSource } from "../../corrections/reviewed/packet.vibe"
 import { type CommitLineLoader, completeOutcomeCommits, withCoAuthors } from "./commits.vibe"
-import { type Rereads, goneIds, leaveOutGone, searchRangeMarker } from "../delta/dirty.vibe"
+import { type Rereads, deferredRereads, goneIds, leaveOutGone, searchRangeMarker } from "../delta/dirty.vibe"
 import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
 import { selectDetailed } from "./detailSelection.ts"
 import { ActorNode, MergedRecordInvalid, itemMalformed, leaveOutMalformed, type MergedOutcome, type NodeReference, type OutcomeCommit, type OutcomeCommitIdentity, OutcomeCommitConnection, type ReferenceKind, actorOf, arrayAt, chunks, commitSha, decoded, outcomeCommitsOf, preflightQuery, readChanged, reviewedMergedNodesQuery, searchIdsQuery, searchReferencesQuery } from "./wire.vibe"
 
 export type SearchQualifier = "closed" | "merged" | "updated"
 export type KindQualifier = "is:issue is:closed" | "is:pr is:merged" | "is:pr is:closed is:unmerged" | "is:pr" | "is:issue"
+
+export const rereadBatchSize = 25
+export const rereadConcurrency = 2
 
 export interface SearchTarget {
   readonly owner: string
@@ -345,8 +348,13 @@ effect function requestedReference(node: unknown, path: string, id: string, repo
 
 export effect function mergedReferencesByIds<E, R>(ids: ReadonlyArray<string>, census: SearchCensus<E, R>) {
   const read: NodeReference[] = []
-  for (const asked of chunks(ids, reviewDetailBatchSize)) {
-    const { ids: group, data } = try presentNodes(reviewedMergedNodesQuery, asked, census.rereads)
+  const answers = try Effect.forEach(chunks(ids, rereadBatchSize), (asked) => effect {
+    const deferred = census.rereads === undefined ? undefined : deferredRereads(census.rereads)
+    const present = try presentNodes(reviewedMergedNodesQuery, asked, deferred?.held)
+    return { ...present, deferred }
+  }, { concurrency: rereadConcurrency })
+  for (const { ids: group, data, deferred } of answers) {
+    deferred?.settle()
     if (data === undefined) continue
     const nodes = try arrayAt(data.nodes, "merged nodes")
     if (group.length !== nodes.length) throw new MergedRecordInvalid({ message: "Merged nodes read by id are incomplete" })

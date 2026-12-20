@@ -108,11 +108,11 @@ type Pair = Awaited<ReturnType<typeof ed25519Pair>>;
 
 const signedFirst: boolean[] = [];
 
-function solanaWallet(owner: Pair, tamper: boolean, chain: `${string}:${string}` = "solana:devnet"): Wallet {
+function solanaWallet(owner: Pair, tamper: boolean, chain: `${string}:${string}` = "solana:devnet", name = tamper ? "Lookalike" : "Test Solana"): Wallet {
   const account: WalletAccount = { address: owner.address, publicKey: base58Decoded(owner.address), chains: [chain], features: ["solana:signMessage", "solana:signTransaction"] };
   return {
     version: "1.0.0",
-    name: tamper ? "Lookalike" : "Test Solana",
+    name,
     icon: "data:image/svg+xml,<svg/>",
     chains: [chain],
     accounts: [account],
@@ -123,9 +123,10 @@ function solanaWallet(owner: Pair, tamper: boolean, chain: `${string}:${string}`
         version: "1.0.0",
         supportedTransactionVersions: ["legacy"],
         signTransaction: async ({ transaction }: { transaction: Uint8Array }) => {
-          signedFirst.push(transaction.slice(1, 65).every((byte) => byte === 0));
+          const first = transaction.slice(1, 65).every((byte) => byte === 0);
+          signedFirst.push(first);
           const signed = Uint8Array.from(transaction);
-          if (tamper) signed[signed.length - 1] = (signed[signed.length - 1] ?? 0) ^ 1;
+          if (tamper || (name === "Solflare" && first)) signed[signed.length - 1] = (signed[signed.length - 1] ?? 0) ^ 1;
           signed.set(await owner.sign(signed.slice(129)), 65);
           return [{ signedTransaction: signed }];
         },
@@ -611,12 +612,12 @@ describe("Sign exactly the binding the server prepared", () => {
 
   it("a Solana wallet signs the binding before the attester, and a wallet that changes the transaction is refused before anything is submitted", async () => {
     const attester = await ed25519Pair();
-    const run = async (tamper: boolean, prizeProgram?: string) => {
+    const run = async (tamper: boolean, prizeProgram?: string, name?: string) => {
       const owner = await ed25519Pair();
       const vault = (await ed25519Pair()).address;
       const backend = fakeBackend(attester);
       await backend.prepare("obligation-sol", owner.address, vault, prizeProgram);
-      const unregister = getWallets().register(solanaWallet(owner, tamper, prizeProgram === undefined ? "solana:devnet" : "solana:mainnet"));
+      const unregister = getWallets().register(solanaWallet(owner, tamper, prizeProgram === undefined ? "solana:devnet" : "solana:mainnet", name));
       cleanups.push(unregister);
       const runtime = started(backend.fetch);
       const outcome = await runtime.runPromise(Effect.gen(function* () {
@@ -640,7 +641,9 @@ describe("Sign exactly the binding the server prepared", () => {
     const unreviewedPrize = await run(false, prizeProgram);
     reviewed.unshift(review);
     const prize = await run(false, prizeProgram).finally(() => reviewed.splice(reviewed.indexOf(review), 1));
-    expect({ honest, altered, unreviewedPrize, prize, signedFirst }).toStrictEqual({
+    const solflare = await run(false, undefined, "Solflare");
+    const alteredSolflare = await run(true, undefined, "Solflare");
+    expect({ honest, altered, unreviewedPrize, prize, solflare, alteredSolflare, signedFirst }).toStrictEqual({
       honest: {
         phases: ["Connected", "Prepared", "Signed"],
         phase: "Accepted",
@@ -665,7 +668,19 @@ describe("Sign exactly the binding the server prepared", () => {
         explained: false,
         completed: true,
       },
-      signedFirst: [true, true, true],
+      solflare: {
+        phases: ["Connected", "Prepared", "Signed"],
+        phase: "Accepted",
+        explained: false,
+        completed: true,
+      },
+      alteredSolflare: {
+        phases: ["Connected", "Prepared", "Refused"],
+        phase: "Refused",
+        explained: true,
+        completed: false,
+      },
+      signedFirst: [true, true, true, false, false],
     });
   });
 });
