@@ -906,12 +906,16 @@ function scanYamlUnquoted(
   onChar: (ch: string, index: number, bracketDepth: number) => boolean | void,
   inFlow = false,
   initialQuote?: "'" | '"',
-): "'" | '"' | undefined {
+  initialScalarStart = true,
+): { quote: "'" | '"' | undefined; scalarStart: boolean } {
   // A quoted flow scalar may span lines, so the caller can seed the quote
   // left open by the previous line and gets back the quote (if any) still
-  // open at the end of this text.
+  // open at the end of this text. A plain flow scalar may also continue on
+  // the next line, so scalar-start state is seeded and returned the same
+  // way: an apostrophe opening a continuation line is literal text, not a
+  // quote opener.
   let quote: "'" | '"' | undefined = initialQuote;
-  let scalarStart = true;
+  let scalarStart = initialScalarStart;
   let flowDepth = inFlow ? 1 : 0;
   // Brackets the scanner itself opened, innermost last. A bracket at a
   // scalar start opens a flow collection; a mid-scalar bracket is a literal
@@ -938,7 +942,7 @@ function scanYamlUnquoted(
       scalarStart = false;
       continue;
     }
-    if (onChar(ch, i, brackets.length) === true) return quote;
+    if (onChar(ch, i, brackets.length) === true) return { quote, scalarStart };
     if (ch === "[" || ch === "{") {
       // A bracket only opens a flow collection at a scalar start; mid-scalar
       // it is a literal glob character (character class / brace expansion),
@@ -977,10 +981,11 @@ function scanYamlUnquoted(
       ch === ":" &&
       (text[i + 1] === undefined ||
         /\s/u.test(text[i + 1]!) ||
-        // In flow context "a:'b'" is a mapping pair, so a quote/bracket
-        // right after the colon starts a scalar; in block context the same
-        // characters are plain-scalar content ("a:'b/*" is one pattern).
-        (flowDepth > 0 && /[[{'"]/u.test(text[i + 1]!)))
+        // In flow context a bracket right after the colon starts a nested
+        // collection ("a:[b]" is a mapping pair), but a quote there is
+        // plain-scalar content: YAML needs a space after the colon for a
+        // mapping value, so "modules/o:'hara/*" is one pattern.
+        (flowDepth > 0 && /[[{]/u.test(text[i + 1]!)))
     ) {
       scalarStart = true;
     } else if (
@@ -993,16 +998,17 @@ function scanYamlUnquoted(
       scalarStart = false;
     }
   }
-  return quote;
+  return { quote, scalarStart };
 }
 
 function stripYamlComment(
   line: string,
   inFlow = false,
   initialQuote?: "'" | '"',
-): { line: string; quote: "'" | '"' | undefined } {
+  initialScalarStart = true,
+): { line: string; quote: "'" | '"' | undefined; scalarStart: boolean } {
   let cut = line.length;
-  const quote = scanYamlUnquoted(
+  const { quote, scalarStart } = scanYamlUnquoted(
     line,
     (ch, i) => {
       if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
@@ -1012,8 +1018,9 @@ function stripYamlComment(
     },
     inFlow,
     initialQuote,
+    initialScalarStart,
   );
-  return { line: line.slice(0, cut), quote };
+  return { line: line.slice(0, cut), quote, scalarStart };
 }
 
 function unquoteYamlScalar(raw: string): string {
@@ -1073,11 +1080,17 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   // Quote left open by the previous line of a multi-line flow list; a
   // " # " on the continuation line is scalar content, not a comment.
   let flowQuote: "'" | '"' | undefined;
+  // Scalar-start state at the end of the previous flow line, carried so a
+  // plain scalar continuing on the next line keeps its apostrophes literal.
+  let flowScalarStart = true;
 
   for (const rawLine of lines) {
-    const stripped = stripYamlComment(rawLine, inFlow, flowQuote);
+    const stripped = stripYamlComment(rawLine, inFlow, flowQuote, flowScalarStart);
     const line = stripped.line;
-    if (inFlow) flowQuote = stripped.quote;
+    if (inFlow) {
+      flowQuote = stripped.quote;
+      flowScalarStart = stripped.scalarStart;
+    }
     if (!inPackages) {
       const header = /^packages\s*:(.*)$/.exec(line);
       if (!header) continue;
@@ -1086,6 +1099,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       if (rest.startsWith("[")) {
         inFlow = true;
         flowQuote = stripped.quote;
+        flowScalarStart = stripped.scalarStart;
         flowBuffer = rest;
         const endIdx = findFlowClose(flowBuffer);
         if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
@@ -1106,6 +1120,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     if (trimmed.startsWith("[")) {
       inFlow = true;
       flowQuote = stripped.quote;
+      flowScalarStart = stripped.scalarStart;
       flowBuffer = trimmed;
       const endIdx = findFlowClose(flowBuffer);
       if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
