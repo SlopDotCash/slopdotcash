@@ -15,6 +15,6 @@ describe("referral registry grouping", () => {
     assert.deepStrictEqual(state.actors, ["41", "42"])
     assert.deepStrictEqual(state.keys, ["alpha", "beta", "gamma", "delta", "epsilon"])
     assert.deepStrictEqual(Object.values(state.held), [["alpha", "gamma", "epsilon"], ["beta", "delta"]])
-    assert.deepStrictEqual(Object.values(state.active), ["beta", "gamma"])
+    assert.deepStrictEqual(state.active, { "41": "gamma", "42": "beta" })
   })
 })
