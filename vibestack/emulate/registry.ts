@@ -886,8 +886,28 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       let val = itemMatch[1]!.trim();
       if (val.startsWith("'") && val.endsWith("'") && val.length > 1) {
         val = val.slice(1, -1).replace(/''/g, "'");
-      } else if (val.startsWith('"') && val.endsWith('"')) {
-        val = val.slice(1, -1);
+      } else if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
+        const inner = val.slice(1, -1);
+        let invalid = false;
+        const simple: Record<string, string> = { "0": "\0", a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r", e: "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\" };
+        let decoded = "";
+        for (let i = 0; i < inner.length; i++) {
+          if (inner[i] === "\\" && i + 1 < inner.length) {
+            const esc = inner[++i]!;
+            if (esc === "x" || esc === "u" || esc === "U") {
+              const len = esc === "x" ? 2 : esc === "u" ? 4 : 8;
+              const hex = inner.slice(i + 1, i + 1 + len);
+              if (hex.length === len && /^[0-9A-Fa-f]+$/.test(hex)) {
+                const codePoint = Number.parseInt(hex, 16);
+                if (codePoint > 0x10ffff) invalid = true;
+                else decoded += String.fromCodePoint(codePoint);
+                i += len;
+              } else decoded += esc;
+            } else decoded += simple[esc] ?? esc;
+          } else decoded += inner[i];
+        }
+        if (invalid) continue;
+        val = decoded;
       }
       val = val.trim();
       if (!val) continue;
