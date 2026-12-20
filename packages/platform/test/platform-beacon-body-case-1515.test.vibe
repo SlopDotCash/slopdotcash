@@ -1,0 +1,22 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, it } from "@effect/vitest"
+import { productionBeaconTag, withProductionBeacon } from "../src/config.vibe"
+
+it('the beacon goes before the one closing body tag whatever its case (spec/fees/runtime.md, "The preflight refuses an incomplete live configuration")', () => {
+  assert.deepStrictEqual(
+    {
+      lower: withProductionBeacon("<html><body>hi</body></html>"),
+      upper: withProductionBeacon("<html><BODY>hi</BODY></html>"),
+      spaced: withProductionBeacon("<html><body>hi</body ></html>"),
+      twice: withProductionBeacon("<body></body></body>"),
+      already: withProductionBeacon(`<body>${productionBeaconTag}</body>`),
+    },
+    {
+      lower: `<html><body>hi${productionBeaconTag}</body></html>`,
+      upper: `<html><BODY>hi${productionBeaconTag}</BODY></html>`,
+      spaced: `<html><body>hi${productionBeaconTag}</body ></html>`,
+      twice: undefined,
+      already: `<body>${productionBeaconTag}</body>`,
+    },
+  )
+})
