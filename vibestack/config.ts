@@ -1128,8 +1128,18 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
     } else {
       buf += ` ${line}`;
     }
-    if (collecting && buf.includes("]")) {
-      const closeIdx = buf.indexOf("]");
+    let closeIdx = -1;
+    if (collecting) {
+      let quote = "";
+      for (let i = 0; i < buf.length; i++) {
+        const ch = buf[i]!;
+        if (quote === "\"" && ch === "\\") i++;
+        else if (quote && ch === quote) quote = "";
+        else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+        else if (!quote && ch === "]") { closeIdx = i; break; }
+      }
+    }
+    if (collecting && closeIdx >= 0) {
       const slice = buf.slice(0, closeIdx + 1);
       const out: string[] = [];
       for (const match of slice.matchAll(/["']([^"']+)["']/g)) {
