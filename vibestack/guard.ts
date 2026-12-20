@@ -512,14 +512,14 @@ const CRYPTO_TOOLS: Record<string, CryptoSpec> = {
         cryptoOption(scan, "key-file") ?? (stem ? `${stem}-key.pem` : undefined)];
     },
   },
-  // ssh-keygen: generating writes the named key and its `.pub`; signing a public key derives `-cert.pub`;
-  // hashing or removing a known-hosts entry rewrites that file and leaves its `.old` backup.
+  // ssh-keygen: generating writes the named key and its `.pub` (`-q` only quiets it); signing a public key
+  // derives `-cert.pub`; hashing or removing a known-hosts entry rewrites that file and leaves its `.old` backup.
   "ssh-keygen": {
     values: [],
     short: "tfbNPCInVzsaOM",
     writes: (scan) => {
       const file = cryptoOption(scan, "f");
-      if (cryptoHas(scan, "y", "e", "l", "L", "F", "r", "B", "A", "q") && !cryptoHas(scan, "R", "H", "s")) return [];
+      if (cryptoHas(scan, "y", "e", "l", "L", "F", "r", "B", "A") && !cryptoHas(scan, "R", "H", "s")) return [];
       if (cryptoHas(scan, "R", "H")) return file ? [file, `${file}.old`] : [];
       if (cryptoHas(scan, "s")) return scan.operands.map((operand) => operand.replace(/\.pub$/, "-cert.pub") === operand ? `${operand}-cert.pub` : operand.replace(/\.pub$/, "-cert.pub"));
       if (cryptoHas(scan, "p", "c", "U")) return file ? [file] : [];
@@ -550,12 +550,14 @@ const CRYPTO_TOOLS: Record<string, CryptoSpec> = {
     writes: (scan) => cryptoHas(scan, "verify") ? [] : [cryptoOption(scan, "signedjar") ?? scan.operands[0]],
   },
   // codesign signs its operands in place (or removes their signature); displaying and verifying only read,
-  // and `--detach` names the detached signature file.
+  // and `--detach` names the detached signature file. `-v` is only verbosity: `codesign -v -s - gen/tool`
+  // still signs, so it reads as verification only when no signing, removal or detach operation is present.
   codesign: {
     values: ["entitlements", "requirements", "identifier", "prefix", "detach", "options"],
     short: "s",
     writes: (scan) => {
-      if (cryptoHas(scan, "d", "display", "v", "verify", "h", "help")) return [];
+      if (cryptoHas(scan, "d", "display", "verify", "h", "help")) return [];
+      if (cryptoHas(scan, "v") && !cryptoHas(scan, "s", "sign", "remove-signature", "detach")) return [];
       const detach = cryptoOption(scan, "detach");
       return detach ? [detach] : scan.operands;
     },
