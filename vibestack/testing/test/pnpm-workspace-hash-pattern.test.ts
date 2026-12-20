@@ -45,6 +45,11 @@ describe("pnpm workspace hash pattern (spec/governance.md, \"Story: Complete the
       expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/one"]);
       fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages: [['packages/one'], 'packages/done']\n");
       expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/done"]);
+      for (const dir of ["packages/it'junk/one", 'packages/a"b/one']) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages:\n  - 'packages/it'junk/*'\n  - \"packages/a\"b/*\"\n  - packages/one\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/one"]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
