@@ -873,29 +873,40 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
     let quote = "";
     let braceDepth = 0;
     let start = 0;
+    let itemStart = true;
     for (let i = 0; i < body.length; i++) {
       const ch = body[i]!;
       if (quote === '"' && ch === "\\") i++;
-      else if (quote && ch === quote) quote = "";
-      else if (!quote && (ch === '"' || ch === "'")) quote = ch;
-      else if (!quote && ch === "{") braceDepth++;
-      else if (!quote && ch === "}") braceDepth = Math.max(0, braceDepth - 1);
+      else if (quote === "'" && ch === "'" && body[i + 1] === "'") i++;
+      else if (quote && ch === quote) { quote = ""; itemStart = false; }
+      else if (!quote && itemStart && (ch === '"' || ch === "'")) quote = ch;
+      else if (!quote && ch === "{") { braceDepth++; itemStart = false; }
+      else if (!quote && ch === "}") { braceDepth = Math.max(0, braceDepth - 1); itemStart = false; }
       else if (!quote && braceDepth === 0 && ch === ",") {
         items.push(body.slice(start, i));
         start = i + 1;
-      }
+        itemStart = true;
+      } else if (!quote && ch.trim()) itemStart = false;
     }
     items.push(body.slice(start));
     return items;
   };
   const flowEnd = (buf: string): number => {
     let quote = "";
+    let braceDepth = 0;
+    let itemStart = false;
     for (let i = 0; i < buf.length; i++) {
       const ch = buf[i]!;
       if (quote === '"' && ch === "\\") i++;
-      else if (quote && ch === quote) quote = "";
-      else if (!quote && (ch === '"' || ch === "'")) quote = ch;
+      else if (quote === "'" && ch === "'" && buf[i + 1] === "'") i++;
+      else if (quote && ch === quote) { quote = ""; itemStart = false; }
+      else if (!quote && itemStart && (ch === '"' || ch === "'")) quote = ch;
+      else if (!quote && ch === "[") itemStart = true;
+      else if (!quote && ch === "{") { braceDepth++; itemStart = false; }
+      else if (!quote && ch === "}") { braceDepth = Math.max(0, braceDepth - 1); itemStart = false; }
+      else if (!quote && braceDepth === 0 && ch === ",") itemStart = true;
       else if (!quote && ch === "]") return i;
+      else if (!quote && ch.trim()) itemStart = false;
     }
     return -1;
   };
