@@ -901,37 +901,122 @@ export interface WorkspaceGlobs {
   readonly exclude: readonly string[];
 }
 
-function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => boolean | void): void {
-  let quote: "'" | '"' | undefined;
+// One anchor/tag property pattern for every site that skips them: the scanner
+// (before a quoted scalar or a flow collection), the quoted-scalar unquoter,
+// and the `packages:` header (before an anchored/tagged flow sequence). YAML
+// allows one anchor and one tag together, in either order, so every site
+// consumes the complete property prefix, not just the first property.
+const yamlAnchorPattern = String.raw`&[^\s\[\]{},#]+`;
+const yamlTagPattern = String.raw`!(?:![\w-]*|[\w-]+!|[\w-]+)`;
+const yamlPropertyPattern = `(?:${yamlAnchorPattern}\\s+${yamlTagPattern}|${yamlTagPattern}\\s+${yamlAnchorPattern}|${yamlAnchorPattern}|${yamlTagPattern})`;
+const yamlPropertyBeforeValue = new RegExp(`(${yamlPropertyPattern})\\s+['"\\[{]`, "uy");
+const yamlPropertyBeforeQuote = new RegExp(`^${yamlPropertyPattern}\\s+(?=['"])`, "u");
+const yamlPropertyBeforeFlow = new RegExp(`^${yamlPropertyPattern}\\s+(?=\\[)`, "u");
+
+function scanYamlUnquoted(
+  text: string,
+  onChar: (ch: string, index: number, bracketDepth: number) => boolean | void,
+  inFlow = false,
+  initialQuote?: "'" | '"',
+  initialScalarStart = true,
+): { quote: "'" | '"' | undefined; scalarStart: boolean } {
+  let quote: "'" | '"' | undefined = initialQuote;
+  let scalarStart = initialScalarStart;
+  let flowDepth = inFlow ? 1 : 0;
+  const brackets: { close: "]" | "}"; literal: boolean }[] = inFlow ? [{ close: "]", literal: false }] : [];
+  const seedDepth = brackets.length;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (quote === '"') {
       if (ch === "\\") i++;
       else if (ch === '"') quote = undefined;
-    } else if (quote === "'") {
+      continue;
+    }
+    if (quote === "'") {
       if (ch === "'" && text[i + 1] === "'") i++;
       else if (ch === "'") quote = undefined;
-    } else if (ch === "'" || ch === '"') {
+      continue;
+    }
+    if ((ch === "'" || ch === '"') && scalarStart) {
       quote = ch;
-    } else if (onChar(ch, i) === true) {
-      return;
+      scalarStart = false;
+      continue;
+    }
+    if (onChar(ch, i, brackets.length) === true) return { quote, scalarStart };
+    if (ch === "[" || ch === "{") {
+      brackets.push({ close: ch === "[" ? "]" : "}", literal: !scalarStart });
+      if (scalarStart) {
+        flowDepth++;
+        scalarStart = true;
+      } else {
+        scalarStart = false;
+      }
+    } else if ((ch === "]" || ch === "}") && brackets.length > seedDepth) {
+      let match = -1;
+      for (let j = brackets.length - 1; j >= seedDepth; j--) {
+        if (!brackets[j]!.literal) break;
+        if (brackets[j]!.close === ch) {
+          match = j;
+          break;
+        }
+      }
+      if (match >= 0) {
+        brackets.length = match;
+        scalarStart = false;
+      } else if (brackets[brackets.length - 1]!.close === ch) {
+        if (!brackets.pop()!.literal) flowDepth--;
+        scalarStart = false;
+      }
+    } else if (ch === "," && flowDepth > 0 && !brackets.some((bracket) => bracket.literal)) {
+      scalarStart = true;
+    } else if (
+      ch === ":" &&
+      !brackets.some((bracket) => bracket.literal) &&
+      (text[i + 1] === undefined ||
+        /\s/u.test(text[i + 1]!) ||
+        (flowDepth > 0 && /[[{]/u.test(text[i + 1]!)))
+    ) {
+      scalarStart = true;
+    } else if (scalarStart && (ch === "&" || ch === "!")) {
+      // Sticky match at i: no text.slice(i) copy per anchor/tag candidate.
+      yamlPropertyBeforeValue.lastIndex = i;
+      const property = yamlPropertyBeforeValue.exec(text);
+      if (property) i += property[1]!.length - 1;
+      else scalarStart = false;
+    } else if (
+      !/\s/u.test(ch) &&
+      !(ch === "-" && scalarStart && flowDepth === 0 && (text[i + 1] === undefined || /\s/u.test(text[i + 1]!)))
+    ) {
+      scalarStart = false;
     }
   }
+  return { quote, scalarStart };
 }
 
-function stripYamlComment(line: string): string {
+function stripYamlComment(
+  line: string,
+  inFlow = false,
+  initialQuote?: "'" | '"',
+  initialScalarStart = true,
+): { line: string; quote: "'" | '"' | undefined; scalarStart: boolean } {
   let cut = line.length;
-  scanYamlUnquoted(line, (ch, i) => {
-    if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
-      cut = i;
-      return true;
-    }
-  });
-  return line.slice(0, cut);
+  const { quote, scalarStart } = scanYamlUnquoted(
+    line,
+    (ch, i) => {
+      if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
+        cut = i;
+        return true;
+      }
+    },
+    inFlow,
+    initialQuote,
+    initialScalarStart,
+  );
+  return { line: line.slice(0, cut), quote, scalarStart };
 }
 
 function unquoteYamlScalar(raw: string): string {
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().replace(yamlPropertyBeforeQuote, "");
   if (trimmed.length >= 2) {
     if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
       return trimmed.slice(1, -1).replace(/''/g, "'");
@@ -945,8 +1030,8 @@ function unquoteYamlScalar(raw: string): string {
 
 function findFlowClose(flowBuffer: string): number {
   let found = -1;
-  scanYamlUnquoted(flowBuffer, (ch, i) => {
-    if (i > 0 && ch === "]") {
+  scanYamlUnquoted(flowBuffer, (ch, i, bracketDepth) => {
+    if (i > 0 && ch === "]" && bracketDepth === 1) {
       found = i;
       return true;
     }
@@ -957,34 +1042,51 @@ function findFlowClose(flowBuffer: string): number {
 function splitYamlFlowItems(flowBody: string): string[] {
   const items: string[] = [];
   let start = 0;
-  scanYamlUnquoted(flowBody, (ch, i) => {
-    if (ch === ",") {
-      const piece = unquoteYamlScalar(flowBody.slice(start, i));
-      if (piece) items.push(piece);
-      start = i + 1;
-    }
-  });
+  scanYamlUnquoted(
+    flowBody,
+    (ch, i, bracketDepth) => {
+      if (ch === "," && bracketDepth === 1) {
+        const piece = unquoteYamlScalar(flowBody.slice(start, i));
+        if (piece) items.push(piece);
+        start = i + 1;
+      }
+    },
+    true,
+  );
   const tail = unquoteYamlScalar(flowBody.slice(start));
   if (tail) items.push(tail);
   return items;
 }
 
+// Reads only the `packages:` sequence (block items or a flow sequence, each
+// optionally anchored/tagged). A block scalar (`|`, `>`) is not a valid
+// `packages:` value and is explicitly unsupported: its content is not scanned
+// as workspace globs.
 export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefined {
   const lines = yamlText.replace(/^\uFEFF/, "").split(/\r?\n/);
   const patterns: string[] = [];
   let inPackages = false;
   let inFlow = false;
   let flowBuffer = "";
+  let flowQuote: "'" | '"' | undefined;
+  let flowScalarStart = true;
 
   for (const rawLine of lines) {
-    const line = stripYamlComment(rawLine);
+    const stripped = stripYamlComment(rawLine, inFlow, flowQuote, flowScalarStart);
+    const line = stripped.line;
+    if (inFlow) {
+      flowQuote = stripped.quote;
+      flowScalarStart = stripped.scalarStart;
+    }
     if (!inPackages) {
       const header = /^packages\s*:(.*)$/.exec(line);
       if (!header) continue;
       inPackages = true;
-      const rest = header[1]!.trim();
+      const rest = header[1]!.trim().replace(yamlPropertyBeforeFlow, "");
       if (rest.startsWith("[")) {
         inFlow = true;
+        flowQuote = stripped.quote;
+        flowScalarStart = stripped.scalarStart;
         flowBuffer = rest;
         const endIdx = findFlowClose(flowBuffer);
         if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
@@ -1004,6 +1106,8 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     const trimmed = line.trim();
     if (trimmed.startsWith("[")) {
       inFlow = true;
+      flowQuote = stripped.quote;
+      flowScalarStart = stripped.scalarStart;
       flowBuffer = trimmed;
       const endIdx = findFlowClose(flowBuffer);
       if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
