@@ -3,7 +3,7 @@ import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { type Coverage, type Journal, type Revision as Row, coverageText, revisionText } from "../kernels/records/canonical.ts"
 import { journalFile } from "../kernels/records/ids.vibe"
 import { projected, storeOf, viewLedger } from "../journal/ledger.vibe"
-import type { Registry } from "../client/snapshot/checks.vibe"
+import { compareCodeUnits, type Registry } from "../client/snapshot/checks.vibe"
 import { isMember, publicTotal } from "../../gen/points__journal.effect.vibe"
 import { collectedThroughOf, maxIndexBytes, maxRevisions, maxShardBytes, pointsRule, shardCount, shardPath } from "../client/journal.vibe"
 
@@ -64,8 +64,12 @@ export effect function members(journal: Journal, registry?: Registry) {
   return found
 }
 
+export function summaryOrder(left: Member, right: Member) {
+  return right.total - left.total || compareCodeUnits(left.id, right.id)
+}
+
 function summaryText(journal: Journal, indexDigest: string, found: ReadonlyArray<Member>) {
-  const ranked = found.filter((member) => member.total > 0).sort((left, right) => right.total - left.total || left.id.localeCompare(right.id))
+  const ranked = found.filter((member) => member.total > 0).sort(summaryOrder)
   const summary = {
     schemaVersion: "1",
     ruleVersion: journal.ruleVersion,

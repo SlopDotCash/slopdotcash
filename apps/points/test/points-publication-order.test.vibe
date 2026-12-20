@@ -1,0 +1,14 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { type Member, summaryOrder } from "../src/publication/projections.vibe"
+
+const member = (id: string, total: number) => ({ id, login: id, total }) as unknown as Member
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Equal-total contributors in the published summary order by ID code units, not the runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    assert.isTrue("U_kgDOZabc".localeCompare("U_kgDOaabc") > 0)
+    assert.isTrue(summaryOrder(member("U_kgDOZabc", 10), member("U_kgDOaabc", 10)) < 0)
+    assert.deepStrictEqual([member("U_kgDOaabc", 10), member("U_kgDOZabc", 10)].sort(summaryOrder).map((item) => item.id), ["U_kgDOZabc", "U_kgDOaabc"])
+    assert.deepStrictEqual([member("U_kgDOZabc", 5), member("U_kgDOaabc", 10)].sort(summaryOrder).map((item) => item.id), ["U_kgDOaabc", "U_kgDOZabc"])
+  })
+})
