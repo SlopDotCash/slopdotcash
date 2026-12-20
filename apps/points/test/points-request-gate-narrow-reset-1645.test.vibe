@@ -1,0 +1,33 @@
+// spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"
+import { assert, it } from "@effect/vitest"
+import { TestClock } from "effect/testing"
+import { requestGate } from "../src/ingestion/requestGate.vibe"
+
+it.effect('a secondary limit after a quiet narrow window narrows for ten minutes again, not twenty (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+  const gate = requestGate(() => true)
+  try gate.holding("secondary", effect {})
+  try TestClock.adjust("11 minutes")
+  try gate.holding("secondary", effect {})
+  const firstRelease = try Deferred.make<void>()
+  const restRelease = try Deferred.make<void>()
+  const started: string[] = []
+  const run = (name: string, release: Deferred.Deferred<void>) => gate.during("graphql", () => effect {
+    started.push(name)
+    try Deferred.await(release)
+  })
+  const first = try Effect.fork(run("first", firstRelease))
+  try Effect.yieldNow()
+  const second = try Effect.fork(run("second", restRelease))
+  const third = try Effect.fork(run("third", restRelease))
+  try Effect.yieldNow()
+  try TestClock.adjust("11 minutes")
+  try Deferred.succeed(firstRelease, undefined)
+  try Effect.yieldNow()
+  try Effect.yieldNow()
+  const seen = [...started]
+  try Deferred.succeed(restRelease, undefined)
+  try Fiber.join(first)
+  try Fiber.join(second)
+  try Fiber.join(third)
+  try Effect.try(() => assert.deepStrictEqual(seen, ["first", "second", "third"]))
+})
