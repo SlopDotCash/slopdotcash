@@ -1,5 +1,5 @@
 // spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
-const monthsPattern = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/u;
+const monthsPattern = /^\d+$/u;
 
 export function parseProgrammeMonths(raw: string): number | undefined {
   const trimmed = raw.trim();
