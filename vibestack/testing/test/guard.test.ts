@@ -99,6 +99,23 @@ describe("shellWrites database dumps and backups", () => {
       [`psql -c "\\copy t to 'gen/t.csv'" mydb`]: ["/repo/gen/t.csv"],
       "cd sub && pg_dump -f ../gen/dump.sql mydb": ["/repo/gen/dump.sql"],
       "sudo pg_dump -f gen/dump.sql mydb": ["/repo/gen/dump.sql"],
+      // An attached input value is consumed as a value, never scanned for an output letter.
+      "mongodump -uroot --out gen/mongo": ["/repo/gen/mongo"],
+      "mongodump -prootpass -dfoo -cbar --out gen/mongo": ["/repo/gen/mongo"],
+      "mysqldump -S/var/run.sock -r gen/dump.sql mydb": ["/repo/gen/dump.sql"],
+      "mariadb-dump -S/var/run.sock -psecret -r gen/dump.sql mydb": ["/repo/gen/dump.sql"],
+      "mysqlpump -S/var/run.sock --result-file gen/dump.sql": ["/repo/gen/dump.sql"],
+      "mysql -S/var/run.sock --tee=gen/session.log mydb": ["/repo/gen/session.log"],
+      "psql -Ffoo -Pborder=2 -o gen/out.txt mydb": ["/repo/gen/out.txt"],
+      "redis-cli -uredis://localhost:6379 --rdb gen/dump.rdb": ["/repo/gen/dump.rdb"],
+      "slapcat -oldif-wrap=no -l gen/dump.ldif": ["/repo/gen/dump.ldif"],
+      "mysqldump -Tgen/tab mydb": ["/repo/gen/tab"],
+      // Vault global flags precede the subcommand; SQL filenames may be double-quoted.
+      "vault -address=https://x:8200 operator raft snapshot save gen/vault.snap": ["/repo/gen/vault.snap"],
+      "vault -address https://x:8200 -tls-skip-verify operator raft snapshot save gen/vault.snap": ["/repo/gen/vault.snap"],
+      [`sqlite3 app.db 'VACUUM INTO "gen/vac.db"'`]: ["/repo/gen/vac.db"],
+      [`duckdb app.db 'COPY t TO "gen/t.csv"'`]: ["/repo/gen/t.csv"],
+      [`sqlite3 app.db '.backup "gen/app-copy.db"'`]: ["/repo/gen/app-copy.db"],
     };
     for (const [command, expected] of Object.entries(writes)) expect(shellWrites(command, "/repo"), command).toEqual(expected);
   });
@@ -122,6 +139,9 @@ describe("shellWrites database dumps and backups", () => {
       "consul snapshot inspect gen/consul.snap",
       "redis-cli ping",
       "neo4j-admin database load neo4j --from-path=gen/neo",
+      "vault kv get operator raft snapshot save gen/vault.snap",
+      "vault -address=https://x:8200 operator raft list-peers",
+      `psql -c 'COPY t FROM "gen/in.csv"' mydb`,
     ]) expect(shellWrites(command, "/repo"), command).toEqual([]);
   });
 });
