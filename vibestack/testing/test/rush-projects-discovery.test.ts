@@ -75,4 +75,25 @@ describe("rush projects discovery (spec/governance.md, \"Story: Complete the app
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("refuses symlinked project folders and src directories escaping the root", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "slop-rush-contained-"));
+    const root = path.join(base, "root");
+    try {
+      fs.mkdirSync(path.join(root, "libs", "real", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "real", "src", "index.ts"), "export const value = 1;\n");
+      fs.mkdirSync(path.join(base, "outside", "src"), { recursive: true });
+      fs.writeFileSync(path.join(base, "outside", "src", "index.ts"), "export const outside = 1;\n");
+      fs.symlinkSync(path.join(base, "outside"), path.join(root, "libs", "link"), "dir");
+      fs.mkdirSync(path.join(root, "libs", "src-link"), { recursive: true });
+      fs.symlinkSync(path.join(base, "outside", "src"), path.join(root, "libs", "src-link", "src"), "dir");
+      fs.writeFileSync(path.join(root, "rush.json"), JSON.stringify({ projects: [
+        { packageName: "real", projectFolder: "libs/real" },
+        { packageName: "link", projectFolder: "libs/link" },
+        { packageName: "src-link", projectFolder: "libs/src-link" },
+      ] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
 });
