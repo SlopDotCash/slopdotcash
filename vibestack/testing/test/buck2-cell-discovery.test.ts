@@ -1,0 +1,46 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("buck2 cell discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers Buck2 cells declared in .buckconfig", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck-"));
+    try {
+      for (const dir of ["libs/one", "libs/two", "libs/old", "libs/other", "libs/hash#dir", "libs/semi;dir", "libs/project"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "VALUE = 1\n");
+      }
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  one = libs/one\n  two = libs/two\n  # old = libs/old\n\n[parser]\n  target_platform_detector_spec = target:root//...\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, ".buckconfig"), '[cells] ; declared cells\n  one = "libs/one"\n  hash = libs/hash#dir\n  semi = "libs/semi;dir"\n  two = libs/two # trailing comment\n[project]\n  proj = libs/project\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(4);
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  one = libs/one\n  two = libs/two\n");
+      fs.writeFileSync(path.join(root, ".buckconfig.local"), "[cells] # local overrides\n  one = libs/other\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.rmSync(path.join(root, ".buckconfig.local"));
+      fs.rmSync(path.join(root, ".buckconfig"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads .buckconfig.d fragments, spaced paths, and glued section comments", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-frag-"));
+    try {
+      for (const dir of ["libs/one", "my cell/path", "libs/frag", "libs/other"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "VALUE = 1\n");
+      }
+      fs.mkdirSync(path.join(root, ".buckconfig.d"), { recursive: true });
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells];declared\n  one = libs/one\n  spaced = my cell/path\n  alias = libs/one\n");
+      fs.writeFileSync(path.join(root, ".buckconfig.d", "10-extra"), "[cells]\n  frag = libs/frag\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(root, ".buckconfig.local"), "[cells]\n  one = ${other}/one\n  alias = ${other}/one\n  spaced = libs/ot\\\nher\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
