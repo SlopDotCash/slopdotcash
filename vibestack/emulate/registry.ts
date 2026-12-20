@@ -962,6 +962,211 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function hardhatRegexAllowed(out: string): boolean {
+  const trimmed = out.replace(/\s+$/, "");
+  if (!trimmed) return true;
+  if (trimmed.endsWith("++") || trimmed.endsWith("--")) return false;
+  const word = /([A-Za-z_$][\w$]*)$/.exec(trimmed)?.[1];
+  if (word) {
+    if (trimmed[trimmed.length - word.length - 1] === ".") return false;
+    return ["return", "typeof", "case", "in", "of", "new", "delete", "void", "instanceof", "yield", "await"].includes(word);
+  }
+  return "(=:,!&|?{};+-*%<>^~".includes(trimmed[trimmed.length - 1]!);
+}
+
+function stripHardhatComments(text: string): string {
+  let out = "";
+  const stack: Array<{ kind: "template" } | { kind: "expr"; depth: number }> = [];
+  let quote: string | undefined;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const top = stack[stack.length - 1];
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && i + 1 < text.length) out += text[++i];
+      else if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (top?.kind === "template") {
+      if (ch === "\\" && i + 1 < text.length) { out += ch + text[++i]; continue; }
+      if (ch === "`") { stack.pop(); out += ch; continue; }
+      if (ch === "$" && text[i + 1] === "{") { stack.push({ kind: "expr", depth: 1 }); out += "${"; i++; continue; }
+      out += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; out += ch; continue; }
+    if (ch === "`") { stack.push({ kind: "template" }); out += ch; continue; }
+    if (ch === "{" && top?.kind === "expr") { top.depth++; out += ch; continue; }
+    if (ch === "}" && top?.kind === "expr") {
+      top.depth--;
+      if (top.depth === 0) stack.pop();
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i++;
+      out += " ";
+      continue;
+    }
+    if (ch === "/" && hardhatRegexAllowed(out)) {
+      let inClass = false;
+      out += ch;
+      for (i++; i < text.length && text[i] !== "\n"; i++) {
+        const c = text[i]!;
+        out += c;
+        if (c === "\\" && i + 1 < text.length) { out += text[++i]; continue; }
+        if (c === "[") inClass = true;
+        else if (c === "]") inClass = false;
+        else if (c === "/" && !inClass) break;
+      }
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function maskHardhatStrings(text: string): string {
+  const chars = text.split("");
+  const maskSpan = (from: number, to: number): void => {
+    const span = text.slice(from, to);
+    if (span === "paths" || span === "sources") return;
+    for (let k = from; k < to; k++) if (chars[k] !== "\n") chars[k] = " ";
+  };
+  const stack: Array<{ kind: "template"; partStart: number } | { kind: "expr"; depth: number }> = [];
+  let codePrefix = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const top = stack[stack.length - 1];
+    if (top?.kind === "template") {
+      if (ch === "\\") { i++; continue; }
+      if (ch === "`") { maskSpan(top.partStart, i); stack.pop(); codePrefix += "`"; continue; }
+      if (ch === "$" && text[i + 1] === "{") {
+        maskSpan(top.partStart, i);
+        stack.push({ kind: "expr", depth: 1 });
+        codePrefix += "${";
+        i++;
+        continue;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < text.length && text[j] !== ch && text[j] !== "\n") {
+        if (text[j] === "\\") j++;
+        j++;
+      }
+      maskSpan(i + 1, j);
+      codePrefix += ch + ch;
+      i = j;
+      continue;
+    }
+    if (ch === "`") { stack.push({ kind: "template", partStart: i + 1 }); codePrefix += "`"; continue; }
+    if (ch === "{" && top?.kind === "expr") { top.depth++; codePrefix += ch; continue; }
+    if (ch === "}" && top?.kind === "expr") {
+      top.depth--;
+      codePrefix += ch;
+      if (top.depth === 0) {
+        stack.pop();
+        const tpl = stack[stack.length - 1];
+        if (tpl?.kind === "template") tpl.partStart = i + 1;
+      }
+      continue;
+    }
+    if (ch === "/" && hardhatRegexAllowed(codePrefix)) {
+      let inClass = false;
+      let j = i + 1;
+      for (; j < text.length && text[j] !== "\n"; j++) {
+        const c = text[j]!;
+        if (c === "\\") { j++; continue; }
+        if (c === "[") inClass = true;
+        else if (c === "]") inClass = false;
+        else if (c === "/" && !inClass) break;
+      }
+      maskSpan(i + 1, j);
+      codePrefix += "//";
+      i = j;
+      continue;
+    }
+    codePrefix += ch;
+  }
+  return chars.join("");
+}
+
+function parseHardhatSourcesDir(root: string): string | undefined {
+  const configName = ["hardhat.config.ts", "hardhat.config.js", "hardhat.config.cjs", "hardhat.config.mjs", "hardhat.config.mts", "hardhat.config.cts"]
+    .find((name) => fs.existsSync(path.join(root, name)));
+  if (!configName) return undefined;
+  let text: string;
+  try {
+    text = stripHardhatComments(fs.readFileSync(path.join(root, configName), "utf8"));
+  } catch {
+    return undefined;
+  }
+  const masked = maskHardhatStrings(text);
+  let searchFrom = 0;
+  let searchTo = masked.length;
+  const exportRe = /\bmodule\s*\.\s*exports\s*=|\bexport\s+default\b/g;
+  let exportMatch: RegExpExecArray | null = null;
+  for (let m = exportRe.exec(masked); m; m = exportRe.exec(masked)) exportMatch = m;
+  if (exportMatch) {
+    const rest = masked.slice(exportMatch.index + exportMatch[0].length);
+    const ident = /^\s*([A-Za-z_$][\w$]*)\s*(?:(?:as|satisfies)\b[^;]*)?(?:;|$)/.exec(rest);
+    const braceAt = rest.indexOf("{");
+    const semiAt = rest.indexOf(";");
+    if (ident?.[1]) {
+      const def = new RegExp(`\\b(?:const|let|var)\\s+${ident[1]}\\b[^=;]*=\\s*(?:[A-Za-z_$][\\w$.]*\\s*\\(\\s*)?\\{`).exec(masked);
+      if (!def) return "contracts";
+      searchFrom = def.index + def[0].length - 1;
+    } else if (braceAt >= 0 && (semiAt < 0 || braceAt < semiAt)) {
+      searchFrom = exportMatch.index + exportMatch[0].length + braceAt;
+    } else {
+      return "contracts";
+    }
+    let depth = 0;
+    for (let i = searchFrom; i < masked.length; i++) {
+      if (masked[i] === "{") depth++;
+      else if (masked[i] === "}" && --depth === 0) { searchTo = i + 1; break; }
+    }
+  }
+  const pathsMatch = /(?:\bpaths|["'`]paths["'`])\s*:\s*\{/.exec(masked.slice(searchFrom, searchTo));
+  if (pathsMatch) {
+    const start = searchFrom + pathsMatch.index + pathsMatch[0].length;
+    let depth = 1;
+    let end = start;
+    for (; end < masked.length && depth > 0; end++) {
+      const ch = masked[end]!;
+      if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+    }
+    const pathsBody = masked.slice(start, depth === 0 ? end - 1 : end);
+    const sourcesMatch = /(?:\bsources|["'`]sources["'`])\s*:\s*(["'`])/.exec(pathsBody);
+    if (sourcesMatch) {
+      const quoteAt = start + sourcesMatch.index + sourcesMatch[0].length - 1;
+      const quote = text[quoteAt]!;
+      let valueEnd = quoteAt + 1;
+      while (valueEnd < text.length && text[valueEnd] !== quote) {
+        if (text[valueEnd] === "\\") valueEnd++;
+        valueEnd++;
+      }
+      const raw = text.slice(quoteAt + 1, valueEnd).trim();
+      if (!raw || raw.includes("${") || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) return undefined;
+      const rel = normalizeRelPosix(raw);
+      if (!rel || rel === "." || rel.split("/").includes("..")) return undefined;
+      return rel;
+    }
+    if (/(?:\bsources|["'`]sources["'`])\s*:/.test(pathsBody)) return undefined;
+  }
+  return "contracts";
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1050,6 +1255,9 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
   }
+
+  const hardhatSources = parseHardhatSourcesDir(root);
+  if (hardhatSources) candidate(hardhatSources);
 
   const wsDirs = readPnpmWorkspaceDirs(root);
   if (wsDirs) {
