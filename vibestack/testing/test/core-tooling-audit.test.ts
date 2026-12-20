@@ -281,6 +281,7 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("packages:\n# apps\n- apps/*\n- 'it''s/*'\nonlyBuiltDependencies:\n- esbuild\n")).toEqual(["apps/*", "it's/*"]);
     expect(parsePnpmWorkspacePackages("\uFEFFpackages:\n  - apps/*\n")).toEqual(["apps/*"]);
     expect(parsePnpmWorkspacePackages("\uFEFFpackages: [\"apps/*\"]\n")).toEqual(["apps/*"]);
+    // vibestack/README.md, "Configuration"
     expect(parsePnpmWorkspacePackages("packages:\n  - it's/* # comment\n  - apps/*\n")).toEqual(["it's/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [it's/*, \"a # b/*\", 'c,d/*']\n")).toEqual(["it's/*", "a # b/*", "c,d/*"]);
     expect(parsePnpmWorkspacePackages("packages: [&a 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
