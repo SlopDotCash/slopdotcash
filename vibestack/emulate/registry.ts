@@ -995,8 +995,30 @@ function stripRushComments(text: string): string {
   return out;
 }
 
+function stripRushTrailingCommas(text: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inString) {
+      out += ch;
+      if (ch === "\\" && i + 1 < text.length) out += text[++i];
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j]!)) j++;
+      if (text[j] === "}" || text[j] === "]") continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 function parseRushJson(text: string): unknown {
-  const stripped = stripRushComments(text);
+  const stripped = stripRushTrailingCommas(stripRushComments(text));
   try {
     return JSON.parse(stripped);
   } catch { }
