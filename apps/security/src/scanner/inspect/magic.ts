@@ -28,6 +28,8 @@ export function binaryMagic(bytes: Uint8Array): boolean {
   const second = bytes[1];
   if (first === 77 && second === 90) return true;
   if (bytes.length < 4) return false;
+  // CA FE BA BE / CA FE BA BF are Mach-O fat-binary magics; they overlap the
+  // Java class-file magic (CA FE BA BE), so do not drop them as duplicates.
   const third = bytes[2];
   const fourth = bytes[3];
   return (

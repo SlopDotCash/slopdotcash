@@ -19,6 +19,9 @@ describe('scanner binary magic (spec/security/admission.md, "Every reviewed batc
 
   it("quarantines an extensionless Mach-O binary as an opaque artifact", () => {
     expect(opaqueArtifact("tool", bytes(0xfe, 0xed, 0xfa, 0xce, 0x00))).toBe(true);
+    expect(opaqueArtifact("tool", bytes(0xce, 0xfa, 0xed, 0xfe, 0x00))).toBe(true);
+    expect(opaqueArtifact("tool", bytes(0xbe, 0xba, 0xfe, 0xca, 0x00))).toBe(true);
+    expect(opaqueArtifact("tool", bytes(0xca, 0xfe, 0xba, 0xbf, 0x00))).toBe(true);
     expect(opaqueArtifact("tool", bytes(0xbf, 0xba, 0xfe, 0xca, 0x00))).toBe(true);
   });
 
