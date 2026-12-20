@@ -554,12 +554,43 @@ const engOperandAt = (at: number, takes: Record<string, number> = {}) =>
 const engInPlace = (takes: Record<string, number> = {}) =>
   (args: string[]) => engTargets(engScan(args, takes).operands);
 
-/** A solver run named by a config/deck operand that fills its working directory: `SU2_CFD gen/wing.cfg`, `optistruct` aside, `converge`. */
+/**
+ * A solver run named by a config/deck operand or option that fills its working directory:
+ * `elmersolver gen/heat.sif`, `nekrs --setup gen/channel.par`. A bare invocation (or flags alone)
+ * names no deck, errors out and writes nothing, so it counts nothing — as `su2Writes` and
+ * `engDeckCwd` already require. Only a tool that genuinely runs its case on bare invocation
+ * (`converge`, pinned `ENG_CWD` below) is exempt.
+ */
 const engConfigCwd = (takes: Record<string, number> = {}) =>
   (args: string[]) => {
-    void engScan(args, takes);
-    return ["."];
+    const scan = engScan(args, takes);
+    return scan.operands.length || scan.options.size ? ["."] : [];
   };
+
+/** Whether an operand names a deck file rather than a subcommand word: `gen/forging.for`, `forging.for`, `gen/testrun`. */
+const engDeckOperand = (word: string) => /[/\\]/.test(word) || /\.[^/.]+$/.test(word);
+
+/**
+ * A generic name another tool also answers to (`cm`, `impact`, `magma` — Magma the algebra system
+ * runs `magma script.m`): only a deck-file operand counts, so a bare invocation or a plain
+ * subcommand word (`cm status`) is not this solver filling its working directory.
+ */
+const engGenericConfigCwd = (notDeck: RegExp = /$^/) =>
+  (args: string[]) =>
+    engScan(args).operands.some((word) => engDeckOperand(word) && !notDeck.test(word)) ? ["."] : [];
+
+/**
+ * Transvalor FORGE, whose forming deck fills its working directory — but `forge` is also Foundry's
+ * CLI (whose `foundry.toml` this registry parses), so only a forming-deck operand counts:
+ * `forge gen/forging.for` writes here, while Foundry subcommands (`forge test`, `forge build`,
+ * `forge script gen/Deploy.s.sol`, `forge --root gen/contracts test`) and bare `forge` do not.
+ */
+function forgeWrites(args: string[]): string[] {
+  const foundry = /^(?:test|build|script|create|fmt|snapshot|coverage|doc|init|install|update|remappings|inspect|flatten|config|bind|geiger|clean|completions|cache|verify-contract|verify-bytecode|verify-check|clone|generate|lint|eip712|compiler|soldeer|keystore|wallet|selectors|tree|check|debug|fuzz|t|b|s|c|f)$/i;
+  const [first] = engScan(args, { root: 1 }).operands;
+  if (first === undefined || foundry.test(first)) return [];
+  return engDeckOperand(first) && !/\.(?:sol|toml)$/i.test(first) ? ["."] : [];
+}
 
 /**
  * An OpenFOAM solver or case utility: the `-case` directory it fills with time directories, mesh or
@@ -796,7 +827,8 @@ const ENG_TOOLS: Record<string, (args: string[]) => string[]> = Object.assign(Ob
   // Other CFD codes
   su2_cfd: su2Writes, su2_cfd_ad: su2Writes, su2_def: su2Writes, su2_dot: su2Writes,
   su2_geo: su2Writes, su2_sol: su2Writes, su2_msh: su2Writes,
-  code_saturne: codeSaturneWrites, converge: ENG_CWD, nek5000: ENG_CWD, nekrs: engConfigCwd({ setup: 1 }),
+  code_saturne: codeSaturneWrites, converge: ENG_CWD, // bare CONVERGE runs the case in its working directory
+  nek5000: ENG_CWD, nekrs: engConfigCwd({ setup: 1 }),
   genmap: ENG_CWD, genbox: ENG_CWD, cfx5solve: engDeckCwd({ def: 1, initial: 1, double: 0 }),
   powerflow: ENG_CWD, scflow: ENG_CWD, scstream: ENG_CWD, flow3d: ENG_CWD, "flow-3d": ENG_CWD,
   kiva: ENG_CWD, forte: ENG_CWD, gtpower: ENG_CWD, acusolve: engDeckCwd({ pb: 1, inp: 1 }),
@@ -815,16 +847,16 @@ const ENG_TOOLS: Record<string, (args: string[]) => string[]> = Object.assign(Ob
   marc: marcWrites, dytran: engConfigCwd(), autodyn: engConfigCwd(),
   elmersolver: engConfigCwd(), elmergrid: elmerGridWrites, getdp: getdpWrites,
   as_run: engConfigCwd(), run_aster: engConfigCwd(), code_aster: engConfigCwd(),
-  z88r: engConfigCwd(), impact: engConfigCwd(), tosca: engConfigCwd(),
+  z88r: engConfigCwd(), impact: engGenericConfigCwd(), tosca: engConfigCwd(),
   actran: engDeckCwd({ i: 1 }), fesafe: engConfigCwd(), "fe-safe": engConfigCwd(),
   ncode: engConfigCwd(), designlife: engConfigCwd(), femfat: engConfigCwd(),
   // Multibody, vehicle and powertrain solvers
   adams: adamsWrites, mdi: adamsWrites, motionsolve: engConfigCwd(), simpack: engConfigCwd(),
   recurdyn: engConfigCwd(), carsim: engConfigCwd(), trucksim: engConfigCwd(), bikesim: engConfigCwd(),
-  carmaker: engConfigCwd(), cm: engConfigCwd(),
+  carmaker: engConfigCwd(), cm: engGenericConfigCwd(),
   // Manufacturing-process simulation: casting, forming, moulding and welding decks fill the working directory
-  magma: engConfigCwd(), magmasoft: engConfigCwd(), procast: engConfigCwd(), deform: engConfigCwd(),
-  deform3d: engConfigCwd(), simufact: engConfigCwd(), forge: engConfigCwd(), qform: engConfigCwd(),
+  magma: engGenericConfigCwd(/\.(?:m|magma)$/i), magmasoft: engConfigCwd(), procast: engConfigCwd(), deform: engConfigCwd(),
+  deform3d: engConfigCwd(), simufact: engConfigCwd(), forge: forgeWrites, qform: engConfigCwd(),
   afdex: engConfigCwd(), anycasting: engConfigCwd(), moldflow: engConfigCwd(), moldex3d: engConfigCwd(),
   cadmould: engConfigCwd(), sigmasoft: engConfigCwd(), pamstamp: engConfigCwd(), pamform: engConfigCwd(),
   autoform: engConfigCwd(), dynaform: engConfigCwd(), rocky: engConfigCwd(), edem: engConfigCwd(),
