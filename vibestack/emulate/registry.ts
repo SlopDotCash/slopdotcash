@@ -962,46 +962,111 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
-function stripYamlLineComment(line: string): string {
+// Quote state is entered only at the start of a scalar: a quote inside a
+// plain scalar (libs/it's) is literal, while a quote after a key colon, a
+// sequence dash, or a flow separator opens a quoted scalar ('libs/a # b').
+// onChar sees every character outside quotes with the flow depth at it.
+function scanYamlUnquoted(
+  text: string,
+  initialFlowDepth: number,
+  onChar: (ch: string, index: number, flowDepth: number) => boolean | void,
+): void {
   let quote: string | null = null;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
+  let flowDepth = initialFlowDepth;
+  let atScalarStart = true;
+  let inIndicator = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
     if (quote === "'") {
-      if (ch === "'" && line[i + 1] === "'") i++;
+      if (ch === "'" && text[i + 1] === "'") i++;
       else if (ch === "'") quote = null;
-    } else if (quote === '"') {
+      continue;
+    }
+    if (quote === '"') {
       if (ch === "\\") i++;
       else if (ch === '"') quote = null;
-    } else if (ch === "'" || ch === '"') {
+      continue;
+    }
+    if ((ch === "'" || ch === '"') && atScalarStart) {
       quote = ch;
-    } else if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
-      return line.slice(0, i);
+      atScalarStart = false;
+      continue;
+    }
+    if (onChar(ch, i, flowDepth) === true) return;
+    if (inIndicator) {
+      if (!/[\s,\[\]{}]/.test(ch)) continue;
+      inIndicator = false;
+      atScalarStart = true;
+    }
+    if (/\s/.test(ch)) continue;
+    const next = text[i + 1];
+    if (atScalarStart && (ch === "&" || ch === "!")) {
+      inIndicator = true;
+    } else if (atScalarStart && (ch === "[" || ch === "{")) {
+      flowDepth++;
+      atScalarStart = true;
+    } else if ((ch === "]" || ch === "}") && flowDepth > 0) {
+      flowDepth--;
+      atScalarStart = false;
+    } else if (ch === "," && flowDepth > 0) {
+      atScalarStart = true;
+    } else if (
+      ch === ":" &&
+      (next === undefined || /[\s'"[\]{,]/.test(next) || text[i - 1] === "'" || text[i - 1] === '"')
+    ) {
+      atScalarStart = true;
+    } else if (atScalarStart && (ch === "-" || ch === "?") && (next === undefined || /\s/.test(next))) {
+      atScalarStart = true;
+    } else {
+      atScalarStart = false;
     }
   }
-  return line;
+}
+
+function stripYamlLineComment(line: string): string {
+  let cut = line.length;
+  scanYamlUnquoted(line, 0, (ch, i) => {
+    if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
+      cut = i;
+      return true;
+    }
+  });
+  return line.slice(0, cut);
 }
 
 function splitYamlFlowItems(inner: string): string[] {
   const items: string[] = [];
-  let quote: string | null = null;
   let start = 0;
-  for (let i = 0; i < inner.length; i++) {
-    const ch = inner[i]!;
-    if (quote === "'") {
-      if (ch === "'" && inner[i + 1] === "'") i++;
-      else if (ch === "'") quote = null;
-    } else if (quote === '"') {
-      if (ch === "\\") i++;
-      else if (ch === '"') quote = null;
-    } else if (ch === "'" || ch === '"') {
-      quote = ch;
-    } else if (ch === ",") {
+  scanYamlUnquoted(inner, 1, (ch, i, flowDepth) => {
+    if (ch === "," && flowDepth === 1) {
       items.push(inner.slice(start, i));
       start = i + 1;
     }
-  }
+  });
   items.push(inner.slice(start));
   return items.map((item) => item.trim()).filter(Boolean);
+}
+
+// The key/value colon sits outside quotes ('a:b': 'libs/one') and ends the
+// key scalar, so a colon inside a plain key (a:b: libs/one) is not it.
+function findYamlMapColon(text: string, initialFlowDepth: number): number {
+  let firstOutsideQuotes = -1;
+  let separator = -1;
+  scanYamlUnquoted(text, initialFlowDepth, (ch, i, flowDepth) => {
+    if (ch !== ":" || flowDepth !== initialFlowDepth) return;
+    if (firstOutsideQuotes < 0) firstOutsideQuotes = i;
+    const next = text[i + 1];
+    if (
+      next === undefined ||
+      /[\s'"[\]{,]/.test(next) ||
+      text[i - 1] === "'" ||
+      text[i - 1] === '"'
+    ) {
+      separator = i;
+      return true;
+    }
+  });
+  return separator >= 0 ? separator : firstOutsideQuotes;
 }
 
 function unquoteYamlScalar(val: string): string {
@@ -1035,7 +1100,7 @@ function parseMoonProjectDirs(root: string): string[] {
       if (/[\]}]\s*$/.test(flowBuffer)) {
         const isMap = flowBuffer.startsWith("{");
         for (const item of splitYamlFlowItems(flowBuffer.slice(1, -1))) {
-          const colon = item.indexOf(":");
+          const colon = findYamlMapColon(item, 1);
           const val = unquoteYamlScalar(isMap && colon >= 0 ? item.slice(colon + 1) : item);
           if (val) patterns.push(val);
         }
@@ -1059,7 +1124,7 @@ function parseMoonProjectDirs(root: string): string[] {
         inProjects = false;
       } else if (flow.startsWith("{") && flow.endsWith("}")) {
         for (const item of splitYamlFlowItems(flow.slice(1, -1))) {
-          const colon = item.indexOf(":");
+          const colon = findYamlMapColon(item, 1);
           const val = unquoteYamlScalar(colon >= 0 ? item.slice(colon + 1) : item);
           if (val) patterns.push(val);
         }
@@ -1070,8 +1135,8 @@ function parseMoonProjectDirs(root: string): string[] {
     if (!inProjects) continue;
     if (!/^\s/.test(line) && !/^-\s/.test(line)) break;
     const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(line);
-    const mapMatch = /^\s*[^:\s][^:]*:\s*(.+?)\s*$/.exec(line);
-    const rawVal = (itemMatch ?? mapMatch)?.[1]?.trim();
+    const mapColon = itemMatch ? -1 : findYamlMapColon(line, 0);
+    const rawVal = (itemMatch?.[1] ?? (mapColon > 0 ? line.slice(mapColon + 1) : undefined))?.trim();
     if (!rawVal) continue;
     const val = unquoteYamlScalar(rawVal);
     if (val) patterns.push(val);
