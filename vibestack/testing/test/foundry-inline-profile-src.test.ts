@@ -52,6 +52,12 @@ describe("foundry inline profile src (spec/governance.md, \"Story: Complete the 
       expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.writeFileSync(path.join(root, "foundry.toml"), "profile = { 'default' = { \"src\" = \"contracts\" } }\n");
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "foundry.toml"), '[profile.ci]\nprofile.default = { src = "contracts" }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "foundry.toml"), '[profile.ci]\nprofile = { default = { src = "contracts" } }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "foundry.toml"), '[profile.ci]\nprofile.default = { src = "ci" }\n[profile.default]\nsrc = "contracts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
