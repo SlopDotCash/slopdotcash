@@ -1106,6 +1106,18 @@ export function workspaceMemberDirs(root: string): string[] {
   return [...new Set(found)].sort((a, b) => a.localeCompare(b));
 }
 
+function stripTomlComment(line: string): string {
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quote === "\"" && ch === "\\") i++;
+    else if (quote && ch === quote) quote = "";
+    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+    else if (!quote && ch === "#") return line.slice(0, i);
+  }
+  return line;
+}
+
 function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: string): string[] {
   const lines = text.split(/\r?\n/);
   let inSection = false;
@@ -1113,7 +1125,7 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
   let buf = "";
   const keyRe = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`);
   for (const rawLine of lines) {
-    const line = rawLine.replace(/#.*$/, "");
+    const line = stripTomlComment(rawLine);
     const trimmed = line.trim();
     if (!collecting && /^\[[^\]]+\]$/.test(trimmed)) {
       inSection = sectionRe.test(trimmed);
