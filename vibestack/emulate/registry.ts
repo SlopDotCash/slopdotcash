@@ -999,7 +999,7 @@ function parseGradleIncludedModules(root: string): string[] {
           if (rel && !rel.startsWith("..")) modules.push(rel);
         }
       }
-      for (const dirMatch of text.matchAll(/\bproject\s*\(\s*["']([^"']+)["']\s*\)\s*\.\s*projectDir\s*=\s*(?:file|new\s+File)\s*\(\s*(?:rootDir\s*,\s*)?["']([^"']+)["']\s*\)/g)) {
+      for (const dirMatch of text.matchAll(/\bproject\s*\(\s*["']([^"']+)["']\s*\)\s*\.\s*projectDir\s*=\s*(?:file|new\s+File|File)\s*\(\s*(?:rootDir\s*,\s*)?["']([^"']+)["']\s*\)/g)) {
         const raw = dirMatch[1]!.trim().replace(/^:+/, "");
         const rel = normalizeRelPosix(raw.replaceAll(":", "/"));
         const dir = normalizeRelPosix(dirMatch[2]!.trim());
