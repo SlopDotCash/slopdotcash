@@ -168,7 +168,7 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
   inWindow.sort((left, right) => left.at - right.at || compareCodeUnits(left.review.id, right.review.id))
   const book = try ReviewRecords
   const merged = try recorded(pull.id, { type: "observeMerge", at: acceptedAt })
-  const largest = Math.max(sizeFloor, ...eligible.map((candidate) => candidate.valued.sizePoints))
+  const largest = Math.max(sizeFloor, ...inWindow.map((candidate) => candidate.valued.sizePoints))
   try recorded(pull.id, { type: "assess", points: context.rolling ? reviewPoolSize(largest) : largest })
   const local = new Map<string, number>()
   const localActor = (actor: Actor) => {
