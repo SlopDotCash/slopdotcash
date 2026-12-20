@@ -2,6 +2,8 @@
 import type { LeaderboardSnapshot } from "../client/snapshot/schema.vibe"
 import type { Award, Penalty, Revision as Row } from "../kernels/records/canonical.ts"
 import { pointKey } from "../kernels/records/ids.vibe"
+import { millisOf } from "@repo/platform/clock"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import { type Repositories, type Store, command, countsFromDay, instant, projectOf, ruleOf, workCounts } from "./ledger.vibe"
 import { appended, commit, flush, rowsOf, samePenalty, sendAll } from "./rows.vibe"
 import { type PenaltyEvidence, penaltyAmount } from "../../gen/points__journal.effect.vibe"
@@ -28,6 +30,25 @@ function reasonOf(candidate: Candidate) {
   return penalty.reversedAt !== null
     ? `Slopbot reversed the penalty: ${penalty.reversal}.`
     : `Slopbot ${penalty.category} penalty: ${penalty.debit} Points, limited to accepted work in ${award.occurredAt.slice(0, 7)}.`
+}
+
+/**
+ * Penalty candidates in occurrence order: by occurredAt instant, not
+ * its spelling, so an offset spelling of an earlier instant sorts
+ * before a later one whatever its text; spelling then workUnitId
+ * break ties by code units. An unparseable occurredAt yields NaN
+ * from millisOf and sorts after every readable instant, so the
+ * order is a transitive total order however readable and unreadable
+ * candidates mix; unreadable candidates order among themselves by
+ * spelling then workUnitId.
+ */
+export function candidateOrder(left: Candidate, right: Candidate) {
+  const leftAt = millisOf(left.award.occurredAt)
+  const rightAt = millisOf(right.award.occurredAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return leftAt - rightAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return compareCodeUnits(left.award.occurredAt, right.award.occurredAt)
+    || compareCodeUnits(left.award.workUnitId, right.award.workUnitId)
 }
 
 effect function candidatesOf(store: Store, repositories: Repositories, snapshot: LeaderboardSnapshot | undefined) {
@@ -63,8 +84,7 @@ effect function candidatesOf(store: Store, repositories: Repositories, snapshot:
     }
     candidates.set(prior.award.key, { ...prior, penalty: { ...prior.penalty, reversedAt: evidence.reversedAt, reversal: evidence.reversal } })
   }
-  return [...candidates.values()].sort((left, right) =>
-    left.award.occurredAt.localeCompare(right.award.occurredAt) || left.award.workUnitId.localeCompare(right.award.workUnitId))
+  return [...candidates.values()].sort(candidateOrder)
 }
 
 effect function recordCandidate(store: Store, repositories: Repositories, candidate: Candidate, digest: string, recordedAt: string) {

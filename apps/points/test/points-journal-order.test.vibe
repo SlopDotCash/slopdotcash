@@ -1,0 +1,72 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { type Store } from "../src/journal/ledger.vibe"
+import { flush } from "../src/journal/rows.vibe"
+import { candidateOrder } from "../src/journal/penalties.vibe"
+import { type Revision as Row } from "../src/kernels/records/canonical.ts"
+
+const row = (key: string) => ({ award: { key } }) as unknown as Row
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Flushed journal revisions order by award key code units, not the runtime collation (spec/points/journal.md, "History is append-only, chained and never moves an occurrence time")', () => effect {
+    const store = { revisions: [] } as unknown as Store
+    const lower = row("k_aBc")
+    const upper = row("k_Bcd")
+    assert.isTrue("k_aBc".localeCompare("k_Bcd", "en") < 0)
+    flush(store, [lower, upper])
+    assert.deepStrictEqual(store.revisions.map((item) => item.award.key), [upper.award.key, lower.award.key])
+  })
+
+  it.effect('Flushed journal revisions keep code-unit order for digit and letter keys (spec/points/journal.md, "History is append-only, chained and never moves an occurrence time")', () => effect {
+    const store = { revisions: [] } as unknown as Store
+    flush(store, [row("f00d"), row("0a1b"), row("9f2c"), row("10ab")])
+    assert.deepStrictEqual(store.revisions.map((item) => item.award.key), ["0a1b", "10ab", "9f2c", "f00d"])
+  })
+
+  it.effect('Penalty candidates order by occurredAt instant, not its spelling (spec/points/journal.md, "History is append-only, chained and never moves an occurrence time")', () => effect {
+    const candidate = (occurredAt: string, workUnitId: string) => ({ award: { occurredAt, workUnitId } }) as never
+    assert.isTrue("2026-12-18T10:00:00+07:00".localeCompare("2026-12-18T08:00:00Z") > 0)
+    const ordered = [
+      candidate("2026-12-18T08:00:00Z", "w1"),
+      candidate("2026-12-18T10:00:00+07:00", "w2"),
+      candidate("2026-12-18T04:00:00Z", "w3"),
+    ].sort(candidateOrder)
+    assert.deepStrictEqual(ordered.map((item) => item.award.workUnitId), ["w2", "w3", "w1"])
+    // Same instant, different spellings: spelling by code units, then
+    // workUnitId by code units (not the runtime collation).
+    const tied = [
+      candidate("2026-12-18T10:00:00+07:00", "w_a"),
+      candidate("2026-12-18T03:00:00Z", "w_B"),
+    ].sort(candidateOrder)
+    assert.deepStrictEqual(tied.map((item) => item.award.workUnitId), ["w_B", "w_a"])
+  })
+
+  it.effect('Penalty candidates with an unreadable occurredAt sort last in every input order (spec/points/journal.md, "History is append-only, chained and never moves an occurrence time")', () => effect {
+    const candidate = (occurredAt: string, workUnitId: string) => ({ award: { occurredAt, workUnitId } }) as never
+    // The offset spelling is the earlier instant (03:00Z) but the
+    // later spelling, and the unreadable spelling falls between the
+    // two readable spellings: without the finite guard the pairwise
+    // comparisons cycle (offset < late < unreadable < offset) and
+    // the sorted result depends on the input order.
+    const expected = ["w_offset", "w_late", "w_unreadable"]
+    const permutations = [
+      [candidate("2026-12-18T10:00:00+07:00", "w_offset"), candidate("2026-12-18T08:00:00Z", "w_late"), candidate("2026-12-18T09:00:00X", "w_unreadable")],
+      [candidate("2026-12-18T10:00:00+07:00", "w_offset"), candidate("2026-12-18T09:00:00X", "w_unreadable"), candidate("2026-12-18T08:00:00Z", "w_late")],
+      [candidate("2026-12-18T08:00:00Z", "w_late"), candidate("2026-12-18T10:00:00+07:00", "w_offset"), candidate("2026-12-18T09:00:00X", "w_unreadable")],
+      [candidate("2026-12-18T08:00:00Z", "w_late"), candidate("2026-12-18T09:00:00X", "w_unreadable"), candidate("2026-12-18T10:00:00+07:00", "w_offset")],
+      [candidate("2026-12-18T09:00:00X", "w_unreadable"), candidate("2026-12-18T10:00:00+07:00", "w_offset"), candidate("2026-12-18T08:00:00Z", "w_late")],
+      [candidate("2026-12-18T09:00:00X", "w_unreadable"), candidate("2026-12-18T08:00:00Z", "w_late"), candidate("2026-12-18T10:00:00+07:00", "w_offset")],
+    ]
+    for (const shuffled of permutations) {
+      assert.deepStrictEqual(shuffled.sort(candidateOrder).map((item) => item.award.workUnitId), expected)
+    }
+    // Unreadable candidates order among themselves by spelling, then
+    // workUnitId, both by code units.
+    const unreadable = [
+      candidate("unreadable-b", "w_b"),
+      candidate("unreadable-a", "w_z"),
+      candidate("unreadable-a", "w_a"),
+    ].sort(candidateOrder)
+    assert.deepStrictEqual(unreadable.map((item) => item.award.workUnitId), ["w_a", "w_z", "w_b"])
+  })
+})
