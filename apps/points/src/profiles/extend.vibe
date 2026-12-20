@@ -3,8 +3,9 @@ import type { RepositoryIdentity } from "./identity.vibe"
 import type { ProfileIndex } from "./shape.vibe"
 import { assertProfiles, assertRetainedProfiles } from "./validate.vibe"
 
-export effect function extendPublishedProfiles(census: ProfileIndex, targets: ReadonlyArray<string>, identity: RepositoryIdentity) {
+export effect function extendPublishedProfiles(census: ProfileIndex, namedTargets: ReadonlyArray<string>, identity: RepositoryIdentity) {
   try assertRetainedProfiles(census, identity)
+  const targets = [...new Set(namedTargets)]
   const collected = new Set(census.repositories.map((row) => row.repository))
   const added = targets.filter((id) => !collected.has(id))
   const repositories = [...census.repositories, ...added.map((repository) => ({ repository, count: 0, excluded: 0 }))]
