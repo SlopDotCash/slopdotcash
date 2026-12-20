@@ -47,6 +47,7 @@ export function isReadOnlyGraphQLQuery(query: string): boolean {
   let parenDepth = 0
   let inFragment = false
   let pendingQuery = false
+  let naming = false
   let sawOperationBlock = false
   const length = query.length
   while (index < length) {
@@ -96,6 +97,7 @@ export function isReadOnlyGraphQLQuery(query: string): boolean {
       continue
     }
     if (ch === "(") {
+      naming = false
       parenDepth += 1
       index += 1
       continue
@@ -106,7 +108,13 @@ export function isReadOnlyGraphQLQuery(query: string): boolean {
       index += 1
       continue
     }
+    if (ch === "@" && depth === 0 && parenDepth === 0) {
+      naming = true
+      index += 1
+      continue
+    }
     if (ch === "{") {
+      naming = false
       if (depth === 0 && parenDepth === 0) {
         if (inFragment) inFragment = false
         else {
@@ -133,9 +141,22 @@ export function isReadOnlyGraphQLQuery(query: string): boolean {
       const start = index
       while (index < length && /[A-Za-z0-9_]/u.test(query[index] ?? "")) index += 1
       const token = query.slice(start, index)
+      if (naming) {
+        naming = false
+        continue
+      }
+      if (token === "on" && inFragment) {
+        naming = true
+        continue
+      }
       if (token === "mutation" || token === "subscription") return false
-      if (token === "query" && !inFragment) pendingQuery = true
-      else if (token === "fragment" && !pendingQuery) inFragment = true
+      if (token === "query" && !inFragment) {
+        pendingQuery = true
+        naming = true
+      } else if (token === "fragment" && !pendingQuery) {
+        inFragment = true
+        naming = true
+      }
       continue
     }
     index += 1
