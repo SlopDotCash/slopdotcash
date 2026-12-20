@@ -915,6 +915,11 @@ const yamlPropertyPattern = `(?:${yamlAnchorPattern}\\s+${yamlTagPattern}|${yaml
 // (quoted, plain, or flow), so e.g. the comma inside a verbatim tag in a
 // flow sequence is not read as an item separator.
 const yamlPropertyBeforeValue = new RegExp(`(${yamlPropertyPattern})\\s+(?=\\S)`, "uy");
+// Sticky, for the scanner: a property prefix that ends the line, with its
+// value on the next line (`&member` alone before `'modules/a # b/*'`). The
+// scalar-start state must survive that line break or the quoted scalar is
+// cut at its spaced `#`.
+const yamlPropertyOnly = new RegExp(`(${yamlPropertyPattern})\\s*$`, "uy");
 const yamlPropertyPrefix = new RegExp(`^${yamlPropertyPattern}\\s+`, "u");
 const yamlPropertyBeforeFlow = new RegExp(`^${yamlPropertyPattern}\\s+(?=\\[)`, "u");
 
@@ -986,8 +991,17 @@ function scanYamlUnquoted(
       // Sticky match at i: no text.slice(i) copy per anchor/tag candidate.
       yamlPropertyBeforeValue.lastIndex = i;
       const property = yamlPropertyBeforeValue.exec(text);
-      if (property) i += property[1]!.length - 1;
-      else scalarStart = false;
+      if (property) {
+        i += property[1]!.length - 1;
+      } else {
+        yamlPropertyOnly.lastIndex = i;
+        const only = yamlPropertyOnly.exec(text);
+        // Property alone at end of line: keep scalarStart for the value on
+        // the next line; anything else (e.g. the `!apps/old` negation) is a
+        // plain scalar.
+        if (only) i += only[1]!.length - 1;
+        else scalarStart = false;
+      }
     } else if (
       !/\s/u.test(ch) &&
       !(ch === "-" && scalarStart && flowDepth === 0 && (text[i + 1] === undefined || /\s/u.test(text[i + 1]!)))
