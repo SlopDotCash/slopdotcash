@@ -21,7 +21,12 @@ export interface SqlEngine {
 
 /** @throws {never} */
 export function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
+  try {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    return message.trim() === "" ? "unknown error" : message;
+  } catch {
+    return "unknown error";
+  }
 }
 
 const rollback = new Error("rollback");
