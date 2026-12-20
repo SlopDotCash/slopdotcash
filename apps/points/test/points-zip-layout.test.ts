@@ -29,6 +29,7 @@ function centralDirectory(options: { extraLength?: number; commentLength?: numbe
   put16(bytes, 32, options.commentLength ?? 0);
   bytes[46] = 0x61;
   bytes.set([0x50, 0x4b, 0x05, 0x06], end);
+  put16(bytes, end + 8, 1);
   put16(bytes, end + 10, 1);
   put32(bytes, end + 12, options.directorySize ?? 47);
   put32(bytes, end + 16, 0);
@@ -73,8 +74,24 @@ describe("zip central directory", () => {
     const junk = centralDirectory({ padding: 10, directorySize: 57 });
     expect(directoryRecords(junk, junk.length - 22).error).toBe(2);
     const empty = centralDirectory({ directorySize: 47 });
+    put16(empty, empty.length - 22 + 8, 0);
     put16(empty, empty.length - 22 + 10, 0);
     expect(directoryRecords(empty, empty.length - 22).error).toBe(2);
+  });
+
+  it("refuses an archive that names another disk", () => {
+    const disk = centralDirectory();
+    put16(disk, disk.length - 22 + 4, 1);
+    expect(directoryRecords(disk, disk.length - 22).error).toBe(1);
+    const directoryDisk = centralDirectory();
+    put16(directoryDisk, directoryDisk.length - 22 + 6, 1);
+    expect(directoryRecords(directoryDisk, directoryDisk.length - 22).error).toBe(1);
+    const partial = centralDirectory();
+    put16(partial, partial.length - 22 + 8, 0);
+    expect(directoryRecords(partial, partial.length - 22).error).toBe(1);
+    const entryDisk = centralDirectory();
+    put16(entryDisk, 34, 1);
+    expect(directoryRecords(entryDisk, entryDisk.length - 22).error).toBe(2);
   });
 
   it("refuses a record whose extra field or comment crosses the declared directory end", () => {
