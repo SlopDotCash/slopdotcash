@@ -22,6 +22,13 @@ describe('scanner binary magic (spec/security/admission.md, "Every reviewed batc
     expect(opaqueArtifact("tool", bytes(0xbf, 0xba, 0xfe, 0xca, 0x00))).toBe(true);
   });
 
+  it("pins truncated Mach-O prefixes: only the two-byte MZ magic is decided short", () => {
+    expect(binaryMagic(bytes(0xfe, 0xed))).toBe(false);
+    expect(binaryMagic(bytes(0xfe, 0xed, 0xfa))).toBe(false);
+    expect(binaryMagic(bytes(0xca, 0xfe, 0xba))).toBe(false);
+    expect(binaryMagic(bytes(0x4d, 0x5a))).toBe(true);
+  });
+
   it("still refuses text and near-miss prefixes", () => {
     expect(binaryMagic(new TextEncoder().encode("hello"))).toBe(false);
     expect(binaryMagic(bytes(0xfe, 0xed, 0xfa, 0xcd))).toBe(false);
