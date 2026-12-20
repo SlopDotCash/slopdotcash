@@ -37,6 +37,10 @@ describe("moon projects discovery (spec/governance.md, \"Story: Complete the app
       expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.writeFileSync(ws, "projects: { one: 'libs/one', two: 'libs/two' }\n");
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(ws, "projects:\n- libs/one\n- libs/two\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(ws, "projects: [\n  'libs/one',\n  'libs/two',\n]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
