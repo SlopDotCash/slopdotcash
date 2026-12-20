@@ -33,8 +33,8 @@ export function ScanClearance({ view }: ScanClearanceProps) {
                 <Glyph aria-hidden className="size-4 text-muted-foreground" />
                 <span className="sr-only">{name}</span>
               </dt>
-              {view[key].map((badge) => (
-                <dd key={badge.label}>
+              {view[key].map((badge, index) => (
+                <dd key={`${badge.label}:${badge.tone}:${badge.icon}:${index}`}>
                   <Status presentation={presentationOf(badge)} />
                 </dd>
               ))}
