@@ -3,6 +3,7 @@ import { isoNow } from "@repo/platform/clock"
 import { type Machine, canRecordIssue, collectedName, retainedIssues } from "../../gen/points__profiles.effect.vibe"
 import type { CollectedTarget } from "../census/projects.vibe"
 import { type GraphqlEvent, type IssueNode, type PersonTally, ProfileCensusFailed, issuePage, personOf, timelinePage, userAuthorId } from "./github.vibe"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import type { Numbering } from "./identity.vibe"
 import { type ProfileIndex, type ProfileIssue, type ProfileIssueEvent, type ProfileIssueHistory, issueHistoryReconciles } from "./shape.vibe"
 
@@ -125,8 +126,8 @@ effect function retainedAuthor(census: IssueCensus, old: ProfileIssue) {
   census.people.set(identity.id, { id: identity.id, login: identity.login, avatarUrl: identity.avatarUrl, repositories: [] })
 }
 
-function byId(left: ProfileIssue, right: ProfileIssue) {
-  return left.id.localeCompare(right.id)
+export function byId(left: ProfileIssue, right: ProfileIssue) {
+  return compareCodeUnits(left.id, right.id)
 }
 
 export effect function collectIssues(census: IssueCensus) {

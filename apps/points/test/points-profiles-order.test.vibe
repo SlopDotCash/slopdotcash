@@ -1,0 +1,17 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { ProfileIssue } from "../src/profiles/shape.vibe"
+import { peopleOrder } from "../src/profiles/census.vibe"
+import { byId } from "../src/profiles/issues.vibe"
+
+const issue = (id: string) => ({ id }) as unknown as ProfileIssue
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('People and issues in the published profile census order by ID code units, not the runtime collation (spec/points/profiles.md, "A profile census carries the counts of removed repositories forward")', () => effect {
+    assert.isTrue("U_kgDOZabc".localeCompare("U_kgDOaabc") > 0)
+    assert.isTrue(peopleOrder({ id: "U_kgDOZabc" }, { id: "U_kgDOaabc" }) < 0)
+    assert.deepStrictEqual([{ id: "U_kgDOaabc" }, { id: "U_kgDOZabc" }].sort(peopleOrder).map((item) => item.id), ["U_kgDOZabc", "U_kgDOaabc"])
+    assert.isTrue(byId(issue("I_kgDOZabc"), issue("I_kgDOaabc")) < 0)
+    assert.deepStrictEqual([issue("I_kgDOaabc"), issue("I_kgDOZabc")].sort(byId).map((item) => item.id), ["I_kgDOZabc", "I_kgDOaabc"])
+  })
+})

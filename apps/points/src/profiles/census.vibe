@@ -1,6 +1,7 @@
 // spec/points/profiles.md, "A profile census carries the counts of removed repositories forward"; spec/points/profiles.md, "A renamed repository is followed by its permanent registry identity"; spec/points/profiles.md, "A missing issue history is recorded as a coverage gap, never as zero"
 import { isoNow } from "@repo/platform/clock"
 import { type Event, type Machine, type Profiles, canAbandon, decodeState, initial, machineOver } from "../../gen/points__profiles.effect.vibe"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import type { CollectedTarget } from "../census/projects.vibe"
 import { type PersonTally, ProfileCensusFailed, personOf, pullRequestPage, userAuthorId } from "./github.vibe"
 import { type Numbering, type RepositoryIdentity, numbering } from "./identity.vibe"
@@ -21,6 +22,10 @@ interface Names {
   readonly identities: Numbering
   readonly issueIds: Numbering
   readonly identity: RepositoryIdentity
+}
+
+export function peopleOrder(left: { readonly id: string }, right: { readonly id: string }) {
+  return compareCodeUnits(left.id, right.id)
 }
 
 function canonicalOf(names: Names, repository: string) {
@@ -127,7 +132,7 @@ export effect function collectProfileCensus(input: ProfileCensusInput) {
       startedAt,
       generatedAt: try isoNow(),
       repositories,
-      people: [...people.values()].sort((left, right) => left.id.localeCompare(right.id)),
+      people: [...people.values()].sort(peopleOrder),
       issues,
     } satisfies ProfileIndex
     try assertProfiles(result, input.targets.map((target) => target.id), input.identity)
