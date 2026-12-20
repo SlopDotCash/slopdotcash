@@ -930,6 +930,48 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
   return [...dirs].sort();
 }
 
+function parsePackageJsonWorkspaces(root: string): { readonly includes: string[]; readonly excludes: string[] } | undefined {
+  const pkgPath = path.join(root, "package.json");
+  if (!fs.existsSync(pkgPath)) return undefined;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as { workspaces?: unknown };
+    const raw = Array.isArray(pkg.workspaces)
+      ? pkg.workspaces
+      : pkg.workspaces && typeof pkg.workspaces === "object" && Array.isArray((pkg.workspaces as { packages?: unknown }).packages)
+        ? (pkg.workspaces as { packages: unknown[] }).packages
+        : undefined;
+    if (!raw) return undefined;
+    const includes: string[] = [];
+    const excludes: string[] = [];
+    for (const entry of raw) {
+      if (typeof entry !== "string") continue;
+      const val = entry.trim();
+      if (!val) continue;
+      if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
+      else includes.push(normalizeRelPosix(val));
+    }
+    return includes.length > 0 ? { includes, excludes } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readPackageJsonWorkspaceDirs(root: string): string[] | undefined {
+  const ws = parsePackageJsonWorkspaces(root);
+  if (!ws) return undefined;
+  const excluded = new Set<string>();
+  for (const pat of ws.excludes) {
+    for (const expanded of expandWorkspacePattern(root, pat)) excluded.add(expanded);
+  }
+  const dirs = new Set<string>();
+  for (const pat of ws.includes) {
+    for (const pkgDir of expandWorkspacePattern(root, pat)) {
+      if (!excluded.has(pkgDir) && ![...excluded].some((ex) => pkgDir.startsWith(`${ex}/`))) dirs.add(pkgDir);
+    }
+  }
+  return [...dirs].sort();
+}
+
 function parseFoundrySrcDir(root: string): string {
   const foundryPath = path.join(root, "foundry.toml");
   if (!fs.existsSync(foundryPath)) return "src";
@@ -1051,7 +1093,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     candidate(`${gradleMod}/src/main`);
   }
 
-  const wsDirs = readPnpmWorkspaceDirs(root);
+  const wsDirs = readPnpmWorkspaceDirs(root) ?? readPackageJsonWorkspaceDirs(root);
   if (wsDirs) {
     for (const pkgDir of wsDirs) {
       if (!isIgnoredDir(pkgDir, ignoreDirs)) candidate(`${pkgDir}/src`);
