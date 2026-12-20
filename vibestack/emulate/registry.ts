@@ -962,6 +962,37 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseNxSourceDirs(root: string): string[] {
+  const wsPath = path.join(root, "workspace.json");
+  if (!fs.existsSync(wsPath)) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(wsPath, "utf8"));
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+  const projects = (parsed as Record<string, unknown>).projects;
+  if (!projects || typeof projects !== "object" || Array.isArray(projects)) return [];
+  const dirs: string[] = [];
+  for (const project of Object.values(projects as Record<string, unknown>)) {
+    let raw: string | undefined;
+    if (typeof project === "string") raw = `${project}/src`;
+    else if (project && typeof project === "object" && !Array.isArray(project)) {
+      const record = project as Record<string, unknown>;
+      if (typeof record.sourceRoot === "string") raw = record.sourceRoot;
+      else if (typeof record.root === "string") raw = `${record.root}/src`;
+    }
+    if (!raw) continue;
+    const clean = raw.trim();
+    if (!clean || clean.startsWith("/") || /^[A-Za-z]:[\\/]/.test(clean)) continue;
+    const rel = normalizeRelPosix(clean);
+    if (!rel || rel === "." || rel.split("/").includes("..")) continue;
+    dirs.push(rel);
+  }
+  return [...new Set(dirs)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1080,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const nxDir of parseNxSourceDirs(root)) {
+    candidate(nxDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
