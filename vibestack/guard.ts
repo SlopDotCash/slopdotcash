@@ -277,6 +277,8 @@ const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe]
 interface RobScan {
   operands: string[];
   options: Map<string, string[]>;
+  /** Every option value in the order it was given, so a single-valued option's last spelling wins. */
+  ordered: [string, string][];
   flags: Set<string>;
 }
 
@@ -293,8 +295,11 @@ interface RobScan {
  * `--constructor` is an unknown flag, never a setting.
  */
 function robScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): RobScan {
-  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
-  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  const operands: string[] = [], options = new Map<string, string[]>(), ordered: [string, string][] = [], flags = new Set<string>();
+  const record = (name: string, value: string) => {
+    options.set(name, [...(options.get(name) ?? []), value]);
+    ordered.push([name, value]);
+  };
   const countOf = (name: string) => (Object.hasOwn(takes, name) ? takes[name] : undefined);
   const valueLike = (word: string | undefined) => word !== undefined && (!word.startsWith("-") || /^-\d/.test(word) || word === "-");
   const consume = (name: string, count: number, at: number): number => {
@@ -347,7 +352,7 @@ function robScan(args: string[], takes: Record<string, number> = {}, optional: S
       break;
     }
   }
-  return { operands, options, flags };
+  return { operands, options, ordered, flags };
 }
 
 /**
@@ -508,6 +513,19 @@ const ROB_SILENT = () => [] as string[];
 /** The values of a tool's named output options: `ros2 bag record -o gen/bag /scan` writes `gen/bag`, and `/scan` is a topic. */
 const robNamedOut = (takes: Record<string, number>, ...names: string[]) =>
   (args: string[]) => robTargets(robNamed(robScan(args, takes), ...names));
+
+/**
+ * A tool whose output option is single-valued, so only its last spelling is opened:
+ * `xacro -o build/default.urdf -o build/final.urdf robot.xacro` writes only `build/final.urdf`,
+ * and a final `-o -` writes to stdout, not to the overridden file. The spellings are read in
+ * the order given, so `--output=gen/default.urdf -ogen/final.urdf` and its reverse each keep
+ * the destination that came last.
+ */
+const robLastNamedOut = (takes: Record<string, number>, ...names: string[]) =>
+  (args: string[]) => {
+    const last = robScan(args, takes).ordered.filter(([name]) => names.includes(name)).at(-1)?.[1];
+    return robTargets([last]);
+  };
 
 /** A converter whose last operand is the file it writes and whose earlier operands it reads: `mcap convert gen/in.bag gen/out.mcap`. */
 const robLastOperand = (takes: Record<string, number> = {}, least = 2) =>
@@ -681,7 +699,7 @@ const ROB_TOOLS: Record<string, (args: string[]) => string[]> = Object.assign(Ob
   // Recording and bag/recording file tools
   ros2: ros2Writes, rosbag: rosbagWrites, mcap: mcapWrites, "mcap-cli": mcapWrites, "pymcap-cli": mcapWrites,
   // Robot descriptions and model conversion
-  xacro: robNamedOut({ o: 1, output: 1 }, "o", "output"),
+  xacro: robLastNamedOut({ o: 1, output: 1 }, "o", "output"),
   urdf_to_graphiz: urdfGraphizWrites,
   urdf2webots: robNamedOut({ input: 1, output: 1, "tool-slot": 1 }, "output"),
   compile: mujocoCompileWrites,
