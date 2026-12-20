@@ -962,6 +962,45 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseMoonProjectDirs(root: string): string[] {
+  const wsPath = path.join(root, ".moon", "workspace.yml");
+  if (!fs.existsSync(wsPath)) return [];
+  let text: string;
+  try {
+    text = fs.readFileSync(wsPath, "utf8");
+  } catch {
+    return [];
+  }
+  const patterns: string[] = [];
+  let inProjects = false;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.replace(/#.*$/, "");
+    if (!line.trim()) continue;
+    if (/^projects\s*:\s*$/.test(line)) {
+      inProjects = true;
+      continue;
+    }
+    if (!inProjects) continue;
+    if (!/^\s/.test(line)) break;
+    const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(line);
+    const mapMatch = /^\s*[^:\s][^:]*:\s*(.+?)\s*$/.exec(line);
+    let val = (itemMatch ?? mapMatch)?.[1]?.trim();
+    if (!val) continue;
+    if ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"'))) {
+      val = val.slice(1, -1).trim();
+    }
+    if (val) patterns.push(val);
+  }
+  const dirs = new Set<string>();
+  for (const pat of patterns) {
+    if (pat.startsWith("/") || /^[A-Za-z]:[\\/]/.test(pat)) continue;
+    for (const expanded of expandWorkspacePattern(root, pat)) {
+      if (!expanded.split("/").includes("..")) dirs.add(expanded);
+    }
+  }
+  return [...dirs].sort();
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1088,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const moonDir of parseMoonProjectDirs(root)) {
+    candidate(`${moonDir}/src`);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
