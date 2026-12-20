@@ -408,9 +408,15 @@ export effect function decodeJournal(instance: Instance, names: Names, [locks, c
   ]
   const unreserved = new Set(signedTexts.filter((tx) => !reserved.has(tx)))
   const replacedIds = new Set(replacements.map((entry) => entry.conversion_id))
+  const replacementsByConversion = new Map<string, Array<(typeof replacements)[number]>>()
+  for (const entry of replacements) {
+    const group = replacementsByConversion.get(entry.conversion_id)
+    if (group === undefined) replacementsByConversion.set(entry.conversion_id, [entry])
+    else group.push(entry)
+  }
   const importable = (row: Conversion) => network !== "Solana" && row.tx_id !== null && row.legacy_raw !== null && row.approval_tx_id === null && !replacedIds.has(row.id) && unreserved.has(row.tx_id)
   const awaitingImport = new Set(live.filter((row) => openStates.includes(row.state) && importable(row)).map((row) => row.id))
-  const stranded = live.find((row) => openStates.includes(row.state) && !awaitingImport.has(row.id) && [row.tx_id, row.approval_tx_id, ...replacements.filter((entry) => entry.conversion_id === row.id).map((entry) => entry.tx_id)].some((tx) => tx !== null && unreserved.has(tx)))
+  const stranded = live.find((row) => openStates.includes(row.state) && !awaitingImport.has(row.id) && [row.tx_id, row.approval_tx_id, ...(replacementsByConversion.get(row.id) ?? []).map((entry) => entry.tx_id)].some((tx) => tx !== null && unreserved.has(tx)))
   if (stranded !== undefined) throw new RowMismatch({ text: `fee journal row ${stranded.id}`, issue: "signed bytes hold no native gas reservation and cannot be imported from their recorded bytes" })
 
   const firstSeen = [
@@ -463,7 +469,7 @@ export effect function decodeJournal(instance: Instance, names: Names, [locks, c
     const state = approvalOnly && carrier.mode === "live" && carrier.state === "pending" ? "Submitted" : stateOf[carrier.state]
     const reason = reasonOf(state, carrier.reason)
     if (reason === undefined) throw new RowMismatch({ text: label, issue: `reason ${carrier.reason ?? "missing"} does not fit state ${carrier.state}` })
-    const later = replacements.filter((entry) => entry.conversion_id === carrier.id)
+    const later = replacementsByConversion.get(carrier.id) ?? []
     const firstTx = carrier.tx_id ?? (carrier.mode === "live" ? carrier.approval_tx_id : null)
     const signed = firstTx === null ? undefined : try firstAttempt(carrier, network, epoch)
     const attempts: Array<Attempt> = signed === undefined || firstTx === null ? [] : [
