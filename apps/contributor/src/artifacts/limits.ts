@@ -10,7 +10,7 @@ export const minVideoBytes = 16384;
 //@ pure
 export function usefulImageDimensions(width: number, height: number): boolean {
   //@ ensures \result === (width >= 320 && height >= 180)
-  return width >= 320 && height >= 180;
+  return Number.isInteger(width) && Number.isInteger(height) && width >= 320 && height >= 180;
 }
 
 /** @throws {never} */
