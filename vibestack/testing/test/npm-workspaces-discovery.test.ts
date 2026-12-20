@@ -22,4 +22,30 @@ describe("npm workspaces discovery (spec/governance.md, \"Story: Complete the ap
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("scans nothing for a present-but-empty workspaces field, refuses ../ escapes, and dedupes overlaps", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "slop-npm-ws-edge-"));
+    const root = path.join(base, "root");
+    try {
+      for (const dir of ["packages/x/src", "libs/one/src", "libs/two/src"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "index.ts"), "export {};\n");
+      }
+      fs.mkdirSync(path.join(base, "outside", "pkg", "src"), { recursive: true });
+      fs.writeFileSync(path.join(base, "outside", "pkg", "src", "index.ts"), "export {};\n");
+      // Present but yields no includes: explicit declaration scans none,
+      // it must not fall back to the packages/*/src scan (which would find x).
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["!libs/one"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: [42, null] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      // A ../ pattern must not escape the audit root.
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["../outside/*"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      // Duplicate and overlapping patterns scan each package once.
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["libs/*", "libs/one", "libs/one"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
 });
