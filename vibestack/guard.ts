@@ -273,11 +273,223 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * A package manager, read as the files it rewrites: the subcommands that mutate a project and the manifest, lockfile
+ * and install directory each writes under the project directory, the subcommands that write only a named destination
+ * (`pip install --target`, `conda create -p`, `cargo install --root`), and the subcommand whose operand names the
+ * destination (`pnpm deploy`, `uv venv`, `cargo vendor`). Options are named without dashes, lower-cased, so
+ * `--working-dir`, `-PackagesDirectory` and an unambiguous abbreviation (`--work`) all read as one; short options keep
+ * their case. `global` names the spellings that install outside the project instead.
+ */
+interface PackageTool {
+  subs: Record<string, string[]>;
+  destSubs?: string[];
+  operandSubs?: Record<string, string>;
+  base?: string[];
+  baseShort?: string;
+  fileBase?: string[];
+  dest?: string[];
+  destShort?: string;
+  fileDest?: string[];
+  fileDestShort?: string;
+  values?: string[];
+  valueShort?: string;
+  global?: string[];
+  globalShort?: string;
+}
+
+const JS_VALUES = ["registry", "cache", "cache-dir", "userconfig", "globalconfig", "tag", "otp", "proxy", "https-proxy", "cert", "key", "cafile", "loglevel", "reporter", "filter", "workspace", "save-prefix", "before", "store-dir", "virtual-store-dir", "modules-dir", "node-linker", "hoist-pattern", "public-hoist-pattern", "catalog-mode", "resolution-mode", "mode", "supported-architectures", "cpu", "os", "libc", "engine-strict", "script-shell", "init-module", "global-folder", "global-dir", "prefix", "cwd", "dir"];
+const PACKAGES: Record<string, PackageTool> = {
+  npm: {
+    subs: { install: ["package.json", "package-lock.json", "node_modules"], i: ["package.json", "package-lock.json", "node_modules"], add: ["package.json", "package-lock.json", "node_modules"], ci: ["node_modules"], uninstall: ["package.json", "package-lock.json", "node_modules"], remove: ["package.json", "package-lock.json", "node_modules"], rm: ["package.json", "package-lock.json", "node_modules"], un: ["package.json", "package-lock.json", "node_modules"], update: ["package.json", "package-lock.json", "node_modules"], up: ["package.json", "package-lock.json", "node_modules"], dedupe: ["package-lock.json", "node_modules"], prune: ["node_modules"], rebuild: ["node_modules"], link: ["node_modules"], unlink: ["node_modules"], version: ["package.json", "package-lock.json"], "audit fix": ["package.json", "package-lock.json", "node_modules"], "pkg set": ["package.json"], "pkg delete": ["package.json"] },
+    base: ["prefix"], values: JS_VALUES, valueShort: "w", global: ["global"], globalShort: "g",
+  },
+  pnpm: {
+    subs: { install: ["package.json", "pnpm-lock.yaml", "node_modules"], i: ["package.json", "pnpm-lock.yaml", "node_modules"], add: ["package.json", "pnpm-lock.yaml", "node_modules"], remove: ["package.json", "pnpm-lock.yaml", "node_modules"], rm: ["package.json", "pnpm-lock.yaml", "node_modules"], update: ["package.json", "pnpm-lock.yaml", "node_modules"], up: ["package.json", "pnpm-lock.yaml", "node_modules"], dedupe: ["pnpm-lock.yaml", "node_modules"], prune: ["node_modules"], rebuild: ["node_modules"], fetch: ["node_modules"], import: ["pnpm-lock.yaml"], patch: ["package.json", "patches"], "patch-commit": ["package.json", "patches"], "approve-builds": ["package.json"], link: ["node_modules"], unlink: ["node_modules"], "audit fix": ["package.json", "pnpm-lock.yaml"] },
+    operandSubs: { deploy: "" }, base: ["dir", "cwd"], baseShort: "C", dest: ["global-dir"], values: JS_VALUES, valueShort: "wF", global: ["global"], globalShort: "g",
+  },
+  yarn: {
+    subs: { install: ["package.json", "yarn.lock", "node_modules"], add: ["package.json", "yarn.lock", "node_modules"], remove: ["package.json", "yarn.lock", "node_modules"], up: ["package.json", "yarn.lock", "node_modules"], upgrade: ["package.json", "yarn.lock", "node_modules"], import: ["yarn.lock"], dedupe: ["yarn.lock", "node_modules"], link: ["node_modules"], unlink: ["node_modules"], "set version": [".yarnrc.yml", ".yarn"], "plugin import": [".yarnrc.yml", ".yarn"] },
+    base: ["cwd", "prefix"], dest: ["global-folder"], values: JS_VALUES, global: ["global"], globalShort: "g",
+  },
+  bun: {
+    subs: { install: ["package.json", "bun.lock", "bun.lockb", "node_modules"], i: ["package.json", "bun.lock", "bun.lockb", "node_modules"], add: ["package.json", "bun.lock", "bun.lockb", "node_modules"], remove: ["package.json", "bun.lock", "bun.lockb", "node_modules"], rm: ["package.json", "bun.lock", "bun.lockb", "node_modules"], update: ["package.json", "bun.lock", "bun.lockb", "node_modules"], patch: ["package.json", "patches"], link: ["node_modules"], unlink: ["node_modules"] },
+    base: ["cwd"], values: [...JS_VALUES, "backend", "concurrent-scripts", "network-concurrency"], global: ["global"], globalShort: "g",
+  },
+  deno: {
+    subs: { add: ["deno.json", "deno.lock"], remove: ["deno.json", "deno.lock"], vendor: ["vendor"] },
+    destSubs: ["install"], dest: ["root"], values: ["config", "lock", "import-map", "node-modules-dir"], valueShort: "c", global: ["global"], globalShort: "g",
+  },
+  cargo: {
+    subs: { add: ["Cargo.toml", "Cargo.lock"], remove: ["Cargo.toml", "Cargo.lock"], rm: ["Cargo.toml", "Cargo.lock"], update: ["Cargo.lock"], "generate-lockfile": ["Cargo.lock"] },
+    destSubs: ["install"], operandSubs: { vendor: "vendor" }, fileBase: ["manifest-path"], dest: ["root"],
+    values: ["features", "package", "bin", "example", "test", "bench", "target", "target-dir", "registry", "index", "git", "branch", "tag", "rev", "path", "version", "vers", "message-format", "color", "config", "jobs", "profile", "sync"],
+    valueShort: "FpZ",
+  },
+  go: {
+    subs: { get: ["go.mod", "go.sum"], "mod tidy": ["go.mod", "go.sum"], "mod edit": ["go.mod"], "mod vendor": ["vendor"], "work use": ["go.work"], "work edit": ["go.work"], "work sync": ["go.work.sum"] },
+    baseShort: "C", fileBase: ["modfile"], values: ["tags", "mod", "overlay", "exec", "toolexec", "compiler", "gccgoflags", "gcflags", "ldflags", "asmflags", "pkgdir", "installsuffix", "buildmode", "covermode", "coverpkg"],
+  },
+  pip: {
+    subs: {}, destSubs: ["install", "download", "wheel"],
+    dest: ["target", "prefix", "root", "dest", "wheel-dir", "build", "src"], destShort: "tw",
+    values: ["index-url", "extra-index-url", "find-links", "constraint", "requirement", "editable", "config-settings", "build-constraint", "platform", "abi", "implementation", "python-version", "only-binary", "no-binary", "index", "default-index", "keyring-provider", "proxy", "cert", "client-cert", "cache-dir", "log", "timeout", "retries", "trusted-host", "python"],
+    valueShort: "ifcre", global: ["user"],
+  },
+  uv: {
+    subs: { add: ["pyproject.toml", "uv.lock", ".venv"], remove: ["pyproject.toml", "uv.lock", ".venv"], sync: ["uv.lock", ".venv"], lock: ["uv.lock"], "pip sync": [".venv"], "pip uninstall": [".venv"] },
+    destSubs: ["tool install"], operandSubs: { venv: ".venv" }, base: ["project", "directory"], baseShort: "C",
+    dest: ["target", "prefix", "tool-dir", "install-dir"], fileDest: ["output-file"], fileDestShort: "o",
+    values: ["python", "index-url", "extra-index-url", "index", "default-index", "find-links", "constraint", "requirement", "editable", "config-settings", "platform", "python-platform", "python-version", "resolution", "prerelease", "fork-strategy", "exclude-newer", "cache-dir", "config-file", "keyring-provider", "extra", "group", "only-group", "no-group", "package", "member", "script", "with", "with-requirements", "from", "index-strategy", "torch-backend", "cuda-driver-version", "link-mode"],
+    valueShort: "pcre", global: ["system", "user"],
+  },
+  poetry: {
+    subs: { add: ["pyproject.toml", "poetry.lock", ".venv"], remove: ["pyproject.toml", "poetry.lock", ".venv"], update: ["poetry.lock", ".venv"], lock: ["poetry.lock"], install: ["poetry.lock", ".venv"], sync: ["poetry.lock", ".venv"], export: [] },
+    base: ["directory"], baseShort: "C", fileDest: ["output"], fileDestShort: "o",
+    values: ["python", "extras", "group", "source", "format", "without", "with", "only"], valueShort: "E",
+  },
+  pipenv: {
+    subs: { install: ["Pipfile", "Pipfile.lock", ".venv"], uninstall: ["Pipfile", "Pipfile.lock", ".venv"], update: ["Pipfile.lock", ".venv"], lock: ["Pipfile.lock"], sync: [".venv"], clean: [".venv"] },
+    values: ["python", "pypi-mirror", "extra-pip-args", "index"], valueShort: "i",
+  },
+  conda: {
+    subs: {}, destSubs: ["create", "install", "remove", "update", "env create", "env update"],
+    dest: ["prefix"], destShort: "p",
+    values: ["name", "channel", "file", "platform", "solver", "repodata-fn", "subdir", "revision", "root-prefix"],
+    valueShort: "ncf",
+  },
+  gem: {
+    subs: {}, destSubs: ["install", "update"],
+    dest: ["install-dir", "bindir"], destShort: "in",
+    values: ["version", "source", "platform", "document", "file", "build-root", "config-file", "gemdeps", "http-proxy"],
+    valueShort: "v", global: ["user-install"],
+  },
+  bundle: {
+    subs: { install: ["Gemfile", "Gemfile.lock"], add: ["Gemfile", "Gemfile.lock"], remove: ["Gemfile", "Gemfile.lock"], update: ["Gemfile.lock"], lock: ["Gemfile.lock"], package: ["vendor/cache"], cache: ["vendor/cache"], pristine: ["vendor/bundle"] },
+    fileBase: ["gemfile"], dest: ["path"],
+    values: ["jobs", "retry", "without", "with", "source", "branch", "git", "github", "group", "version", "shebang", "platform"],
+    valueShort: "j",
+  },
+  composer: {
+    subs: { require: ["composer.json", "composer.lock", "vendor"], remove: ["composer.json", "composer.lock", "vendor"], update: ["composer.lock", "vendor"], install: ["vendor"], "dump-autoload": ["vendor"], dumpautoload: ["vendor"], bump: ["composer.json"] },
+    base: ["working-dir"], baseShort: "d",
+    values: ["repository", "ignore-platform-req"],
+  },
+  dotnet: {
+    subs: { "add package": ["."], "add reference": ["."], "remove package": ["."], "remove reference": ["."], restore: ["obj"] },
+    destSubs: ["tool install"], dest: ["tool-path", "packages"], fileBase: ["project"],
+    values: ["version", "source", "framework", "runtime", "configfile", "output", "verbosity", "property", "package-directory", "tool-manifest", "name", "artifacts-path", "configuration", "arch", "os", "runtime-identifier"],
+    valueShort: "vsfro", global: ["global"], globalShort: "g",
+  },
+  nuget: {
+    subs: { restore: ["."], install: ["."] },
+    dest: ["packagesdirectory", "outputdirectory", "solutiondirectory"],
+    values: ["source", "configfile", "version", "framework", "verbosity", "fallbacksource", "dependencyversion", "msbuildpath", "msbuildversion", "restoregraphfilepath", "project2projecttimeout"],
+  },
+};
+PACKAGES.yarnpkg = PACKAGES.yarn!;
+PACKAGES.bundler = PACKAGES.bundle!;
+PACKAGES.mamba = PACKAGES.conda!;
+PACKAGES.micromamba = PACKAGES.conda!;
+
+/** Long options that take no value, so an abbreviation of a value option is only read when it names one thing. */
+const PACKAGE_FLAGS = ["dry-run", "dryrun", "help", "verbose", "quiet", "frozen-lockfile", "lockfile-only", "package-lock-only", "no-save", "ignore-scripts", "prod", "production", "dev", "exact", "latest", "recursive", "offline", "force", "immutable", "frozen", "fix"];
+
+/** The files a package-manager command writes, resolved where it runs; read-only, global and dry-run forms write none here. */
+function packageWrites(words: string[], dir: string): string[] {
+  let [verb, ...rest] = words;
+  verb = (verb ?? "").replace(/\.(?:exe|cmd|bat|ps1)$/i, "");
+  if (verb === "corepack" && rest[0] && Object.hasOwn(PACKAGES, rest[0])) { verb = rest[0]; rest = rest.slice(1); }
+  if (/^python(?:\d+(?:\.\d+)?)?$/.test(verb) || verb === "py") {
+    if (rest[0] !== "-m" || !/^pip(?:\d+(?:\.\d+)?)?$/.test(rest[1] ?? "")) return [];
+    verb = "pip"; rest = rest.slice(2);
+  }
+  if (/^pip(?:\d+(?:\.\d+)?)?$/.test(verb)) verb = "pip";
+  const tool = Object.hasOwn(PACKAGES, verb) ? PACKAGES[verb]! : undefined;
+  if (!tool) return [];
+  const long = new Map<string, "base" | "fileBase" | "dest" | "fileDest" | "value" | "global" | "flag">();
+  for (const name of tool.base ?? []) long.set(name, "base");
+  for (const name of tool.fileBase ?? []) long.set(name, "fileBase");
+  for (const name of tool.dest ?? []) long.set(name, "dest");
+  for (const name of tool.fileDest ?? []) long.set(name, "fileDest");
+  for (const name of tool.values ?? []) if (!long.has(name)) long.set(name, "value");
+  for (const name of tool.global ?? []) long.set(name, "global");
+  for (const name of PACKAGE_FLAGS) if (!long.has(name)) long.set(name, "flag");
+  const resolveLong = (name: string) => {
+    if (long.has(name)) return name;
+    const hits = [...long.keys()].filter((known) => known.startsWith(name));
+    return hits.length === 1 ? hits[0]! : name;
+  };
+  let base = dir, explicitBase = false, dest: string | undefined, fileDest: string | undefined;
+  let dry = false, global = false, noSave = false, lockOnly = false, auditFix = false, pythonEnv: string | undefined;
+  const operands: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (!word.startsWith("-") || word === "-") { operands.push(word); continue; }
+    const longWord = /^--/.test(word) || (/^-[A-Za-z][A-Za-z-]*=/.test(word) || /^-[A-Za-z][A-Za-z-]*$/.test(word)) && (word.includes("-", 1) || long.has(resolveLong(word.replace(/^-/, "").split("=")[0]!.toLowerCase())));
+    if (longWord) {
+      const [raw, attached] = word.replace(/^-+/, "").split(/=(.*)/s, 2) as [string, string?];
+      const name = resolveLong(raw.toLowerCase());
+      const kind = long.get(name);
+      const value = attached ?? (kind && kind !== "flag" && kind !== "global" ? rest[++at] : undefined);
+      if (name === "dry-run" || name === "dryrun") dry = attached !== "false";
+      else if (name === "help" || (name === "version" && kind === "flag")) return [];
+      else if (name === "no-save") noSave = attached !== "false";
+      else if (name === "lockfile-only" || name === "package-lock-only") lockOnly = attached !== "false";
+      else if (name === "fix") auditFix = attached !== "false";
+      else if (kind === "base" && value) { base = path.resolve(dir, value); explicitBase = true; }
+      else if (kind === "fileBase" && value) { base = path.resolve(dir, path.dirname(value)); explicitBase = true; }
+      else if (kind === "dest" && value) dest = path.resolve(dir, value);
+      else if (kind === "fileDest" && value) fileDest = path.resolve(dir, value);
+      else if (kind === "global") global = attached !== "false";
+      else if (name === "python" && value && verb === "uv") pythonEnv = path.resolve(dir, path.dirname(path.dirname(value)));
+      continue;
+    }
+    const cluster = word.slice(1);
+    for (let i = 0; i < cluster.length; i++) {
+      const letter = cluster[i]!;
+      const kind = tool.baseShort?.includes(letter) ? "base" : tool.destShort?.includes(letter) ? "dest" : tool.fileDestShort?.includes(letter) ? "fileDest" : tool.valueShort?.includes(letter) ? "value" : undefined;
+      if (tool.globalShort?.includes(letter)) global = true;
+      if (letter === "h") return [];
+      if (!kind) continue;
+      const value = cluster.slice(i + 1).replace(/^=/, "") || rest[++at];
+      if (kind === "base" && value) { base = path.resolve(dir, value); explicitBase = true; }
+      else if (kind === "dest" && value) dest = path.resolve(dir, value);
+      else if (kind === "fileDest" && value) fileDest = path.resolve(dir, value);
+      break;
+    }
+  }
+  if (dry || !operands.length) return [];
+  if (operands[0] === "global") return dest ? [dest] : explicitBase ? [base] : [];
+  const pair = operands.slice(0, 2).join(" ");
+  if (fileDest && ((verb === "uv" && pair === "pip compile") || (verb === "poetry" && operands[0] === "export"))) return [fileDest];
+  if (tool.destSubs?.includes(pair) || tool.destSubs?.includes(operands[0]!)) return dest ? [dest] : [];
+  const operandSub = tool.operandSubs?.[operands[0]!];
+  if (operandSub !== undefined) return [path.resolve(dir, operands[1] ?? operandSub)];
+  if (verb === "uv" && pair === "pip install") {
+    if (dest) return [dest];
+    if (global) return [];
+    return [path.join(pythonEnv ?? base, ".venv")];
+  }
+  if (verb === "dotnet" && (operands[0] === "add" || operands[0] === "remove") && /\.(?:cs|fs|vb)proj$/i.test(operands[1] ?? "") && /^(?:package|reference)$/.test(operands[2] ?? "")) return [path.resolve(dir, operands[1]!)];
+  if (verb === "dotnet" && operands[0] === "restore" && /\.(?:cs|fs|vb)proj$|\.sln$/i.test(operands[1] ?? "")) return [path.join(path.resolve(dir, path.dirname(operands[1]!)), "obj")];
+  let files = tool.subs[pair] ?? tool.subs[operands[0]!];
+  if (!files && operands[0] === "audit" && auditFix) files = tool.subs["audit fix"];
+  if (!files) return [];
+  if (verb === "nuget" && dest) return [dest];
+  if (global) return dest ? [dest] : explicitBase ? [base] : [];
+  if (lockOnly) files = files.filter((file) => /lock/i.test(file));
+  if (noSave) files = files.filter((file) => /^(?:node_modules|vendor|\.venv|obj)$/.test(file));
+  return [...files.map((file) => path.join(base, file)), ...(dest ? [dest] : [])];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a package manager rewrites, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes.filter(Boolean).map((target) => path.resolve(dir, target)), ...(edits ? rest.filter((word) => !word.startsWith("-")).filter(Boolean).map((target) => path.resolve(dir, target)) : []), ...packageWrites(words, dir)];
   });
 }
 
