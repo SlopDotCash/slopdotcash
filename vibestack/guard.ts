@@ -273,11 +273,295 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * An archive tool's options: the `--long` and short names whose value is a file or directory it writes (an archive
+ * created, a destination extracted into, an index or volume file), the options whose value is a setting to skip
+ * over, so `tar --exclude gen -cf gen/a.tar src` and `zip -x '*.md' -r gen/a.zip src` write only what they name,
+ * and values worth capturing because the mode or the destination is derived from them (the archive a `-f` names,
+ * the directory a `-C`/`-d`/`-o` extracts into). `attached` tools (7z, rar) take a short option's value only
+ * attached to it (`-ogen`, `-psecret`), never as the next word.
+ */
+interface ArchiveSpec {
+  out?: string[]; shortOut?: string; capture?: string[]; captureShort?: string;
+  skip?: string[]; skipShort?: string; attached?: boolean;
+}
+interface ArchiveScan { values: string[]; operands: string[]; flags: Set<string>; captured: Record<string, string[]> }
+
+/** One archive command read as its tool reads it: `--file=x`, `--file x`, `-f x`, `-fx`, `-czf x`, past the settings' values. */
+function archiveScan(rest: string[], spec: ArchiveSpec): ArchiveScan {
+  const { out = [], shortOut = "", capture = [], captureShort = "", skip = [], skipShort = "", attached = false } = spec;
+  const values: string[] = [], operands: string[] = [], flags = new Set<string>(), captured: Record<string, string[]> = {};
+  const keep = (name: string, value: string | undefined) => { if (value) (captured[name] ??= []).push(value); };
+  const take = (at: number, inline: string | undefined) => inline !== undefined ? { value: inline, next: at } : { value: rest[at + 1], next: at + 1 };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("--") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const inline = eq === -1 ? undefined : word.slice(eq + 1);
+      flags.add(name);
+      if (out.includes(name)) { const { value, next } = take(at, inline); if (value) values.push(value); at = next; }
+      else if (capture.includes(name)) { const { value, next } = take(at, inline); keep(name, value); at = next; }
+      else if (skip.includes(name) && inline === undefined) at++;
+      continue;
+    }
+    if (word.startsWith("-") && word.length > 1 && word !== "-") {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        flags.add(`-${letter}`);
+        if (shortOut.includes(letter) || captureShort.includes(letter) || skipShort.includes(letter)) {
+          const restOf = word.slice(i + 1).replace(/^[=:]/, "");
+          if (attached && restOf === "") break;
+          const { value, next } = take(at, restOf === "" ? undefined : restOf);
+          if (shortOut.includes(letter) && value) values.push(value);
+          if (captureShort.includes(letter)) keep(`-${letter}`, value);
+          at = next; break;
+        }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  return { values, operands, flags, captured };
+}
+
+const archiveFirst = (captured: Record<string, string[]>, ...names: string[]) => names.map((name) => captured[name]?.[0]).find(Boolean);
+/** A named archive output that is a file, not stdout, a null sink or a remote host's tape. */
+const archiveFile = (value: string | undefined): value is string =>
+  !!value && value !== "-" && value !== "/dev/null" && value !== "/dev/stdout" && !/^[a-z][a-z0-9+.-]*:\/\//i.test(value);
+/** Where an extracted member lands: under the destination directory, or where it is named. */
+const extracted = (dest: string | undefined, members: string[], flat = false) =>
+  members.length ? members.map((member) => flat ? path.posix.join(dest ?? ".", path.posix.basename(member))
+    : member.startsWith("/") ? member : path.posix.join(dest ?? ".", member))
+    : [dest ?? "."];
+
+/** The archive a tar creates or appends to, or the members it extracts; a list, a diff and `-O` to stdout write none. */
+function tarWrites(rest: string[]): string[] {
+  let old: string | undefined, oldArchive: string | undefined;
+  if (/^[a-zA-Z]+$/.test(rest[0] ?? "") && /[cxtrudA]/.test(rest[0]!)) {
+    old = rest[0]; rest = rest.slice(1);
+    if (old.includes("f")) { oldArchive = rest[0]; rest = rest.slice(1); }
+  }
+  const { values, operands, flags, captured } = archiveScan(rest, {
+    out: ["--index-file", "--volno-file", "--listed-incremental"], capture: ["--file", "--directory"], captureShort: "fC",
+    skip: ["--exclude", "--exclude-from", "--files-from", "--transform", "--xform", "--owner", "--group", "--mode", "--format",
+      "--sort", "--blocking-factor", "--record-size", "--tape-length", "--newer", "--newer-mtime", "--mtime", "--checkpoint-action",
+      "--warning", "--use-compress-program", "--quoting-style", "--label", "--starting-file", "--info-script", "--multi-volume-script",
+      "--suffix", "--hole-detection"],
+    skipShort: "bLNTXIFHVKW",
+  });
+  const has = (...names: string[]) => names.some((name) => flags.has(name) || (old?.includes(name.slice(1)) && name.length === 2));
+  if (has("--help", "--version")) return values.filter(archiveFile);
+  const archive = oldArchive ?? archiveFirst(captured, "--file", "-f");
+  const dest = archiveFirst(captured, "--directory", "-C");
+  const out = [...values];
+  if (has("-t", "--list", "-d", "--diff", "--compare")) return out.filter(archiveFile);
+  if (has("-c", "--create", "-r", "--append", "-u", "--update", "-A", "--catenate", "--concatenate")) {
+    if (archiveFile(archive)) out.push(archive);
+  } else if (has("-x", "--extract", "--get")) {
+    if (!has("-O", "--to-stdout")) out.push(...extracted(dest, operands));
+  }
+  return [...new Set(out.filter(archiveFile))];
+}
+
+/** The archive a zip creates, updates or deletes entries from; a test and a show-files listing write none. */
+function zipWrites(rest: string[]): string[] {
+  if (rest.some((word) => word === "-sf" || word === "--show-files" || word === "-T" || word === "--test" || word === "--help" || word === "-h")) return [];
+  const { operands, captured } = archiveScan(rest, {
+    capture: ["--out"], skip: ["--password", "--temp-path", "--split-size", "--suffixes", "--before", "--after"],
+    skipShort: "xiPbsn",
+  });
+  const archive = operands[0];
+  const out = archiveFirst(captured, "--out");
+  return [...new Set([archive, out].filter(archiveFile))];
+}
+
+/** The members an unzip extracts, under its `-d` directory and flattened by `-j`; `-p`, `-l`, `-v`, `-t` write none. */
+function unzipWrites(rest: string[]): string[] {
+  const kept: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    if (rest[at] === "-x" || rest[at] === "--exclude") { while (rest[at + 1] && !rest[at + 1]!.startsWith("-")) at++; continue; }
+    kept.push(rest[at]!);
+  }
+  const { operands, flags, captured } = archiveScan(kept, { captureShort: "d", skipShort: "P" });
+  if (["-p", "-l", "-v", "-t", "-z"].some((flag) => flags.has(flag)) || flags.has("--help")) return [];
+  if (!operands.length) return [];
+  return extracted(archiveFirst(captured, "-d"), operands.slice(1), flags.has("-j")).filter(archiveFile);
+}
+
+/** The archive a 7z or rar creates or updates, or the members it extracts; list and test write none. */
+function sevenZipWrites(rest: string[]): string[] {
+  const { operands, captured } = archiveScan(rest, { captureShort: "o", skipShort: "pmtvxiw", attached: true });
+  const [mode, archive, ...members] = operands;
+  if (!mode || !archive) return [];
+  if (/^(?:a|u|d|rn)$/.test(mode)) return rest.includes("-so") ? [] : [archive].filter(archiveFile);
+  if (mode === "x" || mode === "e") return extracted(archiveFirst(captured, "-o"), members, mode === "e").filter(archiveFile);
+  return [];
+}
+function rarWrites(verb: string, rest: string[]): string[] {
+  const operands: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    if (rest[at] === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (!rest[at]!.startsWith("-")) operands.push(rest[at]!);
+  }
+  const [mode, archive, ...tail] = verb === "unrar" ? operands : operands;
+  if (!mode || !archive) return [];
+  if (/^(?:a|u|f|d|rn)$/.test(mode)) return verb === "rar" ? [archive].filter(archiveFile) : [];
+  if (mode === "x" || mode === "e") {
+    const dest = tail.length && tail.at(-1)!.endsWith("/") ? tail.at(-1)!.replace(/\/$/, "") : undefined;
+    return extracted(dest, dest ? tail.slice(0, -1) : tail, mode === "e").filter(archiveFile);
+  }
+  return [];
+}
+
+/** The archive a jar creates or updates, or the members it extracts; a table of contents writes none. */
+function jarWrites(rest: string[]): string[] {
+  let old: string | undefined, oldArchive: string | undefined;
+  if (/^[cxtu][a-zA-Z]*$/.test(rest[0] ?? "")) {
+    old = rest[0]; rest = rest.slice(1);
+    if (old.includes("f")) { oldArchive = rest[0]; rest = rest.slice(1); }
+    for (const letter of old) if (letter === "e" || letter === "m") rest = rest.slice(1);
+  }
+  const { operands, flags, captured } = archiveScan(rest, {
+    capture: ["--file"], captureShort: "fC",
+    skip: ["--main-class", "--manifest", "--module-version", "--release", "--date", "--jarfile"],
+    skipShort: "em",
+  });
+  const has = (...names: string[]) => names.some((name) => flags.has(name) || (old?.includes(name.slice(1)) && name.length === 2));
+  const archive = oldArchive ?? archiveFirst(captured, "--file", "-f");
+  if (has("-t", "--list", "--help", "--version")) return [];
+  if (has("-c", "--create", "-u", "--update")) return archiveFile(archive) ? [archive] : [];
+  if (has("-x", "--extract")) return extracted(archiveFirst(captured, "-C"), operands).filter(archiveFile);
+  return [];
+}
+
+/** The library an ar creates or updates, or the members it extracts; a table and a print write none. */
+function arWrites(rest: string[]): string[] {
+  const operands = rest.filter((word, at) => at === 0 ? /^[a-z]+$/.test(word.replace(/^-/, "")) : !word.startsWith("-"))
+    .map((word, at) => at === 0 ? word.replace(/^-/, "") : word);
+  const [mode, archive, ...members] = operands;
+  if (!mode || !archive) return [];
+  if (/[rqdm]/.test(mode) && !/[xtp]/.test(mode)) return [archive].filter(archiveFile);
+  if (mode.includes("x")) return extracted(undefined, members).filter(archiveFile);
+  return [];
+}
+
+/** The archive a cpio creates, the members it extracts, or the directory it passes through to; a list writes none. */
+function cpioWrites(rest: string[]): string[] {
+  const { values, operands, flags, captured } = archiveScan(rest, {
+    shortOut: "O", capture: ["--file", "--directory"], captureShort: "FD",
+    skip: ["--format", "--owner", "--rsh-command", "--io-size", "--warning", "--reproducible"],
+    skipShort: "H",
+  });
+  const archive = values[0] ?? archiveFirst(captured, "--file", "-F");
+  if (flags.has("--help") || flags.has("--version")) return [];
+  if (flags.has("-o") || flags.has("--create")) return archiveFile(archive) ? [archive] : [];
+  if (flags.has("-p") || flags.has("--pass-through")) return operands.length ? [operands.at(-1)!].filter(archiveFile) : [];
+  if (flags.has("-i") || flags.has("--extract")) {
+    if (flags.has("-t") || flags.has("--list")) return [];
+    return extracted(archiveFirst(captured, "--directory", "-D"), operands).filter(archiveFile);
+  }
+  return [];
+}
+
+/** Where a ditto copies or archives to: its last operand, whatever the shape. */
+function dittoWrites(rest: string[]): string[] {
+  const { operands } = archiveScan(rest, { skip: ["--arch", "--bom"] });
+  return operands.length >= 2 ? [operands.at(-1)!].filter(archiveFile) : [];
+}
+
+/** The archive a `python -m zipfile`/`tarfile` creates, or the directory it extracts into; a list writes none. */
+function pythonArchiveWrites(_module: string, rest: string[]): string[] {
+  const { operands, flags } = archiveScan(rest, {});
+  if (flags.has("-l") || flags.has("--list") || flags.has("-t") || flags.has("--help")) return [];
+  if (flags.has("-c") || flags.has("--create")) return operands.length ? [operands[0]!].filter(archiveFile) : [];
+  if (flags.has("-e") || flags.has("--extract")) return [operands[1] ?? "."].filter(archiveFile);
+  return [];
+}
+
+/**
+ * An in-place compressor: the extension it adds, whether this spelling decompresses, and its setting options.
+ * Compressing `gen/file` writes `gen/file.gz` (or the `-S` suffix); decompressing strips the extension it knows.
+ */
+const COMPRESSORS: Record<string, { ext: string; decompress?: boolean; shortOut?: string; skip?: string[]; skipShort?: string }> = {
+  gzip: { ext: ".gz" }, pigz: { ext: ".gz", skipShort: "pb" },
+  gunzip: { ext: ".gz", decompress: true }, ungzip: { ext: ".gz", decompress: true },
+  bzip2: { ext: ".bz2" }, pbzip2: { ext: ".bz2", skipShort: "p" },
+  bunzip2: { ext: ".bz2", decompress: true },
+  xz: { ext: ".xz", skip: ["--format", "--check", "--filters", "--block-size", "--block-list", "--threads", "--memlimit-compress", "--memlimit-decompress"], skipShort: "TFC" },
+  pxz: { ext: ".xz", skipShort: "T" }, unxz: { ext: ".xz", decompress: true },
+  zstd: { ext: ".zst", shortOut: "o", skip: ["--format", "--threads", "--window-log", "--chain-log", "--hash-log", "--search-log", "--target-cjob", "--job-size", "--rsyncable"], skipShort: "T" },
+  unzstd: { ext: ".zst", decompress: true, shortOut: "o" },
+  lz4: { ext: ".lz4", skip: ["--block-size", "--block-dependence", "--favor-decSpeed"], skipShort: "B" },
+  unlz4: { ext: ".lz4", decompress: true },
+  brotli: { ext: ".br", shortOut: "o", skip: ["--quality", "--lgwin", "--mode", "--size-hint"], skipShort: "q" },
+  lzip: { ext: ".lz", shortOut: "o", skipShort: "" }, unlzip: { ext: ".lz", decompress: true, shortOut: "o" },
+  lzop: { ext: ".lzo", shortOut: "o" },
+  compress: { ext: ".Z", skipShort: "b" }, uncompress: { ext: ".Z", decompress: true },
+};
+const COMPRESSED_EXT = /\.(?:gz|tgz|taz|bz2|tbz2?|xz|txz|zst|tzst|lz4|br|lz|lzo|Z)$|[-_]gz$|-z$/;
+function compressorWrites(verb: string, rest: string[]): string[] {
+  const spec = COMPRESSORS[verb]!;
+  const { values, operands, flags, captured } = archiveScan(rest, {
+    out: ["--output"], shortOut: spec.shortOut ?? "", capture: ["--suffix"], captureShort: "S",
+    skip: spec.skip ?? [], skipShort: spec.skipShort ?? "",
+  });
+  const listFlag = !/^(?:lz4|unlz4|brotli|compress|uncompress)$/.test(verb);
+  if (["-c", "-t", ...(listFlag ? ["-l"] : [])].some((flag) => flags.has(flag))
+    || ["--stdout", "--to-stdout", "--test", "--list", "--help", "--version"].some((flag) => flags.has(flag))) return [];
+  if (values.length) return values.filter(archiveFile);
+  const files = operands.filter((operand) => operand !== "-");
+  if (!files.length) return [];
+  // lz4 names its output as the second operand: `lz4 gen/file gen/file.lz4`, `lz4 -d gen/file.lz4 gen/file`.
+  if ((verb === "lz4" || verb === "unlz4") && files.length >= 2) return [files[1]!].filter(archiveFile);
+  const decompress = spec.decompress || flags.has("-d") || flags.has("--decompress") || flags.has("--uncompress");
+  const suffix = archiveFirst(captured, "--suffix", "-S");
+  return files.map((file) => {
+    if (!decompress) return file + (suffix ?? spec.ext);
+    if (suffix && file.endsWith(suffix)) return file.slice(0, -suffix.length);
+    if (/\.tgz$/.test(file)) return file.replace(/\.tgz$/, ".tar");
+    if (/\.taz$/.test(file)) return file.replace(/\.taz$/, ".tar");
+    return file.replace(COMPRESSED_EXT, "");
+  }).filter(archiveFile);
+}
+
+/**
+ * The archive and compressed files a shell command writes: the archive a tar, zip, 7z, rar, jar, ar, cpio, ditto
+ * or `python -m zipfile` creates or updates, the members or destination directory an extraction writes into, and
+ * the derived file an in-place compressor or decompressor leaves beside its operand. A list, a test, a table of
+ * contents and every stdout form name none.
+ */
+function archiveWrites(words: string[]): string[] {
+  let [verb, ...rest] = command(words);
+  rest = rest.filter((word, at) => word !== "<" && rest[at - 1] !== "<");
+  if (!verb) return [];
+  if ((verb === "uv" || verb === "poetry" || verb === "pipenv" || verb === "pdm" || verb === "hatch") && rest.includes("run")) {
+    const at = rest.indexOf("run");
+    if (rest[at + 1]) { verb = path.basename(rest[at + 1]!); rest = rest.slice(at + 2); }
+  }
+  if (/^python[0-9.]*$/.test(verb) && rest[0] === "-m" && (rest[1] === "zipfile" || rest[1] === "tarfile"))
+    return pythonArchiveWrites(rest[1], rest.slice(2));
+  if (verb === "tar" || verb === "gtar" || verb === "bsdtar") return tarWrites(rest);
+  if (verb === "zip") return zipWrites(rest);
+  if (verb === "unzip") return unzipWrites(rest);
+  if (verb === "7z" || verb === "7za" || verb === "7zr" || verb === "7zz") return sevenZipWrites(rest);
+  if (verb === "rar" || verb === "unrar") return rarWrites(verb, rest);
+  if (verb === "jar") return jarWrites(rest);
+  if (verb === "ar" || verb === "llvm-ar") return arWrites(rest);
+  if (verb === "cpio") return cpioWrites(rest);
+  if (verb === "ditto") return dittoWrites(rest);
+  if (COMPRESSORS[verb]) return compressorWrites(verb, rest);
+  return [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the archive, extracted members and derived compressed file an archive tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...archiveWrites(words)]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
