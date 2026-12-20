@@ -484,12 +484,50 @@ function musSub(args: string[], takes: Record<string, number> = {}): [string, st
   return ["", []];
 }
 
-/** Whether a command only asks for help or a version, so it writes nothing however it is spelled. */
-const musAsking = (args: string[]) => /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "")
-  || args.some((word) => /^(?:--help|-help|--version|-version)$/.test(word));
+/**
+ * Settings that take no value in any music, MIDI or speech tool's table, so a `--help` or
+ * `--dry-run` after one is the tool's own flag: `demucs --mp3 --dry-run` is a dry run, where
+ * `edge-tts --text --help --write-media gen/voice.mp3` only says the word and still writes.
+ * A spelling that takes a value in any tool (or is in no table) is read as taking one, so an
+ * ambiguous neighbour errs toward counting the write, never toward hiding it.
+ */
+const MUS_FLAG_ONLY = new Set([
+  "P", "W", "X", "absolute", "aiff", "all-pages", "cuda", "debug", "di", "diarize", "displays", "double",
+  "dump", "dump-hw-params", "dump-midi-out", "edit", "eps", "export-score-parts", "flac", "float", "float32",
+  "force", "h", "heartbeat", "info", "int24", "interactive", "invert_spect", "json-input", "list-devices",
+  "list-models", "list-pcms", "list-voices", "list_models", "markup", "midi", "mp3", "multiple-pitch-bends",
+  "mwf", "no-midi-in", "no-shell", "no-sound", "no-version", "nocheck", "nonblock", "normalize", "nvi", "ocsv",
+  "ojson", "olrc", "os", "osrt", "otxt", "output-csv", "output-json", "output-raw", "output-srt", "output-txt",
+  "output-vtt", "output_raw", "ovtt", "owts", "pdf", "phonemes", "playback", "png", "probe", "ps", "record",
+  "relative", "relocate", "save-midi", "save-model-outputs", "save-note-events", "scal", "score-media",
+  "score-meta", "score-parts", "server", "show-edit", "silent", "single", "sonify-midi", "split-channels",
+  "ssml", "stdout", "svg", "texinfo", "tr", "translate", "vec", "wav",
+]);
 
-/** Whether a command is a dry run, so it writes nothing however it is spelled. */
-const musDry = (args: string[]) => args.some((word) => /^-{1,2}dry-run$/.test(word));
+/** Whether the word before `at` is a setting whose value the word at `at` is, so it is spoken text or a name, not a flag. */
+function musValueAt(args: string[], at: number): boolean {
+  const prev = args[at - 1];
+  if (prev === undefined || !prev.startsWith("-") || prev === "-" || prev.includes("=")) return false;
+  const name = prev.replace(/^-+/, "");
+  if (prev.startsWith("--") || name.length > 1) return !MUS_FLAG_ONLY.has(name);
+  return !MUS_FLAG_ONLY.has(name.at(-1)!);
+}
+
+/** Whether a command only asks for help or a version, or is a dry run, so it writes nothing: the flag itself, never a setting's value or an operand after `--`. */
+function musSuppressed(args: string[], pattern: RegExp): boolean {
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { optionsEnded = true; continue; }
+    if (!optionsEnded && pattern.test(word) && !musValueAt(args, at)) return true;
+  }
+  return false;
+}
+
+const musAsking = (args: string[]) => /^(?:help|version)$/.test(args[0] ?? "")
+  || musSuppressed(args, /^(?:--help|-help|--version|-version)$/);
+
+const musDry = (args: string[]) => musSuppressed(args, /^-{1,2}dry-run$/);
 
 /** A file's stem: `gen/score.xml` is `gen/score`, and a name with no extension is itself. */
 const musStem = (file: string) => file.replace(/\[[^\]]*\]$/, "").replace(/\.[^/.]+$/, "");
