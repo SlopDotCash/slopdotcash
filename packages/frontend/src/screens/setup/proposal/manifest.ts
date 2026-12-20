@@ -90,7 +90,7 @@ function contributionSettings(p: Proposal) {
 }
 
 function repositoryLicense(p: Proposal, repository: string) {
-  return p.licenseSpdx || p.licenseCommit || p.licenseDigest
+  return p.licenseSpdx && p.licenseCommit && p.licenseDigest
     ? { state: "verified", spdx: p.licenseSpdx, url: `https://github.com/${repository}/blob/${p.licenseCommit}/LICENSE`, commitSha: p.licenseCommit, fileSha256: p.licenseDigest }
     : { state: "unknown", spdx: null, url: null, commitSha: null, fileSha256: null };
 }
