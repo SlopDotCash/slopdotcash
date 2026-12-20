@@ -90,13 +90,16 @@ export function reportNeedsAction(submission: SubmissionView): boolean {
 
 /** @throws {never} */
 export function caseTitle(record: { readonly id: string; readonly advisory: { readonly ghsa: string } | null }): string {
-  return record.advisory?.ghsa ?? `Case ${record.id.slice(-8)}`;
+  const ghsa = record.advisory?.ghsa.trim();
+  if (ghsa) return ghsa;
+  const id = record.id.trim();
+  return id ? `Case ${id.slice(-8)}` : "Case";
 }
 
 /** @throws {never} */
 export function reportReference(submission: SubmissionView, record: CaseSummary | undefined): string | null {
-  if (submission.caseId !== null) return caseTitle({ id: submission.caseId, advisory: record?.advisory ?? submission.advisory });
-  return submission.advisory?.ghsa ?? null;
+  if (submission.caseId?.trim()) return caseTitle({ id: submission.caseId, advisory: record?.advisory ?? submission.advisory });
+  return submission.advisory?.ghsa.trim() || null;
 }
 
 const linkFallbackFailures: ReadonlyArray<string> = ["not-private-report", "unverifiable"];
