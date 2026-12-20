@@ -37,7 +37,13 @@ function cvss3BaseScore(vector: string) {
   const a = weight("A", impactWeights)
   if ((scope !== "U" && scope !== "C") || av === undefined || ac === undefined || pr === undefined || ui === undefined || c === undefined || i === undefined || a === undefined) return null
   const iss = 1 - (1 - c) * (1 - i) * (1 - a)
-  const impactScore = scope === "U" ? 6.42 * iss : 7.52 * (iss - 0.029) - 3.25 * (iss - 0.02) ** 15
+  // FIRST CVSS v3.1 section 7.1: a scope-changed 3.1 vector uses
+  // 3.25 * (ISS * 0.9731 - 0.02) ** 13; the ** 15 form is the v3.0 formula.
+  const impactScore = scope === "U"
+    ? 6.42 * iss
+    : vector.startsWith("CVSS:3.1/")
+      ? 7.52 * (iss - 0.029) - 3.25 * (iss * 0.9731 - 0.02) ** 13
+      : 7.52 * (iss - 0.029) - 3.25 * (iss - 0.02) ** 15
   if (impactScore <= 0) return 0
   const exploitability = 8.22 * av * ac * pr * ui
   const raw = scope === "U" ? Math.min(impactScore + exploitability, 10) : Math.min(1.08 * (impactScore + exploitability), 10)
