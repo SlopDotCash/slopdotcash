@@ -1042,8 +1042,20 @@ function parseFoundrySrcDir(root: string): string {
     for (const h of text.matchAll(headerRe)) {
       if (firstHeader === text.length) firstHeader = h.index;
       if (sectionStart >= 0) { sectionEnd = h.index; break; }
-      const name = h[1]!.split(".").map((p) => p.trim().replace(/^["']|["']$/g, "")).join(".");
-      if (!h[0].includes("[[") && name === "profile.default") sectionStart = h.index + h[0].length;
+      const segments: string[] = [];
+      let rest = h[1]!.trim();
+      while (rest) {
+        const quoted = /^"((?:\\.|[^"\\])*)"|^'([^']*)'/.exec(rest);
+        const ident = quoted ?? /^[A-Za-z0-9_-]+/.exec(rest);
+        if (!ident) { segments.length = 0; break; }
+        segments.push(quoted ? (quoted[1] !== undefined ? unescapeTomlBasic(quoted[1]) : quoted[2] ?? "") : ident[0]);
+        rest = rest.slice(ident[0].length).trim();
+        if (!rest) break;
+        if (!rest.startsWith(".")) { segments.length = 0; break; }
+        rest = rest.slice(1).trim();
+        if (!rest) { segments.length = 0; break; }
+      }
+      if (!h[0].includes("[[") && segments.length === 2 && segments[0] === "profile" && segments[1] === "default") sectionStart = h.index + h[0].length;
     }
     const scope = sectionStart >= 0 ? text.slice(sectionStart, sectionEnd) : text.slice(0, firstHeader);
     const match = /^[ \t]*(?:src|"src"|'src')\s*=\s*(?:"((?:\\.|[^"\\])*)"|'([^']*)')/m.exec(scope);
