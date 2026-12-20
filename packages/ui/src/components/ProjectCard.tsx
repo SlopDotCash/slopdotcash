@@ -40,6 +40,8 @@ const avatar = "size-14 shrink-0 rounded-avatar bg-popover";
 export function ProjectCard({ children, name, image, icon, lazy = false, description, amount, unit, tags, lines, note, className }: ProjectCardProps) {
   const link = isValidElement(children);
   const [failed, setFailed] = useState<string | null>(null);
+  const shownImage = image?.trim() ? image.trim() : undefined;
+  const shown = (value: ReactNode) => value != null && value !== false && !(typeof value === "string" && !value.trim());
   return (
     <Card
       asChild={link}
@@ -51,31 +53,31 @@ export function ProjectCard({ children, name, image, icon, lazy = false, descrip
     >
       {link ? <Slottable>{children}</Slottable> : null}
       <div className="flex items-center gap-4">
-        {image && failed !== image ? (
-          <img src={image} alt="" aria-hidden width={56} height={56} decoding="async" loading={lazy ? "lazy" : undefined} onError={() => setFailed(image)} className={cn(avatar, "object-cover")} />
+        {shownImage && failed !== shownImage ? (
+          <img src={shownImage} alt="" aria-hidden width={56} height={56} decoding="async" loading={lazy ? "lazy" : undefined} onError={() => setFailed(shownImage)} className={cn(avatar, "object-cover")} />
         ) : (
           <span aria-hidden className={cn(avatar, "grid place-items-center text-2xl font-extrabold")}>{initialOf(name)}</span>
         )}
         <CardTitle className="min-w-0 flex-1 text-name leading-none font-extrabold tracking-tight break-words uppercase lg:text-2xl xl:text-3xl [&_svg]:inline-block [&_svg]:align-baseline [&_svg]:text-primary-hover">
-          {icon ? <>{icon}{" "}</> : null}
+          {shown(icon) ? <>{icon}{" "}</> : null}
           {name}
         </CardTitle>
         {link ? <ArrowRight aria-hidden className="size-6 shrink-0 text-muted-foreground group-hover:translate-x-0.5 group-hover:text-primary motion-safe:transition-transform motion-safe:duration-fast motion-safe:ease-standard" /> : null}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
-        {description ? <p className="max-w-165 text-base leading-summary text-muted-foreground max-md:text-copy xl:text-xl">{description}</p> : null}
-        {amount || tags ? (
+        {description?.trim() ? <p className="max-w-165 text-base leading-summary text-muted-foreground max-md:text-copy xl:text-xl">{description.trim()}</p> : null}
+        {amount?.trim() || shown(tags) ? (
           <p className="mt-auto flex flex-wrap items-baseline gap-x-2 gap-y-1.5">
-            {amount || unit ? <span className="min-w-0 wrap-anywhere">
-              {amount ? <strong className="font-sans text-amount font-bold tracking-amount lg:text-amount-lg xl:text-4xl">{amount}</strong> : null}
-              {amount && unit ? " " : null}
-              {unit ? <span className="text-copy leading-page font-bold text-muted-foreground">{unit}</span> : null}
+            {amount?.trim() ? <span className="min-w-0 wrap-anywhere">
+              {amount?.trim() ? <strong className="font-sans text-amount font-bold tracking-amount lg:text-amount-lg xl:text-4xl">{amount.trim()}</strong> : null}
+              {amount?.trim() && unit?.trim() ? " " : null}
+              {unit?.trim() ? <span className="text-copy leading-page font-bold text-muted-foreground">{unit.trim()}</span> : null}
             </span> : null}
             {tags}
           </p>
         ) : null}
-        {lines ? <div className="flex flex-col gap-1 text-sm text-primary-hover">{lines}</div> : null}
-        {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
+        {shown(lines) ? <div className="flex flex-col gap-1 text-sm text-primary-hover">{lines}</div> : null}
+        {note?.trim() ? <p className="text-sm text-muted-foreground">{note.trim()}</p> : null}
       </div>
     </Card>
   );
