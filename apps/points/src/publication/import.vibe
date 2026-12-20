@@ -13,6 +13,7 @@ export error ImportFailed { attempts: number; message: string }
 export interface ImportOptions {
   readonly wait: (millis: number) => void!!
   readonly holds?: ReadonlyArray<AssemblyHold>
+  readonly windowFrom?: string
   readonly log?: (line: string) => void!!
   readonly mode?: CollectionMode
   readonly full?: boolean
@@ -99,6 +100,13 @@ function changesProtectedAwards(digest: string) {
   return sql`EXISTS (SELECT 1 FROM points_staging s LEFT JOIN points_revisions prior ON prior.id=json_extract(s.payload,'$.previous') WHERE s.batch_id=${digest} AND NOT EXISTS (SELECT 1 FROM points_revisions known WHERE known.id=json_extract(s.payload,'$.id')) AND json_extract(s.payload,'$.award.category')!='payout-received' AND (prior.id IS NULL OR ${economicAward(prior)} IS NOT ${economicAward(staged)} OR (${historicalDecision})) AND (${protectedAward(staged)} OR ${protectedAward(prior)}))`
 }
 
+const carriedDays = 62
+
+export function carriedHolds(digest: string, windowFrom?: string) {
+  const passed = windowFrom === undefined ? sql`1` : sql`h.occurred_at >= strftime('%Y-%m-%dT%H:%M:%fZ', ${windowFrom}, ${`-${carriedDays} days`}) AND NOT EXISTS (SELECT 1 FROM points_assembly_holds later WHERE later.batch_digest=h.batch_digest AND later.pull_request_id=h.pull_request_id AND later.occurred_at >= ${windowFrom})`
+  return sql`INSERT INTO points_assembly_holds(batch_digest, pull_request_id, repository, occurred_at) SELECT ${digest}, h.pull_request_id, h.repository, h.occurred_at FROM points_assembly_holds h WHERE h.batch_digest=(SELECT digest FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1) AND NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest}) AND ${passed} ON CONFLICT(batch_digest, pull_request_id, occurred_at) DO NOTHING`
+}
+
 function heldStatements(digest: string, holds: ReadonlyArray<AssemblyHold>) {
   const perStatement = Math.floor((maxParameters - 2) / 3)
   const statements: Statement[] = []
@@ -152,16 +160,16 @@ function fingerprintColumn(start: number) {
 
 const storedPrefix = { text: `SELECT COUNT(*) AS revisions, ${fingerprintColumn(0)} AS first, ${fingerprintColumn(8)} AS second FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY rowid) AS position FROM points_revisions)`, params: [] } satisfies Statement
 
-export function importStatements(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold> = []) {
-  return planOf(digest, stagingStatements(digest, journal, holds, 0), activateBatch(digest, journal, headMode)).statements
+export function importStatements(digest: string, journal: Journal, holds?: ReadonlyArray<AssemblyHold>) {
+  return planOf(digest, stagingStatements(digest, journal, holds === undefined ? [carriedHolds(digest)] : heldStatements(digest, holds), 0), activateBatch(digest, journal, headMode)).statements
 }
 
 interface ImportStep { readonly name: string; readonly end: number }
 
-function stagingStatements(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold>, from: number) {
+function stagingStatements(digest: string, journal: Journal, held: ReadonlyArray<Statement>, from: number) {
   const revisions = stagedRows(digest, journal.revisions.slice(from).map(revisionText), (values) => sql`INSERT INTO points_staging(batch_id, sequence, payload) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`, from)
   const coverage = stagedRows(digest, journal.coverage.map(coverageText), (values) => sql`INSERT INTO points_coverage_staging(batch_id, sequence, entry) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
-  return { revisions, coverage, held: heldStatements(digest, holds) }
+  return { revisions, coverage, held }
 }
 
 function clearingStatements(digest: string) {
@@ -195,16 +203,16 @@ function planOf(digest: string, staging: ReturnType<typeof stagingStatements>, a
   return { statements, steps, activating }
 }
 
-function importPlan(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold>, mode: CollectionMode) {
-  return planOf(digest, stagingStatements(digest, journal, holds, 0), activateBatch(digest, journal, sql`${mode}`))
+function importPlan(digest: string, journal: Journal, held: ReadonlyArray<Statement>, mode: CollectionMode) {
+  return planOf(digest, stagingStatements(digest, journal, held, 0), activateBatch(digest, journal, sql`${mode}`))
 }
 
-function extensionPlan(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold>, mode: CollectionMode, base: ExtendedBatch) {
-  return planOf(digest, stagingStatements(digest, journal, holds, base.revisions), activateExtension(digest, journal, sql`${mode}`, base))
+function extensionPlan(digest: string, journal: Journal, held: ReadonlyArray<Statement>, mode: CollectionMode, base: ExtendedBatch) {
+  return planOf(digest, stagingStatements(digest, journal, held, base.revisions), activateExtension(digest, journal, sql`${mode}`, base))
 }
 
 export function extendingStatements(digest: string, journal: Journal, base: ExtendedBatch, holds: ReadonlyArray<AssemblyHold> = []) {
-  return planOf(digest, stagingStatements(digest, journal, holds, base.revisions), activateExtension(digest, journal, headMode, base)).statements
+  return planOf(digest, stagingStatements(digest, journal, heldStatements(digest, holds), base.revisions), activateExtension(digest, journal, headMode, base)).statements
 }
 
 const reasonLimit = 300
@@ -257,9 +265,9 @@ effect function stillExtends(journal: Journal, base: ExtendedBatch) {
 
 export effect function importJournal(journal: Journal, options: ImportOptions) {
   const digest = try batchDigest(journal)
-  const holds = options.holds ?? []
+  const held = [...heldStatements(digest, options.holds ?? []), ...options.windowFrom === undefined ? [] : [carriedHolds(digest, options.windowFrom)]]
   const mode = options.mode ?? "strict"
-  const whole = importPlan(digest, journal, holds, mode)
+  const whole = importPlan(digest, journal, held, mode)
   const revisions = journal.revisions.length
   let extending = options.full !== true
   let reason = "no attempt ran"
@@ -280,7 +288,7 @@ export effect function importJournal(journal: Journal, options: ImportOptions) {
     }
     if (failed === undefined && base !== undefined) {
       const extended = base
-      const extension = extensionPlan(digest, journal, holds, mode, extended)
+      const extension = extensionPlan(digest, journal, held, mode, extended)
       failed = try firstFailure(extension.statements, extension.steps)
       if (failed !== undefined && failed.index === extension.activating) {
         const unmigrated = failed.reason.includes(missingExtendsColumn)

@@ -23879,7 +23879,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "f7a933aefeebd0f89ab6557c01479c3d62bcc5216666c666c3d62f6bbace952d",
+      "sha256": "8bd96717291d4bb1e57bfcf3f71712e64ddbf4a7066fe4024bb8d0f3ff27c841",
       "module": "points__journal",
       "stories": [
         {
@@ -24231,7 +24231,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Only a strict snapshot records repository coverage; a full or delta snapshot records one marker",
-          "line": 1098,
+          "line": 1101,
           "definitions": [
             "rangeCounts",
             "lawRangeBeforeAnOverlappingMarkerNeverCounts",
@@ -24249,8 +24249,20 @@
           ]
         },
         {
+          "heading": "Story: Preserve accepted work and correct unpaid attribution / A full snapshot records which repositories it read in full",
+          "line": 1165,
+          "definitions": [
+            "fullReadPrefix",
+            "recordsFullReads",
+            "lawOnlyAFullSnapshotRecordsFullReads",
+            "fullReadStands",
+            "lawAReadBeforeTheMonthEndedNeverStands",
+            "lawALaterFullReadWithoutTheRepositoryUndoesIt"
+          ]
+        },
+        {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal",
-          "line": 1162,
+          "line": 1192,
           "definitions": [
             "extendsBy",
             "stagedRevisions",
@@ -24262,7 +24274,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 1200,
+          "line": 1230,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -24290,7 +24302,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 1266,
+          "line": 1296,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -24314,7 +24326,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1292,
+          "line": 1322,
           "definitions": [
             "gValues",
             "unitValues",
@@ -27000,7 +27012,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "c49674907f7dc7145c254d74cb7e539b619dd8bfa7173f24577e950409d4ba9d",
+      "sha256": "0a25f8032495d435e7bf6bb8dd25a44c2d59491b69d320957edc2183cae4b6e0",
       "module": "points__window",
       "stories": [
         {
@@ -27009,7 +27021,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on",
-          "line": 290
+          "line": 327
         }
       ],
       "rules": [
@@ -27117,8 +27129,17 @@
           ]
         },
         {
-          "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
+          "heading": "Story: Publish one complete window with exact counts / The snapshot lists every item a full or delta collection left out, with each month it could count in",
           "line": 273,
+          "definitions": [
+            "monthlyReadHeld",
+            "lawASettledReadHoldsNothing",
+            "lawAnythingLeftOutHolds"
+          ]
+        },
+        {
+          "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
+          "line": 310,
           "definitions": [
             "base",
             "eValues",
@@ -27131,7 +27152,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on / An external prize's event standing is stored once, after its deadline and on complete data, and never changes",
-          "line": 296,
+          "line": 333,
           "definitions": [
             "StandingStep",
             "standingRatingWait",
@@ -27165,11 +27186,11 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 300
+          "line": 337
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 302
+          "line": 339
         }
       ]
     },
@@ -34294,7 +34315,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "e40a1b0a5fcab9726b06a28b5edb6543993c847355acc8f5c25612aeca7e0921",
+      "sha256": "68a7fe095ebf7c5c3ab2f6d2636acbf55aae11ed9fb21287a16e7ef8e6f0c623",
       "module": "settlement__monthly",
       "stories": [
         {
@@ -34303,23 +34324,23 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public",
-          "line": 409
+          "line": 416
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot",
-          "line": 530
+          "line": 537
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered",
-          "line": 613
+          "line": 620
         },
         {
           "heading": "Story: Know when a month is due to be paid",
-          "line": 699
+          "line": 706
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact",
-          "line": 734
+          "line": 741
         }
       ],
       "rules": [
@@ -34427,10 +34448,13 @@
           ]
         },
         {
-          "heading": "Story: Propose one month once from accepted work / A month is proposed only from a batch a strict collection produced",
+          "heading": "Story: Propose one month once from accepted work / A month is proposed only from a full read made after it ended, or from a strict batch",
           "line": 339,
           "definitions": [
             "strictLedgerComplete",
+            "ledgerComplete",
+            "lawWithoutAFullReadOnlyStrictCompletes",
+            "lawABatchFromBeforeTheMonthEndedNeverCompletes",
             "lawNonStrictBatchNeverCompletesALedger",
             "monthCovered",
             "lawNonStrictRangesNeverCoverAMonth",
@@ -34440,7 +34464,7 @@
         },
         {
           "heading": "Story: Propose one month once from accepted work / A month proposed neither in its window nor late gets no proposal",
-          "line": 380,
+          "line": 387,
           "definitions": [
             "skipReason",
             "proposalClosesAt",
@@ -34451,7 +34475,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Only a current owner, steward or repository administrator changes another recipient's amount",
-          "line": 411,
+          "line": 418,
           "definitions": [
             "manages",
             "replaceShare",
@@ -34468,7 +34492,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / A change below the proposed amount is a public cut with a reason and one Inbox notice",
-          "line": 473,
+          "line": 480,
           "definitions": [
             "proposedFor",
             "cutWindowOpen",
@@ -34479,7 +34503,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Turning the automatic default on never locks a cut with less than 24 hours of notice",
-          "line": 508,
+          "line": 515,
           "definitions": [
             "lateCutNoticeAt",
             "cutNoticeOutlastsCutoff",
@@ -34489,7 +34513,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / The owner may finalize early; the coordinator freezes at the cutoff unless the default is off",
-          "line": 532,
+          "line": 539,
           "definitions": [
             "financialTermsSame",
             "cutNoticeElapsed",
@@ -34506,7 +34530,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / A stored pledge in the vault that pays the month freezes it at the cutoff, never for a retired project",
-          "line": 580,
+          "line": 587,
           "definitions": [
             "canObservePledge",
             "observePledge",
@@ -34518,7 +34542,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / Fresh finalized free funds must cover this month and every earlier unreserved obligation",
-          "line": 615,
+          "line": 622,
           "definitions": [
             "VaultObservation",
             "banFor",
@@ -34536,7 +34560,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / A finalized award reserves an obligation and a ledger payment pays it",
-          "line": 656,
+          "line": 663,
           "definitions": [
             "AwardFact",
             "obligationFor",
@@ -34556,7 +34580,7 @@
         },
         {
           "heading": "Story: Know when a month is due to be paid / A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has",
-          "line": 704,
+          "line": 711,
           "definitions": [
             "payDayOfMonth",
             "shortestMonthDays",
@@ -34566,7 +34590,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The allocation is conserved within the month's pool",
-          "line": 736,
+          "line": 743,
           "definitions": [
             "alwaysAllocationConserved",
             "proposedPhase",
@@ -34577,21 +34601,21 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Every cut keeps its reason bounds, its change and exactly one Inbox notice",
-          "line": 776,
+          "line": 783,
           "definitions": [
             "alwaysCutsRecorded"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The public cut list is exactly each contributor's latest change when that change is a cut",
-          "line": 791,
+          "line": 798,
           "definitions": [
             "alwaysPublicCutsCurrent"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / A month with a cut freezes no earlier than 24 hours after the latest cut, unless its pledge freezes it at the cutoff",
-          "line": 801,
+          "line": 808,
           "definitions": [
             "alwaysAutomaticHonoursCutNotice",
             "alwaysFreezeAfterCutNotice",
@@ -34600,7 +34624,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Obligations follow the frozen shares exactly, excluding only banned accounts",
-          "line": 820,
+          "line": 827,
           "definitions": [
             "alwaysObligationsMatchShares",
             "alwaysEveryPayableShareAccounted",
@@ -34611,7 +34635,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Frozen amounts, recorded triggers and obligation progress never move backwards",
-          "line": 835,
+          "line": 842,
           "definitions": [
             "frozenPhase",
             "stepFrozenStable",
@@ -34626,7 +34650,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Proposals, changes, cuts, freezes, exclusions and payments are reachable",
-          "line": 872,
+          "line": 879,
           "definitions": [
             "sometimesWalletlessReserve",
             "sometimesCompleted",
@@ -34743,23 +34767,23 @@
         },
         {
           "target": "./monthlySettings.md",
-          "line": 515
+          "line": 522
         },
         {
           "target": "./monthPledges.md",
-          "line": 584
+          "line": 591
         },
         {
           "target": "./monthPledges.md",
-          "line": 623
+          "line": 630
         },
         {
           "target": "./monthlyCommitment.md",
-          "line": 712
+          "line": 719
         },
         {
           "target": "./octoberImport.md",
-          "line": 738
+          "line": 745
         }
       ]
     },

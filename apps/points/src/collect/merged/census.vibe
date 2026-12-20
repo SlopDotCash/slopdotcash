@@ -259,7 +259,10 @@ export effect function collectSearchReferences<E, R>(census: SearchCensus<E, R>)
   return try collectSearch({
     read: (range, after) => effect {
       const page = try searchPage(census.target, census.qualifier, census.kindQualifier, census.expectedKind, range, after, pageSize, census.rereads)
-      for (const node of page.nodes) census.seen?.add(node.id)
+      for (const node of page.nodes) {
+        census.seen?.add(node.id)
+        if (census.repositoryNodeId !== null) census.rereads?.dirty.left?.sight(node.id, census.repositoryNodeId, node.outcome === null ? undefined : Date.parse(node.outcome.mergedAt), node.outcome === null ? undefined : Date.parse(node.outcome.createdAt))
+      }
       return page
     },
     id: (reference: NodeReference) => reference.id,

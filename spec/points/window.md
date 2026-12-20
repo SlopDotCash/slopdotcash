@@ -270,6 +270,43 @@ pure val monthFromValues = Set(1793491200)
 pure val monthUntilValues = Set(1796083200)
 ```
 
+### The snapshot lists every item a full or delta collection left out, with each month it could count in
+
+Operator decision, 20 December 2026: a `full` or `delta` collection goes on
+when GitHub changes under it, so it can finish without an item it should have
+read. The snapshot's `assemblyHolds` list names each of these beside the pull
+requests held at assembly, and the import stores them the same way:
+
+- a pull request merged or closed in the window, or a closed issue, that the
+  run listed and then could not read whole;
+- a search for merged or closed items that never gave one settled answer,
+  named by its range;
+- a merged pull request whose attribution source changed while it was read;
+- an evaluated award assembly refused.
+
+A left-out item could also have carried reviews from before it merged, so it is
+listed at the last moment of every month the window touches between its opening
+and its merge or close, and at the merge or close itself. When that time is
+unknown, the window's end stands in for it. An open item, or one that only changed while its
+complete record was read, is not listed. The next collection reads every one of
+them again and drops those it could read, or that GitHub no longer has. A
+`strict` collection stops instead of leaving anything out, so it lists none.
+
+The next window may start after a held item, so a later collection no longer
+reads it and its own list cannot name it. The import therefore copies from the
+batch before it every held or left-out item whose listed times all fall before
+the new window, for up to 62 days. A correction batch reads nothing from GitHub
+and copies the whole list. Only a collection that reads an item, or the monthly
+release rule, ends its wait.
+
+```quint
+pure def monthlyReadHeld(itemLeftOut: bool, searchUnsettled: bool): bool = itemLeftOut or searchUnsettled
+pure def lawASettledReadHoldsNothing(itemLeftOut: bool, searchUnsettled: bool): bool =
+  (not(itemLeftOut) and not(searchUnsettled)) implies not(monthlyReadHeld(itemLeftOut, searchUnsettled))
+pure def lawAnythingLeftOutHolds(itemLeftOut: bool, searchUnsettled: bool): bool =
+  (itemLeftOut or searchUnsettled) implies monthlyReadHeld(itemLeftOut, searchUnsettled)
+```
+
 ### Simulation samples include duplicates and every exclusion
 
 ```quint
