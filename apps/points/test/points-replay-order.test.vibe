@@ -1,0 +1,15 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { Revision } from "../src/kernels/records/canonical.ts"
+import { pointProjection } from "../src/corrections/reviewed/replay/value.vibe"
+
+const row = (key: string) => ({ award: { key }, previous: undefined, decision: undefined, sourceRule: undefined }) as unknown as Revision
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Replay point rows order by award key code units, not the runtime collation (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")', () => effect {
+    const upper = "p1\u0000U_kgDOZabc\u0000merged-pull-request\u0000PR_1"
+    const lower = "p1\u0000U_kgDOaabc\u0000merged-pull-request\u0000PR_2"
+    assert.isTrue(upper.localeCompare(lower) > 0)
+    assert.deepStrictEqual(pointProjection([row(lower), row(upper)]).map((item) => item.award.key), [upper, lower])
+  })
+})

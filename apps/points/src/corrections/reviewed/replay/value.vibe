@@ -4,7 +4,7 @@ import { parsedJson, sha256Of } from "@repo/platform/git/bytes"
 import type { Award, Journal, Revision } from "../../../kernels/records/canonical.ts"
 import { journalText } from "../../../kernels/records/canonical.ts"
 import { batchDigest } from "../../../kernels/records/ids.vibe"
-import { registryOf, repositoryIdFromUrl } from "../../../client/snapshot/checks.vibe"
+import { compareCodeUnits, registryOf, repositoryIdFromUrl } from "../../../client/snapshot/checks.vibe"
 import type { LeaderboardSnapshot, RepositoryRegistry, ScoreEvent, ValueCoverage } from "../../../client/snapshot/schema.vibe"
 import { valueScoringApprovedHistoryFrom } from "../../../client/snapshot/schema.vibe"
 import { type HistoricalPin, type HistoricalProject, validateHistoricalSnapshot, validateSnapshot } from "../../../client/snapshot/validate.vibe"
@@ -321,8 +321,8 @@ effect function verifiedLinkedScope(snapshot: LeaderboardSnapshot, receipt: Hist
   }
 }
 
-function pointProjection(rows: ReadonlyArray<Revision>) {
-  return rows.map(({ award, previous, decision, sourceRule }) => ({ award, previous, decision, sourceRule })).sort((left, right) => left.award.key.localeCompare(right.award.key))
+export function pointProjection(rows: ReadonlyArray<Revision>) {
+  return rows.map(({ award, previous, decision, sourceRule }) => ({ award, previous, decision, sourceRule })).sort((left, right) => compareCodeUnits(left.award.key, right.award.key))
 }
 
 export function sourceAuditSha256(audit: SourceAudit) {
@@ -378,10 +378,10 @@ export effect function verifyHistoricalValueReplay(packet: ValuePacket, baseline
     try assertRemovedMergeGroupsPreserved(projection.changed, receipt, projection.previous)
     return {
       coverage,
-      events: [...events].sort((left, right) => left.id.localeCompare(right.id)),
-      units: [...(snapshot.reviewedImplementationUnits ?? [])].sort((left, right) => left.pullRequestId.localeCompare(right.pullRequestId)),
-      held: [...(snapshot.source.heldWorkUnits ?? [])].sort((left, right) => left.recordDigest.localeCompare(right.recordDigest)),
-      unavailable: [...(snapshot.source.unavailableSources ?? [])].sort((left, right) => left.nodeId.localeCompare(right.nodeId)),
+      events: [...events].sort((left, right) => compareCodeUnits(left.id, right.id)),
+      units: [...(snapshot.reviewedImplementationUnits ?? [])].sort((left, right) => compareCodeUnits(left.pullRequestId, right.pullRequestId)),
+      held: [...(snapshot.source.heldWorkUnits ?? [])].sort((left, right) => compareCodeUnits(left.recordDigest, right.recordDigest)),
+      unavailable: [...(snapshot.source.unavailableSources ?? [])].sort((left, right) => compareCodeUnits(left.nodeId, right.nodeId)),
       points: pointProjection(projection.rows),
     }
   }
