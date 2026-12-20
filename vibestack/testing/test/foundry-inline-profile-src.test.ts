@@ -37,6 +37,17 @@ describe("foundry inline profile src (spec/governance.md, \"Story: Complete the 
       expect(auditExternalServices(root).scannedFiles).toBe(1);
       fs.writeFileSync(path.join(root, "foundry.toml"), 'profile = { default = { src = "' + path.join(root, "contracts") + '" } }\n');
       expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "foundry.toml"), '[profile.ci]\nsrc = "ci"\n[profile.default]\nsrc = "contracts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "foundry.toml"), '[profile.default]\nsrc = "contracts"\n[profile.ci]\nsrc = "ci"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "ci", "F.sol"), "contract F {}\n");
+      fs.writeFileSync(path.join(root, "foundry.toml"), '[profile.ci]\nsrc = "ci"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "foundry.toml"), 'src = "contracts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "foundry.toml"), 'src = "contracts"\n[profile.ci]\nsrc = "ci"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
