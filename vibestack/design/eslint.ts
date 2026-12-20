@@ -69,6 +69,7 @@ const scales = {
   leading: { utility: "leading", what: "line height", builtIn: ["none", "tight", "snug", "normal", "relaxed", "loose", "px", "\\d+(?:\\.\\d+)?"] },
   tracking: { utility: "-?tracking", what: "letter spacing", builtIn: ["tighter", "tight", "normal", "wide", "wider", "widest"] },
   z: { utility: "-?z", what: "z-index", builtIn: ["\\d+"] },
+  animate: { utility: "animate", what: "animation", builtIn: ["spin", "ping", "pulse", "bounce", "none"] },
 }
 
 /**
@@ -91,6 +92,19 @@ export function designSystem<Plugin>({ tailwind, tokens, entryPoint }: { tailwin
       { pattern: `${variants}${utility}-(?!(?:${own.join("|")})${opacity})(?:${builtIn.join("|")})${opacity}`, message: `"$0" is a ${what} the tokens do not define. ${use}` },
     ]
   })
+  // Motion is nested, so it cannot join `scales`; once a project declares durations or easings, Tailwind's own are refused there too.
+  const motion = ([
+    [tokens.motion.duration, "duration", "transition duration", ["\\d+", "initial"]],
+    [tokens.motion.ease, "ease", "easing", ["linear", "in", "out", "in-out", "initial"]],
+  ] as const).flatMap(([group, utility, what, builtIn]) => {
+    const own = Object.keys(group)
+    if (!own.length) return []
+    const use = `Use a ${what} token: ${own.map((name) => `${utility}-${name}`).join(", ")}.`
+    return [
+      { pattern: `${variants}${utility}-[[(].+[\\])]${opacity}`, message: `"$0" is an arbitrary ${what}. ${use}` },
+      { pattern: `${variants}${utility}-(?!(?:${own.join("|")})${opacity})(?:${builtIn.join("|")})${opacity}`, message: `"$0" is a ${what} the tokens do not define. ${use}` },
+    ]
+  })
   const shadow = `Use a shadow token: ${names(tokens.shadow, "shadow-")}.`
   const extraRadii = besides(radii)
   const extraShadows = besides(Object.keys(tokens.shadow))
@@ -104,6 +118,7 @@ export function designSystem<Plugin>({ tailwind, tokens, entryPoint }: { tailwin
     ...("serif" in tokens.font ? [] : [{ pattern: `${variants}font-serif!?$`, message: `"$0" is a font the tokens do not define. Use a font token: ${names(tokens.font, "font-")}.` }]),
     { pattern: `${variants}(?:drop-shadow-\\[.+\\]|\\[(?:box-shadow|filter):.+\\])$`, message: `"$0" is an arbitrary shadow or filter. Use a token: ${names(tokens.shadow, "shadow-")}, ${names(tokens.dropShadow, "drop-shadow-")}.` },
     ...declared,
+    ...motion,
   ]
   return [{
     files: ["**/*.tsx", "**/cn.ts"],
