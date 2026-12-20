@@ -5,6 +5,7 @@ import fs from "node:fs";
 import type { Socket } from "node:net";
 import os, { availableParallelism } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { isPidAlive, lease, programKey, tryLock, writeWhole, type Lease } from "./memory.ts";
 import type { Job, Said } from "./simulator.ts";
 
@@ -65,8 +66,20 @@ const checkoutPaths = new Map<string, RegExp>();
 export function relativeTo(root: string, text: string): string {
   let pattern = checkoutPaths.get(root);
   if (!pattern) {
-    const spellings = [...new Set([path.resolve(root), fs.realpathSync(root)])].sort((a, b) => b.length - a.length);
-    checkoutPaths.set(root, pattern = new RegExp(`(?<![\\w.@+\\\\/-])(?:${spellings.map(escapeRegex).join("|")})(?:[\\\\/]|(?![\\w.@+-]))`, "g"));
+    const roots = [...new Set([path.resolve(root), fs.realpathSync(root)])];
+    const spellings = [...new Map(roots.flatMap((spelling) => {
+      const encoded = pathToFileURL(spelling).pathname;
+      return [
+        { text: spelling, encoded: false },
+        { text: `file://${spelling}`, encoded: false },
+        { text: `file://${encoded}`, encoded: true },
+      ];
+    }).map((spelling) => [spelling.text, spelling] as const)).values()].sort((a, b) => b.text.length - a.text.length);
+    const spellingPattern = (spelling: { readonly text: string; readonly encoded: boolean }) => spelling.encoded
+      ? escapeRegex(spelling.text).replace(/%([0-9A-Fa-f]{2})/gu, (_escape, hex: string) =>
+        `%${[...hex].map((digit) => /[a-f]/iu.test(digit) ? `[${digit.toLowerCase()}${digit.toUpperCase()}]` : digit).join("")}`)
+      : escapeRegex(spelling.text);
+    checkoutPaths.set(root, pattern = new RegExp(`(?<![\\w.@+\\\\/-])(?:${spellings.map(spellingPattern).join("|")})(?:[\\\\/]|(?![\\w.@+%-]))`, "g"));
   }
   return text.replace(pattern, (at) => /[\\/]$/.test(at) ? "" : ".");
 }
