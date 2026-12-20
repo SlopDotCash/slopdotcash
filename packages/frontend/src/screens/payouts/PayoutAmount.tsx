@@ -15,9 +15,16 @@ export type PayoutAmountProps = {
 
 const exact = "max-w-full overflow-x-auto whitespace-nowrap tabular-nums";
 
-/** @throws {RangeError} */
+const digitAmount = (base: string): bigint | undefined => {
+  const text = base.trim();
+  return /^[0-9]+$/u.test(text) ? BigInt(text) : undefined;
+};
+
+/** @throws {never} */
 export function exactAmount(base: string, decimals: number): string {
-  return formatBaseUnits({ value: BigInt(base), decimals });
+  const value = digitAmount(base);
+  if (value === undefined || !Number.isInteger(decimals) || decimals < 0 || decimals > 36) return "—";
+  return formatBaseUnits({ value, decimals });
 }
 
 function Part({ label, children }: { label: string; children: ReactNode }) {
@@ -62,12 +69,15 @@ export function PayoutAmount({ amount, decimals, symbol, token, gross, fee }: Pa
 export type NetPayout = PaymentAsset & { readonly grossBase: string; readonly feeBase: string; readonly netBase: string };
 
 export function netAmountProps(payout: NetPayout): PayoutAmountProps {
+  const gross = digitAmount(payout.grossBase);
+  const fee = digitAmount(payout.feeBase);
+  const readable = Number.isInteger(payout.assetDecimals) && payout.assetDecimals >= 0 && payout.assetDecimals <= 36;
   return {
     amount: payout.netBase,
     decimals: payout.assetDecimals,
     symbol: knownAssetSymbol(payout),
     token: payout.assetAddress,
-    gross: formatAssetAmount(BigInt(payout.grossBase), payout),
-    fee: formatAssetAmount(BigInt(payout.feeBase), payout),
+    ...(readable && gross !== undefined ? { gross: formatAssetAmount(gross, payout) } : {}),
+    ...(readable && fee !== undefined ? { fee: formatAssetAmount(fee, payout) } : {}),
   };
 }
