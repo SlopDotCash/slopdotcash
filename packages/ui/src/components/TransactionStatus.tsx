@@ -26,6 +26,7 @@ export type TransactionStatusProps = Omit<ComponentProps<"div">, "children" | "o
 /** A wallet transaction as its owner tracks it: its state, its hash in full and its page on the network's explorer. */
 // spec/ui/status.md, "A presentation is a tone, an icon and a word"
 export function TransactionStatus({ presentation, hash, hashLabel = "Transaction hash", explorerUrl, explorerLabel = "View on explorer", onCopy, actions, className, ...props }: TransactionStatusProps) {
+  const shownActions = actions != null && actions !== false && !(typeof actions === "string" && !actions.trim()) ? actions : undefined;
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", className)} {...props}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -37,7 +38,7 @@ export function TransactionStatus({ presentation, hash, hashLabel = "Transaction
         )}
       </div>
       {hash === undefined ? null : <Address value={hash} label={hashLabel} copyLabel={`Copy ${hashLabel.toLowerCase()}`} onCopy={onCopy} />}
-      {actions === undefined ? null : <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {shownActions === undefined ? null : <div className="flex flex-wrap items-center gap-2">{shownActions}</div>}
     </div>
   );
 }
