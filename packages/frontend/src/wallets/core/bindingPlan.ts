@@ -4,7 +4,7 @@ import { type Address, base58Encode, isAddress, isBlockhash } from "@repo/platfo
 import { type Bytes32, bytes32, evmAddress } from "@repo/settlement/chain/evm/abi";
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks";
 import { PRIZE_DOMAIN_NAME } from "@repo/settlement/chain/evm/prizeTypedData";
-import { bindingTypedData } from "@repo/settlement/chain/evm/typedData";
+import { ESCROW_DOMAIN_NAME, bindingTypedData } from "@repo/settlement/chain/evm/typedData";
 import { digest, i64, u64 } from "@repo/settlement/chain/solana/bytes";
 import { bindWallet, bindingInstructions } from "@repo/settlement/chain/solana/instructions";
 import { prizeAddresses } from "@repo/settlement/chain/solana/prize/addresses";
@@ -62,8 +62,9 @@ function parsedEvmTerms(terms: EvmBindingTerms) {
   const actor = whole(terms.actorId);
   const expectedVersion = whole(terms.expectedVersion);
   const expiresAt = whole(terms.expiresAt);
-  if (vault === undefined || destination === undefined || claimDigest === undefined || actor === undefined || expectedVersion === undefined || expiresAt === undefined) return undefined;
-  return { domain: { chainId: terms.chainId, vault, kind: terms.domainName === PRIZE_DOMAIN_NAME ? "prize" as const : "escrow" as const }, input: { actor, destination, expectedVersion, claimDigest, expiresAt } };
+  const kind = terms.domainName === PRIZE_DOMAIN_NAME ? "prize" as const : terms.domainName === ESCROW_DOMAIN_NAME ? "escrow" as const : undefined;
+  if (vault === undefined || destination === undefined || claimDigest === undefined || actor === undefined || expectedVersion === undefined || expiresAt === undefined || kind === undefined) return undefined;
+  return { domain: { chainId: terms.chainId, vault, kind }, input: { actor, destination, expectedVersion, claimDigest, expiresAt } };
 }
 
 /** @throws {never} */
