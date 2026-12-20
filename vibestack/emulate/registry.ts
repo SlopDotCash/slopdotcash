@@ -962,6 +962,69 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function stripRushComments(text: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inString) {
+      out += ch;
+      if (ch === "\\" && i + 1 < text.length) out += text[++i];
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i++;
+      out += " ";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function parseRushProjectDirs(root: string): string[] {
+  const rushPath = path.join(root, "rush.json");
+  if (!fs.existsSync(rushPath)) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripRushComments(fs.readFileSync(rushPath, "utf8")));
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+  const projects = (parsed as Record<string, unknown>).projects;
+  if (!Array.isArray(projects)) return [];
+  const dirs: string[] = [];
+  for (const project of projects) {
+    if (!project || typeof project !== "object" || Array.isArray(project)) continue;
+    const folder = (project as Record<string, unknown>).projectFolder;
+    if (typeof folder !== "string") continue;
+    const raw = folder.trim();
+    if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+    const rel = normalizeRelPosix(raw);
+    if (rel === "." || (rel === "" && /^\.[\\/]+$/.test(raw))) {
+      dirs.push("");
+      continue;
+    }
+    if (!rel || rel.split("/").includes("..")) continue;
+    dirs.push(rel);
+  }
+  return [...new Set(dirs)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1112,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const rushDir of parseRushProjectDirs(root)) {
+    candidate(rushDir ? `${rushDir}/src` : "src");
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
