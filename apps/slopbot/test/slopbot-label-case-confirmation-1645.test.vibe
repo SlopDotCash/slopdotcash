@@ -1,0 +1,9 @@
+// spec/slopbot/closure.md, "A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label"
+import { assert, it } from "@effect/vitest"
+import { unconfirmedLabel } from "../src/publish/labels.vibe"
+
+it('a label GitHub already holds under another case confirms the label (spec/slopbot/closure.md, "A certain finding that cannot close is labeled once; out-of-scope is label-only and a model\'s missing-evidence finding is a label")', () => {
+  assert.strictEqual(unconfirmedLabel(["slopbot: scam"], ["Slopbot: Scam"]), undefined)
+  assert.strictEqual(unconfirmedLabel(["slopbot: scam", "slopbot:uncertain"], ["SLOPBOT: SCAM"]), "slopbot:uncertain")
+  assert.strictEqual(unconfirmedLabel([], []), undefined)
+})
