@@ -273,11 +273,78 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Whether a pdftotext operand is a plain local path this helper can reason about. */
+const pdfOperand = (word: string) => word !== "" && !/[$~*?`]/.test(word) && !word.includes("://") && !word.endsWith("/");
+
+/**
+ * The text file a pdftotext run writes, read conservatively from its man page: `pdftotext [options] PDF-file
+ * [text-file]`, where an omitted text file converts `file.pdf` to `file.txt`, a `-` text file is standard output
+ * and a `-` PDF file is standard input. Only the exact option spellings the man page lists are claimed, values as
+ * the next word; `-h`/`-help`/`--help`, `-v` and `-listenc` print and write nothing, and neither do an unknown or
+ * attached-value option, an invalid value, an unsafe operand, or a mode whose output extension does not match.
+ */
+function pdftotextWrites(args: string[]): string[] {
+  const positionals: string[] = [];
+  let first = 0, last = 0, mode = "";
+  const flags = new Set(["-layout", "-raw", "-nodiag", "-htmlmeta", "-bbox", "-bbox-layout", "-tsv", "-cropbox", "-nopgbrk", "-urls", "-q"]);
+  const seen = new Set<string>();
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!word.startsWith("-") || word === "-") { positionals.push(word); continue; }
+    if (flags.has(word)) {
+      seen.add(word);
+      if (["-htmlmeta", "-bbox", "-bbox-layout", "-tsv"].includes(word)) {
+        if (mode) return [];
+        mode = word;
+      }
+      continue;
+    }
+    seen.add(word);
+    const value = args[at + 1];
+    if (value === undefined) return [];
+    const positiveInt = /^[1-9]\d*$/.test(value);
+    const nonNegativeInt = /^\d+$/.test(value);
+    const positiveNumber = /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) && Number(value) > 0;
+    const nonNegativeNumber = /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value);
+    switch (word) {
+      case "-f": if (!positiveInt) return []; first = Number(value); break;
+      case "-l": if (!positiveInt) return []; last = Number(value); break;
+      case "-r": case "-fixed": if (!positiveNumber) return []; break;
+      case "-x": case "-y": case "-W": case "-H": if (!nonNegativeInt) return []; break;
+      case "-remove-hyphens": if (!["all", "soft", "none"].includes(value)) return []; break;
+      case "-colspacing": if (!nonNegativeNumber) return []; break;
+      case "-enc": if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) return []; break;
+      case "-eol": if (!["unix", "dos", "mac"].includes(value)) return []; break;
+      case "-opw": case "-upw": if (!value || /[$`]/.test(value)) return []; break;
+      default: return [];
+    }
+    at++;
+  }
+  if (first && last && first > last) return [];
+  if ((seen.has("-layout") || seen.has("-fixed")) && seen.has("-raw")) return [];
+  if (seen.has("-urls") && mode) return [];
+  if (seen.has("-cropbox") && mode !== "-bbox" && mode !== "-bbox-layout") return [];
+  if (positionals.length < 1 || positionals.length > 2) return [];
+  const [input, output] = positionals as [string, string | undefined];
+  if (input !== "-" && (!pdfOperand(input) || !/\.pdf$/i.test(input))) return [];
+  const extensions = mode === "-htmlmeta" ? /\.(?:html?|xhtml)$/i
+    : mode === "-bbox" || mode === "-bbox-layout" ? /\.(?:html?|xhtml|xml)$/i
+    : mode === "-tsv" ? /\.tsv$/i : /\.txt$/i;
+  if (output === undefined) {
+    if (input === "-" || mode) return [];
+    return [input.replace(/\.pdf$/i, ".txt")];
+  }
+  if (!pdfOperand(output) || output === "-" || output === "/dev/null" || output === input || !extensions.test(output)) return [];
+  return [output];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the text file a `pdftotext` run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const toolWrites = verb === "pdftotext" ? pdftotextWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...toolWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
