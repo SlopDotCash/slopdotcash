@@ -290,6 +290,13 @@ interface ChemScan {
  * `--` ends the options. A letter's meaning is the tool's: obabel's `-o` names a format where molconvert's
  * names the file, and sander's `-O` only overwrites.
  */
+/**
+ * How many values a named setting takes, read only from the table itself: an option spelled `--constructor`
+ * or `--toString` is a flag the tool does not name, never a member inherited through the prototype.
+ */
+const chemTakes = (takes: Record<string, number>, name: string): number | undefined =>
+  Object.hasOwn(takes, name) ? takes[name] : undefined;
+
 function chemScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): ChemScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -310,12 +317,12 @@ function chemScan(args: string[], takes: Record<string, number> = {}, optional: 
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
     if (optionsEnded || word === "-" || word.startsWith("-:") || !word.startsWith("-")
-      || (/^-\d/.test(word) && takes[word[1]!] === undefined)) { operands.push(word); continue; }
+      || (/^-\d/.test(word) && chemTakes(takes, word[1]!) === undefined)) { operands.push(word); continue; }
     if (word === "--") { optionsEnded = true; continue; }
-    if (word.startsWith("--") || (word.length > 2 && takes[word.slice(1).split("=")[0]!] !== undefined)) {
+    if (word.startsWith("--") || (word.length > 2 && chemTakes(takes, word.slice(1).split("=")[0]!) !== undefined)) {
       const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
       const name = eq === -1 ? body : body.slice(0, eq);
-      const count = takes[name];
+      const count = chemTakes(takes, name);
       if (count === 0) flags.add(name);
       else if (eq !== -1) record(name, body.slice(eq + 1));
       else if (count !== undefined) at = consume(name, count, at);
@@ -325,7 +332,7 @@ function chemScan(args: string[], takes: Record<string, number> = {}, optional: 
     const letters = word.slice(1);
     for (let i = 0; i < letters.length; i++) {
       const letter = letters[i]!;
-      const count = takes[letter];
+      const count = chemTakes(takes, letter);
       if (count === undefined || count === 0) { flags.add(letter); continue; }
       const attached = letters.slice(i + 1).replace(/^=/, "");
       if (attached) record(letter, attached);
@@ -390,7 +397,7 @@ function chemCommand(words: string[]): { words: string[]; extra: string[] } {
         if (word === "--") { at++; break; }
         const body = word.replace(/^--?/, ""), eq = body.indexOf("=");
         const name = eq === -1 ? body : body.slice(0, eq);
-        const count = values[name];
+        const count = chemTakes(values, name);
         if (count === undefined) continue;
         const value = eq === -1 ? words[at + 1] : body.slice(eq + 1);
         if (verb === "srun" && /^(?:o|output|e|error)$/.test(name) && value !== undefined) extra.push(value);
@@ -444,12 +451,12 @@ function chemSub(args: string[], takes: Record<string, number> = {}): [string, s
     if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2)];
     if (word.startsWith("--")) {
       const body = word.slice(2), eq = body.indexOf("=");
-      if (eq === -1) at += takes[body] ?? 0;
+      if (eq === -1) at += chemTakes(takes, body) ?? 0;
       continue;
     }
     const letters = word.slice(1);
-    const first = [...letters].findIndex((letter) => takes[letter] !== undefined);
-    if (first !== -1 && first === letters.length - 1) at += takes[letters[first]!]!;
+    const first = [...letters].findIndex((letter) => chemTakes(takes, letter) !== undefined);
+    if (first !== -1 && first === letters.length - 1) at += chemTakes(takes, letters[first]!)!;
   }
   return ["", []];
 }
@@ -774,7 +781,7 @@ function gmxWrites(args: string[]): string[] {
     const prefix = chemNamed(scan, "deffnm")[0] ?? "md";
     return chemTargets([...explicit, prefix]);
   }
-  const entry = GMX_SUBS[sub];
+  const entry = Object.hasOwn(GMX_SUBS, sub) ? GMX_SUBS[sub] : undefined;
   if (entry === undefined) return [];
   const scan = chemScan(rest, entry.takes, new Set(entry.optional ?? []));
   const out: string[] = [];
@@ -1126,7 +1133,7 @@ function chemWrites(words: string[]): string[] {
     verb = stripped;
   }
   if (chemAsking(verb, args) || chemDry(args)) return chemTargets(extra);
-  const tool = CHEM_TOOLS[verb];
+  const tool = Object.hasOwn(CHEM_TOOLS, verb) ? CHEM_TOOLS[verb] : undefined;
   return chemTargets([...extra, ...(tool === undefined ? [] : tool(args))]);
 }
 
