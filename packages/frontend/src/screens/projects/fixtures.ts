@@ -3,13 +3,11 @@ import type { MergeRepository, WantedItem } from "@repo/backend/client";
 import type { WorkItem } from "@repo/points/client";
 import type { CycleIndexEntry, DirectTransfer, PublicVaultPayment } from "@repo/settlement/client";
 import { periodContaining } from "@repo/settlement/kernels/calendar";
-import type { PromiseFacts } from "../../../gen/frontend__projections.ts";
 import { maintainerShareLines } from "../../projections/maintainerShare.ts";
 import type { PoolFunding } from "../../kernels/poolFunding.ts";
 import type { Shown } from "../home/listing.ts";
-import { noPromise } from "../home/promise.ts";
 import type { ShownProject } from "./project.schema.ts";
-import { type FundingVaults, type MergeIndex, projectFunding, projectListing, projectPromiseOf, wantedReadOf } from "./summary.ts";
+import { type FundingVaults, type MergeIndex, projectFunding, projectListing, wantedReadOf } from "./summary.ts";
 
 export const origin = "https://slop.cash";
 
@@ -91,16 +89,6 @@ const unfundedRead: FundingVaults = { status: "Current", vaults: [{ ...vault, fr
 export const unfunded: PoolFunding = projectFunding({ project, read: unfundedRead, networkPays: payingEverywhere, nowMs: Date.parse("2026-11-17T12:00:00.000Z") });
 
 export const honorProject: ShownProject = { ...project, reward: { ...project.reward, honorSystem: true } };
-
-export const promised: PromiseFacts = projectPromiseOf({ project: honorProject, funding: unfunded, read: unfundedRead, networkPays: payingEverywhere });
-
-const unreadVaults: FundingVaults = { status: "Current", vaults: [] };
-
-export const unreadFunding: PoolFunding = projectFunding({ project: honorProject, read: unreadVaults, networkPays: payingEverywhere, nowMs: Date.parse("2026-11-17T12:00:00.000Z") });
-
-export const unverified: PromiseFacts = projectPromiseOf({ project: honorProject, funding: unreadFunding, read: unreadVaults, networkPays: payingEverywhere });
-
-export const unpromised = (funding: PoolFunding): PromiseFacts => noPromise(funding.facts);
 
 const listedAt = Date.parse("2026-11-17T12:00:00.000Z");
 

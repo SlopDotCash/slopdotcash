@@ -1,4 +1,4 @@
-// spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"; spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"; spec/frontend/views.md, "Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest"; spec/frontend/requests.md, "Empty and denied never display retained rows as current data"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"; spec/frontend/recordPages.md, "The record lists the open pools Funded this month first, then every other registered project"
+// spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"; spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"; spec/frontend/views.md, "Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest"; spec/frontend/requests.md, "Empty and denied never display retained rows as current data"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"; spec/frontend/recordPages.md, "The record lists the open pools Funded this month first, then every other registered project"
 import { Effect, Stream } from "effect";
 import type { PoolRead } from "../../gen/frontend__projections.ts";
 import type { ReadStatus } from "../../gen/frontend__requests.ts";
@@ -14,7 +14,7 @@ import { type ContributorReads, contributorReads, contributorRuntime } from "../
 import type { StandingsSummary } from "../reads/points.vibe";
 import type { ListedProject, MergeLine, Shown } from "../screens/home/index.ts";
 import { poolReadOf } from "../screens/projects/history.ts";
-import { type MergeIndex, projectFunding, projectHeld, projectOutOfRotation, projectPromiseOf } from "../screens/projects/summary.ts";
+import { type MergeIndex, projectFunding, projectHeld, projectOutOfRotation } from "../screens/projects/summary.ts";
 import { projectOf } from "../screens/projects/project.schema.ts";
 import { loadRead, loadWork, type ProjectReads, type ProjectRuntime, projectReads, projectRuntime, type ShownRead } from "../screens/projects/reads.vibe";
 import { type LiveFootprint, SponsorsPage } from "../screens/public/index.ts";
@@ -98,13 +98,11 @@ function listingOf(boot: RegistryBoot, pool: Shown<PoolFundingIndex>, merge: Sho
   const listed = shown.map(({ record, project }) => {
     const read = { status: pool.status, vaults: pool.value?.get(project.id) };
     const funding = projectFunding({ project, read, networkPays, nowMs });
-    const promise = projectPromiseOf({ project, funding, read, networkPays });
     const coverage = projectCoverage({ pool: funding.facts, deployments: project.deployments, vaults: read.vaults ?? [], networkPays });
     const shareLine = maintainerShareLines(record, now)?.card;
     return {
       ...project,
       funding: funding.facts,
-      promise,
       coverage,
       held: projectHeld(project, merge, nowMs),
       outOfRotation: projectOutOfRotation(project, merge, nowMs),

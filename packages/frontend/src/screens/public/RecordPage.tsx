@@ -310,7 +310,7 @@ function PoolTable({ label, listed }: { label: string; listed: ReadonlyArray<Lis
               {p.repository ? <ExternalLink href={p.repository}>{p.repository.replace("https://github.com/", "")}</ExternalLink> : null}
             </TableCell>
             <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">
-              {p.kind === "external-prize-share" ? (p.prize ? <ExternalLink href={p.prize}>external prize</ExternalLink> : "external prize") : p.capDisplay || ""}
+              {p.kind === "external-prize-share" ? (p.prize ? <ExternalLink href={p.prize}>external prize</ExternalLink> : "external prize") : registrySection(row) === "FundedThisMonth" ? p.capDisplay : null}
             </TableCell>
             <TableCell className="whitespace-nowrap">{p.chain ? (Object.hasOwn(CHAIN_NAMES, p.chain) ? CHAIN_NAMES[p.chain] : p.chain) : p.kind === "external-prize-share" ? "prize share" : ""}</TableCell>
             <TableCell className="whitespace-nowrap">

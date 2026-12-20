@@ -471,11 +471,7 @@ deposit). It then
 stays Funded while the current free balance covers what is owed, and becomes
 Withdrawn when a withdrawal during the month left it short. Everything else,
 and any read that is loading, stale or failed, shows no vault-backed amount
-and never zero: points only, or, for a positive pool whose owner opted into
-an honor-system promise, the month's amount as a promise under the next rule
-(honor-system exception, 17 November 2026). Home and /sponsors show a
-positive configured amount that is not vault-backed with its backing, as the
-rule after next says. The month-start read itself is retained once by the
+and never zero: points only, as the next rule says. The month-start read itself is retained once by the
 [vault snapshots](../settlement/vaultSnapshots.md).
 
 A vault whose contract supports month pledges (its cached read carries
@@ -527,90 +523,69 @@ pure def lawShortPledgeKeepsTheFreeFundsRule(pool: PoolFacts): bool =
     implies poolDisplay(pool) == poolDisplay({ ...pool, pledgeSupport: false, pledged: M::zero })
 ```
 
-### An owner's honor-system promise shows this month's amount as promised, never as vault-backed
+### A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so
 
-PRD section 6 (owner decision, 17 November 2026; development
-`src/lib/pool-funding.ts` `publicPoolReward` and
-`formal/models/ui/ui_pool_funding.qnt` at `67fd54fd4`): a monthly pool whose
-owner opted into the honor system (`honorSystem`, the project's
-[setup](./presentation.md) choice) and whose month is not Funded shows this
-month's positive amount with a warning instead of points only. The warning
-reads "Promised · Not vaulted" when every recorded paying vault of the
-project has a read free balance or pledge support (or the project records
-none), and "Promised · Vault funding unverified" when some recorded paying
-vault has neither (`vaultUnread`; every recorded paying vault while the
-funding read is not current). The project page adds "Promised by the project
-owner; Slop does not guarantee payment." A Funded month shows its
-vault-backed amount and no promise; a zero amount and an opted-out pool never
-show one. The promise is presentation only: `poolDisplay`, `owedNow`,
-`withdrawalAllowedOnSlopPages`, the [monthly listing](./poolListing.md) and
-agent discovery never read it, and it allocates, settles and pays nothing.
+Operator decisions, 15 November 2026, restored 20 December 2026 (PRD section
+6): every public page shows a monthly pool's amount only while the month is
+Funded (`poolDisplay`), beside the tag "Vaulted" where the page carries tags
+(`displayedAmount`, `fundingTag`). Any other month shows no amount, whatever
+the owner configured or promised: the project page says "Points only", and
+Home's All projects view labels the card unfunded ([monthly
+listing](./poolListing.md)). This replaces the honor-system promise and the
+"Configured" label of 17 November 2026. A project published with
+`reward.honorSystem` keeps the field in its revisions
+([projects](../backend/projects.md)); no page reads it and no form offers it.
+
+Home and /sponsors keep listing a pool on its amount when the funding read is
+stale or failed. Such a pool shows "Vault funding unverified" in place of the
+amount (`fundingUnverified`). `listedAmount`, the amount for this month, only
+orders the listing and is never printed for a month that is not Funded. The
+owner's own setup and settings pages still show the amount the owner entered.
 
 ```quint
-type PromiseWarning = NoPromise | PromisedNotVaulted | PromisedUnverified
-type PromiseFacts = { pool: PoolFacts, honorSystem: bool, vaultUnread: bool }
-pure val promiseNoticeText = "Promised by the project owner; Slop does not guarantee payment."
-pure def promiseWarning(promise: PromiseFacts): PromiseWarning =
-  if (not(promise.honorSystem) or not(promise.pool.monthlyPool) or not(M::positiveAmount(promise.pool.amount))
-    or poolDisplay(promise.pool) == PoolFunded) NoPromise
-  else if (promise.vaultUnread) PromisedUnverified else PromisedNotVaulted
-pure def promiseText(warning: PromiseWarning): str =
-  if (warning == PromisedNotVaulted) "Promised · Not vaulted"
-  else if (warning == PromisedUnverified) "Promised · Vault funding unverified" else ""
-pure def lawPromiseIsNeverVaultBacked(promise: PromiseFacts): bool =
-  promiseWarning(promise) != NoPromise implies poolDisplay(promise.pool) != PoolFunded
-pure def lawNotVaultedNeedsARead(promise: PromiseFacts): bool =
-  promiseWarning(promise) == PromisedNotVaulted implies not(promise.vaultUnread)
-pure def lawNoPromiseWithoutOptIn(promise: PromiseFacts): bool =
-  not(promise.honorSystem) implies promiseWarning(promise) == NoPromise
-pure def lawZeroAmountStaysPointsOnly(promise: PromiseFacts): bool =
-  not(M::positiveAmount(promise.pool.amount)) implies promiseWarning(promise) == NoPromise
-pure val promiseValues = Set(
-  { pool: fundedPool, honorSystem: true, vaultUnread: false },
-  { pool: { ...fundedPool, read: PoolStale }, honorSystem: true, vaultUnread: true },
-  { pool: { ...fundedPool, freeNow: List(15), withdrawnSince: true }, honorSystem: true, vaultUnread: false },
-  { pool: { ...fundedPool, freeAtStart: List(15) }, honorSystem: false, vaultUnread: false },
-  { pool: { ...fundedPool, amount: List(0) }, honorSystem: true, vaultUnread: false })
+type FundingTag = NoTag | Vaulted
+pure val fundingUnverifiedText = "Vault funding unverified"
+pure def listedAmount(pool: PoolFacts): M::Amount = if (pool.monthlyPool) pool.amount else M::zero
+pure def fundingTag(pool: PoolFacts): FundingTag = if (poolDisplay(pool) == PoolFunded) Vaulted else NoTag
+pure def displayedAmount(pool: PoolFacts): M::Amount = if (fundingTag(pool) == Vaulted) pool.amount else M::zero
+pure def fundingUnverified(pool: PoolFacts): bool =
+  pool.monthlyPool and M::positiveAmount(pool.amount) and pool.read != PoolCurrent
+pure def lawVaultedOnlyWhenFunded(pool: PoolFacts): bool =
+  (fundingTag(pool) == Vaulted) iff (poolDisplay(pool) == PoolFunded)
+pure def lawUnfundedMonthShowsNoAmount(pool: PoolFacts): bool =
+  poolDisplay(pool) != PoolFunded implies displayedAmount(pool) == M::zero
+pure def lawUnverifiedFundingShowsNoAmount(pool: PoolFacts): bool =
+  fundingUnverified(pool) implies displayedAmount(pool) == M::zero
 ```
 
-### Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted
+### A month that is not Funded says it is unfunded, and an owner's own text adds no amount
 
-PRD section 6 (development `src/lib/pool-funding.ts` `listingPoolReward` and
-`src/App.tsx` `HomePage`, `src/PublicPages.tsx` `SponsorsPage` at
-`8660a6121`): Home and /sponsors show a monthly pool's configured amount for
-this month (`listedAmount`) whenever it is positive, with a tag. A Funded
-month is "Vaulted". Otherwise an owner's honor-system promise is "Promised"
-and any other pool "Configured", each beside the warning "Not vaulted", or
-"Vault funding unverified" while some recorded paying vault has neither a
-read free balance nor pledge support (`vaultUnread`, as for the promise). A
-zero amount and a reward that is not a monthly pool carry no tag. The
-project page keeps the rules above (`promiseWarning`): it shows an amount
-only while it is vault-backed or promised. The tag is presentation only:
-listing, discovery, `poolDisplay` and payment never read it.
+Operator decision, 20 December 2026: while a monthly pool's month is not
+Funded, its project page says so above its reward line (`fundingNotice`). A
+positive month whose funding read is stale or failed says "Vault funding
+unverified" instead, and a read that is still loading says nothing yet. A
+project that is only a security program, or whose reward is an external
+prize, has no pool to call unfunded and carries no notice. While the month is
+not Funded, Home and the project page also leave out every sentence of the
+owner's description that states an amount in a currency or in the project's
+reward asset, so the text cannot advertise what the vault does not hold.
+
+A security program whose award is only pledged reads "Pledged, not funded"
+beside its amount wherever the amount shows, on Home's cards too
+(`bountyFundingText`).
 
 ```quint
-type FundingTag = NoTag | Vaulted | Promised | Configured
-pure def listedAmount(promise: PromiseFacts): M::Amount = if (promise.pool.monthlyPool) promise.pool.amount else M::zero
-pure def fundingTag(promise: PromiseFacts): FundingTag =
-  if (not(promise.pool.monthlyPool) or not(M::positiveAmount(promise.pool.amount))) NoTag
-  else if (poolDisplay(promise.pool) == PoolFunded) Vaulted
-  else if (promise.honorSystem) Promised else Configured
-pure def listingWarning(promise: PromiseFacts): PromiseWarning =
-  if (fundingTag(promise) == NoTag or fundingTag(promise) == Vaulted) NoPromise
-  else if (promise.vaultUnread) PromisedUnverified else PromisedNotVaulted
-pure def listingWarningText(warning: PromiseWarning): str =
-  if (warning == PromisedNotVaulted) "Not vaulted" else if (warning == PromisedUnverified) "Vault funding unverified" else ""
-pure def lawVaultedOnlyWhenFunded(promise: PromiseFacts): bool =
-  (fundingTag(promise) == Vaulted) iff (poolDisplay(promise.pool) == PoolFunded)
-pure def lawConfiguredNeverClaimsAPromise(promise: PromiseFacts): bool =
-  fundingTag(promise) == Configured implies not(promise.honorSystem)
-pure def lawZeroAmountHasNoTag(promise: PromiseFacts): bool =
-  not(M::positiveAmount(promise.pool.amount)) implies fundingTag(promise) == NoTag
-pure def lawPromisedTagIsThePagePromise(promise: PromiseFacts): bool =
-  ((fundingTag(promise) == Promised) iff (promiseWarning(promise) != NoPromise))
-    and (fundingTag(promise) == Promised implies listingWarning(promise) == promiseWarning(promise))
-pure def lawVaultedNeedsNoWarning(promise: PromiseFacts): bool =
-  fundingTag(promise) == Vaulted implies listingWarning(promise) == NoPromise
+pure val unfundedNoticeText = "Unfunded: this project has no funded pool this month. Work here counts for Points only."
+pure val pledgedBountyText = "Pledged, not funded"
+pure def fundingNotice(pool: PoolFacts, bountyOnly: bool): str =
+  if (not(pool.monthlyPool) or bountyOnly or pool.read == PoolLoading or poolDisplay(pool) == PoolFunded) ""
+  else if (fundingUnverified(pool)) fundingUnverifiedText else unfundedNoticeText
+pure def bountyFundingText(pledged: bool): str = if (pledged) pledgedBountyText else "Funded"
+pure def lawUnfundedMonthIsSaid(pool: PoolFacts): bool =
+  (pool.monthlyPool and pool.read == PoolCurrent and poolDisplay(pool) != PoolFunded)
+    implies fundingNotice(pool, false) == unfundedNoticeText
+pure def lawFundedMonthNeedsNoNotice(pool: PoolFacts, bountyOnly: bool): bool =
+  poolDisplay(pool) == PoolFunded implies fundingNotice(pool, bountyOnly) == ""
 ```
 
 ### Slop's pages refuse a withdrawal below the promised amount

@@ -105,14 +105,15 @@ monthly pool whose amount for this month, its month override resolved, is
 positive and is held by the vaults' first read of the 1st or locked by
 pledges. Every such project is also listed this month by /sponsors and agent
 discovery (`PL::listedThisMonth`). A configured or pledged amount the vaults
-do not hold, an owner's honor-system promise, a zero amount, a paused
+do not hold, a zero amount, a paused
 project, another reward kind, and a project the current registry does not
 list go in the second table. Unlike the listings, a funding read that cannot
 be used puts no project first: while it loads the section shows a loading
 placeholder in place of the tables, and once it is stale or failed every
 project is in the second table under a sentence saying this month's vault
 funding could not be read. Every registered project is in exactly one table,
-an empty table is not shown, and the repository authority never moves a
+an empty table is not shown, the second table prints no monthly cap (operator
+decision, 20 December 2026), and the repository authority never moves a
 project between them.
 
 ```quint
@@ -139,8 +140,6 @@ pure def lawFirstNeedsACurrentPositiveMonth(open: bool, pool: P::PoolFacts, veri
 pure def lawFirstIsListedThisMonth(open: bool, pool: P::PoolFacts, verified: bool): bool =
   registrySection(listedRow(open, pool, verified)) == FundedThisMonth
     implies PL::listedThisMonth({ securityOpen: false, pool: pool })
-pure def lawPromiseNeverComesFirst(promise: P::PromiseFacts, open: bool, verified: bool): bool =
-  P::promiseWarning(promise) != P::NoPromise implies registrySection(listedRow(open, promise.pool, verified)) == OtherProjects
 pure def lawUnusableReadPutsNoProjectFirst(open: bool, pool: P::PoolFacts, verified: bool): bool =
   poolsShown(pool.read) != PoolsSorted implies registrySection(listedRow(open, pool, verified)) == OtherProjects
 pure def lawPausedProjectComesAfter(pool: P::PoolFacts, verified: bool): bool =
@@ -165,7 +164,6 @@ pure val rowValues = Set(
   listedRow(true, P::fundedPool, false),
   listedRow(false, P::fundedPool, true),
   listedRow(true, { ...P::fundedPool, freeAtStart: List(15) }, false))
-pure val promiseValues = P::promiseValues
 ```
 
 ### An unverified authority links to what it means and the step its owner takes
