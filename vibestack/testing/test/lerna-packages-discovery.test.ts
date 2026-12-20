@@ -56,7 +56,7 @@ describe("lerna packages discovery (spec/governance.md, \"Story: Complete the ap
       fs.rmSync(base, { recursive: true, force: true });
     }
   });
-  it("refuses a package whose src symlinks outside the root but keeps normal packages", () => {
+  it("refuses a package whose src symlinks outside the root but keeps normal and root-layout packages", () => {
     const base = fs.mkdtempSync(path.join(os.tmpdir(), "slop-lerna-src-link-"));
     const root = path.join(base, "root");
     try {
@@ -69,6 +69,11 @@ describe("lerna packages discovery (spec/governance.md, \"Story: Complete the ap
       fs.mkdirSync(path.join(root, "libs", "no-src"), { recursive: true });
       fs.writeFileSync(path.join(root, "lerna.json"), JSON.stringify({ packages: ["libs/*"] }));
       expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.mkdirSync(path.join(root, "libs", "root-layout"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "root-layout", "index.ts"), "export const rootLayout = 1;\n");
+      fs.mkdirSync(path.join(root, "libs", "nested", "inner"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "nested", "inner", "deep.ts"), "export const deep = 1;\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
     } finally {
       fs.rmSync(base, { recursive: true, force: true });
     }
