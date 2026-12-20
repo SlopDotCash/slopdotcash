@@ -962,6 +962,83 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function stripTruffleComments(text: string): string {
+  let out = "";
+  let quote: string | undefined;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && i + 1 < text.length) out += text[++i];
+      else if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i++;
+      out += " ";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function maskTruffleStrings(text: string): string {
+  const chars = [...text];
+  for (let i = 0; i < text.length; i++) {
+    const quote = text[i]!;
+    if (quote !== '"' && quote !== "'" && quote !== "`") continue;
+    let j = i + 1;
+    while (j < text.length && text[j] !== quote) {
+      if (text[j] === "\\") j++;
+      j++;
+    }
+    if (text.slice(i + 1, j) !== "contracts_directory") {
+      for (let k = i + 1; k < j; k++) if (chars[k] !== "\n") chars[k] = " ";
+    }
+    i = j;
+  }
+  return chars.join("");
+}
+
+function parseTruffleContractsDir(root: string): string | undefined {
+  const configName = ["truffle-config.js", "truffle-config.cjs", "truffle.js"]
+    .find((name) => fs.existsSync(path.join(root, name)));
+  if (!configName) return undefined;
+  let text: string;
+  try {
+    text = stripTruffleComments(fs.readFileSync(path.join(root, configName), "utf8"));
+  } catch {
+    return undefined;
+  }
+  const masked = maskTruffleStrings(text);
+  const keyMatch = /\bcontracts_directory["'`]?\s*:/.exec(masked);
+  if (!keyMatch) return "contracts";
+  const rest = text.slice(keyMatch.index);
+  const joinMatch = /^\bcontracts_directory["`']?\s*:\s*path\.join\(\s*__dirname\s*((?:\s*,\s*(["'`])[^"'`]*\2)+)\s*\)/.exec(rest);
+  const match = joinMatch ? undefined : /^\bcontracts_directory["'`]?\s*:\s*(["'`])([^"'`]+)\1/.exec(rest);
+  if (!joinMatch && !match) return undefined;
+  const raw = (joinMatch
+    ? [...joinMatch[1]!.matchAll(/(["'`])([^"'`]*)\1/g)].map((segment) => segment[2]!).join("/")
+    : match![2]!).trim();
+  if (!raw || raw.includes("${") || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) return undefined;
+  const rel = normalizeRelPosix(raw);
+  if (!rel || rel === "." || rel.split("/").includes("..")) return undefined;
+  return rel;
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1050,6 +1127,9 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
   }
+
+  const truffleContracts = parseTruffleContractsDir(root);
+  if (truffleContracts) candidate(truffleContracts);
 
   const wsDirs = readPnpmWorkspaceDirs(root);
   if (wsDirs) {
