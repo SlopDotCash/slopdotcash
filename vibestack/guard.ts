@@ -273,11 +273,552 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** One geospatial tool's arguments read as the tool reads them: operands, each option's values, and its flags. */
+interface GeoScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  flags: Set<string>;
+}
+
+/**
+ * Scan a geospatial tool's arguments past its settings' values, so `gdal_translate -of GTiff gen/in.tif gen/out.tif`,
+ * `ogr2ogr gen/out.gpkg gen/in.geojson` and `osmium cat gen/in.osm.pbf -o gen/out.osm.pbf` write only what they
+ * name: `--output=gen/x`, `--output gen/x` and `-ogen/x` all name the same setting, single-dash long options
+ * (`gdalwarp -t_srs EPSG:3857`, `wgrib2 gen/in.grb -grib gen/out.grb`) read that way too, an option that takes
+ * several values (`-te 0 0 1 1`) takes them all, and `--` ends the options.
+ */
+function geoScan(args: string[], takes: Record<string, number> = {}, singleDash = false): GeoScan {
+  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-") || /^-\d/.test(word)) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("--") || (singleDash && word.length > 2)) {
+      const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const count = takes[name];
+      if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (count !== undefined) {
+        if (args[at + 1] === undefined) record(name, "");
+        for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(name, args[++at]!);
+      } else flags.add(name);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      const count = takes[letter];
+      if (count === undefined) { flags.add(letter); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else if (args[at + 1] !== undefined) {
+        for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(letter, args[++at]!);
+      } else record(letter, "");
+      break;
+    }
+  }
+  return { operands, options, flags };
+}
+
+/**
+ * A segment's command with a delegating runner taken off its front, and a tool fetched or run by name read as
+ * the tool itself: `pnpm exec tippecanoe`, `uvx --from osmium osmium`, `conda run -n geo gdal_translate`,
+ * `grass gen/loc --exec r.out.gdal …`, `python3 gdal_calc.py …`. A package script (`pnpm run gis`) is not a
+ * geospatial tool.
+ */
+function geoCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      let next = at + 1;
+      for (; words[next]?.startsWith("-"); next++) if (RUNNER_VALUES.has(words[next]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
+      break;
+    }
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (/^(?:conda|micromamba|mamba)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["-n", "--name", "-p", "--prefix", "--cwd"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
+  if (rest[0] === "grass") {
+    const exec = rest.indexOf("--exec");
+    if (exec !== -1 && rest[exec + 1] !== undefined) return rest.slice(exec + 1);
+  }
+  if (/^python[0-9.]*$/.test(rest[0] ?? "") && rest[1] !== undefined) {
+    return [path.basename(rest[1]), ...rest.slice(2)];
+  }
+  return rest;
+}
+
+/** Every value an option was given, under any of its spellings. */
+const geoNamed = ({ options }: GeoScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []).filter(Boolean);
+
+/**
+ * A file a geospatial tool can be said to write: not stdout, a device stream, a URL, a database connection or a
+ * remote virtual filesystem (`PG:dbname=…`, `/vsis3/…`), or a name only the shell can resolve. A file driver
+ * prefix (`GPKG:gen/out.gpkg`) names the file after it.
+ */
+function geoLocal(target: string | undefined): string | undefined {
+  if (target === undefined || target === "" || target === "-" || target === "stdout"
+    || target === "/dev/null" || target === "/dev/stdout" || target.toLowerCase() === "stdout" || /[$`]/.test(target)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return undefined;
+  if (/^\/(?:vsis3|vsigs|vsiaz|vsicurl|vsihttp|vsiswift|vsiadls|vsioss|vsihdfs|vsimem)\//i.test(target)) return undefined;
+  const driver = /^([A-Za-z][\w ]*):(.+)$/.exec(target);
+  if (driver && !/^[a-z]:[\\/]/i.test(target)) {
+    if (/^(?:GPKG|SQLite|GeoJSON|FlatGeobuf|Parquet)$/i.test(driver[1]!)) return geoLocal(driver[2]);
+    if (/^(?:PG|MySQL|MSSQL|OCI|ODBC|CouchDB|Elasticsearch|MongoDB|WFS|WMS|WMTS|XYZ|TileJSON)$/i.test(driver[1]!)
+      || driver[2]!.includes("=")) return undefined;
+  }
+  return target;
+}
+
+/** The usable targets among these, in order, each once. */
+const geoTargets = (targets: (string | undefined)[]) =>
+  [...new Set(targets.map(geoLocal).filter((target): target is string => target !== undefined))];
+
+/** The subcommand after a tool's global options, and the arguments after it: `osmium cat …` cats. */
+function geoSub(args: string[], takes: Record<string, number> = {}, singleDash = false): [string, string[]] {
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!word.startsWith("-") || word === "-") return [word, args.slice(at + 1)];
+    if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2)];
+    if (word.startsWith("--") || (singleDash && word.length > 2)) {
+      const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
+      if (eq === -1) at += takes[body] ?? 0;
+      continue;
+    }
+    const letters = word.slice(1);
+    const first = [...letters].findIndex((letter) => takes[letter] !== undefined);
+    if (first !== -1 && first === letters.length - 1) at += takes[letters[first]!]!;
+  }
+  return ["", []];
+}
+
+/** Whether a command only asks for help or a version, so it writes nothing however it is spelled. */
+const geoAsking = (args: string[]) => /^(?:--help|--version|-help|-version)$/.test(args[0] ?? "") || args.some((word) => /^(?:--help|-help)$/.test(word));
+
+/** Whether a command is a dry run, so it writes nothing however it is spelled. */
+const geoDry = (args: string[]) => args.some((word) => /^-{1,2}dry-run$/.test(word));
+
+/** GDAL's own settings that take values, read with a single dash as GDAL reads them. */
+const GDAL_VALUES: Record<string, number> = {
+  of: 1, f: 1, ot: 1, b: 1, mask: 1, expand: 1, outsize: 2, tr: 2, ts: 2, te: 4, te_srs: 1, srcwin: 4,
+  projwin: 4, projwin_srs: 1, a_srs: 1, s_srs: 1, t_srs: 1, a_ullr: 4, a_nodata: 1, a_scale: 1, a_offset: 1,
+  scale: 2, exponent: 1, co: 1, mo: 1, gcp: 3, colorinterp: 1, r: 1, wm: 1, wo: 1, oo: 1, doo: 1, config: 2,
+  dstnodata: 1, srcnodata: 1, cutline: 1, cl: 1, cwhere: 1, csql: 1, cblend: 1, order: 1, et: 1, select: 1,
+  where: 1, sql: 1, dialect: 1, spat: 4, spat_srs: 1, lco: 1, dsco: 1, nln: 1, nlt: 1, gt: 1, clipsrc: 1,
+  clipsrclayer: 1, clipsrcwhere: 1, clipsrcsql: 1, clipdst: 1, datelineoffset: 1, segmentize: 1, simplify: 1,
+  fieldType: 1, fieldSubType: 1, fid: 1, limit: 1, offset: 1, resolution: 1, input_file_list: 1, vrtnodata: 1,
+  s: 1, az: 1, alt: 1, alg: 1, a: 1, inodata: 1, snodata: 1, i: 1, off: 1, fl: 1, e: 1, amin: 1, amax: 1,
+  txe: 2, tye: 2, l: 1, burn: 1, init: 1, optim: 1, srcband: 1, dstband: 1, values: 1, nodata: 1, maxdist: 1,
+  distunits: 1, st: 1, md: 1, si: 1, targetDir: 1, ps: 2, overlap: 1, levels: 1, tileIndex: 1,
+  tileIndexField: 1, csv: 1, csvDelim: 1, outfile: 1, calc: 1, type: 1, NoDataValue: 1, format: 1,
+  creation_option: 1, o: 1, p: 1, z: 1, g: 1, t: 1, c: 1, w: 1, u: 1, x: 1, y: 1, k: 1, n: 1,
+};
+
+/** A GDAL utility whose last operand is the dataset it writes: `gdal_translate gen/in.tif gen/out.tif`. */
+const gdalLast = (args: string[]) => {
+  const { operands } = geoScan(args, GDAL_VALUES, true);
+  return operands.length >= 2 ? geoTargets([operands.at(-1)]) : [];
+};
+
+/** A GDAL utility whose first operand is the dataset it writes: `ogr2ogr gen/out.gpkg gen/in.geojson`. */
+const gdalFirst = (args: string[]) => {
+  const scan = geoScan(args, GDAL_VALUES, true);
+  const listed = geoNamed(scan, "input_file_list").length > 0;
+  return scan.operands.length >= 2 || (listed && scan.operands.length >= 1)
+    ? geoTargets([scan.operands[0]]) : [];
+};
+
+/**
+ * The GDAL utilities with a shape of their own: polygonize's output before its layer name, overviews written
+ * into a dataset or its `.ovr`, a tile pyramid's directory, a merge or calculation's named output, a retile
+ * directory and index, and a dataset copy, rename or delete. Info, transform and SRS utilities print.
+ */
+function gdalOwn(verb: string, args: string[]): string[] {
+  const scan = geoScan(args, GDAL_VALUES, true);
+  if (verb.startsWith("gdal_polygonize")) return scan.operands.length >= 2 ? geoTargets([scan.operands[1]]) : [];
+  if (verb === "gdaladdo") {
+    const dataset = scan.operands[0];
+    if (dataset === undefined) return [];
+    return geoTargets([scan.flags.has("ro") ? `${dataset}.ovr` : dataset]);
+  }
+  if (verb.startsWith("gdal2tiles")) return scan.operands.length >= 2 ? geoTargets([scan.operands.at(-1)]) : [];
+  if (verb.startsWith("gdal_merge")) return geoTargets(geoNamed(scan, "o"));
+  if (verb.startsWith("gdal_calc")) return geoTargets(geoNamed(scan, "outfile"));
+  if (verb.startsWith("gdal_retile")) return geoTargets(geoNamed(scan, "targetDir", "tileIndex", "csv"));
+  if (verb === "gdalmanage") {
+    const [mode, rest] = geoSub(args, GDAL_VALUES, true);
+    const operands = geoScan(rest, GDAL_VALUES, true).operands;
+    if (/^(?:copy|rename)$/.test(mode)) return geoTargets([operands[1]]);
+    if (mode === "delete") return geoTargets([operands[0]]);
+    return [];
+  }
+  if (verb === "shptree") {
+    const shapefile = scan.operands[0];
+    return shapefile === undefined ? [] : geoTargets([shapefile.replace(/\.shp$/i, "") + ".qix"]);
+  }
+  return [];
+}
+
+/**
+ * The unified `gdal` command: a raster, vector or multidimensional convert or warp writes its last operand, an
+ * edit or overview rewrites its dataset, a calculation writes its named output, and a pipeline writes what its
+ * `write` step names. Info and check print.
+ */
+function gdalUnified(args: string[]): string[] {
+  const takes = { format: 1, "creation-option": 1, "open-option": 1, config: 2, output: 1, calc: 1, type: 1, overwrite: 0 };
+  const [domain, rest] = geoSub(args, takes);
+  if (domain === "pipeline") {
+    const at = args.indexOf("write");
+    return at === -1 ? [] : geoTargets([args[at + 1]]);
+  }
+  const [verb, more] = geoSub(rest, takes);
+  const scan = geoScan(more, takes);
+  if (/^(?:convert|warp|reproject|clip|mosaic|stack|blend|fill-nodata|sieve|proximity|grid|contour|rasterize|polygonize)$/.test(verb)) {
+    const named = geoNamed(scan, "output");
+    if (named.length) return geoTargets(named);
+    return scan.operands.length >= 2 ? geoTargets([scan.operands.at(-1)]) : [];
+  }
+  if (verb === "calc") return geoTargets(geoNamed(scan, "output"));
+  if (verb === "edit") return geoTargets([scan.operands[0]]);
+  if (verb === "overview") {
+    const [mode, inner] = geoSub(more, takes);
+    return /^(?:add|refresh|delete)$/.test(mode) ? geoTargets([geoScan(inner, takes).operands[0]]) : [];
+  }
+  return [];
+}
+
+/**
+ * Osmium: the output a cat, extract, merge, sort, filter, export, diff, renumber or change application names,
+ * or the directory an extract writes its extracts under. Fileinfo, show and check-refs read.
+ */
+function osmiumWrites(args: string[]): string[] {
+  const takes = { output: 1, o: 1, directory: 1, d: 1, format: 1, f: 1, config: 1, c: 1, bbox: 1, b: 1, polygon: 1, p: 1, strategy: 1, s: 1, "output-format": 1, "input-format": 1, generator: 1, header: 1 };
+  const [sub, rest] = geoSub(args, takes);
+  if (!/^(?:cat|extract|merge|sort|tags-filter|getid|add-locations-to-ways|export|time-filter|renumber|apply-changes|diff|changeset-filter|create-changes)$/.test(sub)) return [];
+  const scan = geoScan(rest, takes);
+  return geoTargets([...geoNamed(scan, "output", "o"), ...geoNamed(scan, "directory", "d")]);
+}
+
+/**
+ * Osmosis: the file a `--write-…` task names. A `--read-…` task reads its file, and a database write task
+ * names no local file.
+ */
+function osmosisWrites(args: string[]): string[] {
+  const out: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    if (!/^--(?:write|wx|wp|wb|wpc|wd|wapi)/.test(args[at]!)) continue;
+    for (let next = at + 1; next < args.length && !args[next]!.startsWith("--"); next++) {
+      const file = /^file=(.+)$/.exec(args[next]!);
+      if (file) out.push(file[1]!);
+    }
+  }
+  return geoTargets(out);
+}
+
+/** An OSRM preprocessor: the `.osrm` dataset beside its input that extract, contract and their kin rewrite. */
+function osrmWrites(args: string[]): string[] {
+  const takes = { profile: 1, p: 1, threads: 1, t: 1, "small-component-size": 1, "max-matching-radius": 1, algorithm: 1, a: 1 };
+  const { operands } = geoScan(args, takes);
+  const input = operands[0];
+  if (input === undefined) return [];
+  return geoTargets([input.replace(/\.(?:osm\.pbf|osm|pbf|osrm)$/i, "") + ".osrm"]);
+}
+
+/**
+ * Mapshaper: the file each `-o` names, past its `format=…` settings. Without `-o` it prints or serves, and a
+ * shapefile's sidecars beside the named file are not guessed.
+ */
+function mapshaperWrites(args: string[]): string[] {
+  const out: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    if (args[at] !== "-o" && args[at] !== "--output") continue;
+    for (let next = at + 1; next < args.length; next++) {
+      const word = args[next]!;
+      if (/^(?:format|precision|encoding|delimiter|field-order|id-field|geojson-type|topology|cut-table|drop-table|bbox|width|height|svg-scale|point-radius|name|target|snap-interval|rounding|combine-layers|force|gj2008|prettify|reverse-direction|single|multi|no-repair|extension)=/.test(word)) continue;
+      if (!word.startsWith("-")) out.push(word);
+      break;
+    }
+  }
+  return geoTargets(out);
+}
+
+/**
+ * PDAL: the output a translate, merge, split, tile or ground classification names last, a faux cloud's named
+ * output, or a writer's `filename=` setting. Info and hausdorff read, and a pipeline's output lives in its
+ * JSON, so it is not guessed.
+ */
+function pdalWrites(args: string[]): string[] {
+  const takes = { output: 1, o: 1, length: 1, buffer: 1, origin_x: 1, origin_y: 1, mode: 1, count: 1, seed: 1, mean: 1, stdev: 1, bounds: 1 };
+  const [sub, rest] = geoSub(args, takes);
+  const writers = args.flatMap((word) => {
+    const match = /^--writers\.[\w.]+\.filename=(.+)$/.exec(word);
+    return match ? [match[1]!] : [];
+  });
+  if (writers.length) return geoTargets(writers);
+  if (sub === "faux") return geoTargets(geoNamed(geoScan(rest, takes), "output", "o"));
+  if (!/^(?:translate|merge|split|tile|ground)$/.test(sub)) return [];
+  const { operands } = geoScan(rest, takes);
+  return operands.length >= 2 ? geoTargets([operands.at(-1)]) : [];
+}
+
+/**
+ * A LAStools utility: its named `-o` output or `-odir` directory, and the `.lax` index lasindex writes beside
+ * each input. Info and diff print unless they name a report.
+ */
+function lasWrites(verb: string, args: string[]): string[] {
+  const takes = { i: 1, o: 1, odir: 1, oext: 1, odix: 1, cores: 1, tile_size: 1, buffer: 1, step: 1, keep_class: 1, drop_class: 1, keep_z_above: 1, keep_z_below: 1, thin_with_grid: 1, merged: 1, split_by_class: 1 };
+  const scan = geoScan(args, takes, true);
+  const named = geoNamed(scan, "o", "odir");
+  if (verb === "lasindex") {
+    return geoTargets(geoNamed(scan, "i").map((input) => input.replace(/\.(?:las|laz)$/i, "") + ".lax"));
+  }
+  return geoTargets(named);
+}
+
+/** CloudCompare: the file a `-SAVE_CLOUDS FILE …` or `-SAVE_MESHES FILE …` step names. */
+function cloudCompareWrites(args: string[]): string[] {
+  const out: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    if (/^-SAVE_(?:CLOUDS|MESHES)$/.test(args[at]!) && args[at + 1] === "FILE") out.push(args[at + 2] ?? "");
+  }
+  return geoTargets(out);
+}
+
+/**
+ * CDO: the last operand of an operator chain that names an input and an output. An information operator names
+ * only its input and prints.
+ */
+function cdoWrites(args: string[]): string[] {
+  const takes = { b: 1, f: 1, P: 1, t: 1, z: 1, g: 1, grid: 1, remap: 1, history: 1 };
+  const { operands } = geoScan(args, takes);
+  if (operands.length < 2) return [];
+  if (/^(?:sinfo|sinfon|showname|showvar|showlevel|showyear|showmon|showday|showtime|showtimestamp|showcode|ntime|griddes|pardes|vardes|zaxisdes|sell|diff|diffn|info|infon|map|output|outputtab|outputf|outputint)$/.test(operands[0]!)) return [];
+  return geoTargets([operands.at(-1)]);
+}
+
+/**
+ * An NCO operator: its named `-o` output, the last of its input and output operands, or the file an
+ * overwrite-in-place form rewrites. A lone input with no `-o` is dumped to stdout.
+ */
+function ncoWrites(verb: string, args: string[]): string[] {
+  const takes = { o: 1, a: 1, v: 1, d: 1, p: 1, s: 1, S: 1, F: 1, l: 1, n: 1, w: 1, y: 1, x: 1, "output": 1, "script": 1, "variable": 1, "dimension": 1, "attribute": 1, "path": 1, "fl_fmt": 1, "grd": 1, "gaa": 1 };
+  const scan = geoScan(args, takes);
+  const named = geoNamed(scan, "o", "output");
+  if (named.length) return geoTargets(named);
+  if (scan.operands.length >= 2) return geoTargets([scan.operands.at(-1)]);
+  if (scan.operands.length === 1 && scan.flags.has("O")
+    && /^(?:ncatted|ncrename|ncap2|ncwa|ncks)$/.test(verb)) return geoTargets([scan.operands[0]]);
+  return [];
+}
+
+/**
+ * wgrib2: each file a `-grib`, `-csv`, `-netcdf`, `-bin`, `-text` or `-spread` step names. Inventory and
+ * verbose forms print.
+ */
+function wgribWrites(args: string[]): string[] {
+  const takes = { grib: 1, csv: 1, netcdf: 1, bin: 1, text: 1, spread: 1, d: 1, match: 1, for: 1, lev: 1, var: 1, level: 1, ens: 1, not: 1, not_lev: 1, not_var: 1, if: 1, "if_reg": 1, "if_rec": 1, "if_FT": 1, new_grid: 1, new_grid_winds: 1, regrid: 1, set_grib_type: 1, set_date: 1, set_lev: 1, set_var: 1, set_ens_num: 1, limit: 1 };
+  const scan = geoScan(args, takes, true);
+  return geoTargets(geoNamed(scan, "grib", "csv", "netcdf", "bin", "text", "spread"));
+}
+
+/** A tool whose named output option is the file it writes: `tippecanoe -o gen/out.mbtiles gen/in.geojson`. */
+const geoNamedOutput = (takes: Record<string, number>, names: string[], singleDash = false) =>
+  (args: string[]) => geoTargets(geoNamed(geoScan(args, takes, singleDash), ...names));
+
+/** A tool whose last operand is the file it writes, once it names an input too. */
+const geoLastOperand = (takes: Record<string, number> = {}, singleDash = false) =>
+  (args: string[]) => {
+    const { operands } = geoScan(args, takes, singleDash);
+    return operands.length >= 2 ? geoTargets([operands.at(-1)]) : [];
+  };
+
+/**
+ * The geospatial and earth-science tools, each with where its output goes: the dataset, tile archive,
+ * point cloud, grid or index it writes. One table, so a source a command reads is never mistaken for the
+ * file it writes.
+ */
+const GEO_TOOLS: Record<string, (args: string[]) => string[]> = {
+  gdal_translate: gdalLast, gdalwarp: gdalLast, gdaldem: gdalLast, gdal_contour: gdalLast,
+  gdal_grid: gdalLast, gdal_rasterize: gdalLast, gdal_proximity: gdalLast, gdal_sieve: gdalLast,
+  gdal_fillnodata: gdalLast, gdalattachpct: gdalLast,
+  ogr2ogr: gdalFirst, gdalbuildvrt: gdalFirst, ogrtindex: gdalFirst,
+  "gdal_polygonize.py": (args) => gdalOwn("gdal_polygonize.py", args),
+  gdal_polygonize: (args) => gdalOwn("gdal_polygonize", args),
+  gdaladdo: (args) => gdalOwn("gdaladdo", args),
+  "gdal2tiles.py": (args) => gdalOwn("gdal2tiles.py", args),
+  gdal2tiles: (args) => gdalOwn("gdal2tiles", args),
+  "gdal_merge.py": (args) => gdalOwn("gdal_merge.py", args),
+  gdal_merge: (args) => gdalOwn("gdal_merge", args),
+  "gdal_calc.py": (args) => gdalOwn("gdal_calc.py", args),
+  gdal_calc: (args) => gdalOwn("gdal_calc", args),
+  "gdal_retile.py": (args) => gdalOwn("gdal_retile.py", args),
+  gdal_retile: (args) => gdalOwn("gdal_retile", args),
+  gdalmanage: (args) => gdalOwn("gdalmanage", args),
+  shptree: (args) => gdalOwn("shptree", args),
+  gdal: gdalUnified,
+  osmium: osmiumWrites,
+  osmconvert: geoNamedOutput({ o: 1, b: 1, "out-pbf": 0, "drop-version": 0, "complete-ways": 0 }, ["o"]),
+  osmfilter: geoNamedOutput({ o: 1, keep: 1, drop: 1, "keep-nodes": 1, "keep-ways": 1, "keep-relations": 1 }, ["o"]),
+  osmupdate: geoLastOperand({ "max-days": 1, "max-merge": 1, "base-url": 1, "compression-level": 1, "keep-tempfiles": 0 }),
+  osmosis: osmosisWrites,
+  "osrm-extract": osrmWrites, "osrm-contract": osrmWrites, "osrm-customize": osrmWrites,
+  "osrm-partition": osrmWrites, "osrm-prepare": osrmWrites,
+  tilemaker: geoNamedOutput({ output: 1, config: 1, process: 1, store: 1, "bbox": 1, "input": 1 }, ["output"]),
+  planetiler: (args) => {
+    const named = geoNamed(geoScan(args, { output: 1, area: 1, "osm-path": 1, "download-dir": 1, "bounds": 1, "storage": 1, "threads": 1 }), "output");
+    return geoTargets(named.length ? named : ["data/output.pmtiles"]);
+  },
+  tippecanoe: geoNamedOutput(
+    { o: 1, output: 1, e: 1, "output-to-directory": 1, l: 1, layer: 1, L: 1, "named-layer": 1, z: 1, Z: 1, B: 1, r: 1, y: 1, x: 1, S: 1, s: 1, "minimum-zoom": 1, "maximum-zoom": 1, "base-zoom": 1, "simplification": 1, "buffer": 1, "maximum-tile-bytes": 1, "maximum-tile-features": 1, "exclude": 1, "include": 1, "attribute-type": 1, "postfilter": 1, "prefilter": 1, "tile-compression": 1 },
+    ["o", "output", "e", "output-to-directory"]),
+  "tile-join": geoNamedOutput(
+    { o: 1, output: 1, e: 1, "output-to-directory": 1, l: 1, layer: 1, z: 1, Z: 1, y: 1, x: 1, "minimum-zoom": 1, "maximum-zoom": 1, "exclude": 1, "include": 1, "attribute-type": 1 },
+    ["o", "output", "e", "output-to-directory"]),
+  "mb-util": geoLastOperand({ image_format: 1, scheme: 1, "image-format": 1 }),
+  pmtiles: (args) => {
+    const takes = { bbox: 1, region: 1, "maxzoom": 1, "minzoom": 1, "download-threads": 1 };
+    const [sub, rest] = geoSub(args, takes);
+    const { operands } = geoScan(rest, takes);
+    if (/^(?:convert|extract)$/.test(sub)) return operands.length >= 2 ? geoTargets([operands[1]]) : [];
+    if (sub === "cluster") return geoTargets([operands[0]]);
+    return [];
+  },
+  mapshaper: mapshaperWrites,
+  geo2topo: geoNamedOutput({ o: 1, out: 1, "out-dir": 1, q: 1, quantization: 1 }, ["o", "out"]),
+  topoquantize: geoNamedOutput({ o: 1, out: 1 }, ["o", "out"]),
+  topomerge: geoNamedOutput({ o: 1, out: 1 }, ["o", "out"]),
+  toposimplify: geoNamedOutput({ o: 1, out: 1, p: 1, s: 1, f: 1, planar: 0, spherical: 0 }, ["o", "out"]),
+  topo2geo: (args) => geoTargets(args.flatMap((word) => {
+    const match = /^[\w-]+=(.+)$/.exec(word);
+    return match && !word.startsWith("-") ? [match[1]!] : [];
+  })),
+  pdal: pdalWrites,
+  entwine: (args) => {
+    const takes = { i: 1, input: 1, o: 1, output: 1, tmp: 1, threads: 1, depth: 1 };
+    const [sub, rest] = geoSub(args, takes);
+    return /^(?:build|merge)$/.test(sub)
+      ? geoTargets(geoNamed(geoScan(rest, takes), "o", "output")) : [];
+  },
+  untwine: geoNamedOutput(
+    { files: 1, output_dir: 1, temp_dir: 1, level: 1, "output-dir": 1, "temp-dir": 1 },
+    ["output_dir", "output-dir"]),
+  CloudCompare: cloudCompareWrites,
+  meshlabserver: geoNamedOutput({ i: 1, o: 1, s: 1, l: 1 }, ["o", "l"]),
+  assimp: (args) => {
+    const takes = { o: 1, format: 1 };
+    const [sub, rest] = geoSub(args, takes);
+    const scan = geoScan(rest, takes);
+    if (sub === "export") return scan.operands.length >= 2 ? geoTargets([scan.operands[1]]) : [];
+    if (sub === "dump") return geoTargets(geoNamed(scan, "o"));
+    return [];
+  },
+  gltfpack: geoNamedOutput({ i: 1, o: 1, s: 1, tc: 1, tq: 1, tn: 1, tp: 1, tv: 1, ts: 1, sl: 1, si: 1 }, ["o"]),
+  "gltf-pipeline": geoNamedOutput({ i: 1, input: 1, o: 1, output: 1 }, ["o", "output"]),
+  obj2gltf: geoNamedOutput({ i: 1, input: 1, o: 1, output: 1 }, ["o", "output"]),
+  collada2gltf: geoNamedOutput({ i: 1, o: 1 }, ["o"]),
+  "3d-tiles-tools": (args) => {
+    const takes = { i: 1, input: 1, o: 1, output: 1, f: 1, force: 0 };
+    const [sub, rest] = geoSub(args, takes);
+    return /^(?:convert|merge|upgrade|combine|gzip|ungzip)$/.test(sub)
+      ? geoTargets(geoNamed(geoScan(rest, takes), "o", "output")) : [];
+  },
+  cdo: cdoWrites,
+  ncks: (args) => ncoWrites("ncks", args), ncatted: (args) => ncoWrites("ncatted", args),
+  ncrename: (args) => ncoWrites("ncrename", args), ncap2: (args) => ncoWrites("ncap2", args),
+  ncwa: (args) => ncoWrites("ncwa", args), ncbo: (args) => ncoWrites("ncbo", args),
+  ncea: (args) => ncoWrites("ncea", args), ncrcat: (args) => ncoWrites("ncrcat", args),
+  ncecat: (args) => ncoWrites("ncecat", args), ncpdq: (args) => ncoWrites("ncpdq", args),
+  ncflint: (args) => ncoWrites("ncflint", args), ncjoin: (args) => ncoWrites("ncjoin", args),
+  wgrib2: wgribWrites,
+  grib_copy: geoLastOperand({ w: 1, B: 1 }),
+  bufr_copy: geoLastOperand({ w: 1, B: 1 }),
+  grib_set: geoLastOperand({ s: 1, w: 1, B: 1 }),
+  grib_to_netcdf: geoNamedOutput({ o: 1, D: 1, S: 1, u: 1, k: 1 }, ["o"]),
+  h5repack: (args) => {
+    const takes = { f: 1, l: 1, t: 1, m: 1, e: 1, i: 1, o: 1, input: 1, output: 1 };
+    const scan = geoScan(args, takes);
+    const named = geoNamed(scan, "o", "output");
+    if (named.length) return geoTargets(named);
+    return scan.operands.length >= 2 ? geoTargets([scan.operands.at(-1)]) : [];
+  },
+  h5copy: geoNamedOutput({ i: 1, input: 1, o: 1, output: 1, s: 1, d: 1, f: 1, p: 1 }, ["o", "output"]),
+  h5jam: geoNamedOutput({ i: 1, u: 1, o: 1 }, ["o"]),
+  h5unjam: geoNamedOutput({ i: 1, o: 1 }, ["o"]),
+  ncgen: geoNamedOutput({ o: 1, k: 1, l: 1, d: 1, V: 1 }, ["o"]),
+  ncgen3: geoNamedOutput({ o: 1, b: 1, c: 1, f: 1, n: 1, v: 1 }, ["o"]),
+  qgis_process: (args) => geoTargets(args.flatMap((word) => {
+    const match = /^--?OUTPUT(?:_\w+)?=(.+)$/.exec(word);
+    return match && match[1] !== "TEMPORARY_OUTPUT" ? [match[1]!] : [];
+  })),
+  whitebox_tools: geoNamedOutput(
+    { r: 1, run: 1, i: 1, input: 1, o: 1, output: 1, wd: 1 }, ["o", "output"], true),
+  whitebox: geoNamedOutput(
+    { r: 1, run: 1, i: 1, input: 1, o: 1, output: 1, wd: 1 }, ["o", "output"], true),
+  saga_cmd: (args) => geoTargets(geoNamed(
+    geoScan(args, { INPUT: 1, OUTPUT: 1, RESULT: 1, OUT: 1, GRID: 1, SHAPES: 1, TABLE: 1, POINTS: 1, LINES: 1, POLYGONS: 1, DEM: 1, ELEVATION: 1, TARGET: 1, FILE: 1 }, true),
+    "OUTPUT", "RESULT", "OUT")),
+  pgsql2shp: geoNamedOutput({ f: 1, h: 1, u: 1, P: 1, p: 1, b: 1, g: 1 }, ["f"]),
+  shp2img: geoNamedOutput({ m: 1, o: 1, e: 4, s: 2, l: 1, i: 1, d: 1 }, ["o"]),
+};
+
+/** The LAStools utilities, read through the same named-output rule. */
+const LAS_TOOLS = new Set([
+  "las2las", "las2dem", "las2iso", "las2txt", "lasboundary", "lascanopy", "lasclassify", "lasclip",
+  "lascolor", "lascontrol", "lasdatum", "lasdiff", "lasdivide", "lasduplicate", "lasgrid", "lasground",
+  "lasheight", "lasindex", "lasinfo", "laslayers", "lasmerge", "lasnoise", "lasoptimize", "lasoverage",
+  "lasprecision", "lasprobe", "lasreturn", "lassort", "lassplit", "lastile", "laszip", "txt2las",
+]);
+
+/**
+ * The file a geospatial or earth-science tool writes in one segment, if it is one: a dry run, help and
+ * version write nothing, and a GRASS export module writes its `output=` dataset.
+ */
+function geoWrites(words: string[]): string[] {
+  const [verb, ...args] = geoCommand(words);
+  if (verb === undefined || geoAsking(args) || geoDry(args)) return [];
+  if (/^[rv]3?\.out\./.test(verb)) {
+    return geoTargets(args.flatMap((word) => {
+      const match = /^output=(.+)$/.exec(word);
+      return match ? [match[1]!] : [];
+    }));
+  }
+  if (LAS_TOOLS.has(verb)) return lasWrites(verb, args);
+  const tool = GEO_TOOLS[verb];
+  return tool === undefined ? [] : geoTargets(tool(args));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a geospatial or earth-science tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...geoWrites(words)]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
