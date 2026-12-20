@@ -16,6 +16,12 @@ describe("poetry packages discovery", () => {
       expect(auditExternalServices(root).scannedFiles).toBe(3);
       fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\nname = "x"\n\n[tool.other]\npackages = [{ include = "pkgthree" }]\n');
       expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry] # main package\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry ]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\n# packages = [{ include = "pkgthree" }, { include = "pkgtwo", from = "libs" }]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
