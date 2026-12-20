@@ -113,7 +113,9 @@ function wellFormedGif(bytes: Uint8Array): boolean {
   const header = ascii(bytes, 0, 6);
   if (header !== "GIF87a" && header !== "GIF89a") return false;
   if (bytes.length < 14) return false;
-  if (at(bytes, 6) + (at(bytes, 7) << 8) === 0 || at(bytes, 8) + (at(bytes, 9) << 8) === 0) return false;
+  const canvasWidth = at(bytes, 6) + (at(bytes, 7) << 8);
+  const canvasHeight = at(bytes, 8) + (at(bytes, 9) << 8);
+  if (canvasWidth === 0 || canvasHeight === 0) return false;
   let offset = 13;
   if (at(bytes, 10) & 0x80) offset += 3 * 2 ** ((at(bytes, 10) & 0x07) + 1);
   const subBlocks = () => {
@@ -138,7 +140,11 @@ function wellFormedGif(bytes: Uint8Array): boolean {
       if (!subBlocks()) return false;
     } else if (block === 0x2c) {
       if (offset + 10 > bytes.length) return false;
-      if (at(bytes, offset + 5) + (at(bytes, offset + 6) << 8) === 0 || at(bytes, offset + 7) + (at(bytes, offset + 8) << 8) === 0) return false;
+      const width = at(bytes, offset + 5) + (at(bytes, offset + 6) << 8);
+      const height = at(bytes, offset + 7) + (at(bytes, offset + 8) << 8);
+      if (width === 0 || height === 0) return false;
+      if (at(bytes, offset + 1) + (at(bytes, offset + 2) << 8) + width > canvasWidth) return false;
+      if (at(bytes, offset + 3) + (at(bytes, offset + 4) << 8) + height > canvasHeight) return false;
       hasGraphic = true;
       const packed = at(bytes, offset + 9);
       offset += 10;
