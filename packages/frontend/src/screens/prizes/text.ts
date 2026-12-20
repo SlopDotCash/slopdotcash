@@ -41,7 +41,10 @@ const refusals: Readonly<Record<string, string>> = {
 
 export const refusedText = (refusal: string) => `Slop refused these picks: ${(Object.hasOwn(refusals, refusal) ? refusals[refusal] : undefined) ?? refusal.replaceAll("_", " ")}. Check them and submit again.`;
 
-export const dateOf = (seconds: number) => formatDate(new Date(seconds * 1000).toISOString());
+export const dateOf = (seconds: number) => {
+  const date = new Date(seconds * 1000);
+  return Number.isFinite(date.getTime()) ? formatDate(date.toISOString()) : "—";
+};
 
 export const amountOf = (pot: PrizePot, minor: string | bigint) => {
   const token = prizeTokenOf(pot.network, pot.token);
