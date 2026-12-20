@@ -109,11 +109,20 @@ function reviewFacts(review: WireReview, state: ReviewState): ReviewFacts {
   return { author: review.author, state, submittedAt: review.submittedAt === null ? -1 : millisOf(review.submittedAt), body: review.body, inlineCommentCount: review.inlineCommentCount }
 }
 
+export function compareAssembledReviewOrder(left: { readonly submittedAt: string | null; readonly id: string }, right: { readonly submittedAt: string | null; readonly id: string }): number {
+  if (left.submittedAt === null || right.submittedAt === null) {
+    if (left.submittedAt === right.submittedAt) return compareCodeUnits(left.id, right.id)
+    return left.submittedAt === null ? -1 : 1
+  }
+  const leftAt = millisOf(left.submittedAt)
+  const rightAt = millisOf(right.submittedAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return leftAt - rightAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return compareCodeUnits(left.id, right.id)
+}
+
 function compareReviews(left: WireReview, right: WireReview) {
-  if (left.submittedAt === right.submittedAt) return left.id.localeCompare(right.id, "en")
-  if (left.submittedAt === null) return -1
-  if (right.submittedAt === null) return 1
-  return left.submittedAt.localeCompare(right.submittedAt)
+  return compareAssembledReviewOrder(left, right)
 }
 
 function uniqueReviews(reviews: ReadonlyArray<WireReview>) {
@@ -236,12 +245,16 @@ function scoredSource(event: ScoreEvent, sources: AttributionSources, order: Sco
   return { source, rank: automated ? [2, pull, 0, [...pullSources.keys()].indexOf(source.id)] : [2, pull, 1, millisOf(event.occurredAt)] }
 }
 
-function compareScored(left: Scored, right: Scored) {
+export function compareScoredOrder(left: { readonly rank: ReadonlyArray<number>; readonly source: { readonly id: string } }, right: { readonly rank: ReadonlyArray<number>; readonly source: { readonly id: string } }): number {
   for (const [index, value] of left.rank.entries()) {
     const difference = value - (right.rank[index] ?? 0)
     if (difference !== 0) return difference
   }
-  return left.source.id.localeCompare(right.source.id, "en")
+  return compareCodeUnits(left.source.id, right.source.id)
+}
+
+function compareScored(left: Scored, right: Scored) {
+  return compareScoredOrder(left, right)
 }
 
 function scoredSources(ledger: ReadonlyArray<ScoreEvent>, sources: AttributionSources, order: ScoringOrder) {
@@ -341,7 +354,7 @@ effect function attributed(ledger: ReadonlyArray<ScoreEvent>, leaders: ReadonlyA
     ledger: events.map((event) => (event.evidenceBonusBasisPoints ?? 0) > 0 && bonusRun(event, attributions) === null ? withoutBonus(event) : event),
     leaders: withModels(leaders, attributions),
     attributions,
-    invalidAttributionMarkers: invalidMarkers.sort((left, right) => left.sourceId.localeCompare(right.sourceId) || left.reason.localeCompare(right.reason)),
+    invalidAttributionMarkers: invalidMarkers.sort(compareInvalidMarkerOrder),
     attributionCoverage: {
       ...overall.coverage,
       status: coverageStatus(eligibleSourceCount, validSourceCount, invalidSourceCount),
@@ -353,8 +366,16 @@ effect function attributed(ledger: ReadonlyArray<ScoreEvent>, leaders: ReadonlyA
   } satisfies Attributed
 }
 
+export function compareInvalidMarkerOrder(left: { readonly sourceId: string; readonly reason: string }, right: { readonly sourceId: string; readonly reason: string }): number {
+  return compareCodeUnits(left.sourceId, right.sourceId) || compareCodeUnits(left.reason, right.reason)
+}
+
+export function comparePublishedOrder(left: { readonly points: number; readonly source: { readonly number: number }; readonly id: string }, right: { readonly points: number; readonly source: { readonly number: number }; readonly id: string }): number {
+  return right.points - left.points || left.source.number - right.source.number || compareCodeUnits(left.id, right.id)
+}
+
 function publishedOrder(left: ScoreEvent, right: ScoreEvent) {
-  return right.points - left.points || left.source.number - right.source.number || left.id.localeCompare(right.id, "en")
+  return comparePublishedOrder(left, right)
 }
 
 function paymentLedger(ledger: ReadonlyArray<ScoreEvent>, basis: PaymentReviewBasis) {
