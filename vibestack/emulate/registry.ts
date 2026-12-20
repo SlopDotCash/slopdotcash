@@ -1037,7 +1037,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   if (fs.existsSync(cargoPath)) {
     try {
       const cargoText = fs.readFileSync(cargoPath, "utf8");
-      const members = parseTomlStringArray(cargoText, /^\[workspace\]$/i, "members");
+      const members = parseTomlStringArray(cargoText, /^\[workspace\]$/i, "members", "workspace");
       for (const pat of members) {
         for (const memberDir of expandWorkspacePattern(root, pat)) {
           if (isIgnoredDir(memberDir, ignoreDirs)) continue;
