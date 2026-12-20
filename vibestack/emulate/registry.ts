@@ -962,6 +962,30 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseDenoWorkspaceDirs(root: string): string[] {
+  for (const name of ["deno.json", "deno.jsonc"]) {
+    const denoPath = path.join(root, name);
+    if (!fs.existsSync(denoPath)) continue;
+    try {
+      const text = fs.readFileSync(denoPath, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "");
+      const parsed = JSON.parse(text) as { workspace?: unknown };
+      if (!Array.isArray(parsed.workspace)) return [];
+      const dirs: string[] = [];
+      for (const entry of parsed.workspace) {
+        if (typeof entry !== "string") continue;
+        const rel = normalizeRelPosix(entry.trim());
+        if (rel && !rel.startsWith("..")) dirs.push(rel);
+      }
+      return [...new Set(dirs)];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1073,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const denoDir of parseDenoWorkspaceDirs(root)) {
+    candidate(denoDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
