@@ -287,6 +287,13 @@ describe("shellWrites bioinformatics tools", () => {
     ["samtools sort -o https://example.com/out.bam gen/in.bam", []],
     ["echo samtools sort -o gen/out.bam gen/in.bam", []],
     ["cd gen && samtools index in.bam", ["/repo/gen/in.bam.bai"]],
+    ["constructor gen/out.bam", []],
+    ["toString gen/out.bam", []],
+    ["hasOwnProperty gen/out.bam", []],
+    ["valueOf gen/out.bam", []],
+    ["__proto__ gen/out.bam", []],
+    ["samtools --constructor sort -o gen/out.bam gen/in.bam", ["/repo/gen/out.bam"]],
+    ["cutadapt --constructor -o gen/trimmed.fq gen/reads.fq", ["/repo/gen/trimmed.fq"]],
     ];
     for (const [command, expected] of cases) expect(shellWrites(command, "/repo"), command).toEqual(expected);
   });

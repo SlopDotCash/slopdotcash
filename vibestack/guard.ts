@@ -288,6 +288,10 @@ interface BioScan {
  * read that way too where a tool spells them so, an option that takes several values takes them all, and
  * `--` ends the options. A numbered option (`spades.py -1 gen/r1.fq`) is an option, not a level.
  */
+/** How many values a setting takes, if the tool names it: a prototype word (`--constructor`) names nothing. */
+const bioArity = (takes: Record<string, number>, name: string) =>
+  Object.hasOwn(takes, name) ? takes[name] : undefined;
+
 function bioScan(args: string[], takes: Record<string, number> = {}, singleDash = false): BioScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -295,12 +299,12 @@ function bioScan(args: string[], takes: Record<string, number> = {}, singleDash 
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
     if (optionsEnded || word === "-" || !word.startsWith("-")
-      || (/^-\d/.test(word) && takes[word[1]!] === undefined)) { operands.push(word); continue; }
+      || (/^-\d/.test(word) && bioArity(takes, word[1]!) === undefined)) { operands.push(word); continue; }
     if (word === "--") { optionsEnded = true; continue; }
     if (word.startsWith("--") || (singleDash && word.length > 2)) {
       const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
       const name = eq === -1 ? body : body.slice(0, eq);
-      const count = takes[name];
+      const count = bioArity(takes, name);
       if (count === 0) flags.add(name);
       else if (eq !== -1) record(name, body.slice(eq + 1));
       else if (count !== undefined) {
@@ -312,7 +316,7 @@ function bioScan(args: string[], takes: Record<string, number> = {}, singleDash 
     const letters = word.slice(1);
     for (let i = 0; i < letters.length; i++) {
       const letter = letters[i]!;
-      const count = takes[letter];
+      const count = bioArity(takes, letter);
       if (count === undefined || count === 0) { flags.add(letter); continue; }
       const attached = letters.slice(i + 1).replace(/^=/, "");
       if (attached) record(letter, attached);
@@ -407,12 +411,12 @@ function bioSub(args: string[], takes: Record<string, number> = {}): [string, st
     if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2)];
     if (word.startsWith("--")) {
       const body = word.slice(2), eq = body.indexOf("=");
-      if (eq === -1) at += takes[body] ?? 0;
+      if (eq === -1) at += bioArity(takes, body) ?? 0;
       continue;
     }
     const letters = word.slice(1);
-    const first = [...letters].findIndex((letter) => takes[letter] !== undefined);
-    if (first !== -1 && first === letters.length - 1) at += takes[letters[first]!]!;
+    const first = [...letters].findIndex((letter) => bioArity(takes, letter) !== undefined);
+    if (first !== -1 && first === letters.length - 1) at += bioArity(takes, letters[first]!)!;
   }
   return ["", []];
 }
@@ -1179,7 +1183,7 @@ function bioWrites(words: string[]): string[] {
   const [verb, ...args] = bioCommand(words);
   if (verb === undefined || bioAsking(args) || bioDry(args)) return [];
   if (EMBOSS_TOOLS.has(verb)) return embossWrites(verb, args);
-  const tool = BIO_TOOLS[verb];
+  const tool = Object.hasOwn(BIO_TOOLS, verb) ? BIO_TOOLS[verb] : undefined;
   return tool === undefined ? [] : bioTargets(tool(args));
 }
 
