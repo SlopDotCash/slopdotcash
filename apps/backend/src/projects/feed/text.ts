@@ -29,7 +29,6 @@ export function cleanText(input: unknown, lines: Lines): string {
     .replace(hidden, (found) => (joiners.test(found) ? found : found === "\t" ? " " : ""))
     .replace(markRun, (run) => {
       if ([...run].filter((char) => markChar.test(char)).length <= 4) return run;
-      // Cap at four marks, keeping the joiners between the marks that survive.
       let kept = "";
       let seen = 0;
       for (const char of run) {
