@@ -74,19 +74,24 @@ function reviewIdentity(url: string | undefined): string | undefined {
 }
 
 /** @throws {never} */
+function present(value: string | undefined): string | undefined {
+  return value === undefined || value.trim() === "" ? undefined : value;
+}
+
+/** @throws {never} */
 function sourceOf(row: JournalRow): string {
   const { category, key, sourceId, sourceUrl } = row.award;
-  if (category !== "substantive-review" && category !== "evaluated-contribution") return sourceId ?? key;
+  if (category !== "substantive-review" && category !== "evaluated-contribution") return present(sourceId) ?? key;
   const identity = reviewIdentity(sourceUrl);
   if (identity !== undefined) return `review\0${identity}`;
-  return category === "substantive-review" ? `review\0${(sourceUrl ?? sourceId ?? key).split("#")[0] ?? ""}` : `evaluated\0${key}`;
+  return category === "substantive-review" ? `review\0${(present(sourceUrl) ?? present(sourceId) ?? key).split("#")[0] ?? ""}` : `evaluated\0${key}`;
 }
 
 /** @throws {never} */
 function groupUnitOf(row: JournalRow): string {
   const { category, provisional, workUnitId, sourceId, key } = row.award;
   if (category === "substantive-review" && provisional !== true) return sourceOf(row);
-  return workUnitId ?? sourceId ?? key;
+  return present(workUnitId) ?? present(sourceId) ?? key;
 }
 
 /** @throws {RangeError} */
