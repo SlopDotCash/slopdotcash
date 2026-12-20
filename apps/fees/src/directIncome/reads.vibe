@@ -115,15 +115,23 @@ export effect function directAwards(network: EnabledNetwork) {
   const payments = try rows(PaymentRow, sql`SELECT p.case_id, p.intent, p.prepared_at, r.verified_at FROM security_direct_payments p LEFT JOIN security_direct_payment_receipts r ON r.case_id = p.case_id WHERE json_extract(p.intent, '$.chain') = ${chain} AND EXISTS (SELECT 1 FROM security_direct_transfer_receipts t WHERE t.case_id = p.case_id) ORDER BY p.case_id`)
   const revisions = try rows(RevisionRow, sql`SELECT v.case_id, v.generation, v.intent FROM security_direct_payment_revisions v JOIN security_direct_payments p ON p.case_id = v.case_id WHERE json_extract(p.intent, '$.chain') = ${chain} ORDER BY v.case_id, v.generation`)
   const legs = try rows(LegRow, sql`SELECT t.case_id, t.leg_index, t.evidence FROM security_direct_transfer_receipts t JOIN security_direct_payments p ON p.case_id = t.case_id WHERE json_extract(p.intent, '$.chain') = ${chain} ORDER BY t.case_id, t.leg_index`)
+  const latestOf = new Map<(typeof revisions)[number]["case_id"], (typeof revisions)[number]>()
+  for (const row of revisions) latestOf.set(row.case_id, row)
+  const legsOf = new Map<(typeof legs)[number]["case_id"], Array<(typeof legs)[number]>>()
+  for (const row of legs) {
+    const held = legsOf.get(row.case_id)
+    if (held === undefined) legsOf.set(row.case_id, [row])
+    else held.push(row)
+  }
   const awards: Array<DirectAward> = []
   for (const [index, payment] of payments.entries()) {
     const label = `direct payment ${payment.case_id}`
     const original = try decodedJson(StoredIntent, payment.intent, label)
     if (payment.verified_at !== null) try checkedFee(original, label)
-    const latest = revisions.filter((row) => row.case_id === payment.case_id).at(-1)
+    const latest = latestOf.get(payment.case_id)
     const stored = latest === undefined ? original : try decodedJson(StoredIntent, latest.intent, `${label} successor`)
     const intent = intentOf(model, stored, latest?.generation ?? 0)
-    const paidLegs = legs.filter((row) => row.case_id === payment.case_id)
+    const paidLegs = legsOf.get(payment.case_id) ?? []
     const researcherReceipt = try legOf(model, stored, intent, paidLegs.find((row) => row.leg_index === 0), label)
     const bounty: DirectBounty = {
       ...initial,
