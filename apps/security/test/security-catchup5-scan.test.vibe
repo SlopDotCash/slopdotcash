@@ -44,7 +44,9 @@ function sfnt(trailing: ReadonlyArray<number> = []): Uint8Array {
     view.setUint32(12 + 16 * index + 12, length)
     offset += Math.ceil(length / 4) * 4
   })
-  return Uint8Array.from([...directory, ...new Uint8Array(56), ...new Uint8Array(8), ...trailing])
+  const head = new Uint8Array(56)
+  new DataView(head.buffer).setUint32(12, 0x5f0f3cf5)
+  return Uint8Array.from([...directory, ...head, ...new Uint8Array(8), ...trailing])
 }
 
 function woff(length: number, signature: number): Uint8Array {
