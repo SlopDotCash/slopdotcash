@@ -105,6 +105,7 @@ const DISCOVERY_INDEX_URL = `${PUBLIC_SITE_ORIGIN}/.well-known/agent-skills/inde
 const MAX_SKILL_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const MAX_SKILL_FILE_BYTES = 1024 * 1024;
+const MAX_REGISTRY_RESPONSE_BYTES = 1024 * 1024;
 const ALLOWED_FRONTMATTER_KEYS: ReadonlySet<string> = new Set(["name", "description", "license", "allowed-tools", "metadata"]);
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/u;
 const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
@@ -536,6 +537,30 @@ function writePackages(outDir: string, skills: readonly ValidatedSkill[]): reado
   return written.sort();
 }
 
+async function readRegistryResponseText(response: Response): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (size + value.length > MAX_REGISTRY_RESPONSE_BYTES) {
+      const keep = value.subarray(0, MAX_REGISTRY_RESPONSE_BYTES - size);
+      if (keep.length > 0) chunks.push(keep);
+      await reader.cancel().catch(() => undefined);
+      break;
+    }
+    size += value.length;
+    chunks.push(value);
+  }
+  } finally {
+    reader.releaseLock();
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
 async function submitSkill(
   registry: ResolvedRegistry,
   skill: ValidatedSkill,
@@ -554,7 +579,7 @@ async function submitSkill(
     },
     body: JSON.stringify(payload),
   });
-  const text = await response.text();
+  const text = await readRegistryResponseText(response);
   let parsed: unknown;
   try {
     parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
