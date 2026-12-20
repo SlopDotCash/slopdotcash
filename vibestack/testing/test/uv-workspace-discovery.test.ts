@@ -11,8 +11,12 @@ describe("uv workspace discovery", () => {
       for (const member of ["one", "two", "skip"]) {
         fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
         fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
       }
-      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv.workspace]\nmembers = ["libs/*"]\nexclude = ["libs/skip"]\n');
+      fs.mkdirSync(path.join(root, "libs", "data"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "data", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv.workspace]\nmembers = [".", "libs/*"]\nexclude = ["libs/skip"]\n');
       expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n');
       expect(auditExternalServices(root).scannedFiles).toBe(0);
