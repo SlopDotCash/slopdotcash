@@ -1123,7 +1123,8 @@ function parseTruffleContractsDir(root: string): string | undefined {
     ? [...joinMatch[1]!.matchAll(/(["'`])([^"'`]*)\1/g)].map((segment) => segment[2]!).join("/")
     : match![2]!).trim();
   if (raw === "." || raw === "./") return ".";
-  if (!raw || raw.includes("${") || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) return undefined;
+  if (raw.includes("${")) return "contracts";
+  if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) return undefined;
   const rel = normalizeRelPosix(raw);
   if (!rel || rel.split("/").includes("..")) return undefined;
   return rel;
