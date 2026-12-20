@@ -1113,7 +1113,7 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
   let buf = "";
   const keyRe = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`);
   for (const rawLine of lines) {
-    const line = rawLine.replace(/#.*$/, "");
+    const line = rawLine.replace(/(^|\s)#.*$/, "$1");
     const trimmed = line.trim();
     if (!collecting && /^\[[^\]]+\]$/.test(trimmed)) {
       inSection = sectionRe.test(trimmed);
