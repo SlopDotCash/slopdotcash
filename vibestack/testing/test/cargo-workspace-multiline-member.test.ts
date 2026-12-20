@@ -65,4 +65,24 @@ describe("cargo workspace multiline member (spec/governance.md, \"Story: Complet
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("does not end a multi-line basic member at an escaped triple quote", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cargo-multiline-"));
+    try {
+      for (const crate of ['a"""b', 'e"', "plain"]) {
+        fs.mkdirSync(path.join(root, "crates", crate), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "Cargo.toml"), [
+        "[workspace]",
+        "members = [",
+        '  """crates/a\\"""b""",',
+        '  """crates/e\\"""",',
+        '  "crates/plain",',
+        "]",
+        "",
+      ].join("\n"));
+      expect([...cargoWorkspaceMemberDirs(root)].sort()).toEqual(['crates/a"""b', 'crates/e"', "crates/plain"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
