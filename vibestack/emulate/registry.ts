@@ -962,6 +962,54 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseBazelLocalRepositoryDirs(root: string): string[] {
+  const dirs: string[] = [];
+  for (const name of ["WORKSPACE.bazel", "WORKSPACE", "MODULE.bazel"]) {
+    const filePath = path.join(root, name);
+    if (!fs.existsSync(filePath)) continue;
+    try {
+      const raw = fs.readFileSync(filePath, "utf8");
+      let text = "";
+      let quote = "";
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i]!;
+        if (quote) {
+          text += ch;
+          if (ch === "\\" && i + 1 < raw.length) text += raw[++i];
+          else if (ch === quote) quote = "";
+        } else if (ch === '"' || ch === "'") {
+          quote = ch;
+          text += ch;
+        } else if (ch === "#") {
+          while (i < raw.length && raw[i] !== "\n") i++;
+          text += "\n";
+        } else text += ch;
+      }
+      for (const call of text.matchAll(/\b(?:new_)?local_repository\s*\(/g)) {
+        const start = call.index + call[0].length;
+        let depth = 1;
+        let innerQuote = "";
+        let end = start;
+        for (; end < text.length && depth > 0; end++) {
+          const ch = text[end]!;
+          if (innerQuote) {
+            if (ch === "\\") end++;
+            else if (ch === innerQuote) innerQuote = "";
+          } else if (ch === '"' || ch === "'") innerQuote = ch;
+          else if (ch === "(") depth++;
+          else if (ch === ")") depth--;
+        }
+        const args = text.slice(start, depth === 0 ? end - 1 : end);
+        const dir = /\bpath\s*=\s*"([^"]+)"/.exec(args)?.[1]?.trim();
+        if (!dir || dir.startsWith("/") || /^[A-Za-z]:[\\/]/.test(dir)) continue;
+        const rel = normalizeRelPosix(dir);
+        if (rel && rel !== "." && !rel.split("/").includes("..")) dirs.push(rel);
+      }
+    } catch { /* ignore unreadable Bazel workspace file */ }
+  }
+  return [...new Set(dirs)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1097,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const bazelDir of parseBazelLocalRepositoryDirs(root)) {
+    candidate(bazelDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
