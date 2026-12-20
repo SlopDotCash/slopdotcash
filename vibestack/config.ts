@@ -933,7 +933,9 @@ function scanYamlUnquoted(
   let quote: "'" | '"' | undefined = initialQuote;
   let scalarStart = initialScalarStart;
   let flowDepth = inFlow ? 1 : 0;
-  const brackets: { close: "]" | "}"; literal: boolean }[] = inFlow ? [{ close: "]", literal: false }] : [];
+  const brackets: { close: "]" | "}"; literal: boolean; index: number }[] = inFlow
+    ? [{ close: "]", literal: false, index: -1 }]
+    : [];
   const seedDepth = brackets.length;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
@@ -954,14 +956,35 @@ function scanYamlUnquoted(
     }
     if (onChar(ch, i, brackets.length) === true) return { quote, scalarStart };
     if (ch === "[" || ch === "{") {
-      brackets.push({ close: ch === "[" ? "]" : "}", literal: !scalarStart });
+      // A glob character class does not nest: inside a literal "[...]" a
+      // further "[" (or "{") is a class member, not a new bracket, so
+      // "[[a]" and "[a[b]" close at their single "]" instead of leaving
+      // the class open and swallowing the rest of the flow sequence.
+      const innermost = brackets[brackets.length - 1];
+      if (!(innermost?.literal && innermost.close === "]")) {
+        brackets.push({ close: ch === "[" ? "]" : "}", literal: !scalarStart, index: i });
+      }
       if (scalarStart) {
         flowDepth++;
         scalarStart = true;
       } else {
         scalarStart = false;
       }
-    } else if ((ch === "]" || ch === "}") && brackets.length > seedDepth) {
+    } else if (
+      (ch === "]" || ch === "}") &&
+      brackets.length > seedDepth &&
+      // A "]" in first position in a glob class ("[]a]", "[!]a]") is a
+      // member, not the class close.
+      !(
+        ch === "]" &&
+        brackets[brackets.length - 1]!.literal &&
+        brackets[brackets.length - 1]!.close === "]" &&
+        (i === brackets[brackets.length - 1]!.index + 1 ||
+          (i === brackets[brackets.length - 1]!.index + 2 &&
+            (text[brackets[brackets.length - 1]!.index + 1] === "!" ||
+              text[brackets[brackets.length - 1]!.index + 1] === "^")))
+      )
+    ) {
       let match = -1;
       for (let j = brackets.length - 1; j >= seedDepth; j--) {
         if (!brackets[j]!.literal) break;

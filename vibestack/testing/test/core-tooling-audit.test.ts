@@ -317,6 +317,14 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("packages: [a{b,'c}/*, apps/*]\n")).toEqual(["a{b,'c}/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [a[b,'c]/*, apps/*]\n")).toEqual(["a[b,'c]/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [a[b, 'c']/*, apps/*]\n")).toEqual(["a[b, 'c']/*", "apps/*"]);
+    // A glob character class does not nest: "[" inside a class is a member
+    // and a first-position "]" is a member too, so these close at their
+    // single class "]" instead of swallowing the rest of the flow sequence.
+    expect(parsePnpmWorkspacePackages("packages: [src/[[a]/*.ts, apps/*]\n")).toEqual(["src/[[a]/*.ts", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [src/[a[b]/*.ts, apps/*]\n")).toEqual(["src/[a[b]/*.ts", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [src/[]a]/*.ts, apps/*]\n")).toEqual(["src/[]a]/*.ts", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [src/[!]a]/*.ts, apps/*]\n")).toEqual(["src/[!]a]/*.ts", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [src/[[]/*.ts, apps/*]\n")).toEqual(["src/[[]/*.ts", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: &x [apps/*, 'a # b/*']\n")).toEqual(["apps/*", "a # b/*"]);
     expect(parsePnpmWorkspacePackages("packages: !!seq [apps/*]\n")).toEqual(["apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: &members !!seq [modules/*]\n")).toEqual(["modules/*"]);
