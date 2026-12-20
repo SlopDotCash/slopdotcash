@@ -962,6 +962,36 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseBuckCellDirs(root: string): string[] {
+  const dirs: string[] = [];
+  for (const name of [".buckconfig", ".buckconfig.local"]) {
+    const configPath = path.join(root, name);
+    if (!fs.existsSync(configPath)) continue;
+    let text: string;
+    try {
+      text = fs.readFileSync(configPath, "utf8");
+    } catch {
+      continue;
+    }
+    let inCells = false;
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.replace(/[#;].*$/, "").trim();
+      if (!line) continue;
+      if (line.startsWith("[")) {
+        inCells = /^\[cells\]$/.test(line);
+        continue;
+      }
+      if (!inCells) continue;
+      const match = /^[A-Za-z0-9_-]+\s*=\s*(\S+)\s*$/.exec(line);
+      const raw = match?.[1]?.trim();
+      if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+      const rel = normalizeRelPosix(raw);
+      if (rel && rel !== "." && !rel.split("/").includes("..")) dirs.push(rel);
+    }
+  }
+  return [...new Set(dirs)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1079,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const cellDir of parseBuckCellDirs(root)) {
+    candidate(cellDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
