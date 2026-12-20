@@ -273,11 +273,393 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** One site or documentation generator command's arguments read as the tool reads them: operands and each option's values. */
+interface SiteScan {
+  operands: string[];
+  options: Map<string, string[]>;
+}
+
+/**
+ * Scan a generator's arguments past its settings' values, so `hugo --baseURL https://x.test/gen/`,
+ * `mkdocs build -f docs/mkdocs.yml` and `asciidoctor -a toc guide.adoc` write only what they name:
+ * `--destination=gen`, `--destination gen` and `-dgen` all name the same setting, and `--` ends the options.
+ * A setting that takes two values (`javadoc -group NAME PACKAGES`) swallows both.
+ */
+function siteScan(args: string[], longValues: Set<string>, shortValues: string, pairValues = new Set<string>()): SiteScan {
+  const operands: string[] = [], options = new Map<string, string[]>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) record(name, word.slice(eq + 1));
+      else if (longValues.has(name) && args[at + 1] !== undefined) record(name, args[++at]!);
+      else record(name, "");
+      if (pairValues.has(name) && args[at + 1] !== undefined) record(name, args[++at]!);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (!shortValues.includes(letter)) { record(letter, ""); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else if (args[at + 1] !== undefined) record(letter, args[++at]!);
+      else record(letter, "");
+      break;
+    }
+  }
+  return { operands, options };
+}
+
+/** A segment's command with a delegating runner taken off its front: `pnpm exec hugo …`, `uv run mkdocs …`, `bundle exec jekyll …`, `python3 -m mkdocs …`. */
+function siteCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      for (at++; words[at]?.startsWith("-"); at++) if (RUNNER_VALUES.has(words[at]!)) at++;
+      if (/^(?:exec|dlx|run|run-script|x)$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    if (/^(?:uv|pipx|poetry|hatch)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    if (/^python[\d.]*$/.test(verb) && words[at + 1] === "-m" && /^(?:mkdocs|sphinx|pelican|pdoc)$/.test(words[at + 2] ?? "")) {
+      const module = words[at + 2] === "sphinx" ? "sphinx-build" : words[at + 2]!;
+      return [module, ...words.slice(at + 3)];
+    }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
+  return rest;
+}
+
+/** The last value an option was given, under any of its spellings. */
+const siteOption = ({ options }: SiteScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []).filter(Boolean).at(-1);
+/** Whether an option was given at all, under any of its spellings. */
+const siteFlag = ({ options }: SiteScan, ...names: string[]) => names.some((name) => options.has(name));
+/** An output name the guard can place: not stdout, and not a shell expansion it cannot resolve. */
+const sitePlaced = (name: string | undefined): name is string => !!name && name !== "-" && !/[$`]/.test(name);
+
+/**
+ * One site or documentation generator: the subcommands that build (none when the bare command builds, and a
+ * serve command only where serving writes the site to disk), the directory a build writes by default, the
+ * options that move it, and the options that take a value so their values are never read as operands.
+ */
+interface SiteTool {
+  build?: Set<string>;
+  out?: string;
+  outLong?: string[];
+  outShort?: string;
+  /** The operand that names the project directory the default output sits in. */
+  rootOperand?: number;
+  /** The option that names the project directory the default output sits in. */
+  rootLong?: string[];
+  rootShort?: string;
+  longValues: Set<string>;
+  shortValues: string;
+  help: string[];
+}
+
+const SITE_TOOLS: Record<string, SiteTool> = {
+  hugo: {
+    out: "public", outLong: ["destination"], outShort: "d", rootLong: ["source"], rootShort: "s",
+    longValues: new Set(["destination", "source", "config", "configDir", "environment", "baseURL", "theme", "themesDir", "layoutDir", "contentDir", "dataDir", "staticDir", "archetypeDir", "assetDir", "cacheDir", "logFile", "port", "bind", "renderSegments", "clock"]),
+    shortValues: "dscebtlw", help: ["help", "h"],
+  },
+  jekyll: {
+    build: new Set(["build", "b", "serve", "s"]), out: "_site", outLong: ["destination"], outShort: "d",
+    longValues: new Set(["destination", "source", "config", "layouts", "plugins", "port", "host", "baseurl", "limit_posts", "show-dir-listing", "ssl-cert", "ssl-key"]),
+    shortValues: "dspH", help: ["help", "h", "version", "v"],
+  },
+  mkdocs: {
+    build: new Set(["build", "gh-deploy"]), out: "site", outLong: ["site-dir"], outShort: "d",
+    longValues: new Set(["site-dir", "config-file", "theme", "theme-dir", "dev-addr", "remote-branch", "remote-name", "message"]),
+    shortValues: "dfa", help: ["help", "h", "version", "V"],
+  },
+  docusaurus: {
+    build: new Set(["build"]), out: "build", outLong: ["out-dir"], rootOperand: 0,
+    longValues: new Set(["out-dir", "config", "locale", "port", "host"]),
+    shortValues: "pH", help: ["help", "h", "version", "V"],
+  },
+  astro: {
+    build: new Set(["build"]), out: "dist", outLong: ["outDir"], rootLong: ["root"],
+    longValues: new Set(["outDir", "root", "config", "port", "host", "mode", "site", "base", "adapter"]),
+    shortValues: "", help: ["help", "h", "version", "v"],
+  },
+  vitepress: {
+    build: new Set(["build"]), out: ".vitepress/dist", outLong: ["outDir"], rootOperand: 0,
+    longValues: new Set(["outDir", "base", "port", "host", "target", "minify", "assetsDir"]),
+    shortValues: "", help: ["help", "h", "version", "v"],
+  },
+  vuepress: {
+    build: new Set(["build"]), out: ".vuepress/dist", outLong: ["dest", "outDir"], outShort: "d", rootOperand: 0,
+    longValues: new Set(["dest", "outDir", "config", "port", "host", "base", "temp", "cache"]),
+    shortValues: "dpH", help: ["help", "h", "version", "v"],
+  },
+  rspress: {
+    build: new Set(["build"]), out: "doc_build",
+    longValues: new Set(["config", "port", "host"]),
+    shortValues: "c", help: ["help", "h", "version", "v"],
+  },
+  eleventy: {
+    out: "_site", outLong: ["output"],
+    longValues: new Set(["output", "input", "config", "pathprefix", "formats", "port", "watch-target", "loader", "to", "from", "name", "description"]),
+    shortValues: "", help: ["help", "h", "version", "v"],
+  },
+  zola: {
+    build: new Set(["build"]), out: "public", outLong: ["output-dir"], outShort: "o", rootLong: ["root"], rootShort: "r",
+    longValues: new Set(["output-dir", "root", "config", "base-url", "interface", "port", "output-dir", "theme"]),
+    shortValues: "orc", help: ["help", "h", "version", "V"],
+  },
+  pelican: {
+    out: "output", outLong: ["output"], outShort: "o",
+    longValues: new Set(["output", "settings", "theme", "theme-path", "port", "bind", "cache-path", "extra-settings", "fatal", "log-handler"]),
+    shortValues: "ostp", help: ["help", "h", "version", "v"],
+  },
+  hexo: {
+    build: new Set(["generate", "g"]), out: "public", rootLong: ["cwd"],
+    longValues: new Set(["cwd", "config", "port", "ip", "log", "setup", "repo", "message"]),
+    shortValues: "p", help: ["help", "h", "version", "v"],
+  },
+  gatsby: {
+    build: new Set(["build"]), out: "public",
+    longValues: new Set(["port", "host", "https", "cert-file", "key-file", "ca-file"]),
+    shortValues: "pH", help: ["help", "h", "version", "v"],
+  },
+  next: {
+    build: new Set(["build"]), out: ".next", rootOperand: 0,
+    longValues: new Set(["port", "hostname", "experimental-https", "experimental-https-key", "experimental-https-cert", "experimental-https-ca", "experimental-build-mode"]),
+    shortValues: "pH", help: ["help", "h", "version", "v"],
+  },
+  nuxt: {
+    build: new Set(["build", "generate"]), out: ".output",
+    longValues: new Set(["cwd", "dotenv", "port", "host", "logLevel", "preset", "template", "registry", "package-manager"]),
+    shortValues: "", help: ["help", "h", "version", "v"],
+  },
+  nuxi: {
+    build: new Set(["build", "generate"]), out: ".output", rootOperand: 0,
+    longValues: new Set(["cwd", "dotenv", "port", "host", "logLevel", "preset", "template", "registry"]),
+    shortValues: "", help: ["help", "h", "version", "v"],
+  },
+  antora: {
+    out: "build/site", outLong: ["to-dir"],
+    longValues: new Set(["to-dir", "attribute", "extension", "log-level", "log-format", "log-failure-level", "cache-dir", "redirect-facility", "site-url", "title", "start-page", "ui-bundle-url", "generator", "key", "value", "playbook"]),
+    shortValues: "", help: ["help", "h", "version", "v"],
+  },
+  mdbook: {
+    build: new Set(["build", "serve", "watch"]), out: "book", outLong: ["dest-dir"], outShort: "d", rootOperand: 0,
+    longValues: new Set(["dest-dir", "hostname", "port", "library-path"]),
+    shortValues: "dnp", help: ["help", "h", "version", "V"],
+  },
+  nikola: {
+    build: new Set(["build"]), out: "output",
+    longValues: new Set(["config", "parallel", "verbosity"]),
+    shortValues: "", help: ["help", "h", "version"],
+  },
+};
+
+/** The directory a table-driven generator build writes, if this command is one. */
+function siteToolWrites(verb: string, args: string[]): string[] | undefined {
+  const tool = SITE_TOOLS[verb];
+  if (!tool) return undefined;
+  const scan = siteScan(args, tool.longValues, tool.shortValues);
+  if (siteFlag(scan, ...tool.help)) return [];
+  let operands = scan.operands;
+  if (verb === "hugo") {
+    // Hugo builds bare; only `server --renderToDisk` writes besides, and its other subcommands print or scaffold.
+    const sub = operands[0];
+    if (sub !== undefined && !(sub === "server" && siteFlag(scan, "renderToDisk"))) return [];
+    operands = [];
+  } else if (verb === "antora") {
+    if (operands[0] === "generate") operands = operands.slice(1);
+  } else if (tool.build) {
+    if (!tool.build.has(operands[0] ?? "")) return [];
+    if ((verb === "nuxt" || verb === "nuxi") && operands[0] === "generate") {
+      const root = tool.rootOperand === undefined ? undefined : operands[1 + tool.rootOperand];
+      return [root ? path.join(root, ".output/public") : ".output/public"];
+    }
+    operands = operands.slice(1);
+  }
+  if (verb === "eleventy" && siteFlag(scan, "dryrun")) return [];
+  if (verb === "mkdocs") {
+    // MkDocs places the site directory relative to its config file, default or named alike.
+    const config = siteOption(scan, "config-file", "f");
+    const base = config ? path.dirname(config) : ".";
+    const out = siteOption(scan, "site-dir", "d") ?? tool.out!;
+    return sitePlaced(out) ? [path.join(base, out)] : [];
+  }
+  const named = siteOption(scan, ...(tool.outLong ?? []), ...(tool.outShort ? [tool.outShort] : []));
+  if (named !== undefined) return sitePlaced(named) ? [named] : [];
+  if (!tool.out) return [];
+  const root = (tool.rootOperand === undefined ? undefined : operands[tool.rootOperand])
+    ?? siteOption(scan, ...(tool.rootLong ?? []), ...(tool.rootShort ? [tool.rootShort] : []));
+  return [root && sitePlaced(root) ? path.join(root, tool.out) : tool.out];
+}
+
+/** Sphinx: `sphinx-build [options] sourcedir outputdir`, with the doctree cache and warning file beside it. */
+function sphinxWrites(args: string[]): string[] {
+  const scan = siteScan(args,
+    new Set(["builder", "doctree-dir", "conf-dir", "warning-file", "jobs", "define", "tag", "html-define", "nitpicky", "color"]),
+    "bdcwjD tA".replace(/ /g, ""));
+  if (siteFlag(scan, "help", "h", "version")) return [];
+  const out = scan.operands[1];
+  if (!sitePlaced(out)) return [];
+  const side = [siteOption(scan, "d"), siteOption(scan, "w")].filter(sitePlaced);
+  return [out, ...side];
+}
+
+/** TypeDoc: HTML in `docs/` by default, a JSON file instead when `--json` stands alone, nothing under `--emit none`. */
+function typedocWrites(args: string[]): string[] {
+  const scan = siteScan(args,
+    new Set(["out", "html", "json", "emit", "name", "options", "tsconfig", "entryPoints", "entryPointStrategy", "readme", "theme", "plugin", "media", "exclude", "externalPattern", "logLevel", "validation", "navigationLinks", "sidebarLinks", "customCss", "customJs", "markedOptions", "sort", "kindSortOrder", "visibilityFilters", "outputs", "output", "lang", "locales", "hostedBaseUrl", "sourceLinkTemplate", "gitRevision", "gitRemote", "basePath", "excludeTags", "excludeCategories", "categoryOrder", "groupOrder", "defaultCategory", "htmlGenerator", "blockTags", "inlineTags", "modifierTags", "intentionallyNotExported", "externalSymbolLinkMappings", "packageOptions", "compilerOptions", "highlightLanguages", "ignoredHighlightLanguages", "typePrintWidth", "searchCategoryBoosts", "searchGroupBoosts", "searchFieldBoosts"]),
+    "");
+  if (siteFlag(scan, "help", "h", "version", "v")) return [];
+  if (siteOption(scan, "emit") === "none") return [];
+  const out = siteOption(scan, "out", "html");
+  const json = siteOption(scan, "json");
+  const writes = [out ?? (json ? undefined : "docs"), json].filter(sitePlaced);
+  return writes;
+}
+
+/** AsciiDoctor: each input rendered beside itself under the backend's extension, in `-D`'s directory, or as `-o`'s file. */
+function asciidoctorWrites(verb: string, args: string[]): string[] {
+  const scan = siteScan(args,
+    new Set(["out-file", "destination-dir", "base-dir", "attribute", "require", "backend", "doctype", "template-dir", "template-require", "section-numbers", "failure-level", "log-level", "trace", "timings", "safe-mode", "safe", "embedded", "no-header-footer", "header-footer", "sourcemap", "catalog-assets", "version", "help"]),
+    "oDBarbdet");
+  if (siteFlag(scan, "version", "V", "help", "h")) return [];
+  const named = siteOption(scan, "out-file", "o");
+  if (named !== undefined) return sitePlaced(named) ? [named] : [];
+  const backend = siteOption(scan, "backend", "b") ?? (verb === "asciidoctor-pdf" ? "pdf" : verb === "asciidoctor-epub3" ? "epub" : "html5");
+  const extension = backend.startsWith("docbook") ? ".xml" : backend === "manpage" ? ".1" : backend === "pdf" ? ".pdf" : backend.startsWith("epub") ? ".epub" : ".html";
+  const dest = siteOption(scan, "destination-dir", "D");
+  return scan.operands.filter((input) => input !== "-" && sitePlaced(input)).map((input) => {
+    const rendered = path.basename(input).replace(/\.[^.]*$/, "") + extension;
+    return dest && sitePlaced(dest) ? path.join(dest, rendered) : path.join(path.dirname(input), rendered);
+  });
+}
+
+/** Doxygen: HTML in `html/` by default; `-g` writes a config file and `-u` rewrites one, while `-x` only prints. */
+function doxygenWrites(args: string[]): string[] {
+  const scan = siteScan(args, new Set(), "gux");
+  if (siteFlag(scan, "v", "h", "help", "version")) return [];
+  for (const letter of ["g", "u"]) {
+    if (!siteFlag(scan, letter)) continue;
+    const named = siteOption(scan, letter) ?? scan.operands[0] ?? "Doxyfile";
+    return sitePlaced(named) ? [named] : [];
+  }
+  if (siteFlag(scan, "x")) return [];
+  return ["html"];
+}
+
+/** rustdoc and `cargo doc`: HTML in `doc/` or the target directory's `doc/`. */
+function rustdocWrites(verb: string, args: string[]): string[] {
+  if (verb === "cargo") {
+    const scan = siteScan(args,
+      new Set(["target-dir", "manifest-path", "package", "features", "target", "jobs", "color", "config", "message-format", "timings", "future-incompat-report", "bin", "example", "bench", "exclude"]),
+      "pjZ");
+    if (scan.operands[0] !== "doc" || siteFlag(scan, "help", "h", "version", "V")) return [];
+    const target = siteOption(scan, "target-dir");
+    if (target) return sitePlaced(target) ? [path.join(target, "doc")] : [];
+    const manifest = siteOption(scan, "manifest-path");
+    return [manifest && sitePlaced(manifest) ? path.join(path.dirname(manifest), "target/doc") : "target/doc"];
+  }
+  const scan = siteScan(args,
+    new Set(["out-dir", "crate-name", "crate-type", "edition", "extern", "library-path", "output-format", "default-theme", "themes", "extend-css", "extend-js", "markdown-css", "markdown-before-content", "markdown-after-content", "html-before-content", "html-after-content", "html-in-header", "passes", "plugins", "test-args", "target", "sysroot", "resource-suffix", "index-page", "static-root-path", "extern-html-root-url", "extern-html-root-takes-precedence", "extern-map", "remap-path-prefix", "emit", "codegen", "diagnostic-width", "error-format", "cap-lints", "allow", "warn", "deny", "forbid", "show-type-layout", "crate-version", "scrape-examples-output-path", "scrape-examples-target-path", "playground-url", "run", "no-run", "test-builder", "cfg", "check-cfg", "crate-attr"]),
+    "Ll");
+  if (siteFlag(scan, "help", "h", "version", "V", "test")) return [];
+  const out = siteOption(scan, "out-dir") ?? "doc";
+  return sitePlaced(out) ? [out] : [];
+}
+
+/** Javadoc: HTML in `-d`'s directory, or the current directory; its options are single-dash words. */
+function javadocWrites(args: string[]): string[] {
+  const values = new Set(["-d", "-sourcepath", "-classpath", "-cp", "-bootclasspath", "-extdirs", "-windowtitle", "-doctitle", "-header", "-footer", "-bottom", "-link", "-linkoffline", "-tag", "-taglet", "-tagletpath", "-exclude", "-subpackages", "-source", "-encoding", "-charset", "-docencoding", "-locale", "-overview", "-stylesheetfile", "-doclet", "-docletpath", "-group", "-Xdoclint", "-Xmaxwarns", "-Xmaxerrs", "-module-path", "-module-source-path", "-add-modules", "-limit-modules", "-release", "-profile", "-sourcetab", "-keywords", "-meta", "-noqualifier", "-qualifier", "-since", "-splitindex", "-use", "-version", "-author", "-nodeprecated", "-nodeprecatedlist", "-notimestamp", "-quiet", "-verbose", "-help", "-helpfile", "-html5", "-javafx", "-serialwarn", "-X"]);
+  let out: string | undefined;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "-version" || word === "--version" || word === "-help" || word === "--help" || word === "-h") return [];
+    if (word === "-d" || word.startsWith("-d") && word.length > 2 && !word.startsWith("-doc")) {
+      out = word === "-d" ? args[++at] : word.slice(2);
+      continue;
+    }
+    if (values.has(word)) { at += word === "-group" || word === "-linkoffline" ? 2 : 1; continue; }
+    if (/^-[A-Za-z][\w-]*=/.test(word)) continue;
+  }
+  const placed = out ?? ".";
+  return sitePlaced(placed) ? [placed] : [];
+}
+
+/** The generators whose shape is their own: an operand output, a derived name, or only an explicit output. */
+function siteSpecialWrites(verb: string, args: string[]): string[] | undefined {
+  switch (verb) {
+    case "sphinx-build": return sphinxWrites(args);
+    case "typedoc": return typedocWrites(args);
+    case "asciidoctor": case "asciidoctor-pdf": case "asciidoctor-epub3": case "asciidoctor-revealjs": return asciidoctorWrites(verb, args);
+    case "doxygen": return doxygenWrites(args);
+    case "rustdoc": case "cargo": return rustdocWrites(verb, args);
+    case "javadoc": return javadocWrites(args);
+    case "pdoc": {
+      const scan = siteScan(args, new Set(["output-dir", "template-dir", "favicon", "logo", "logo-link", "docformat", "math", "mermaid", "footer-text", "host", "port", "external-links", "link-prefix", "config"]), "odp");
+      if (siteFlag(scan, "help", "h", "version", "v")) return [];
+      const out = siteOption(scan, "output-dir", "o") ?? (siteFlag(scan, "html") ? "html" : undefined);
+      return sitePlaced(out) ? [out] : [];
+    }
+    case "honkit": case "gitbook": {
+      const scan = siteScan(args, new Set(["log", "format", "port", "lrport", "host"]), "p");
+      if (siteFlag(scan, "help", "h", "version", "V")) return [];
+      if (scan.operands[0] !== "build" && scan.operands[0] !== "serve") return [];
+      const out = scan.operands[2] ?? path.join(scan.operands[1] ?? ".", "_book");
+      return sitePlaced(out) ? [out] : [];
+    }
+    case "quarto": {
+      const scan = siteScan(args, new Set(["output-dir", "output", "to", "execute-params", "execute-dir", "port", "host", "log", "log-level", "log-format"]), "");
+      if (siteFlag(scan, "help", "h", "version", "v")) return [];
+      if (scan.operands[0] !== "render") return [];
+      const out = siteOption(scan, "output-dir", "output");
+      return sitePlaced(out) ? [out] : [];
+    }
+    case "lektor": {
+      const scan = siteScan(args, new Set(["output-path", "source", "project", "extra-flag", "host", "port", "flow", "buildstate-path"]), "O");
+      if (siteFlag(scan, "help", "h", "version")) return [];
+      if (scan.operands[0] !== "build") return [];
+      const out = siteOption(scan, "output-path", "O");
+      return sitePlaced(out) ? [out] : [];
+    }
+    default: return undefined;
+  }
+}
+
+/** The directory a site or documentation generator build writes, if this segment runs one. */
+function siteWrites(words: string[]): string[] {
+  const [verb, ...args] = siteCommand(words);
+  if (!verb) return [];
+  return siteSpecialWrites(verb, args) ?? siteToolWrites(verb, args) ?? [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the directory a site or documentation generator build writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...siteWrites(words)]
+      .filter(Boolean).map((target) => path.resolve(dir, target.replace(/^~(?=$|\/)/, os.homedir())));
   });
 }
 
