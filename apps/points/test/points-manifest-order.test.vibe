@@ -1,0 +1,14 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { manifestOrder } from "../src/evaluations/manifests.vibe"
+
+const input = (path: string) => ({ path, text: "" })
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Manifests admit in path code-unit order, not the runtime collation (spec/points/evaluations.md, "Identity, source, work, content and reviewer-per-PR are each awarded once")', () => effect {
+    assert.isTrue("evaluations/Z.json".localeCompare("evaluations/a.json") > 0)
+    assert.isTrue(manifestOrder(input("evaluations/Z.json"), input("evaluations/a.json")) < 0)
+    assert.deepStrictEqual([input("evaluations/a.json"), input("evaluations/Z.json")].sort(manifestOrder).map((item) => item.path), ["evaluations/Z.json", "evaluations/a.json"])
+    assert.strictEqual(manifestOrder(input("evaluations/a.json"), input("evaluations/a.json")), 0)
+  })
+})

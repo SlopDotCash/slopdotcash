@@ -1,7 +1,7 @@
 // spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order"; spec/points/evaluations.md, "Identity, source, work, content and reviewer-per-PR are each awarded once"
 import { sha256Hex } from "@repo/platform/crypto"
 import { RegistryManifests } from "@repo/ports/backend"
-import { isUtcIso, parsedUrl, findRepository } from "../client/snapshot/checks.vibe"
+import { compareCodeUnits, isUtcIso, parsedUrl, findRepository } from "../client/snapshot/checks.vibe"
 import { externalEvidenceProblem, externalSourceId, externalUrlProblem } from "../client/snapshot/external.vibe"
 import { type ScoreEvent, externalPlatforms, externalSourceNumber } from "../client/snapshot/schema.vibe"
 import { instantOf } from "../kernels/records/instants.ts"
@@ -228,13 +228,17 @@ effect function externalEvaluationProjects() {
   return opted
 }
 
+export function manifestOrder(left: ManifestInput, right: ManifestInput) {
+  return compareCodeUnits(left.path, right.path)
+}
+
 export effect function admitManifests(inputs: ReadonlyArray<ManifestInput>, repositories: Repositories) {
   if (inputs.length > maximumEvaluatorAwardFiles) throw new EvaluationRefused({ path: "evaluations", reason: "evaluator award file limit exceeded" })
   const scope: EvaluationScope = { repositories, externalProjects: try externalEvaluationProjects() }
   const machine = try heldRetirement(initial)
   const names: Names = { ids: new Interned(), actors: new Interned(), sources: new Interned(), work: new Interned(), content: new Interned(), pulls: new Interned(), reviewers: new Interned() }
   const admitted: Admitted[] = []
-  for (const input of [...inputs].sort((left, right) => left.path.localeCompare(right.path))) {
+  for (const input of [...inputs].sort(manifestOrder)) {
     const { manifest, identity } = try validated(input, scope)
     const model = modelOf(names, manifest, identity)
     const refused = Effect.as(machine.send({ type: "admitManifest", m: model }), false) catch () => true
