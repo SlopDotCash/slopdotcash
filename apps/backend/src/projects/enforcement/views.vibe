@@ -9,11 +9,39 @@ effect function parsedJson(text: string) {
   return try orDie(Effect.try(() => JSON.parse(text) as unknown))
 }
 
-export effect function recordView(loaded: Records, row: JournalRow, shape: "listed" | "decided") {
-  const banned = loaded.bans.filter((ban) => ban.enforcement_id === row.id).map((ban) => ({ githubId: ban.github_id, githubLogin: ban.github_login }))
-  const reinstated = loaded.releases.filter((release) => release.enforcement_id === row.id).map((release) => ({
+type BanRow = Records["bans"][number]
+type ReleaseRow = Records["releases"][number]
+
+interface RecordIndex {
+  readonly bans: ReadonlyMap<string, ReadonlyArray<BanRow>>
+  readonly releases: ReadonlyMap<string, ReadonlyArray<ReleaseRow>>
+  readonly loginByBan: ReadonlyMap<string, string>
+}
+
+function groupedByEnforcement<R extends { readonly enforcement_id: string }>(rows: ReadonlyArray<R>): ReadonlyMap<string, ReadonlyArray<R>> {
+  const groups = new Map<string, R[]>()
+  for (const row of rows) {
+    const group = groups.get(row.enforcement_id)
+    if (group === undefined) groups.set(row.enforcement_id, [row])
+    else group.push(row)
+  }
+  return groups
+}
+
+function recordIndex(loaded: Records): RecordIndex {
+  const loginByBan = new Map<string, string>()
+  for (const ban of loaded.bans) {
+    const key = `${ban.enforcement_id}\u0000${ban.github_id}`
+    if (!loginByBan.has(key)) loginByBan.set(key, ban.github_login)
+  }
+  return { bans: groupedByEnforcement(loaded.bans), releases: groupedByEnforcement(loaded.releases), loginByBan }
+}
+
+effect function recordViewWith(index: RecordIndex, row: JournalRow, shape: "listed" | "decided") {
+  const banned = (index.bans.get(row.id) ?? []).map((ban) => ({ githubId: ban.github_id, githubLogin: ban.github_login }))
+  const reinstated = (index.releases.get(row.id) ?? []).map((release) => ({
     githubId: release.github_id,
-    githubLogin: loaded.bans.find((ban) => ban.enforcement_id === release.ban_enforcement_id && ban.github_id === release.github_id)?.github_login ?? "",
+    githubLogin: index.loginByBan.get(`${release.ban_enforcement_id}\u0000${release.github_id}`) ?? "",
     banEnforcementId: release.ban_enforcement_id,
   }))
   const review = row.review_assessment_id === null || row.review_malicious_assessment_ids === null ? undefined : { assessmentId: row.review_assessment_id, maliciousAssessmentIds: try parsedJson(row.review_malicious_assessment_ids) }
@@ -46,6 +74,10 @@ export effect function recordView(loaded: Records, row: JournalRow, shape: "list
   return shape === "listed" ? { ...base, createdAt: row.created_at, ...decisions } : { ...base, ...decisions, createdAt: row.created_at }
 }
 
+export effect function recordView(loaded: Records, row: JournalRow, shape: "listed" | "decided") {
+  return try recordViewWith(recordIndex(loaded), row, shape)
+}
+
 export interface ListedManifest {
   readonly status: string
   readonly listingTier: string
@@ -58,7 +90,8 @@ export effect function enforcementState(loaded: Records, projectId: string, mani
   const opening = episode.opening < 0 ? undefined : rows[episode.opening]
   const bans = activeBans(loaded).filter((ban) => ban.projectId === projectId)
   const records: unknown[] = []
-  for (const row of rows) records.push(try recordView(loaded, row, "listed"))
+  const index = recordIndex(loaded)
+  for (const row of rows) records.push(try recordViewWith(index, row, "listed"))
   return {
     state: episode.state,
     appeal: restrictionAppeal(loaded, projectId),
