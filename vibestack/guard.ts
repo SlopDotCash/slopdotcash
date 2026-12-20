@@ -279,26 +279,26 @@ const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe]
  * options whose value is an input to skip over, so `psql -f in.sql` and `pg_restore -d db` write nothing here.
  */
 const DUMP_OUTPUTS: Record<string, { short: string; long: string[]; equalsOnly?: string[]; skipShort?: string; skipLong?: string[] }> = {
-  pg_dump: { short: "f", long: ["--file"], skipShort: "hpUdFjZtTnN", skipLong: ["--host", "--port", "--username", "--dbname", "--format", "--jobs", "--compress", "--table", "--schema"] },
-  pg_dumpall: { short: "f", long: ["--file"], skipShort: "hpUd", skipLong: ["--host", "--port", "--username", "--dbname"] },
-  pg_restore: { short: "f", long: ["--file"], skipShort: "dhpUntILj", skipLong: ["--dbname", "--host", "--port", "--username", "--schema", "--table", "--index", "--use-list", "--jobs"] },
-  pg_basebackup: { short: "D", long: ["--pgdata"], skipShort: "hpUFXc", skipLong: ["--host", "--port", "--username", "--format", "--wal-method", "--checkpoint"] },
-  mysqldump: { short: "r", long: ["--result-file", "--tab"], skipShort: "hPu", skipLong: ["--host", "--port", "--user"] },
-  "mariadb-dump": { short: "r", long: ["--result-file", "--tab"], skipShort: "hPu", skipLong: ["--host", "--port", "--user"] },
-  mysqlpump: { short: "", long: ["--result-file"], skipShort: "hPu", skipLong: ["--host", "--port", "--user"] },
-  psql: { short: "oL", long: ["--output", "--log-file"], skipShort: "cfvhpUd", skipLong: ["--command", "--file", "--variable", "--host", "--port", "--username", "--dbname"] },
-  mysql: { short: "", long: ["--tee"], skipShort: "ehPupD", skipLong: ["--execute", "--host", "--port", "--user", "--password", "--database"] },
-  mariadb: { short: "", long: ["--tee"], skipShort: "ehPupD", skipLong: ["--execute", "--host", "--port", "--user", "--password", "--database"] },
-  mongodump: { short: "o", long: ["--out"], equalsOnly: ["--archive"], skipLong: ["--host", "--port", "--username", "--password", "--db", "--collection", "--query", "--uri"] },
+  pg_dump: { short: "f", long: ["--file"], skipShort: "hpUdFjZtTnNES", skipLong: ["--host", "--port", "--username", "--dbname", "--format", "--jobs", "--compress", "--table", "--schema"] },
+  pg_dumpall: { short: "f", long: ["--file"], skipShort: "hpUdlS", skipLong: ["--host", "--port", "--username", "--dbname"] },
+  pg_restore: { short: "f", long: ["--file"], skipShort: "dhpUntILjPST", skipLong: ["--dbname", "--host", "--port", "--username", "--schema", "--table", "--index", "--use-list", "--jobs"] },
+  pg_basebackup: { short: "D", long: ["--pgdata"], skipShort: "hpUFXcClSTZ", skipLong: ["--host", "--port", "--username", "--format", "--wal-method", "--checkpoint"] },
+  mysqldump: { short: "rT", long: ["--result-file", "--tab"], skipShort: "hPupSw", skipLong: ["--host", "--port", "--user"] },
+  "mariadb-dump": { short: "rT", long: ["--result-file", "--tab"], skipShort: "hPupSw", skipLong: ["--host", "--port", "--user"] },
+  mysqlpump: { short: "", long: ["--result-file"], skipShort: "hPupS", skipLong: ["--host", "--port", "--user"] },
+  psql: { short: "oL", long: ["--output", "--log-file"], skipShort: "cfvhpUdFPRT", skipLong: ["--command", "--file", "--variable", "--host", "--port", "--username", "--dbname"] },
+  mysql: { short: "", long: ["--tee"], skipShort: "ehPupDS", skipLong: ["--execute", "--host", "--port", "--user", "--password", "--database"] },
+  mariadb: { short: "", long: ["--tee"], skipShort: "ehPupDS", skipLong: ["--execute", "--host", "--port", "--user", "--password", "--database"] },
+  mongodump: { short: "o", long: ["--out"], equalsOnly: ["--archive"], skipShort: "hupdcqj", skipLong: ["--host", "--port", "--username", "--password", "--db", "--collection", "--query", "--uri"] },
   bsondump: { short: "", long: ["--outFile"] },
-  "redis-cli": { short: "", long: ["--rdb"], skipShort: "hpan", skipLong: ["--host", "--port", "--pass", "--user"] },
+  "redis-cli": { short: "", long: ["--rdb"], skipShort: "hpanuri", skipLong: ["--host", "--port", "--pass", "--user"] },
   xtrabackup: { short: "", long: ["--target-dir", "--extra-lsndir"], skipLong: ["--host", "--port", "--user", "--password", "--datadir"] },
   mariabackup: { short: "", long: ["--target-dir", "--extra-lsndir"], skipLong: ["--host", "--port", "--user", "--password", "--datadir"] },
   arangodump: { short: "", long: ["--output-directory"], skipLong: ["--server.endpoint", "--server.username", "--server.password", "--server.database"] },
-  slapcat: { short: "l", long: [], skipShort: "fbaH", skipLong: [] },
+  slapcat: { short: "l", long: [], skipShort: "fbaHFnos", skipLong: [] },
   sqlite3: { short: "", long: [], skipLong: ["--init", "--cmd"] },
   duckdb: { short: "", long: [], skipShort: "c", skipLong: ["--init", "--command"] },
-  "clickhouse-client": { short: "", long: [], skipShort: "hq", skipLong: ["--host", "--port", "--user", "--password", "--database", "--query"] },
+  "clickhouse-client": { short: "", long: [], skipShort: "hqpud", skipLong: ["--host", "--port", "--user", "--password", "--database", "--query"] },
   clickhouse: { short: "", long: [], skipLong: ["--host", "--port", "--user", "--password", "--database", "--query"] },
 };
 
@@ -329,20 +329,20 @@ function dumpOptionValues(rest: string[], { short, long, equalsOnly = [], skipSh
 
 /** Where a SQL or dot-command payload writes: `INTO OUTFILE`, `VACUUM INTO`, `COPY … TO`, `EXPORT DATABASE`, `ATTACH`, and sqlite's `.backup`/`.output`/`.save`/`.once`. */
 const SQL_WRITES = [
-  /\binto\s+(?:outfile|dumpfile)\s+'([^']+)'/gi,
-  /\bvacuum\s+into\s+'([^']+)'/gi,
-  /\bcopy\b[^;]*?\bto\s+'([^']+)'/gi,
-  /\bexport\s+database\s+'([^']+)'/gi,
-  /\battach\s+(?:database\s+)?'([^']+)'/gi,
+  /\binto\s+(?:outfile|dumpfile)\s+(['"])([^'"]+)\1/gi,
+  /\bvacuum\s+into\s+(['"])([^'"]+)\1/gi,
+  /\bcopy\b[^;]*?\bto\s+(['"])([^'"]+)\1/gi,
+  /\bexport\s+database\s+(['"])([^'"]+)\1/gi,
+  /\battach\s+(?:database\s+)?(['"])([^'"]+)\1/gi,
 ];
 const SQL_VERBS = new Set(["sqlite3", "duckdb", "mysql", "mariadb", "psql", "clickhouse-client", "clickhouse"]);
 
 function sqlWrites(rest: string[]): string[] {
   const out: string[] = [];
   for (const word of rest) {
-    const dot = /^\.(?:backup|output|save|once)\s+(?:--\w+\s+)?'?([^'\s]+)'?$/.exec(word.trim());
+    const dot = /^\.(?:backup|output|save|once)\s+(?:--\w+\s+)?['"]?([^'"\s]+)['"]?$/.exec(word.trim());
     if (dot && dot[1] !== "stdout" && dot[1] !== "stderr") out.push(dot[1]!);
-    for (const pattern of SQL_WRITES) for (const match of word.matchAll(pattern)) out.push(match[1]!);
+    for (const pattern of SQL_WRITES) for (const match of word.matchAll(pattern)) out.push(match[2]!);
   }
   return out;
 }
@@ -368,7 +368,14 @@ function dumpWrites(verb: string, rest: string[]): string[] {
     if (verb === "etcdctl" && rest[snapshot + 1] === "restore") return dumpOptionValues(rest, { short: "", long: ["--data-dir"] });
     return [];
   }
-  if (verb === "vault" && rest.slice(0, 4).join(" ") === "operator raft snapshot save") return subcommandOperand(rest, 4, new Set());
+  if (verb === "vault") {
+    // Global flags come before the subcommand: `vault -address=https://… operator raft snapshot save <file>`.
+    const valued = new Set(["address", "ca-cert", "ca-path", "client-cert", "client-key", "format", "field", "namespace", "tls-server-name", "wrap-ttl"]);
+    let at = 0;
+    for (; rest[at]?.startsWith("-"); at++) if (valued.has(rest[at]!.replace(/^-+/, "").split("=")[0]!) && !rest[at]!.includes("=")) at++;
+    if (rest.slice(at, at + 4).join(" ") === "operator raft snapshot save") return subcommandOperand(rest, at + 4, new Set());
+    return [];
+  }
   if (verb === "neo4j-admin") return dumpOptionValues(rest, { short: "", long: ["--to-path", "--to"], skipLong: ["--from-path", "--database"] });
   if ((verb === "influxd" || verb === "influx") && rest.includes("backup")) {
     return subcommandOperand(rest, rest.indexOf("backup") + 1, new Set(["-database", "-retention", "-shard", "-start", "-end", "-host", "-port", "--bucket", "--org", "--host", "--token", "--retention-policy"]));
