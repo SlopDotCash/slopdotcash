@@ -2,6 +2,7 @@
 import type { ProjectEvent } from "@repo/settlement/kernels/eventPool";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Result, Schema } from "effect";
+import { railFeeBasisPoints } from "../../../gen/backend__projects.ts";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
@@ -67,8 +68,8 @@ export const ProjectRecord = Schema.Struct({
 }).check(Schema.makeFilter((project) => {
   const fee = project.reward.feeBasisPoints;
   if (fee === undefined) return true;
-  if (project.reward.kind === "external-prize-share") return fee === 1000 || fee === 100;
-  return fee === (project.escrow === undefined ? 100 : 200);
+  if (project.reward.kind === "external-prize-share") return fee === railFeeBasisPoints("PrizeShareRail") || fee === railFeeBasisPoints("UnvaultedPoolRail");
+  return fee === railFeeBasisPoints(project.escrow === undefined ? "UnvaultedPoolRail" : "VaultPoolRail");
 }, { expected: "the reward fee names the rate of its rail still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
