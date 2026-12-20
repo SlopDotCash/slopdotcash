@@ -283,21 +283,17 @@ function assertFundingAddresses(value: unknown, field: string, historical: boole
     const asset = fundingAssetForNetwork(route.network);
     if (asset === undefined || route.asset !== asset) fail(`${routeField} network or asset is unsupported`);
     const storedSentinel = route.network === "solana" && route.address === solanaNativeAsset;
+    const sentinelReplacedAt = typeof route.replacedAt === "string" ? route.replacedAt : null;
     const closedBySuccessor =
       storedSentinel &&
-      typeof route.replacedAt === "string" &&
+      sentinelReplacedAt !== null &&
       value.some(
         (candidate) =>
           isRecord(candidate) &&
           candidate.network === route.network &&
           candidate.asset === route.asset &&
-          // The successor may itself have been rotated away since; the
-          // sentinel stays closed as long as a valid route took effect
-          // exactly when it was replaced. Compare parsed instants, not
-          // raw strings, so the check does not depend on how the same
-          // instant was serialised.
           typeof candidate.effectiveAt === "string" &&
-          Date.parse(candidate.effectiveAt) === Date.parse(route.replacedAt) &&
+          Date.parse(candidate.effectiveAt) === Date.parse(sentinelReplacedAt) &&
           isFundingAddress(candidate.network, candidate.address),
       );
     if (!isFundingAddress(route.network, route.address) && !(storedSentinel && (historical || closedBySuccessor))) fail(`${routeField}.address is invalid`);
