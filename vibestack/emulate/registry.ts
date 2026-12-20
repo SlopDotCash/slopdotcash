@@ -962,6 +962,36 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseMavenModuleDirs(root: string): string[] {
+  const pomPath = path.join(root, "pom.xml");
+  if (!fs.existsSync(pomPath)) return [];
+  let text: string;
+  try {
+    text = fs.readFileSync(pomPath, "utf8");
+  } catch {
+    return [];
+  }
+  const withoutComments = text.replace(/<!--[\s\S]*?-->/g, "");
+  const withoutProfiles = withoutComments.replace(/<profiles>[\s\S]*?<\/profiles>/g, "");
+  const modulesBlock = /<modules>([\s\S]*?)<\/modules>/.exec(withoutProfiles)?.[1];
+  if (!modulesBlock) return [];
+  const modules: string[] = [];
+  for (const match of modulesBlock.matchAll(/<module>([^<]+)<\/module>/g)) {
+    const raw = match[1]!
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, "&")
+      .trim();
+    if (!raw || raw.includes("${") || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+    const rel = normalizeRelPosix(raw);
+    if (!rel || rel === "." || rel.split("/").includes("..")) continue;
+    modules.push(rel);
+  }
+  return [...new Set(modules)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1079,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const mavenMod of parseMavenModuleDirs(root)) {
+    candidate(`${mavenMod}/src/main`);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
