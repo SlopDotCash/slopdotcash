@@ -278,6 +278,8 @@ const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe]
  * (the TeX engines) whose value is a file or directory it writes, the options whose value is an input to skip
  * over, so `hugo -s site -d gen/out` and `pdflatex -interaction=nonstopmode doc.tex` write only what they name,
  * and option values worth capturing because a default output is derived from them (a source root, a format).
+ * Only value-taking options are listed: a boolean flag in a skip list would swallow the operand after it, while
+ * an unlisted option is ignored without consuming the next word, so boolean and optional-value flags stay out.
  */
 interface DocSpec {
   short?: string; long?: string[]; single?: string[];
@@ -288,19 +290,20 @@ const DOC_OUTPUTS: Record<string, DocSpec> = {
   hugo: { short: "d", long: ["--destination"], captureShort: "s", captureLong: ["--source"], skipShort: "bte", skipLong: ["--baseURL", "--config", "--theme", "--environment", "--layoutDir", "--contentDir", "--dataDir", "--staticDir", "--cacheDir"] },
   jekyll: { short: "d", long: ["--destination"], captureShort: "s", captureLong: ["--source"], skipLong: ["--config", "--layouts", "--plugins", "--theme"] },
   mkdocs: { short: "d", long: ["--site-dir"], skipShort: "f", skipLong: ["--config-file", "--theme", "--theme-dir"] },
-  mdbook: { short: "d", long: ["--dest-dir"], skipShort: "o", skipLong: ["--open"] },
+  mdbook: { short: "d", long: ["--dest-dir"] },
   zola: { short: "o", long: ["--output-dir"], captureShort: "r", captureLong: ["--root"], skipShort: "u", skipLong: ["--base-url", "--config"] },
   eleventy: { long: ["--output"], skipLong: ["--input", "--config", "--pathprefix", "--formats", "--port"] },
   "11ty": { long: ["--output"], skipLong: ["--input", "--config", "--pathprefix", "--formats", "--port"] },
   vitepress: { long: ["--outDir", "--out-dir"], skipLong: ["--port", "--base", "--config"] },
-  astro: { long: ["--outDir", "--out-dir"], captureLong: ["--root"], skipLong: ["--config", "--port", "--host"] },
+  astro: { long: ["--outDir", "--out-dir"], captureLong: ["--root"], skipLong: ["--config", "--port"] },
   docusaurus: { long: ["--out-dir", "--outDir"], skipLong: ["--config", "--port", "--host", "--locale"] },
   asciidoctor: { short: "D", long: ["--destination-dir"], captureShort: "bo", captureLong: ["--backend", "--out-file"], skipShort: "ar", skipLong: ["--attribute", "--require", "--doctype", "--base-dir", "--source-dir"] },
   typst: { captureShort: "f", captureLong: ["--format"], skipLong: ["--root", "--font-path", "--input", "--package-path", "--package-cache-path", "--cert", "--diagnostic-format"] },
-  latexmk: { single: ["outdir", "output-directory", "auxdir", "aux-directory"], long: ["--outdir", "--output-directory", "--auxdir", "--aux-directory"], captureSingle: ["jobname", "outdir", "output-directory"], captureLong: ["--jobname", "--outdir", "--output-directory"], skipSingle: ["pdflatex", "xelatex", "lualatex", "latex", "interaction", "e", "r"], skipLong: ["--pdflatex", "--interaction"] },
+  pandoc: { short: "o", long: ["--output", "--extract-media", "--log"], skipShort: "ftrwVMHBAcL", skipLong: ["--from", "--to", "--template", "--css", "--metadata", "--metadata-file", "--bibliography", "--csl", "--citation-abbreviations", "--reference-doc", "--reference-location", "--defaults", "--data-dir", "--resource-path", "--request-header", "--variable", "--highlight-style", "--syntax-definition", "--pdf-engine", "--pdf-engine-opt", "--filter", "--lua-filter", "--include-in-header", "--include-before-body", "--include-after-body", "--dpi", "--wrap", "--columns", "--toc-depth", "--tab-stop", "--shift-heading-level-by", "--track-changes", "--epub-cover-image", "--epub-metadata"] },
+  latexmk: { single: ["outdir", "output-directory", "auxdir", "aux-directory"], long: ["--outdir", "--output-directory", "--auxdir", "--aux-directory"], captureSingle: ["jobname", "outdir", "output-directory"], captureLong: ["--jobname", "--outdir", "--output-directory"], skipSingle: ["interaction", "e", "r"], skipLong: ["--interaction"] },
   tectonic: { short: "o", long: ["--outdir"], skipLong: ["--outfmt", "--format", "--web-bundle", "--bundle", "--target"] },
-  libreoffice: { long: ["--outdir"], captureLong: ["--convert-to"], skipLong: ["--infilter", "--convert-images-to", "--env", "--language"] },
-  soffice: { long: ["--outdir"], captureLong: ["--convert-to"], skipLong: ["--infilter", "--convert-images-to", "--env", "--language"] },
+  libreoffice: { long: ["--outdir"], captureLong: ["--convert-to"], skipLong: ["--infilter", "--convert-images-to", "--language"] },
+  soffice: { long: ["--outdir"], captureLong: ["--convert-to"], skipLong: ["--infilter", "--convert-images-to", "--language"] },
   unoconv: { short: "o", long: ["--output"], captureShort: "f", captureLong: ["--format"], skipShort: "e", skipLong: ["--export", "--doctype", "--connection", "--template"] },
   abiword: { short: "o", long: ["--to-name"], captureShort: "t", captureLong: ["--to"], skipLong: ["--plugin", "--import-extension", "--export-extension"] },
   ssconvert: { skipLong: ["--export-type", "--import-type", "--export-encoding", "--import-encoding"] },
@@ -313,7 +316,7 @@ const DOC_OUTPUTS: Record<string, DocSpec> = {
   makeinfo: { short: "o", long: ["--output"], skipShort: "I", skipLong: ["--include", "--css-ref", "--init-file", "--macro-expand", "--set-customization-variable"] },
   texi2pdf: { short: "o", long: ["--output"], captureLong: ["--build-dir"], skipShort: "I", skipLong: ["--include", "--command"] },
   texi2dvi: { short: "o", long: ["--output"], captureLong: ["--build-dir"], skipShort: "I", skipLong: ["--include", "--command"] },
-  "sphinx-build": { short: "wd", long: ["--doctree-dir"], skipShort: "bctjaD", skipLong: ["--builder", "--conf-dir", "--jobs", "--tag", "--define", "--nitpicky"] },
+  "sphinx-build": { short: "wd", long: ["--warning-file", "--doctree-dir"], skipShort: "bctjD", skipLong: ["--builder", "--conf-dir", "--jobs", "--tag", "--define"] },
 };
 
 /** One builder command read as getopt reads it: `--output=x`, `--output x`, `-ox`, `-o x`, `-outdir=x` and `-outdir x`, past the input options' values. */
@@ -333,7 +336,7 @@ function docScan(rest: string[], spec: DocSpec): { values: string[]; operands: s
       else if (skipLong.includes(name) && eq === -1) at++;
       continue;
     }
-    if (word.startsWith("-") && word.length > 2) {
+    if (word.startsWith("-") && word.length > 1) {
       const eq = word.indexOf("=");
       const name = eq === -1 ? word.slice(1) : word.slice(1, eq);
       if (single.includes(name) || captureSingle.includes(name) || skipSingle.includes(name)) {
@@ -374,7 +377,7 @@ function texWrites(verb: string, rest: string[]): string[] {
   const spec: DocSpec = {
     single: ["output-directory", "aux-directory"], long: ["--output-directory", "--aux-directory"],
     captureSingle: ["jobname", "output-format", "output-directory"], captureLong: ["--jobname", "--output-format", "--output-directory"],
-    skipSingle: ["interaction", "fmt", "progname", "translate-file", "cnf-line", "mktex", "shell-escape", "recorder"],
+    skipSingle: ["interaction", "fmt", "progname", "translate-file", "cnf-line", "mktex"],
     skipLong: ["--interaction", "--fmt", "--progname", "--translate-file", "--cnf-line", "--mktex"],
   };
   const { values, operands, captured } = docScan(rest, spec);
@@ -471,6 +474,11 @@ function docWrites(verb: string, rest: string[]): string[] {
       if (!input || input === "-") return output && output !== "-" ? [output] : [];
       if (output) return output === "-" ? [] : [output];
       return [derived(input, first(captured, "f", "--format") ?? "pdf")];
+    }
+    case "pandoc": {
+      // Without -o/--output pandoc writes to stdout; --extract-media and --log name files it writes either way.
+      const { values } = docScan(rest, spec!);
+      return values;
     }
     case "pdflatex": case "xelatex": case "lualatex": case "latex": case "platex": case "uplatex": case "luajitlatex":
       return texWrites(verb, rest);
