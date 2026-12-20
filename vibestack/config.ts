@@ -1159,8 +1159,17 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
         if (quote !== "\"" && quote !== "'") continue;
         let value = "";
         for (i++; i < slice.length && slice[i] !== quote; i++) {
-          if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
-          else value += slice[i];
+          if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) {
+            const esc = slice[++i]!;
+            const simple: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", '"': '"', "\\": "\\" };
+            if (esc === "u" || esc === "U") {
+              const hex = slice.slice(i + 1, i + 1 + (esc === "u" ? 4 : 8));
+              if (/^[0-9a-fA-F]+$/.test(hex) && hex.length === (esc === "u" ? 4 : 8)) {
+                value += String.fromCodePoint(Number.parseInt(hex, 16));
+                i += hex.length;
+              } else value += esc;
+            } else value += simple[esc] ?? esc;
+          } else value += slice[i];
         }
         if (value) out.push(value);
       }
