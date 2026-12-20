@@ -1137,7 +1137,15 @@ function normalizeTomlMultilineStrings(text: string): string {
     if (ch === '"' || ch === "'") {
       const triple = ch.repeat(3);
       if (text.startsWith(triple, i)) {
-        const end = text.indexOf(triple, i + 3);
+        let end = -1;
+        if (ch === '"') {
+          for (let j = i + 3; j < text.length; j++) {
+            if (text[j] === "\\") { j++; continue; }
+            if (text.startsWith(triple, j)) { end = j; break; }
+          }
+        } else {
+          end = text.indexOf(triple, i + 3);
+        }
         if (end === -1) { out += text.slice(i); break; }
         let runEnd = end;
         while (runEnd < text.length && text[runEnd] === ch) runEnd++;
