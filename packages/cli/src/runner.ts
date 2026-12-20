@@ -299,7 +299,8 @@ export async function runCli(options: RunCliOptions): Promise<number> {
       emitFailure(options.io, json, "help", `Unexpected positional argument "${helpTail[1]}". Pass one command name to "help".`);
       return 2;
     }
-    if (markerIndex >= 0) {
+    const trailingMarker = passthroughIndex === 0 && markerIndex === 1 && helpTail.length === 2;
+    if (markerIndex >= 0 && !trailingMarker) {
       emitFailure(options.io, json, "help", `Unexpected "--" after the passthrough marker. Pass one command name to "help".`);
       return 2;
     }
