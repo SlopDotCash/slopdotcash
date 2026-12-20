@@ -9,7 +9,9 @@ export function useRegistryBoot(runtime: PageRuntime): RegistryBoot | undefined 
   return registry.status === "done" && registry.value.error === undefined ? registry.value : undefined;
 }
 
+const pathSegment = (value: string): string => (value === "." || value === ".." ? value.replaceAll(".", "%2E") : encodeURIComponent(value));
+
 export function recordProjectHref(boot: RegistryBoot | undefined, projectId: string): string {
-  if (boot === undefined || findProject(boot, projectId) !== undefined) return `/projects/${encodeURIComponent(projectId)}`;
+  if (boot === undefined || findProject(boot, projectId) !== undefined) return `/projects/${pathSegment(projectId)}`;
   return `/cycles?project=${encodeURIComponent(projectId)}`;
 }
