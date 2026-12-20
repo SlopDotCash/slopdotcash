@@ -7,6 +7,8 @@ export const valueReferenceQuery =
   "query SlopValuePublicReference($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){id isPrivate nameWithOwner issueOrPullRequest(number:$number){__typename ... on PullRequest{id number url}}} rateLimit{cost limit remaining resetAt}}"
 const repositoryQuery =
   "query SlopValueReferenceRepository($owner:String!,$name:String!){repository(owner:$owner,name:$name){id isPrivate nameWithOwner}}"
+export const referenceTimelineSelection =
+  "{pullRequest(number:$number){id timelineItems(first:100,after:$cursor,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{__typename ... on PullRequest{id number url repository{nameWithOwner isPrivate}}}}}pageInfo{hasNextPage endCursor}}}}"
 export const missingReferenceItem: ReadonlyArray<ReadonlyArray<string>> = [["repository", "issueOrPullRequest"]]
 const referenceConcurrency = 4
 const repositoryNodeId = /^(?:R_[A-Za-z0-9_-]+|[A-Za-z0-9+/]+=*)$/u
@@ -52,7 +54,7 @@ export interface RelatedReferences {
 export function referenceTimelineRequest(repository: string, number: number, cursor: string | null) {
   const [owner, name] = repository.split("/")
   return {
-    query: "query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){id timelineItems(first:100,after:$cursor,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{__typename ... on PullRequest{id number url repository{nameWithOwner isPrivate}}}}}pageInfo{hasNextPage endCursor}}}} rateLimit{cost limit remaining resetAt}}",
+    query: `query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name)${referenceTimelineSelection} rateLimit{cost limit remaining resetAt}}`,
     variables: { owner, name, number, cursor },
   }
 }
