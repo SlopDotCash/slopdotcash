@@ -19,7 +19,7 @@ const TCP_PROBE_MS = 250;
 const HTTP_PROBE_MS = 2000;
 const START_TIMEOUT_MS = 15_000;
 const MAX_OUTPUT_CHARS = 16_384;
-const VALID_HOST = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|\[[0-9A-Fa-f:.]+\]|[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*)$/u;
+const VALID_HOST = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.?|\[[0-9A-Fa-f:.]+\]|[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*)$/u;
 const VALID_IOS_TARGET = /^(?:booted|[0-9A-Fa-f-]{36})$/u;
 const VALID_ANDROID_TARGET = /^[A-Za-z0-9._:-]+$/u;
 
@@ -112,12 +112,12 @@ function canonicalIpv6Bracketed(bare: string): string | undefined {
 }
 
 function isWildcardHost(host: string): boolean {
-  const bare = unbracketHost(host);
+  const bare = unbracketHost(host).replace(/\.$/u, "");
   return bare === "0.0.0.0" || canonicalIpv6Bracketed(bare) === "[::]";
 }
 
 function isLoopbackHost(host: string): boolean {
-  const bare = unbracketHost(host).toLowerCase();
+  const bare = unbracketHost(host).toLowerCase().replace(/\.$/u, "");
   if (bare === "localhost" || bare === "localhost.") return true;
   if (net.isIPv4(bare)) return bare.startsWith("127.");
   const ipv6 = canonicalIpv6Bracketed(bare);
