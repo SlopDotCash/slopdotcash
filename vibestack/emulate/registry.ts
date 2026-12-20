@@ -79,7 +79,16 @@ const VALID_PROVIDERS = new Set<string>(["emulate-builtin", "vibestack-custom", 
 const VALID_STATUSES = new Set<string>(["verified", "unverified", "stale"]);
 
 function normalizeRelPosix(file: string): string {
-  return file.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
+  const posix = file.replaceAll("\\", "/");
+  // Collapse interior "." segments and repeated slashes so equivalent
+  // spellings ("libs/./skip", "libs//skip") match glob-normalized paths
+  // ("libs/skip") in exclusion and dedupe checks. ".." segments and a
+  // leading slash are preserved so callers can still refuse escapes and
+  // absolute paths.
+  const segments = posix.split("/").filter((segment) => segment !== "" && segment !== ".");
+  const joined = segments.join("/");
+  if (!joined) return posix === "." ? "." : "";
+  return posix.startsWith("/") ? `/${joined}` : joined;
 }
 
 function hasControlOrWhitespace(value: string): boolean {
