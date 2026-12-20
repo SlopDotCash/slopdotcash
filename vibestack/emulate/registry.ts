@@ -863,7 +863,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       const ch = line[i]!;
       if (quote === '"' && ch === "\\") i++;
       else if (quote && ch === quote) quote = "";
-      else if (!quote && (ch === '"' || ch === "'")) quote = ch;
+      else if (!quote && (ch === '"' || ch === "'") && /^(?:-\s*)?!?$/.test(line.slice(0, i).trim())) quote = ch;
       else if (!quote && ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) return line.slice(0, i);
     }
     return line;
