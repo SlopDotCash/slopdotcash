@@ -25,10 +25,16 @@ export function nextAddressChange(signal: AbortSignal): Promise<void> {
 
 const privateQuery = ["case", "submission", "intake", "points", "pointsDispute"] as const;
 
+const privateQueryNames: ReadonlySet<string> = new Set(privateQuery.map((key) => key.toLowerCase()));
+
 /** @throws {never} */
 export function withoutPrivateQuery(search: string): string {
-  const query = new URLSearchParams(search);
-  for (const key of privateQuery) query.delete(key);
-  const rest = query.toString();
+  const recorded = search.trim().replace(/^\?/u, "").split("#")[0] ?? "";
+  const kept = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(recorded)) {
+    const name = key.trim();
+    if (!privateQueryNames.has(name.toLowerCase())) kept.append(name, value);
+  }
+  const rest = kept.toString();
   return rest === "" ? "" : `?${rest}`;
 }
