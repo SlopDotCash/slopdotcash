@@ -69,7 +69,8 @@ const NETWORK_LABELS: Readonly<Record<string, string>> = Object.freeze({
 
 /** @throws {never} */
 export function networkLabel(network: string): string {
-  return Object.hasOwn(NETWORK_LABELS, network) ? NETWORK_LABELS[network] : network;
+  const key = network.trim().toLowerCase();
+  return Object.hasOwn(NETWORK_LABELS, key) ? NETWORK_LABELS[key] : network;
 }
 
 /** @throws {never} */
