@@ -59,4 +59,22 @@ describe("nx source root discovery (spec/governance.md, \"Story: Complete the ap
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("discovers a root project whose sourceRoot is the workspace root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-nx-root-"));
+    try {
+      fs.writeFileSync(path.join(root, "client.ts"), "export const x = 1;\n");
+      fs.writeFileSync(path.join(root, "project.json"), JSON.stringify({ name: "r", sourceRoot: "." }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "project.json"), JSON.stringify({ name: "r", sourceRoot: "./" }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, "project.json"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "workspace.json"), JSON.stringify({ version: 2, projects: { r: { root: ".", sourceRoot: "." } } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "workspace.json"), JSON.stringify({ version: 2, projects: { r: { root: ".", sourceRoot: "./" } } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
