@@ -144,6 +144,31 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Pictify and FIPSign and Robase and ZeptoDB API keys and flags them in findSecrets", () => {
+    const hex64 = "0123456789abcdef".repeat(4);
+    const families: Array<[string, string]> = [
+      ["pic_live_", "pictify-api-key"],
+      ["pqa_", "fipsign-api-key"],
+      ["robe_", "robase-api-key"],
+      ["zepto_", "zeptodb-api-key"],
+    ];
+    for (const [prefix, reason] of families) {
+      const token = prefix + hex64;
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token })).toEqual([{ path: "$.note", reason }]);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "prose pic_live_ pqa_ robe_ zepto_ prefixes",
+      `pic_live_${"a".repeat(63)}`, `pic_live_${"a".repeat(65)}`,
+      `pqa_${"b".repeat(63)}`, `pqa_${"b".repeat(65)}`, `pqa_${"B".repeat(64)}`,
+      `robe_${"c".repeat(63)}`, `robe_${"c".repeat(65)}`,
+      `zepto_${"d".repeat(63)}`, `zepto_${"d".repeat(65)}`,
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
