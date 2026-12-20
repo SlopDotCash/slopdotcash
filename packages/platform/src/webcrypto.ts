@@ -26,6 +26,9 @@ export function pkcs8FromPem(pem: string): Uint8Array<ArrayBuffer> {
   const body = match[2].replace(/\s+/gu, "");
   if (body.length === 0 || !base64Body.test(body)) throw new Error("The private key is not PEM text");
   const der = Uint8Array.from(atob(body), (character) => character.charCodeAt(0));
+  let binary = "";
+  for (const byte of der) binary += String.fromCharCode(byte);
+  if (btoa(binary) !== body) throw new Error("The private key is not PEM text");
   if (!pkcs1) return der;
   const algorithm = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
   const inner = [0x02, 0x01, 0x00, ...algorithm, 0x04, ...derLength(der.length)];
