@@ -77,4 +77,19 @@ describe("anchor programs discovery (spec/governance.md, \"Story: Complete the a
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("does not scan a symlinked program directory pointing outside the root", () => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-escape-"));
+    const root = path.join(parent, "project");
+    try {
+      fs.mkdirSync(path.join(parent, "outside", "src"), { recursive: true });
+      fs.writeFileSync(path.join(parent, "outside", "src", "lib.rs"), "pub fn run() {}\n");
+      fs.mkdirSync(path.join(root, "programs", "inside", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "programs", "inside", "src", "lib.rs"), "pub fn run() {}\n");
+      fs.symlinkSync(path.join(parent, "outside"), path.join(root, "programs", "escape"), "dir");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[programs.localnet]\nescape = \"11111111111111111111111111111111\"\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
 });
