@@ -231,12 +231,27 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
   const top = new Map<string, string>();
   const metadata = new Map<string, string>();
   let inMetadata = false;
+  let foldedMetadata: { readonly key: string; raw: string; blank: boolean; readonly indent: number } | undefined;
 
   for (const rawLine of block.split(/\r?\n/u)) {
-    if (rawLine.trim() === "" || rawLine.trimStart().startsWith("#")) continue;
+    if (rawLine.trim() === "") {
+      if (foldedMetadata !== undefined) foldedMetadata.blank = true;
+      continue;
+    }
+    if (rawLine.trimStart().startsWith("#")) continue;
     const isIndented = rawLine.startsWith(" ") || rawLine.startsWith("\t");
     if (isIndented) {
       if (!inMetadata) return { ok: false, message: `Unexpected indented frontmatter line: ${rawLine.trim()}` };
+      const indent = rawLine.length - rawLine.trimStart().length;
+      if (foldedMetadata !== undefined && indent > foldedMetadata.indent) {
+        if (/^[^\s:][^:]*:\s/u.test(rawLine.trim())) return { ok: false, message: `Invalid metadata entry: ${rawLine.trim()}` };
+        foldedMetadata.raw = `${foldedMetadata.raw}${foldedMetadata.blank ? "\n" : " "}${rawLine.trim().replace(/\s+#.*$/u, "")}`;
+        foldedMetadata.blank = false;
+        const reparsed = parseScalar(foldedMetadata.raw);
+        if (reparsed === undefined) return { ok: false, message: `Invalid metadata value for "${foldedMetadata.key}".` };
+        metadata.set(foldedMetadata.key, reparsed);
+        continue;
+      }
       const sep = rawLine.indexOf(":");
       if (sep < 0) return { ok: false, message: `Invalid metadata entry: ${rawLine.trim()}` };
       const key = rawLine.slice(0, sep).trim();
@@ -244,9 +259,14 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
       if (key === "" || parsed === undefined) return { ok: false, message: `Invalid metadata value for "${key}".` };
       if (metadata.has(key)) return { ok: false, message: `Duplicate metadata key in SKILL.md frontmatter: ${key}.` };
       metadata.set(key, parsed);
+      const plain = rawLine.slice(sep + 1).trim();
+      foldedMetadata = plain !== "" && !plain.startsWith('"') && !plain.startsWith("'") && !plain.startsWith(">") && !plain.startsWith("|")
+        ? { key, raw: rawLine.slice(sep + 1).replace(/\s+#.*$/u, ""), blank: false, indent }
+        : undefined;
       continue;
     }
     inMetadata = false;
+    foldedMetadata = undefined;
     const sep = rawLine.indexOf(":");
     if (sep < 0) return { ok: false, message: `Invalid frontmatter line: ${rawLine.trim()}` };
     const key = rawLine.slice(0, sep).trim();
