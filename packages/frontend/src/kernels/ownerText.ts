@@ -4,8 +4,9 @@ const CURRENCY_AMOUNT = /[$€£¥]\s*\d|\d[\d,.]*\s*[kmb]?\s*(?:usd[a-z]?|dolla
 /** @throws {never} */
 function statesAmount(sentence: string, symbol: string | undefined): boolean {
   if (CURRENCY_AMOUNT.test(sentence)) return true;
-  if (symbol === undefined || !/^[a-z0-9]+$/iu.test(symbol)) return false;
-  return new RegExp(String.raw`\d[\d,.]*\s*[kmb]?\s*\$?${symbol}\b`, "iu").test(sentence);
+  const body = symbol?.replace(/^\$+/u, "");
+  if (body === undefined || !/^[a-z0-9]+$/iu.test(body)) return false;
+  return new RegExp(String.raw`\d[\d,.]*\s*[kmb]?\s*\$?${body}\b`, "iu").test(sentence);
 }
 
 /** @throws {never} */
