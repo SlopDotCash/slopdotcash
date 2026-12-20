@@ -962,19 +962,44 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function hardhatRegexAllowed(out: string): boolean {
+  const trimmed = out.replace(/\s+$/, "");
+  if (!trimmed) return true;
+  if (trimmed.endsWith("++") || trimmed.endsWith("--")) return false;
+  const word = /([A-Za-z_$][\w$]*)$/.exec(trimmed)?.[1];
+  if (word) {
+    if (trimmed[trimmed.length - word.length - 1] === ".") return false;
+    return ["return", "typeof", "case", "in", "of", "new", "delete", "void", "instanceof", "yield", "await"].includes(word);
+  }
+  return "(=:,!&|?{};+-*%<>^~".includes(trimmed[trimmed.length - 1]!);
+}
+
 function stripHardhatComments(text: string): string {
   let out = "";
+  const stack: Array<{ kind: "template" } | { kind: "expr"; depth: number }> = [];
   let quote: string | undefined;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
+    const top = stack[stack.length - 1];
     if (quote) {
       out += ch;
       if (ch === "\\" && i + 1 < text.length) out += text[++i];
       else if (ch === quote) quote = undefined;
       continue;
     }
-    if (ch === '"' || ch === "'" || ch === "`") {
-      quote = ch;
+    if (top?.kind === "template") {
+      if (ch === "\\" && i + 1 < text.length) { out += ch + text[++i]; continue; }
+      if (ch === "`") { stack.pop(); out += ch; continue; }
+      if (ch === "$" && text[i + 1] === "{") { stack.push({ kind: "expr", depth: 1 }); out += "${"; i++; continue; }
+      out += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; out += ch; continue; }
+    if (ch === "`") { stack.push({ kind: "template" }); out += ch; continue; }
+    if (ch === "{" && top?.kind === "expr") { top.depth++; out += ch; continue; }
+    if (ch === "}" && top?.kind === "expr") {
+      top.depth--;
+      if (top.depth === 0) stack.pop();
       out += ch;
       continue;
     }
@@ -990,26 +1015,89 @@ function stripHardhatComments(text: string): string {
       out += " ";
       continue;
     }
+    if (ch === "/" && hardhatRegexAllowed(out)) {
+      let inClass = false;
+      out += ch;
+      for (i++; i < text.length && text[i] !== "\n"; i++) {
+        const c = text[i]!;
+        out += c;
+        if (c === "\\" && i + 1 < text.length) { out += text[++i]; continue; }
+        if (c === "[") inClass = true;
+        else if (c === "]") inClass = false;
+        else if (c === "/" && !inClass) break;
+      }
+      continue;
+    }
     out += ch;
   }
   return out;
 }
 
 function maskHardhatStrings(text: string): string {
-  let out = "";
-  let quote: string | undefined;
+  const chars = text.split("");
+  const maskSpan = (from: number, to: number): void => {
+    const span = text.slice(from, to);
+    if (span === "paths" || span === "sources") return;
+    for (let k = from; k < to; k++) if (chars[k] !== "\n") chars[k] = " ";
+  };
+  const stack: Array<{ kind: "template"; partStart: number } | { kind: "expr"; depth: number }> = [];
+  let codePrefix = "";
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
-    if (quote) {
-      if (ch === "\\" && i + 1 < text.length) { out += "  "; i++; continue; }
-      if (ch === quote) { quote = undefined; out += ch; continue; }
-      out += ch === "\n" ? "\n" : " ";
+    const top = stack[stack.length - 1];
+    if (top?.kind === "template") {
+      if (ch === "\\") { i++; continue; }
+      if (ch === "`") { maskSpan(top.partStart, i); stack.pop(); codePrefix += "`"; continue; }
+      if (ch === "$" && text[i + 1] === "{") {
+        maskSpan(top.partStart, i);
+        stack.push({ kind: "expr", depth: 1 });
+        codePrefix += "${";
+        i++;
+        continue;
+      }
       continue;
     }
-    if (ch === '"' || ch === "'" || ch === "`") quote = ch;
-    out += ch;
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < text.length && text[j] !== ch && text[j] !== "\n") {
+        if (text[j] === "\\") j++;
+        j++;
+      }
+      maskSpan(i + 1, j);
+      codePrefix += ch + ch;
+      i = j;
+      continue;
+    }
+    if (ch === "`") { stack.push({ kind: "template", partStart: i + 1 }); codePrefix += "`"; continue; }
+    if (ch === "{" && top?.kind === "expr") { top.depth++; codePrefix += ch; continue; }
+    if (ch === "}" && top?.kind === "expr") {
+      top.depth--;
+      codePrefix += ch;
+      if (top.depth === 0) {
+        stack.pop();
+        const tpl = stack[stack.length - 1];
+        if (tpl?.kind === "template") tpl.partStart = i + 1;
+      }
+      continue;
+    }
+    if (ch === "/" && hardhatRegexAllowed(codePrefix)) {
+      let inClass = false;
+      let j = i + 1;
+      for (; j < text.length && text[j] !== "\n"; j++) {
+        const c = text[j]!;
+        if (c === "\\") { j++; continue; }
+        if (c === "[") inClass = true;
+        else if (c === "]") inClass = false;
+        else if (c === "/" && !inClass) break;
+      }
+      maskSpan(i + 1, j);
+      codePrefix += "//";
+      i = j;
+      continue;
+    }
+    codePrefix += ch;
   }
-  return out;
+  return chars.join("");
 }
 
 function parseHardhatSourcesDir(root: string): string | undefined {
@@ -1023,23 +1111,18 @@ function parseHardhatSourcesDir(root: string): string | undefined {
     return undefined;
   }
   const masked = maskHardhatStrings(text);
-  const pathsMatch = /\bpaths\s*:\s*\{/.exec(masked);
+  const pathsMatch = /(?:\bpaths|["'`]paths["'`])\s*:\s*\{/.exec(masked);
   if (pathsMatch) {
     const start = pathsMatch.index + pathsMatch[0].length;
     let depth = 1;
-    let quote: string | undefined;
     let end = start;
-    for (; end < text.length && depth > 0; end++) {
-      const ch = text[end]!;
-      if (quote) {
-        if (ch === "\\") end++;
-        else if (ch === quote) quote = undefined;
-      } else if (ch === '"' || ch === "'" || ch === "`") quote = ch;
-      else if (ch === "{") depth++;
+    for (; end < masked.length && depth > 0; end++) {
+      const ch = masked[end]!;
+      if (ch === "{") depth++;
       else if (ch === "}") depth--;
     }
     const pathsBody = masked.slice(start, depth === 0 ? end - 1 : end);
-    const sourcesMatch = /\bsources\s*:\s*(["'`])/.exec(pathsBody);
+    const sourcesMatch = /(?:\bsources|["'`]sources["'`])\s*:\s*(["'`])/.exec(pathsBody);
     if (sourcesMatch) {
       const quoteAt = start + sourcesMatch.index + sourcesMatch[0].length - 1;
       const quote = text[quoteAt]!;
@@ -1054,7 +1137,7 @@ function parseHardhatSourcesDir(root: string): string | undefined {
       if (!rel || rel === "." || rel.split("/").includes("..")) return undefined;
       return rel;
     }
-    if (/\bsources\s*:/.test(pathsBody)) return undefined;
+    if (/(?:\bsources|["'`]sources["'`])\s*:/.test(pathsBody)) return undefined;
   }
   return "contracts";
 }
