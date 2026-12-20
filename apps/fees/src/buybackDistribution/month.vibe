@@ -64,6 +64,13 @@ effect function projectsOf(month: string) {
   if (period === undefined) throw unavailable(`${month} is not a month`)
   const found = try projectRows(period)
   const decisions = try rows(MaintainerRow, sql`SELECT project_id, github_user_id, decisions FROM monthly_maintainer_share_rows WHERE period = ${month} ORDER BY project_id, github_user_id`)
+  const maintainersByProject = new Map<string, Array<{ githubId: number; decisions: number }>>()
+  for (const entry of decisions) {
+    const group = maintainersByProject.get(entry.project_id)
+    const maintainer = { githubId: entry.github_user_id, decisions: entry.decisions }
+    if (group === undefined) maintainersByProject.set(entry.project_id, [maintainer])
+    else group.push(maintainer)
+  }
   const projects: DistributionProject[] = []
   for (const row of found) {
     const manifest = manifestOf(row.project_id, row.manifest) catch effect () => { throw unavailable(`the ${row.project_id} manifest of ${month} is not readable`) }
@@ -74,7 +81,7 @@ effect function projectsOf(month: string) {
       usdMicro: stable,
       obligationsCreated: row.obligations_created_at !== null,
       exclusions: exclusionsOf(manifest),
-      maintainers: decisions.filter((entry) => entry.project_id === row.project_id).map((entry) => ({ githubId: entry.github_user_id, decisions: entry.decisions })),
+      maintainers: maintainersByProject.get(row.project_id) ?? [],
     })
   }
   return projects
