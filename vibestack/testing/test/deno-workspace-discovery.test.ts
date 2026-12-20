@@ -15,6 +15,8 @@ describe("deno workspace discovery", () => {
       }
       fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ workspace: ["./libs/one", "./libs/two"] }));
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ workspace: ["./libs/one", "./libs/../libs/two", path.join(root, "libs", "two")] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
       fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ name: "root" }));
       expect(auditExternalServices(root).scannedFiles).toBe(0);
     } finally {
