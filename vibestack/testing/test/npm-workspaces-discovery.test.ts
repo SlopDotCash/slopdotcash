@@ -107,4 +107,15 @@ describe("npm workspaces discovery (spec/governance.md, \"Story: Complete the ap
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("does not fall back to packages/ when every declared workspace is excluded", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-npm-ws-all-excluded-"));
+    try {
+      fs.mkdirSync(path.join(root, "packages", "only", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "packages", "only", "src", "index.ts"), "export {};\n");
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["packages/*", "!packages/only"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
