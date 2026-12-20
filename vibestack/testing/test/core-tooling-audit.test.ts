@@ -281,6 +281,41 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("packages:\n# apps\n- apps/*\n- 'it''s/*'\nonlyBuiltDependencies:\n- esbuild\n")).toEqual(["apps/*", "it's/*"]);
     expect(parsePnpmWorkspacePackages("\uFEFFpackages:\n  - apps/*\n")).toEqual(["apps/*"]);
     expect(parsePnpmWorkspacePackages("\uFEFFpackages: [\"apps/*\"]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - it's/* # comment\n  - apps/*\n")).toEqual(["it's/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [it's/*, \"a # b/*\", 'c,d/*']\n")).toEqual(["it's/*", "a # b/*", "c,d/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [&a 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - &a 'a # b/*'\n  - !!str 'c # d/*'\n  - apps/*\n")).toEqual(["a # b/*", "c # d/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [\n  apps/*, 'a # b/*'\n]\n")).toEqual(["apps/*", "a # b/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [\n  'a\n  b # c/*', apps/*\n]\n")).toEqual([
+      "a b # c/*",
+      "apps/*",
+    ]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - packages/['a-z]/* # comment\n  - packages/{'a,b}/* # comment\n")).toEqual(["packages/['a-z]/*", "packages/{'a,b}/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - -'a/* # comment\n")).toEqual(["-'a/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [-'a/*, apps/*] # comment\n")).toEqual(["-'a/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a{b}/*, 'x,y/*']\n")).toEqual(["a{b}/*", "x,y/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a[b]/*, 'x,y/*']\n")).toEqual(["a[b]/*", "x,y/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a[b{c]d/*, apps/*]\n")).toEqual(["a[b{c]d/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [\n  a[b{c]d/*, apps/*\n]\n")).toEqual(["a[b{c]d/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a{b[c}d/*, apps/*]\n")).toEqual(["a{b[c}d/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a{b,'c}/*, apps/*]\n")).toEqual(["a{b,'c}/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a[b,'c]/*, apps/*]\n")).toEqual(["a[b,'c]/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a{b: 'c}/*, apps/*]\n")).toEqual(["a{b: 'c}/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - a:'b/* # comment\n  - apps/*\n")).toEqual(["a:'b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages('packages:\n  - a:"b/* # comment\n  - apps/*\n')).toEqual(['a:"b/*', "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - a:['x-z]/* # comment\n  - apps/*\n")).toEqual(["a:['x-z]/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [modules/o:'hara/*, apps/*]\n")).toEqual([
+      "modules/o:'hara/*",
+      "apps/*",
+    ]);
+    expect(
+      parsePnpmWorkspacePackages("packages: [\n  modules/with\n    'quote/*, # note\n  apps/*\n]\n"),
+    ).toEqual(["modules/with 'quote/*", "apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        "packages: [\n  it's/*, # comment\n  '!apps/old', 'it''s # here/*', \"apps/*\"\n]\n",
+      ),
+    ).toEqual(["it's/*", "!apps/old", "it's # here/*", "apps/*"]);
     expect(workspaceGlobs(root).include).toEqual(["packages/[a-z]*"]);
     expect(workspaceMemberDirs(root)).toEqual(["packages/alpha"]);
   });
