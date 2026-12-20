@@ -29,6 +29,14 @@ describe("foundry inline profile src", () => {
       expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.writeFileSync(path.join(root, "foundry.toml"), 'profile = { default = { ci = { src = "ci-src" }, src = "contracts" } }\n');
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "foundry.toml"), 'profile = { default.src = "contracts" }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "foundry.toml"), 'profile = { default = { src = "contracts/../contracts" } }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "foundry.toml"), '[profile.default]\nsrc = "contracts/../contracts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "foundry.toml"), 'profile = { default = { src = "' + path.join(root, "contracts") + '" } }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
