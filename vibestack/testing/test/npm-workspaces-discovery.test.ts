@@ -1,0 +1,47 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("npm workspaces discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers package.json workspaces in array and object form and honours negations", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-npm-ws-"));
+    try {
+      for (const pkg of ["one", "two", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", pkg, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", pkg, "src", "index.ts"), "export {};\n");
+      }
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["libs/*", "!libs/skip"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: { packages: ["libs/one", "libs/two"], nohoist: ["x"] } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root" }));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("scans nothing for a present-but-empty workspaces field, refuses ../ escapes, and dedupes overlaps", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "slop-npm-ws-edge-"));
+    const root = path.join(base, "root");
+    try {
+      for (const dir of ["packages/x/src", "libs/one/src", "libs/two/src"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "index.ts"), "export {};\n");
+      }
+      fs.mkdirSync(path.join(base, "outside", "pkg", "src"), { recursive: true });
+      fs.writeFileSync(path.join(base, "outside", "pkg", "src", "index.ts"), "export {};\n");
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["!libs/one"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: [42, null] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["../outside/*"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["libs/*", "libs/one", "libs/one"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
