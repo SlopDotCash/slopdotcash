@@ -123,8 +123,9 @@ export function decimalBps(value: unknown): number | undefined {
 /** @throws {never} */
 export function venuesOf(routePlan: unknown): string[] {
   if (!Array.isArray(routePlan)) return [];
-  return routePlan
+  const labels = routePlan
     .map((step: unknown) => (typeof step === "object" && step !== null && "swapInfo" in step ? (step as { swapInfo?: { label?: unknown } }).swapInfo?.label : undefined))
-    .filter((label): label is string => typeof label === "string")
-    .slice(0, 8);
+    .filter((label): label is string => typeof label === "string" && label.trim() !== "")
+    .map((label) => label.trim());
+  return [...new Set(labels)].slice(0, 8);
 }
