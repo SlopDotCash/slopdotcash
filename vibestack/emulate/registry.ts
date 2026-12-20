@@ -963,7 +963,7 @@ function parseGradleIncludedModules(root: string): string[] {
 }
 
 function parseBuckCellDirs(root: string): string[] {
-  const dirs: string[] = [];
+  const cells = new Map<string, string>();
   for (const name of [".buckconfig", ".buckconfig.local"]) {
     const configPath = path.join(root, name);
     if (!fs.existsSync(configPath)) continue;
@@ -975,21 +975,39 @@ function parseBuckCellDirs(root: string): string[] {
     }
     let inCells = false;
     for (const rawLine of text.split(/\r?\n/)) {
-      const line = rawLine.replace(/[#;].*$/, "").trim();
+      let stripped = rawLine;
+      let quote = "";
+      for (let i = 0; i < rawLine.length; i++) {
+        const ch = rawLine[i]!;
+        if (quote) {
+          if (ch === quote && rawLine[i - 1] !== "\\") quote = "";
+        } else if ((ch === '"' || ch === "'") && /=\s*$/.test(rawLine.slice(0, i))) {
+          quote = ch;
+        } else if ((ch === "#" || ch === ";") && (i === 0 || /\s/.test(rawLine[i - 1]!))) {
+          stripped = rawLine.slice(0, i);
+          break;
+        }
+      }
+      const line = stripped.trim();
       if (!line) continue;
       if (line.startsWith("[")) {
         inCells = /^\[cells\]$/.test(line);
         continue;
       }
       if (!inCells) continue;
-      const match = /^[A-Za-z0-9_-]+\s*=\s*(\S+)\s*$/.exec(line);
-      const raw = match?.[1]?.trim();
-      if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+      const match = /^([A-Za-z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/.exec(line);
+      if (!match) continue;
+      const raw = (match[2] ?? match[3] ?? match[4] ?? "").trim();
+      if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) {
+        cells.delete(match[1]!);
+        continue;
+      }
       const rel = normalizeRelPosix(raw);
-      if (rel && rel !== "." && !rel.split("/").includes("..")) dirs.push(rel);
+      if (rel && rel !== "." && !rel.split("/").includes("..")) cells.set(match[1]!, rel);
+      else cells.delete(match[1]!);
     }
   }
-  return [...new Set(dirs)];
+  return [...new Set(cells.values())];
 }
 
 function hasDirectPythonFiles(dirPath: string): boolean {
