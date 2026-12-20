@@ -186,7 +186,7 @@ export const RULE_POLICY_SHA256 = sha256Of(
     xmlAttributeWhitespace: "msbuild-and-ant-build-xml-literal-cr-lf-to-space",
     xmlAttributeCharacterReferences: "decimal-hex-and-predefined-entities",
     xmlElementCharacterReferences:
-      "msbuild-element-text-except-exec-comments-and-cdata",
+      "msbuild-element-text-except-task-exec-comments-and-cdata",
     compressedInputs:
       "complete-gzip-stream-crc-and-members-derived-payload-and-header-v2",
     localInstallHelpers: "literal-shell-exec-wrapper-closure-substitution-branch-v3",
@@ -341,7 +341,22 @@ export function xmlAttributeRuleText(
         continue;
       }
       const open = stack[stack.length - 1];
-      if (elementText && open !== undefined && open !== "Exec") {
+      // The Exec exception covers the Exec *task*, whose element text MSBuild
+      // never executes. An element named Exec inside a property group, item
+      // group, or item definition group is a property, metadata, or default
+      // metadata value MSBuild does expand, so its text is decoded like any
+      // other value. MSBuild element names are case-insensitive, so both
+      // checks fold case.
+      const openLower = open?.toLowerCase();
+      const execValue =
+        openLower === "exec" &&
+        stack
+          .slice(0, -1)
+          .some((name) => {
+            const lower = name.toLowerCase();
+            return lower === "propertygroup" || lower === "itemgroup" || lower === "itemdefinitiongroup";
+          });
+      if (elementText && open !== undefined && (openLower !== "exec" || execValue)) {
         const reference = xmlCharacterReference(text, index, "");
         if (reference !== null) {
           emit(reference.value, reference.length);
