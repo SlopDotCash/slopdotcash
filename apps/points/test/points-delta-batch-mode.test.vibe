@@ -89,7 +89,7 @@ effect function revision(login: string, user: number, sourceId: string, amount: 
 }
 
 layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`A payout reads only the newest batch a strict collection produced, and never a newer delta batch or its revisions, while the site reads the newest batch of any mode (spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"; spec/settlement/monthly.md, "A month is proposed only from a batch a strict collection produced")`, () => effect {
+  it.effect(`A payout reads only the newest batch a strict collection produced, and never a newer delta batch or its revisions, while the site reads the newest batch of any mode (spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"; spec/settlement/monthly.md, "A month is proposed only from a full read made after it ended, or from a strict batch")`, () => effect {
     const { db } = try Bench
     const repo = { id: repository, githubUrl: "https://github.com/acme/widgets", displayName: "Widgets", description: "", integrationBranch: "main", aliases: [] }
     const manifest = JSON.stringify({ id: projectId, status: "active", reward: {}, repositories: [repo] })

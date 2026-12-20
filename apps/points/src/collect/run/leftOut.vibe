@@ -1,0 +1,39 @@
+// spec/points/window.md, "The snapshot lists every item a full or delta collection left out, with each month it could count in"
+import { isoAt } from "@repo/platform/clock"
+import { monthlyReadHeld } from "../../../gen/points__window.effect.vibe"
+import type { AssemblyHold } from "../../client/snapshot/schema.vibe"
+import { type DirtyList, searchRangeOf } from "../delta/dirty.vibe"
+
+interface Listed { readonly preflight: { readonly id: string }; readonly target: { readonly id: string } }
+
+export function countingTimes(atMs: number | undefined, fromMs: number, toMs: number): ReadonlyArray<number> {
+  const last = atMs ?? toMs - 1
+  const start = new Date(fromMs)
+  const times: number[] = []
+  for (let month = start.getUTCMonth() + 1; ; month += 1) {
+    const end = Date.UTC(start.getUTCFullYear(), month, 1) - 1
+    if (end >= last) return [...times, last]
+    times.push(end)
+  }
+}
+
+export effect function leftOutOf(dirty: DirtyList | undefined, collections: ReadonlyArray<Listed>, bounds: { readonly fromMs: number; readonly toMs: number }) {
+  if (dirty === undefined) return [] as ReadonlyArray<AssemblyHold>
+  const names = new Map(collections.map((collection) => [collection.preflight.id, collection.target.id] as const))
+  const unsettled = dirty.ids().flatMap((id) => {
+    const range = searchRangeOf(id)
+    return range === undefined || !monthlyReadHeld(false, range.qualifier !== "updated") ? [] : [[id, { repositoryNodeId: range.repositoryNodeId, atMs: range.toMs - 1 }] as const]
+  })
+  const holds: AssemblyHold[] = []
+  for (const [pullRequestId, { repositoryNodeId, atMs }] of [...dirty.left?.entries() ?? [], ...unsettled]) {
+    const repository = names.get(repositoryNodeId)
+    if (repository === undefined) continue
+    for (const time of countingTimes(atMs, bounds.fromMs, bounds.toMs)) holds.push({ pullRequestId, repository, occurredAt: try isoAt(time) })
+  }
+  return holds as ReadonlyArray<AssemblyHold>
+}
+
+export function heldOnce(holds: ReadonlyArray<AssemblyHold>): ReadonlyArray<AssemblyHold> {
+  const byKey = new Map(holds.map((hold) => [`${hold.pullRequestId}\n${hold.occurredAt}`, hold] as const))
+  return [...byKey.keys()].sort().flatMap((key) => byKey.get(key) ?? [])
+}

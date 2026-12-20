@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { type ValueInputsRead, assemblyHoldLimitation } from "@repo/ports/points"
+import { type ValueInputsRead, assemblyHoldLimitation, attributionChangedLimitation } from "@repo/ports/points"
 import { AssemblyRefused, type Collection } from "../src/collect/run/pipeline.vibe"
 import type { ReviewRecord } from "../src/collect/merged/hydrate.vibe"
 import { importStatements } from "../src/publication/import.vibe"
@@ -214,7 +214,7 @@ it.effect('A held pull request is listed with the month its qualifying review co
 it.effect('A held pull request closed by its own author is listed only with its close month, because its reviews credit nothing (spec/points/reviews.md, "A pull request closed by its own author credits no review")', () => effect {
   const reviewer = { id: "U_reviewer", login: "reviewer", avatarUrl: "", url: "", kind: "User" }
   const author = { id: "U_author", login: "author", avatarUrl: "", url: "", kind: "User" }
-  const listedHolds = assemblyHoldsOf([{ sourceId: "PR_8", limitations: [assemblyHoldLimitation] }], [
+  const listedHolds = assemblyHoldsOf([{ sourceId: "PR_8", limitations: [attributionChangedLimitation] }], [
     {
       id: "PR_8",
       repository: "SlopDotCash/slop",

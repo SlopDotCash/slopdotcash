@@ -5,6 +5,37 @@ import type { CollectionMode } from "../base/base.vibe"
 export interface DirtyList {
   add(nodeId: string, reason: string): void
   ids(): ReadonlyArray<string>
+  readonly left?: LeftOut
+}
+
+export interface Sighting {
+  readonly repositoryNodeId: string
+  readonly atMs: number | undefined
+}
+
+export interface LeftOut {
+  sight(id: string, repositoryNodeId: string, atMs?: number): void
+  leave(ids: Iterable<string>): void
+  clear(): void
+  entries(): ReadonlyArray<readonly [string, Sighting]>
+}
+
+function leftOutItems(): LeftOut {
+  const sightings = new Map<string, Sighting>()
+  const left = new Set<string>()
+  return {
+    sight: (id, repositoryNodeId, atMs) => {
+      if (atMs !== undefined || !sightings.has(id)) sightings.set(id, { repositoryNodeId, atMs })
+    },
+    leave: (ids) => {
+      for (const id of ids) left.add(id)
+    },
+    clear: () => left.clear(),
+    entries: () => [...left].sort().flatMap((id) => {
+      const sighting = sightings.get(id)
+      return sighting === undefined ? [] : [[id, sighting] as const]
+    }),
+  }
 }
 
 export function dirtyList(): DirtyList {
@@ -14,6 +45,7 @@ export function dirtyList(): DirtyList {
       if (nodeId !== "" && !reasons.has(nodeId)) reasons.set(nodeId, reason)
     },
     ids: () => [...reasons.keys()].sort(),
+    left: leftOutItems(),
   }
 }
 
@@ -34,7 +66,7 @@ export function rereadsOf(dirty: DirtyList | undefined): Rereads | undefined {
 export function deferredRereads(rereads: Rereads) {
   const reasons: Array<readonly [string, string]> = []
   const held: Rereads = {
-    dirty: { add: (nodeId, reason) => { reasons.push([nodeId, reason]) }, ids: () => reasons.map(([nodeId]) => nodeId) },
+    dirty: { add: (nodeId, reason) => { reasons.push([nodeId, reason]) }, ids: () => reasons.map(([nodeId]) => nodeId), ...(rereads.dirty.left === undefined ? {} : { left: rereads.dirty.left }) },
     failed: new Set(),
     malformed: new Set(),
   }

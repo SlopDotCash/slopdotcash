@@ -1,6 +1,6 @@
 // spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/reviews.md, "A pull request closed by its own author credits no review"
 import { millisOf } from "@repo/platform/clock"
-import { type AttributionHold, type HeldWorkUnit, type SourceDecision, type ValueInputsRead, assemblyHoldLimitation } from "@repo/ports/points"
+import { type AttributionHold, type HeldWorkUnit, type SourceDecision, type ValueInputsRead, assemblyHoldLimitation, attributionChangedLimitation } from "@repo/ports/points"
 import { closedReviewsCredit } from "../../../gen/points__reviews.effect.vibe"
 import { assemblyHoldLimit, assemblyRetried } from "../../../gen/points__window.effect.vibe"
 import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
@@ -186,7 +186,7 @@ export function withAssemblyHolds(collection: Collection, refused: ReadonlySet<s
 }
 
 export function assemblyHoldsOf(holds: ReadonlyArray<AttributionHold>, sources: ReadonlyArray<CoverageSource>): ReadonlyArray<AssemblyHold> {
-  const held = new Set(holds.filter((hold) => hold.limitations.includes(assemblyHoldLimitation)).map((hold) => hold.sourceId))
+  const held = new Set(holds.filter((hold) => hold.limitations.includes(assemblyHoldLimitation) || hold.limitations.includes(attributionChangedLimitation)).map((hold) => hold.sourceId))
   const listed: AssemblyHold[] = []
   for (const source of sources) {
     if (!held.has(source.id)) continue
