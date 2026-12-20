@@ -1106,22 +1106,25 @@ export function workspaceMemberDirs(root: string): string[] {
   return [...new Set(found)].sort((a, b) => a.localeCompare(b));
 }
 
-function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: string): string[] {
+function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: string, dottedPrefix?: string): string[] {
   const lines = text.split(/\r?\n/);
   let inSection = false;
+  let seenSection = false;
   let collecting = false;
   let buf = "";
   const keyRe = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`);
+  const dottedKeyRe = dottedPrefix === undefined ? undefined : new RegExp(`^\\s*(?:${dottedPrefix.split(".").map((seg) => `(?:${seg}|"${seg}"|'${seg}')`).join("\\s*\\.\\s*")})\\s*\\.\\s*(?:${key}|"${key}"|'${key}')\\s*=\\s*(.*)$`);
   for (const rawLine of lines) {
     const line = rawLine.replace(/#.*$/, "");
     const trimmed = line.trim();
     if (!collecting && /^\[[^\]]+\]$/.test(trimmed)) {
       inSection = sectionRe.test(trimmed);
+      seenSection = true;
       continue;
     }
-    if (!inSection) continue;
+    if (!inSection && seenSection && !collecting) continue;
     if (!collecting) {
-      const m = keyRe.exec(line);
+      const m = inSection ? keyRe.exec(line) : dottedKeyRe?.exec(line);
       if (!m) continue;
       buf = m[1];
       collecting = true;
@@ -1175,9 +1178,9 @@ export function cargoWorkspaceMemberDirs(dir: string): Set<string> {
   if (!fs.existsSync(manifestPath)) return new Set();
   let text: string;
   try { text = fs.readFileSync(manifestPath, "utf8"); } catch { return new Set(); }
-  const memberPatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "members");
+  const memberPatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "members", "workspace");
   if (!memberPatterns.length) return new Set();
-  const excludePatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "exclude");
+  const excludePatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "exclude", "workspace");
   const excluded = new Set<string>(["gen"]);
   for (const pat of excludePatterns) {
     for (const hit of expandWorkspacePattern(dir, pat)) excluded.add(hit);
