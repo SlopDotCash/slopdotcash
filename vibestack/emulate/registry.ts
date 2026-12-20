@@ -1032,7 +1032,9 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
         ]) {
-          candidate(`${prefix}${pkg}`);
+          const cleanPkg = normalizeRelPosix(pkg.trim());
+          if (!cleanPkg || cleanPkg.startsWith("/") || /^[A-Za-z]:[\\/]/.test(cleanPkg) || cleanPkg.split("/").includes("..")) continue;
+          candidate(`${prefix}${cleanPkg}`);
         }
       } catch { /* ignore */ }
       try {
