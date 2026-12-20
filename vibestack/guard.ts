@@ -464,24 +464,6 @@ function wxLocal(target: string | undefined): string | undefined {
 const wxTargets = (targets: (string | undefined)[]) =>
   [...new Set(targets.map(wxLocal).filter((target): target is string => target !== undefined))];
 
-/** The subcommand after a tool's global options, and the arguments after it: a subcommand form runs. */
-function wxSub(args: string[], takes: Record<string, number> = {}): [string, string[]] {
-  for (let at = 0; at < args.length; at++) {
-    const word = args[at]!;
-    if (!word.startsWith("-") || word === "-") return [word, args.slice(at + 1)];
-    if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2)];
-    if (word.startsWith("--")) {
-      const body = word.slice(2), eq = body.indexOf("=");
-      if (eq === -1) at += (Object.hasOwn(takes, body) ? takes[body]! : 0);
-      continue;
-    }
-    const letters = word.slice(1);
-    const first = [...letters].findIndex((letter) => Object.hasOwn(takes, letter));
-    if (first !== -1 && first === letters.length - 1) at += takes[letters[first]!]!;
-  }
-  return ["", []];
-}
-
 /** Whether a command only asks for help or a version, so it writes nothing however it is spelled. */
 const wxAsking = (args: string[]) => /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "")
   || args.some((word) => /^(?:--help|-help|--version|-version)$/.test(word));
@@ -510,13 +492,6 @@ const wxBeside = (...extensions: string[]) =>
     return input === undefined ? [] : wxTargets(extensions.map((ext) => wxStem(input) + ext));
   };
 
-
-/** Every value an option was given, whatever case its name was spelled in: MET and HYSPLIT spellings vary in case. */
-const wxNamedCI = ({ options }: WxScan, ...names: string[]) => {
-  const wanted = new Set(names.map((name) => name.toLowerCase()));
-  return [...options].filter(([name]) => wanted.has(name.toLowerCase())).flatMap(([, values]) => values);
-};
-
 /** The values of `key=value` operands under any of these keys: `gettrk in='gen/fcst' out='gen/tracks'`. */
 const wxKeyword = (operands: string[], ...keys: string[]) => {
   const wanted = new Set(keys.map((key) => key.toLowerCase()));
@@ -525,13 +500,6 @@ const wxKeyword = (operands: string[], ...keys: string[]) => {
     return eq > 0 && wanted.has(word.slice(0, eq).toLowerCase()) ? [word.slice(eq + 1)] : [];
   });
 };
-
-/** A comma-separated list of files as one value names them: a comma-separated option value. */
-const wxComma = (values: string[]) => values.flatMap((value) => value.split(",").map((part) => part.trim()).filter(Boolean));
-
-/** A file inside a named directory, or the file itself when no directory is named. */
-const wxJoin = (dir: string | undefined, file: string) =>
-  dir === undefined || dir === "" || file.startsWith("/") ? file : `${dir.replace(/\/+$/, "")}/${file}`;
 
 /** A weather viewer, print-only dump or script shell: what a project, config or script names is the project's, so nothing here. */
 const WX_SILENT = () => [] as string[];
@@ -545,14 +513,6 @@ const WX_LAST = wxLastOperand();
 /** The operands from a position on: `swmm5 gen/city.inp gen/city.rpt gen/city.out` writes its report and binary output. */
 const wxOperandsFrom = (at: number, takes: Record<string, number> = {}) =>
   (args: string[]) => wxTargets(wxScan(args, takes).operands.slice(at));
-
-/** One operand by position: `gen_vx_mask gen/grid.grb2 gen/land.poly gen/mask.nc` writes its last, the mask. */
-const wxOperandAt = (at: number, takes: Record<string, number> = {}) =>
-  (args: string[]) => wxTargets([wxScan(args, takes).operands[at]]);
-
-/** An in-place editor: every operand file is rewritten where it sits. */
-const wxInPlace = (takes: Record<string, number> = {}) =>
-  (args: string[]) => wxTargets(wxScan(args, takes).operands);
 
 /**
  * A MET verification tool: its `-outdir` directory (or its working directory, MET's default) and any
@@ -687,6 +647,14 @@ const WX_TOOLS: Record<string, (args: string[]) => string[]> = Object.assign(Obj
 });
 
 /**
+ * Bare names too generic to claim on their own: `tc` is iproute2's traffic-control tool and `mode`
+ * a console command, so a bare `tc qdisc show` or `mode con:` is not a model run. These count only
+ * in a model spelling — with a build suffix (`tc.exe`, `real.exe`, `matrix.exe`) or in the model's
+ * own capitals (`MODE`) — never as the bare lowercase word.
+ */
+const WX_GENERIC = new Set(["tc", "mode", "real", "terrain", "matrix"]);
+
+/**
  * The file a weather, climate, ocean or hydrology tool writes in one segment, if it is one: a dry
  * run, help and version write nothing, a delegating runner's own log or error file counts, and a
  * build suffix (`wrf.exe`, `telemac2d.py`, `fv3jedi_var.x`) is the tool itself.
@@ -702,6 +670,9 @@ function wxWrites(words: string[]): string[] {
     verb = stripped;
   }
   if (wxAsking(args) || wxDry(args)) return wxTargets(extra);
+  const modelSpelling = rawVerb.toLowerCase() !== verb
+    || (rawVerb === rawVerb.toUpperCase() && /[A-Z]/.test(rawVerb));
+  if (WX_GENERIC.has(verb) && !modelSpelling) return wxTargets(extra);
   const tool = Object.hasOwn(WX_TOOLS, verb) ? WX_TOOLS[verb] : undefined;
   return wxTargets([...extra, ...(tool === undefined ? [] : tool(args))]);
 }
