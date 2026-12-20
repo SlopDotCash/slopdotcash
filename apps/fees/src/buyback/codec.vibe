@@ -191,6 +191,20 @@ export effect function decodeLedger(leg: Leg, [sent, reserved, proven, replaced]
   const gasRows = try decoded(GasRow, reserved ?? [], "buyback native gas")
   const outcomes = try decoded(OutcomeRow, proven ?? [], "bridge outcomes")
   const replacements = try decoded(ReplacementRow, replaced ?? [], "buyback send replacements")
+  const replacementsOf = new Map<(typeof replacements)[number]["conversion_id"], Array<(typeof replacements)[number]>>()
+  for (const entry of replacements) {
+    const held = replacementsOf.get(entry.conversion_id)
+    if (held === undefined) replacementsOf.set(entry.conversion_id, [entry])
+    else held.push(entry)
+  }
+  const gasOf = new Map<(typeof gasRows)[number]["conversion_id"], Array<(typeof gasRows)[number]>>()
+  for (const gas of gasRows) {
+    const held = gasOf.get(gas.conversion_id)
+    if (held === undefined) gasOf.set(gas.conversion_id, [gas])
+    else held.push(gas)
+  }
+  const outcomeOf = new Map<(typeof outcomes)[number]["bridge_id"], (typeof outcomes)[number]>()
+  for (const outcome of outcomes) if (!outcomeOf.has(outcome.bridge_id)) outcomeOf.set(outcome.bridge_id, outcome)
   const solana = leg.network === "Solana"
   const sends: Array<SendRecord> = []
   const orders = new Map<number, SendRecord>()
@@ -210,7 +224,7 @@ export effect function decodeLedger(leg: Leg, [sent, reserved, proven, replaced]
     const tx = names.number("tx", row.tx_id)
     const amount = try whole(row.amount_in, label)
     const balance = try recordedBalance(row, amount, label)
-    const later = replacements.filter((entry) => entry.conversion_id === row.id)
+    const later = replacementsOf.get(row.id) ?? []
     const record: SendRecord = {
       id: row.id,
       kind: row.kind === "bridge" ? "bridge" : "approval",
@@ -224,7 +238,7 @@ export effect function decodeLedger(leg: Leg, [sent, reserved, proven, replaced]
       amountOut: row.amount_out,
       state: row.state,
       terms: row.kind === "bridge" ? try termsOf(row.quote, label) : undefined,
-      gas: gasRows.filter((gas) => gas.conversion_id === row.id).map((gas) => ({ id: gas.id, nonce: gas.nonce, tx: gas.tx_id, state: gas.state, maximumWei: gas.maximum_wei, actualWei: gas.actual_wei, accountProof: gas.solana_account_proof })),
+      gas: (gasOf.get(row.id) ?? []).map((gas) => ({ id: gas.id, nonce: gas.nonce, tx: gas.tx_id, state: gas.state, maximumWei: gas.maximum_wei, actualWei: gas.actual_wei, accountProof: gas.solana_account_proof })),
     }
     sends.push(record)
     const receipt = { tx, succeeded: row.state === "finalized", finalized: true }
@@ -243,7 +257,7 @@ export effect function decodeLedger(leg: Leg, [sent, reserved, proven, replaced]
     if (row.state === "failed") state = settleOrder(state, receipt, "Worker")
     if (row.state !== "finalized") continue
     state = settleOrder(at(row.finalized_at ?? row.created_at), receipt, "Worker")
-    const outcome = outcomes.find((entry) => entry.bridge_id === row.id)
+    const outcome = outcomeOf.get(row.id)
     if (outcome === undefined) {
       if (leg.cancelling.includes(terms.orderId)) state = observeCancelling(state, { order: orderId, height: 1, finalized: true }, "Worker")
       if (leg.reported.includes(terms.orderId)) state = reportUnfilled(state, "Worker")
