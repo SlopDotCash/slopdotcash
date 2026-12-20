@@ -646,4 +646,21 @@ describe(`A snapshot names what a tolerant read left out (${leftOut})`, () => {
     assert.deepStrictEqual(countingTimes(Date.parse("2026-12-05T10:00:00.000Z"), from, to, Date.parse("2026-11-30T12:00:00.000Z")).map(iso), ["2026-11-30T23:59:59.999Z", "2026-12-05T10:00:00.000Z"])
     assert.deepStrictEqual(countingTimes(Date.parse("2026-11-20T00:00:00.000Z"), from, to).map(iso), ["2026-11-20T00:00:00.000Z"])
   })
+
+  it("a sighting whose times do not parse keeps the times already sighted, and an unknown time stays unknown", () => {
+    const dirty = dirtyList()
+    const left = dirty.left
+    assert.isDefined(left)
+    if (left === undefined) return
+    left.sight("PR_1", "R_1", Date.parse("2026-12-05T10:00:00.000Z"), Date.parse("2026-12-01T00:00:00.000Z"))
+    left.sight("PR_1", "R_1", Date.parse("not-a-date"), Date.parse(""))
+    left.sight("PR_2", "R_1", Date.parse("not-a-date"), Date.parse(""))
+    left.leave(["PR_1", "PR_2"])
+    const from = Date.parse("2026-11-27T00:10:00.000Z")
+    const to = Date.parse("2027-01-01T00:10:00.000Z")
+    assert.deepStrictEqual(left.entries().map(([id, sighting]) => [id, countingTimes(sighting.atMs, from, to, sighting.createdMs).map(iso)]), [
+      ["PR_1", ["2026-12-05T10:00:00.000Z"]],
+      ["PR_2", ["2026-11-30T23:59:59.999Z", "2026-12-31T23:59:59.999Z", "2027-01-01T00:09:59.999Z"]],
+    ])
+  })
 })
