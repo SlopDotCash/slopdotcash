@@ -273,11 +273,299 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** One analysis tool's arguments read as the tool reads them: operands, each option's values, and its flags. */
+interface LintScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  flags: Set<string>;
+}
+
+/** How one linter, static analyser or security scanner spells the options that take a value, and where its report goes. */
+interface LintSpec {
+  /** Long option names (without dashes) that take the next word, or `=value`, as their value. */
+  values?: string[];
+  /** Short option letters that take the rest of their word, or the next word, as their value. */
+  short?: string;
+  /** The tool spells long options with one dash too: `gosec -out=gen/gosec.json`, `spotbugs -output gen/spotbugs.xml`. */
+  singleDash?: boolean;
+  /** Option names matching this take a value too: golangci-lint's `--output.json.path=gen/report.json`. */
+  valuePattern?: RegExp;
+  /** Where the tool writes its report, from its scan; empty when it only prints, reads, or fixes in place. */
+  writes: (scan: LintScan, args: string[]) => string[];
+}
+
+/**
+ * Scan an analysis tool's arguments past its settings' values, so `eslint --format json --output-file gen/eslint.json src`,
+ * `checkov -o sarif --output-file-path gen/reports` (where `-o` is the format, not the file) and
+ * `semgrep --config auto --sarif-output gen/semgrep.sarif src` write only what they name: `--output=gen/x`,
+ * `--output gen/x` and `-ogen/x` all name the same setting, and `--` ends the options.
+ */
+function lintScan(args: string[], spec: LintSpec): LintScan {
+  const values = new Set(spec.values ?? []), short = spec.short ?? "";
+  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("--") || spec.singleDash) {
+      const body = word.slice(word.startsWith("--") ? 2 : 1);
+      const eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const takes = values.has(name) || (spec.valuePattern?.test(name) ?? false) || (name.length === 1 && short.includes(name));
+      if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (takes && args[at + 1] !== undefined) record(name, args[++at]!);
+      else if (takes) record(name, "");
+      else flags.add(name);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (!short.includes(letter)) { flags.add(letter); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else if (args[at + 1] !== undefined) record(letter, args[++at]!);
+      else record(letter, "");
+      break;
+    }
+  }
+  return { operands, options, flags };
+}
+
+/**
+ * A segment's command with a delegating runner taken off its front, and the analysis spellings that hide behind
+ * another tool read as the tool itself: `pnpm exec eslint`, `uv run ruff`, `python -m bandit`, `go run …/gosec`.
+ * A package script (`pnpm run lint`) is not a linter.
+ */
+function lintCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      let next = at + 1;
+      for (; words[next]?.startsWith("-"); next++) if (RUNNER_VALUES.has(words[next]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
+      break;
+    }
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
+  if (/^python[0-9.]*$/.test(rest[0] ?? "") && rest[1] === "-m" && /^(?:bandit|mypy|flake8|ruff|prospector|pip_audit)$/.test(rest[2] ?? "")) {
+    return [rest[2]!.replace("_", "-"), ...rest.slice(3)];
+  }
+  if (rest[0] === "go" && rest[1] === "run" && rest[2] !== undefined) {
+    return [path.basename(rest[2]).replace(/@.*$/, ""), ...rest.slice(3)];
+  }
+  return rest;
+}
+
+/** Every value an option was given, under any of its spellings. */
+const lintNamed = ({ options }: LintScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []).filter(Boolean);
+
+/** The file in each `format:file` reporter value: detekt's `--report sarif:gen/detekt.sarif`, golangci-lint's `--out-format json:gen/report.json`. A bare format prints. */
+const lintColonTargets = (values: string[]) =>
+  values.flatMap((value) => value.split(",")).map((part) => part.includes(":") ? part.slice(part.indexOf(":") + 1) : "").filter(Boolean);
+
+/** The file in each `format=file` output value: grype's and syft's `-o sarif=gen/report.sarif`. A bare format prints. */
+const lintEqTargets = (values: string[]) =>
+  values.filter((value) => value.includes("=")).map((value) => value.slice(value.indexOf("=") + 1)).filter(Boolean);
+
+/** A report file an analysis tool can be said to write: not stdout, a device, a URL, or a name only the shell can resolve. */
+const lintTarget = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && target !== "stdout" && target !== "/dev/null" && target !== "/dev/stdout"
+  && !/[$`]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target);
+
+/** The usable targets among these, in order, each once. */
+const lintTargets = (targets: (string | undefined)[]) => [...new Set(targets.filter(lintTarget))];
+
+/** A tool whose report is the named output option, under any of its spellings: `-o`, `--output`, `-output`. */
+const lintReport = (values: string[], short: string, ...outputs: string[]): LintSpec =>
+  ({ values, short, writes: (scan) => lintNamed(scan, ...outputs) });
+
+/** The same, for a tool that spells long options with one dash too. */
+const lintDashReport = (values: string[], short: string, ...outputs: string[]): LintSpec =>
+  ({ values, short, singleDash: true, writes: (scan) => lintNamed(scan, ...outputs) });
+
+/**
+ * The analysis tools — linters, type checkers, static analysers, security and supply-chain scanners, and the
+ * dependency, duplication, licence and code-size reporters beside them: each tool's settings that take a value, and
+ * where its report goes. A form that only prints its findings (shellcheck, hadolint, staticcheck, `npm audit`),
+ * reads a baseline back, or fixes source in place writes no report nameable here.
+ */
+const LINT_TOOLS: Record<string, LintSpec> = {
+  // JavaScript and TypeScript: the report file beside the format, never the format itself.
+  eslint: lintReport(["output-file", "format", "config", "ext", "ignore-path", "ignore-pattern", "parser", "plugin", "rule", "env", "global", "resolve-plugins-relative-to", "max-warnings", "cache-location", "cache-strategy", "flag"], "ofc", "o", "output-file"),
+  stylelint: lintReport(["output-file", "formatter", "config", "ignore-path", "ignore-pattern", "max-warnings", "cache-location", "custom-syntax"], "ofc", "o", "output-file"),
+  biome: lintReport(["reporter-file", "reporter", "config-path", "max-diagnostics", "skip", "only", "formatter-enabled", "linter-enabled", "assist-enabled"], "", "reporter-file"),
+  tslint: lintReport(["out", "config", "format", "project", "exclude", "rules-dir"], "ocfper", "o", "out"),
+  madge: lintReport(["image", "basedir", "extensions", "exclude", "depends", "webpack-config", "ts-config", "layout", "rankdir"], "", "image"),
+  "dependency-cruiser": lintReport(["output-to", "output-type", "config", "include-only", "exclude", "focus", "reaches", "collapse", "max-depth", "progress", "ts-config", "webpack-config", "args"], "Tc", "output-to"),
+  depcruise: lintReport(["output-to", "output-type", "config", "include-only", "exclude", "focus", "reaches", "collapse", "max-depth", "progress", "ts-config", "webpack-config", "args"], "Tc", "output-to"),
+  jscpd: lintReport(["output", "reporters", "format", "min-tokens", "min-lines", "max-lines", "max-size", "ignore", "pattern", "config", "threshold", "mode", "gitignore"], "orc", "o", "output"),
+  markdownlint: lintReport(["output", "config", "ignore"], "oc", "o", "output"),
+  spectral: lintReport(["output", "format", "ruleset", "encoding", "fail-severity"], "ofr", "o", "output"),
+  retire: lintReport(["outputpath", "outputformat", "path", "jsrepo", "noderepo", "ignore", "severity", "exitwith"], "", "outputpath"),
+  njsscan: lintReport(["output", "config", "missing-controls"], "o", "o", "output"),
+  "license-checker": lintReport(["out", "start", "customPath", "excludePackages", "onlyAllow", "failOn"], "", "out"),
+  // Python: checkers and scanners name a report, a report directory, or a baseline they rewrite.
+  ruff: lintReport(["output-file", "output-format", "config", "select", "ignore", "extend-select", "extend-ignore", "target-version", "cache-dir", "exclude", "extend-exclude", "per-file-ignores", "line-length", "respect-gitignore"], "", "output-file"),
+  flake8: lintReport(["output-file", "format", "select", "ignore", "extend-ignore", "max-line-length", "max-complexity", "exclude", "filename", "jobs", "per-file-ignores", "extend-exclude"], "j", "output-file"),
+  mypy: lintReport(["junit-xml", "cobertura-xml-report", "txt-report", "html-report", "linecount-report", "lineprecision-report", "any-exprs-report", "config-file", "cache-dir", "python-version", "python-executable", "platform", "exclude", "package", "module"], "pm", "junit-xml", "cobertura-xml-report", "txt-report", "html-report", "linecount-report", "lineprecision-report", "any-exprs-report"),
+  bandit: lintReport(["output", "format", "configfile", "ini", "exclude", "skips", "tests", "severity-level", "confidence-level", "msg-template", "baseline", "context-lines", "number"], "cfoxstn", "o", "output"),
+  semgrep: lintReport(["output", "sarif-output", "gitlab-sast-output", "gitlab-secrets-output", "junit-xml-output", "text-output", "emacs-output", "vim-output", "config", "exclude", "include", "severity", "lang", "pattern", "metrics", "timeout", "jobs", "max-memory", "max-target-bytes", "dataflow-traces", "baseline-commit", "project-root"], "celoj", "o", "output", "sarif-output", "gitlab-sast-output", "gitlab-secrets-output", "junit-xml-output", "text-output", "emacs-output", "vim-output"),
+  "pip-audit": lintReport(["output", "format", "requirement", "index-url", "extra-index-url", "cache-dir", "timeout", "vulnerability-service", "ignore-vuln", "aliases"], "ofr", "o", "output"),
+  "pip-licenses": lintReport(["output-file", "format", "order", "ignore-packages", "from", "python"], "", "output-file"),
+  pytype: lintReport(["output", "python-version", "config", "jobs", "platform", "imports-map"], "oj", "o", "output"),
+  prospector: {
+    values: ["output-format", "profile", "path", "max-line-length", "doc-warnings", "test-warnings", "member-warnings", "tool", "uses", "pylint-config-file"],
+    short: "op",
+    writes: (scan) => lintColonTargets(lintNamed(scan, "o", "output-format")),
+  },
+  "detect-secrets": {
+    values: ["baseline", "exclude-files", "exclude-lines", "exclude-secrets", "string", "plugin"],
+    writes: (scan) => scan.operands[0] === "scan" ? lintNamed(scan, "baseline") : [],
+  },
+  // Go: gosec's one-dash output, golangci-lint's per-format report paths.
+  gosec: lintDashReport(["out", "log", "fmt", "exclude", "include", "severity", "confidence", "tags", "exclude-dir", "exclude-generated"], "", "out", "log"),
+  "golangci-lint": {
+    values: ["out-format", "config", "timeout", "concurrency", "enable", "disable", "exclude", "exclude-dirs", "exclude-files", "issues-exit-code", "max-issues-per-linter", "max-same-issues", "new-from-rev", "new-from-patch", "default", "modules-download-mode", "go"],
+    short: "cED",
+    valuePattern: /^output\..+\.path$/,
+    writes: (scan) => [
+      ...[...scan.options].filter(([name]) => /^output\..+\.path$/.test(name)).flatMap(([, values]) => values),
+      ...lintColonTargets(lintNamed(scan, "out-format")),
+    ],
+  },
+  "osv-scanner": lintReport(["output", "format", "config", "lockfile", "experimental-plugins", "call-analysis"], "o", "o", "output"),
+  "go-licenses": {
+    values: ["save_path", "ignore"],
+    writes: (scan) => scan.operands[0] === "save" ? lintNamed(scan, "save_path") : [],
+  },
+  // JVM and Kotlin: checkstyle, PMD, SpotBugs, detekt's and ktlint's reporter values.
+  checkstyle: lintReport(["output", "format", "config", "charset"], "cfo", "o", "output"),
+  pmd: lintReport(["report-file", "format", "dir", "rulesets", "cache", "minimum-tokens", "language", "exclude", "aux-classpath", "encoding", "threads", "property", "uri", "file-list"], "dRfrt", "r", "report-file"),
+  spotbugs: lintDashReport(["output", "project", "exclude", "include", "effort", "threshold", "maxRank", "bugCategories", "onlyAnalyze", "auxclasspath", "sourcepath", "release", "relaxed", "training", "visitors", "omitVisitors", "chooseVisitors", "choosePlugins", "pluginList", "userPrefs", "timestampNow"], "", "output"),
+  detekt: {
+    values: ["report", "input", "config", "baseline", "excludes", "includes", "plugins", "jvm-target", "language-version", "max-issues", "parallel"],
+    short: "icb",
+    writes: (scan) => [
+      ...lintColonTargets(lintNamed(scan, "report")),
+      ...(scan.flags.has("create-baseline") ? lintNamed(scan, "b", "baseline") : []),
+    ],
+  },
+  ktlint: {
+    values: ["reporter", "config", "editorconfig", "log-level", "patterns", "disabled_rules", "code-style"],
+    writes: (scan) => lintNamed(scan, "reporter").flatMap((value) =>
+      value.split(",").filter((part) => part.startsWith("output=")).map((part) => part.slice("output=".length))),
+  },
+  "dependency-check": lintReport(["out", "format", "scan", "project", "data", "log", "suppression", "exclude", "failOnCVSS", "nvdApiKey", "connectionString", "dbUser", "dbPassword", "dbDriverName", "dbDriverPath", "proxyserver", "proxyport", "proxyuser", "proxypass", "cveUrlBase", "cveUrlModified"], "ofsp", "o", "out", "log"),
+  qodana: lintReport(["results-dir", "output-dir", "project-dir", "config", "profile-name", "baseline", "linter", "image", "script", "diff-start", "diff-end", "fail-threshold", "coverage-dir"], "i", "results-dir", "output-dir"),
+  // Ruby, PHP and the baseline writers.
+  brakeman: lintReport(["output", "format", "config", "skip-libs", "separate-models", "app-path", "only", "except", "compare", "run-all-checks"], "ofc", "o", "output"),
+  rubocop: lintReport(["out", "format", "config", "only", "except", "require", "cache-root", "fail-level", "display-style-guide", "extra-details"], "ofcr", "o", "out"),
+  phpstan: {
+    values: ["error-format", "configuration", "level", "memory-limit", "autoload-file", "pro", "tmp-file"],
+    short: "cl",
+    // `--generate-baseline` takes its file only as `=file`; bare, it writes the default baseline beside the config,
+    // and the word after it is a path to analyse, not the baseline.
+    writes: (_scan, args) => args.flatMap((arg, at) =>
+      arg.startsWith("--generate-baseline=") ? [arg.slice("--generate-baseline=".length)]
+        : arg === "--generate-baseline" && (args[at + 1] === undefined || args[at + 1]!.startsWith("-")) ? ["phpstan-baseline.neon"] : []),
+  },
+  psalm: lintReport(["report", "set-baseline", "config", "threads", "show-info", "output-format", "find-dead-code", "taint-analysis"], "c", "report", "set-baseline"),
+  phpmd: lintReport(["reportfile", "reportfile-html", "reportfile-text", "reportfile-xml", "reportfile-sarif", "baseline-file", "exclude", "minimumpriority", "rulesets", "suffixes", "strict", "ignore-violations-on-exit", "cache-file", "cache-strategy", "threads"], "", "reportfile", "reportfile-html", "reportfile-text", "reportfile-xml", "reportfile-sarif"),
+  phan: lintReport(["output", "output-mode", "config-file", "project-root-directory", "file-list", "exclude-directory-list", "analyze-file-list", "directory", "include-analysis-file-list", "processes", "minimum-severity", "color-scheme"], "omd", "o", "output"),
+  // C, C++, Haskell, Erlang and the Infer results directory.
+  "clang-tidy": lintDashReport(["export-fixes", "checks", "config-file", "header-filter", "format-style", "extra-arg", "extra-arg-before", "line-filter", "use-color", "warnings-as-errors", "exclude-header-filter"], "", "export-fixes"),
+  cppcheck: lintReport(["output-file", "cppcheck-build-dir", "template", "template-location", "enable", "suppress", "exclude", "include", "define", "std", "platform", "jobs", "addon", "library", "rule-file", "file-list", "check-level", "max-configs", "language", "relative-paths"], "IDj", "output-file", "cppcheck-build-dir"),
+  oclint: lintDashReport(["report-type", "o", "rc", "exclude", "max-priority-1", "max-priority-2", "max-priority-3", "rule"], "", "o"),
+  hlint: lintReport(["report", "hint", "ignore", "with-group", "package", "language", "extension", "cross", "find", "default", "only", "show"], "X", "report"),
+  dialyzer: lintDashReport(["output_plt", "init_plt", "plt", "apps", "files_rec", "warning"], "", "output_plt"),
+  infer: {
+    values: ["results-dir", "project-root", "buck-target", "gradle-target", "maven-target", "xcode-target", "inferconfig-path", "config-gating-report", "costs-current", "costs-previous", "differential", "write-website"],
+    writes: (scan) => /^(?:run|capture)$/.test(scan.operands[0] ?? "")
+      ? lintNamed(scan, "results-dir").length ? lintNamed(scan, "results-dir") : ["infer-out"] : [],
+  },
+  // Security, infrastructure and supply-chain scanners: the SARIF, JSON or SBOM file they are told to leave.
+  snyk: lintReport(["json-file-output", "sarif-file-output", "file", "severity-threshold", "org", "project-name", "target-reference", "target-name", "docker", "policy-path", "exclude", "sub-project", "detection-depth", "scan", "var-file"], "", "json-file-output", "sarif-file-output"),
+  trivy: {
+    values: ["output", "format", "severity", "template", "ignorefile", "cache-dir", "config", "skip-dirs", "skip-files", "scanners", "vuln-type", "pkg-types", "exit-code", "timeout", "db-repository", "java-db-repository", "policy", "data", "namespace", "trace", "rekor-url", "sbom-sources", "vex", "show-suppressed", "ignore-policy", "ignore-status", "fixed-version", "dependency-tree", "list-all-pkgs"],
+    short: "oft",
+    writes: (scan) => /^(?:version|help)$/.test(scan.operands[0] ?? "") ? [] : lintNamed(scan, "o", "output"),
+  },
+  grype: {
+    values: ["output", "template", "config", "file", "scope", "exclude", "platform", "name", "by-cve", "only-fixed", "only-notfixed", "fail-on", "add-cpes-if-none", "distro", "vex", "vex-add", "vex-documents", "output-template-file"],
+    short: "oc",
+    writes: (scan) => lintEqTargets(lintNamed(scan, "o", "output")),
+  },
+  syft: {
+    values: ["output", "config", "scope", "exclude", "select-catalogers", "platform", "name", "source-name", "source-version", "file", "catalogers", "default-catalogers", "enrich", "override-default-catalogers"],
+    short: "oc",
+    writes: (scan) => lintEqTargets(lintNamed(scan, "o", "output")),
+  },
+  checkov: lintReport(["output", "output-file-path", "directory", "file", "framework", "check", "skip-check", "config-file", "external-checks-dir", "external-checks-git", "baseline", "repo-root-for-plan-enrichment", "var-file", "skip-path", "skip-framework", "soft-fail-on", "hard-fail-on", "policy-metadata-filter", "policy-metadata-filter-exception", "output-bc-ids", "download-external-modules", "evaluate-variables", "secrets-scan-file-type", "block-list-secret-scan", "summary-position"], "dof", "output-file-path"),
+  tfsec: lintReport(["out", "format", "exclude", "config-file", "minimum-severity", "tfvars-file", "workspace", "exclude-path", "exclude-downloaded-modules", "concise-output", "no-colour", "no-color", "custom-check-dir", "custom-check-url", "rego-policy-dir", "rego-only", "filter-results", "print-rego-input", "debug", "run-statistics", "include-passed", "include-ignored", "ignore-hcl-errors", "single-thread", "tfvars", "update"], "f", "out"),
+  kics: lintReport(["output-path", "path", "report-formats", "config", "exclude-paths", "exclude-queries", "type", "payload-lines", "queries-path", "libraries-path", "output-name", "log-path", "log-level", "fail-on", "bom", "cloud-provider", "exclude-categories", "exclude-results", "exclude-severities", "ignore-on-exit", "minimal-ui", "no-progress", "parallel", "profiling", "secrets-regexes-path", "timeout", "verbose", "disable-secrets", "disable-full-descriptions", "experimental-queries", "input-data", "max-resolver-depth", "max-file-size"], "po", "o", "output-path"),
+  gitleaks: lintReport(["report-path", "report-format", "config", "source", "log-opts", "baseline-path", "gitleaks-ignore-path", "exit-code", "max-target-megabytes", "max-decode-depth", "max-archive-depth", "follow-symlinks", "redact", "ignore-gitleaks-allow", "log-level", "enable-rule", "platform", "stderr", "verbose"], "rcs", "r", "report-path"),
+  bearer: lintReport(["output", "format", "config", "scanner", "severity", "category", "exclude-path", "exclude-rule", "only-rule", "report", "domain", "context", "debug", "quiet", "force", "exit-code", "parallel", "timeout", "skip-path", "disable-default-rules", "external-rule-dir", "host", "port", "encryption-key", "disable-version-check", "no-color"], "f", "output"),
+  "ansible-lint": lintReport(["sarif-file", "config-file", "exclude", "tags", "skip-list", "profile", "format", "project-dir", "offline", "parseable", "quiet", "show-relpath", "strict", "warn-list", "write-list", "enable-list", "kinds", "progressive", "nocolor", "force-color", "exclude_paths", "rules-dir", "transform"], "ctxfR", "sarif-file"),
+  codeql: {
+    values: ["output", "format", "sarif-category", "threads", "ram", "max-paths", "language", "source-root", "command", "codescanning-config", "additional-packs", "search-path", "model-packs", "logdir", "verbosity", "build-mode", "build-command"],
+    short: "jlsc",
+    writes: (scan) => scan.operands[0] !== "database" ? []
+      : scan.operands[1] === "create" ? [scan.operands[2] ?? ""]
+        : /^(?:analyze|interpret-results)$/.test(scan.operands[1] ?? "") ? lintNamed(scan, "output") : [],
+  },
+  "sonar-scanner": {
+    values: [],
+    // The scanner's own settings ride in `-Dkey=value` words: its working directory and the dump it can be told to leave.
+    writes: (_scan, args) => args.flatMap((arg) => {
+      const match = /^-Dsonar\.(?:working\.directory|scanner\.dumpToFile)=(.+)$/.exec(arg);
+      return match ? [match[1]!] : [];
+    }),
+  },
+  cdxgen: lintReport(["output", "type", "spec-version", "project-name", "project-version", "exclude", "filter", "profile", "lifecycle", "standard", "author", "server-url", "api-key"], "ot", "o", "output"),
+  scancode: lintReport(["json-pp", "json", "csv", "html", "spdx-rdf", "spdx-tv", "cyclonedx", "cyclonedx-xml", "jinja-html", "custom-output", "processes", "timeout", "max-in-memory", "from-json", "ignore", "include", "max-depth", "min-score", "license-score", "copyright-score", "email-score", "url-score"], "n", "json-pp", "json", "csv", "html", "spdx-rdf", "spdx-tv", "cyclonedx", "cyclonedx-xml", "jinja-html", "custom-output"),
+  ort: lintReport(["output-dir", "input-dir", "config-dir", "ort-file", "report-formats", "analyzer-result", "advisor-result", "evaluator-result", "scanner-result"], "iof", "o", "output-dir"),
+  // Code size, counted into a named report.
+  scc: lintReport(["output", "format", "exclude-dir", "include-ext", "exclude-ext", "count-as", "sort", "languages", "not-match", "remap-all", "remap-unknown", "size-unit", "workers"], "of", "o", "output"),
+  cloc: lintReport(["out", "exclude-dir", "include-lang", "exclude-lang", "exclude-ext", "include-ext", "exclude-list-file", "list-file", "config", "read-lang-def", "write-lang-def", "force-lang", "force-lang-def", "max-file-size", "not-match-d", "not-match-f", "report-file", "sql-project", "stdin-name", "strip-comments", "vcs"], "", "out"),
+};
+
+/** The report file a linter, static analyser or security scanner writes, in the directory it runs in; empty for any other command. */
+function lintWrites(words: string[]): string[] {
+  const [verb, ...args] = lintCommand(words);
+  const spec = verb === undefined ? undefined : LINT_TOOLS[verb];
+  if (!spec) return [];
+  if (args.some((arg) => /^(?:--help|-h|--version|-V)$/.test(arg)) || /^(?:version|help)$/.test(args[0] ?? "")) return [];
+  return lintTargets(spec.writes(lintScan(args, spec), args));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the report file a linter, static analyser or security scanner writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...lintWrites(words)]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
