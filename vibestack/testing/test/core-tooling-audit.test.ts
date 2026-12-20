@@ -283,6 +283,8 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("\uFEFFpackages: [\"apps/*\"]\n")).toEqual(["apps/*"]);
     expect(parsePnpmWorkspacePackages("packages:\n  - it's/* # comment\n  - apps/*\n")).toEqual(["it's/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [it's/*, \"a # b/*\", 'c,d/*']\n")).toEqual(["it's/*", "a # b/*", "c,d/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [&a 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - &a 'a # b/*'\n  - !!str 'c # d/*'\n  - apps/*\n")).toEqual(["a # b/*", "c # d/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [\n  apps/*, 'a # b/*'\n]\n")).toEqual(["apps/*", "a # b/*"]);
     expect(parsePnpmWorkspacePackages("packages: [\n  'a\n  b # c/*', apps/*\n]\n")).toEqual([
       "a b # c/*",
