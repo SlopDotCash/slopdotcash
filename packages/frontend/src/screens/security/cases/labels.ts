@@ -250,7 +250,11 @@ export function ownerResponse(record: SecurityCase): string | null {
 
 /** @throws {never} */
 export function disclosureRelevant(record: SecurityCase): boolean {
-  return ["resolved", "mitigation-verified"].includes(record.remediationState ?? "") || record.disclosureState !== "embargoed";
+  return (
+    ["resolved", "mitigation-verified"].includes(record.remediationState ?? "") ||
+    record.disclosureState === undefined ||
+    ["redaction-approved", "disclosed"].includes(record.disclosureState)
+  );
 }
 
 /** @throws {never} */
