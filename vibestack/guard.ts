@@ -621,9 +621,9 @@ function fontmakeWrites(args: string[]): string[] {
     "keep-direction": 0, "ttf-curves": 1, "flatten-components": 0, f: 0, "autohint": 1,
     "use-production-names": 0, "no-write-skipexportglyphs": 0, "indent-json": 0,
   });
-  const named = fontNamed(scan, "output-path");
-  if (named.length) return fontTargets(named);
   const dirs = [...fontNamed(scan, "master-dir", "instance-dir")];
+  const named = fontNamed(scan, "output-path");
+  if (named.length) return fontTargets([...named, ...dirs]);
   const outDir = fontNamed(scan, "output-dir").at(-1);
   if (outDir !== undefined) return fontTargets([outDir, ...dirs]);
   const formats = fontNamed(scan, "o", "output");
@@ -688,10 +688,31 @@ const fontInPlaceWrites = (takes: Record<string, number> = {}) => (args: string[
   return fontTargets(scan.operands);
 };
 
-/** fc-cache rebuilds the cache in each directory it names; with none it writes the system cache, no repository file. */
-function fcCacheWrites(args: string[]): string[] {
-  const scan = fontScan(args, { f: 0, force: 0, v: 0, verbose: 0, s: 0, system: 0, r: 0, "really-force": 0 });
-  return fontTargets(scan.operands);
+/**
+ * fc-cache only scans the directories it names: the cache it rebuilds lands in
+ * Fontconfig's configured cache directory (a `<cachedir>` in its config, the
+ * system or user cache by default), never in a scanned directory, and that
+ * destination is not named on the command line. So its operands are read
+ * inputs, like fc-list's, and no repository write is attributed to it.
+ */
+const fcCacheWrites = FONT_SILENT;
+
+/**
+ * fontforge writes what its `-c` code tells it to: a native or Python
+ * `Generate("gen/App.ttf")` / `font.generate("gen/App.ttf")` (likewise
+ * `Save`/`Export`) names the file, and `Generate($2)` names the second
+ * argument after the code. A `-script` file's contents, a bare `Generate`
+ * with no file, and opening a font in the GUI name no write here.
+ */
+function fontforgeWrites(args: string[]): string[] {
+  const scan = fontScan(args, { c: 1, lang: 1, script: 1, "no-windows": 0, new: 0, recover: 0, quiet: 0 });
+  const targets: (string | undefined)[] = [];
+  for (const code of fontNamed(scan, "c")) {
+    for (const call of code.matchAll(/\b(?:Generate|GenerateFamily|Save|Export|generate|save|export)\s*\(\s*(?:"([^"]+)"|'([^']+)'|\$(\d+))/g)) {
+      targets.push(call[3] === undefined ? call[1] ?? call[2] : scan.operands[Number(call[3]) - 1]);
+    }
+  }
+  return fontTargets(targets);
 }
 
 /** mkfontscale and mkfontdir write `fonts.scale` / `fonts.dir` in each directory they name (the working directory by default), or the `-o` file. */
@@ -951,7 +972,7 @@ const FONT_TOOLS: Record<string, (args: string[]) => string[]> = Object.assign(O
   }, "o", "output"),
   fontlint: FONT_SILENT,
   sfddiff: FONT_SILENT,
-  fontforge: FONT_SILENT,
+  fontforge: fontforgeWrites,
   fontbakery: fontbakeryWrites,
   gftools: gftoolsWrites,
   ufonormalizer: fontInPlaceWrites({ "indent": 1, "write-mod-times": 0, "no-write-mod-times": 0 }),
