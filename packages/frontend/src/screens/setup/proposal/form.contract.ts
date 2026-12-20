@@ -2,7 +2,7 @@
 import { emptyProposal, type Proposal } from "../../../flows/projects/proposal.ts";
 import { privateBountyCriteria, privateBountyTesting } from "../../../flows/security/program.vibe";
 import { vectors } from "../../../kernels/vectors.ts";
-import { facts, filled, monthly, optedOut, promised } from "./fixtures.ts";
+import { facts, filled, monthly, optedOut } from "./fixtures.ts";
 import { defaultCriteria, type Lookup, lookupKey, proposalErrors, restoredWizard, setupErrors, withFacts, withField, withLookup, withReferrer, withRepository } from "./form.ts";
 import { draftManifest } from "./manifest.ts";
 
@@ -211,20 +211,13 @@ export const theProjectStepRefusesAnInvalidWebsiteOrXAccount = vectors<Proposal,
   },
 );
 
-export const thePromiseStartsOffAndIsPublishedOnlyOnAChosenMonthlyPool = vectors<readonly [string | null, Partial<Proposal>], readonly [string, unknown]>(
+export const aNewProjectPublishesNoHonorSystemPromise = vectors<string | null, unknown>(
   [
-    [[null, {}], ["false", undefined]],
-    [[saved({ fundingMode: "monthly", monthlyPool: "1500" }), {}], ["false", undefined]],
-    [[saved(promised), {}], ["true", true]],
-    [[saved(promised), { fundingMode: "none" }], ["false", undefined]],
-    [[saved(promised), { fundingMode: "bounty" }], ["false", undefined]],
+    [null, false],
+    [saved({ fundingMode: "monthly", monthlyPool: "1500" }), false],
+    [JSON.stringify({ proposal: { fundingMode: "monthly", monthlyPool: "1500", honorSystem: "true" }, step: 0, referrer: null }), false],
   ],
-  ([text, change]) => {
-    const restored = restoredWizard(text, "");
-    const wizard = change.fundingMode === undefined ? restored : withField(restored, "fundingMode", change.fundingMode, facts);
-    const reward = draftManifest({ proposal: wizard.proposal, actor: undefined, valid: true, now }).manifest.reward as { honorSystem?: unknown };
-    return [wizard.proposal.honorSystem, reward.honorSystem] as const;
-  },
+  (text) => Object.hasOwn(draftManifest({ proposal: restoredWizard(text, "").proposal, actor: undefined, valid: true, now }).manifest.reward as object, "honorSystem"),
 );
 
 const externalPrizeProposal: Proposal = {
