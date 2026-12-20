@@ -48,7 +48,7 @@ export function nextMonthStart(at: number): number {
 export function secondFloor(millis: number): number {
   //@ requires millis >= 0
   //@ ensures \result <= millis && millis < \result + 1000 && \result % 1000 === 0 && \result >= 0
-  return millis - millis % 1000;
+  return Math.floor(millis / 1000) * 1000;
 }
 
 //@ pure
