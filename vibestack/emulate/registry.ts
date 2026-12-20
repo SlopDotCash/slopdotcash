@@ -999,7 +999,7 @@ function parseRushJson(text: string): unknown {
   const stripped = stripRushComments(text);
   try {
     return JSON.parse(stripped);
-  } catch { /* fall through to the unterminated-comment repair */ }
+  } catch { }
   const stack: string[] = [];
   let inString = false;
   for (let i = 0; i < stripped.length; i++) {
