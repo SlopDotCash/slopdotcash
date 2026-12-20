@@ -826,7 +826,7 @@ const INFRA_TOOLS: Record<string, (args: string[]) => string[]> = {
 /** The infrastructure file a command writes, if it is an infrastructure-as-code or deployment tool at all. */
 function infraWrites(words: string[]): string[] {
   const [verb, ...args] = infraCommand(words);
-  const tool = verb === undefined ? undefined : INFRA_TOOLS[verb];
+  const tool = verb === undefined || !Object.hasOwn(INFRA_TOOLS, verb) ? undefined : INFRA_TOOLS[verb];
   if (tool === undefined || infraAsking(args)) return [];
   return tool(args);
 }

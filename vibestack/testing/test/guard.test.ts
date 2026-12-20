@@ -234,6 +234,12 @@ describe("shellWrites infrastructure tools", () => {
     ["terraform --version", []],
     ["helm --help", []],
     ["echo terraform plan -out=gen/tfplan", []],
+    ["constructor gen/x", []],
+    ["toString gen/x", []],
+    ["hasOwnProperty gen/x", []],
+    ["__proto__ gen/x", []],
+    ["valueOf gen/x", []],
+    ["isPrototypeOf gen/x", []],
     ];
     for (const [command, expected] of cases) expect(shellWrites(command, "/repo"), command).toEqual(expected);
   });
