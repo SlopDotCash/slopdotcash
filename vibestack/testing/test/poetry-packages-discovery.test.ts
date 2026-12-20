@@ -1,0 +1,23 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("poetry packages discovery", () => {
+  it("discovers tool.poetry packages with and without a from directory", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-poetry-"));
+    try {
+      for (const dir of ["libs/pkgone", "libs/pkgtwo", "pkgthree"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\nname = "x"\npackages = [\n  { include = "pkgone", from = "libs" },\n  { from = "libs", include = "pkgtwo" },\n  { include = "pkgthree" },\n]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\nname = "x"\n\n[tool.other]\npackages = [{ include = "pkgthree" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
