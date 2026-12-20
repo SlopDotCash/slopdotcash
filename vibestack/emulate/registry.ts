@@ -962,6 +962,19 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseAnchorProgramDirs(root: string): string[] {
+  if (!fs.existsSync(path.join(root, "Anchor.toml"))) return [];
+  const programsDir = path.join(root, "programs");
+  try {
+    return fs.readdirSync(programsDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !SKIP_DIR_NAMES.has(entry.name))
+      .map((entry) => `programs/${entry.name}/src`)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1062,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const anchorDir of parseAnchorProgramDirs(root)) {
+    candidate(anchorDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
