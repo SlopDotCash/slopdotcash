@@ -1111,7 +1111,7 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
   let inSection = false;
   let collecting = false;
   let buf = "";
-  const keyRe = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`);
+  const keyRe = new RegExp(`^\\s*(?:${key}|"${key}"|'${key}')\\s*=\\s*(.*)$`);
   for (const rawLine of lines) {
     const line = rawLine.replace(/#.*$/, "");
     const trimmed = line.trim();
@@ -1175,9 +1175,9 @@ export function cargoWorkspaceMemberDirs(dir: string): Set<string> {
   if (!fs.existsSync(manifestPath)) return new Set();
   let text: string;
   try { text = fs.readFileSync(manifestPath, "utf8"); } catch { return new Set(); }
-  const memberPatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "members");
+  const memberPatterns = parseTomlSectionStringArray(text, /^\[\s*(?:workspace|"workspace"|'workspace')\s*\]$/i, "members");
   if (!memberPatterns.length) return new Set();
-  const excludePatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "exclude");
+  const excludePatterns = parseTomlSectionStringArray(text, /^\[\s*(?:workspace|"workspace"|'workspace')\s*\]$/i, "exclude");
   const excluded = new Set<string>(["gen"]);
   for (const pat of excludePatterns) {
     for (const hit of expandWorkspacePattern(dir, pat)) excluded.add(hit);
