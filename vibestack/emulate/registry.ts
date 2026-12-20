@@ -947,10 +947,17 @@ function parsePackageJsonWorkspaces(root: string): { readonly includes: string[]
       if (typeof entry !== "string") continue;
       const val = entry.trim();
       if (!val) continue;
-      if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
-      else includes.push(normalizeRelPosix(val));
+      const negated = val.startsWith("!");
+      const rel = normalizeRelPosix(negated ? val.slice(1) : val);
+      if (!rel || rel === "." || rel.startsWith("/") || /^[A-Za-z]:[\\/]/.test(rel) || rel.split("/").includes("..")) continue;
+      if (negated) excludes.push(rel);
+      else includes.push(rel);
     }
-    return includes.length > 0 ? { includes, excludes } : undefined;
+    // A workspaces field that is present but yields no includes (only
+    // negations, or all non-string entries) is an explicit empty
+    // declaration: it scans none rather than falling back to the
+    // apps/*/src + packages/*/src scan.
+    return { includes, excludes };
   } catch {
     return undefined;
   }
