@@ -20,14 +20,16 @@ export function signedDelivery(app: App, event: string, payload: object, deliver
     ? payload
     : { ...payload, installation: { id: delivery.installationId, node_id: `MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9u${delivery.installationId}` } };
   const bytes = new TextEncoder().encode(JSON.stringify(body));
-  return new Request(delivery.url ?? "https://slopbot.test/github/webhook", {
+  const url = delivery.url?.trim();
+  const deliveryId = delivery.deliveryId?.trim();
+  return new Request(url ? url : "https://slopbot.test/github/webhook", {
     method: "POST",
     body: bytes,
     headers: {
       "content-type": "application/json",
       "user-agent": "GitHub-Hookshot/fake",
       "x-github-event": event,
-      "x-github-delivery": delivery.deliveryId ?? randomUUID(),
+      "x-github-delivery": deliveryId ? deliveryId : randomUUID(),
       "x-github-hook-id": "1",
       "x-github-hook-installation-target-type": "integration",
       "x-github-hook-installation-target-id": app.id,
