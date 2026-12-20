@@ -1,0 +1,62 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("poetry packages discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers tool.poetry packages with and without a from directory", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-poetry-"));
+    try {
+      for (const dir of ["libs/pkgone", "libs/pkgtwo", "pkgthree"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\nname = "x"\npackages = [\n  { include = "pkgone", from = "libs" },\n  { from = "libs", include = "pkgtwo" },\n  { include = "pkgthree" },\n]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\nname = "x"\n\n[tool.other]\npackages = [{ include = "pkgthree" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry] # main package\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry ]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[TOOL.POETRY]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.Poetry]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\n# packages = [{ include = "pkgthree" }, { include = "pkgtwo", from = "libs" }]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\npackages = [\n  { include = "pkgone", from = "libs" }, # ] not the end\n  { include = "pkgthree" },\n]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[ tool.poetry ]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '["tool"."poetry"]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), "['tool'.poetry]\npackages = [{ include = \"pkgone\", from = \"libs\" }]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), "[ \"tool\" . 'poetry' ] # main package\npackages = [{ include = \"pkgone\", from = \"libs\" }]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '["TOOL"."POETRY"]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry.dependencies]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry.dependencies]\npackages = [{ include = "pkgthree" }]\n[ tool.poetry ]\npackages = [{ include = "pkgone", from = "libs" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("refuses Poetry include/from values that escape the project root", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "slop-poetry-escape-"));
+    const root = path.join(base, "repo");
+    try {
+      fs.mkdirSync(path.join(base, "libs", "pkg"), { recursive: true });
+      fs.writeFileSync(path.join(base, "libs", "pkg", "mod.py"), "x = 1\n");
+      fs.mkdirSync(root, { recursive: true });
+      fs.writeFileSync(path.join(root, "pyproject.toml"), "[tool.poetry]\npackages = [{ include = \"pkg\", from = \"../libs\" }, { include = \"../libs/pkg\" }, { include = \"/etc\" }]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
