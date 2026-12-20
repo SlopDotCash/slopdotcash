@@ -62,10 +62,11 @@ export function estimateShare(statedAmount: string, points: number, total: numbe
 
 /** @throws {never} */
 export function proposedOrder<T extends { readonly login: string; readonly amount: string }>(entries: ReadonlyArray<T>): T[] {
-  const whole = (text: string) => (/^[0-9]+$/u.test(text) ? BigInt(text) : 0n);
+  const whole = (text: string) => (/^[0-9]+$/u.test(text) ? BigInt(text) : undefined);
   return [...entries].sort((left, right) => {
     const a = whole(left.amount);
     const b = whole(right.amount);
+    if (a === undefined || b === undefined) return a === b ? left.login.localeCompare(right.login) : a === undefined ? 1 : -1;
     return a > b ? -1 : a < b ? 1 : left.login.localeCompare(right.login);
   });
 }
