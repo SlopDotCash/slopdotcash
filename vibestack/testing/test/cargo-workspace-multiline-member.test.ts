@@ -17,4 +17,28 @@ describe("cargo workspace multiline member (spec/governance.md, \"Story: Complet
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("reads multi-line members whose value ends in one or two quotes", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cargo-multiline-"));
+    try {
+      for (const crate of ['a"', 'b""', "c'", "d''", "plain"]) {
+        fs.mkdirSync(path.join(root, "crates", crate), { recursive: true });
+      }
+      // Four/five consecutive quotes: one/two trailing value quotes plus the
+      // three-quote closing delimiter, for both basic and literal strings.
+      fs.writeFileSync(path.join(root, "Cargo.toml"), [
+        "[workspace]",
+        "members = [",
+        '  """crates/a"""",',
+        '  """crates/b""""",',
+        "  '''crates/c'''',",
+        "  '''crates/d''''',",
+        '  "crates/plain",',
+        "]",
+        "",
+      ].join("\n"));
+      expect([...cargoWorkspaceMemberDirs(root)].sort()).toEqual(['crates/a"', 'crates/b""', "crates/c'", "crates/d''", "crates/plain"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
