@@ -901,6 +901,14 @@ export interface WorkspaceGlobs {
   readonly exclude: readonly string[];
 }
 
+// One anchor/tag property pattern for every site that skips one: the scanner
+// (before a quoted scalar or a flow collection), the quoted-scalar unquoter,
+// and the `packages:` header (before an anchored/tagged flow sequence).
+const yamlPropertyPattern = String.raw`(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))`;
+const yamlPropertyBeforeValue = new RegExp(`(${yamlPropertyPattern})\\s+['"\\[{]`, "uy");
+const yamlPropertyBeforeQuote = new RegExp(`^${yamlPropertyPattern}\\s+(?=['"])`, "u");
+const yamlPropertyBeforeFlow = new RegExp(`^${yamlPropertyPattern}\\s+(?=\\[)`, "u");
+
 function scanYamlUnquoted(
   text: string,
   onChar: (ch: string, index: number, bracketDepth: number) => boolean | void,
@@ -965,13 +973,12 @@ function scanYamlUnquoted(
         (flowDepth > 0 && /[[{]/u.test(text[i + 1]!)))
     ) {
       scalarStart = true;
-    } else if (
-      scalarStart &&
-      (ch === "&" || ch === "!") &&
-      /^(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))\s+['"\[{]/u.test(text.slice(i))
-    ) {
-      const property = /^(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))/u.exec(text.slice(i))!;
-      i += property[0].length - 1;
+    } else if (scalarStart && (ch === "&" || ch === "!")) {
+      // Sticky match at i: no text.slice(i) copy per anchor/tag candidate.
+      yamlPropertyBeforeValue.lastIndex = i;
+      const property = yamlPropertyBeforeValue.exec(text);
+      if (property) i += property[1]!.length - 1;
+      else scalarStart = false;
     } else if (
       !/\s/u.test(ch) &&
       !(ch === "-" && scalarStart && flowDepth === 0 && (text[i + 1] === undefined || /\s/u.test(text[i + 1]!)))
@@ -1005,7 +1012,7 @@ function stripYamlComment(
 }
 
 function unquoteYamlScalar(raw: string): string {
-  const trimmed = raw.trim().replace(/^(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))\s+(?=['"])/u, "");
+  const trimmed = raw.trim().replace(yamlPropertyBeforeQuote, "");
   if (trimmed.length >= 2) {
     if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
       return trimmed.slice(1, -1).replace(/''/g, "'");
@@ -1047,6 +1054,10 @@ function splitYamlFlowItems(flowBody: string): string[] {
   return items;
 }
 
+// Reads only the `packages:` sequence (block items or a flow sequence, each
+// optionally anchored/tagged). A block scalar (`|`, `>`) is not a valid
+// `packages:` value and is explicitly unsupported: its content is not scanned
+// as workspace globs.
 export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefined {
   const lines = yamlText.replace(/^\uFEFF/, "").split(/\r?\n/);
   const patterns: string[] = [];
@@ -1067,7 +1078,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       const header = /^packages\s*:(.*)$/.exec(line);
       if (!header) continue;
       inPackages = true;
-      const rest = header[1]!.trim();
+      const rest = header[1]!.trim().replace(yamlPropertyBeforeFlow, "");
       if (rest.startsWith("[")) {
         inFlow = true;
         flowQuote = stripped.quote;
