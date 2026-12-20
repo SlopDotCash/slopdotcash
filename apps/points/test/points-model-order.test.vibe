@@ -1,0 +1,53 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { isUniqueSortedEitherOrder, matchesUniqueSortedEitherOrder, uniqueSorted, uniqueSortedLegacyCollation } from "../src/client/snapshot/checks.vibe"
+import { readSnapshots } from "../src/journal/build.vibe"
+import { registry, snapshotFile } from "./support/u9/fixtures.ts"
+import { sortedModels } from "../src/score/ranks.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Published model and client lists order by code units, not runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    assert.isTrue("meta/model-aBc".localeCompare("meta/model-Bcd", "en") < 0)
+    assert.deepStrictEqual(uniqueSorted(["meta/model-aBc", "meta/model-Bcd"]), ["meta/model-Bcd", "meta/model-aBc"])
+    assert.deepStrictEqual(uniqueSorted(["meta/model-Bcd", "meta/model-aBc"]), ["meta/model-Bcd", "meta/model-aBc"])
+    assert.deepStrictEqual(sortedModels(["meta/model-aBc", "meta/model-Bcd"]), ["meta/model-Bcd", "meta/model-aBc"])
+    assert.deepStrictEqual(sortedModels(["acme/alpha", "acme/Zeta"]), ["acme/Zeta", "acme/alpha"])
+    assert.deepStrictEqual(uniqueSorted(["acme/alpha", "acme/Zeta"]), ["acme/Zeta", "acme/alpha"])
+    assert.deepStrictEqual(uniqueSorted(["b-model", "a-model", "b-model"]), ["a-model", "b-model"])
+    assert.deepStrictEqual(sortedModels(["b-model", "a-model", "b-model"]), ["a-model", "b-model"])
+    assert.deepStrictEqual(uniqueSorted(["zeta", "alpha"]), ["alpha", "zeta"])
+    assert.deepStrictEqual(sortedModels(["zeta", "alpha"]), ["alpha", "zeta"])
+  })
+
+  it.effect('Validation still accepts a retained schema 6 snapshot published before the ordering change (spec/points/journal.md, "History is append-only, chained and never moves an occurrence time")', () => effect {
+    const file = try promise(() => snapshotFile())
+    const registered = registry.registered.map((entry) => {
+      if (entry.projectId === "asi") return { ...entry, nodeId: "R_kgDOT23CXA", aliases: ["SlopDotCash/asi"] }
+      if (entry.projectId === "delta-star") return { ...entry, nodeId: "R_kgDOT48hJQ", aliases: ["SlopDotCash/proximityprize"] }
+      return entry
+    })
+    const snapshots = try readSnapshots([file.text], { ...registry, registered })
+    assert.strictEqual(snapshots.length, 1)
+  })
+
+  it.effect('Archive validation accepts legacy collation order while new publications stay code-unit ordered (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const legacy = ["anthropic/claude-opus-5", "Anthropic/claude-opus-5"]
+    // The legacy reproducer is the old producer's exact call: on this
+    // case-differing pair it keeps the legacy (collation) order, which
+    // is the reverse of code-unit order.
+    assert.deepStrictEqual(uniqueSortedLegacyCollation(legacy), legacy)
+    assert.deepStrictEqual(uniqueSorted(legacy), ["Anthropic/claude-opus-5", "anthropic/claude-opus-5"])
+    // Either-order acceptance is permanent by design: it accepts the
+    // two canonical spellings of the same set and nothing else, so a
+    // legacy-ordered retained list validates while a list in neither
+    // order (below) still fails.
+    assert.isTrue(isUniqueSortedEitherOrder(legacy))
+    assert.isTrue(matchesUniqueSortedEitherOrder(legacy, legacy))
+    assert.isTrue(matchesUniqueSortedEitherOrder(legacy, uniqueSorted(legacy)))
+    assert.isFalse(isUniqueSortedEitherOrder(["b-model", "a-model"]))
+    assert.isFalse(isUniqueSortedEitherOrder(["a-model", "a-model"]))
+    assert.isFalse(matchesUniqueSortedEitherOrder(["acme/one"], ["acme/two"]))
+    assert.isFalse(matchesUniqueSortedEitherOrder(["a\0b"], ["a", "b"]))
+    assert.isFalse(isUniqueSortedEitherOrder(["a\0b", "a", "b"]))
+  })
+})

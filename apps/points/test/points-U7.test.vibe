@@ -153,7 +153,11 @@ effect function credited(input: ScoringFacts) {
 function replayed(name: string, cycle: Published) {
   const activity = new Map(cycle.leaders.map((leader) => [leader.actor.id, { rawActivity: leader.rawActivity, models: leader.reportedModels }]))
   const leaders = leadersOf(cycle.ledger, new Map(), activity)
-  const unranked = (leader: LeaderEntry) => JSON.stringify({ ...leader, rank: 0 })
+  // Published cycles ordered reportedModels with the legacy collation;
+  // rebuilt leaders use code-unit order. Model order is presentation, not
+  // scoring, and archive validation accepts either order, so the replay
+  // comparison canonicalises reportedModels before comparing rows.
+  const unranked = (leader: LeaderEntry) => JSON.stringify({ ...leader, rank: 0, reportedModels: [...leader.reportedModels].sort() })
   const historical = new Map(cycle.leaders.map((leader) => [leader.actor.id, unranked(leader)]))
   return {
     cycle: name,

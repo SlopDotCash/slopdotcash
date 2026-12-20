@@ -248,5 +248,35 @@ export function compareCodeUnits(left: string, right: string): number {
 }
 
 export function uniqueSorted(values: Iterable<string>): ReadonlyArray<string> {
+  return [...new Set(values)].sort(compareCodeUnits)
+}
+
+export function uniqueSortedLegacyCollation(values: Iterable<string>): ReadonlyArray<string> {
+  // Deliberately the identical call the legacy producer used, options
+  // included (none): the reproducer must match that producer's order,
+  // and pinning explicit collation options here would diverge from it.
   return [...new Set(values)].sort((left, right) => left.localeCompare(right, "en"))
+}
+
+// Existing schema 6 archives were published with the legacy collation order
+// above. Validation of a retained archive accepts either that order or the
+// code-unit order new publications use, so adopting code-unit order at the
+// publication boundary never makes a previously readable archive unreadable.
+// The either-order acceptance is permanent, not a migration window, and
+// that is safe: it accepts exactly the two canonical spellings of the
+// same set (sameList against the deduped sort), so a list in neither
+// order, a duplicated list, or a wrong set still fails. Producers only
+// ever emit code-unit order (uniqueSorted / sortedModels), so a
+// legacy-ordered list can only arrive from a retained archive.
+
+function sameList(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+export function isUniqueSortedEitherOrder(values: ReadonlyArray<string>): boolean {
+  return sameList(uniqueSorted(values), values) || sameList(uniqueSortedLegacyCollation(values), values)
+}
+
+export function matchesUniqueSortedEitherOrder(values: Iterable<string>, expected: ReadonlyArray<string>): boolean {
+  return sameList(uniqueSorted(values), expected) || sameList(uniqueSortedLegacyCollation(values), expected)
 }
