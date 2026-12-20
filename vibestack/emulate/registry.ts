@@ -962,6 +962,78 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function stripHardhatComments(text: string): string {
+  let out = "";
+  let quote: string | undefined;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && i + 1 < text.length) out += text[++i];
+      else if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i++;
+      out += " ";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function parseHardhatSourcesDir(root: string): string | undefined {
+  const configName = ["hardhat.config.ts", "hardhat.config.js", "hardhat.config.cjs", "hardhat.config.mjs", "hardhat.config.mts", "hardhat.config.cts"]
+    .find((name) => fs.existsSync(path.join(root, name)));
+  if (!configName) return undefined;
+  let text: string;
+  try {
+    text = stripHardhatComments(fs.readFileSync(path.join(root, configName), "utf8"));
+  } catch {
+    return undefined;
+  }
+  const pathsMatch = /\bpaths\s*:\s*\{/.exec(text);
+  if (pathsMatch) {
+    const start = pathsMatch.index + pathsMatch[0].length;
+    let depth = 1;
+    let quote: string | undefined;
+    let end = start;
+    for (; end < text.length && depth > 0; end++) {
+      const ch = text[end]!;
+      if (quote) {
+        if (ch === "\\") end++;
+        else if (ch === quote) quote = undefined;
+      } else if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+      else if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+    }
+    const pathsBody = text.slice(start, depth === 0 ? end - 1 : end);
+    const sourcesMatch = /\bsources\s*:\s*(["'`])([^"'`]+)\1/.exec(pathsBody);
+    if (sourcesMatch) {
+      const raw = sourcesMatch[2]!.trim();
+      if (!raw || raw.includes("${") || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) return undefined;
+      const rel = normalizeRelPosix(raw);
+      if (!rel || rel === "." || rel.split("/").includes("..")) return undefined;
+      return rel;
+    }
+    if (/\bsources\s*:/.test(pathsBody)) return undefined;
+  }
+  return "contracts";
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1050,6 +1122,9 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
   }
+
+  const hardhatSources = parseHardhatSourcesDir(root);
+  if (hardhatSources) candidate(hardhatSources);
 
   const wsDirs = readPnpmWorkspaceDirs(root);
   if (wsDirs) {
