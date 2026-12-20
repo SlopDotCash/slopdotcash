@@ -860,6 +860,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
     let out = "";
     for (let i = 0; i < value.length; i++) {
       const ch = value[i]!;
+      if (ch === '"') return undefined;
       if (ch !== "\\") {
         out += ch;
         continue;
@@ -896,6 +897,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       if (val.length < 2 || !val.endsWith(quote)) return val;
       const inner = val.slice(1, -1);
       if (quote === "'") {
+        if (inner.replace(/''/g, "").includes("'")) return val;
         val = inner.replace(/''/g, "'");
       } else {
         const decoded = unescapeDouble(inner);
