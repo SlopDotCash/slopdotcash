@@ -930,6 +930,78 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
   return [...dirs].sort();
 }
 
+function parsePackageJsonWorkspaces(root: string): { readonly includes: string[]; readonly excludes: string[]; readonly declared: number } | undefined {
+  const pkgPath = path.join(root, "package.json");
+  if (!fs.existsSync(pkgPath)) return undefined;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as { workspaces?: unknown };
+    const raw = Array.isArray(pkg.workspaces)
+      ? pkg.workspaces
+      : pkg.workspaces && typeof pkg.workspaces === "object" && Array.isArray((pkg.workspaces as { packages?: unknown }).packages)
+        ? (pkg.workspaces as { packages: unknown[] }).packages
+        : undefined;
+    if (!raw) return undefined;
+    const includes: string[] = [];
+    const excludes: string[] = [];
+    for (const entry of raw) {
+      if (typeof entry !== "string") continue;
+      const val = entry.trim();
+      if (!val) continue;
+      const negated = val.startsWith("!");
+      const rawRel = negated ? val.slice(1).trim() : val;
+      const rel = rawRel === "." || rawRel === "./" ? "." : normalizeRelPosix(rawRel).split("/").filter((seg) => seg !== "" && seg !== ".").join("/");
+      if (!rel || rel.startsWith("/") || /^[A-Za-z]:[\\/]/.test(rel) || rel.split("/").includes("..")) continue;
+      if (negated) excludes.push(rel);
+      else includes.push(rel);
+    }
+    return { includes, excludes, declared: raw.length };
+  } catch {
+    return undefined;
+  }
+}
+
+function workspacePatternMatches(dir: string, pattern: string): boolean {
+  const dirSegs = dir.split("/");
+  const patSegs = pattern.split("/");
+  const matchFrom = (di: number, pi: number): boolean => {
+    if (pi === patSegs.length) return di === dirSegs.length;
+    if (patSegs[pi] === "**") {
+      for (let skip = di; skip <= dirSegs.length; skip++) {
+        if (matchFrom(skip, pi + 1)) return true;
+      }
+      return false;
+    }
+    if (di >= dirSegs.length) return false;
+    const seg = patSegs[pi]!;
+    const segRe = new RegExp(`^${seg.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]")}$`);
+    return segRe.test(dirSegs[di]!) && matchFrom(di + 1, pi + 1);
+  };
+  return matchFrom(0, 0);
+}
+
+function isWorkspaceExcluded(root: string, dir: string, patterns: readonly string[]): boolean {
+  for (const pat of patterns) {
+    if (workspacePatternMatches(dir, pat) || workspacePatternMatches(dir, `${pat}/**`)) return true;
+    for (const expanded of expandWorkspacePattern(root, pat)) {
+      if (dir === expanded || dir.startsWith(`${expanded}/`)) return true;
+    }
+  }
+  return false;
+}
+
+function readPackageJsonWorkspaceDirs(root: string): string[] | undefined {
+  const ws = parsePackageJsonWorkspaces(root);
+  if (!ws) return undefined;
+  const dirs = new Set<string>();
+  for (const pat of ws.includes) {
+    for (const pkgDir of expandWorkspacePattern(root, pat)) {
+      if (!isWorkspaceExcluded(root, pkgDir, ws.excludes)) dirs.add(pkgDir);
+    }
+  }
+  if (dirs.size === 0 && ws.declared > 0) return undefined;
+  return [...dirs].sort();
+}
+
 function parseFoundrySrcDir(root: string): string {
   const foundryPath = path.join(root, "foundry.toml");
   if (!fs.existsSync(foundryPath)) return "src";
@@ -1051,7 +1123,16 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     candidate(`${gradleMod}/src/main`);
   }
 
-  const wsDirs = readPnpmWorkspaceDirs(root);
+  const pnpmDirs = readPnpmWorkspaceDirs(root);
+  const packageJsonDirs = readPackageJsonWorkspaceDirs(root);
+  const crossExcludes = [
+    ...(parsePnpmWorkspaceGlobs(root)?.excludes ?? []),
+    ...(parsePackageJsonWorkspaces(root)?.excludes ?? []),
+  ];
+  const unionDirs = [...new Set([...(pnpmDirs ?? []), ...(packageJsonDirs ?? [])])]
+    .filter((dir) => !isWorkspaceExcluded(root, dir, crossExcludes))
+    .sort();
+  const wsDirs = pnpmDirs === undefined && packageJsonDirs === undefined ? undefined : unionDirs;
   if (wsDirs) {
     for (const pkgDir of wsDirs) {
       if (!isIgnoredDir(pkgDir, ignoreDirs)) candidate(`${pkgDir}/src`);
