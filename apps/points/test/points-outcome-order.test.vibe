@@ -1,6 +1,7 @@
 import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { type Timed, outcomeOrder } from "../src/score/merges.vibe"
+import { type HydrationCandidate, selectDetailedMergedPullRequestIds } from "../src/collect/merged/census.vibe"
 
 const timed = (id: string, number: number, at: number) => ({ pull: { id, number }, at }) as unknown as Timed
 
@@ -13,6 +14,20 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
     assert.isTrue(outcomeOrder(lower, upper) > 0)
     assert.strictEqual(outcomeOrder(upper, upper), 0)
     assert.deepStrictEqual([lower, upper].sort(outcomeOrder).map((item) => item.pull.id), [upper.pull.id, lower.pull.id])
+  })
+
+  it.effect('The detail selector breaks an instant-and-number tie by pull ID code units, not collation (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window")', () => effect {
+    const candidate = (id: string, number: number) => ({
+      outcome: { id, number, mergedAt: "2026-12-01T00:00:00Z", author: { id: "U_1", kind: "User" } },
+      projectId: "P_1",
+    }) as unknown as HydrationCandidate
+    assert.isTrue("PR_abC".localeCompare("PR_aBc", "en") < 0)
+    const selected = selectDetailedMergedPullRequestIds([
+      candidate("PR_n10", 10), candidate("PR_n9", 9), candidate("PR_n8", 8), candidate("PR_n7", 7),
+      candidate("PR_abC", 6), candidate("PR_aBc", 6),
+    ], 0)
+    assert.isTrue(selected.has("PR_aBc"))
+    assert.isFalse(selected.has("PR_abC"))
   })
 
   it.effect('Merge outcome order still ranks by instant first and pull number second (spec/points/window.md, "Story: Publish one complete window with exact counts")', () => effect {

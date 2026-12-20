@@ -390,8 +390,16 @@ export interface HydrationPlan {
 }
 
 export function selectDetailedMergedPullRequestIds(candidates: ReadonlyArray<HydrationCandidate>, verificationFromMs: number, reviewedPullRequestIds: ReadonlySet<string> = new Set()): ReadonlySet<string> {
-  const ordered = [...candidates].sort((left, right) =>
-    right.outcome.mergedAt.localeCompare(left.outcome.mergedAt) || right.outcome.number - left.outcome.number || left.outcome.id.localeCompare(right.outcome.id))
+  // The same order the scoring comparator applies (outcomeOrder): merged
+  // instant first, pull number second, pull ID by code units last. String
+  // comparison in JS is code-unit order; localeCompare would let the
+  // runtime collation pick a different PR for the fifth detail slot.
+  const ordered = [...candidates].sort((left, right) => {
+    const leftMs = Date.parse(left.outcome.mergedAt)
+    const rightMs = Date.parse(right.outcome.mergedAt)
+    const byInstant = Number.isFinite(leftMs) && Number.isFinite(rightMs) ? rightMs - leftMs : 0
+    return byInstant || right.outcome.number - left.outcome.number || (left.outcome.id < right.outcome.id ? -1 : left.outcome.id > right.outcome.id ? 1 : 0)
+  })
   const groupOf = new Map<string, number>()
   const groups: number[] = []
   const reviewed: boolean[] = []
