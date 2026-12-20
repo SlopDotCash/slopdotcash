@@ -147,7 +147,7 @@ export const aCardOffersFundingOnlyWhenUnfundedWithAVault = vectors<ListedProjec
   [{ ...reviewed, escrow: undefined, funding: withdrawn(5_000_000_000n) }, { reward: unfunded, lines: ["+$300 reviews"], href: "/projects/reviewed-pool" }],
   [community[0], { reward: unfunded, lines: [], href: "/projects/community-1" }],
   [{ ...community[0], escrow: { deployments: [] } }, { reward: unfunded, lines: [], href: "/projects/community-1" }],
-  [unreadable(configured, "PoolFailed"), { reward: { amount: "Vault funding unverified" }, lines: [], href: "/projects/configured-pool" }],
+  [unreadable(configured, "PoolFailed"), { reward: { amount: "Vault funding unverified" }, lines: ["Maintainer share 10%"], href: "/projects/configured-pool" }],
 ], homeCardView);
 
 export const theProjectsViewRoundTripsThroughTheAddress = vectors<string, [string, string, string]>([
