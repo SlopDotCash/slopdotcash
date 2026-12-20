@@ -1,5 +1,6 @@
 // spec/points/census.md, "Collection starts only for a collected project and never moves its window back"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
 import { boundedBytes } from "@repo/platform/browser"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import { ProjectContribution } from "@repo/ports/backend"
 import { type ProjectView, collected } from "../../gen/points__census.effect.vibe"
 import type { Reward } from "./ranking.ts"
@@ -97,8 +98,8 @@ function rewardOf(project: RegistryProject): Reward {
   return { committedMinor: project.reward.committedMinor, monthlyCapMinor: project.reward.monthlyCapMinor, publishAtRoot: project.skill.publishAtRoot === true }
 }
 
-function ranked(left: RegistryProject, right: RegistryProject) {
-  return rewardOrder(rewardOf(left), rewardOf(right)) || left.id.localeCompare(right.id)
+export function ranked(left: RegistryProject, right: RegistryProject) {
+  return rewardOrder(rewardOf(left), rewardOf(right)) || compareCodeUnits(left.id, right.id)
 }
 
 export effect function registryAnswer(value: unknown) {

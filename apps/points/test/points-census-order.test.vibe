@@ -1,0 +1,13 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { type RegistryProject, ranked } from "../src/census/projects.vibe"
+
+const project = (id: string) => ({ id, reward: { committedMinor: "100", monthlyCapMinor: "10" }, skill: {} }) as unknown as RegistryProject
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Reward-tied census projects order by ID code units, not the runtime collation (spec/points/window.md, "Story: Publish one complete window with exact counts")', () => effect {
+    assert.isTrue("PR_aBc".localeCompare("PR_Bcd") < 0)
+    assert.isTrue(ranked(project("PR_Bcd"), project("PR_aBc")) < 0)
+    assert.deepStrictEqual([project("PR_aBc"), project("PR_Bcd")].sort(ranked).map((item) => item.id), ["PR_Bcd", "PR_aBc"])
+  })
+})
