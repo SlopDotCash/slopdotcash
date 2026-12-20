@@ -26283,7 +26283,7 @@
     },
     {
       "path": "spec/points/reviews.md",
-      "sha256": "0e0b2f0d33390d450c20149b661096ce75337ae800ab130c7560e02666aaffa2",
+      "sha256": "c5a9a28752b186a34de3000562369abd134e4f13d2b5b3ed00bb0b99fa4df0de",
       "module": "points__reviews",
       "stories": [
         {
@@ -26396,8 +26396,17 @@
           ]
         },
         {
-          "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
+          "heading": "Story: Credit the first five distinct useful reviewers / A credited review in a part with no size draws on the smallest pool",
           "line": 258,
+          "definitions": [
+            "reviewPoolSize",
+            "lawPoolIsNeverUnsized",
+            "lawAssessedPoolIsKept"
+          ]
+        },
+        {
+          "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
+          "line": 279,
           "definitions": [
             "review1",
             "evidenceValues",
@@ -26424,6 +26433,10 @@
         {
           "target": "./corrections.md",
           "line": 232
+        },
+        {
+          "target": "./window.md",
+          "line": 268
         }
       ]
     },
