@@ -14,8 +14,8 @@ const wholeNumber = /^\d{1,6}$/u;
 
 /** @throws {never} */
 export function countOf(text: string): number {
-  const trimmed = text.trim();
-  return wholeNumber.test(trimmed) ? Number(trimmed) : 0;
+  const digits = text.trim().replace(/^0+(?=\d)/u, "");
+  return wholeNumber.test(digits) ? Number(digits) : 0;
 }
 
 /** @throws {never} */
