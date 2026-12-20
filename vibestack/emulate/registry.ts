@@ -1016,8 +1016,10 @@ function parseFoundrySrcDir(root: string): string {
   if (!fs.existsSync(foundryPath)) return "src";
   try {
     const text = fs.readFileSync(foundryPath, "utf8");
-    const dotted = /^[ \t]*(?:profile|"profile"|'profile')\s*\.\s*(?:default|"default"|'default')\s*=\s*\{/m.exec(text);
-    const profile = dotted ? null : /^[ \t]*(?:profile|"profile"|'profile')\s*=\s*\{/m.exec(text);
+    const firstHeaderAt = /^[ \t]*\[\[?\s*[^\[\]\n]+?\s*\]\]?[ \t]*(?:#.*)?$/m.exec(text)?.index ?? text.length;
+    const topLevel = text.slice(0, firstHeaderAt);
+    const dotted = /^[ \t]*(?:profile|"profile"|'profile')\s*\.\s*(?:default|"default"|'default')\s*=\s*\{/m.exec(topLevel);
+    const profile = dotted ? null : /^[ \t]*(?:profile|"profile"|'profile')\s*=\s*\{/m.exec(topLevel);
     let defaultBody: number | undefined;
     if (dotted) defaultBody = dotted.index + dotted[0].length;
     else if (profile) {
