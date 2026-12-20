@@ -7,9 +7,9 @@ const CURRENCY_AMOUNT = new RegExp(
   String.raw`[$€£¥]\s*\d` +
     String.raw`|\d[\d,.]*\s*[kmb]?\s*(?:usd[tcg]?|dollars?|bucks)\b` +
     String.raw`|(?<![-\d])(?:${AMOUNT}|\d{2,})\s*\$` +
-    String.raw`|(?<![-\d])\d[\d,.]*\s*[kmb]?\s*[€£¥]` +
+    String.raw`|(?<![-\d])(?:${AMOUNT}|\d{2,})\s*[€£¥]` +
     String.raw`|\busd[tcg]?(?![a-z])\s*\$?\s*(?:${AMOUNT}|(?!(?:19|20)\d\d\b)\d+)` +
-    String.raw`|\b(?:dollars?|bucks)\s*\$?\s*${AMOUNT}`,
+    String.raw`|\b(?:dollars?|bucks)\s*\$?\s*(?:${AMOUNT}|(?!(?:19|20)\d\d\b)\d{2,})`,
   "iu",
 );
 
@@ -18,7 +18,7 @@ function statesAmount(sentence: string, symbol: string | undefined): boolean {
   if (CURRENCY_AMOUNT.test(sentence)) return true;
   if (symbol === undefined || !/^[a-z0-9]+$/iu.test(symbol)) return false;
   return new RegExp(
-    String.raw`\d[\d,.]*\s*[kmb]?\s*\$?${symbol}\b|\b\$?${symbol}\s+${AMOUNT}\b`,
+    String.raw`\d[\d,.]*\s*[kmb]?\s*\$?${symbol}\b|\b\$?${symbol}\s+(?:${AMOUNT}|(?!(?:19|20)\d\d\b)\d{2,})\b`,
     "iu",
   ).test(sentence);
 }
