@@ -124,8 +124,8 @@ function uniqueReviews(reviews: ReadonlyArray<WireReview>) {
 
 export const publishedOpportunityLimit = 500
 
-function compareOpportunities(left: ScoreOpportunity, right: ScoreOpportunity) {
-  return millisOf(right.occurredAt) - millisOf(left.occurredAt) || left.source.number - right.source.number || left.id.localeCompare(right.id)
+export function compareOpportunities(left: ScoreOpportunity, right: ScoreOpportunity) {
+  return millisOf(right.occurredAt) - millisOf(left.occurredAt) || left.source.number - right.source.number || compareCodeUnits(left.id, right.id)
 }
 
 function hasOpportunitySignal(pullRequest: PullRequestRecord, files: ReadonlyArray<{ readonly path: string; readonly additions: number; readonly deletions: number }> | null) {
