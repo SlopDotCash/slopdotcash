@@ -962,6 +962,8 @@ function parseFoundrySrcDir(root: string): string {
       }
       const dotted = section === null ? /^\s*(?:profile|"profile"|'profile')\s*\.\s*(?:default|"default"|'default')\s*\.\s*(?:src|"src"|'src')\s*=\s*["']([^"']+)["']/.exec(line) : null;
       if (dotted?.[1]?.trim()) return normalizeRelPosix(dotted[1].trim());
+      const nestedDotted = section === "profile" ? /^\s*(?:default|"default"|'default')\s*\.\s*(?:src|"src"|'src')\s*=\s*["']([^"']+)["']/.exec(line) : null;
+      if (nestedDotted?.[1]?.trim()) return normalizeRelPosix(nestedDotted[1].trim());
       const bare = /^\s*(?:src|"src"|'src')\s*=\s*["']([^"']+)["']/.exec(line);
       if (bare?.[1]?.trim()) {
         if (section === "profile\u0000default") return normalizeRelPosix(bare[1].trim());
