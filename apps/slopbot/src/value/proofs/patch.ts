@@ -13,15 +13,18 @@ export function patchCounts(patch: string): SignCounts {
   //@ ensures \result.additions >= 0 && \result.deletions >= 0
   let additions = 0;
   let deletions = 0;
+  let inHunk = false;
   let i = 0;
   while (i < patch.length) {
     //@ invariant 0 <= i && i <= patch.length
     //@ invariant additions >= 0 && deletions >= 0
     //@ decreases patch.length - i
     if (i === 0 || patch.charCodeAt(i - 1) === 10) {
+      if (patch.startsWith("@@", i)) inHunk = true;
+      const header = !inHunk && (patch.startsWith("--- ", i) || patch.startsWith("+++ ", i));
       const code = patch.charCodeAt(i);
-      if (code === 43) additions = additions + 1;
-      if (code === 45) deletions = deletions + 1;
+      if (code === 43 && !header) additions = additions + 1;
+      if (code === 45 && !header) deletions = deletions + 1;
     }
     i = i + 1;
   }
