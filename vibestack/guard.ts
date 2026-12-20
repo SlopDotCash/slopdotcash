@@ -358,23 +358,40 @@ function urlName(url: string, keepQuery = false): string | undefined {
 const placed = (dir: string | undefined, name: string | undefined) => (name ? (dir ? path.join(dir, name) : name) : dir ?? ".");
 
 /**
- * The URLs a globbed curl or aria2c argument stands for: one `{a,b}` set or one `[1-9]` range,
- * expanded the way the tool expands it before it names each file it saves.
+ * The URLs a globbed curl or aria2c argument stands for: every `{a,b}` set and every range
+ * (`[1-9]`, `[3-1]`, `[a-c]`, `[c-a]`, each with an optional `:step`) expanded as a cartesian
+ * product, the way the tool expands it before it names each file it saves. Each URL keeps the
+ * value each group took, in order, for curl's `#1`, `#2`, ... output substitution.
  */
-function expandGlob(url: string): string[] {
+function expandGlobTuples(url: string): { url: string; parts: string[] }[] {
   const braces = /\{([^{}]*,[^{}]*)\}/.exec(url);
-  if (braces) return braces[1]!.split(",").map((part) => url.slice(0, braces.index) + part + url.slice(braces.index + braces[0].length));
-  const range = /\[(\d+)-(\d+)(?::(\d+))?\]/.exec(url);
-  if (range) {
-    const [from, to, step] = [Number(range[1]), Number(range[2]), Number(range[3] ?? 1)];
-    const width = range[1]!.startsWith("0") ? range[1]!.length : 0;
-    const out: string[] = [];
-    for (let n = from; step > 0 && n <= to && out.length < 100; n += step) {
-      out.push(url.slice(0, range.index) + String(n).padStart(width, "0") + url.slice(range.index + range[0].length));
+  const range = /\[(\d+|\p{L})-(\d+|\p{L})(?::(\d+))?\]/u.exec(url);
+  const first = braces && range ? (braces.index <= range.index ? braces : range) : braces ?? range;
+  if (!first) return [{ url, parts: [] }];
+  let values: string[] = [];
+  if (first === braces) values = braces![1]!.split(",");
+  else {
+    const [from, to, step] = [range![1]!, range![2]!, Math.max(1, Number(range![3] ?? 1))];
+    const numeric = /^\d+$/.test(from) && /^\d+$/.test(to);
+    const alpha = /^\p{L}$/u.test(from) && /^\p{L}$/u.test(to);
+    if (!numeric && !alpha) return [{ url, parts: [] }];
+    const lo = numeric ? Number(from) : from.codePointAt(0)!;
+    const hi = numeric ? Number(to) : to.codePointAt(0)!;
+    const width = numeric && (from.startsWith("0") || to.startsWith("0")) ? Math.max(from.length, to.length) : 0;
+    for (let n = lo; values.length < 100 && (lo <= hi ? n <= hi : n >= hi); n += lo <= hi ? step : -step) {
+      values.push(numeric ? String(n).padStart(width, "0") : String.fromCodePoint(n));
     }
-    if (out.length) return out;
+    if (!values.length) return [{ url, parts: [] }];
   }
-  return [url];
+  const head = url.slice(0, first.index);
+  const tail = url.slice(first.index + first[0].length);
+  return values.flatMap((value) =>
+    expandGlobTuples(tail).map((rest) => ({ url: head + value + rest.url, parts: [value, ...rest.parts] })),
+  ).slice(0, 1000);
+}
+
+function expandGlob(url: string): string[] {
+  return expandGlobTuples(url).map((one) => one.url);
 }
 
 /** The shapes a download tool's write takes, by the tool that makes it. */
@@ -404,8 +421,8 @@ const YTDLP_VALUES = new Set(["output", "paths", "download-archive", "cookies", 
 const DOWNLOAD_TOOLS: Record<string, DownloadTool> = {
   curl: {
     kind: "curl",
-    longValues: new Set(["output", "output-dir", "dump-header", "trace", "trace-ascii", "trace-config", "stderr", "cookie-jar", "etag-save", "etag-compare", "libcurl", "config", "url", "upload-file", "form", "form-string", "data", "data-raw", "data-binary", "data-urlencode", "json", "header", "proxy-header", "user", "proxy", "preproxy", "proxy-user", "referer", "user-agent", "cookie", "cert", "key", "cacert", "capath", "cert-type", "key-type", "pass", "engine", "interface", "local-port", "max-time", "connect-timeout", "retry", "retry-delay", "retry-max-time", "limit-rate", "max-filesize", "resolve", "connect-to", "doh-url", "dns-servers", "dns-interface", "dns-ipv4-addr", "dns-ipv6-addr", "request", "range", "time-cond", "write-out", "continue-at", "quote", "ftp-port", "speed-limit", "speed-time", "keepalive-time", "max-redirs", "proto", "proto-redir", "tls-max", "ciphers", "tls13-ciphers", "pinnedpubkey", "unix-socket", "abstract-unix-socket", "socks5", "socks5-hostname", "oauth2-bearer", "aws-sigv4", "variable", "expand-output", "expand-url", "expand-header", "expand-data", "expand-json", "expand-form", "expand-variable", "hostpubmd5", "hostpubsha256", "login-options", "mail-from", "mail-rcpt", "mail-auth", "netrc-file", "service-name", "telnet-option", "tftp-blksize", "krb", "delegation", "crlfile", "curves", "dane-ca-file", "ech", "ftp-account", "ftp-alternative-to-user", "ftp-method", "ftp-ssl-ccc-mode", "happy-eyeballs-timeout-ms", "hsts", "ipfs-gateway", "keylog-file", "max-conn", "parallel-max", "proxy-cacert", "proxy-capath", "proxy-cert", "proxy-cert-type", "proxy-ciphers", "proxy-crlfile", "proxy-key", "proxy-key-type", "proxy-pass", "proxy-pinnedpubkey", "proxy-tls-max", "proxy-tlsauthtype", "proxy-tlspassword", "proxy-tlsuser", "pubkey", "random-file", "egd-file", "request-target", "sasl-authzid", "ssl-sessions", "tftp-no-options", "tlsauthtype", "tlspassword", "tlsuser", "upload-flags", "url-query", "vlan-priority", "create-file-mode", "parallel-max", "certinfo"]),
-    shortValues: "oKTFdHuxUeAbEmrzwXcDCQPylY",
+    longValues: new Set(["output", "output-dir", "dump-header", "trace", "trace-ascii", "trace-config", "stderr", "cookie-jar", "etag-save", "etag-compare", "libcurl", "config", "url", "upload-file", "form", "form-string", "data", "data-raw", "data-binary", "data-urlencode", "json", "header", "proxy-header", "user", "proxy", "preproxy", "proxy-user", "referer", "user-agent", "cookie", "cert", "key", "cacert", "capath", "cert-type", "key-type", "pass", "engine", "interface", "local-port", "max-time", "connect-timeout", "retry", "retry-delay", "retry-max-time", "limit-rate", "max-filesize", "resolve", "connect-to", "doh-url", "dns-servers", "dns-interface", "dns-ipv4-addr", "dns-ipv6-addr", "request", "range", "time-cond", "write-out", "continue-at", "quote", "ftp-port", "speed-limit", "speed-time", "keepalive-time", "max-redirs", "proto", "proto-redir", "tls-max", "ciphers", "tls13-ciphers", "pinnedpubkey", "unix-socket", "abstract-unix-socket", "socks5", "socks5-hostname", "oauth2-bearer", "aws-sigv4", "variable", "expand-output", "expand-url", "expand-header", "expand-data", "expand-json", "expand-form", "expand-variable", "hostpubmd5", "hostpubsha256", "login-options", "mail-from", "mail-rcpt", "mail-auth", "netrc-file", "service-name", "telnet-option", "tftp-blksize", "krb", "delegation", "crlfile", "curves", "dane-ca-file", "ech", "ftp-account", "ftp-alternative-to-user", "ftp-method", "ftp-ssl-ccc-mode", "happy-eyeballs-timeout-ms", "hsts", "ipfs-gateway", "keylog-file", "max-conn", "parallel-max", "proxy-cacert", "proxy-capath", "proxy-cert", "proxy-cert-type", "proxy-ciphers", "proxy-crlfile", "proxy-key", "proxy-key-type", "proxy-pass", "proxy-pinnedpubkey", "proxy-tls-max", "proxy-tlsauthtype", "proxy-tlspassword", "proxy-tlsuser", "pubkey", "random-file", "egd-file", "request-target", "sasl-authzid", "ssl-sessions", "tlsauthtype", "tlspassword", "tlsuser", "upload-flags", "url-query", "vlan-priority", "create-file-mode", "parallel-max"]),
+    shortValues: "oKTFdHuxUeAbEmrzwXcDCQPyY",
     side: ["dump-header", "D", "trace", "trace-ascii", "stderr", "cookie-jar", "c", "etag-save", "libcurl", "keylog-file", "hsts"],
     help: ["help", "version", "h", "V", "M"],
   },
@@ -498,12 +515,14 @@ function downloadWrites(words: string[]): string[] {
         op.urls.forEach((url, i) => {
           const spec = op.specs[i] ?? (op.remoteAll ? { remote: true as const } : undefined);
           if (!spec) return;
-          const expanded = op.globoff ? [url] : expandGlob(url);
+          const tuples = op.globoff ? [{ url, parts: [] as string[] }] : expandGlobTuples(url);
+          const expanded = tuples.map((one) => one.url);
           if ("output" in spec) {
             if (spec.output === "-") return;
-            if (spec.output.includes("#") && expanded.length > 1) {
-              const parts = /\{([^{}]*,[^{}]*)\}/.exec(url)?.[1]?.split(",") ?? expanded.map((_, n) => String(n + 1));
-              for (const part of parts) writes.push(placed(op.outDir, spec.output.replace(/#\d+/, part)));
+            if (/#\d+/.test(spec.output) && tuples.some((one) => one.parts.length)) {
+              for (const one of tuples) {
+                writes.push(placed(op.outDir, spec.output.replace(/#(\d+)/g, (whole, n: string) => one.parts[Number(n) - 1] ?? whole)));
+              }
             } else writes.push(placed(op.outDir, spec.output));
           } else {
             for (const one of expanded) {
@@ -582,7 +601,7 @@ function downloadWrites(words: string[]): string[] {
       const writing = has("write-info-json", "write-thumbnail", "write-all-thumbnails", "write-description", "write-annotations", "write-subs", "write-auto-subs", "write-all-subs", "write-link", "write-url-link", "write-webloc-link", "write-desktop-link", "write-comments");
       const silent = has("simulate", "s", "get-url", "g", "dump-json", "j", "dump-single-json", "list-formats", "F", "list-subs", "list-thumbnails", "get-title", "e", "get-id", "get-thumbnail", "get-description", "get-duration", "get-filename", "dump-pages", "list-extractors", "extractor-descriptions")
         || ((has("print", "O")) && !has("no-simulate"));
-      if (silent && !has("no-simulate")) return [...(writing ? [templateDir ?? paths ?? "."] : []), ...printed, ...side];
+      if (silent && !has("no-simulate")) return [...printed, ...side];
       if (has("skip-download")) return [...(writing ? [templateDir ?? paths ?? "."] : []), ...printed, ...side];
       return [...(template === "-" ? [] : [templateDir ?? paths ?? "."]), ...printed, ...side];
     }
