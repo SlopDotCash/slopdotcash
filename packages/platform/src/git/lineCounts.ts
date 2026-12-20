@@ -63,9 +63,11 @@ export function mergeResolutionMatches(resolution: Resolution, commit: ResolvedC
   if (resolution.kind === "combined-parent-delta") return combinedParentLineCounts(resolution, commit) !== null;
   return (
     commit.parents.length === 2 &&
+    oid.test(commit.sha) &&
+    oid.test(resolution.commitSha) &&
     resolution.commitSha === commit.sha &&
     resolution.parents.length === 2 &&
-    resolution.parents.every((parent, index) => parent === commit.parents[index]?.sha) &&
+    resolution.parents.every((parent, index) => oid.test(parent) && parent === commit.parents[index]?.sha) &&
     oid.test(resolution.automaticTree) &&
     oid.test(resolution.resolvedTree) &&
     resolution.gitVersion.startsWith("git version ") &&
