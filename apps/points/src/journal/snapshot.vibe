@@ -13,7 +13,7 @@ import {
 } from "../../gen/points__journal.effect.vibe"
 import { periodOf } from "../../gen/points__periods.effect.vibe"
 import type { Provenance as Phase, Scored } from "../../gen/points__scoringPolicy.ts"
-import { findRepository } from "../client/snapshot/checks.vibe"
+import { compareCodeUnits, findRepository } from "../client/snapshot/checks.vibe"
 import { type Repositories, type Store, advanceTo, bandOf, command, countsFromDay, countsFromOf, hold, instant, jointUnit, ownUnit, projectOf, reviewIdentity, ruleOf, unitNameOf, workCounts } from "./ledger.vibe"
 import { reconcilePenalties } from "./penalties.vibe"
 import { appended, commit, decisionSourceOf, flush, rowsOf, sameAward, sendAll } from "./rows.vibe"
@@ -342,7 +342,7 @@ effect function supersessions(store: Store, repositories: Repositories, snapshot
     if (decision === undefined) {
       const candidate = snapshot.ledger
         .filter((event) => event.category === "merged-pull-request" && event.actor.kind === "User" && event.scoreDecisionSourceId === `value:${row.successorDigest}` && event.scoreDecisionAt !== undefined)
-        .sort((left, right) => left.id.localeCompare(right.id, "en"))[0]
+        .sort((left, right) => compareCodeUnits(left.id, right.id))[0]
       decision = (try decidedBy(candidate)) ?? null
       successorDecisions.set(row.successorDigest, decision)
     }
@@ -467,8 +467,8 @@ effect function reallocateFromCoverage(store: Store, snapshot: LeaderboardSnapsh
   for (const award of [...prior.map((row) => row.award), ...current.map((item) => item.award)]) {
     if (award.key !== (try pointKey({ projectId: award.projectId, actorId: award.actor.id, category: award.category, sourceId: award.sourceId }))) return []
   }
-  if (prior.some((row) => row.recordedAt > snapshot.generatedAt || row.award.occurredAt !== first.award.occurredAt ||
-    row.award.occurredAt < snapshot.window.from || row.award.occurredAt >= snapshot.window.to)) return []
+  if (prior.some((row) => millisOf(row.recordedAt) > millisOf(snapshot.generatedAt) || row.award.occurredAt !== first.award.occurredAt ||
+    millisOf(row.award.occurredAt) < millisOf(snapshot.window.from) || millisOf(row.award.occurredAt) >= millisOf(snapshot.window.to))) return []
   const unit = ownUnit(projectId, coverage.pullRequestId)
   const templates = try allocationTemplates(allocation, first, current, prior)
   const opened = try command(store, { awards: [...templates.values()], units: [unit], sources: [coverage.pullRequestId] })
@@ -487,7 +487,7 @@ effect function reallocateFromCoverage(store: Store, snapshot: LeaderboardSnapsh
   }
   const valueSourceId = prior
     .filter((row) => row.decision?.sourceId.startsWith("value:") === true)
-    .sort((left, right) => right.recordedAt.localeCompare(left.recordedAt))[0]?.decision?.sourceId
+    .sort(decisionRowOrder)[0]?.decision?.sourceId
   const provenance = { recordedAt, sourceDigest: digest, effectiveAt: snapshot.generatedAt, decisionSourceId: decisionSourceOf([valueSourceId, coverage.pullRequestId]) }
   const existing = new Map(prior.filter(({ award }) => award.amount > 0).map(({ award }) => [award.actor.id, award] as const))
   const rows: Row[] = []
@@ -876,9 +876,27 @@ export effect function applySnapshot(store: Store, repositories: Repositories, s
   return true
 }
 
+const applyInstant = (value: string) => {
+  const millis = millisOf(value)
+  return Number.isNaN(millis) ? Number.POSITIVE_INFINITY : millis
+}
+
+const recordedInstant = (value: string) => {
+  const millis = millisOf(value)
+  return Number.isNaN(millis) ? Number.NEGATIVE_INFINITY : millis
+}
+
+export function snapshotOrder(left: { readonly snapshot: LeaderboardSnapshot; readonly digest: string }, right: { readonly snapshot: LeaderboardSnapshot; readonly digest: string }) {
+  return applyInstant(left.snapshot.generatedAt) - applyInstant(right.snapshot.generatedAt) || compareCodeUnits(left.digest, right.digest)
+}
+
+export function decisionRowOrder(left: Row, right: Row) {
+  return recordedInstant(right.recordedAt) - recordedInstant(left.recordedAt) || compareCodeUnits(left.id, right.id)
+}
+
 export effect function applySnapshots(store: Store, repositories: Repositories, snapshots: ReadonlyArray<{ readonly snapshot: LeaderboardSnapshot; readonly digest: string }>, recordedAt: string, freshSnapshot?: string) {
   let applied = 0
-  for (const { snapshot, digest } of [...snapshots].sort((left, right) => left.snapshot.generatedAt.localeCompare(right.snapshot.generatedAt))) {
+  for (const { snapshot, digest } of [...snapshots].sort(snapshotOrder)) {
     if (try applySnapshot(store, repositories, snapshot, digest, recordedAt, { freshCollection: freshSnapshotMatches(freshSnapshot ?? "", digest) })) applied += 1
   }
   return applied

@@ -1,0 +1,25 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { Revision } from "../src/kernels/records/canonical.ts"
+import { decisionRowOrder, snapshotOrder } from "../src/journal/snapshot.vibe"
+
+const snap = (generatedAt: string, digest: string) => ({ snapshot: { generatedAt }, digest }) as unknown as Parameters<typeof snapshotOrder>[0]
+const row = (id: string, recordedAt: string) => ({ id, recordedAt }) as unknown as Revision
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Snapshots apply by generation instant, not timestamp spelling (spec/points/journal.md, "A recorded award follows the latest complete snapshot\'s score")', () => effect {
+    const whole = snap("2026-12-20T10:00:00Z", "b")
+    const fraction = snap("2026-12-20T10:00:00.500Z", "a")
+    assert.isTrue("2026-12-20T10:00:00Z".localeCompare("2026-12-20T10:00:00.500Z") > 0)
+    assert.isTrue(snapshotOrder(whole, fraction) < 0)
+    assert.deepStrictEqual([fraction, whole].sort(snapshotOrder).map((item) => item.digest), ["b", "a"])
+    assert.isTrue(snapshotOrder(snap("2026-12-20T10:00:00.500Z", "a"), snap("2026-12-20T10:00:00.5Z", "b")) < 0)
+  })
+
+  it.effect('The latest decision row follows the recorded instant, then row ID code units (spec/points/journal.md, "A recorded award follows the latest complete snapshot\'s score")', () => effect {
+    const whole = row("r1", "2026-12-20T10:00:00Z")
+    const fraction = row("r2", "2026-12-20T10:00:00.5Z")
+    assert.deepStrictEqual([whole, fraction].sort(decisionRowOrder).map((item) => item.id), ["r2", "r1"])
+    assert.isTrue(decisionRowOrder(row("PR_aBc", "2026-12-20T10:00:00Z"), row("PR_Bcd", "2026-12-20T10:00:00.000Z")) > 0)
+  })
+})
