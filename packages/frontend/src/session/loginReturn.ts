@@ -8,7 +8,7 @@ export function isLoginPathname(pathname: string): boolean {
   const [first, second] = pathname.split("/").filter(Boolean);
   if (first === undefined || second !== undefined) return false;
   try {
-    return decodeURIComponent(first) === loginSegment;
+    return decodeURIComponent(first).trim().toLowerCase() === loginSegment;
   } catch {
     return false;
   }
@@ -24,7 +24,7 @@ function unsafe(path: string): boolean {
 export function parseNext(search: string, origin: string): ParsedNext {
   const next = new URLSearchParams(search).get("next");
   if (!next) return foreign;
-  if (next === "earnings") return { tag: "SameOriginPath", path: "/earnings" };
+  if (next.trim().toLowerCase() === "earnings") return { tag: "SameOriginPath", path: "/earnings" };
   if (unsafe(next)) return foreign;
   try {
     const url = new URL(next, origin);
