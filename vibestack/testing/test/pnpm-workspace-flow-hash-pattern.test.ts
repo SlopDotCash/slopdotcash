@@ -17,4 +17,16 @@ describe("pnpm workspace flow hash pattern (spec/governance.md, \"Story: Complet
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("keeps a comma after an escaped single quote and rejects an out-of-range code point escape", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-flow-quote-"));
+    try {
+      for (const dir of ["packages/it',x", "packages/two"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages: [\'packages/it\'\',x\', "packages/\\U00110000x", packages/two]\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/it',x", "packages/two"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
