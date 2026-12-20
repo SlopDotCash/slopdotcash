@@ -77,7 +77,7 @@ const scales = {
  */
 export function designSystem<Plugin>({ tailwind, tokens, entryPoint }: { tailwind: Plugin; tokens: Tokens; entryPoint: string }) {
   const names = (group: object, prefix = "") => Object.keys(group).map((name) => prefix + name).join(", ")
-  const besides = (tokens: string[]) => sizes.filter((size) => !tokens.includes(size)).join("|")
+  const besides = (tokens: string[], from: string[] = sizes) => from.filter((size) => !tokens.includes(size)).join("|")
   const colors = `Use a color token: ${names(tokens.color.light)}.`
   const radii = [...derived, ...Object.keys(tokens.rounded)]
   const radius = `Use a radius token: ${radii.map((size) => `rounded-${size}`).join(", ")}.`
@@ -92,8 +92,13 @@ export function designSystem<Plugin>({ tailwind, tokens, entryPoint }: { tailwin
     ]
   })
   const shadow = `Use a shadow token: ${names(tokens.shadow, "shadow-")}.`
+  const dropShadow = `Use a drop-shadow token: ${names(tokens.dropShadow, "drop-shadow-")}.`
+  const blur = `Use a blur token: ${names(tokens.blur, "blur-")}.`
   const extraRadii = besides(radii)
   const extraShadows = besides(Object.keys(tokens.shadow))
+  // Tailwind's own drop-shadow and blur sizes; a token of that name is the project's, as with a shadow size.
+  const extraDropShadows = besides(Object.keys(tokens.dropShadow), ["xs", "sm", "md", "lg", "xl", "2xl", "none"])
+  const extraBlurs = besides(Object.keys(tokens.blur), ["xs", "sm", "md", "lg", "xl", "2xl", "3xl", "none"])
   const restrict = [
     { pattern: `${variants}[a-z-]+-(?:(?:${palette})-\\d{2,3}|white|black)${opacity}`, message: `"$0" is a palette color. ${colors}` },
     { pattern: `${variants}[a-z-]+-\\[(?:[^\\]]*(?:#[\\da-fA-F]{3,8}|${functional})[^\\]]*|(?:color:)?${named})\\]${opacity}`, message: `"$0" is an arbitrary color. ${colors}` },
@@ -103,6 +108,8 @@ export function designSystem<Plugin>({ tailwind, tokens, entryPoint }: { tailwin
     ...(extraShadows ? [{ pattern: `${variants}shadow-(?:${extraShadows})!?$`, message: `"$0" is a shadow the tokens do not define. ${shadow}` }] : []),
     ...("serif" in tokens.font ? [] : [{ pattern: `${variants}font-serif!?$`, message: `"$0" is a font the tokens do not define. Use a font token: ${names(tokens.font, "font-")}.` }]),
     { pattern: `${variants}(?:drop-shadow-\\[.+\\]|\\[(?:box-shadow|filter):.+\\])$`, message: `"$0" is an arbitrary shadow or filter. Use a token: ${names(tokens.shadow, "shadow-")}, ${names(tokens.dropShadow, "drop-shadow-")}.` },
+    ...(extraDropShadows ? [{ pattern: `${variants}drop-shadow-(?:${extraDropShadows})!?$`, message: `"$0" is a drop shadow the tokens do not define. ${dropShadow}` }] : []),
+    ...(extraBlurs ? [{ pattern: `${variants}(?:backdrop-)?blur-(?:${extraBlurs})!?$`, message: `"$0" is a blur the tokens do not define. ${blur}` }] : []),
     ...declared,
   ]
   return [{
