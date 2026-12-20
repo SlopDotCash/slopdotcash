@@ -145,4 +145,37 @@ describe("shellWrites document and static-site builders", () => {
     expect(shellWrites("ssconvert data/table.xlsx -", "/repo")).toEqual([]);
     expect(shellWrites("gitbook serve", "/repo")).toEqual([]);
   });
+
+  it("does not let a boolean flag swallow the operand after it", () => {
+    expect(shellWrites("pdflatex -shell-escape docs/paper.tex", "/repo")).toEqual(["/repo/paper.pdf"]);
+    expect(shellWrites("pdflatex -recorder docs/paper.tex", "/repo")).toEqual(["/repo/paper.pdf"]);
+    expect(shellWrites("pdflatex -shell-escape -output-directory=gen docs/paper.tex", "/repo")).toEqual(["/repo/gen", "/repo/gen/paper.pdf"]);
+    expect(shellWrites("sphinx-build --nitpicky docs gen/site", "/repo")).toEqual(["/repo/gen/site"]);
+    expect(shellWrites("sphinx-build -a docs gen/site", "/repo")).toEqual(["/repo/gen/site"]);
+    expect(shellWrites("sphinx-build -a --nitpicky -b html docs gen/site", "/repo")).toEqual(["/repo/gen/site"]);
+    expect(shellWrites("sphinx-build --warning-file gen/warnings.txt docs gen/site", "/repo")).toEqual(["/repo/gen/warnings.txt", "/repo/gen/site"]);
+    expect(shellWrites("mdbook build --open docs", "/repo")).toEqual(["/repo/docs/book"]);
+    expect(shellWrites("mdbook build -o docs", "/repo")).toEqual(["/repo/docs/book"]);
+    expect(shellWrites("mdbook build --open -d gen/book docs", "/repo")).toEqual(["/repo/gen/book"]);
+    expect(shellWrites("latexmk -xelatex docs/paper.tex", "/repo")).toEqual(["/repo/paper.pdf"]);
+    expect(shellWrites("latexmk -pdflatex docs/paper.tex", "/repo")).toEqual(["/repo/paper.pdf"]);
+    expect(shellWrites("latexmk -pdflatex='pdflatex -shell-escape' docs/paper.tex", "/repo")).toEqual(["/repo/paper.pdf"]);
+    expect(shellWrites("latexmk -e '$pdf_mode=1' docs/paper.tex", "/repo")).toEqual(["/repo/paper.pdf"]);
+    expect(shellWrites("latexmk -r docs/latexmkrc docs/paper.tex", "/repo")).toEqual(["/repo/paper.pdf"]);
+    expect(shellWrites("astro build --host --outDir gen/site", "/repo")).toEqual(["/repo/gen/site"]);
+    expect(shellWrites("libreoffice --headless --env:UserInstallation=file:///tmp/lo --convert-to pdf --outdir gen docs/report.docx", "/repo")).toEqual(["/repo/gen/report.pdf"]);
+  });
+
+  it("counts the output pandoc names, and nothing when it writes to stdout", () => {
+    expect(shellWrites("pandoc docs/a.md -o gen/a.pdf", "/repo")).toEqual(["/repo/gen/a.pdf"]);
+    expect(shellWrites("pandoc --output=gen/a.pdf docs/a.md", "/repo")).toEqual(["/repo/gen/a.pdf"]);
+    expect(shellWrites("pandoc -f markdown -t pdf --template docs/t.tex -o gen/a.pdf docs/a.md", "/repo")).toEqual(["/repo/gen/a.pdf"]);
+    expect(shellWrites("pandoc --standalone --toc -o gen/a.html docs/a.md", "/repo")).toEqual(["/repo/gen/a.html"]);
+    expect(shellWrites("pandoc -so gen/a.html docs/a.md", "/repo")).toEqual(["/repo/gen/a.html"]);
+    expect(shellWrites("pandoc docs/a.md --extract-media=gen/media -o gen/a.html", "/repo")).toEqual(["/repo/gen/media", "/repo/gen/a.html"]);
+    expect(shellWrites("pandoc docs/a.md", "/repo")).toEqual([]);
+    expect(shellWrites("pandoc docs/a.md -o -", "/repo")).toEqual([]);
+    expect(shellWrites("pandoc --output=- docs/a.md", "/repo")).toEqual([]);
+    expect(shellWrites("pandoc --version", "/repo")).toEqual([]);
+  });
 });
