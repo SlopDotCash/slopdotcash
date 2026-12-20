@@ -273,11 +273,257 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** One database command's arguments read as the tool reads them: operands, and each option's values. */
+interface DatabaseScan { operands: string[]; options: Map<string, string[]> }
+
+/**
+ * Scan a database client's arguments past its settings' values, so `psql -h gen -o gen/f` and
+ * `mysql --host=gen --result-file gen/f` write only what they name: `--output=gen/f`, `-o gen/f` and `-ogen/f` all
+ * name the same setting, a command option (`-c`, `-e`, `-q`, `-cmd`) may repeat, and `--` ends the options.
+ */
+function databaseScan(args: string[], longValues: Set<string>, shortValues: string, optionalShort = "", singleDashLong = false, longFlags = new Set<string>()): DatabaseScan {
+  const operands: string[] = [], options = new Map<string, string[]>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    // sqlite3, duckdb, mysql and the Go mongo tools read `-cmd`, `-init`, `-result-file` and `-out` as long options too.
+    const singleLong = singleDashLong && /^-[a-zA-Z][\w-]*($|=)/.test(word) && (longValues.has(word.slice(1).split("=")[0]!) || longFlags.has(word.slice(1).split("=")[0]!));
+    if (word.startsWith("--") || singleLong) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.replace(/^-+/, "") : word.slice(word.startsWith("--") ? 2 : 1, eq);
+      if (eq !== -1) record(name, word.slice(eq + 1));
+      else if (longValues.has(name) && args[at + 1] !== undefined) record(name, args[++at]!);
+      else record(name, "");
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      // mysql's `-p` takes its password attached (`-psecret`) or not at all; the next word is never its value.
+      if (optionalShort.includes(letter)) { record(letter, letters.slice(i + 1).replace(/^=/, "")); break; }
+      if (!shortValues.includes(letter)) { record(letter, ""); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else if (args[at + 1] !== undefined) record(letter, args[++at]!);
+      else record(letter, "");
+      break;
+    }
+  }
+  return { operands, options };
+}
+
+/** A segment's command with a delegating runner taken off its front: `pnpm exec psql …`, `uv run sqlite3 …`, `busybox sqlite3 …`. */
+function databaseCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      for (at++; words[at]?.startsWith("-"); at++) if (RUNNER_VALUES.has(words[at]!)) at++;
+      if (/^(?:exec|dlx|run|run-script|x)$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    if (/^(?:uv|pipx|poetry|hatch)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    if (/^(?:busybox|toybox)$/.test(verb)) { at++; continue; }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
+  return rest;
+}
+
+/** The ways a database client's command text names a file it writes. */
+type SqlWrite = "outfile" | "copyTo" | "exportDatabase" | "vacuumInto" | "attach" | "dot" | "slash" | "tee";
+
+/** The files one command text writes, read as the client reads it; a read (`COPY … FROM`, `.import`, `.read`) names none. */
+function sqlWrites(text: string, kinds: SqlWrite[]): string[] {
+  const out: string[] = [];
+  const add = (file: string | undefined) => {
+    const name = (file ?? "").replace(/;$/, "");
+    if (name && name !== "-" && name !== "stdout" && !name.startsWith("|")) out.push(name);
+  };
+  for (const kind of kinds) {
+    if (kind === "outfile") for (const m of text.matchAll(/\binto\s+(?:outfile|dumpfile)\s+(?:'([^']+)'|"([^"]+)")/gi)) add(m[1] ?? m[2]);
+    if (kind === "copyTo") for (const m of text.matchAll(/(?:^|[;\n])\s*\\?copy\b[^;\n]*?\bto\s+(?:'([^']+)'|"([^"]+)")/gi)) add(m[1] ?? m[2]);
+    if (kind === "exportDatabase") for (const m of text.matchAll(/\bexport\s+database\s+(?:'([^']+)'|"([^"]+)")/gi)) add(m[1] ?? m[2]);
+    if (kind === "vacuumInto") for (const m of text.matchAll(/\bvacuum\s+into\s+(?:'([^']+)'|"([^"]+)")/gi)) add(m[1] ?? m[2]);
+    if (kind === "attach") for (const m of text.matchAll(/\battach\s+(?:database\s+)?(?:'([^']+)'|"([^"]+)")/gi)) {
+      const uri = m[1] ?? m[2] ?? "";
+      if (uri === ":memory:" || /[?&]mode=ro\b/.test(uri)) continue;
+      add(uri.replace(/^file:/, "").split("?")[0]);
+    }
+    if (kind === "dot") for (const m of text.matchAll(/(?:^|\n)\s*\.(output|once|save|backup)\s+(\S+)(?:[ \t]+(\S+))?/g)) {
+      // `.backup gen/backup.db` names the file; `.backup main gen/backup.db` names the database first.
+      add(m[1] === "backup" && m[3] !== undefined ? m[3] : m[2]);
+    }
+    if (kind === "slash") for (const m of text.matchAll(/\\(?:o|g)\s+(\S+)/g)) add(m[1]);
+    if (kind === "tee") for (const m of text.matchAll(/(?:^|[;\n])\s*tee\s+(\S+)/gi)) add(m[1]);
+  }
+  return out;
+}
+
+/**
+ * One database client: the options that take a value, the options whose value is a file it writes (a result file, a
+ * log, an export), the options whose value is command text to read for written files, whether its operands after the
+ * database are command text (`sqlite3 app.db ".output gen/f"`), and the ways that text names a written file.
+ */
+interface DatabaseTool {
+  longValues: Set<string>;
+  shortValues: string;
+  writtenOptions: string[];
+  commandOptions: string[];
+  operandSql: boolean;
+  sql: SqlWrite[];
+  /** Subcommands that are the client (`clickhouse client`, `clickhouse local`); a server subcommand writes no result file. */
+  subcommands?: string[];
+  /** Short options whose value is attached only, never the next word (mysql `-psecret`). */
+  optionalShort?: string;
+  /** Whether `-cmd`-style single-dash long options are read as long options, and the flag spellings among them. */
+  singleDashLong?: boolean;
+  longFlags?: Set<string>;
+  /** `bcp` names its direction and data file as operands: `bcp t out gen/f`, `bcp t format nul -f gen/fmt.xml`. */
+  bcp?: boolean;
+}
+
+const MYSQL: DatabaseTool = {
+  longValues: new Set(["host", "port", "user", "password", "database", "execute", "result-file", "tee", "socket", "default-character-set", "connect-timeout", "prompt", "delimiter", "init-command", "ssl-mode", "protocol", "bind-address"]),
+  shortValues: "hPuDe",
+  writtenOptions: ["result-file", "tee"],
+  commandOptions: ["e", "execute"],
+  operandSql: false,
+  sql: ["outfile", "tee"],
+  optionalShort: "p",
+  singleDashLong: true,
+  longFlags: new Set(["batch", "skip-column-names", "vertical", "table", "html", "xml", "raw", "silent", "verbose", "force", "compress", "local-infile", "skip-auto-rehash", "auto-rehash", "column-names", "comments", "line-numbers", "named-commands", "quick", "safe-updates", "show-warnings", "unbuffered", "wait"]),
+};
+const LOGGED: DatabaseTool = {
+  longValues: new Set(["host", "port", "username", "user", "dbname", "database", "logfile", "execute", "dsn"]),
+  shortValues: "hpUdle",
+  writtenOptions: ["logfile", "l"],
+  commandOptions: ["e", "execute"],
+  operandSql: false,
+  sql: ["outfile"],
+};
+const CLICKHOUSE: DatabaseTool = {
+  longValues: new Set(["host", "port", "user", "password", "database", "query", "queries-file", "format", "input_format", "structure", "file", "config-file", "connect_timeout", "receive_timeout", "send_timeout"]),
+  shortValues: "hduq",
+  writtenOptions: [],
+  commandOptions: ["q", "query"],
+  operandSql: false,
+  sql: ["outfile"],
+};
+
+const DATABASE_TOOLS: Record<string, DatabaseTool> = {
+  sqlite3: {
+    longValues: new Set(["init", "cmd", "separator", "nullvalue", "width", "timeout", "newline", "vfs"]),
+    shortValues: "",
+    writtenOptions: [],
+    commandOptions: ["cmd"],
+    operandSql: true,
+    sql: ["dot", "vacuumInto", "attach"],
+    singleDashLong: true,
+    longFlags: new Set(["batch", "column", "csv", "header", "noheader", "html", "json", "line", "list", "quote", "readonly", "safe", "tabs", "version", "help", "interactive", "echo", "stats", "bail", "append", "deserialize", "box", "markdown", "insert", "ascii", "explain", "quote"]),
+  },
+  duckdb: {
+    longValues: new Set(["init", "cmd", "separator", "nullvalue", "width", "newline"]),
+    shortValues: "c",
+    writtenOptions: [],
+    commandOptions: ["c", "cmd"],
+    operandSql: true,
+    sql: ["dot", "copyTo", "exportDatabase", "attach"],
+    singleDashLong: true,
+    longFlags: new Set(["batch", "csv", "json", "line", "list", "column", "box", "markdown", "readonly", "echo", "bail", "unsigned", "no-stdin", "help", "version", "header", "noheader", "quote", "tabs", "html", "insert", "ascii", "explain", "echo", "stats"]),
+  },
+  psql: {
+    longValues: new Set(["host", "port", "username", "dbname", "file", "command", "output", "log-file", "variable", "set", "pset", "field-separator", "record-separator", "field-separator-zero", "record-separator-zero"]),
+    shortValues: "hpudfcoLvFRP",
+    writtenOptions: ["output", "o", "log-file", "L"],
+    commandOptions: ["c", "command"],
+    operandSql: false,
+    sql: ["copyTo", "slash"],
+  },
+  mysql: MYSQL,
+  mariadb: MYSQL,
+  "clickhouse-client": CLICKHOUSE,
+  clickhouse: { ...CLICKHOUSE, subcommands: ["client", "local"] },
+  cqlsh: {
+    longValues: new Set(["execute", "file", "username", "password", "connect-timeout", "request-timeout", "encoding", "keyspace"]),
+    shortValues: "efupk",
+    writtenOptions: [],
+    commandOptions: ["e", "execute"],
+    operandSql: false,
+    sql: ["copyTo"],
+  },
+  sqlcmd: {
+    longValues: new Set(),
+    shortValues: "SUPdioQqvlthswyY",
+    writtenOptions: ["o"],
+    commandOptions: [],
+    operandSql: false,
+    sql: [],
+  },
+  bcp: {
+    longValues: new Set(),
+    shortValues: "SUPfeomFLbAhKlr tCGV".replace(/ /g, ""),
+    writtenOptions: ["e", "o"],
+    commandOptions: [],
+    operandSql: false,
+    sql: [],
+    bcp: true,
+  },
+  mongoexport: {
+    longValues: new Set(["uri", "host", "port", "username", "password", "authenticationDatabase", "authenticationMechanism", "db", "collection", "out", "query", "fields", "fieldFile", "type", "sort", "limit", "skip", "sslCAFile", "sslPEMKeyFile", "sslCRLFile", "readPreference", "jsonFormat"]),
+    shortValues: "hupdc oqf".replace(/ /g, ""),
+    writtenOptions: ["out", "o"],
+    commandOptions: [],
+    operandSql: false,
+    sql: [],
+    singleDashLong: true,
+    longFlags: new Set(["help", "version", "verbose", "quiet", "ssl", "sslAllowInvalidCertificates", "sslAllowInvalidHostnames", "sslFIPSMode", "jsonArray", "pretty", "noHeaderLine", "forceTableScan"]),
+  },
+  pgcli: LOGGED,
+  mycli: LOGGED,
+  litecli: LOGGED,
+};
+
+/**
+ * The local files a database client writes: where it puts a result, log, export or backup (`psql -o`, `mysql
+ * --result-file`, `mongoexport --out`, `sqlcmd -o`, `bcp … out`), and the files its command text names (sqlite3
+ * `.output`/`.backup`, duckdb `COPY … TO`/`EXPORT DATABASE`, psql `\copy … to`/`\o`, mysql and clickhouse `INTO
+ * OUTFILE`, cqlsh `COPY … TO`). A query that only reads, a script it only runs, and output to stdout write nothing here.
+ */
+function databaseWrites(words: string[]): string[] {
+  const [verb, ...args] = databaseCommand(words);
+  const tool = verb !== undefined && Object.hasOwn(DATABASE_TOOLS, verb) ? DATABASE_TOOLS[verb]! : undefined;
+  if (!tool) return [];
+  const { operands, options } = databaseScan(args, tool.longValues, tool.shortValues, tool.optionalShort, tool.singleDashLong, tool.longFlags);
+  if (tool.subcommands && !tool.subcommands.includes(operands[0] ?? "")) return [];
+  const out: string[] = [];
+  if (tool.bcp) {
+    const direction = (operands[1] ?? "").toLowerCase();
+    if ((direction === "out" || direction === "queryout") && operands[2] && operands[2] !== "-") out.push(operands[2]);
+    if (direction === "format") for (const file of options.get("f") ?? []) if (file && file !== "-") out.push(file);
+  }
+  for (const name of tool.writtenOptions) for (const file of options.get(name) ?? []) if (file && file !== "-") out.push(file);
+  for (const name of tool.commandOptions) for (const text of options.get(name) ?? []) out.push(...sqlWrites(text, tool.sql));
+  if (tool.operandSql) for (const text of operands.slice(1)) out.push(...sqlWrites(text, tool.sql));
+  return out;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where a database client puts its results, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...databaseWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
