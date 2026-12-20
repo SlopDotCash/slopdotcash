@@ -986,9 +986,9 @@ function parseSwiftPackageTargetDirs(root: string): string[] {
       }
       const args = text.slice(start, depth === 0 ? end - 1 : end);
       const dir = /\bpath\s*:\s*"([^"]+)"/.exec(args)?.[1]?.trim();
-      if (!dir) continue;
+      if (!dir || dir.startsWith("/") || /^[A-Za-z]:[\\/]/.test(dir)) continue;
       const rel = normalizeRelPosix(dir);
-      if (rel && !rel.startsWith("..")) dirs.push(rel);
+      if (rel && rel !== "." && !rel.split("/").includes("..")) dirs.push(rel);
     }
     return [...new Set(dirs)];
   } catch {
