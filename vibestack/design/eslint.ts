@@ -103,6 +103,9 @@ export function designSystem<Plugin>({ tailwind, tokens, entryPoint }: { tailwin
     ...(extraShadows ? [{ pattern: `${variants}shadow-(?:${extraShadows})!?$`, message: `"$0" is a shadow the tokens do not define. ${shadow}` }] : []),
     ...("serif" in tokens.font ? [] : [{ pattern: `${variants}font-serif!?$`, message: `"$0" is a font the tokens do not define. Use a font token: ${names(tokens.font, "font-")}.` }]),
     { pattern: `${variants}(?:drop-shadow-\\[.+\\]|\\[(?:box-shadow|filter):.+\\])$`, message: `"$0" is an arbitrary shadow or filter. Use a token: ${names(tokens.shadow, "shadow-")}, ${names(tokens.dropShadow, "drop-shadow-")}.` },
+    // No token group names an inset or text shadow size, so Tailwind's own sizes and arbitrary values bypass the shadow tokens.
+    { pattern: `${variants}(?:inset-shadow|text-shadow)-(?:${sizes.join("|")}|none)!?$`, message: `"$0" is a shadow the tokens do not define. ${shadow}` },
+    { pattern: `${variants}(?:(?:inset-shadow|text-shadow)-\\[.+\\]|\\[text-shadow:.+\\])$`, message: `"$0" is an arbitrary shadow. ${shadow}` },
     ...declared,
   ]
   return [{
