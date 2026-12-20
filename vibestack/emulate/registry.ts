@@ -1000,7 +1000,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
       try {
         const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
-        const poetrySection = /^[ \t]*\[tool\.poetry[ \t]*\][ \t]*(?:#.*)?$([\s\S]*?)(?=^[ \t]*\[|(?![\s\S]))/im.exec(pyText)?.[1] ?? "";
+        const poetrySection = /^[ \t]*\[tool\.poetry[ \t]*\][ \t]*(?:#.*)?$([\s\S]*?)(?=^[ \t]*\[|(?![\s\S]))/m.exec(pyText)?.[1] ?? "";
         const poetryBody = poetrySection.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join("\n");
         const poetryPackages = /^\s*packages\s*=\s*\[([\s\S]*?)\]/m.exec(poetryBody)?.[1] ?? "";
         const poetryDirs: string[] = [];
