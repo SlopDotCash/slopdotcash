@@ -971,11 +971,53 @@ function parseCocoaPodsLocalPodDirs(root: string): string[] {
   } catch {
     return [];
   }
+  // Strip comments only outside quoted strings, so a "#" inside a quoted
+  // path (e.g. 'libs/one#2') survives while commented-out pods are dropped.
+  let stripped = "";
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      stripped += ch;
+      if (ch === "\\" && i + 1 < text.length) stripped += text[++i];
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "'" || ch === '"') { quote = ch; stripped += ch; continue; }
+    if (ch === "#") {
+      while (i < text.length && text[i] !== "\n") i++;
+      if (i < text.length) stripped += "\n";
+      continue;
+    }
+    stripped += ch;
+  }
   const dirs: string[] = [];
-  for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*$/, "");
-    if (!/^\s*pod\s+['"]/.test(line)) continue;
-    const match = /:path\s*=>\s*['"]([^'"]+)['"]/.exec(line) ?? /\bpath:\s*['"]([^'"]+)['"]/.exec(line);
+  // A declaration is `pod 'Name', ...` or `pod('Name', ...)`; options may
+  // continue on following lines after a trailing comma.
+  for (const decl of stripped.matchAll(/^[ \t]*pod[ \t]*\(?[ \t]*['"]/gm)) {
+    const start = decl.index;
+    const parenthesized = stripped.slice(start).match(/^[ \t]*pod[ \t]*\(/) !== null;
+    let end = start;
+    let depth = 0;
+    let innerQuote = "";
+    for (; end < stripped.length; end++) {
+      const ch = stripped[end]!;
+      if (innerQuote) {
+        if (ch === "\\") end++;
+        else if (ch === innerQuote) innerQuote = "";
+        continue;
+      }
+      if (ch === "'" || ch === '"') { innerQuote = ch; continue; }
+      if (parenthesized) {
+        if (ch === "(") depth++;
+        else if (ch === ")" && --depth === 0) { end++; break; }
+      } else if (ch === "\n") {
+        // Continue only when the line ends with a trailing comma.
+        if (!/,\s*$/.test(stripped.slice(start, end))) break;
+      }
+    }
+    const statement = stripped.slice(start, end);
+    const match = /:path\s*=>\s*['"]([^'"]+)['"]/.exec(statement) ?? /\bpath:\s*['"]([^'"]+)['"]/.exec(statement);
     const raw = match?.[1]?.trim();
     if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
     const rel = normalizeRelPosix(raw);
