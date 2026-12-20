@@ -52,6 +52,7 @@ function reviewBadge(name: "Primary" | "Specialist", review: ScanReviewOutcome):
   if (review.risk === "ambiguous") return badge("warning", "review", `${name}: ambiguous`);
   if (review.verdict === "findings") return badge("warning", "review", `${name}: findings`);
   if (review.verdict === null) return badge("warning", "review", `${name}: no verdict`);
+  if (review.risk === null) return badge("warning", "review", `${name}: no risk`);
   return badge("success", "pass", `${name}: clear`);
 }
 
