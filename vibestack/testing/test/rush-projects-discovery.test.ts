@@ -62,4 +62,17 @@ describe("rush projects discovery (spec/governance.md, \"Story: Complete the app
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("reads a balanced rush.json with JSONC trailing commas", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-rush-trailing-"));
+    try {
+      for (const pkg of ["one", "two"]) {
+        fs.mkdirSync(path.join(root, "libs", pkg, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", pkg, "src", "index.ts"), "export const value = 1;\n");
+      }
+      fs.writeFileSync(path.join(root, "rush.json"), '{ "projects": [ { "projectFolder": "libs/one", }, { "projectFolder": "libs/two", }, ], }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
