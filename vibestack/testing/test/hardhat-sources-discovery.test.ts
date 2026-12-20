@@ -58,4 +58,31 @@ describe("hardhat sources discovery (spec/governance.md, \"Story: Complete the a
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("is not desynced by a regex literal containing quotes and reads quoted paths/sources keys", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-hardhat-regex-"));
+    try {
+      fs.mkdirSync(path.join(root, "contracts"), { recursive: true });
+      fs.writeFileSync(path.join(root, "contracts", "Token.sol"), "contract Token {}\n");
+      fs.mkdirSync(path.join(root, "custom-contracts"), { recursive: true });
+      fs.writeFileSync(path.join(root, "custom-contracts", "Token.sol"), "contract Token {}\n");
+      fs.writeFileSync(path.join(root, "custom-contracts", "Vault.sol"), "contract Vault {}\n");
+      fs.writeFileSync(
+        path.join(root, "hardhat.config.ts"),
+        "const quoteRe = /[\"']/;\nconst slashRe = /https?:\\/\\//;\nexport default { paths: { sources: \"./custom-contracts\" } };\n",
+      );
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(
+        path.join(root, "hardhat.config.ts"),
+        "export default { \"paths\": { \"sources\": \"./custom-contracts\" } };\n",
+      );
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(
+        path.join(root, "hardhat.config.ts"),
+        "const ghost = /paths: { sources: '.\\/custom-contracts' }/;\nexport default { solidity: \"0.8.24\" };\n",
+      );
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
