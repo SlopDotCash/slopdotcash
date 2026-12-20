@@ -1009,7 +1009,21 @@ function parseFoundrySrcDir(root: string): string {
       const src = findInlineTableEntry(text, profile.index + profile[0].length, "default.src");
       if (src?.kind === "string" && src.value.trim()) return safeSrc(src.value) ?? "src";
     }
-    const match = /^\s*src\s*=\s*["']([^"']+)["']/m.exec(text);
+    // Section spelling: only [profile.default]'s own src counts, wherever
+    // other profile sections sit; a bare top-level src (before any section
+    // header) keeps working, but another section's src never shadows it.
+    const headerRe = /^[ \t]*\[\[?\s*([^\[\]\n]+?)\s*\]\]?[ \t]*(?:#.*)?$/gm;
+    let sectionStart = -1;
+    let sectionEnd = text.length;
+    let firstHeader = text.length;
+    for (const h of text.matchAll(headerRe)) {
+      if (firstHeader === text.length) firstHeader = h.index;
+      if (sectionStart >= 0) { sectionEnd = h.index; break; }
+      const name = h[1]!.split(".").map((p) => p.trim().replace(/^["']|["']$/g, "")).join(".");
+      if (!h[0].includes("[[") && name === "profile.default") sectionStart = h.index + h[0].length;
+    }
+    const scope = sectionStart >= 0 ? text.slice(sectionStart, sectionEnd) : text.slice(0, firstHeader);
+    const match = /^[ \t]*src\s*=\s*["']([^"']+)["']/m.exec(scope);
     if (match?.[1]?.trim()) return safeSrc(match[1]) ?? "src";
   } catch { /* ignore unreadable foundry.toml */ }
   return "src";
