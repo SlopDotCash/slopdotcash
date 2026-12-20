@@ -90,6 +90,7 @@ const valueRecordVersion = "slop-value-record:v1"
 const digestPattern = /^[a-f0-9]{64}$/u
 const actorBatch = 100
 const originalBatch = 32
+const decidedHoldFrom = 256
 const originalConcurrency = 3
 const pullFileListingCap = 3000
 const historyBytesInvalid = "Value history has invalid bytes or sequence"
@@ -388,6 +389,10 @@ function incomplete(limitations: ReadonlyArray<string>): RetainedCredit {
   return { kind: "incomplete", limitations }
 }
 
+function holdsRetainedCredit(sources: ReadonlyArray<WorkUnitSource>) {
+  return sources.some((entry) => entry.evidence.limitations.length > 0) || retainedCopyBindings(sources, { ordinaryCommitsOnly: true }).limitations.length > 0
+}
+
 export function retainedCredit(accepted: WorkUnitSource, sources: ReadonlyArray<WorkUnitSource>, acceptedSubset = false): RetainedCredit {
   if (sources.some((entry) => entry.evidence.limitations.length > 0))
     return incomplete(sources.flatMap((entry) => entry.evidence.limitations.map((limitation) => `#${entry.evidence.pull.number}: ${limitation}`)))
@@ -491,12 +496,13 @@ effect function resolveRetainedAuthors(run: Run, outcome: CensusOutcome, mergedA
   const accepted = try source(run, repositoryId, outcome.number, outcome.id)
   const sources: WorkUnitSource[] = [accepted]
   const listed = (try originals(accepted.evidence.relatedPullRequests)).flat()
+  let limited = false
   for (let at = 0; at < listed.length; at += originalBatch) {
-    const batch = try originalSources(run, repositoryId, listed.slice(at, at + originalBatch))
-    for (const original of batch) {
-      if (original.evidence.pull.state !== "closed" || present(original.evidence.pull.merged_at)) continue
-      sources.push(original)
-    }
+    const batch = (try originalSources(run, repositoryId, listed.slice(at, at + originalBatch)))
+      .filter((original) => original.evidence.pull.state === "closed" && !present(original.evidence.pull.merged_at))
+    sources.push(...batch)
+    limited ||= listed.length > decidedHoldFrom && holdsRetainedCredit([accepted, ...batch])
+    if (limited && sources.length > decidedHoldFrom && holdsRetainedCredit(sources)) break
   }
   if (sources.length === 1) return noAttribution
   const credit = retainedCredit(accepted, sources)
