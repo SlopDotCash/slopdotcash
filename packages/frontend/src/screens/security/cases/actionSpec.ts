@@ -384,8 +384,11 @@ export function actionFields(action: string, spec: ActionSpec, values: FieldValu
   for (const field of spec.fields) {
     if (!fieldShown(field, values)) continue;
     const value = values[field.name];
-    if (action === "verify-payment" && field.name === "transactionIds") fields[field.name] = String(value).trim().split(/\s+/u).filter(Boolean);
-    else if (field.kind === "utc") fields[field.name] = utcInput(String(value));
+    if (action === "verify-payment" && field.name === "transactionIds") {
+      const ids = typeof value === "string" ? value.trim().split(/\s+/u).filter(Boolean) : [];
+      if (ids.length === 0) return { ok: false, message: `Enter the ${field.label.toLowerCase()}.` };
+      fields[field.name] = ids;
+    } else if (field.kind === "utc") fields[field.name] = utcInput(String(value));
     else if (field.kind === "amount") {
       const minor = decimalToMinor(String(value), field.decimals);
       if (minor === undefined) return { ok: false, message: `Enter the ${field.label.toLowerCase()} as a number.` };
