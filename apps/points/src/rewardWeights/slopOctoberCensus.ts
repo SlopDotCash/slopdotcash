@@ -25,7 +25,12 @@ export function slopOctoberCensusText(repository: string, repositoryNodeId: stri
     byId.set(source.id, source);
   }
   const awards = new Map<string, readonly [string, string, string, string, number, string]>();
+  const paidSources = new Set<string>();
   for (const { id, award } of winning) {
+    if (paidSources.has(award.sourceId)) {
+      throw new Error("A paying Slop source is awarded more than once.");
+    }
+    paidSources.add(award.sourceId);
     const live = byId.get(award.sourceId);
     if (live === undefined) throw new Error("A paying Slop source requires a resolved protected archive disposition.");
     if (live.mergedAt !== award.occurredAt || award.sourceUrl !== `https://github.com/${repository}/pull/${live.number}` || awards.has(award.key)) {
