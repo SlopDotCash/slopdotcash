@@ -90,8 +90,10 @@ export effect function enforcementState(loaded: Records, projectId: string, mani
   const opening = episode.opening < 0 ? undefined : rows[episode.opening]
   const bans = activeBans(loaded).filter((ban) => ban.projectId === projectId)
   const records: unknown[] = []
-  const index = recordIndex(loaded)
-  for (const row of rows) records.push(try recordViewWith(index, row, "listed"))
+  if (rows.length > 0) {
+    const index = recordIndex(loaded)
+    for (const row of rows) records.push(try recordViewWith(index, row, "listed"))
+  }
   return {
     state: episode.state,
     appeal: restrictionAppeal(loaded, projectId),
