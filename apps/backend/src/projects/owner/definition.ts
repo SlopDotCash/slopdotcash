@@ -293,8 +293,11 @@ function assertFundingAddresses(value: unknown, field: string, historical: boole
           candidate.asset === route.asset &&
           // The successor may itself have been rotated away since; the
           // sentinel stays closed as long as a valid route took effect
-          // exactly when it was replaced.
-          candidate.effectiveAt === route.replacedAt &&
+          // exactly when it was replaced. Compare parsed instants, not
+          // raw strings, so the check does not depend on how the same
+          // instant was serialised.
+          typeof candidate.effectiveAt === "string" &&
+          Date.parse(candidate.effectiveAt) === Date.parse(route.replacedAt) &&
           isFundingAddress(candidate.network, candidate.address),
       );
     if (!isFundingAddress(route.network, route.address) && !(storedSentinel && (historical || closedBySuccessor))) fail(`${routeField}.address is invalid`);

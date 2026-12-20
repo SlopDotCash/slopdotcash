@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { definitionProblem, transitionProblem } from "../src/projects/owner/definition.ts";
+import { definitionProblem, historicalDefinitionProblem, transitionProblem } from "../src/projects/owner/definition.ts";
 
 function projectWithAlias(alias: string | undefined) {
   const repository: Record<string, unknown> = {
@@ -162,4 +162,22 @@ it('allows a saved Solana sentinel funding route to rotate to a valid successor 
   expect(definitionProblem(twiceRotated, {})).toBeUndefined();
   const closedOnly = { ...project, funding: { ...project.funding, addresses: [{ ...priorRoute, replacedAt: rotationAt }] } };
   expect(definitionProblem(closedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  // A successor effective at the same instant in another serialisation
+  // still closes the sentinel; the successor's own non-canonical
+  // timestamp is then refused on its own field, not as a bad address.
+  const respelled = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: rotationAt },
+        { ...priorRoute, address: "1".repeat(31) + "2", effectiveAt: "2026-12-01T00:00:00Z" },
+      ],
+    },
+  };
+  expect(definitionProblem(respelled, {})).toMatch(/project\.funding\.addresses\[1\]\.effectiveAt is invalid/);
+  // The historical branch grandfathers a still-active stored sentinel
+  // route, while a fresh definition refuses it.
+  expect(historicalDefinitionProblem(previous, {})).toBeUndefined();
+  expect(definitionProblem(previous, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
 });
