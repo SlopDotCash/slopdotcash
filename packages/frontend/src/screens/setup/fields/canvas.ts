@@ -7,6 +7,7 @@ export async function squareImage(file: Blob, maxLength: number): Promise<string
   if (!accepted.has(file.type)) throw new Error("Choose a PNG, JPEG or WebP image.");
   const bitmap = await createImageBitmap(file);
   try {
+    if (bitmap.width <= 0 || bitmap.height <= 0) throw new Error("The image could not be read.");
     const canvas = document.createElement("canvas");
     canvas.width = side;
     canvas.height = side;
