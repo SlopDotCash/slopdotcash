@@ -969,7 +969,7 @@ function parseNxSourceDirs(root: string): string[] {
     let entries: fs.Dirent[] = [];
     try {
       entries = fs.readdirSync(groupPath, { withFileTypes: true });
-    } catch { /* ignore */ }
+    } catch { }
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       const projectJson = path.join(groupPath, entry.name, "project.json");
@@ -978,7 +978,7 @@ function parseNxSourceDirs(root: string): string[] {
       try {
         const parsedProject = JSON.parse(fs.readFileSync(projectJson, "utf8")) as Record<string, unknown>;
         if (parsedProject && typeof parsedProject === "object" && typeof parsedProject.sourceRoot === "string" && parsedProject.sourceRoot.trim()) raw = parsedProject.sourceRoot;
-      } catch { /* ignore */ }
+      } catch { }
       const clean = raw.trim();
       if (!clean || clean.startsWith("/") || /^[A-Za-z]:[\\/]/.test(clean)) continue;
       const rel = normalizeRelPosix(clean);
