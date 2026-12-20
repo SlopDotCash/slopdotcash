@@ -969,14 +969,28 @@ function parseAnchorProgramDirs(root: string): string[] {
   const isSafeRel = (rel: string): boolean =>
     !!rel && !path.isAbsolute(rel) && !/^[a-zA-Z]:/.test(rel) &&
     !rel.split("/").some((seg) => seg === ".." || SKIP_DIR_NAMES.has(seg));
+  // Lexical checks cannot see a symlink: a programs/<name> link (or a src
+  // link inside it) pointing outside the project root must not be scanned,
+  // matching the ../ member rejection. Nonexistent dirs pass here and are
+  // dropped later by candidate().
+  const canonicalRoot = ((): string => {
+    try { return fs.realpathSync(root); } catch { return path.resolve(root); }
+  })();
+  const isContained = (rel: string): boolean => {
+    try {
+      const real = fs.realpathSync(path.join(root, rel));
+      return real === canonicalRoot || real.startsWith(canonicalRoot + path.sep);
+    } catch { return true; }
+  };
   const addProgramDir = (rel: string): void => {
     const clean = normalizeRelPosix(rel).replace(/\/Cargo\.toml$/, "");
     if (clean === ".") {
-      dirs.add("src");
+      if (isContained("src")) dirs.add("src");
       return;
     }
-    if (!isSafeRel(clean)) return;
-    dirs.add(clean.endsWith("/src") ? clean : `${clean}/src`);
+    if (!isSafeRel(clean) || !isContained(clean)) return;
+    const srcRel = clean.endsWith("/src") ? clean : `${clean}/src`;
+    if (isContained(srcRel)) dirs.add(srcRel);
     try {
       const cargo = fs.readFileSync(path.join(root, clean, "Cargo.toml"), "utf8");
       let inLib = false;
@@ -993,7 +1007,8 @@ function parseAnchorProgramDirs(root: string): string[] {
         const libRel = normalizeRelPosix(path.posix.join(clean, raw));
         if (!isSafeRel(libRel)) continue;
         const dir = path.posix.dirname(libRel);
-        dirs.add(dir === "." ? clean : dir);
+        const libDir = dir === "." ? clean : dir;
+        if (isContained(libDir)) dirs.add(libDir);
       }
     } catch {}
   };
