@@ -76,21 +76,21 @@ const projectSections: Readonly<Record<AdminView, ProjectSection>> = { AdminOver
 /** @throws {never} */
 export function adminAddressOf(address: string): AdminAddress {
   const url = new URL(address, "https://slop.invalid");
-  const project = url.searchParams.get("project") || null;
-  const section = url.searchParams.get("section");
+  const project = url.searchParams.get("project")?.trim() || null;
+  const section = url.searchParams.get("section")?.trim() || null;
   const param = section === null ? "SectionAbsent" : Object.hasOwn(sectionParams, section) ? (sectionParams[section] ?? "SectionOther") : "SectionOther";
   return { project, view: adminView({ section: param, projectSelected: project !== null, vettingFragment: url.hash === "#admin-vetting" }) };
 }
 
 /** @throws {never} */
 export function projectSectionOf(view: AdminView): ProjectSection {
-  return projectSections[view];
+  return Object.hasOwn(projectSections, view) ? projectSections[view] : "overview";
 }
 
 /** @throws {never} */
 export function adminHref(projectId: string | null, section: ProjectSection | "fees" = "overview"): string {
   const params = new URLSearchParams();
-  if (projectId) params.set("project", projectId);
+  if (projectId?.trim()) params.set("project", projectId.trim());
   if (section !== "overview") params.set("section", section);
   return `/admin${params.size ? `?${params}` : ""}`;
 }
@@ -98,33 +98,37 @@ export function adminHref(projectId: string | null, section: ProjectSection | "f
 /** @throws {never} */
 export function projectPresentation(project: AdminProject): Presentation {
   const { state, decisionRequired } = project.enforcement;
-  const restricted = state !== "clear";
-  const label = decisionRequired ? "Decision needed" : restricted ? state : project.status;
-  const tone = decisionRequired || state === "banned" ? "Negative" : restricted || project.status !== "active" ? "Caution" : "Positive";
-  const icon = decisionRequired || restricted ? "Alert" : project.status === "active" ? "Check" : "Pause";
+  const recordedState = state.trim();
+  const status = project.status.trim();
+  const restricted = recordedState !== "clear";
+  const label = decisionRequired ? "Decision needed" : restricted ? recordedState || "Unknown status" : status || "Unknown status";
+  const tone = decisionRequired || recordedState === "banned" ? "Negative" : restricted || status !== "active" ? "Caution" : "Positive";
+  const icon = decisionRequired || restricted ? "Alert" : status === "active" ? "Check" : "Pause";
   return { tone, icon, label };
 }
 
 /** @throws {never} */
 export function shownProjects(projects: ReadonlyArray<AdminProject>, selected: string | null, query: string): ReadonlyArray<AdminProject> {
   const needle = query.trim().toLowerCase();
+  const chosen = selected?.trim() || null;
   return [...projects]
     .sort((a, b) => Number(b.enforcement.decisionRequired) - Number(a.enforcement.decisionRequired))
-    .filter((project) => (selected ? project.id === selected : `${project.id} ${project.manifest.name} ${project.manifest.repositories.map((repository) => repository.id).join(" ")}`.toLowerCase().includes(needle)));
+    .filter((project) => (chosen ? project.id.trim() === chosen : `${project.id} ${project.manifest.name} ${project.manifest.repositories.map((repository) => repository.id).join(" ")}`.toLowerCase().includes(needle)));
 }
 
 /** @throws {never} */
 export function projectCounts(projects: ReadonlyArray<AdminProject>): { readonly total: number; readonly active: number; readonly review: number } {
-  return { total: projects.length, active: projects.filter((project) => project.status === "active").length, review: projects.filter((project) => project.enforcement.decisionRequired).length };
+  return { total: projects.length, active: projects.filter((project) => project.status.trim() === "active").length, review: projects.filter((project) => project.enforcement.decisionRequired).length };
 }
 
 /** @throws {never} */
 export function chainOf(network: string): Chain | undefined {
-  return isChain(network) ? network : undefined;
+  const trimmed = network.trim();
+  return isChain(trimmed) ? trimmed : undefined;
 }
 
 /** @throws {never} */
 export function networkName(network: string): string {
   const chain = chainOf(network);
-  return chain === undefined ? network : CHAIN_NAMES[chain];
+  return chain === undefined ? network.trim() || "Unknown network" : CHAIN_NAMES[chain];
 }
