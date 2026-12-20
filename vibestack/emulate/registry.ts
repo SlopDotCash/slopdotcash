@@ -962,6 +962,26 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parsePantsSourceRootDirs(root: string): string[] {
+  const pantsPath = path.join(root, "pants.toml");
+  if (!fs.existsSync(pantsPath)) return [];
+  let text: string;
+  try {
+    text = fs.readFileSync(pantsPath, "utf8");
+  } catch {
+    return [];
+  }
+  const dirs: string[] = [];
+  for (const rawPattern of parseTomlStringArray(text, /^\[\s*source\s*\]$/i, "root_patterns")) {
+    const raw = rawPattern.trim().replace(/^\//, "");
+    if (!raw || raw.includes("*") || raw.includes("?") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+    const rel = normalizeRelPosix(raw);
+    if (!rel || rel === "." || rel.split("/").includes("..")) continue;
+    dirs.push(rel);
+  }
+  return [...new Set(dirs)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1069,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const pantsDir of parsePantsSourceRootDirs(root)) {
+    candidate(pantsDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
