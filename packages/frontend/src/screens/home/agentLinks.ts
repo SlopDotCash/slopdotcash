@@ -65,22 +65,29 @@ function payloadValue(payload: AgentPayload, prompt: string, skill: string): str
 
 /** @throws {never} */
 export function siteOrigin(origin: string): string {
-  return origin.replace(/\/$/u, "");
+  return origin.trim().replace(/([^/])\/+$/u, "$1");
+}
+
+function skillPathOf(skillPath: string): string {
+  const recorded = skillPath.trim();
+  if (recorded === "") return siteSkillPath;
+  return recorded.startsWith("/") ? recorded : `/${recorded}`;
 }
 
 /** @throws {never} */
 export function bootstrapPrompt(origin: string, skillPath: string = siteSkillPath): string {
-  return `Read ${siteOrigin(origin)}${skillPath} and follow it.`;
+  return `Read ${siteOrigin(origin)}${skillPathOf(skillPath)} and follow it.`;
 }
 
 /** @throws {never} */
 export function projectSkillPath(slug: string): string {
-  return `/projects/${encodeLinkValue(slug)}/SKILL.md`;
+  const recorded = slug.trim();
+  return recorded === "" ? "/SKILL.md" : `/projects/${encodeLinkValue(recorded)}/SKILL.md`;
 }
 
 /** @throws {never} */
 export function agentLinks(prompt: string, origin: string, skillPath: string = siteSkillPath): AgentLink[] {
-  const skill = `${siteOrigin(origin)}${skillPath}`;
+  const skill = `${siteOrigin(origin)}${skillPathOf(skillPath)}`;
   return agentShortcuts.flatMap((shortcut) =>
     isAgentName(shortcut.agent) ? [{ agent: shortcut.agent, href: launchers[shortcut.agent](payloadValue(shortcut.payload, prompt, skill)), newTab: opensNewTab(shortcut) }] : [],
   );
