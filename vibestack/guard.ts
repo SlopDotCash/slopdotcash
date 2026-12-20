@@ -286,6 +286,8 @@ interface ConvertSpec {
   values?: string[];
   /** Short option letters that take the rest of their word, or the next word, as their value. */
   short?: string;
+  /** Long option names whose value is optional and only rides on `=`: `--mathjax[=URL]` never eats the next word, so `--mathjax -o gen/out.html` still names its output. */
+  optional?: string[];
   /** The tool spells long options with one dash too: `ffmpeg -vf scale=…`, `pdflatex -jobname=x`, `gs -sDEVICE=pdfwrite`. */
   singleDash?: boolean;
   /** Where the converter writes, from its scan; empty when it only reads, prints, or writes somewhere unnameable. */
@@ -295,11 +297,12 @@ interface ConvertSpec {
 /**
  * Scan a converter's arguments past its settings' values, so `pandoc -f markdown -t html doc.md -o gen/doc.html`,
  * `magick in.png -resize 50% gen/out.jpg` and `ffmpeg -i in.mp4 -vf scale=640:-1 gen/out.mp4` write only what they
- * name: `--output=gen/x`, `--output gen/x` and `-ogen/x` all name the same setting, and `--` ends the options.
+ * name: `--output=gen/x`, `--output gen/x` and `-ogen/x` all name the same setting, `--mathjax[=URL]` takes its
+ * value only on `=` and never eats the next word, and `--` ends the options.
  * A stream specifier rides on its option (`-c:v libx264`, `-b:a 128k`) and takes a value the same way.
  */
 function convertScan(args: string[], spec: ConvertSpec): ConvertScan {
-  const values = new Set(spec.values ?? []), short = spec.short ?? "";
+  const values = new Set(spec.values ?? []), optional = new Set(spec.optional ?? []), short = spec.short ?? "";
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
   let optionsEnded = false;
@@ -311,7 +314,7 @@ function convertScan(args: string[], spec: ConvertSpec): ConvertScan {
       const body = word.slice(word.startsWith("--") ? 2 : 1);
       const eq = body.indexOf("=");
       const name = eq === -1 ? body : body.slice(0, eq);
-      const takes = values.has(name) || values.has(name.split(":")[0]!) || (name.length === 1 && short.includes(name));
+      const takes = !optional.has(name) && (values.has(name) || values.has(name.split(":")[0]!) || (name.length === 1 && short.includes(name)));
       if (eq !== -1) record(name, body.slice(eq + 1));
       else if (takes && args[at + 1] !== undefined) record(name, args[++at]!);
       else if (takes) record(name, "");
@@ -387,6 +390,24 @@ const convertStem = (file: string, extension: string) => {
   const dir = path.dirname(file), base = path.basename(file);
   const stem = base.includes(".") && !base.startsWith(".") ? base.slice(0, base.lastIndexOf(".")) : base;
   return path.join(dir, `${stem}.${extension}`);
+};
+
+/**
+ * An exiftool output format string filled from one source file: `%d` its directory with a trailing slash, `%D`
+ * without, `%f` its stem, `%F` its full name, `%e` its extension, `%E` the extension with its dot. Undefined
+ * when the string carries none of those codes, so a bare `-w txt` reads as an extension instead. Copy-number
+ * and per-tag codes (%c, %C, %t, %g, %s) stay as written; only exiftool itself could fill them.
+ */
+const exifName = (format: string, input: string) => {
+  if (!/%[dDfFeE]/.test(format)) return undefined;
+  const dir = path.dirname(input), base = path.basename(input);
+  const stem = base.includes(".") && !base.startsWith(".") ? base.slice(0, base.lastIndexOf(".")) : base;
+  const extension = stem === base ? "" : base.slice(stem.length + 1);
+  const filled: Record<string, string> = {
+    d: dir === "." ? "" : `${dir}/`, D: dir === "." ? "" : dir, f: stem, F: base,
+    e: extension, E: extension ? `.${extension}` : "",
+  };
+  return format.replace(/%([dDfFeE%])/g, (code, letter: string) => letter === "%" ? "%" : filled[letter]!);
 };
 
 /** The last operand, when at least `least` operands stand before it as inputs: the output of `convert in out`, `qpdf in out`, `sox in out`. */
@@ -561,7 +582,7 @@ const CONVERT_TOOLS: Record<string, ConvertSpec> = {
     short: "o",
     values: ["out", "dir", "strip", "interlace", "bit-depth", "color-type", "deflate", "filters", "threads"],
     writes: (scan) => {
-      if (convertHas(scan, "pretend", "dry-run")) return [];
+      if (convertHas(scan, "P", "d", "pretend", "dry-run", "stdout")) return [];
       const named = convertOption(scan, "out");
       if (named) return [named];
       const dir = convertOption(scan, "dir");
@@ -572,14 +593,15 @@ const CONVERT_TOOLS: Record<string, ConvertSpec> = {
     short: "dmSt",
     values: ["dest", "max", "size", "threshold"],
     writes: (scan) => {
-      if (convertHas(scan, "noaction", "stdout")) return [];
+      if (convertHas(scan, "n", "noaction", "stdout", "h", "help", "version")) return [];
       const dir = convertOption(scan, "d", "dest");
       return scan.operands.map((input) => dir ? path.join(dir, path.basename(input)) : input);
     },
   },
   pngquant: {
     short: "o",
-    values: ["output", "ext", "quality", "speed", "posterize", "floyd"],
+    values: ["output", "ext", "quality", "speed", "posterize"],
+    optional: ["floyd"],
     writes: (scan) => {
       if (convertHas(scan, "version")) return [];
       const named = convertOption(scan, "o", "output");
@@ -589,7 +611,8 @@ const CONVERT_TOOLS: Record<string, ConvertSpec> = {
     },
   },
   gifsicle: {
-    values: ["output", "colors", "color-method", "dither", "lossy", "optimize", "resize", "resize-width", "resize-height", "resize-fit", "resize-touch", "scale", "crop", "delay", "loopcount", "disposal", "transparent", "background", "comment", "name", "extension"],
+    values: ["output", "colors", "color-method", "resize", "resize-width", "resize-height", "resize-fit", "resize-touch", "scale", "crop", "delay", "disposal", "transparent", "background", "comment", "name", "extension"],
+    optional: ["dither", "lossy", "optimize", "loopcount"],
     short: "o",
     writes: (scan) => {
       if (convertHas(scan, "info", "explode", "explode-by-name")) return [];
@@ -612,20 +635,46 @@ const CONVERT_TOOLS: Record<string, ConvertSpec> = {
     },
   },
   exiftool: {
-    values: ["o", "out", "ext", "extension", "if", "api", "config", "charset", "lang", "w", "textOut", "W", "tagOut", "geotag", "geotime", "fileOrder", "tagsFromFile", "srcfile", "d", "dateFormat", "sep", "echo", "echo2", "echo3", "echo4", "execute", "globalTimeShift", "stay_open"],
+    values: ["o", "out", "ext", "extension", "if", "api", "config", "charset", "lang", "w", "w+", "w!", "w+!", "textOut", "textOut+", "textOut!", "textOut+!", "W", "W+", "W!", "W+!", "tagOut", "tagOut+", "tagOut!", "tagOut+!", "Wext", "tagOutExt", "geotag", "geotime", "fileOrder", "tagsFromFile", "srcfile", "d", "dateFormat", "sep", "echo", "echo2", "echo3", "echo4", "execute", "globalTimeShift", "stay_open"],
     singleDash: true,
     writes: (scan, args) => {
       if (convertHas(scan, "ver", "list", "listw", "listf", "listg", "listx")) return [];
+      const assigns = args.some((word) => /^-[A-Za-z][\w:.-]*(?:[+-]?=|<)/.test(word) && !/^-(?:o|out|api|config|if|ext|charset|lang|d|sep|fileOrder|srcfile|tagsFromFile|geotag|geotime|w|W|textOut|tagOut|Wext|tagOutExt|echo\d?)[+!]*=/.test(word));
+      const inputs = scan.operands.filter((input) => input !== "-");
+      // A `-w`/`-W` sidecar name is a format string over each source file (`gen/%f.txt` beside `photo.jpg` is
+      // `gen/photo.txt`); a bare `-w txt` replaces the source extension, and `-W`'s per-tag codes (%t, %g, %s)
+      // stay in the name, since only the tag being written could fill them.
+      const sidecars = [
+        ...convertOptions(scan, "w", "w+", "w!", "w+!", "textOut", "textOut+", "textOut!", "textOut+!")
+          .flatMap((format) => inputs.length ? inputs.map((input) => exifName(format, input) ?? convertStem(input, format.replace(/^\./, ""))) : format.includes("/") ? [format] : []),
+        ...convertOptions(scan, "W", "W+", "W!", "W+!", "tagOut", "tagOut+", "tagOut!", "tagOut+!")
+          .flatMap((format) => inputs.length ? inputs.map((input) => exifName(format, input) ?? format) : format.includes("/") ? [format] : []),
+      ];
+      // `-o` names one output file, a directory each source lands in, or a format string over each source.
       const named = convertOption(scan, "o", "out");
-      const assigns = args.some((word) => /^-[A-Za-z][\w:.-]*(?:[+-]?=|<)/.test(word) && !/^-(?:o|out|api|config|if|ext|charset|lang|d|sep|fileOrder|srcfile|tagsFromFile|geotag|geotime|echo\d?)=/.test(word));
-      if (named) return [named];
-      return assigns || convertHas(scan, "tagsFromFile", "geotag") ? scan.operands : [];
+      const output = !named ? []
+        : inputs.length && /%[dDfFeE]/.test(named) ? inputs.map((input) => exifName(named, input) ?? named)
+        : inputs.length && named.endsWith("/") ? inputs.map((input) => path.join(named, path.basename(input)))
+        : [named];
+      // Renaming or moving a file writes its new name as well as touching the old one.
+      const renamed = args.flatMap((word) => {
+        const rename = /^-(fileName|directory)=(.+)$/i.exec(word);
+        if (!rename || rename[2]!.includes("<")) return [];
+        return inputs.map((input) => {
+          const target = exifName(rename[2]!, input) ?? rename[2]!;
+          return rename[1]!.toLowerCase() === "directory" ? path.join(target, path.basename(input))
+            : target.includes("/") ? target : path.join(path.dirname(input), target);
+        });
+      });
+      return [...sidecars, ...output, ...renamed,
+        ...(named || !(assigns || convertHas(scan, "tagsFromFile", "geotag")) ? [] : scan.operands)];
     },
   },
 
   // Documents: a named output, a derived name beside the input or in the named directory, or stdout.
   pandoc: {
-    values: ["from", "to", "output", "data-dir", "metadata", "metadata-file", "variable", "template", "css", "highlight-style", "syntax-definition", "include-in-header", "include-before-body", "include-after-body", "reference-doc", "reference-location", "pdf-engine", "pdf-engine-opt", "bibliography", "csl", "citation-abbreviations", "mathjax", "extract-media", "resource-path", "request-header", "abbreviations", "eol", "wrap", "columns", "tab-stop", "dpi", "number-offset", "top-level-division", "slide-level", "markdown-headings", "default-image-extension", "filter", "lua-filter", "shift-heading-level-by", "base-header-level", "log", "help"],
+    values: ["from", "to", "output", "data-dir", "metadata", "metadata-file", "variable", "template", "css", "highlight-style", "syntax-definition", "include-in-header", "include-before-body", "include-after-body", "reference-doc", "reference-location", "pdf-engine", "pdf-engine-opt", "bibliography", "csl", "citation-abbreviations", "math-method", "syntax-highlighting", "extract-media", "resource-path", "request-header", "abbreviations", "eol", "wrap", "columns", "tab-stop", "dpi", "number-offset", "top-level-division", "slide-level", "markdown-headings", "default-image-extension", "filter", "lua-filter", "shift-heading-level-by", "base-header-level", "log", "help"],
+    optional: ["mathjax", "katex", "webtex", "ignore-args"],
     short: "ftoVMHBAF",
     writes: (scan) => convertHas(scan, "dump-args")
       ? [] : [...convertNamed(scan, "o", "output"), convertOption(scan, "extract-media"), convertOption(scan, "log")],
