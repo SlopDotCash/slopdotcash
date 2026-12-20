@@ -22120,7 +22120,7 @@
     },
     {
       "path": "spec/points/authorship.md",
-      "sha256": "d7f94a5b56b182857aca1b830c54d1924549a16bae6fbcfe55d2ebfaefc9d71b",
+      "sha256": "2077573e21d3234585086ded952be4c056eee9c7799b5d4398697790ccb14a08",
       "module": "points__authorship",
       "stories": [
         {
@@ -22332,7 +22332,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review",
-          "line": 471,
+          "line": 475,
           "definitions": [
             "ownsAcceptedOrdinaryCommit",
             "usesEarlierOwners",
