@@ -1405,7 +1405,7 @@ function paymentView(snapshot: LeaderboardSnapshot, raw: Json): PaymentView {
   if (order === undefined || order.length !== byId.size || new Set(order).size !== byId.size || order.some((id) => !byId.has(id))) return refusedView("Payment attribution order must name each reconstructed record once")
   const ledger = applyRecords(raw.ledger, basis.ledger, basis.removedEventIds)
   if (typeof ledger === "string") return refusedView(ledger)
-  const ordered = [...ledger].sort((left, right) => Number(right.points) - Number(left.points) || Number(at(left, "source", "number")) - Number(at(right, "source", "number")) || String(left.id).localeCompare(String(right.id)))
+  const ordered = [...ledger].sort((left, right) => Number(right.points) - Number(left.points) || Number(at(left, "source", "number")) - Number(at(right, "source", "number")) || compareCodeUnits(String(left.id), String(right.id)))
   const { paymentReviewBasis: _basis, paymentReviewBasisOmitted: _marker, omittedReviewCredits: _credits, ...rest } = raw
   return {
     kind: "view",

@@ -1,0 +1,16 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { ScoreEvent } from "../src/score/facts.vibe"
+import { publishedOrder } from "../src/score/assemble/assemble.vibe"
+
+const event = (id: string, points: number, number: number) => ({ id, points, source: { number } }) as unknown as ScoreEvent
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Tied payment-ledger events in the published snapshot order by ID code units, not the runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    assert.isTrue("U_kgDOZabc".localeCompare("U_kgDOaabc", "en") > 0)
+    assert.isTrue(publishedOrder(event("U_kgDOZabc", 10, 7), event("U_kgDOaabc", 10, 7)) < 0)
+    assert.deepStrictEqual([event("U_kgDOaabc", 10, 7), event("U_kgDOZabc", 10, 7)].sort(publishedOrder).map((item) => item.id), ["U_kgDOZabc", "U_kgDOaabc"])
+    assert.deepStrictEqual([event("U_kgDOZabc", 10, 7), event("U_kgDOaabc", 10, 3)].sort(publishedOrder).map((item) => item.id), ["U_kgDOaabc", "U_kgDOZabc"])
+    assert.deepStrictEqual([event("U_kgDOZabc", 5, 1), event("U_kgDOaabc", 10, 9)].sort(publishedOrder).map((item) => item.id), ["U_kgDOaabc", "U_kgDOZabc"])
+  })
+})

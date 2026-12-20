@@ -353,8 +353,8 @@ effect function attributed(ledger: ReadonlyArray<ScoreEvent>, leaders: ReadonlyA
   } satisfies Attributed
 }
 
-function publishedOrder(left: ScoreEvent, right: ScoreEvent) {
-  return right.points - left.points || left.source.number - right.source.number || left.id.localeCompare(right.id, "en")
+export function publishedOrder(left: ScoreEvent, right: ScoreEvent) {
+  return right.points - left.points || left.source.number - right.source.number || compareCodeUnits(left.id, right.id)
 }
 
 function paymentLedger(ledger: ReadonlyArray<ScoreEvent>, basis: PaymentReviewBasis) {
