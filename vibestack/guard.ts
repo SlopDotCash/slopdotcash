@@ -273,11 +273,175 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * A crypto, signing or key-generation tool's output options: the short letters, `--long` names and single-dash
+ * `-long` names (openssl, mkcert, keytool) whose value is the file it writes, the options whose value is an input
+ * to skip over, so `openssl req -key key.pem -out gen/csr.pem` and `gpg --verify sig file` write only what they
+ * name, and option values worth capturing because a default output is derived from them.
+ */
+interface CryptoSpec {
+  short?: string; long?: string[]; single?: string[];
+  skipShort?: string; skipLong?: string[]; skipSingle?: string[];
+  captureShort?: string; captureLong?: string[]; captureSingle?: string[];
+}
+const CRYPTO_OUTPUTS: Record<string, CryptoSpec> = {
+  gpg: { short: "o", long: ["--output", "--logger-file", "--attribute-file"], skipShort: "ru", skipLong: ["--recipient", "--local-user", "--homedir", "--keyring", "--secret-keyring", "--passphrase", "--comment", "--default-key", "--trust-model", "--cipher-algo", "--digest-algo", "--compress-algo", "--options"] },
+  gpg2: { short: "o", long: ["--output", "--logger-file", "--attribute-file"], skipShort: "ru", skipLong: ["--recipient", "--local-user", "--homedir", "--keyring", "--secret-keyring", "--passphrase", "--comment", "--default-key", "--trust-model", "--cipher-algo", "--digest-algo", "--compress-algo", "--options"] },
+  openssl: { single: ["out", "keyout", "outdir", "writerand"], skipSingle: ["in", "key", "signkey", "sign", "verify", "cert", "CA", "CAfile", "CApath", "CAserial", "inkey", "passin", "passout", "pass", "subj", "config", "days", "newkey", "algorithm", "pkeyopt", "extensions", "addext", "extfile", "serial", "name", "rand", "inform", "outform", "keyform", "engine", "provider", "propquery", "md", "digest", "sigopt", "certpbe", "keypbe", "macalg", "iter", "startdate", "enddate", "clrext", "copy_extensions"] },
+  age: { short: "o", long: ["--output"], skipShort: "rRi", skipLong: ["--recipient", "--recipients-file", "--identity"] },
+  rage: { short: "o", long: ["--output"], skipShort: "rRi", skipLong: ["--recipient", "--recipients-file", "--identity"] },
+  "age-keygen": { short: "o", long: ["--output"] },
+  sq: { short: "o", long: ["--output"], skipLong: ["--recipient", "--recipient-cert", "--recipient-file", "--signer", "--signer-file", "--cert", "--cert-file", "--private-key-store"] },
+  sops: { long: ["--output"], skipLong: ["--config", "--kms", "--age", "--pgp", "--azure-kv", "--gcp-kms", "--hc-vault-transit", "--input-type", "--output-type", "--filename-override", "--encryption-context", "--unencrypted-suffix", "--encrypted-suffix"] },
+  mkcert: { single: ["cert-file", "key-file", "p12-file"], skipSingle: ["csr"] },
+  cosign: { long: ["--output-signature", "--output-certificate", "--output-attestation", "--bundle"], skipLong: ["--key", "--certificate", "--signature", "--cert", "--cert-chain", "--identity-token", "--fulcio-url", "--rekor-url", "--tlog-upload", "--type", "--predicate", "--annotations"], captureLong: ["--output-key-prefix"] },
+  cfssljson: { single: ["bare"] },
+  certbot: { short: "w", long: ["--cert-path", "--key-path", "--chain-path", "--fullchain-path", "--config-dir", "--work-dir", "--logs-dir", "--webroot-path"], skipShort: "d", skipLong: ["--domain", "--domains", "--email", "--server", "--preferred-challenges", "--authenticator", "--installer", "--cert-name", "--key-type", "--elliptic-curve", "--rsa-key-size"] },
+};
+
+/** One crypto command read as getopt reads it: `--output=x`, `--output x`, `-ox`, `-o x`, `-out x` and `-out=x`, past the input options' values. */
+function cryptoScan(rest: string[], spec: CryptoSpec): { values: string[]; operands: string[]; captured: Record<string, string[]> } {
+  const { short = "", long = [], single = [], skipShort = "", skipLong = [], skipSingle = [], captureShort = "", captureLong = [], captureSingle = [] } = spec;
+  const values: string[] = [], operands: string[] = [], captured: Record<string, string[]> = {};
+  const capture = (name: string, value: string) => { (captured[name] ??= []).push(value); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("--") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = eq === -1 ? rest[at + 1] : word.slice(eq + 1);
+      if (long.includes(name)) { if (value) values.push(value); if (eq === -1) at++; }
+      else if (captureLong.includes(name)) { if (value) capture(name, value); if (eq === -1) at++; }
+      else if (skipLong.includes(name) && eq === -1) at++;
+      continue;
+    }
+    if (word.startsWith("-") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(1) : word.slice(1, eq);
+      if (single.includes(name) || captureSingle.includes(name) || skipSingle.includes(name)) {
+        const value = eq === -1 ? rest[at + 1] : word.slice(eq + 1);
+        if (single.includes(name) && value) values.push(value);
+        if (captureSingle.includes(name) && value) capture(name, value);
+        if (eq === -1) at++;
+        continue;
+      }
+    }
+    if (word.startsWith("-") && word.length > 1) {
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        const tail = word.slice(j + 1);
+        if (short.includes(letter) || captureShort.includes(letter) || skipShort.includes(letter)) {
+          const value = tail || rest[at + 1];
+          if (short.includes(letter) && value) values.push(value);
+          if (captureShort.includes(letter) && value) capture(letter, value);
+          if (!tail) at++;
+          break;
+        }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  return { values: values.filter((value) => value && value !== "-"), operands, captured };
+}
+
+/** The short letters a command's option clusters carry: `-ba` is `b` and `a`, `-ofoo` is only `o`. */
+const clusterLetters = (rest: string[], valueLetters: string) => rest.flatMap((word) => {
+  if (!/^-[a-zA-Z]/.test(word) || word.startsWith("--")) return [];
+  const letters: string[] = [];
+  for (const letter of word.slice(1)) { letters.push(letter); if (valueLetters.includes(letter)) break; }
+  return letters;
+});
+
+/** Where `gpg` writes when no `-o` names it: encrypting or signing `file` writes `file.gpg` (`.asc` armoured), a detached signature `file.sig`. */
+function gpgWrites(rest: string[]): string[] {
+  const { values, operands } = cryptoScan(rest, CRYPTO_OUTPUTS.gpg!);
+  if (values.length || !operands[0] || operands[0] === "-" || clusterLetters(rest, "oru").includes("o") || rest.some((word) => word === "--output" || word.startsWith("--output="))) return values;
+  const letters = clusterLetters(rest, "oru");
+  const armoured = letters.includes("a") || rest.includes("--armor");
+  if (letters.includes("b") || rest.includes("--detach-sign")) return [`${operands[0]}.${armoured ? "asc" : "sig"}`];
+  if (rest.includes("--clearsign")) return [`${operands[0]}.asc`];
+  if (letters.some((letter) => "ecs".includes(letter)) || rest.some((word) => ["--encrypt", "--symmetric", "--sign"].includes(word))) {
+    return [`${operands[0]}.${armoured ? "asc" : "gpg"}`];
+  }
+  return values;
+}
+
+/** Where `ssh-keygen` writes: the `-f` key and its `.pub` when generating, just `-f` when changing it, a `-cert.pub` when signing a key, a `.sig` for `-Y sign`; `-y`/`-l`/`-L`/`-e` only read `-f`. */
+function sshKeygenWrites(rest: string[]): string[] {
+  const { operands, captured } = cryptoScan(rest, { captureShort: "f", skipShort: "tCbNaORsInVzY" });
+  const letters = clusterLetters(rest, "ftCbNaORsInVzY");
+  const file = captured.f?.[0];
+  if (letters.some((letter) => "ylLe".includes(letter))) return [];
+  if (rest.includes("-Y")) return rest[rest.indexOf("-Y") + 1] === "sign" ? operands.map((operand) => `${operand}.sig`) : [];
+  if (letters.includes("s")) return operands.map((operand) => operand.replace(/\.pub$/, "") + "-cert.pub");
+  if (!file) return [];
+  return letters.some((letter) => "pcRH".includes(letter)) ? [file] : [file, `${file}.pub`];
+}
+
+/** Where `minisign`/`signify` write: `-G` generates the `-p`/`-s` key pair, `-S` signs `-m` into `-x` or beside it; `-V` only reads. */
+function minisignWrites(verb: string, rest: string[]): string[] {
+  const letters = clusterLetters(rest, "psmxc");
+  if (letters.includes("G")) return cryptoScan(rest, { short: "ps", skipShort: "c" }).values;
+  if (letters.includes("S")) {
+    const { values, captured } = cryptoScan(rest, { short: "x", captureShort: "m", skipShort: "sct" });
+    if (values.length) return values;
+    const message = captured.m?.[0];
+    return message ? [`${message}.${verb === "minisign" ? "minisig" : "sig"}`] : [];
+  }
+  return [];
+}
+
+/** Where `keytool` writes: the `-keystore` it creates or changes, or the `-file`/`-outfile` a certificate or request goes to; `-list` only reads. */
+function keytoolWrites(rest: string[]): string[] {
+  const mode = rest.find((word) => word.startsWith("-"))?.slice(1).split("=")[0] ?? "";
+  const skipSingle = ["alias", "storepass", "keypass", "dname", "validity", "keyalg", "keysize", "sigalg", "storetype", "srcstorepass", "deststorepass", "srckeystore", "srcalias", "destalias", "ext", "startdate", "file", "keystore", "destkeystore", "outfile"];
+  if (["genkeypair", "genseckey", "importcert", "importkeystore", "delete", "changealias", "storepasswd", "keypasswd", "importpass"].includes(mode)) {
+    return cryptoScan(rest, { single: ["keystore", "destkeystore"], skipSingle }).values;
+  }
+  if (["exportcert", "certreq"].includes(mode)) return cryptoScan(rest, { single: ["file"], skipSingle }).values;
+  if (["gencert", "gencrl"].includes(mode)) return cryptoScan(rest, { single: ["outfile"], skipSingle }).values;
+  return [];
+}
+
+/** The files or directories a crypto, signing or key-generation command writes; encrypting to stdout, verifying and listing write none. */
+function cryptoWrites(verb: string, rest: string[]): string[] {
+  if (verb === "gpg" || verb === "gpg2") return gpgWrites(rest);
+  if (verb === "ssh-keygen") return sshKeygenWrites(rest);
+  if (verb === "minisign" || verb === "signify") return minisignWrites(verb, rest);
+  if (verb === "keytool") return keytoolWrites(rest);
+  if (verb === "htpasswd") {
+    const { operands } = cryptoScan(rest, { skipShort: "C" });
+    return clusterLetters(rest, "C").includes("n") || !operands[0] ? [] : [operands[0]];
+  }
+  if (verb === "step") {
+    const { operands } = cryptoScan(rest, { skipLong: ["--kty", "--curve", "--format", "--password-file", "--provisioner", "--ca-url", "--root", "--token", "--not-after", "--not-before"] });
+    if (rest[0] === "crypto" && rest[1] === "keypair") return operands.slice(2, 4);
+    if ((rest[0] === "certificate" && rest[1] === "create") || (rest[0] === "ca" && rest[1] === "certificate")) return operands.slice(3, 5);
+    return [];
+  }
+  const spec = Object.hasOwn(CRYPTO_OUTPUTS, verb) ? CRYPTO_OUTPUTS[verb]! : undefined;
+  if (!spec) return [];
+  const { values, operands, captured } = cryptoScan(rest, spec);
+  if (verb === "sops" && !values.length && (rest.includes("--in-place") || clusterLetters(rest, "").includes("i"))) return operands.slice(0, 1);
+  if (verb === "cfssljson") return values.flatMap((prefix) => [`${prefix}.pem`, `${prefix}-key.pem`, `${prefix}.csr`]);
+  if (verb === "cosign" && rest[0] === "generate-key-pair") {
+    const prefix = captured["--output-key-prefix"]?.[0] ?? "cosign";
+    return [`${prefix}.key`, `${prefix}.pub`];
+  }
+  if (verb === "mkcert" && !values.length && operands[0] && !rest.some((word) => ["-install", "-uninstall", "-CAROOT"].includes(word))) {
+    const host = operands[0].replace(/^\*\./, "_wildcard.");
+    return [`${host}.pem`, `${host}-key.pem`];
+  }
+  return values;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where a crypto, signing or key-generation tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb ? cryptoWrites(verb, rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
