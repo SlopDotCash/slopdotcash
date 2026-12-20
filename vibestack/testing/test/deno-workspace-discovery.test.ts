@@ -21,4 +21,21 @@ describe("deno workspace discovery", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("discovers deno.jsonc workspace members with comments and trailing commas", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-deno-jsonc-"));
+    try {
+      for (const member of ["libs/one", "libs/two"]) {
+        fs.mkdirSync(path.join(root, member), { recursive: true });
+        fs.writeFileSync(path.join(root, member, "mod.ts"), "export {};\n");
+        fs.writeFileSync(path.join(root, member, "deno.json"), JSON.stringify({ name: member }));
+      }
+      fs.writeFileSync(path.join(root, "deno.jsonc"), '{\n  // the workspace members\n  "name": "root,]",\n  "workspace": [\n    "./libs/one", /* first */\n    "./libs/two", // last\n  ],\n}\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "deno.jsonc"), '{\n  "name": "root",\n}\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
