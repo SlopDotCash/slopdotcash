@@ -48,5 +48,8 @@ export function campaignTick(campaign: Campaign, frame: CampaignFrame): Campaign
 
 /** @throws {never} */
 export function animatedHeading(campaign: Campaign, frame: CampaignFrame): string {
-  return `${campaign.lead} ${actionOf(campaign, frame).slice(0, frame.characters)}`;
+  const shown = actionOf(campaign, frame).slice(0, frame.characters);
+  const last = shown.charCodeAt(shown.length - 1);
+  const whole = last >= 0xd800 && last <= 0xdbff ? shown.slice(0, shown.length - 1) : shown;
+  return `${campaign.lead} ${whole}`;
 }
