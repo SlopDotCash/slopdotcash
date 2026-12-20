@@ -1005,11 +1005,14 @@ function parseTruffleContractsDir(root: string): string | undefined {
   } catch {
     return undefined;
   }
-  const match = /\bcontracts_directory\s*:\s*(?:path\.join\(\s*__dirname\s*,\s*)?(["'`])([^"'`]+)\1/.exec(text);
-  if (!match) {
+  const joinMatch = /\bcontracts_directory\s*:\s*path\.join\(\s*__dirname\s*((?:\s*,\s*(["'`])[^"'`]*\2)+)\s*\)/.exec(text);
+  const match = joinMatch ? undefined : /\bcontracts_directory\s*:\s*(["'`])([^"'`]+)\1/.exec(text);
+  if (!joinMatch && !match) {
     return /\bcontracts_directory\s*:/.test(text) ? undefined : "contracts";
   }
-  const raw = match[2]!.trim();
+  const raw = (joinMatch
+    ? [...joinMatch[1]!.matchAll(/(["'`])([^"'`]*)\1/g)].map((segment) => segment[2]!).join("/")
+    : match![2]!).trim();
   if (!raw || raw.includes("${") || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) return undefined;
   const rel = normalizeRelPosix(raw);
   if (!rel || rel === "." || rel.split("/").includes("..")) return undefined;
