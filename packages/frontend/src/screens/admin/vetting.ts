@@ -112,9 +112,18 @@ export function resultOf(assessment: Assessment): ReadResult {
 
 /** @throws {never} */
 export function evidenceRunOf(assessment: Assessment, result: AssessmentResult): EvidenceRunLink | undefined {
-  if (result.scan) return { assessmentId: result.reusedAssessmentId ?? assessment.id, runId: result.scan.runId };
-  if (result.environment) return { assessmentId: assessment.id, runId: result.environment.runId };
-  return undefined;
+  const clean = (value: string | null | undefined): string | undefined => {
+    const trimmed = value?.trim() ?? "";
+    return trimmed === "" ? undefined : trimmed;
+  };
+  const assessmentId = clean(assessment.id);
+  const scanRunId = clean(result.scan?.runId);
+  if (scanRunId !== undefined) {
+    const reusedId = clean(result.reusedAssessmentId) ?? assessmentId;
+    return reusedId === undefined ? undefined : { assessmentId: reusedId, runId: scanRunId };
+  }
+  const environmentRunId = clean(result.environment?.runId);
+  return environmentRunId === undefined || assessmentId === undefined ? undefined : { assessmentId, runId: environmentRunId };
 }
 
 /** @throws {never} */
