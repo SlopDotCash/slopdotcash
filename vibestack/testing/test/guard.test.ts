@@ -205,4 +205,33 @@ describe("shellWrites media converters", () => {
     expect(shellWrites("sips -g pixelWidth in.jpg", "/repo")).toEqual([]);
     expect(shellWrites("mediainfo in.mp4", "/repo")).toEqual([]);
   });
+  it("does not count an exiftool source selector or read-side option as a write", () => {
+    expect(shellWrites("exiftool -srcfile '%d%f.xmp' -XMP:Rating .studio/photo.jpg", "/repo")).toEqual([]);
+    expect(shellWrites("exiftool -srcfile @ -XMP:Rating .studio/photo.jpg", "/repo")).toEqual([]);
+    expect(decide({ tool: "Bash", command: "exiftool -srcfile '%d%f.xmp' -XMP:Rating .studio/photo.jpg", cwd: process.cwd() })).toEqual({ kind: "allow" });
+    expect(decide({ tool: "Bash", command: "exiftool -srcfile @ -XMP:Rating .studio/photo.jpg", cwd: process.cwd() })).toEqual({ kind: "allow" });
+    expect(shellWrites("exiftool -overwrite_original .studio/photo.jpg", "/repo")).toEqual([]);
+    expect(shellWrites("exiftool -if '$Rating > 3' -x Comment -charset=UTF-8 .studio/photo.jpg", "/repo")).toEqual([]);
+    expect(shellWrites("exiv2 -p a .studio/photo.jpg", "/repo")).toEqual([]);
+  });
+  it("still counts exiftool writes beside a source selector (positive controls)", () => {
+    expect(shellWrites("exiftool -srcfile '%d%f.xmp' -XMP:Rating=5 gen/photo.jpg", "/repo")).toEqual(["/repo/gen/photo.jpg"]);
+    expect(shellWrites("exiftool -tagsFromFile @ -srcfile '%d%f.jpg' gen/photo.nef", "/repo")).toEqual(["/repo/gen/photo.nef"]);
+    expect(shellWrites("exiftool -overwrite_original -Artist=Me gen/in.jpg", "/repo")).toEqual(["/repo/gen/in.jpg"]);
+    expect(shellWrites("exiftool '-XMP-dc:Title=Me' gen/in.jpg", "/repo")).toEqual(["/repo/gen/in.jpg"]);
+    expect(shellWrites("exiftool '-Comment^=' gen/in.jpg", "/repo")).toEqual(["/repo/gen/in.jpg"]);
+    expect(shellWrites("exiftool -w txt media/in.jpg", "/repo")).toEqual(["/repo/media/in.txt"]);
+    expect(shellWrites("exiftool -json=gen/tags.json in.jpg", "/repo")).toEqual(["/repo/gen/tags.json"]);
+    expect(shellWrites("exiftool -csv=gen/tags.csv in.jpg", "/repo")).toEqual(["/repo/gen/tags.csv"]);
+    expect(shellWrites("exiftool -delete_original gen/in.jpg", "/repo")).toEqual(["/repo/gen/in.jpg"]);
+    expect(shellWrites("metaflac --import-tags-from=tags.txt gen/in.flac", "/repo")).toEqual(["/repo/gen/in.flac"]);
+    expect(shellWrites("mkvpropedit --tags all:tags.xml gen/in.mkv", "/repo")).toEqual(["/repo/gen/in.mkv"]);
+  });
+  it("consumes ffmpeg colour option values, and documents the unknown-option trade-off", () => {
+    expect(shellWrites("ffmpeg -i in.mp4 -color_trc bt709 -color_primaries bt709 -colorspace bt709 -color_range tv gen/out.mp4", "/repo")).toEqual(["/repo/gen/out.mp4"]);
+    expect(shellWrites("ffmpeg -i in.mp4 -progress gen/progress.txt gen/out.mp4", "/repo")).toEqual(["/repo/gen/progress.txt", "/repo/gen/out.mp4"]);
+    // An option absent from the value table has its bare value counted as an output:
+    // over-counting in the fail-closed direction, so new options need a table entry.
+    expect(shellWrites("ffmpeg -i in.mp4 -some_future_option bt709 gen/out.mp4", "/repo")).toEqual(["/repo/bt709", "/repo/gen/out.mp4"]);
+  });
 });

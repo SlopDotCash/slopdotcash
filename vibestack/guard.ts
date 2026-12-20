@@ -435,11 +435,11 @@ function magickWrites(verb: string, rest: string[]): string[] {
 }
 
 /** ffmpeg's options that take a value (the name before any `:stream` suffix), and the ones whose value is itself a file ffmpeg writes. */
-const FFMPEG_VALUES = new Set(["f", "c", "codec", "vcodec", "acodec", "scodec", "b", "ab", "vb", "r", "s", "aspect", "ss", "t", "to", "vf", "af", "filter", "filter_complex", "filter_complex_script", "filter_script", "map", "metadata", "preset", "crf", "maxrate", "minrate", "bufsize", "g", "movflags", "pix_fmt", "ar", "ac", "q", "qscale", "frames", "vframes", "aframes", "dframes", "target", "profile", "level", "threads", "loglevel", "v", "progress", "pass", "x264-params", "x265-params", "tune", "bf", "refs", "keyint_min", "scenecut", "vsync", "fps_mode", "start_number", "itsoffset", "timestamp", "disposition", "streamid", "program", "channel_layout", "sample_fmt", "tag", "attach", "stream_loop", "loop", "framerate", "video_size", "input_format", "avioflags", "probesize", "analyzeduration", "fflags", "flags", "flags2", "cpuflags", "hwaccel", "hwaccel_device", "init_hw_device", "filter_hw_device", "vaapi_device", "qsv_device", "bsf", "absf", "vbsf", "sbsf", "shortest_buf_duration", "muxrate", "muxpreload", "muxdelay", "packetsize", "frag_duration", "frag_size", "min_frag_duration", "moov_size", "rtsp_transport", "user_agent", "headers", "http_proxy", "timeout", "listen_timeout", "protocol_whitelist", "whitelist", "blacklist", "allowed_extensions", "seekable", "chunk_size", "rw_timeout", "stimeout", "buffer_size", "max_delay", "err_detect", "hls_time", "hls_list_size", "hls_flags", "segment_time", "segment_format", "segment_list_size", "segment_list_type", "segment_list_flags", "segment_clocktime_offset", "segment_clocktime_wrap_duration", "segment_time_delta", "segment_start_number", "segment_wrap", "reference_stream", "map_channel", "map_metadata", "map_chapters", "stats_period", "timelimit", "max_alloc", "frame_drop_threshold", "max_error_rate", "bits_per_raw_sample", "vol", "async", "dts_delta_threshold", "dts_error_threshold", "indexmem", "itsscale", "max_muxing_queue_size", "muxing_queue_data_threshold", "readrate", "readrate_catchup", "readrate_initial_burst", "start_time", "thread_queue_size", "ts_offset", "aq-mode", "gop", "keyint", "min-keyint", "forced-idr", "rc-lookahead", "mbtree", "weightp", "psy-rd", "deblock", "slices", "slice-max-size", "nal-hrd", "aud", "pic-struct", "bluray-compat", "intra-refresh", "constrained-intra", "cabac", "8x8dct", "b-pyramid", "b-adapt", "direct", "me", "subme", "trellis", "fast-pskip", "mixed-refs", "chroma-qp-offset", "ipratio", "pbratio", "qcomp", "qpmin", "qpmax", "qpstep", "vbv-maxrate", "vbv-bufsize", "vbv-init", "crf-max", "zones", "qpfile", "cplxblur", "partitions", "intra", "inter", "global-header", "level-idc", "profile:v", "forced_subs_only", "canvas_size", "sub_charenc", "sub_charenc_mode", "fix_sub_duration", "premultiply", "sub_text_format", "default_mode", "text_format", "keep_ass_markup", "stream_group", "stream_group_map", "map_stream_group", "lavfi", "graph", "graph_desc", "sinks", "sources"]);
-const FFMPEG_WRITES = new Set(["passlogfile", "segment_list", "hls_segment_filename", "dump_attachment", "sdp_file"]);
+const FFMPEG_VALUES = new Set(["f", "c", "codec", "vcodec", "acodec", "scodec", "b", "ab", "vb", "r", "s", "aspect", "ss", "t", "to", "vf", "af", "filter", "filter_complex", "filter_complex_script", "filter_script", "map", "metadata", "preset", "crf", "maxrate", "minrate", "bufsize", "g", "movflags", "pix_fmt", "ar", "ac", "q", "qscale", "frames", "vframes", "aframes", "dframes", "target", "profile", "level", "threads", "loglevel", "v", "pass", "x264-params", "x265-params", "tune", "bf", "refs", "keyint_min", "scenecut", "vsync", "fps_mode", "start_number", "itsoffset", "timestamp", "disposition", "streamid", "program", "channel_layout", "sample_fmt", "tag", "attach", "stream_loop", "loop", "framerate", "video_size", "input_format", "avioflags", "probesize", "analyzeduration", "fflags", "flags", "flags2", "cpuflags", "hwaccel", "hwaccel_device", "init_hw_device", "filter_hw_device", "vaapi_device", "qsv_device", "bsf", "absf", "vbsf", "sbsf", "shortest_buf_duration", "muxrate", "muxpreload", "muxdelay", "packetsize", "frag_duration", "frag_size", "min_frag_duration", "moov_size", "rtsp_transport", "user_agent", "headers", "http_proxy", "timeout", "listen_timeout", "protocol_whitelist", "whitelist", "blacklist", "allowed_extensions", "seekable", "chunk_size", "rw_timeout", "stimeout", "buffer_size", "max_delay", "err_detect", "hls_time", "hls_list_size", "hls_flags", "segment_time", "segment_format", "segment_list_size", "segment_list_type", "segment_list_flags", "segment_clocktime_offset", "segment_clocktime_wrap_duration", "segment_time_delta", "segment_start_number", "segment_wrap", "reference_stream", "map_channel", "map_metadata", "map_chapters", "stats_period", "timelimit", "max_alloc", "frame_drop_threshold", "max_error_rate", "bits_per_raw_sample", "vol", "async", "dts_delta_threshold", "dts_error_threshold", "indexmem", "itsscale", "max_muxing_queue_size", "muxing_queue_data_threshold", "readrate", "readrate_catchup", "readrate_initial_burst", "start_time", "thread_queue_size", "ts_offset", "aq-mode", "gop", "keyint", "min-keyint", "forced-idr", "rc-lookahead", "mbtree", "weightp", "psy-rd", "deblock", "slices", "slice-max-size", "nal-hrd", "aud", "pic-struct", "bluray-compat", "intra-refresh", "constrained-intra", "cabac", "8x8dct", "b-pyramid", "b-adapt", "direct", "me", "subme", "trellis", "fast-pskip", "mixed-refs", "chroma-qp-offset", "ipratio", "pbratio", "qcomp", "qpmin", "qpmax", "qpstep", "vbv-maxrate", "vbv-bufsize", "vbv-init", "crf-max", "zones", "qpfile", "cplxblur", "partitions", "intra", "inter", "global-header", "level-idc", "profile:v", "forced_subs_only", "canvas_size", "sub_charenc", "sub_charenc_mode", "fix_sub_duration", "premultiply", "sub_text_format", "default_mode", "text_format", "keep_ass_markup", "stream_group", "stream_group_map", "map_stream_group", "lavfi", "graph", "graph_desc", "sinks", "sources", "color_primaries", "color_trc", "color_transfer", "colorspace", "color_range", "chroma_sample_location", "field_order", "master_display", "max_cll", "display_rotation", "hwaccel_output_format", "filter_threads", "filter_complex_threads", "codec_whitelist", "format_whitelist", "decryption_key", "encryption_key", "encryption_scheme", "seek_timestamp", "use_wallclock_as_timestamps", "max_interleave_delta", "metadata_header_padding", "id3v2_version", "hls_key_info_file", "hls_init_filename", "seg_duration", "window_size", "extra_window_size", "adaptation_sets", "frag_type", "frag_interval", "dash_segment_type", "spatial_aq", "temporal_aq", "aq_strength", "rc", "lookahead", "vbr_quality", "compression_level", "sample_rate", "audio_sample_rate", "video_track_timescale", "movie_timescale", "brand", "use_editlist", "gamma", "alpha_mode", "strict", "strict_std_compliance", "max_streams", "dither", "color_space", "color_matrix", "range", "primaries", "transfer", "matrix"]);
+const FFMPEG_WRITES = new Set(["passlogfile", "segment_list", "hls_segment_filename", "hls_fmp4_init_filename", "dump_attachment", "sdp_file", "progress", "init_seg_name", "media_seg_name"]);
 const FFMPEG_INFO = new Set(["-version", "-h", "-help", "--help", "-formats", "-codecs", "-encoders", "-decoders", "-filters", "-devices", "-protocols", "-muxers", "-demuxers", "-bsfs", "-pix_fmts", "-sample_fmts", "-layouts", "-colors", "-hwaccels", "-buildconf", "-sources", "-sinks"]);
 
-/** The files ffmpeg or avconv writes: every operand that is not an `-i` input or an option's value, and the list, segment and pass-log files its options name. `-` and stream URLs name no file. */
+/** The files ffmpeg or avconv writes: every operand that is not an `-i` input or an option's value, and the list, segment, progress and pass-log files its options name. `-` and stream URLs name no file. An option missing from the value table has its bare value counted as an output operand: that over-counts, deliberately, in the fail-closed direction for a write guard, so a new converter option needs a table entry rather than silently opening a hole. */
 function ffmpegWrites(rest: string[]): string[] {
   if (rest.some((word) => FFMPEG_INFO.has(word))) return [];
   const out: string[] = [];
@@ -504,14 +504,23 @@ function metadataWrites(verb: string, rest: string[]): string[] {
     for (const word of rest) {
       const exported = /^--export-(?:picture|tags|cuesheet)-to=(.+)$/.exec(word);
       if (exported) exports.push(exported[1]!);
-      else if (/^--(?:set-tag|remove-tag|remove-all-tags|import-picture-from|add-replay-gain|remove-replay-gain|set-tag-from-file|append)(?:=|$)/.test(word)) modifies = true;
+      else if (/^--(?:set-tag|remove-tag|remove-all-tags|import-picture-from|import-tags-from|import-cuesheet-from|add-replay-gain|remove-replay-gain|set-tag-from-file|append|add-seekpoint|add-padding)(?:=|$)/.test(word)) modifies = true;
       else if (!word.startsWith("-")) operands.push(word);
     }
     return [...exports, ...(modifies ? operands : [])];
   }
   if (verb === "mkvpropedit") {
-    const operands = rest.filter((word) => !word.startsWith("-"));
-    const modifies = rest.some((word) => /^--(?:edit|set|add-attachment|replace-attachment|delete-attachment|tags|chapters|attachment-name|attachment-mime-type|attachment-description|delete-track-statistics-tags|add-track-statistics-tags)(?:=|$)/.test(word));
+    const operands: string[] = [];
+    let modifies = false;
+    for (let at = 0; at < rest.length; at++) {
+      const word = rest[at]!;
+      if (/^--(?:edit|set|add-attachment|replace-attachment|delete-attachment|tags|chapters|attachment-name|attachment-mime-type|attachment-description|delete-track-statistics-tags|add-track-statistics-tags)(?:=|$)/.test(word)) {
+        modifies = true;
+        if (!word.includes("=")) at++;
+        continue;
+      }
+      if (!word.startsWith("-")) operands.push(word);
+    }
     return modifies && operands[0] ? [operands[0]] : [];
   }
   if (verb === "exiv2") {
@@ -522,7 +531,7 @@ function metadataWrites(verb: string, rest: string[]): string[] {
       if (/^-[Madcir]$/.test(word)) { modifies = word !== "-e"; if (word === "-e") extract = rest[at + 1]; at++; continue; }
       if (word === "-e") { extract = rest[at + 1]; at++; continue; }
       if (word === "-l") { dir = rest[at + 1]; at++; continue; }
-      if (/^-[QgKpS]$/.test(word)) { at++; continue; }
+      if (/^-[QgKpSn]$/.test(word)) { at++; continue; }
       if (word === "-T") { modifies = true; continue; }
       if (!word.startsWith("-")) operands.push(word);
     }
@@ -532,26 +541,33 @@ function metadataWrites(verb: string, rest: string[]): string[] {
     });
     return modifies ? operands : [];
   }
-  // exiftool
-  const operands: string[] = [];
-  let modifies = false, copy: string | undefined, writePattern: string | undefined;
+  // exiftool: `-srcfile` only selects which file is processed, so it is consumed like the other
+  // read-side selectors and never makes the command a write on its own; a tag assignment, a
+  // `-tagsFromFile`/`-geotag` copy, an output option or a backup utility is what writes.
+  const operands: string[] = [], named: string[] = [];
+  let modifies = false, copy: string | undefined, textOut: string | undefined;
   for (let at = 0; at < rest.length; at++) {
     const word = rest[at]!;
-    if (word === "-o") { copy = rest[at + 1]; at++; continue; }
-    if (word === "-W") { writePattern = rest[at + 1]; at++; continue; }
-    if (/^-(?:p|@|config|ext|d|api|sep|charset|lang|progress|srcfile)$/.test(word)) { if (word === "-srcfile") modifies = true; at++; continue; }
-    if (/^-[\w:]+[-+<]?=/.test(word) || /^-[\w:]+</.test(word) || /^-(?:tagsFromFile|geotag|overwrite_original)(?:=|$)/.test(word)) {
-      modifies = true;
-      if (/^-(?:tagsFromFile|geotag)$/.test(word)) at++;
-      continue;
-    }
-    const csv = /^-csv=(.+)$/.exec(word);
-    if (csv) { writePattern = csv[1]; continue; }
+    if (/^-o-?$/.test(word)) { copy = rest[at + 1]; at++; continue; }
+    const tagOut = /^-W[+!]?(?:=(.+))?$/.exec(word);
+    if (tagOut && !/^-Wext$/i.test(word)) { named.push(tagOut[1] ?? rest[at + 1]!); if (!tagOut[1]) at++; continue; }
+    if (/^-w[+!]?$/.test(word)) { textOut = rest[at + 1]; at++; continue; }
+    if (/^-efile\d*!?$/i.test(word)) { if (rest[at + 1]) named.push(rest[at + 1]!); at++; continue; }
+    if (/^-(?:p-?|@|config|ext\+?|d|c|api|sep|separator|charset|lang|srcfile|x|exclude|csvDelim|listItem|fileOrder\d*|i|ignore|password|wm|writeMode|echo\d*|stay_open|use|globalTimeShift|diff|file\d+|userParam|Wext|tagOutExt|if\d*)$/i.test(word)) { at++; continue; }
+    if (/^-(?:tagsFromFile|geotag)(?:=|$)/i.test(word)) { modifies = true; if (!word.includes("=")) at++; continue; }
+    if (/^-(?:delete_original!?|restore_original)$/i.test(word)) { modifies = true; continue; }
+    if (/^-(?:api|charset|lang|ext\+?|d|c|sep|separator|csvDelim|listItem|fileOrder\d*|wm|writeMode|userParam|config|srcfile|if\d*|globalTimeShift|password|stay_open|echo\d*|Wext|tagOutExt)=/i.test(word)) continue;
+    const exported = /^-(?:csv|j|json)\+?=(.+)$/i.exec(word);
+    if (exported) { named.push(exported[1]!); continue; }
+    if (!word.startsWith("--") && /^-\+?[\w:*-]+#?(?:[-+^<]?=|<|>)/.test(word)) { modifies = true; continue; }
     if (!word.startsWith("-")) operands.push(word);
   }
-  if (writePattern) return [writePattern];
-  if (copy) return operands.length > 1 || copy.endsWith("/") ? operands.map((input) => path.posix.join(copy!, path.basename(input))) : [copy];
-  return modifies ? operands : [];
+  const written = copy
+    ? operands.length > 1 || copy.endsWith("/") ? operands.map((input) => path.posix.join(copy!, path.basename(input))) : [copy]
+    : textOut
+      ? operands.map((input) => /[%/]/.test(textOut!) ? textOut! : mediaDerived(input, textOut!.replace(/^\./, "")))
+      : modifies ? operands : [];
+  return [...named.filter(Boolean), ...written];
 }
 
 /** The file mkvextract writes for each track or attachment spec (`1:gen/subs.srt`) and for its chapters or tags operand. */
