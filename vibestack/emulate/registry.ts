@@ -984,13 +984,13 @@ function swiftStringEnd(text: string, start: number, depth = 0): number {
       let esc = 0;
       while (text[j] === "#") { esc++; j++; }
       if (esc === hashes && text[j] === "(") {
-        let depth = 1;
+        let parenDepth = 1;
         j++;
-        while (j < text.length && depth > 0) {
+        while (j < text.length && parenDepth > 0) {
           const inner = depth < 32 ? swiftStringEnd(text, j, depth + 1) : -1;
           if (inner > j) { j = inner; continue; }
-          if (text[j] === "(") depth++;
-          else if (text[j] === ")") depth--;
+          if (text[j] === "(") parenDepth++;
+          else if (text[j] === ")") parenDepth--;
           j++;
         }
         i = j;
