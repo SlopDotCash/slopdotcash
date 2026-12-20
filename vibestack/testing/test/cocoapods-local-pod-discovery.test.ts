@@ -18,6 +18,8 @@ describe("cocoapods local pod discovery (spec/governance.md, \"Story: Complete t
       expect(auditExternalServices(root).scannedFiles).toBe(3);
       fs.writeFileSync(path.join(root, "Podfile"), "=begin\npod 'Old', :path => 'libs/old'\n=end\npod 'One', :path => 'libs/one'\n");
       expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "Podfile"), "target 'App' do\n  pod 'One', :path =>\n    'libs/one'\n  pod 'Two', :path => \\\n    'libs/two'\n# pod 'Old', :path =>\n    'libs/old'\nend\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.rmSync(path.join(root, "Podfile"));
       expect(auditExternalServices(root).scannedFiles).toBe(0);
     } finally {
