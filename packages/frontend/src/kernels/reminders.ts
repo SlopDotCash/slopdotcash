@@ -32,10 +32,15 @@ export function cycleSettlementReminder({ closesAtMs, capMinor, kind, nowMs, set
   settled: boolean;
   state: CycleState;
 }): CycleReminder | undefined {
+  const recordedKind = typeof kind === "string" ? kind.trim().toLowerCase() : "";
+  const recordedState = typeof state === "string" ? state.trim().toLowerCase() : "";
+  if (!Number.isFinite(nowMs) || !Number.isFinite(closesAtMs)) return undefined;
+  if (recordedKind !== "monthly-pool" && recordedKind !== "external-prize-share") return undefined;
+  if (!Object.hasOwn(lifecycles, recordedState)) return undefined;
   const visible = fundingReminderVisible({
-    monthlyPool: kind === "monthly-pool",
+    monthlyPool: recordedKind === "monthly-pool",
     settled,
-    lifecycle: lifecycles[state],
+    lifecycle: lifecycles[recordedState as CycleState],
     msSinceClose: nowMs - closesAtMs,
     capPositive: capMinor > 0n,
   });
