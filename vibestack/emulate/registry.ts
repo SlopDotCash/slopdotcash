@@ -970,7 +970,7 @@ function findInlineTableEntry(
       j += dot[0].length;
     }
     const eq = /^\s*=\s*/.exec(text.slice(j));
-    if (!eq || segments.length !== 1 || segments[0] !== key) { i = j - 1; continue; }
+    if (!eq || segments.join(".") !== key) { i = j - 1; continue; }
     const valueStart = j + eq[0].length;
     const valueCh = text[valueStart];
     if (valueCh === "{") return { kind: "table", bodyStart: valueStart + 1 };
@@ -998,12 +998,19 @@ function parseFoundrySrcDir(root: string): string {
       const def = findInlineTableEntry(text, profile.index + profile[0].length, "default");
       if (def?.kind === "table") defaultBody = def.bodyStart;
     }
+    const safeSrc = (value: string): string | undefined => {
+      const rel = normalizeRelPosix(value.trim());
+      return rel && rel !== "." && !rel.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(rel) && !rel.split("/").includes("..") ? rel : undefined;
+    };
     if (defaultBody !== undefined) {
       const src = findInlineTableEntry(text, defaultBody, "src");
-      if (src?.kind === "string" && src.value.trim()) return normalizeRelPosix(src.value.trim());
+      if (src?.kind === "string" && src.value.trim()) return safeSrc(src.value) ?? "src";
+    } else if (profile) {
+      const src = findInlineTableEntry(text, profile.index + profile[0].length, "default.src");
+      if (src?.kind === "string" && src.value.trim()) return safeSrc(src.value) ?? "src";
     }
     const match = /^\s*src\s*=\s*["']([^"']+)["']/m.exec(text);
-    if (match?.[1]?.trim()) return normalizeRelPosix(match[1].trim());
+    if (match?.[1]?.trim()) return safeSrc(match[1]) ?? "src";
   } catch { /* ignore unreadable foundry.toml */ }
   return "src";
 }
