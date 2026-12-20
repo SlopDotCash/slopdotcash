@@ -273,11 +273,446 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** One weather-model tool's arguments read as the tool reads them: operands, each option's values, and its flags. */
+interface WxScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  flags: Set<string>;
+}
+
+/**
+ * Scan a weather-model tool's arguments past its settings' values, so `grid_stat gen/fcst.grb2 gen/obs.grb2 GridStatConfig -outdir gen/met`,
+ * `swmm5 gen/city.inp gen/city.rpt gen/city.out` and `concplot -icdump -ogen/plot` write only what they
+ * name: `--outdir=gen/x`, `--outdir gen/x`, `-ogen/x` and a single-dash long option (`grid_stat … -outdir gen/met`,
+ * `create_newcase --case gen/case --compset FHIST`) all name the same setting, an option that takes several values
+ * takes them all (a count of -1 takes every word up to the next option), an option whose value is optional records
+ * an empty value when none follows, and `--` ends the options. A letter's meaning is the tool's: grid_stat's `-log` names the log it writes where its config operand is only read,
+ * concplot's `-i` names the dump it reads where its `-o` names the plot it writes, and create_newcase's `--compset`
+ * names a component set, never a file. Option tables are
+ * read with `Object.hasOwn`, so `--constructor` is an unknown flag, never a setting.
+ */
+function wxScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): WxScan {
+  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  const countOf = (name: string) => (Object.hasOwn(takes, name) ? takes[name] : undefined);
+  const valueLike = (word: string | undefined) => word !== undefined && (!word.startsWith("-") || /^-\d/.test(word) || word === "-");
+  const consume = (name: string, count: number, at: number): number => {
+    if (count === -1) {
+      let taken = 0;
+      while (valueLike(args[at + 1])) { record(name, args[++at]!); taken++; }
+      if (taken === 0) record(name, "");
+      return at;
+    }
+    if (optional.has(name) && !valueLike(args[at + 1])) { record(name, ""); return at; }
+    if (args[at + 1] === undefined) record(name, "");
+    for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(name, args[++at]!);
+    return at;
+  };
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-") && !word.startsWith("+")
+      || (/^-\d/.test(word) && countOf(word[1]!) === undefined && countOf(word.slice(1).split("=")[0]!) === undefined)) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("+")) {
+      const body = word.slice(1), eq = body.indexOf("=");
+      const name = eq === -1 ? body.split("+")[0]! : body.slice(0, eq);
+      const count = countOf(name);
+      if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (body.includes("+")) record(name, body.slice(body.indexOf("+") + 1));
+      else if (count !== undefined) at = consume(name, count, at);
+      else flags.add(name);
+      continue;
+    }
+    if (word.startsWith("--") || (word.length > 2 && countOf(word.slice(1).split("=")[0]!) !== undefined)) {
+      const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const count = countOf(name);
+      if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (count !== undefined) at = consume(name, count, at);
+      else flags.add(name);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      const count = countOf(letter);
+      if (count === undefined || count === 0) { flags.add(letter); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else at = consume(letter, count, at);
+      break;
+    }
+  }
+  return { operands, options, flags };
+}
+
+/**
+ * A segment's command with a delegating runner taken off its front, and a tool fetched or run by name read as
+ * the tool itself: `mpirun -np 8 ./wrf.exe`, `srun -n 16 ./oceanS gen/roms.in`, `conda run -n wx grid_stat …`,
+ * `python3 telemac2d.py gen/river.cas`, `xvfb-run -a panoply …` (whose own `-e` error file is a write too)
+ * and `timeout 3600 ./wrf.exe`. A package script (`pnpm run forecast`) is not a weather-model tool.
+ */
+function wxCommand(words: string[]): { words: string[]; extra: string[] } {
+  const extra: string[] = [];
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      let next = at + 1;
+      for (; words[next]?.startsWith("-"); next++) if (RUNNER_VALUES.has(words[next]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
+      break;
+    }
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (/^(?:conda|micromamba|mamba)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["-n", "--name", "-p", "--prefix", "--cwd"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    if (verb === "xvfb-run") {
+      at++;
+      const values = new Set(["-n", "--server-num", "-s", "--server-args", "-e", "--error-file", "-f", "--auth-file", "-w", "--wait"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (/^(?:-e|--error-file)$/.test(name)) extra.push(eq === -1 ? words[at + 1] ?? "" : word.slice(eq + 1));
+        if (eq === -1 && values.has(name)) at++;
+      }
+      continue;
+    }
+    if (/^(?:mpirun|mpiexec|orterun|srun|aprun|jsrun)$/.test(verb)) {
+      at++;
+      const values = new Set(["-np", "-n", "-N", "--np", "--n", "-hostfile", "--hostfile", "-machinefile", "--machinefile",
+        "-ppn", "--map-by", "--bind-to", "--rank-by", "-x", "--export", "-env", "--chdir", "-w", "--wd", "--workdir",
+        "-p", "--partition", "-A", "--account", "-t", "--time", "-c", "--cpus-per-task", "--mem", "-J", "--job-name",
+        "--nodes", "--ntasks", "--ntasks-per-node", "--gpus", "--gres", "-d", "--dependency", "-q", "--qos"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (/^(?:-o|--output|-e|--error)$/.test(name)) extra.push(eq === -1 ? words[at + 1] ?? "" : word.slice(eq + 1));
+        if (eq === -1 && (values.has(name) || /^(?:-o|--output|-e|--error)$/.test(name))) at++;
+        else if (eq === -1 && /^-[a-zA-Z]$/.test(word) && "npNwptcAJ".includes(word[1]!)) at++;
+      }
+      continue;
+    }
+    if (verb === "timeout") {
+      at++;
+      const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && values.has(word)) at++;
+      }
+      if (/^[\d.]+[smhd]?$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
+  if (rest[0] === "java") {
+    const jar = rest.indexOf("-jar");
+    if (jar !== -1 && rest[jar + 1] !== undefined) {
+      const name = path.basename(rest[jar + 1]!).replace(/\.jar$/i, "").replace(/[-_]?\d.*$/, "");
+      return { words: [name, ...rest.slice(jar + 2)], extra };
+    }
+    return { words: rest, extra };
+  }
+  if (/^(?:python[0-9.]*|perl|ruby)$/.test(rest[0] ?? "") && rest[1] !== undefined && !rest[1].startsWith("-")) {
+    return { words: [path.basename(rest[1]), ...rest.slice(2)], extra };
+  }
+  return { words: rest, extra };
+}
+
+/** Every value an option was given, under any of its spellings. */
+const wxNamed = ({ options }: WxScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
+
+/**
+ * A file a weather-model tool can be said to write: not stdout, a device stream, a URL or remote object store, or
+ * a name only the shell can resolve.
+ */
+function wxLocal(target: string | undefined): string | undefined {
+  if (target === undefined || target === "" || target === "-" || target === "/dev/null"
+    || target === "/dev/stdout" || target === "/dev/stderr" || target.toLowerCase() === "stdout" || target === "NULL"
+    || /[$`]/.test(target)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return undefined;
+  return target;
+}
+
+/** The usable targets among these, in order, each once. */
+const wxTargets = (targets: (string | undefined)[]) =>
+  [...new Set(targets.map(wxLocal).filter((target): target is string => target !== undefined))];
+
+/** The subcommand after a tool's global options, and the arguments after it: a subcommand form runs. */
+function wxSub(args: string[], takes: Record<string, number> = {}): [string, string[]] {
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!word.startsWith("-") || word === "-") return [word, args.slice(at + 1)];
+    if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2)];
+    if (word.startsWith("--")) {
+      const body = word.slice(2), eq = body.indexOf("=");
+      if (eq === -1) at += (Object.hasOwn(takes, body) ? takes[body]! : 0);
+      continue;
+    }
+    const letters = word.slice(1);
+    const first = [...letters].findIndex((letter) => Object.hasOwn(takes, letter));
+    if (first !== -1 && first === letters.length - 1) at += takes[letters[first]!]!;
+  }
+  return ["", []];
+}
+
+/** Whether a command only asks for help or a version, so it writes nothing however it is spelled. */
+const wxAsking = (args: string[]) => /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "")
+  || args.some((word) => /^(?:--help|-help|--version|-version)$/.test(word));
+
+/** Whether a command is a dry run, so it writes nothing however it is spelled. */
+const wxDry = (args: string[]) => args.some((word) => /^-{1,2}dry-run$/.test(word));
+
+/** A file's stem: `gen/city.inp` is `gen/city`, and a name with no extension is itself. */
+const wxStem = (file: string) => file.replace(/\[[^\]]*\]$/, "").replace(/\.[^/.]+$/, "");
+
+/** A tool whose named output options are the files it writes: `grid_stat gen/fcst.grb2 gen/obs.grb2 GridStatConfig -outdir gen/met`. */
+const wxNamedOutput = (takes: Record<string, number>, names: string[]) =>
+  (args: string[]) => wxTargets(wxNamed(wxScan(args, takes), ...names));
+
+/** A tool whose last operand is the file it writes, once it names an input too: `swmm5 gen/city.inp gen/city.rpt gen/city.out`. */
+const wxLastOperand = (takes: Record<string, number> = {}) =>
+  (args: string[]) => {
+    const { operands } = wxScan(args, takes);
+    return operands.length >= 2 ? wxTargets([operands.at(-1)]) : [];
+  };
+
+/** A tool that writes beside its input under the input's stem: `mf2005 gen/aquifer.nam` writes beside its name file. */
+const wxBeside = (...extensions: string[]) =>
+  (args: string[]) => {
+    const input = wxScan(args).operands[0];
+    return input === undefined ? [] : wxTargets(extensions.map((ext) => wxStem(input) + ext));
+  };
+
+
+/** Every value an option was given, whatever case its name was spelled in: MET and HYSPLIT spellings vary in case. */
+const wxNamedCI = ({ options }: WxScan, ...names: string[]) => {
+  const wanted = new Set(names.map((name) => name.toLowerCase()));
+  return [...options].filter(([name]) => wanted.has(name.toLowerCase())).flatMap(([, values]) => values);
+};
+
+/** The values of `key=value` operands under any of these keys: `gettrk in='gen/fcst' out='gen/tracks'`. */
+const wxKeyword = (operands: string[], ...keys: string[]) => {
+  const wanted = new Set(keys.map((key) => key.toLowerCase()));
+  return operands.flatMap((word) => {
+    const eq = word.indexOf("=");
+    return eq > 0 && wanted.has(word.slice(0, eq).toLowerCase()) ? [word.slice(eq + 1)] : [];
+  });
+};
+
+/** A comma-separated list of files as one value names them: a comma-separated option value. */
+const wxComma = (values: string[]) => values.flatMap((value) => value.split(",").map((part) => part.trim()).filter(Boolean));
+
+/** A file inside a named directory, or the file itself when no directory is named. */
+const wxJoin = (dir: string | undefined, file: string) =>
+  dir === undefined || dir === "" || file.startsWith("/") ? file : `${dir.replace(/\/+$/, "")}/${file}`;
+
+/** A weather viewer, print-only dump or script shell: what a project, config or script names is the project's, so nothing here. */
+const WX_SILENT = () => [] as string[];
+
+/** A model executable that fills its working directory: `wrf.exe` writes `wrfout_d01_…` where it runs, so the directory itself. */
+const WX_CWD = () => ["."];
+
+/** A tool whose last operand is the file it writes, once it names an input too: `pb2nc gen/obs.prepbufr gen/obs.nc`. */
+const WX_LAST = wxLastOperand();
+
+/** The operands from a position on: `swmm5 gen/city.inp gen/city.rpt gen/city.out` writes its report and binary output. */
+const wxOperandsFrom = (at: number, takes: Record<string, number> = {}) =>
+  (args: string[]) => wxTargets(wxScan(args, takes).operands.slice(at));
+
+/** One operand by position: `gen_vx_mask gen/grid.grb2 gen/land.poly gen/mask.nc` writes its last, the mask. */
+const wxOperandAt = (at: number, takes: Record<string, number> = {}) =>
+  (args: string[]) => wxTargets([wxScan(args, takes).operands[at]]);
+
+/** An in-place editor: every operand file is rewritten where it sits. */
+const wxInPlace = (takes: Record<string, number> = {}) =>
+  (args: string[]) => wxTargets(wxScan(args, takes).operands);
+
+/**
+ * A MET verification tool: its `-outdir` directory (or its working directory, MET's default) and any
+ * `-log` file; the forecast, observation and config operands are only read.
+ */
+const metWrites = (takes: Record<string, number> = {}) =>
+  (args: string[]) => {
+    const scan = wxScan(args, { outdir: 1, log: 1, v: 1, compress: 1, ugrid_config: 1, ...takes });
+    const named = wxNamed(scan, "outdir", "log");
+    return wxTargets(named.length ? named : ["."]);
+  };
+
+/** A HYSPLIT utility: its attached `-o` plot or table; `-i` names the dump it reads and `+g1` a graphics mode. */
+const hysplitWrites = wxNamedOutput(
+  { i: 1, o: 1, j: 1, k: 1, z: 1, x: 1, y: 1, m: 1, b: 1, c: 1, q: 1, u: 1, v: 1, g: 1, d: 1, r: 1, s: 1, t: 1, n: 1, p: 1, l: 1, f: 1, a: 1, e: 1, h: 1, w: 1 },
+  ["o"]);
+
+/** A LROSE/Radx tool: the `-outdir`/`-outpath` it names; without one its parameter file names the output, so nothing here. */
+const radxWrites = wxNamedOutput(
+  { params: 1, outdir: 1, outpath: 1, inpath: 1, in: 1, start: 1, end: 1, f: -1, file: -1, debug: 0, verbose: 0 },
+  ["outdir", "outpath"]);
+
+/** CESM/E3SM `create_newcase`: the `--case` directory it creates; `--compset`/`--res` name settings, never files. */
+const createNewcaseWrites = wxNamedOutput(
+  { case: 1, compset: 1, res: 1, machine: 1, compiler: 1, project: 1, "run-unsupported": 0, "output-root": 1, "case-name": 1 },
+  ["case", "case-name"]);
+
+/** A JEDI/IODA converter: its named output file; the observation input it reads is never the file it writes. */
+const iodaWrites = wxNamedOutput(
+  { i: 1, input: 1, o: 1, output: 1, "output-file": 1, c: 1, config: 1, "date": 1 },
+  ["o", "output", "output-file"]);
+
+/** The GFDL vortex tracker: its `out=` track file; `in=` names the forecast it reads. */
+function gettrkWrites(args: string[]): string[] {
+  const scan = wxScan(args, {});
+  return wxTargets(wxKeyword(scan.operands, "out", "output", "trk", "atcf"));
+}
+
+/** A model run named by a steering/config operand that fills its working directory: `oceanS gen/roms.in`, `pschism gen/param.nml`. */
+const wxConfigCwd = (takes: Record<string, number> = {}) =>
+  (args: string[]) => {
+    void wxScan(args, takes);
+    return ["."];
+  };
+
+/**
+ * The weather, climate, ocean and hydrology tools whose writes the guard counts, by name: WRF/WPS and
+ * other atmosphere models, Earth-system and regional-climate models, data assimilation and JEDI,
+ * MET verification, air-quality and dispersion models, ocean/wave/coastal models, and hydrology,
+ * groundwater and water-quality models. A model executable fills its working directory, a named
+ * output option is the file it writes, a last operand is the file it writes once it names an input,
+ * and a viewer, print-only dump or script shell writes nothing here — what a project, config or
+ * script names is the project's. The table is null-prototype and read with `Object.hasOwn`, so
+ * `constructor` and `toString` are no tool.
+ */
+const WX_TOOLS: Record<string, (args: string[]) => string[]> = Object.assign(Object.create(null), {
+  // WRF, WPS and WRF-Hydro: namelist-driven executables that fill their run directory
+  wrf: WX_CWD, real: WX_CWD, ideal: WX_CWD, ndown: WX_CWD, tc: WX_CWD,
+  geogrid: WX_CWD, ungrib: WX_CWD, metgrid: WX_CWD, avg_tsfc: WX_CWD, calc_ecmwf_p: WX_CWD,
+  da_wrfvar: WX_CWD, da_update_bc: WX_CWD, obsproc: WX_CWD, wrf_hydro: WX_CWD, noahmp: WX_CWD,
+  unipost: WX_CWD, arwpost: WX_CWD, p_interp: WX_CWD, rip4: WX_CWD, read_wrf_nc: WX_SILENT,
+  // Other atmosphere and Earth-system models
+  fv3: WX_CWD, ufs_model: WX_CWD, chgres_cube: WX_CWD, global_cycle: WX_CWD, enkf: WX_CWD,
+  gsi: WX_CWD, nceppost: WX_CWD, orog: WX_CWD, sfc_climo_gen: WX_CWD, atmosphere_model: WX_CWD,
+  init_atmosphere_model: WX_CWD, mpas_atmosphere: WX_CWD, icon: WX_CWD, iconremap: WX_CWD,
+  cosmo: WX_CWD, cclm: WX_CWD, aladin: WX_CWD, arome: WX_CWD, harmonie: WX_CWD, hirlam: WX_CWD,
+  gemdm: WX_CWD, mm5: WX_CWD, rams: wxConfigCwd(), olam: WX_CWD, nmmb: WX_CWD, nems: WX_CWD,
+  regcm: WX_CWD, regcmmpi: WX_CWD, terrain: WX_CWD, icbc: WX_CWD, sst: WX_CWD, mksurfdata: WX_CWD,
+  remo: WX_CWD, rca: WX_CWD, hirham: WX_CWD, precis: WX_CWD, create_newcase: createNewcaseWrites,
+  jules: WX_CWD, surfex: WX_CWD, crocus: WX_CWD, snowmodel: WX_CWD, fsm2: WX_CWD, lis: WX_CWD,
+  ldt: WX_CWD, vic: wxConfigCwd({ g: 1, global: 1 }), vic_image: wxConfigCwd({ g: 1, global: 1 }),
+  // Data assimilation, JEDI and observation converters
+  fv3jedi_var: wxConfigCwd(), mpasjedi_var: wxConfigCwd(), ufsjedi_var: wxConfigCwd(),
+  fv3jedi_hofx: wxConfigCwd(), mpasjedi_hofx: wxConfigCwd(), jedi_var: wxConfigCwd(),
+  obs2ioda: iodaWrites, ioda_convert: iodaWrites, "gdas_obs": iodaWrites,
+  gettrk: gettrkWrites, vortex_reloc: WX_CWD, reloc: WX_CWD, prepbufr: WX_CWD, prepobs: WX_CWD,
+  // MET verification: -outdir or the working directory, plus any -log
+  grid_stat: metWrites(), point_stat: metWrites(), ensemble_stat: metWrites(), mode: metWrites(),
+  tc_stat: metWrites(), tc_pairs: metWrites(), tc_diag: metWrites(), tc_rmw: metWrites(),
+  series_analysis: metWrites(), wavelet_stat: metWrites(), stat_analysis: metWrites({ out: 1 }),
+  mtd: metWrites(), grid_diag: metWrites(), ensemble_diag: metWrites(),
+  gen_vx_mask: wxLastOperand({ config: 1, log: 1, v: 1 }), pb2nc: wxLastOperand({ config: 1, log: 1, v: 1 }),
+  ascii2nc: wxLastOperand({ config: 1, log: 1, v: 1 }), madis2nc: wxLastOperand({ config: 1, log: 1, v: 1 }),
+  modis_regrid: wxLastOperand({ config: 1, log: 1, v: 1 }), plot_data_plane: wxLastOperand({ config: 1, log: 1, v: 1 }),
+  plot_point_obs: wxLastOperand({ config: 1, log: 1, v: 1 }),
+  regrid_data_plane: wxLastOperand({ config: 1, log: 1, v: 1 }), shift_data_plane: wxLastOperand({ config: 1, log: 1, v: 1 }), pair_stat: WX_SILENT,
+  // Air quality, emissions and dispersion
+  cctm: WX_CWD, mcip: WX_CWD, jproc: WX_CWD, bcon: WX_CWD, bldoverlay: WX_CWD,
+  camx: WX_CWD, chimere: WX_CWD, gcclassic: WX_CWD, hemco_standalone: wxConfigCwd(),
+  anthro_emis: WX_CWD, epa_anthro_emis: WX_CWD, fire_emis: WX_CWD, mozbc: WX_CWD,
+  smkinven: WX_CWD, spcmat: WX_CWD, grdmat: WX_CWD, temporal: WX_CWD, laypoint: WX_CWD,
+  smkmerge: WX_CWD, movesmrg: WX_CWD, smkreport: WX_CWD, m3stat: WX_CWD, m3diff: WX_CWD,
+  m3xtract: WX_CWD, m3merge: WX_CWD, m3mask: WX_CWD, m3combo: WX_CWD, m3fake: WX_CWD,
+  aermod: WX_CWD, aermet: WX_CWD, aermap: WX_CWD, calpuff: WX_CWD, calmet: WX_CWD,
+  blp: WX_CWD, bpip: WX_CWD, aerplot: WX_CWD, screen3: WX_SILENT,
+  hycs_std: WX_CWD, hyts_std: WX_CWD, flexpart: wxConfigCwd(), flexwrf: wxConfigCwd(),
+  ash3d: wxConfigCwd(), fall3d: wxConfigCwd(), tephra2: WX_LAST,
+  concplot: hysplitWrites, gridplot: hysplitWrites, parxplot: hysplitWrites, trajplot: hysplitWrites,
+  poleplot: hysplitWrites, c2array: hysplitWrites, splitsvg: hysplitWrites, matrix: hysplitWrites,
+  conprob: hysplitWrites, statmain: hysplitWrites, c2datem: hysplitWrites, dat2cntl: hysplitWrites,
+  // Ocean, wave and coastal models
+  nemo: WX_CWD, opa: WX_CWD, roms: wxConfigCwd(), oceans: wxConfigCwd(), oceang: wxConfigCwd(),
+  oceanm: wxConfigCwd(), mom6: WX_CWD, mitgcm: WX_CWD, mitgcmuv: WX_CWD, fvcom: wxConfigCwd(), croco: WX_CWD,
+  schism: wxConfigCwd(), pschism: wxConfigCwd(), adcirc: WX_CWD, padcirc: WX_CWD, adcprep: WX_CWD,
+  swan: wxConfigCwd(), swanrun: wxConfigCwd(), swash: wxConfigCwd(), funwave: wxConfigCwd(),
+  ww3_shel: WX_CWD, ww3_grid: WX_CWD, ww3_strt: WX_CWD, ww3_prep: WX_CWD, ww3_bound: WX_CWD,
+  ww3_ounf: WX_CWD, ww3_ounp: WX_CWD, ww3_trck: WX_CWD, ww3_grib: WX_CWD,
+  delft3d: wxConfigCwd(), d_hydro: wxConfigCwd(), telemac2d: wxConfigCwd(), telemac3d: wxConfigCwd(),
+  artemis: wxConfigCwd(), tomawac: wxConfigCwd(), sisyphe: wxConfigCwd(), gaia: wxConfigCwd(),
+  xbeach: wxConfigCwd(), gotm: wxConfigCwd(), glm: wxConfigCwd(), tuflow: wxConfigCwd(),
+  lisflood: wxConfigCwd(), "lisflood-fp": wxConfigCwd(), stwave: WX_CWD, refdif: WX_CWD,
+  sbeach: WX_CWD, genews: WX_CWD, cms_wave: WX_CWD, cms_flow: WX_CWD,
+  // Hydrology, groundwater and water quality
+  swmm5: wxOperandsFrom(1), runswmm: wxOperandsFrom(1), runepanet: wxOperandsFrom(1),
+  epanet: wxOperandsFrom(1), swat: WX_CWD, swatplus: WX_CWD, mizuroute: wxConfigCwd(),
+  wflow: wxConfigCwd(), hymod: wxConfigCwd(), topmodel: wxConfigCwd(), gr4j: wxConfigCwd(),
+  mf6: (args: string[]) => (args.some((word) => /^(?:-v|--version)$/.test(word)) ? [] : ["."]), mf2005: wxBeside(".lst"), mf2000: wxBeside(".lst"), mt3d: wxBeside(".out"),
+  mt3dusgs: wxBeside(".out"), seawat: wxBeside(".out"), modpath: wxBeside(".mpend"),
+  zonebudget: wxBeside(".zbout"), pflotran: wxConfigCwd({ pflotranin: 1 }),
+  hydrogeosphere: wxConfigCwd(), grok: wxConfigCwd(), tough2: wxConfigCwd(),
+  wasp: wxConfigCwd(), qual2k: wxConfigCwd(), efdc: wxConfigCwd(), hec_ras: wxConfigCwd(),
+  hec_hms: wxConfigCwd(), ras: wxConfigCwd(),
+  // Radar (LROSE/Radx): named output directory only, else the parameter file names it
+  radxconvert: radxWrites, radx2grid: radxWrites, radxdiff: radxWrites, radx2netcdf: radxWrites,
+  titan: radxWrites, radxprint: WX_SILENT, rview: WX_SILENT, hawkeye: WX_SILENT,
+  // Viewers, print-only dumps, workflow and script shells that write nothing here
+  ncl: WX_SILENT, grads: WX_SILENT, opengrads: WX_SILENT, ferret: WX_SILENT, panoply: WX_SILENT,
+  idv: WX_SILENT, mcv: WX_SILENT, ncview: WX_SILENT, xconv: WX_SILENT, metview: WX_SILENT,
+  cylc: WX_SILENT, rose: WX_SILENT, ecflow_client: WX_SILENT, autosubmit: WX_SILENT,
+  rocotorun: WX_SILENT, metplus: WX_SILENT, parflow: WX_SILENT, feflow: WX_SILENT,
+  gms: WX_SILENT, riverware: WX_SILENT, sobek: WX_SILENT,
+});
+
+/**
+ * The file a weather, climate, ocean or hydrology tool writes in one segment, if it is one: a dry
+ * run, help and version write nothing, a delegating runner's own log or error file counts, and a
+ * build suffix (`wrf.exe`, `telemac2d.py`, `fv3jedi_var.x`) is the tool itself.
+ */
+function wxWrites(words: string[]): string[] {
+  const { words: command, extra } = wxCommand(words);
+  const [rawVerb, ...args] = command;
+  if (rawVerb === undefined) return wxTargets(extra);
+  let verb = rawVerb.toLowerCase();
+  for (;;) {
+    const stripped = verb.replace(/\.(?:exe|py|sh|bat|cmd|jar|cli|x)$/, "");
+    if (stripped === verb) break;
+    verb = stripped;
+  }
+  if (wxAsking(args) || wxDry(args)) return wxTargets(extra);
+  const tool = Object.hasOwn(WX_TOOLS, verb) ? WX_TOOLS[verb] : undefined;
+  return wxTargets([...extra, ...(tool === undefined ? [] : tool(args))]);
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a weather, climate, ocean or hydrology tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...wxWrites(words)]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
