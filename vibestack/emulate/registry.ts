@@ -941,13 +941,44 @@ function parseFoundrySrcDir(root: string): string {
   return "src";
 }
 
+function stripGradleComments(text: string): string {
+  let out = "";
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const next = text[i + 1] ?? "";
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && next) out += text[++i];
+      else if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+    } else if (ch === "/" && next === "/") {
+      while (i < text.length && text[i] !== "\n") { out += " "; i++; }
+      i--;
+    } else if (ch === "/" && next === "*") {
+      out += "  ";
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) {
+        out += text[i] === "\n" ? "\n" : " ";
+        i++;
+      }
+      if (i < text.length) { out += "  "; i++; }
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
 function parseGradleIncludedModules(root: string): string[] {
   const modules: string[] = [];
   for (const name of ["settings.gradle.kts", "settings.gradle"]) {
     const filePath = path.join(root, name);
     if (!fs.existsSync(filePath)) continue;
     try {
-      const text = fs.readFileSync(filePath, "utf8");
+      const text = stripGradleComments(fs.readFileSync(filePath, "utf8"));
       for (const callMatch of text.matchAll(/\binclude\s*(?:\(([^)]*)\)|([^\r\n]+))/g)) {
         const argList = callMatch[1] ?? callMatch[2] ?? "";
         for (const strMatch of argList.matchAll(/["']([^"']+)["']/g)) {
