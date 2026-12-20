@@ -109,6 +109,8 @@ function reviewBadge(name: "Primary" | "Specialist", review: ScanReviewOutcome):
   if (review.risk === "high") return { tone: "danger", icon: "fail", label: `${name}: high risk` }
   if (review.risk === "ambiguous") return { tone: "warning", icon: "review", label: `${name}: ambiguous` }
   if (review.verdict === "findings") return { tone: "warning", icon: "review", label: `${name}: findings` }
+  if (review.verdict === null) return { tone: "warning", icon: "review", label: `${name}: no verdict` }
+  if (review.risk === null) return { tone: "warning", icon: "review", label: `${name}: no risk` }
   return { tone: "success", icon: "pass", label: `${name}: clear` }
 }
 
