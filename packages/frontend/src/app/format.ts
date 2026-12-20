@@ -9,7 +9,8 @@ const isoInstant = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\
 
 /** @throws {never} */
 function storedInstant(value: string): Date | undefined {
-  const match = isoInstant.exec(value);
+  const trimmed = value.trim();
+  const match = isoInstant.exec(trimmed);
   if (match === null) return undefined;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -18,7 +19,7 @@ function storedInstant(value: string): Date | undefined {
   const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   if (daysInMonth === undefined || day < 1 || day > daysInMonth) return undefined;
   if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return undefined;
-  const date = new Date(value);
+  const date = new Date(trimmed);
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
@@ -29,13 +30,14 @@ export function formatDateTime(value: string): string {
 }
 
 export function formatNoticeAge(age: NoticeAge, at: string, nowMs: number): { readonly short: string; readonly long: string } {
+  const count = Number.isFinite(age.count) && age.count >= 0 ? Math.trunc(age.count) : undefined;
   switch (age.unit) {
     case "AgeNow":
       return { short: "now", long: "just now" };
     case "AgeMinutes":
-      return { short: `${age.count}m`, long: `${age.count} ${age.count === 1 ? "minute" : "minutes"} ago` };
+      return count === undefined ? { short: "—", long: "—" } : { short: `${count}m`, long: `${count} ${count === 1 ? "minute" : "minutes"} ago` };
     case "AgeHours":
-      return { short: `${age.count}h`, long: `${age.count} ${age.count === 1 ? "hour" : "hours"} ago` };
+      return count === undefined ? { short: "—", long: "—" } : { short: `${count}h`, long: `${count} ${count === 1 ? "hour" : "hours"} ago` };
     case "AgeDate": {
       const date = storedInstant(at);
       if (date === undefined) return { short: "—", long: "—" };
