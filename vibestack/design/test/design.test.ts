@@ -274,6 +274,13 @@ test("a build rewrites only what changed and returns those files, and the ESLint
   const radiusMsg = await lint("radius.tsx", eslint, 'export const R = () => <p className="rounded-2xl">r</p>\n')
   expect(radiusMsg[0]?.message).toContain("Use a radius token: rounded-sm")
 
+  // A sized drop shadow or blur Tailwind defines is no more a token than a sized shadow is.
+  const dropShadowMsg = await lint("drop-shadow.tsx", eslint, 'export const D = () => <p className="drop-shadow-xl backdrop-blur-md">d</p>\n')
+  expect(dropShadowMsg.map(({ ruleId, message }: { ruleId: string; message: string }) => [ruleId, message])).toEqual([
+    [restricted, expect.stringContaining('"drop-shadow-xl" is a drop shadow the tokens do not define')],
+    [restricted, expect.stringContaining('"backdrop-blur-md" is a blur the tokens do not define')],
+  ])
+
   const special = parseTokens({
     ...tokens,
     font: { ...tokens.font, sans: "Inter | sans-serif" },
