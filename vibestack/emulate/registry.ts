@@ -962,6 +962,232 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function scanYamlUnquoted(
+  text: string,
+  initialFlowDepth: number,
+  onChar: (ch: string, index: number, flowDepth: number) => boolean | void,
+): void {
+  let quote: string | null = null;
+  let flowDepth = initialFlowDepth;
+  let atScalarStart = true;
+  let inIndicator = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote === "'") {
+      if (ch === "'" && text[i + 1] === "'") i++;
+      else if (ch === "'") quote = null;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\") i++;
+      else if (ch === '"') quote = null;
+      continue;
+    }
+    if ((ch === "'" || ch === '"') && atScalarStart) {
+      quote = ch;
+      atScalarStart = false;
+      continue;
+    }
+    if (onChar(ch, i, flowDepth) === true) return;
+    if (inIndicator) {
+      if (!/[\s,\[\]{}]/.test(ch)) continue;
+      inIndicator = false;
+      atScalarStart = true;
+    }
+    if (/\s/.test(ch)) continue;
+    const next = text[i + 1];
+    if (atScalarStart && (ch === "&" || ch === "!")) {
+      inIndicator = true;
+    } else if (atScalarStart && (ch === "[" || ch === "{")) {
+      flowDepth++;
+      atScalarStart = true;
+    } else if ((ch === "]" || ch === "}") && flowDepth > 0) {
+      flowDepth--;
+      atScalarStart = false;
+    } else if (ch === "," && flowDepth > 0) {
+      atScalarStart = true;
+    } else if (
+      ch === ":" &&
+      (next === undefined || /[\s'"[\]{,]/.test(next) || text[i - 1] === "'" || text[i - 1] === '"')
+    ) {
+      atScalarStart = true;
+    } else if (atScalarStart && (ch === "-" || ch === "?") && (next === undefined || /\s/.test(next))) {
+      atScalarStart = true;
+    } else {
+      atScalarStart = false;
+    }
+  }
+}
+
+function stripYamlLineComment(line: string): string {
+  let cut = line.length;
+  scanYamlUnquoted(line, 0, (ch, i) => {
+    if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
+      cut = i;
+      return true;
+    }
+  });
+  return line.slice(0, cut);
+}
+
+function splitYamlFlowItems(inner: string): string[] {
+  const items: string[] = [];
+  let start = 0;
+  scanYamlUnquoted(inner, 1, (ch, i, flowDepth) => {
+    if (ch === "," && flowDepth === 1) {
+      items.push(inner.slice(start, i));
+      start = i + 1;
+    }
+  });
+  items.push(inner.slice(start));
+  return items.map((item) => item.trim()).filter(Boolean);
+}
+
+function findYamlMapColon(text: string, initialFlowDepth: number): number {
+  let firstOutsideQuotes = -1;
+  let separator = -1;
+  scanYamlUnquoted(text, initialFlowDepth, (ch, i, flowDepth) => {
+    if (ch !== ":" || flowDepth !== initialFlowDepth) return;
+    if (firstOutsideQuotes < 0) firstOutsideQuotes = i;
+    const next = text[i + 1];
+    if (
+      next === undefined ||
+      /[\s'"[\]{,]/.test(next) ||
+      text[i - 1] === "'" ||
+      text[i - 1] === '"'
+    ) {
+      separator = i;
+      return true;
+    }
+  });
+  return separator >= 0 ? separator : firstOutsideQuotes;
+}
+
+function unquoteYamlScalar(val: string): string {
+  const trimmed = val.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replace(/''/g, "'").trim();
+  }
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1).replace(/\\(.)/g, "$1").trim();
+  }
+  return trimmed;
+}
+
+function parseMoonProjectDirs(root: string): string[] {
+  const wsPath = path.join(root, ".moon", "workspace.yml");
+  if (!fs.existsSync(wsPath)) return [];
+  let text: string;
+  try {
+    text = fs.readFileSync(wsPath, "utf8");
+  } catch {
+    return [];
+  }
+  const patterns: string[] = [];
+  const pushFlowList = (flow: string): void => {
+    for (const item of splitYamlFlowItems(flow.slice(1, -1))) {
+      const val = unquoteYamlScalar(item);
+      if (val) patterns.push(val);
+    }
+  };
+  const pushFlowMap = (flow: string): void => {
+    for (const item of splitYamlFlowItems(flow.slice(1, -1))) {
+      const colon = findYamlMapColon(item, 1);
+      if (colon < 0) continue;
+      const key = unquoteYamlScalar(item.slice(0, colon));
+      const rawVal = item.slice(colon + 1).trim();
+      if (key === "globFormat") continue;
+      if (key === "globs" && rawVal.startsWith("[") && rawVal.endsWith("]")) pushFlowList(rawVal);
+      else if (key === "sources" && rawVal.startsWith("{") && rawVal.endsWith("}")) pushFlowMap(rawVal);
+      else {
+        const val = unquoteYamlScalar(rawVal);
+        if (val) patterns.push(val);
+      }
+    }
+  };
+  let inProjects = false;
+  let flowBuffer = "";
+  let section: string | null = null;
+  let sectionIndent = -1;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = stripYamlLineComment(rawLine);
+    if (!line.trim()) continue;
+    if (flowBuffer) {
+      flowBuffer += ` ${line.trim()}`;
+      if (/[\]}]\s*$/.test(flowBuffer)) {
+        if (flowBuffer.startsWith("{")) pushFlowMap(flowBuffer);
+        else pushFlowList(flowBuffer);
+        flowBuffer = "";
+      }
+      continue;
+    }
+    const headerMatch = /^projects\s*:\s*(.*?)\s*$/.exec(line);
+    if (headerMatch) {
+      const flow = headerMatch[1]!;
+      if (!flow) {
+        inProjects = true;
+      } else if (flow.startsWith("[") && flow.endsWith("]")) {
+        pushFlowList(flow);
+        inProjects = false;
+      } else if ((flow.startsWith("[") && !flow.endsWith("]")) || (flow.startsWith("{") && !flow.endsWith("}"))) {
+        flowBuffer = flow;
+        inProjects = false;
+      } else if (flow.startsWith("{") && flow.endsWith("}")) {
+        pushFlowMap(flow);
+        inProjects = false;
+      }
+      continue;
+    }
+    if (!inProjects) continue;
+    if (!/^\s/.test(line) && !/^-\s/.test(line)) break;
+    const indent = line.length - line.trimStart().length;
+    const trimmed = line.trim();
+    const itemMatch = /^-\s*(.+?)\s*$/.exec(trimmed);
+    const mapColon = itemMatch ? -1 : findYamlMapColon(trimmed, 0);
+    const key = mapColon > 0 ? unquoteYamlScalar(trimmed.slice(0, mapColon)) : null;
+    const keyVal = mapColon > 0 ? trimmed.slice(mapColon + 1).trim() : "";
+    if (key && (key === "globs" || key === "sources" || key === "globFormat") && (section === null || indent <= sectionIndent)) {
+      section = key;
+      sectionIndent = indent;
+      if (key === "globs" && keyVal.startsWith("[") && keyVal.endsWith("]")) pushFlowList(keyVal);
+      else if (key === "sources" && keyVal.startsWith("{") && keyVal.endsWith("}")) pushFlowMap(keyVal);
+      continue;
+    }
+    if (section !== null && key && indent <= sectionIndent) {
+      section = null;
+      sectionIndent = -1;
+    }
+    if (section === "globFormat") continue;
+    if (section === "globs") {
+      const rawVal = itemMatch?.[1]?.trim();
+      if (rawVal) {
+        const val = unquoteYamlScalar(rawVal);
+        if (val) patterns.push(val);
+      }
+      continue;
+    }
+    if (section === "sources") {
+      if (keyVal) {
+        const val = unquoteYamlScalar(keyVal);
+        if (val) patterns.push(val);
+      }
+      continue;
+    }
+    const rawVal = (itemMatch?.[1] ?? (keyVal || undefined))?.trim();
+    if (!rawVal) continue;
+    const val = unquoteYamlScalar(rawVal);
+    if (val) patterns.push(val);
+  }
+  const dirs = new Set<string>();
+  for (const pat of patterns) {
+    if (pat.startsWith("/") || /^[A-Za-z]:[\\/]/.test(pat)) continue;
+    for (const expanded of expandWorkspacePattern(root, pat)) {
+      if (!expanded.split("/").includes("..")) dirs.add(expanded);
+    }
+  }
+  return [...dirs].sort();
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1275,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const moonDir of parseMoonProjectDirs(root)) {
+    candidate(`${moonDir}/src`);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
