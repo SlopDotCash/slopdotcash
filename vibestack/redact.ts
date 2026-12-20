@@ -110,6 +110,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     name: "private-key-pem",
     regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
+  { name: "zespan-api-key", regex: /\bzsp_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "deskwoot-api-key", regex: /\bdw_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "xquik-api-key", regex: /\bxq_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "unsourced-api-key", regex: /\bunsk_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
   {
