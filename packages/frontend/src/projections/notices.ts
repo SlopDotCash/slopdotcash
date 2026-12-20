@@ -77,7 +77,9 @@ const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {
 
 /** @throws {never} */
 export function noticePresentation(notice: Pick<InboxNotice, "kind" | "eventKey" | "subject" | "actionPath" | "pointsDisputeReceipt">): NoticePresentation {
-  return presentations[notice.kind](notice);
+  return Object.hasOwn(presentations, notice.kind)
+    ? presentations[notice.kind](notice)
+    : present(notice.subject.trim() || "Slop", "Notice", notice.actionPath === "/admin" ? "Open admin" : "Open Inbox");
 }
 
 /** @throws {never} */
