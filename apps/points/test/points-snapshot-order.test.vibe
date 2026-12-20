@@ -1,0 +1,16 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { ScoreEvent } from "../src/score/facts.vibe"
+import { compareExclusions, published } from "../src/score/snapshot.vibe"
+
+const event = (id: string, points: number, number: number) => ({ id, points, source: { number } }) as unknown as ScoreEvent
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Tied scored events and review exclusions order by ID code units, not the runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    assert.isTrue("U_kgDOZabc".localeCompare("U_kgDOaabc", "en") > 0)
+    assert.deepStrictEqual(published([event("U_kgDOaabc", 10, 7), event("U_kgDOZabc", 10, 7)]).map((item) => item.id), ["U_kgDOZabc", "U_kgDOaabc"])
+    assert.deepStrictEqual(published([event("U_kgDOZabc", 10, 7), event("U_kgDOaabc", 10, 3)]).map((item) => item.id), ["U_kgDOaabc", "U_kgDOZabc"])
+    assert.isTrue(compareExclusions({ pullRequestId: "U_kgDOZabc", reviewId: "U_kgDOaabc" }, { pullRequestId: "U_kgDOaabc", reviewId: "U_kgDOZabc" }) < 0)
+    assert.isTrue(compareExclusions({ pullRequestId: "U_kgDOaabc", reviewId: "U_kgDOZabc" }, { pullRequestId: "U_kgDOaabc", reviewId: "U_kgDOaabc" }) < 0)
+  })
+})
