@@ -413,8 +413,14 @@ export effect function runKeeper(scope: RunScope) {
   const body = config.projectIds.length === 0 ? { schemaVersion: "1", projects: [], restrictions: [] } : try registry(config)
   const results: KeeperResult[] = []
   const selected: RegistryProject[] = []
+  const projectsById = new Map<string, RegistryProject[]>()
+  for (const project of body.projects) {
+    const group = projectsById.get(project.id)
+    if (group === undefined) projectsById.set(project.id, [project])
+    else group.push(project)
+  }
   for (const id of config.projectIds) {
-    const matches = body.projects.filter((project) => project.id === id)
+    const matches = projectsById.get(id) ?? []
     const [match] = matches
     if (matches.length !== 1 || match === undefined) results.push({ projectId: id, vault: "", operation: "registry", state: "unavailable", error: PROJECT_MISSING })
     else selected.push(match)
