@@ -36,7 +36,8 @@ function safeSiteHref(site: string): string {
 
 /** @throws {never} */
 export function contentSecurityPolicy(nonce: string): string {
-  return `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  const script = /^[A-Za-z0-9+/_=-]+$/u.test(nonce) ? `script-src 'nonce-${nonce}'; ` : "";
+  return `default-src 'none'; style-src 'unsafe-inline'; ${script}base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
 /** @throws {never} */
