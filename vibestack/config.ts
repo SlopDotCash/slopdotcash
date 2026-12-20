@@ -995,13 +995,14 @@ function scanYamlUnquoted(
     } else if (
       scalarStart &&
       (ch === "&" || ch === "!") &&
-      /^(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))\s+['"\[{]/u.test(text.slice(i))
+      /^(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))\s+\S/u.test(text.slice(i))
     ) {
       // A YAML node property (anchor "&a" or tag "!!str") preceding a
-      // quoted/flow scalar: the scalar has not started yet, so the quote
-      // after the property still opens ("&a 'a # b/*'" keeps its " # ").
-      // A "!" glued to a pattern ("!apps/old") is not a property here
-      // because no quoted/flow scalar follows it after whitespace.
+      // quoted, flow, or plain scalar: the scalar has not started yet, so
+      // the quote after the property still opens ("&a 'a # b/*'" keeps
+      // its " # ") and a plain scalar's apostrophes stay literal
+      // ("&a it's/*"). A "!" glued to a pattern ("!apps/old") is not a
+      // property here because no scalar follows it after whitespace.
       // Consume the property token; scalarStart stays true.
       const property = /^(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))/u.exec(text.slice(i))!;
       i += property[0].length - 1;
@@ -1041,9 +1042,9 @@ function stripYamlComment(
 }
 
 function unquoteYamlScalar(raw: string): string {
-  // Strip a node property ("&a 'x/*'", "!!str 'x/*'") so the anchored/tagged
-  // quoted value itself is recovered.
-  const trimmed = raw.trim().replace(/^(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))\s+(?=['"])/u, "");
+  // Strip node properties ("&a 'x/*'", "!!str x/*", "&a !!str x/*") so the
+  // anchored/tagged scalar itself is recovered, quoted or plain.
+  const trimmed = raw.trim().replace(/^(?:(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))\s+)+/u, "");
   if (trimmed.length >= 2) {
     if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
       return trimmed.slice(1, -1).replace(/''/g, "'");
