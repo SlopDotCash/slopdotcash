@@ -13,7 +13,7 @@ const disputeKey = "slopbot-points-dispute:";
 const reportQueueKey = "security-queue:";
 
 function present(sender: string, title: string, action: string): NoticePresentation {
-  return { sender, title, action };
+  return { sender: sender.trim() || "Slop", title: title.trim(), action };
 }
 
 const project = (title: string, action = "Open project") => (n: Notice) => present(n.subject, title, action);
@@ -46,7 +46,7 @@ const presentations: Readonly<Record<NotificationKind, (n: Notice) => NoticePres
   award_reserved: (n) => present(n.subject, n.eventKey.startsWith("award-unclaimed:") ? "Award waiting for you" : "Award reserved", "Open payouts"),
   payment_paid: project("Payment paid", "Open payouts"),
   payout_held: project("Payout held", "Open payouts"),
-  wallet_changed: (n) => present("Wallets", `${n.subject} wallet added`, "Review wallets"),
+  wallet_changed: (n) => present("Wallets", n.subject ? `${n.subject} wallet added` : "Wallet added", "Review wallets"),
   project_quarantined: restricted("Quarantined"),
   project_banned: restricted("Banned"),
   reinstatement_requested: project("Reinstatement in review"),
@@ -54,8 +54,8 @@ const presentations: Readonly<Record<NotificationKind, (n: Notice) => NoticePres
   reinstatement_denied: project("Reinstatement denied"),
   reinstatement_review: project("Review reinstatement", "Open admin"),
   payout_exception: payoutException,
-  security_case: (n) => present("Security", `Case ${n.subject.slice(-8)} updated`, "Open security cases"),
-  security_report_received: (n) => present("Security", `Report ${n.subject.slice(-8)} received`, "Open security cases"),
+  security_case: (n) => present("Security", n.subject ? `Case ${n.subject.slice(-8)} updated` : "Case updated", "Open security cases"),
+  security_report_received: (n) => present("Security", n.subject ? `Report ${n.subject.slice(-8)} received` : "Report received", "Open security cases"),
   slopbot_appeal_review: (n) =>
     n.eventKey.startsWith(disputeKey)
       ? present("Slopbot", n.pointsDisputeReceipt ? "Points dispute filed" : "Points dispute to review", "Open Points review")
@@ -77,7 +77,7 @@ const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {
 
 /** @throws {never} */
 export function noticePresentation(notice: Pick<InboxNotice, "kind" | "eventKey" | "subject" | "actionPath" | "pointsDisputeReceipt">): NoticePresentation {
-  return presentations[notice.kind](notice);
+  return presentations[notice.kind]({ ...notice, subject: notice.subject.trim() });
 }
 
 /** @throws {never} */
