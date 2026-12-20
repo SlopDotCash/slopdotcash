@@ -962,6 +962,40 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseLernaPackageDirs(root: string): string[] {
+  const lernaPath = path.join(root, "lerna.json");
+  if (!fs.existsSync(lernaPath)) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(lernaPath, "utf8"));
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+  const record = parsed as Record<string, unknown>;
+  if (record.useWorkspaces === true) return [];
+  const rawPackages = Array.isArray(record.packages)
+    ? record.packages.filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+    : ["packages/*"];
+  const excluded = new Set<string>();
+  for (const pat of rawPackages) {
+    const clean = pat.trim();
+    if (!clean.startsWith("!")) continue;
+    for (const expanded of expandWorkspacePattern(root, clean.slice(1))) excluded.add(expanded);
+  }
+  const dirs = new Set<string>();
+  for (const pat of rawPackages) {
+    const clean = pat.trim();
+    if (clean.startsWith("!")) continue;
+    for (const pkgDir of expandWorkspacePattern(root, clean)) {
+      if (!excluded.has(pkgDir) && ![...excluded].some((ex) => pkgDir.startsWith(`${ex}/`))) {
+        dirs.add(pkgDir);
+      }
+    }
+  }
+  return [...dirs].sort();
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1083,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const lernaDir of parseLernaPackageDirs(root)) {
+    candidate(`${lernaDir}/src`);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
