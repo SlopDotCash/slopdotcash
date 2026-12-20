@@ -279,9 +279,6 @@ export async function runCli(options: RunCliOptions): Promise<number> {
   const byName = new Map(options.commands.map((cmd) => [cmd.name, cmd]));
   const { json, help, rest } = extractGlobalFlags(options.argv, byName);
   const [first, ...tail] = rest;
-  // "help" reads its tail raw, so drop the CLI's own "--" passthrough
-  // marker (extractGlobalFlags pushes it into rest verbatim): it means
-  // "positionals start here", it is not itself a positional.
   const helpTail = [...tail];
   const passthroughIndex = helpTail.indexOf("--");
   if (passthroughIndex >= 0) helpTail.splice(passthroughIndex, 1);
@@ -297,10 +294,6 @@ export async function runCli(options: RunCliOptions): Promise<number> {
 
   if (first === "help") {
     const targetName = helpTail[0] ?? "";
-    // Report the first fault in argv order: an extra positional before a
-    // second "--" is named first ("help status extra -- --" faults on
-    // "extra"), while a duplicate marker before the command name is the
-    // earlier fault ("help -- -- status" faults on "--", not "status").
     const markerIndex = helpTail.indexOf("--");
     if (helpTail.length > 1 && helpTail[1] !== "--" && (markerIndex < 0 || markerIndex > 1)) {
       emitFailure(options.io, json, "help", `Unexpected positional argument "${helpTail[1]}". Pass one command name to "help".`);
