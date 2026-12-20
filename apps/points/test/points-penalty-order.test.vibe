@@ -1,0 +1,58 @@
+// spec/points/penalties.md, "Story: Debit an eligible author once per pull request"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"
+import { assert, it } from "@effect/vitest"
+import type { Registry } from "../src/client/snapshot/checks.vibe"
+import type { PublishedPenalty, ScoreEvent } from "../src/client/snapshot/schema.vibe"
+import { comparePenaltyOrder as comparePublishedPenaltyOrder, penaltyDeductions } from "../src/client/snapshot/shares.vibe"
+import type { Penalty } from "../src/score/facts.vibe"
+import { comparePenaltyOrder } from "../src/score/penalties.vibe"
+
+const published = (occurredAt: string, id: string) => ({ occurredAt, id }) as unknown as PublishedPenalty
+const scored = (occurredAt: string, id: string) => ({ occurredAt, id }) as unknown as Penalty
+
+it('Penalties apply oldest first by instant, and same-instant ties break by penalty ID code units, on both the scoring and the client recomputation (spec/points/penalties.md, "Story: Debit an eligible author once per pull request")', () => {
+  const plain = published("2026-12-01T10:00:00Z", "PR_kwDOB2")
+  const fractional = published("2026-12-01T10:00:00.500Z", "PR_kwDOa1")
+  assert.isTrue(comparePublishedPenaltyOrder(plain, fractional) < 0)
+  assert.isTrue(comparePublishedPenaltyOrder(fractional, plain) > 0)
+  assert.isTrue(comparePenaltyOrder(scored("2026-12-01T10:00:00Z", "PR_kwDOB2"), scored("2026-12-01T10:00:00.500Z", "PR_kwDOa1")) < 0)
+  const lower = published("2026-12-01T10:00:00.000Z", "PR_kwDOa1")
+  const upper = published("2026-12-01T10:00:00.000Z", "PR_kwDOB2")
+  assert.isTrue(comparePublishedPenaltyOrder(upper, lower) < 0)
+  assert.isTrue(comparePublishedPenaltyOrder(lower, upper) > 0)
+  assert.isTrue(comparePenaltyOrder(scored("2026-12-01T10:00:00.000Z", "PR_kwDOB2"), scored("2026-12-01T10:00:00.000Z", "PR_kwDOa1")) < 0)
+  const later = published("2026-12-02T10:00:00.000Z", "PR_kwDOa1")
+  assert.isTrue(comparePublishedPenaltyOrder(plain, later) < 0)
+})
+
+it(`The per-penalty applied debit follows the instant order when the month credits cover only part of the debits (spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order")`, () => {
+  const registry = {
+    byId: new Map([["owner/repo", { projectId: "project-1" }]]),
+    targets: [],
+    projectIds: ["project-1"],
+    receipts: [],
+  } as unknown as Registry
+  const actor = { id: "U_actor" }
+  const events = [{ actor, repository: "owner/repo", occurredAt: "2026-12-01T09:00:00Z", points: 1, scoreThirds: 3 }] as unknown as ReadonlyArray<ScoreEvent>
+  const earlier = { id: "PR_kwDOB2", actor, repository: "owner/repo", occurredAt: "2026-12-01T10:00:00Z", debitThirds: 2 } as unknown as PublishedPenalty
+  const fractional = { id: "PR_kwDOa1", actor, repository: "owner/repo", occurredAt: "2026-12-01T10:00:00.500Z", debitThirds: 2 } as unknown as PublishedPenalty
+  const deductions = penaltyDeductions(registry, events, [fractional, earlier])
+  assert.strictEqual(deductions.byPenalty.get("PR_kwDOB2"), 2)
+  assert.strictEqual(deductions.byPenalty.get("PR_kwDOa1"), 1)
+  assert.strictEqual(deductions.byActor.get("U_actor"), 3)
+})
+
+it('A penalty whose timestamp spelling names no instant sorts after every penalty that names one, on both penalty paths, so the applied order never depends on the input order (spec/points/penalties.md, "Story: Debit an eligible author once per pull request")', () => {
+  const unreadable = published("not-a-timestamp", "PR_kwDOm1")
+  const earlier = published("2026-12-01T10:00:10Z", "PR_kwDOz2")
+  const later = published("2026-12-01T10:00:20Z", "PR_kwDOa3")
+  assert.isTrue(comparePublishedPenaltyOrder(earlier, unreadable) < 0)
+  assert.isTrue(comparePublishedPenaltyOrder(unreadable, later) > 0)
+  assert.isTrue(comparePenaltyOrder(scored("not-a-timestamp", "PR_kwDOa1"), scored("2026-12-01T10:00:10Z", "PR_kwDOz2")) > 0)
+  assert.isTrue(comparePublishedPenaltyOrder(published("also-not-a-timestamp", "PR_kwDOb1"), published("not-a-timestamp", "PR_kwDOa1")) > 0)
+  const orders = [
+    [unreadable, earlier, later],
+    [later, unreadable, earlier],
+    [earlier, later, unreadable],
+  ]
+  for (const order of orders) assert.deepStrictEqual([...order].sort(comparePublishedPenaltyOrder).map(({ id }) => id), ["PR_kwDOz2", "PR_kwDOa3", "PR_kwDOm1"])
+})
