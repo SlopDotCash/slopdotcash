@@ -4,7 +4,7 @@ import type { PublicVaultPayment } from "@repo/ports/settlement"
 import type { Award, Revision as Row } from "../src/kernels/records/canonical.ts"
 import { pointKey } from "../src/kernels/records/ids.vibe"
 import { type Store, storeOf } from "../src/journal/ledger.vibe"
-import { recognizePayouts } from "../src/payoutRecognition/awards.vibe"
+import { recognizePayouts, vaultRecognitions } from "../src/payoutRecognition/awards.vibe"
 import { type ActorVaultPayments, type PayoutActor, loadVaultPayouts, paymentValid } from "../src/payoutRecognition/vault.vibe"
 import { missingPaymentPage, movedPaymentPage, page, slopCash, unavailablePaymentPage, unreachablePaymentPage } from "./support/vaultPayments.ts"
 
@@ -153,5 +153,37 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
       paged: { actors: 1, payments: 101, urls: [actorPayments, `${actorPayments}?after=100&through=101`] },
       faults: { refused: true, distinct: 5 },
     }))
+  })
+
+  it.effect(`Recognize the earliest same-day vault payment (spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month")`, () => effect {
+    const earlier = { ...payment, id: `base-mainnet:${payment.transactionId}:0` }
+    const transactionId = `0x${"a".repeat(64)}`
+    const later = { ...payment, transactionId, id: `base-mainnet:${transactionId}:0`, indexedAt: "2026-11-16T16:01:00.000Z" }
+    const result = try recognizedRows(try emptyStore(), [{ actor, payments: [earlier, later] }])
+    try Effect.try(() => {
+      assert.strictEqual(result.appended, 1)
+      assert.strictEqual(result.rows[0]?.award.occurredAt, earlier.indexedAt)
+    })
+  })
+
+  it.effect(`Tied vault indexing instants use payment ID order (spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month")`, () => effect {
+    const tied = (prefix: string, netBase: string): PublicVaultPayment => {
+      const transactionId = `${prefix}${"2".repeat(86)}`
+      return {
+        id: `solana-mainnet:${transactionId}:0`,
+        projectId: "asi",
+        network: "solana-mainnet",
+        chain: "solana",
+        assetAddress: "asset",
+        assetDecimals: 6,
+        netBase,
+        contributionMonth: "2026-10",
+        transactionId,
+        indexedAt,
+      }
+    }
+    const rows = try vaultRecognitions([{ actor, payments: [tied("a", "200"), tied("A", "100")] }], "fixture")
+    const amounts = rows.flatMap((row) => row.kind === "vault" ? [row.vault.netBase] : [])
+    try Effect.try(() => assert.deepStrictEqual(amounts, [100, 200]))
   })
 })

@@ -2,7 +2,24 @@ import { GitHub } from "@repo/platform/github"
 import type { Revision } from "../../kernels/records/canonical.ts"
 import type { RepositoryMerge } from "./mergedRepository.vibe"
 import { type AuditedSource, isIso, pullUrl, refusal, shaPattern } from "./packet.vibe"
+import { millisOf } from "@repo/platform/clock"
+import { compareCodeUnits } from "../../client/snapshot/checks.vibe"
 import { latestOf } from "./replay/latest.vibe"
+
+const instant = (value: string) => value === "" ? Number.NEGATIVE_INFINITY : millisOf(value)
+
+const order = (value: string) => {
+  const millis = instant(value)
+  return Number.isNaN(millis) ? Number.POSITIVE_INFINITY : millis
+}
+
+export function earlierPartition(bound: ReadonlyArray<NativeCarrierEarlierSource>, through: string) {
+  const cutoff = order(through)
+  return {
+    sources: bound.filter(({ mergedAt }) => order(mergedAt) <= cutoff),
+    laterCandidates: bound.filter(({ mergedAt }) => order(mergedAt) > cutoff),
+  }
+}
 
 export interface NativeCarrierBaseline {
   readonly baselineDigest: string
@@ -92,7 +109,7 @@ effect function archivedApproval(repository: string, sourceId: string, sourceUrl
 
 export effect function earlierPositiveOf(projectId: string, repository: string, baseline: NativeCarrierBaseline,
   merged: ReadonlyArray<RepositoryMerge>, acceptedSha: string, terminalSources: ReadonlyArray<AuditedSource>) {
-  const through = terminalSources.reduce((latest, source) => source.mergedAt > latest ? source.mergedAt : latest, "")
+  const through = terminalSources.reduce((latest, source) => instant(source.mergedAt) > instant(latest) ? source.mergedAt : latest, "")
   const memberIds = new Set(terminalSources.map(({ id }) => id))
   const official = new Map(merged.map((source) => [source.id, source] as const))
   const officialNumbers = new Set(merged.map(({ number }) => number))
@@ -108,7 +125,7 @@ export effect function earlierPositiveOf(projectId: string, repository: string, 
   for (const [id, shares] of bySource) {
     if (!shares.some(({ award }) => award.amount > 0)) continue
     let source: Pick<RepositoryMerge, "id" | "number" | "mergedAt" | "acceptedSha"> | undefined = official.get(id)
-    if (source === undefined && shares.every(({ award }) => isIso(award.occurredAt) && award.occurredAt > through)) {
+    if (source === undefined && shares.every(({ award }) => isIso(award.occurredAt) && instant(award.occurredAt) > instant(through))) {
       source = try archivedApproval(repository, id, shares[0]?.award.sourceUrl ?? "", officialNumbers)
     }
     if (source?.acceptedSha === acceptedSha) throw refusal("A positive Points source is missing from same-terminal membership")
@@ -118,12 +135,11 @@ export effect function earlierPositiveOf(projectId: string, repository: string, 
       throw refusal("Positive Points source differs from the official merged repository")
     }
     const awards = shares.map(({ id: revisionId, award: { key, amount, occurredAt } }) => ({ key, revisionId, amount, occurredAt }))
-      .sort((left, right) => left.key.localeCompare(right.key))
+      .sort((left, right) => compareCodeUnits(left.key, right.key))
     bound.push({ id: source.id, number: source.number, mergedAt: source.mergedAt, acceptedSha: source.acceptedSha, awards })
   }
-  bound.sort((left, right) => left.mergedAt.localeCompare(right.mergedAt) || left.number - right.number)
+  bound.sort((left, right) => order(left.mergedAt) - order(right.mergedAt) || left.number - right.number)
   return { baselineDigest: baseline.baselineDigest, baselineRevisionCount: baseline.revisions.length,
-    sources: bound.filter(({ mergedAt }) => mergedAt <= through),
-    laterCandidates: bound.filter(({ mergedAt }) => mergedAt > through),
+    ...earlierPartition(bound, through),
   } satisfies NativeCarrierEarlierPositive
 }

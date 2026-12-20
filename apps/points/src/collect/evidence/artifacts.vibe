@@ -1,5 +1,6 @@
 // spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"
 import { millisOf } from "@repo/platform/clock"
+import { compareCodeUnits } from "../../client/snapshot/checks.vibe"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type EvidenceCategory, type VerifiedArtifact, assessEvidence } from "../../kernels/scoring/evidence.ts"
 import { type Actor, isBot, sameActor } from "../../score/facts.vibe"
@@ -536,7 +537,7 @@ export function evidenceVerificationCandidates(pullRequests: ReadonlyArray<PullR
     const artifactCount = planReferencedArtifacts(source.body, scoreEvidenceRows, { repositories, allowedArtifactKinds: scoreArtifactKinds }).uniqueArtifactCount
     if (artifactCount > 0) candidates.push({ pullRequest, source, artifactCount })
   }
-  return candidates.sort((left, right) => left.pullRequest.id.localeCompare(right.pullRequest.id) || left.source.id.localeCompare(right.source.id))
+  return candidates.sort((left, right) => compareCodeUnits(left.pullRequest.id, right.pullRequest.id) || compareCodeUnits(left.source.id, right.source.id))
 }
 
 function unavailableMessage(unavailable: ReadonlyArray<UnavailableEvidenceArtifact>) {
@@ -553,15 +554,15 @@ function artifactIdentity(url: string) {
 function pullRequestRanks(pullRequests: ReadonlyArray<PullRequestRecord>) {
   const ordered = [...pullRequests].sort((left, right) =>
     Number(left.mergedAt === null) - Number(right.mergedAt === null)
-      || (left.mergedAt ?? left.updatedAt).localeCompare(right.mergedAt ?? right.updatedAt)
+      || millisOf(left.mergedAt ?? left.updatedAt) - millisOf(right.mergedAt ?? right.updatedAt)
       || left.number - right.number
-      || left.id.localeCompare(right.id))
+      || compareCodeUnits(left.id, right.id))
   return new Map(ordered.map((pullRequest, index) => [pullRequest.id, index] as const))
 }
 
 function uniqueVerifiedEvidence(artifacts: ReadonlyArray<VerifiedEvidence>, pullRequests: ReadonlyArray<PullRequestRecord>) {
   const pullRank = pullRequestRanks(pullRequests)
-  const identities = [...new Set(artifacts.map((artifact) => artifact.artifactIdentity))].sort((left, right) => left.localeCompare(right))
+  const identities = [...new Set(artifacts.map((artifact) => artifact.artifactIdentity))].sort(compareCodeUnits)
   const identityRank = new Map(identities.map((identity, index) => [identity, index] as const))
   const key = (artifact: VerifiedArtifact) => `${artifact.pullRequestId}\u0000${artifact.sourceId}\u0000${artifact.category}\u0000${artifact.artifactIdentity}`
   const byKey = new Map(artifacts.map((artifact) => [key(artifact), artifact] as const))
@@ -578,8 +579,8 @@ export effect function verifyPullRequestEvidence(pullRequests: ReadonlyArray<Pul
   const byTrust = [...candidates].sort((left, right) =>
     Number(left.pullRequest.mergedAt === null) - Number(right.pullRequest.mergedAt === null)
       || left.artifactCount - right.artifactCount
-      || left.pullRequest.id.localeCompare(right.pullRequest.id)
-      || left.source.id.localeCompare(right.source.id))
+      || compareCodeUnits(left.pullRequest.id, right.pullRequest.id)
+      || compareCodeUnits(left.source.id, right.source.id))
   const selected: EvidenceCandidate[] = []
   let selectedArtifactCount = 0
   for (const candidate of byTrust) {
@@ -636,9 +637,9 @@ export effect function verifyPullRequestEvidence(pullRequests: ReadonlyArray<Pul
     .flatMap((verdict) => verdict.artifacts)
     .filter((artifact) => !failed.has(`${artifact.pullRequestId}\u0000${artifact.category}`))
     .sort((left, right) =>
-      left.pullRequestId.localeCompare(right.pullRequestId)
-        || left.sourceId.localeCompare(right.sourceId)
-        || left.category.localeCompare(right.category)
-        || left.artifactIdentity.localeCompare(right.artifactIdentity))
+      compareCodeUnits(left.pullRequestId, right.pullRequestId)
+        || compareCodeUnits(left.sourceId, right.sourceId)
+        || compareCodeUnits(left.category, right.category)
+        || compareCodeUnits(left.artifactIdentity, right.artifactIdentity))
   return { artifacts: uniqueVerifiedEvidence(remotelyVerified, pullRequests), status, sourceCount: candidates.length, artifactCount } satisfies PullRequestEvidence
 }

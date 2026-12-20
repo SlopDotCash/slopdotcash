@@ -1,4 +1,6 @@
 // spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"; spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"
+import { millisOf } from "@repo/platform/clock"
+import { compareCodeUnits } from "../../client/snapshot/checks.vibe"
 import { Graphql, ensureStartingBudget, executeNodeBatch, graphqlPageSize, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
 import { type SearchStats, collectSearch, searchRange } from "../../ingestion/search.vibe"
 import { collectReviewCensus, presentNodes, type ReviewCensus } from "../../census/reviews.vibe"
@@ -391,7 +393,7 @@ export interface HydrationPlan {
 
 export function selectDetailedMergedPullRequestIds(candidates: ReadonlyArray<HydrationCandidate>, verificationFromMs: number, reviewedPullRequestIds: ReadonlySet<string> = new Set()): ReadonlySet<string> {
   const ordered = [...candidates].sort((left, right) =>
-    right.outcome.mergedAt.localeCompare(left.outcome.mergedAt) || right.outcome.number - left.outcome.number || left.outcome.id.localeCompare(right.outcome.id))
+    millisOf(right.outcome.mergedAt) - millisOf(left.outcome.mergedAt) || right.outcome.number - left.outcome.number || compareCodeUnits(left.outcome.id, right.outcome.id))
   const groupOf = new Map<string, number>()
   const groups: number[] = []
   const reviewed: boolean[] = []

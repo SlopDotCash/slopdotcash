@@ -1,9 +1,11 @@
 // spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"; spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/journal.md, "Payout recognition is appended once per recipient, project and cycle"
+import { millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import type { PublicVaultPayment } from "@repo/ports/settlement"
 import type { Award, Revision as Row } from "../kernels/records/canonical.ts"
 import { pointKey } from "../kernels/records/ids.vibe"
 import { instantOf } from "../kernels/records/instants.ts"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import { type Store, advanceTo, command, hold } from "../journal/ledger.vibe"
 import { appended, commit, flush, rowsOf, sendAll } from "../journal/rows.vibe"
 import type { Event } from "../../gen/points__journal.effect.vibe"
@@ -93,7 +95,7 @@ function indexProblem(index: PaidCycleIndex) {
   for (let position = 1; position < index.cycles.length; position += 1) {
     const previous = index.cycles[position - 1]
     const current = index.cycles[position]
-    if (previous !== undefined && current !== undefined && (previous.cycleId < current.cycleId || (previous.cycleId === current.cycleId && previous.projectId.localeCompare(current.projectId) > 0))) return "the cycle index is not canonically ordered"
+    if (previous !== undefined && current !== undefined && (previous.cycleId < current.cycleId || (previous.cycleId === current.cycleId && compareCodeUnits(previous.projectId, current.projectId) > 0))) return "the cycle index is not canonically ordered"
   }
   return index.cycles.map(cycleProblem).find((problem) => problem !== undefined)
 }
@@ -161,7 +163,11 @@ function netOf(netBase: string) {
 }
 
 function byIndexing(left: PublicVaultPayment, right: PublicVaultPayment) {
-  return left.indexedAt.localeCompare(right.indexedAt) || left.id.localeCompare(right.id)
+  const leftAt = millisOf(left.indexedAt)
+  const rightAt = millisOf(right.indexedAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return leftAt - rightAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return compareCodeUnits(left.id, right.id)
 }
 
 export effect function vaultRecognitions(vaults: ReadonlyArray<ActorVaultPayments>, digest: string) {
