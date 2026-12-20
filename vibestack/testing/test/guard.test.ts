@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites electronics tools", () => {
+describe("shellWrites electronics tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file an electronics design tool writes", () => {
     const cases: [string, string[]][] = [
     ["echo x > gen/f", ["/repo/gen/f"]],
