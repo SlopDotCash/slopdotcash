@@ -237,7 +237,14 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
 }
 
 function wellFormedWoff2(bytes: Uint8Array): boolean {
-  return bytes.length >= 48 && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
+  if (bytes.length < 48 || uint32(bytes, 0) !== 0x774f4632 || uint32(bytes, 8) !== bytes.length || uint16(bytes, 12) === 0 || uint16(bytes, 14) !== 0) return false;
+  if (uint32(bytes, 16) === 0 || uint32(bytes, 20) === 0 || 48 + uint32(bytes, 20) > bytes.length) return false;
+  for (const [offsetAt, lengthAt] of [[28, 32], [40, 44]] as const) {
+    const offset = uint32(bytes, offsetAt);
+    const length = uint32(bytes, lengthAt);
+    if (length === 0 ? offset !== 0 : offset < 48 || offset + length > bytes.length) return false;
+  }
+  return true;
 }
 
 const IMAGE_FORMATS = [
