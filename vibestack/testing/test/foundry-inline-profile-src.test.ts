@@ -70,6 +70,12 @@ describe("foundry inline profile src (spec/governance.md, \"Story: Complete the 
       expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.writeFileSync(path.join(root, "foundry.toml"), 'profile.default = { note = """a \\""" } still a string""", src = "contracts" }\n');
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "foundry.toml"), '["profile.default"]\nsrc = "contracts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "foundry.toml"), "['profile.default']\nsrc = \"contracts\"\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "foundry.toml"), '["profile"."default"]\nsrc = "contracts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
