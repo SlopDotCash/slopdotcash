@@ -1009,11 +1009,11 @@ function parseCocoaPodsLocalPodDirs(root: string): string[] {
         if (ch === "(") depth++;
         else if (ch === ")" && --depth === 0) { end++; break; }
       } else if (ch === "\n") {
-        if (!/,\s*$/.test(stripped.slice(start, end))) break;
+        if (!/(?:,|=>|\\)\s*$/.test(stripped.slice(start, end))) break;
       }
     }
     const statement = stripped.slice(start, end);
-    const match = /:path\s*=>\s*['"]([^'"]+)['"]/.exec(statement) ?? /\bpath:\s*['"]([^'"]+)['"]/.exec(statement);
+    const match = /:path\s*=>\s*(?:\\\s*)?['"]([^'"]+)['"]/.exec(statement) ?? /\bpath:\s*(?:\\\s*)?['"]([^'"]+)['"]/.exec(statement);
     const raw = match?.[1]?.trim();
     if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
     const rel = normalizeRelPosix(raw);
