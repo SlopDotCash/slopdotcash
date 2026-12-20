@@ -1,7 +1,7 @@
 // spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
 import { assert, describe, it } from "@effect/vitest";
 import { sha256Of } from "../src/git/bytes.ts";
-import { mergeResolutionLineCounts } from "../src/git/lineCounts.ts";
+import { mergeResolutionLineCounts, mergeResolutionMatches } from "../src/git/lineCounts.ts";
 
 const oid = (character: string) => character.repeat(40);
 const commit = { sha: oid("a"), parents: [{ sha: oid("b") }, { sha: oid("c") }] };
@@ -37,6 +37,31 @@ describe("mergeResolutionLineCounts", () => {
         emptyHunk: null,
         changed: [{ path: "witness.txt", additions: 1, deletions: 1 }],
       },
+    );
+  });
+});
+
+describe("mergeResolutionMatches", () => {
+  const resolution = (commitSha: string, parents: string[]) => ({
+    commitSha,
+    parents,
+    gitVersion: "git version 2.56.0",
+    automaticTree: oid("d"),
+    resolvedTree: oid("d"),
+    hadConflicts: false,
+    patch: "",
+    patchSha256: sha256Of(""),
+    paths: [],
+  });
+
+  it('matches only a commit and parents named by object ids (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => {
+    assert.deepStrictEqual(
+      {
+        named: mergeResolutionMatches(resolution(oid("a"), [oid("b"), oid("c")]), commit),
+        commitNotAnOid: mergeResolutionMatches(resolution("merge", [oid("b"), oid("c")]), { sha: "merge", parents: commit.parents }),
+        parentsNotOids: mergeResolutionMatches(resolution(oid("a"), ["left", "right"]), { sha: oid("a"), parents: [{ sha: "left" }, { sha: "right" }] }),
+      },
+      { named: true, commitNotAnOid: false, parentsNotOids: false },
     );
   });
 });
