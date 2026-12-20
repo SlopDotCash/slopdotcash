@@ -26,7 +26,10 @@ function leftOutItems(): LeftOut {
   const left = new Set<string>()
   return {
     sight: (id, repositoryNodeId, atMs, createdMs) => {
-      if (atMs !== undefined || !sightings.has(id)) sightings.set(id, { repositoryNodeId, atMs, createdMs })
+      const known = sightings.get(id)
+      const at = atMs !== undefined && Number.isFinite(atMs) ? atMs : undefined
+      const created = createdMs !== undefined && Number.isFinite(createdMs) ? createdMs : known?.createdMs
+      if (at !== undefined || known === undefined) sightings.set(id, { repositoryNodeId, atMs: at, createdMs: created })
     },
     leave: (ids) => {
       for (const id of ids) left.add(id)
