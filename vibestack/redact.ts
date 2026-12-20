@@ -110,6 +110,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     name: "private-key-pem",
     regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
+  { name: "justemails-api-key", regex: /\bje_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "humanize-ai-pro-api-key", regex: /\bhmai_ak_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "zaun-api-key", regex: /\bzaun_(?:scan_|ingest_)?[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "agentinbox-api-key", regex: /\baik_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
   {
