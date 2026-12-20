@@ -53,4 +53,18 @@ describe("pants source roots discovery (spec/governance.md, \"Story: Complete th
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("honours a negation nested under a broader include", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pants-nested-neg-"));
+    try {
+      for (const dir of ["libs/one", "libs/legacy"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "client.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "libs", "top.py"), "x = 1\n");
+      fs.writeFileSync(path.join(root, "pants.toml"), "[source]\nroot_patterns = [\"/libs\", \"-libs/legacy\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
