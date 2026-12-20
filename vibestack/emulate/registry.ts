@@ -1111,9 +1111,34 @@ function parseHardhatSourcesDir(root: string): string | undefined {
     return undefined;
   }
   const masked = maskHardhatStrings(text);
-  const pathsMatch = /(?:\bpaths|["'`]paths["'`])\s*:\s*\{/.exec(masked);
+  let searchFrom = 0;
+  let searchTo = masked.length;
+  const exportRe = /\bmodule\s*\.\s*exports\s*=|\bexport\s+default\b/g;
+  let exportMatch: RegExpExecArray | null = null;
+  for (let m = exportRe.exec(masked); m; m = exportRe.exec(masked)) exportMatch = m;
+  if (exportMatch) {
+    const rest = masked.slice(exportMatch.index + exportMatch[0].length);
+    const ident = /^\s*([A-Za-z_$][\w$]*)\s*(?:(?:as|satisfies)\b[^;]*)?(?:;|$)/.exec(rest);
+    const braceAt = rest.indexOf("{");
+    const semiAt = rest.indexOf(";");
+    if (ident?.[1]) {
+      const def = new RegExp(`\\b(?:const|let|var)\\s+${ident[1]}\\b[^=;]*=\\s*(?:[A-Za-z_$][\\w$.]*\\s*\\(\\s*)?\\{`).exec(masked);
+      if (!def) return "contracts";
+      searchFrom = def.index + def[0].length - 1;
+    } else if (braceAt >= 0 && (semiAt < 0 || braceAt < semiAt)) {
+      searchFrom = exportMatch.index + exportMatch[0].length + braceAt;
+    } else {
+      return "contracts";
+    }
+    let depth = 0;
+    for (let i = searchFrom; i < masked.length; i++) {
+      if (masked[i] === "{") depth++;
+      else if (masked[i] === "}" && --depth === 0) { searchTo = i + 1; break; }
+    }
+  }
+  const pathsMatch = /(?:\bpaths|["'`]paths["'`])\s*:\s*\{/.exec(masked.slice(searchFrom, searchTo));
   if (pathsMatch) {
-    const start = pathsMatch.index + pathsMatch[0].length;
+    const start = searchFrom + pathsMatch.index + pathsMatch[0].length;
     let depth = 1;
     let end = start;
     for (; end < masked.length && depth > 0; end++) {
