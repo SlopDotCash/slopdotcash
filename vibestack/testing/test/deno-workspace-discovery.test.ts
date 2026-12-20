@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { auditExternalServices } from "../../emulate/registry.ts";
 
-describe("deno workspace discovery", () => {
+describe("deno workspace discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
   it("discovers deno.json workspace members", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-deno-ws-"));
     try {
