@@ -11,9 +11,14 @@ const recordRefused = "The trace qualification feed has an invalid record"
 
 export type Qualification = TraceQualification
 
+export function cursorRepeated(seen: ReadonlySet<string>, next: string) {
+  return next === "" || seen.has(next)
+}
+
 export effect function traceQualifications(timeoutMs = feedTimeoutMs) {
   const found: Qualification[] = []
   const runs = new Set<string>()
+  const cursors = new Set<string>()
   let cursor: string | null = null
   for (let page = 0; page < maximumPages; page += 1) {
     const url = cursor === null ? traceQualificationFeedUrl : `${traceQualificationFeedUrl}?cursor=${encodeURIComponent(cursor)}`
@@ -25,7 +30,8 @@ export effect function traceQualifications(timeoutMs = feedTimeoutMs) {
       found.push(row)
     }
     if (answer.nextCursor === null) return found
-    if (answer.nextCursor === cursor) throw new FeedRefused({ feed: traceFeed, reason: "The trace qualification feed repeats its cursor" })
+    if (cursorRepeated(cursors, answer.nextCursor)) throw new FeedRefused({ feed: traceFeed, reason: "The trace qualification feed repeats its cursor" })
+    cursors.add(answer.nextCursor)
     cursor = answer.nextCursor
   }
   throw new FeedRefused({ feed: traceFeed, reason: "The trace qualification feed exceeds its page bound" })
