@@ -39,7 +39,7 @@ export function selected(filter: ArchiveFilter, key: FilterKey): string {
 
 /** @throws {never} */
 function recordOf(cycle: CycleIndexEntry): CycleRecord {
-  return { project: cycle.projectId, month: cycle.cycleId, cycleState: cycle.state };
+  return { project: cycle.projectId.trim(), month: cycle.cycleId.trim(), cycleState: cycle.state.trim() };
 }
 
 /** @throws {never} */
@@ -52,7 +52,7 @@ export function archiveView(all: ReadonlyArray<CycleIndexEntry> | undefined, req
   const cycles = all ?? [];
   const records = cycles.map(recordOf);
   const filter = keptFilter(records, requested, all !== undefined);
-  const distinct = (pick: (cycle: CycleIndexEntry) => string) => [...new Set(cycles.map(pick))];
+  const distinct = (pick: (cycle: CycleIndexEntry) => string) => [...new Set(cycles.map((cycle) => pick(cycle).trim()).filter((value) => value !== ""))];
   const options = { project: distinct((cycle) => cycle.projectId), month: distinct((cycle) => cycle.cycleId), state: distinct((cycle) => cycle.state) };
   return {
     filter,
