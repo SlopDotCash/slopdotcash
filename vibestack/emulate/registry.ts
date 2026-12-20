@@ -962,6 +962,150 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function swiftStringEnd(text: string, start: number): number {
+  let i = start;
+  let hashes = 0;
+  while (text[i] === "#") { hashes++; i++; }
+  if (text[i] !== '"') return -1;
+  const multiline = text.startsWith('"""', i);
+  i += multiline ? 3 : 1;
+  while (i < text.length) {
+    if (multiline ? text.startsWith('"""', i) : text[i] === '"') {
+      let j = i + (multiline ? 3 : 1);
+      let closing = 0;
+      while (text[j] === "#") { closing++; j++; }
+      if (closing >= hashes) return i + (multiline ? 3 : 1) + hashes;
+      i = j;
+      continue;
+    }
+    if (text[i] === "\\") {
+      let j = i + 1;
+      let esc = 0;
+      while (text[j] === "#") { esc++; j++; }
+      if (esc === hashes && text[j] === "(") {
+        let depth = 1;
+        j++;
+        while (j < text.length && depth > 0) {
+          const inner = swiftStringEnd(text, j);
+          if (inner > j) { j = inner; continue; }
+          if (text[j] === "(") depth++;
+          else if (text[j] === ")") depth--;
+          j++;
+        }
+        i = j;
+        continue;
+      }
+      if (esc === hashes) { i = j + 1; continue; }
+    }
+    if (!multiline && text[i] === "\n") return i;
+    i++;
+  }
+  return text.length;
+}
+
+function swiftStringValue(text: string, start: number, end: number): string | null {
+  let i = start;
+  let hashes = 0;
+  while (text[i] === "#") { hashes++; i++; }
+  if (text.startsWith('"""', i)) return null;
+  const raw = text.slice(i + 1, end - hashes - 1);
+  if (raw.includes("\\" + "#".repeat(hashes) + "(")) return null;
+  if (hashes > 0) return raw;
+  return raw.replace(/\\(u\{[0-9A-Fa-f]+\}|.)/g, (_match, esc: string) => {
+    if (esc.startsWith("u{")) return String.fromCodePoint(Number.parseInt(esc.slice(2, -1), 16));
+    if (esc === "n") return "\n";
+    if (esc === "r") return "\r";
+    if (esc === "t") return "\t";
+    if (esc === "0") return "\0";
+    return esc;
+  });
+}
+
+function stripSwiftComments(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const strEnd = swiftStringEnd(text, i);
+    if (strEnd > i) { out += text.slice(i, strEnd); i = strEnd; continue; }
+    if (text.startsWith("//", i)) {
+      while (i < text.length && text[i] !== "\n") { out += " "; i++; }
+      continue;
+    }
+    if (text.startsWith("/*", i)) {
+      let depth = 0;
+      while (i < text.length) {
+        if (text.startsWith("/*", i)) { depth++; out += "  "; i += 2; }
+        else if (text.startsWith("*/", i)) {
+          depth--; out += "  "; i += 2;
+          if (depth === 0) break;
+        } else { out += text[i] === "\n" ? "\n" : " "; i++; }
+      }
+      continue;
+    }
+    out += text[i];
+    i++;
+  }
+  return out;
+}
+
+function parseSwiftPackageTargetDirs(root: string): string[] {
+  const pkgPath = path.join(root, "Package.swift");
+  if (!fs.existsSync(pkgPath)) return [];
+  try {
+    const text = stripSwiftComments(fs.readFileSync(pkgPath, "utf8"));
+    const dirs: string[] = [];
+    const callRe = /\.(?:executableTarget|testTarget|plugin|macro|target)\s*\(/y;
+    let i = 0;
+    while (i < text.length) {
+      const strEnd = swiftStringEnd(text, i);
+      if (strEnd > i) { i = strEnd; continue; }
+      if (text[i] !== ".") { i++; continue; }
+      callRe.lastIndex = i;
+      const match = callRe.exec(text);
+      if (!match) { i++; continue; }
+      let j = i + match[0].length;
+      let paren = 1;
+      let bracket = 0;
+      let brace = 0;
+      let dir: string | null = null;
+      while (j < text.length && paren > 0) {
+        const innerEnd = swiftStringEnd(text, j);
+        if (innerEnd > j) { j = innerEnd; continue; }
+        const ch = text[j]!;
+        if (ch === "(") paren++;
+        else if (ch === ")") paren--;
+        else if (ch === "[") bracket++;
+        else if (ch === "]") bracket--;
+        else if (ch === "{") brace++;
+        else if (ch === "}") brace--;
+        else if (paren === 1 && bracket === 0 && brace === 0 && dir === null
+          && text.startsWith("path", j)
+          && !/[A-Za-z0-9_]/.test(text[j - 1] ?? " ")
+          && !/[A-Za-z0-9_]/.test(text[j + 4] ?? " ")) {
+          let k = j + 4;
+          while (/\s/.test(text[k] ?? "")) k++;
+          if (text[k] === ":") {
+            k++;
+            while (/\s/.test(text[k] ?? "")) k++;
+            const valueEnd = swiftStringEnd(text, k);
+            if (valueEnd > k) dir = swiftStringValue(text, k, valueEnd);
+          }
+        }
+        j++;
+      }
+      i = j;
+      if (!dir) continue;
+      const trimmed = dir.trim();
+      if (!trimmed || trimmed.startsWith("/") || /^[A-Za-z]:[\\/]/.test(trimmed)) continue;
+      const rel = normalizeRelPosix(trimmed);
+      if (rel && rel !== "." && !rel.split("/").includes("..")) dirs.push(rel);
+    }
+    return [...new Set(dirs)];
+  } catch {
+    return [];
+  }
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1193,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const swiftDir of parseSwiftPackageTargetDirs(root)) {
+    candidate(swiftDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
