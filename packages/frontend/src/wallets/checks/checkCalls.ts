@@ -27,6 +27,7 @@ const depositsAbi = parseAbi([
 
 const word = /^0x[0-9a-f]{64}$/u;
 const address = /^0x[0-9a-f]{40}$/u;
+const zeroAddress = `0x${"0".repeat(40)}`;
 const uint128Max = (1n << 128n) - 1n;
 
 type Hex = `0x${string}`;
@@ -41,6 +42,10 @@ export function isAddress(value: string): value is Hex {
   return address.test(value);
 }
 
+function isPartyAddress(value: string): value is Hex {
+  return isAddress(value) && value !== zeroAddress;
+}
+
 /** @throws {never} */
 export function pausedData(): string {
   return encodeFunctionData({ abi: depositsAbi, functionName: "depositsPaused" });
@@ -48,7 +53,7 @@ export function pausedData(): string {
 
 /** @throws {never} */
 export function depositCall(contract: string, checkId: string, amount: bigint, shareBps: number): Call | undefined {
-  if (!isAddress(contract) || !isWord(checkId) || amount <= 0n || amount > uint128Max || !Number.isInteger(shareBps) || shareBps <= 0 || shareBps > 10_000) return undefined;
+  if (!isPartyAddress(contract) || !isWord(checkId) || amount <= 0n || amount > uint128Max || !Number.isInteger(shareBps) || shareBps <= 0 || shareBps > 10_000) return undefined;
   return { to: contract, data: encodeFunctionData({ abi: depositsAbi, functionName: "deposit", args: [checkId, amount, shareBps] }), value: "0x0" };
 }
 
@@ -56,13 +61,13 @@ export function depositCall(contract: string, checkId: string, amount: bigint, s
 function dataOf(depositId: Hex, action: CheckAction): string | undefined {
   switch (action.kind) {
     case "assign":
-      return isAddress(action.checker) ? encodeFunctionData({ abi: depositsAbi, functionName: "assignChecker", args: [depositId, action.checker] }) : undefined;
+      return isPartyAddress(action.checker) ? encodeFunctionData({ abi: depositsAbi, functionName: "assignChecker", args: [depositId, action.checker] }) : undefined;
     case "deliver":
       return isWord(action.reportDigest) ? encodeFunctionData({ abi: depositsAbi, functionName: "deliver", args: [depositId, action.reportDigest] }) : undefined;
     case "dispute":
       return isWord(action.reasonDigest) ? encodeFunctionData({ abi: depositsAbi, functionName: "dispute", args: [depositId, action.reasonDigest] }) : undefined;
     case "withdrawCredit":
-      return isAddress(action.payee) ? encodeFunctionData({ abi: depositsAbi, functionName: "withdrawCredit", args: [action.payee] }) : undefined;
+      return isPartyAddress(action.payee) ? encodeFunctionData({ abi: depositsAbi, functionName: "withdrawCredit", args: [action.payee] }) : undefined;
     case "revoke":
     case "reopen":
     case "release":
@@ -77,7 +82,7 @@ function dataOf(depositId: Hex, action: CheckAction): string | undefined {
 
 /** @throws {never} */
 export function actionCall(contract: string, depositId: string, action: CheckAction): Call | undefined {
-  if (!isAddress(contract) || !isWord(depositId)) return undefined;
+  if (!isPartyAddress(contract) || !isWord(depositId)) return undefined;
   const data = dataOf(depositId, action);
   return data === undefined ? undefined : { to: contract, data, value: "0x0" };
 }
