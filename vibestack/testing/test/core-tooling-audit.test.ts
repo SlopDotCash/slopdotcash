@@ -129,6 +129,30 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(cleanedAws).not.toContain("oauthcode123");
   });
 
+  it("redacts 0xinsider and FaxDrop and Mentium and ProductionPlanner API keys and flags them in findSecrets", () => {
+    const hex = "0123456789abcdef".repeat(4);
+    const cases: [string, string][] = [
+      ["oxi_sk_live_", "0xinsider-api-key"],
+      ["fd_live_", "faxdrop-api-key"],
+      ["fd_test_", "faxdrop-api-key"],
+      ["mtm_", "mentium-api-key"],
+      ["pp_", "productionplanner-api-key"],
+    ];
+    for (const [prefix, reason] of cases) {
+      const token = prefix + hex;
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token })).toEqual([{ path: "$.note", reason }]);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+      for (const lookalike of [prefix + hex.slice(1), `${token}a`]) {
+        expect(redactStringSecrets(lookalike)).toBe(lookalike);
+        expect(findSecrets({ note: lookalike })).toEqual([]);
+      }
+    }
+    const benign = "prefixes oxi_sk_live_ fd_live_ fd_test_ mtm_ pp_ mentioned";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+
   it("redacts session credentials and inline auth params the URL path already catches", () => {
     const value = "opaque123456";
     expect(redactHeaders({ "x-session-id": value, "x-request-id": "req1" })).toEqual({
