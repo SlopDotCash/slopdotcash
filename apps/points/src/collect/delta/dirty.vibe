@@ -31,7 +31,7 @@ function leftOutItems(): LeftOut {
     leave: (ids) => {
       for (const id of ids) left.add(id)
     },
-    clear: () => left.clear(),
+    clear: () => { left.clear(); sightings.clear() },
     entries: () => [...left].sort().flatMap((id) => {
       const sighting = sightings.get(id)
       return sighting === undefined ? [] : [[id, sighting] as const]
