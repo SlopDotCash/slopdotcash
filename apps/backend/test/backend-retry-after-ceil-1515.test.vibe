@@ -1,0 +1,16 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, it } from "@effect/vitest"
+import { retryAfterSeconds } from "../src/identity/rateWindow.vibe"
+
+it('the retry-after wait rounds up to whole seconds (spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes")', () => {
+  const counted = { count: 3, expiresAt: 100 }
+  assert.deepStrictEqual(
+    {
+      fractional: retryAfterSeconds(counted, 98.8),
+      nearly: retryAfterSeconds(counted, 99.9),
+      atExpiry: retryAfterSeconds(counted, 100),
+      whole: retryAfterSeconds(counted, 90),
+    },
+    { fractional: 2, nearly: 1, atExpiry: 1, whole: 10 },
+  )
+})
