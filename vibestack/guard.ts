@@ -273,11 +273,114 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * A database dump or backup tool's output options: the short letters and long names whose value is the file or
+ * directory it writes, long names that write only in `--name=file` form (bare `--archive` is stdout), and the
+ * options whose value is an input to skip over, so `psql -f in.sql` and `pg_restore -d db` write nothing here.
+ */
+const DUMP_OUTPUTS: Record<string, { short: string; long: string[]; equalsOnly?: string[]; skipShort?: string; skipLong?: string[] }> = {
+  pg_dump: { short: "f", long: ["--file"], skipShort: "hpUdFjZtTnN", skipLong: ["--host", "--port", "--username", "--dbname", "--format", "--jobs", "--compress", "--table", "--schema"] },
+  pg_dumpall: { short: "f", long: ["--file"], skipShort: "hpUd", skipLong: ["--host", "--port", "--username", "--dbname"] },
+  pg_restore: { short: "f", long: ["--file"], skipShort: "dhpUntILj", skipLong: ["--dbname", "--host", "--port", "--username", "--schema", "--table", "--index", "--use-list", "--jobs"] },
+  pg_basebackup: { short: "D", long: ["--pgdata"], skipShort: "hpUFXc", skipLong: ["--host", "--port", "--username", "--format", "--wal-method", "--checkpoint"] },
+  mysqldump: { short: "r", long: ["--result-file", "--tab"], skipShort: "hPu", skipLong: ["--host", "--port", "--user"] },
+  "mariadb-dump": { short: "r", long: ["--result-file", "--tab"], skipShort: "hPu", skipLong: ["--host", "--port", "--user"] },
+  mysqlpump: { short: "", long: ["--result-file"], skipShort: "hPu", skipLong: ["--host", "--port", "--user"] },
+  psql: { short: "oL", long: ["--output", "--log-file"], skipShort: "cfvhpUd", skipLong: ["--command", "--file", "--variable", "--host", "--port", "--username", "--dbname"] },
+  mysql: { short: "", long: ["--tee"], skipShort: "ehPupD", skipLong: ["--execute", "--host", "--port", "--user", "--password", "--database"] },
+  mariadb: { short: "", long: ["--tee"], skipShort: "ehPupD", skipLong: ["--execute", "--host", "--port", "--user", "--password", "--database"] },
+  mongodump: { short: "o", long: ["--out"], equalsOnly: ["--archive"], skipLong: ["--host", "--port", "--username", "--password", "--db", "--collection", "--query", "--uri"] },
+  bsondump: { short: "", long: ["--outFile"] },
+  "redis-cli": { short: "", long: ["--rdb"], skipShort: "hpan", skipLong: ["--host", "--port", "--pass", "--user"] },
+  xtrabackup: { short: "", long: ["--target-dir", "--extra-lsndir"], skipLong: ["--host", "--port", "--user", "--password", "--datadir"] },
+  mariabackup: { short: "", long: ["--target-dir", "--extra-lsndir"], skipLong: ["--host", "--port", "--user", "--password", "--datadir"] },
+  arangodump: { short: "", long: ["--output-directory"], skipLong: ["--server.endpoint", "--server.username", "--server.password", "--server.database"] },
+  slapcat: { short: "l", long: [], skipShort: "fbaH", skipLong: [] },
+  sqlite3: { short: "", long: [], skipLong: ["--init", "--cmd"] },
+  duckdb: { short: "", long: [], skipShort: "c", skipLong: ["--init", "--command"] },
+  "clickhouse-client": { short: "", long: [], skipShort: "hq", skipLong: ["--host", "--port", "--user", "--password", "--database", "--query"] },
+  clickhouse: { short: "", long: [], skipLong: ["--host", "--port", "--user", "--password", "--database", "--query"] },
+};
+
+/** The values of one dump tool's output options, read as getopt reads them: `--file=x`, `--file x`, `-fx` and `-f x`, past the input options' values. */
+function dumpOptionValues(rest: string[], { short, long, equalsOnly = [], skipShort = "", skipLong = [] }: (typeof DUMP_OUTPUTS)[string]): string[] {
+  const out: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (long.includes(name)) { if (eq !== -1) out.push(word.slice(eq + 1)); else if (rest[at + 1]) out.push(rest[++at]!); }
+      else if (equalsOnly.includes(name) && eq !== -1) out.push(word.slice(eq + 1));
+      else if (skipLong.includes(name) && eq === -1) at++;
+      continue;
+    }
+    if (word.startsWith("-") && word.length > 1) {
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j]!;
+        if (short.includes(letter)) { const value = word.slice(j + 1); if (value) out.push(value); else if (rest[at + 1]) out.push(rest[++at]!); break; }
+        if (skipShort.includes(letter)) { if (j === word.length - 1) at++; break; }
+      }
+    }
+  }
+  return out.filter((value) => value && value !== "-");
+}
+
+/** Where a SQL or dot-command payload writes: `INTO OUTFILE`, `VACUUM INTO`, `COPY … TO`, `EXPORT DATABASE`, `ATTACH`, and sqlite's `.backup`/`.output`/`.save`/`.once`. */
+const SQL_WRITES = [
+  /\binto\s+(?:outfile|dumpfile)\s+'([^']+)'/gi,
+  /\bvacuum\s+into\s+'([^']+)'/gi,
+  /\bcopy\b[^;]*?\bto\s+'([^']+)'/gi,
+  /\bexport\s+database\s+'([^']+)'/gi,
+  /\battach\s+(?:database\s+)?'([^']+)'/gi,
+];
+const SQL_VERBS = new Set(["sqlite3", "duckdb", "mysql", "mariadb", "psql", "clickhouse-client", "clickhouse"]);
+
+function sqlWrites(rest: string[]): string[] {
+  const out: string[] = [];
+  for (const word of rest) {
+    const dot = /^\.(?:backup|output|save|once)\s+(?:--\w+\s+)?'?([^'\s]+)'?$/.exec(word.trim());
+    if (dot && dot[1] !== "stdout" && dot[1] !== "stderr") out.push(dot[1]!);
+    for (const pattern of SQL_WRITES) for (const match of word.matchAll(pattern)) out.push(match[1]!);
+  }
+  return out;
+}
+
+/** The first operand after a subcommand, past its options and their values: `etcdctl snapshot save <file>`, `influxd backup -portable <dir>`. */
+function subcommandOperand(rest: string[], at: number, valueOptions: Set<string>): string[] {
+  for (let i = at; i < rest.length; i++) {
+    const word = rest[i]!;
+    if (!word.startsWith("-")) return [word];
+    const name = word.split("=")[0]!;
+    if (valueOptions.has(name) && !word.includes("=")) i++;
+  }
+  return [];
+}
+
+/** The files or directories a database dump, backup or snapshot command writes; a dump to stdout, a restore into a database and a snapshot status write none. */
+function dumpWrites(verb: string, rest: string[]): string[] {
+  const spec = Object.hasOwn(DUMP_OUTPUTS, verb) ? DUMP_OUTPUTS[verb]! : undefined;
+  if (spec) return [...dumpOptionValues(rest, spec), ...(SQL_VERBS.has(verb) ? sqlWrites(rest) : [])];
+  const snapshot = rest.indexOf("snapshot");
+  if ((verb === "etcdctl" || verb === "consul") && snapshot !== -1) {
+    if (rest[snapshot + 1] === "save") return subcommandOperand(rest, snapshot + 2, new Set());
+    if (verb === "etcdctl" && rest[snapshot + 1] === "restore") return dumpOptionValues(rest, { short: "", long: ["--data-dir"] });
+    return [];
+  }
+  if (verb === "vault" && rest.slice(0, 4).join(" ") === "operator raft snapshot save") return subcommandOperand(rest, 4, new Set());
+  if (verb === "neo4j-admin") return dumpOptionValues(rest, { short: "", long: ["--to-path", "--to"], skipLong: ["--from-path", "--database"] });
+  if ((verb === "influxd" || verb === "influx") && rest.includes("backup")) {
+    return subcommandOperand(rest, rest.indexOf("backup") + 1, new Set(["-database", "-retention", "-shard", "-start", "-end", "-host", "-port", "--bucket", "--org", "--host", "--token", "--retention-policy"]));
+  }
+  return [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where a database dump or backup writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb ? dumpWrites(verb, rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
