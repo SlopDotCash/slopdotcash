@@ -1005,11 +1005,18 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
           for (const expanded of expandWorkspacePattern(absBase, pat)) uvExcluded.add(expanded);
         }
         const uvDirs: string[] = [];
+        const uvSeen = new Set<string>();
+        let canonicalBase = absBase;
+        try { canonicalBase = fs.realpathSync(absBase); } catch { /* keep absBase */ }
         for (const pat of parseTomlStringArray(pyText, /^\[tool\.uv\.workspace\]$/i, "members")) {
           for (const memberDir of expandWorkspacePattern(absBase, pat)) {
-            if (memberDir !== "." && fs.existsSync(path.join(absBase, memberDir, "pyproject.toml")) && !uvExcluded.has(memberDir) && ![...uvExcluded].some((ex) => memberDir.startsWith(`${ex}/`))) {
-              uvDirs.push(memberDir);
-            }
+            if (memberDir === "." || uvSeen.has(memberDir) || uvExcluded.has(memberDir) || [...uvExcluded].some((ex) => memberDir.startsWith(`${ex}/`))) continue;
+            if (!fs.existsSync(path.join(absBase, memberDir, "pyproject.toml"))) continue;
+            let realMember: string;
+            try { realMember = fs.realpathSync(path.join(absBase, memberDir)); } catch { continue; }
+            if (realMember !== canonicalBase && !realMember.startsWith(`${canonicalBase}${path.sep}`)) continue;
+            uvSeen.add(memberDir);
+            uvDirs.push(memberDir);
           }
         }
         for (const pkg of [
