@@ -279,11 +279,20 @@ interface DatabaseScan { operands: string[]; options: Map<string, string[]> }
 /**
  * Scan a database client's arguments past its settings' values, so `psql -h gen -o gen/f` and
  * `mysql --host=gen --result-file gen/f` write only what they name: `--output=gen/f`, `-o gen/f` and `-ogen/f` all
- * name the same setting, a command option (`-c`, `-e`, `-q`, `-cmd`) may repeat, and `--` ends the options.
+ * name the same setting, an unambiguous getopt_long abbreviation names it too (`psql --out gen/f`, `--out=gen/f`),
+ * while an ambiguous prefix stays a flag whose next word is an operand, as getopt_long refuses it. A command option
+ * (`-c`, `-e`, `-q`, `-cmd`) may repeat, and `--` ends the options.
  */
 function databaseScan(args: string[], longValues: Set<string>, shortValues: string, optionalShort = "", singleDashLong = false, longFlags = new Set<string>()): DatabaseScan {
   const operands: string[] = [], options = new Map<string, string[]>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  // A long name typed in full, or as the unique prefix of exactly one setting that takes a value (`--out` for
+  // `--output`); an ambiguous or unknown prefix resolves to itself, so it records as a flag and consumes nothing.
+  const resolveLong = (typed: string) => {
+    if (!typed || longValues.has(typed)) return typed;
+    const matches = [...longValues].filter((name) => name.startsWith(typed));
+    return matches.length === 1 ? matches[0]! : typed;
+  };
   let optionsEnded = false;
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
@@ -293,7 +302,8 @@ function databaseScan(args: string[], longValues: Set<string>, shortValues: stri
     const singleLong = singleDashLong && /^-[a-zA-Z][\w-]*($|=)/.test(word) && (longValues.has(word.slice(1).split("=")[0]!) || longFlags.has(word.slice(1).split("=")[0]!));
     if (word.startsWith("--") || singleLong) {
       const eq = word.indexOf("=");
-      const name = eq === -1 ? word.replace(/^-+/, "") : word.slice(word.startsWith("--") ? 2 : 1, eq);
+      const typed = eq === -1 ? word.replace(/^-+/, "") : word.slice(word.startsWith("--") ? 2 : 1, eq);
+      const name = word.startsWith("--") ? resolveLong(typed) : typed;
       if (eq !== -1) record(name, word.slice(eq + 1));
       else if (longValues.has(name) && args[at + 1] !== undefined) record(name, args[++at]!);
       else record(name, "");
@@ -360,9 +370,11 @@ function sqlWrites(text: string, kinds: SqlWrite[]): string[] {
       if (uri === ":memory:" || /[?&]mode=ro\b/.test(uri)) continue;
       add(uri.replace(/^file:/, "").split("?")[0]);
     }
-    if (kind === "dot") for (const m of text.matchAll(/(?:^|\n)\s*\.(output|once|save|backup)\s+(\S+)(?:[ \t]+(\S+))?/g)) {
-      // `.backup gen/backup.db` names the file; `.backup main gen/backup.db` names the database first.
-      add(m[1] === "backup" && m[3] !== undefined ? m[3] : m[2]);
+    if (kind === "dot") for (const m of text.matchAll(/(?:^|\n)\s*\.(output|once|save|backup|clone)\s+(?:"([^"]*)"|'([^']*)'|(\S+))(?:[ \t]+(?:"([^"]*)"|'([^']*)'|(\S+)))?/g)) {
+      // `.backup gen/backup.db` names the file; `.backup main gen/backup.db` names the database first. A quoted
+      // path keeps its spaces: `.output "gen/my file"` writes that file, not `gen/my`.
+      const first = m[2] ?? m[3] ?? m[4], second = m[5] ?? m[6] ?? m[7];
+      add(m[1] === "backup" && second !== undefined ? second : first);
     }
     if (kind === "slash") for (const m of text.matchAll(/\\(?:o|g)\s+(\S+)/g)) add(m[1]);
     if (kind === "tee") for (const m of text.matchAll(/(?:^|[;\n])\s*tee\s+(\S+)/gi)) add(m[1]);
@@ -497,7 +509,7 @@ const DATABASE_TOOLS: Record<string, DatabaseTool> = {
 /**
  * The local files a database client writes: where it puts a result, log, export or backup (`psql -o`, `mysql
  * --result-file`, `mongoexport --out`, `sqlcmd -o`, `bcp … out`), and the files its command text names (sqlite3
- * `.output`/`.backup`, duckdb `COPY … TO`/`EXPORT DATABASE`, psql `\copy … to`/`\o`, mysql and clickhouse `INTO
+ * `.output`/`.backup`/`.clone`, duckdb `COPY … TO`/`EXPORT DATABASE`, psql `\copy … to`/`\o`, mysql and clickhouse `INTO
  * OUTFILE`, cqlsh `COPY … TO`). A query that only reads, a script it only runs, and output to stdout write nothing here.
  */
 function databaseWrites(words: string[]): string[] {
