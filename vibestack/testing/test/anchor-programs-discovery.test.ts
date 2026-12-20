@@ -92,4 +92,20 @@ describe("anchor programs discovery (spec/governance.md, \"Story: Complete the a
       fs.rmSync(parent, { recursive: true, force: true });
     }
   });
+  it("scans a root crate custom [lib] path for '.' and './' workspace members", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-root-lib-"));
+    try {
+      fs.mkdirSync(path.join(root, "entry"), { recursive: true });
+      fs.writeFileSync(path.join(root, "entry", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "Cargo.toml"), "[lib]\npath = \"entry/lib.rs\"\n");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\".\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\"./\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\"./\"]\nexclude = [\"./\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
