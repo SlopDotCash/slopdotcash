@@ -166,11 +166,13 @@ function evidenceSection(lines: string[]): string[] {
 }
 
 function evidenceValue(section: string[], label: string): string | undefined {
-  const prefix = `${label}:`;
+  const prefixes = [`${label}:`, `\`${label}:\``];
   const values = section
     .map((line) => line.trimEnd().replace(/^ {0,3}(?:[-*+] )?/u, ""))
-    .filter((line) => line.startsWith(prefix))
-    .map((line) => line.slice(prefix.length).trim());
+    .flatMap((line) => {
+      const prefix = prefixes.find((candidate) => line.startsWith(candidate));
+      return prefix === undefined ? [] : [line.slice(prefix.length).trim()];
+    });
   return values.length === 1 ? values[0] : undefined;
 }
 
