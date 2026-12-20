@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites chemistry tools", () => {
+describe("shellWrites chemistry tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a chemistry or molecular-simulation tool writes", () => {
     const cases: [string, string[]][] = [
     ["echo x > gen/f", ["/repo/gen/f"]],
@@ -237,6 +237,19 @@ describe("shellWrites chemistry tools", () => {
     ["gmx mdrun -s gen/topol.tpr -deffnm gen/run --dry-run", []],
     ["echo obabel gen/in.sdf -O gen/out.smi", []],
     ["cd gen && obabel in.sdf -O out.smi", ["/repo/gen/out.smi"]],
+    ["constructor gen/out", []],
+    ["toString gen/out", []],
+    ["valueOf gen/out", []],
+    ["hasOwnProperty gen/out", []],
+    ["__proto__ gen/out", []],
+    ["gmx constructor -o gen/out", []],
+    ["gmx toString -o gen/out", []],
+    ["gmx hasOwnProperty -o gen/out", []],
+    ["gmx __proto__ -o gen/out", []],
+    ["obabel gen/in.sdf --constructor=gen/out.smi", []],
+    ["obabel gen/in.sdf --toString gen/out.smi -O gen/real.smi", ["/repo/gen/real.smi"]],
+    ["gmx --constructor grompp -f gen/md.mdp -c gen/conf.gro -o gen/topol.tpr", ["/repo/gen/topol.tpr", "/repo/mdout.mdp"]],
+    ["mpirun --constructor obabel gen/in.sdf -O gen/out.smi", ["/repo/gen/out.smi"]],
     ];
     for (const [command, expected] of cases) expect(shellWrites(command, "/repo"), command).toEqual(expected);
   });
