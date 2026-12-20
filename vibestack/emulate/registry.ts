@@ -930,11 +930,78 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
   return [...dirs].sort();
 }
 
+function skipTomlString(text: string, start: number): number {
+  const quote = text[start]!;
+  if (text.startsWith(quote.repeat(3), start)) {
+    const end = text.indexOf(quote.repeat(3), start + 3);
+    return end === -1 ? text.length : end + 3;
+  }
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote === '"' && ch === "\\") i++;
+    else if (ch === quote) return i + 1;
+    else if (ch === "\n") return i;
+  }
+  return text.length;
+}
+
+function findInlineTableEntry(
+  text: string,
+  start: number,
+  key: string,
+): { kind: "string"; value: string } | { kind: "table"; bodyStart: number } | undefined {
+  let depth = 1;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === '"' || ch === "'") { i = skipTomlString(text, i) - 1; continue; }
+    if (ch === "#") { while (i < text.length && text[i] !== "\n") i++; continue; }
+    if (ch === "{") { depth++; continue; }
+    if (ch === "}") { if (--depth === 0) return undefined; continue; }
+    if (depth !== 1 || !/[A-Za-z0-9_-]/.test(ch)) continue;
+    const segments: string[] = [];
+    let j = i;
+    for (;;) {
+      const ident = /^[A-Za-z0-9_-]+/.exec(text.slice(j));
+      if (!ident) break;
+      segments.push(ident[0]);
+      j += ident[0].length;
+      const dot = /^\s*\.\s*/.exec(text.slice(j));
+      if (!dot || !/[A-Za-z0-9_-]/.test(text[j + dot[0].length] ?? "")) break;
+      j += dot[0].length;
+    }
+    const eq = /^\s*=\s*/.exec(text.slice(j));
+    if (!eq || segments.length !== 1 || segments[0] !== key) { i = j - 1; continue; }
+    const valueStart = j + eq[0].length;
+    const valueCh = text[valueStart];
+    if (valueCh === "{") return { kind: "table", bodyStart: valueStart + 1 };
+    if (valueCh === '"' || valueCh === "'") {
+      const end = skipTomlString(text, valueStart);
+      const triple = text.startsWith(valueCh.repeat(3), valueStart);
+      const raw = text.slice(valueStart + (triple ? 3 : 1), Math.max(valueStart, end - (triple ? 3 : 1)));
+      return { kind: "string", value: valueCh === '"' ? raw.replace(/\\(.)/gs, "$1") : raw };
+    }
+    i = j - 1;
+  }
+  return undefined;
+}
+
 function parseFoundrySrcDir(root: string): string {
   const foundryPath = path.join(root, "foundry.toml");
   if (!fs.existsSync(foundryPath)) return "src";
   try {
     const text = fs.readFileSync(foundryPath, "utf8");
+    const dotted = /^[ \t]*profile\s*\.\s*default\s*=\s*\{/m.exec(text);
+    const profile = dotted ? null : /^[ \t]*profile\s*=\s*\{/m.exec(text);
+    let defaultBody: number | undefined;
+    if (dotted) defaultBody = dotted.index + dotted[0].length;
+    else if (profile) {
+      const def = findInlineTableEntry(text, profile.index + profile[0].length, "default");
+      if (def?.kind === "table") defaultBody = def.bodyStart;
+    }
+    if (defaultBody !== undefined) {
+      const src = findInlineTableEntry(text, defaultBody, "src");
+      if (src?.kind === "string" && src.value.trim()) return normalizeRelPosix(src.value.trim());
+    }
     const match = /^\s*src\s*=\s*["']([^"']+)["']/m.exec(text);
     if (match?.[1]?.trim()) return normalizeRelPosix(match[1].trim());
   } catch { /* ignore unreadable foundry.toml */ }
