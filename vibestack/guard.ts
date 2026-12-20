@@ -273,11 +273,64 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+function avifdecWrites(args: string[]): string[] {
+  const safe = (word: string) => word !== "" && !/[*?[\]~$`]/.test(word) && !word.endsWith("/") && ![".", ".."].includes(path.basename(word)) && !word.startsWith("/dev/");
+  const positionals: string[] = [];
+  let ended = false, pngOnly = false, jpegOnly = false;
+  const valueOk = (name: string, value: string): boolean => {
+    switch (name) {
+      case "jobs": return value === "all" || /^\d+$/.test(value);
+      case "codec": return ["aom", "dav1d", "libgav1"].includes(value);
+      case "depth": pngOnly = true; return value === "8" || value === "16";
+      case "quality": jpegOnly = true; return /^\d+$/.test(value) && Number(value) <= 100;
+      case "png-compress": pngOnly = true; return /^[0-9]$/.test(value);
+      case "upsampling": return ["automatic", "fastest", "best", "nearest", "bilinear"].includes(value);
+      case "index": return /^\d+$/.test(value);
+      case "icc": return safe(value) && value !== "-";
+      case "size-limit": return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 268435456;
+      case "dimension-limit": return /^\d+$/.test(value);
+      default: return false;
+    }
+  };
+  const values: Record<string, string> = {
+    "-j": "jobs", "--jobs": "jobs", "-c": "codec", "--codec": "codec",
+    "-d": "depth", "--depth": "depth", "-q": "quality", "--quality": "quality",
+    "--png-compress": "png-compress", "-u": "upsampling", "--upsampling": "upsampling",
+    "--index": "index", "--icc": "icc", "--size-limit": "size-limit", "--dimension-limit": "dimension-limit",
+  };
+  const flags = new Set(["--progressive", "--no-strict", "--ignore-icc"]);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!ended && word === "--") { ended = true; continue; }
+    if (!ended && word.startsWith("-")) {
+      if (["-h", "--help", "-V", "--version", "-i", "--info"].includes(word)) return [];
+      if (word === "-r" || word === "--raw-color") { jpegOnly = true; continue; }
+      if (flags.has(word)) continue;
+      const name = values[word];
+      if (!name) return [];
+      const value = args[++at];
+      if (value === undefined || value.startsWith("-") || !valueOk(name, value)) return [];
+      continue;
+    }
+    positionals.push(word);
+  }
+  if (positionals.length !== 2) return [];
+  const [input, output] = positionals as [string, string];
+  if (!safe(input) || !/\.avif$/i.test(input) || input.includes("://")) return [];
+  if (!safe(output) || output === input || !/\.(?:jpg|jpeg|png|y4m)$/i.test(output)) return [];
+  if (pngOnly && !/\.png$/i.test(output)) return [];
+  if (jpegOnly && !/\.jpe?g$/i.test(output)) return [];
+  return [output];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
+    const [tool, ...args] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const avifdec = tool?.split("/").at(-1) === "avifdec" ? avifdecWrites(args) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...avifdec].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
