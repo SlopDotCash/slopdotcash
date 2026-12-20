@@ -40,4 +40,20 @@ describe("nx source root discovery (spec/governance.md, \"Story: Complete the ap
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("discovers packages and nested project.json projects and falls back from an empty sourceRoot to root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-nx-nested-"));
+    try {
+      for (const rel of ["packages/foo/src", "libs/group/bar/src", "libs/empty/src"]) {
+        fs.mkdirSync(path.join(root, rel), { recursive: true });
+        fs.writeFileSync(path.join(root, rel, "client.ts"), "export const x = 1;\n");
+      }
+      fs.writeFileSync(path.join(root, "packages", "foo", "project.json"), JSON.stringify({ name: "foo" }));
+      fs.writeFileSync(path.join(root, "libs", "group", "bar", "project.json"), JSON.stringify({ name: "bar" }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "workspace.json"), JSON.stringify({ version: 2, projects: { empty: { root: "libs/empty", sourceRoot: "" } } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
