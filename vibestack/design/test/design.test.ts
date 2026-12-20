@@ -259,6 +259,11 @@ test("a build rewrites only what changed and returns those files, and the ESLint
   expect(await lint("good.tsx", empty, emptyGood)).toEqual([])
   const withSerif = linter("serif", JSON.stringify({ ...tokens, font: { ...tokens.font, serif: "Georgia, serif" } }))
   expect(await lint("good.tsx", withSerif, 'export const S = () => <p className="font-serif">x</p>\n')).toEqual([])
+  // Once animations, durations and easings are declared, Tailwind's own are refused there; the declared names pass.
+  const withMotion = linter("motion", JSON.stringify({ ...scaled, animate: { blink: "blink 1s step-end infinite" }, motion: { duration: { fast: "150ms" }, ease: { soft: "cubic-bezier(0.2, 0, 0, 1)" } } }))
+  const motionClasses = ["animate-blink", "duration-fast", "ease-soft", "animate-spin", "duration-300", "ease-in-out", "animate-[spin_1s]", "duration-[300ms]", "ease-[linear]"]
+  const motionBad = await lint("motion.tsx", withMotion, motionClasses.map((name) => `<p className="${name}" />`).join("\n") + "\n")
+  expect(motionBad.map(({ line, ruleId }: { line: number; ruleId: string }) => [line, ruleId])).toEqual(Array.from({ length: 6 }, (_, i) => [4 + i, restricted]))
   expect((await lint("scales.tsx", withScales)).map(({ line, ruleId }: { line: number; ruleId: string }) => [line, ruleId]))
     .toEqual(Array.from({ length: 12 }, (_, i) => [3 + i, restricted]))
 
