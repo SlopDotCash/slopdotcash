@@ -55,28 +55,35 @@ function reviewBadge(name: "Primary" | "Specialist", review: ScanReviewOutcome):
   return badge("success", "pass", `${name}: clear`);
 }
 
+function wholeCount(count: number): number {
+  return Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+}
+
 function unique(badges: ReadonlyArray<ClearanceBadge>): ReadonlyArray<ClearanceBadge> {
   return badges.filter((entry, index) => badges.findIndex((other) => other.label === entry.label) === index);
 }
 
 function checksOf(facts: ScanClearanceFacts, assessment: ScannedAssessment): { readonly checks: ReadonlyArray<ClearanceBadge>; readonly slopSide: boolean } {
-  const repositoryClear = facts.flaggedChecks.length === 0 && facts.checksNotRun.length === 0 && facts.incompleteSurfaces.length === 0 && facts.openFindings.length === 0 && assessment.heldArtifacts === 0;
+  const repositoryClear = facts.flaggedChecks.length === 0 && facts.checksNotRun.length === 0 && facts.incompleteSurfaces.length === 0 && facts.openFindings.length === 0 && wholeCount(assessment.heldArtifacts) === 0;
   const location = assessment.findingsLocation;
   const passed = badge("success", "pass", "No check flagged");
   const slopSide = repositoryClear && (location === undefined || location === "template");
   const clear = !repositoryClear ? [] : slopSide ? [passed] : location === "repository" || location === "both" ? [passed, badge("warning", "note", location === "both" ? "Findings: repository + template" : "Findings: repository")] : [];
   const flagged = facts.flaggedChecks.map((threat) => {
-    const open = facts.openFindings.find((finding) => finding.category === threat)?.count ?? 0;
+    const open = wholeCount(facts.openFindings.find((finding) => finding.category === threat)?.count ?? 0);
     return badge("danger", "fail", `${words(threat)} flagged${open > 0 ? ` · ${open} high` : ""}`);
   });
-  const findings = facts.openFindings.filter((finding) => !facts.flaggedChecks.includes(finding.category)).map((finding) => badge("danger", "fail", `${words(finding.category)} · ${finding.count} high`));
+  const findings = facts.openFindings
+    .filter((finding) => !facts.flaggedChecks.includes(finding.category) && wholeCount(finding.count) > 0)
+    .map((finding) => badge("danger", "fail", `${words(finding.category)} · ${wholeCount(finding.count)} high`));
   const notRun = facts.checksNotRun.map((threat) => badge("neutral", "skip", `${words(threat)} not run`));
   return { checks: [...clear, ...flagged, ...findings, ...notRun], slopSide };
 }
 
 function coverageOf(facts: ScanClearanceFacts, heldArtifacts: number): ReadonlyArray<ClearanceBadge> {
   const surfaces = facts.incompleteSurfaces.map(({ surface, state }) => (state === "partial" ? badge("warning", "partial", `${words(surface)} partial`) : badge("neutral", "skip", `${words(surface)} unsupported`)));
-  const held = heldArtifacts > 0 ? [badge("warning", "held", `${heldArtifacts} artifact${heldArtifacts === 1 ? "" : "s"} held`)] : [];
+  const heldCount = wholeCount(heldArtifacts);
+  const held = heldCount > 0 ? [badge("warning", "held", `${heldCount} artifact${heldCount === 1 ? "" : "s"} held`)] : [];
   const gaps = facts.visibilityGaps.map((gap) => {
     const area = reviewAreaGap.exec(gap);
     return area === null ? badge("neutral", "note", gap) : badge("warning", "partial", `${area[1] === "primary" ? "Primary" : "Specialist"}: ${words(area[2] ?? "")} partial`);
