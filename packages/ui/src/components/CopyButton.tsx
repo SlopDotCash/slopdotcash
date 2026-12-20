@@ -62,7 +62,7 @@ export function CopyButton({ text, onCopy = (value) => navigator.clipboard.write
     if (!canRest(next)) return;
     const controller = new AbortController();
     restingRef.current = controller;
-    const timer = AbortSignal.timeout(restAfter);
+    const timer = AbortSignal.timeout(Number.isFinite(restAfter) && restAfter >= 0 ? restAfter : 2000);
     timer.addEventListener(
       "abort",
       () => {
