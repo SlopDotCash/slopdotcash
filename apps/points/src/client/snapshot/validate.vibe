@@ -692,7 +692,7 @@ function compareExclusions(left: ReviewExclusion, right: ReviewExclusion): numbe
 }
 
 function compareOpportunities(left: ScoreOpportunity, right: ScoreOpportunity): number {
-  return millis(right.occurredAt) - millis(left.occurredAt) || left.source.number - right.source.number || left.id.localeCompare(right.id)
+  return millis(right.occurredAt) - millis(left.occurredAt) || left.source.number - right.source.number || compareCodeUnits(left.id, right.id)
 }
 
 const actionabilityRank: Readonly<Record<string, number>> = { actionable: 0, blocked: 1, draft: 2 }
