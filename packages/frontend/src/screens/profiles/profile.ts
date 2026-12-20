@@ -59,10 +59,14 @@ export function currentActors(snapshot: LeaderboardSnapshot, views: ReadonlyArra
 
 /** @throws {never} */
 export function githubIdOf(actor: Pick<ProfileActor, "id" | "avatarUrl">): string | undefined {
-  if (/^[1-9]\d*$/u.test(actor.id)) return actor.id;
+  const canonical = (value: string | undefined) => value?.replace(/^0+/u, "") || undefined;
+  if (/^\d+$/u.test(actor.id)) {
+    const id = canonical(actor.id);
+    if (id !== undefined) return id;
+  }
   const decoded = githubUserIdFromNodeId(actor.id);
   if (decoded > 0n) return decoded.toString();
-  return avatarActor.exec(actor.avatarUrl)?.[1];
+  return canonical(avatarActor.exec(actor.avatarUrl)?.[1]);
 }
 
 /** @throws {never} */
