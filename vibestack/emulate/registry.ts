@@ -857,11 +857,52 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   const includes: string[] = [];
   const excludes: string[] = [];
   let inPackages = false;
+  let flowBuffer = "";
+  const pushVal = (raw: string): void => {
+    let val = raw.trim();
+    if ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"'))) {
+      val = val.slice(1, -1).replace(/''/g, "'");
+    }
+    val = val.trim();
+    if (!val) return;
+    if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
+    else includes.push(normalizeRelPosix(val));
+  };
+  const flowEnd = (buf: string): number => {
+    let quote = "";
+    for (let i = 0; i < buf.length; i++) {
+      const ch = buf[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'")) quote = ch;
+      else if (!quote && ch === "]") return i;
+    }
+    return -1;
+  };
   for (const rawLine of content.split(/\r?\n/)) {
     const noComment = rawLine.replace(/#.*$/, "");
+    if (flowBuffer) {
+      flowBuffer += ` ${noComment.trim()}`;
+      const end = flowEnd(flowBuffer);
+      if (end >= 0) {
+        for (const item of flowBuffer.slice(1, end).split(",")) pushVal(item);
+        flowBuffer = "";
+      }
+      continue;
+    }
     if (!noComment.trim()) continue;
-    if (/^\s*packages\s*:\s*$/.test(noComment)) {
+    const header = /^\s*packages\s*:\s*(.*)$/.exec(noComment);
+    if (header) {
       inPackages = true;
+      const rest = header[1]!.trim();
+      if (rest.startsWith("[")) {
+        flowBuffer = rest;
+        const end = flowEnd(flowBuffer);
+        if (end >= 0) {
+          for (const item of flowBuffer.slice(1, end).split(",")) pushVal(item);
+          flowBuffer = "";
+        }
+      }
       continue;
     }
     if (inPackages) {
