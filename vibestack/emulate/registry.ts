@@ -1059,6 +1059,18 @@ function parseRushProjectDirs(root: string): string[] {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
   const projects = (parsed as Record<string, unknown>).projects;
   if (!Array.isArray(projects)) return [];
+  const canonicalRoot = ((): string => {
+    try { return fs.realpathSync(root); } catch { return path.resolve(root); }
+  })();
+  // Lexical checks alone miss symlinks: the project folder (and the src
+  // directory actually scanned) must resolve inside the canonical root.
+  // A missing project/src is allowed; it yields no candidate directory.
+  const isContained = (rel: string): boolean => {
+    try {
+      const real = fs.realpathSync(path.join(root, rel));
+      return real === canonicalRoot || real.startsWith(canonicalRoot + path.sep);
+    } catch { return true; }
+  };
   const dirs: string[] = [];
   for (const project of projects) {
     if (!project || typeof project !== "object" || Array.isArray(project)) continue;
@@ -1068,10 +1080,11 @@ function parseRushProjectDirs(root: string): string[] {
     if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
     const rel = normalizeRelPosix(raw);
     if (rel === "." || (rel === "" && /^\.[\\/]+$/.test(raw))) {
-      dirs.push("");
+      if (isContained("src")) dirs.push("");
       continue;
     }
     if (!rel || rel.split("/").includes("..")) continue;
+    if (!isContained(rel) || !isContained(`${rel}/src`)) continue;
     dirs.push(rel);
   }
   return [...new Set(dirs)];
