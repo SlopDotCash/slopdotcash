@@ -857,11 +857,144 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   const includes: string[] = [];
   const excludes: string[] = [];
   let inPackages = false;
+  let seenPackages = false;
+  let prevIndent = -1;
+  let prevWasMappingKey = false;
+  const mapStack: number[] = [];
+  const noteMappingLine = (line: string, indent: number): void => {
+    const dash = /^\s*-\s+/.exec(line);
+    const effIndent = dash ? dash[0].length : indent;
+    const body = dash ? line.slice(dash[0].length) : line.trim();
+    if (!/^[^:\s][^:]*:(\s|$)/.test(body)) return;
+    while (mapStack.length > 0 && mapStack[mapStack.length - 1]! >= effIndent) mapStack.pop();
+    if (/:\s*$/.test(body)) mapStack.push(effIndent);
+  };
+  let flowBuffer = "";
+  const finalizeFlow = (): void => {
+    const end = flowEnd(flowBuffer);
+    const body = end >= 0 ? flowBuffer.slice(1, end) : flowBuffer.slice(1);
+    for (const item of splitFlowItems(body)) pushVal(item);
+    flowBuffer = "";
+  };
+  const pushVal = (raw: string): void => {
+    let val = raw.trim();
+    if (val.startsWith("'") && val.endsWith("'") && val.length >= 2) {
+      val = val.slice(1, -1).replace(/''/g, "'");
+    } else if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
+      const inner = val.slice(1, -1);
+      let invalid = false;
+      const simple: Record<string, string> = { "0": "\0", a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r", e: "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\", _: "\xa0", N: "\x85", L: "\u2028", P: "\u2029" };
+      let decoded = "";
+      for (let i = 0; i < inner.length; i++) {
+        if (inner[i] === "\\" && i + 1 < inner.length) {
+          const esc = inner[++i]!;
+          if (esc === "x" || esc === "u" || esc === "U") {
+            const len = esc === "x" ? 2 : esc === "u" ? 4 : 8;
+            const hex = inner.slice(i + 1, i + 1 + len);
+            if (hex.length === len && /^[0-9A-Fa-f]+$/.test(hex)) {
+              const codePoint = Number.parseInt(hex, 16);
+              if (codePoint > 0x10ffff) invalid = true;
+              else decoded += String.fromCodePoint(codePoint);
+              i += len;
+            } else invalid = true;
+          } else if (esc in simple) decoded += simple[esc];
+          else invalid = true;
+        } else decoded += inner[i];
+      }
+      if (invalid) return;
+      val = decoded;
+    }
+    val = val.trim();
+    if (!val) return;
+    if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
+    else includes.push(normalizeRelPosix(val));
+  };
+  const atScalarStart = (s: string, idx: number): boolean => {
+    for (let j = idx - 1; j >= 0; j--) {
+      if (/\s/.test(s[j]!)) continue;
+      return s[j] === "[" || s[j] === "," || s[j] === "{" || s[j] === "!";
+    }
+    return true;
+  };
+  const splitFlowItems = (body: string): string[] => {
+    const items: string[] = [];
+    let quote = "";
+    let braceDepth = 0;
+    let start = 0;
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && body[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'") && atScalarStart(body, i)) quote = ch;
+      else if (!quote && ch === "{") braceDepth++;
+      else if (!quote && ch === "}") braceDepth = Math.max(0, braceDepth - 1);
+      else if (!quote && braceDepth === 0 && ch === ",") {
+        items.push(body.slice(start, i));
+        start = i + 1;
+      }
+    }
+    items.push(body.slice(start));
+    return items;
+  };
+  const flowEnd = (buf: string): number => {
+    let quote = "";
+    for (let i = 0; i < buf.length; i++) {
+      const ch = buf[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && buf[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'") && atScalarStart(buf, i)) quote = ch;
+      else if (!quote && ch === "]" && buf.slice(i + 1).trim() === "") return i;
+    }
+    return -1;
+  };
+  const stripYamlComment = (line: string): string => {
+    let quote = "";
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && line[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'") && /(?:^|[[{,!:\\-]\\s*)$/.test(line.slice(0, i))) quote = ch;
+      else if (!quote && ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) return line.slice(0, i);
+    }
+    return line;
+  };
   for (const rawLine of content.split(/\r?\n/)) {
-    const noComment = rawLine.replace(/#.*$/, "");
+    const noComment = stripYamlComment(rawLine);
+    if (flowBuffer) {
+      if (/^[^\s\]#,]/.test(noComment) && flowEnd(flowBuffer) < 0) {
+        finalizeFlow();
+      } else {
+        flowBuffer += ` ${noComment.trim()}`;
+        if (flowEnd(flowBuffer) >= 0) finalizeFlow();
+        prevIndent = rawLine.length - rawLine.trimStart().length;
+        prevWasMappingKey = /:\s*$/.test(noComment.trim());
+        continue;
+      }
+    }
     if (!noComment.trim()) continue;
-    if (/^\s*packages\s*:\s*$/.test(noComment)) {
+    const indent = rawLine.length - rawLine.trimStart().length;
+    const header = /^\s*(?:packages|"packages"|'packages')\s*:\s*(.*)$/.exec(noComment);
+    if (header && !seenPackages && !mapStack.some((open) => open < indent)) {
+      seenPackages = true;
       inPackages = true;
+      const rest = header[1]!.trim();
+      if (rest.startsWith("[")) {
+        flowBuffer = rest;
+        if (flowEnd(flowBuffer) >= 0) finalizeFlow();
+      }
+      prevIndent = indent;
+      prevWasMappingKey = false;
+      noteMappingLine(noComment, indent);
+      continue;
+    }
+    if (header) {
+      inPackages = false;
+      prevIndent = indent;
+      prevWasMappingKey = false;
+      noteMappingLine(noComment, indent);
       continue;
     }
     if (inPackages) {
@@ -880,14 +1013,20 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
       else includes.push(normalizeRelPosix(val));
     }
+    prevIndent = rawLine.length - rawLine.trimStart().length;
+    prevWasMappingKey = /:\s*$/.test(noComment.trim()) && !/^\s*-/.test(noComment);
+    noteMappingLine(noComment, indent);
   }
+  if (flowBuffer) finalizeFlow();
   return includes.length > 0 ? { includes, excludes } : undefined;
 }
 
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const clean = normalizeRelPosix(pattern);
   if (!clean) return [];
-  if (!clean.includes("*") && !clean.includes("?") && !clean.includes("[")) {
+  const braceGlob = /\{[^}]*\}/.test(clean);
+  const classGlob = /\[[^\]]*\]/.test(clean);
+  if (!clean.includes("*") && !clean.includes("?") && !classGlob && !braceGlob) {
     const full = path.join(root, clean);
     return fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() ? [clean] : [];
   }
