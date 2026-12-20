@@ -14,6 +14,10 @@ describe("npm workspaces discovery (spec/governance.md, \"Story: Complete the ap
       }
       fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["libs/*", "!libs/skip"] }));
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["libs/*", "!libs/./skip"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["libs/*", "!libs//skip"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: { packages: ["libs/one", "libs/two"], nohoist: ["x"] } }));
       expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root" }));
@@ -40,6 +44,8 @@ describe("npm workspaces discovery (spec/governance.md, \"Story: Complete the ap
       expect(auditExternalServices(root).scannedFiles).toBe(0);
       fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["libs/*", "libs/one", "libs/one"] }));
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", workspaces: ["libs/one", "libs/./one", "libs//one"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
     } finally {
       fs.rmSync(base, { recursive: true, force: true });
     }
