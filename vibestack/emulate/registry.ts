@@ -962,6 +962,63 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseNxSourceDirs(root: string): string[] {
+  const dirs: string[] = [];
+  const pushDir = (raw: string): void => {
+    const clean = raw.trim();
+    if (!clean || clean.startsWith("/") || /^[A-Za-z]:[\\/]/.test(clean)) return;
+    const rel = normalizeRelPosix(clean);
+    if (!rel || rel === "." || rel.split("/").includes("..")) return;
+    dirs.push(rel);
+  };
+  const scanProjectJson = (relDir: string, depth: number): void => {
+    const projectJson = path.join(root, relDir, "project.json");
+    if (fs.existsSync(projectJson)) {
+      let raw = relDir ? `${relDir}/src` : "src";
+      try {
+        const parsedProject = JSON.parse(fs.readFileSync(projectJson, "utf8")) as Record<string, unknown>;
+        if (parsedProject && typeof parsedProject === "object") {
+          if (typeof parsedProject.sourceRoot === "string" && parsedProject.sourceRoot.trim()) raw = parsedProject.sourceRoot;
+          else if (typeof parsedProject.root === "string" && parsedProject.root.trim()) raw = `${parsedProject.root.trim()}/src`;
+        }
+      } catch { }
+      pushDir(raw);
+    }
+    if (depth >= 4) return;
+    let entries: fs.Dirent[] = [];
+    try {
+      entries = fs.readdirSync(path.join(root, relDir), { withFileTypes: true });
+    } catch { }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || SKIP_DIR_NAMES.has(entry.name) || entry.name.startsWith(".")) continue;
+      scanProjectJson(relDir ? `${relDir}/${entry.name}` : entry.name, depth + 1);
+    }
+  };
+  scanProjectJson("", 0);
+  const wsPath = path.join(root, "workspace.json");
+  if (!fs.existsSync(wsPath)) return [...new Set(dirs)];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(wsPath, "utf8"));
+  } catch {
+    return [...new Set(dirs)];
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [...new Set(dirs)];
+  const projects = (parsed as Record<string, unknown>).projects;
+  if (!projects || typeof projects !== "object" || Array.isArray(projects)) return [...new Set(dirs)];
+  for (const project of Object.values(projects as Record<string, unknown>)) {
+    let raw: string | undefined;
+    if (typeof project === "string") raw = `${project}/src`;
+    else if (project && typeof project === "object" && !Array.isArray(project)) {
+      const record = project as Record<string, unknown>;
+      if (typeof record.sourceRoot === "string" && record.sourceRoot.trim()) raw = record.sourceRoot;
+      else if (typeof record.root === "string" && record.root.trim()) raw = `${record.root.trim()}/src`;
+    }
+    if (raw) pushDir(raw);
+  }
+  return [...new Set(dirs)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1106,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const nxDir of parseNxSourceDirs(root)) {
+    candidate(nxDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
