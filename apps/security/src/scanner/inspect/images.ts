@@ -22,6 +22,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  let dataEnded = false;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -46,7 +47,10 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
-    if (type === "IDAT") data = true;
+    if (type === "IDAT") {
+      if (dataEnded) return false;
+      data = true;
+    } else if (data) dataEnded = true;
     if (type === "IEND") return data && length === 0 && offset === bytes.length;
   }
   return false;

@@ -44,4 +44,10 @@ describe('scanner PNG header structure (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 3, 7), idat, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 2, 2), idat, iend))).toBeNull();
   });
+
+  it("lists a PNG as media only when its IDAT chunks are consecutive", () => {
+    const text = chunk("tEXt", new TextEncoder().encode("Comment\0split"));
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1), idat, idat, iend))).toBe("png");
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1), idat, text, idat, iend))).toBeNull();
+  });
 });
