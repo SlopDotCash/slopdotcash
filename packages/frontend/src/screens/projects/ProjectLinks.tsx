@@ -22,13 +22,18 @@ function decodedOf<T>(result: Result.Result<T, unknown>): T | undefined {
   return Result.isSuccess(result) ? result.success : undefined;
 }
 
-function deploymentsOf(entries: ReadonlyArray<{ readonly network: string; readonly asset?: string | null; readonly kind?: string }>): ReadonlyArray<{ readonly network: string; readonly asset?: string }> {
-  return entries.filter(({ kind }) => kind !== "prize").map(({ network, asset }) => (typeof asset === "string" ? { network, asset } : { network }));
+/** @throws {never} */
+export function deploymentsOf(entries: ReadonlyArray<{ readonly network: string; readonly asset?: string | null; readonly kind?: string }>): ReadonlyArray<{ readonly network: string; readonly asset?: string }> {
+  return entries
+    .filter(({ kind }) => kind?.trim().toLowerCase() !== "prize")
+    .map(({ network, asset }) => (typeof asset === "string" && asset.trim() !== "" ? { network: network.trim(), asset: asset.trim() } : { network: network.trim() }));
 }
 
-function safeWebsite(url: string | null | undefined): string {
-  if (!url) return "";
-  return URL.parse(url)?.protocol === "https:" ? url : "";
+/** @throws {never} */
+export function safeWebsite(url: string | null | undefined): string {
+  const text = url?.trim() ?? "";
+  if (!text) return "";
+  return URL.parse(text)?.protocol === "https:" ? text : "";
 }
 
 export interface ProjectLinksProps {
@@ -50,7 +55,7 @@ function linkParts(record: unknown): ReadonlyArray<{ key: string; node: ReactNod
     ...(rewardAsset ? { rewardAsset } : {}),
   });
   const website = safeWebsite(links?.website);
-  const x = links?.x ?? "";
+  const x = links?.x?.trim() ?? "";
   const handle = xHandle(x) ?? "";
   const shown = { website, xAccount: handle };
   return [
