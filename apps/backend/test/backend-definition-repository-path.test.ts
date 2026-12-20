@@ -147,6 +147,19 @@ it('allows a saved Solana sentinel funding route to rotate to a valid successor 
   };
   expect(transitionProblem(previous, next, rotationAt, {})).toBeUndefined();
   expect(definitionProblem(next, {})).toBeUndefined();
+  const secondRotationAt = "2026-12-10T00:00:00.000Z";
+  const twiceRotated = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: rotationAt },
+        { ...priorRoute, address: "1".repeat(31) + "2", effectiveAt: rotationAt, replacedAt: secondRotationAt },
+        { ...priorRoute, address: "1".repeat(31) + "3", effectiveAt: secondRotationAt },
+      ],
+    },
+  };
+  expect(definitionProblem(twiceRotated, {})).toBeUndefined();
   const closedOnly = { ...project, funding: { ...project.funding, addresses: [{ ...priorRoute, replacedAt: rotationAt }] } };
   expect(definitionProblem(closedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
 });

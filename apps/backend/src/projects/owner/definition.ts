@@ -291,7 +291,9 @@ function assertFundingAddresses(value: unknown, field: string, historical: boole
           isRecord(candidate) &&
           candidate.network === route.network &&
           candidate.asset === route.asset &&
-          candidate.replacedAt === null &&
+          // The successor may itself have been rotated away since; the
+          // sentinel stays closed as long as a valid route took effect
+          // exactly when it was replaced.
           candidate.effectiveAt === route.replacedAt &&
           isFundingAddress(candidate.network, candidate.address),
       );
