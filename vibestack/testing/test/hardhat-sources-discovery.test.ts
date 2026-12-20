@@ -40,4 +40,22 @@ describe("hardhat sources discovery (spec/governance.md, \"Story: Complete the a
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("discovers a custom non-default sources directory and rejects absolute, traversal, and template values", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-hardhat-custom-"));
+    try {
+      for (const dir of ["contracts", "custom-contracts"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Token.sol"), "contract Token {}\n");
+      }
+      fs.writeFileSync(path.join(root, "custom-contracts", "Vault.sol"), "contract Vault {}\n");
+      fs.writeFileSync(path.join(root, "hardhat.config.ts"), "export default { paths: { sources: \"./custom-contracts\" } };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      for (const bad of ["\"/etc/contracts\"", "\"../outside\"", "`./custom-contracts/${name}`"]) {
+        fs.writeFileSync(path.join(root, "hardhat.config.ts"), `export default { paths: { sources: ${bad} } };\n`);
+        expect(auditExternalServices(root).scannedFiles).toBe(0);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
