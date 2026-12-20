@@ -962,6 +962,84 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parsePantsSourceRootDirs(root: string): { dirs: string[]; excludes: string[] } {
+  const pantsPath = path.join(root, "pants.toml");
+  if (!fs.existsSync(pantsPath)) return { dirs: [], excludes: [] };
+  let text: string;
+  try {
+    text = fs.readFileSync(pantsPath, "utf8");
+  } catch {
+    return { dirs: [], excludes: [] };
+  }
+  const expandSegments = (segments: string[]): string[] => {
+    let current = [""];
+    for (const seg of segments) {
+      const next: string[] = [];
+      for (const base of current) {
+        if (seg === "*") {
+          try {
+            for (const entry of fs.readdirSync(path.join(root, base), { withFileTypes: true })) {
+              if (SKIP_DIR_NAMES.has(entry.name)) continue;
+              const rel = base ? `${base}/${entry.name}` : entry.name;
+              if (entry.isDirectory()) next.push(rel);
+              else if (entry.isSymbolicLink()) {
+                let target: string | undefined;
+                try { target = fs.realpathSync(path.join(root, rel)); } catch { target = undefined; }
+                const rootReal = fs.realpathSync(root);
+                if (target && (target === rootReal || target.startsWith(`${rootReal}/`)) && fs.statSync(path.join(root, rel), { throwIfNoEntry: false })?.isDirectory()) next.push(rel);
+              }
+            }
+          } catch {}
+        } else if (seg === "**") {
+          const walk = (rel: string, depth: number): void => {
+            if (rel) next.push(rel);
+            if (depth >= 8 || next.length > 500) return;
+            try {
+              for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+                if (entry.isDirectory() && !SKIP_DIR_NAMES.has(entry.name)) walk(rel ? `${rel}/${entry.name}` : entry.name, depth + 1);
+              }
+            } catch {}
+          };
+          walk(base, 0);
+        } else {
+          next.push(base ? `${base}/${seg}` : seg);
+        }
+      }
+      current = [...new Set(next)];
+      if (current.length > 500) current = current.slice(0, 500);
+    }
+    return current;
+  };
+  const includes: string[] = [];
+  const excludes: string[] = [];
+  for (const rawPattern of parseTomlStringArray(text, /^\[\s*(?:source|"source"|'source')\s*\]$/, "root_patterns")) {
+    let raw = rawPattern.trim();
+    const negated = raw.startsWith("-") || raw.startsWith("!");
+    if (negated) raw = raw.slice(1).trim();
+    raw = raw.replace(/^\/+/, "");
+    if (!raw || raw.includes("?") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+    const segments = raw.split("/").filter((seg) => seg !== "" && seg !== ".");
+    if (segments.length === 0 || segments.includes("..")) continue;
+    if (segments.some((seg) => seg.includes("*") && seg !== "*" && seg !== "**")) continue;
+    for (const rel of expandSegments(segments)) {
+      const clean = normalizeRelPosix(rel);
+      if (!clean || clean === "." || clean.split("/").includes("..")) continue;
+      if (negated) excludes.push(clean);
+      else {
+        includes.push(clean);
+        for (let i = excludes.length - 1; i >= 0; i--) {
+          if (excludes[i] === clean) excludes.splice(i, 1);
+        }
+      }
+    }
+  }
+  return {
+    dirs: [...new Set(includes)].filter(
+      (dir) => !excludes.some((ex) => dir === ex || dir.startsWith(`${ex}/`)),
+    ),
+    excludes: [...new Set(excludes)],
+  };
+}
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -971,7 +1049,7 @@ function hasDirectPythonFiles(dirPath: string): boolean {
   return false;
 }
 
-function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
+function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): { dirs: string[]; ignoreDirs: string[] } {
   const dirs = new Set<string>();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
@@ -1051,6 +1129,11 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     candidate(`${gradleMod}/src/main`);
   }
 
+  const pants = parsePantsSourceRootDirs(root);
+  for (const pantsDir of pants.dirs) {
+    candidate(pantsDir);
+  }
+
   const wsDirs = readPnpmWorkspaceDirs(root);
   if (wsDirs) {
     for (const pkgDir of wsDirs) {
@@ -1065,7 +1148,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
       }
     }
   }
-  return [...dirs].sort();
+  return { dirs: [...dirs].sort(), ignoreDirs: [...ignoreDirs, ...pants.excludes] };
 }
 
 function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly string[], out: string[]): void {
@@ -1603,9 +1686,11 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
     ...(options?.ignoreDirs ?? []).map((d) => normalizeRelPosix(d.trim())).filter(Boolean),
   ];
 
-  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs);
+  const discovered = options?.scanDirs ? undefined : discoverSrcDirs(resolvedRoot, ignoreDirs);
+  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discovered!.dirs;
+  const walkIgnoreDirs = discovered ? discovered.ignoreDirs : ignoreDirs;
   const rawFiles: string[] = [];
-  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, ignoreDirs, rawFiles);
+  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, walkIgnoreDirs, rawFiles);
   const files = [...new Set(rawFiles)].sort();
 
   const byService = new Map<string, ExternalServiceReference[]>();
