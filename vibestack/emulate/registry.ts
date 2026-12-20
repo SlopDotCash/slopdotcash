@@ -1001,9 +1001,9 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
       try {
         const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
         for (const pkg of [
-          ...parseTomlStringArray(pyText, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages"),
-          ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
-          ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
+          ...parseTomlStringArray(pyText, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages", "tool.hatch.build.targets.wheel"),
+          ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages", "tool.setuptools"),
+          ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where", "tool.setuptools.packages.find"),
         ]) {
           candidate(`${prefix}${pkg}`);
         }
