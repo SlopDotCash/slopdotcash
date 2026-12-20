@@ -16,6 +16,7 @@ function actor(login: string): Actor {
 
 const alice = actor("alice")
 const bob = actor("bob")
+const carol = actor("carol")
 
 function pull(number: number): MergedPull {
   const oid = `c${number}`.padEnd(40, "0")
@@ -82,5 +83,22 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
       assert.strictEqual(error._tag, "FactsRefused")
       assert.deepStrictEqual(error._tag === "FactsRefused" ? error.pullRequestIds : undefined, [source.id])
     }
+  })
+  it.effect('A banned reviewer in a sized part does not raise the pool of a credited review in a part with no size (spec/points/reviews.md, "A credited review in a part with no size draws on the smallest pool")', () => effect {
+    const source = pull(1)
+    const bannedReview = { id: "PRR_banned", url: `https://github.com/${repository}/pull/1#pullrequestreview-banned`, author: carol, state: "APPROVED" as const, submittedAt: "2026-12-14T02:19:19.000Z", body: "Checked the boundary conditions and verified the diff locally.", inlineCommentCount: 0, commitId: source.commits?.[0]?.oid ?? "", traceUpload: false }
+    const withBanned = { ...source, reviews: [bannedReview, ...source.reviews] }
+    const decision = decisionOf([source])
+    const sized = { ...decision, units: decision.units.map((unit) => unit.workUnitId === "wu_implementation" ? { ...unit, tier: "exceptional" as const, reviewValues: [{ reviewId: bannedReview.id, tier: "standard" as const, finding: "Verified the boundary.", outcome: "Retained." }] } : unit) }
+    const member = { pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false }
+    const merges: Merges = { events: [], joint: new Map([[source.id, { decision: sized, member, spans: false, unitActors: new Map([["wu_validation", new Set<string>()], ["wu_implementation", new Set<string>()]]) }]]), assessed: new Set(), creditActors: new Map(), held: [], implementationHeld: new Map(), jointUnitCredits: [] } as unknown as Merges
+    const events: ScoreEvent[] = []
+    const ledger = { effect credit(event: ScoreEvent) { events.push(event); return true }, scored: () => false, amend: () => undefined }
+    provide books {
+      try reviewCredit([withBanned], [], { rolling: true, windowFrom: Date.parse(windowFrom), windowTo: Date.parse(windowTo), reviewCutoff: 0, bans: new Map([[carol.id, Date.parse("2026-12-14T00:00:00.000Z")]]), merges, held: new Set(), ledger })
+    }
+    assert.deepStrictEqual(events.map((event) => ({ id: event.source.id, actor: event.actor.login, scoreThirds: event.scoreThirds })), [
+      { id: "PRR_1", actor: "bob", scoreThirds: 1 },
+    ])
   })
 })
