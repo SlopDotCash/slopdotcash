@@ -273,11 +273,384 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+interface Scan { operands: string[]; flags: Set<string>; values: Map<string, string[]> }
+
+/** An argument list read as its tool reads it: operands, the flags present, and each value option's values. */
+function scan(args: string[], longValues: Set<string>, shortValues = "", singleDashLong = new Set<string>()): Scan {
+  const operands: string[] = [], flags = new Set<string>(), values = new Map<string, string[]>();
+  const take = (name: string, value: string) => values.set(name, [...(values.get(name) ?? []), value]);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { operands.push(...args.slice(at + 1)); break; }
+    const long = word.startsWith("--") ? word.slice(2)
+      : word.startsWith("-") && singleDashLong.has(word.slice(1).split("=")[0]!) ? word.slice(1) : undefined;
+    if (long !== undefined) {
+      const eq = long.indexOf("=");
+      const name = eq === -1 ? long : long.slice(0, eq);
+      flags.add(name);
+      if (eq !== -1) take(name, long.slice(eq + 1));
+      else if (longValues.has(name)) take(name, args[++at] ?? "");
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        flags.add(letter);
+        if (shortValues.includes(letter)) { take(letter, word.slice(i + 1) || (args[++at] ?? "")); break; }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  return { operands, flags, values };
+}
+
+const named = (files: string[]) => files.filter((file) => file && file !== "-");
+const firstValue = (found: Scan, names: string[]) => names.flatMap((name) => found.values.get(name) ?? []).find(Boolean);
+/** Help, version, dry-run and pretend forms generate nothing; `--dry-run=false` still generates. */
+const stopped = (found: Scan) => found.flags.has("help") || found.flags.has("h") || found.flags.has("version")
+  || ["dry-run", "pretend"].some((name) => found.flags.has(name) && !(found.values.get(name) ?? []).includes("false"));
+
+/** One generator's shape: the subcommands that generate, the options naming where output goes, and the options whose values are read, not written. */
+interface Generator {
+  subs?: string[];
+  out?: string[];
+  values?: string[];
+  shortValues?: string;
+  singleDashLong?: string[];
+  /** Where output goes when no output option names it: the working directory, the first operand (a new directory), or nowhere (stdout). */
+  fallback: "cwd" | "operand" | "none";
+  stopFlags?: string[];
+}
+
+/**
+ * The code generators and scaffolders: tools whose whole job is writing new files — a client from a spec, a
+ * migration, a mock, a fresh project — so the files they write are named by an output option, by the directory
+ * operand, or by their config under the working directory, never by a redirect. Each entry is one shape: the
+ * generating subcommands (the validating, listing and serving ones write nothing), the output options, the value
+ * options to skip, and where output lands when no option names it. Where a config decides the exact files, the
+ * working directory itself is counted, since that is the finest place the command line names.
+ */
+const GENERATORS: Record<string, Generator> = {
+  "openapi-generator": { subs: ["generate"], out: ["o", "output"], fallback: "cwd", shortValues: "igcto",
+    values: ["i", "input-spec", "g", "generator-name", "c", "config", "t", "template-dir", "additional-properties", "global-property", "api-package", "model-package", "invoker-package", "group-id", "artifact-id", "artifact-version", "library", "http-user-agent", "release-note", "git-host", "git-user-id", "git-repo-id", "engine", "ignore-file-override", "openapi-normalizer", "server-variables", "template-engine", "auth", "package-name"] },
+  "swagger-codegen": { subs: ["generate"], out: ["o", "output"], fallback: "cwd", shortValues: "ilcto",
+    values: ["i", "input-spec", "l", "lang", "c", "config", "t", "template-dir", "additional-properties", "api-package", "model-package", "invoker-package", "group-id", "artifact-id", "artifact-version", "library", "git-host", "git-user-id", "git-repo-id", "auth", "package-name", "model-name-prefix", "model-name-suffix"] },
+  thrift: { out: ["out", "o"], fallback: "cwd", shortValues: "Io", values: ["gen", "out", "o"] },
+  mockgen: { out: ["destination"], fallback: "none", singleDashLong: ["source", "destination", "package", "self_package", "imports", "mock_names", "aux_files", "build_flags", "copyright_file", "exclude_interfaces", "prog_only", "write_package_comment", "typed"],
+    values: ["source", "package", "self_package", "imports", "mock_names", "aux_files", "build_flags", "copyright_file", "exclude_interfaces"] },
+  stringer: { out: ["output"], fallback: "cwd", singleDashLong: ["type", "output", "trimprefix", "tags", "linecomment"],
+    values: ["type", "trimprefix", "tags"] },
+  prisma: { subs: ["generate", "init"], fallback: "cwd", values: ["schema", "generator", "datasource-provider", "url"] },
+  sqlc: { subs: ["generate", "init"], fallback: "cwd", shortValues: "f", values: ["f", "file"] },
+  orval: { out: ["output", "o"], fallback: "cwd", shortValues: "cio", values: ["c", "config", "project", "i", "input"] },
+  "graphql-codegen": { fallback: "cwd", shortValues: "cr", values: ["c", "config", "project", "r", "require"] },
+  "drizzle-kit": { subs: ["generate", "pull", "up", "introspect"], out: ["out"], fallback: "cwd",
+    values: ["config", "dialect", "schema", "driver", "name", "prefix", "casing", "breakpoints"] },
+  "relay-compiler": { out: ["artifactDirectory"], fallback: "cwd", stopFlags: ["validate"],
+    values: ["config", "schema", "src", "language", "extensions", "exclude", "include", "output"] },
+  gqlgen: { subs: ["generate", "init"], fallback: "cwd", shortValues: "c", values: ["c", "config"] },
+  yo: { fallback: "cwd", values: ["insight", "no-insight"] },
+  cookiecutter: { out: ["o", "output-dir"], fallback: "cwd", shortValues: "co",
+    values: ["c", "config-file", "checkout", "directory", "replay-file"] },
+  ionic: { subs: ["generate", "g"], fallback: "cwd", values: ["type"] },
+  tauri: { subs: ["init"], fallback: "cwd", values: ["app-name", "window-title", "frontend-dist", "dev-url", "before-dev-command", "before-build-command"] },
+  // Scaffolders whose operand is the new directory, or the working directory when none is named.
+  flutter: { subs: ["create"], fallback: "operand", shortValues: "t",
+    values: ["org", "project-name", "platforms", "t", "template", "description", "android-language", "ios-language", "sample", "list-samples"] },
+  mix: { subs: ["new", "phx.new"], fallback: "operand", values: ["app", "module", "from", "database", "binary-id", "adapter"] },
+  hatch: { subs: ["new"], fallback: "operand", values: ["name", "description", "author", "email", "license", "features"] },
+  "wasm-pack": { subs: ["new"], fallback: "operand", values: ["name", "template"] },
+  nuxt: { subs: ["init"], fallback: "operand", values: ["template", "t", "package-manager", "git-init"] },
+  nuxi: { subs: ["init"], fallback: "operand", values: ["template", "t", "package-manager", "git-init"] },
+  deno: { subs: ["init"], fallback: "operand", values: ["name"] },
+  uv: { subs: ["init"], fallback: "operand", shortValues: "p",
+    values: ["name", "p", "python", "build-backend", "description", "author-from", "vcs", "readme", "pin-python"] },
+  pdm: { subs: ["init"], fallback: "operand", values: ["python", "backend", "author", "email", "license", "description"] },
+};
+GENERATORS["openapi-generator-cli"] = GENERATORS["openapi-generator"]!;
+GENERATORS["swagger-codegen-cli"] = GENERATORS["swagger-codegen"]!;
+
+/** The files one table-shaped generator writes. */
+function tableWrites(spec: Generator, args: string[]): string[] {
+  const found = scan(args, new Set([...(spec.values ?? []), ...(spec.out ?? [])]), spec.shortValues ?? "", new Set(spec.singleDashLong ?? []));
+  if (stopped(found) || spec.stopFlags?.some((flag) => found.flags.has(flag))) return [];
+  const operands = spec.subs ? found.operands.slice(1) : found.operands;
+  if (spec.subs && !spec.subs.includes(found.operands[0] ?? "")) return [];
+  const out = spec.out ? firstValue(found, spec.out) : undefined;
+  if (out) return named([out]);
+  if (spec.fallback === "cwd") return ["."];
+  if (spec.fallback === "operand") return [operands[0] ?? "."];
+  return [];
+}
+
+/** protoc: every `--<lang>_out` names a directory (after any `params:`), and the descriptor and dependency files are outputs too; with no output option it writes nothing. */
+function protocWrites(args: string[]): string[] {
+  const out: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--help" || word === "-h" || word === "--version") return [];
+    const long = /^--([\w-]+_out|descriptor_set_out|dependency_out)(?:=(.*))?$/.exec(word);
+    if (long) {
+      const value = long[2] ?? args[++at] ?? "";
+      out.push(value.includes(":") ? value.slice(value.lastIndexOf(":") + 1) : value);
+      continue;
+    }
+    if (/^--[\w-]+$/.test(word) && !word.includes("=")) at++; // a value option such as --proto_path or --plugin
+    else if (word === "-o") out.push(args[++at] ?? "");
+    else if (word.startsWith("-o")) out.push(word.slice(2));
+    else if (word.startsWith("-I") && word === "-I") at++;
+  }
+  return named(out);
+}
+
+/** buf: `generate` writes where its template says under the working directory, `build` and `export` write their `-o`, and `mod init`/`mod update` write buf.yaml/buf.lock. */
+function bufWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["template", "config", "path", "exclude-path", "type", "exclude-type", "error-format", "timeout", "output", "o", "as-file-descriptor-set", "exclude-imports", "name", "remote", "branch", "tag", "ref", "depth"]), "o");
+  if (stopped(found)) return [];
+  const [sub, subSub] = found.operands;
+  if (sub === "generate") return [firstValue(found, ["output", "o"]) ?? "."];
+  if (sub === "build") return named([firstValue(found, ["output", "o"]) ?? ""]);
+  if (sub === "export") return [firstValue(found, ["output", "o"]) ?? "."];
+  if (sub === "mod" && (subSub === "init" || subSub === "update")) return ["."];
+  return [];
+}
+
+/** cargo: `new`/`init` scaffold the operand directory, and `generate` scaffolds its `--destination`, its `--name`, or the working directory with `--init`. */
+function cargoWrites(verb: string, args: string[]): string[] {
+  const found = scan(args, new Set(["name", "git", "branch", "tag", "rev", "path", "destination", "d", "define", "edition", "vcs", "registry", "index", "color", "config", "manifest-path", "target-dir", "features", "package", "p", "bin", "example", "test", "bench", "profile", "jobs", "j"]), "dpj");
+  if (stopped(found)) return [];
+  if (verb === "cargo-generate") return [firstValue(found, ["destination", "d"]) ?? firstValue(found, ["name"]) ?? "."];
+  const [sub, operand] = found.operands;
+  if (sub === "new" || sub === "init") return [operand ?? "."];
+  if (sub === "generate") return [firstValue(found, ["destination", "d"]) ?? firstValue(found, ["name"]) ?? "."];
+  return [];
+}
+
+/** rails, ng and nest: `new` scaffolds the operand directory (ng's `--directory` overrides it), while `generate` and `add` write into the project they run in. */
+function frameworkWrites(verb: string, args: string[]): string[] {
+  const found = scan(args, new Set(["database", "d", "template", "m", "javascript", "j", "css", "c", "asset-pipeline", "a", "rc", "directory", "prefix", "p", "style", "routing", "package-manager", "collection", "language", "l", "path", "name", "n", "project", "skip-install", "s", "git", "g", "defaults", "inline-style", "inline-template", "view-encapsulation", "change-detection", "export", "module", "type", "spec"]), "dmjcapsngl");
+  if (stopped(found)) return [];
+  const [sub, operand, third] = found.operands;
+  if (verb === "rails" && sub === "plugin" && operand === "new") return [third ?? "."];
+  if (sub === "new") return [verb === "ng" ? firstValue(found, ["directory"]) ?? operand ?? "." : operand ?? "."];
+  if (["generate", "g", "add"].includes(sub ?? "")) return ["."];
+  if (verb === "vue" && sub === "add") return ["."];
+  if (verb === "vue" && sub === "create") return [operand ?? "."];
+  return [];
+}
+
+/** dotnet: `new <template>` scaffolds its `-o` directory or the working directory; `new list`/`search` only report. */
+function dotnetWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["name", "n", "output", "o", "language", "lang", "framework", "f", "type", "author", "description", "tag", "package", "version", "source", "nuget-source", "project", "solution", "verbosity", "v", "configuration", "runtime", "r", "target", "t"]), "nofvrt");
+  if (stopped(found) || found.flags.has("list")) return [];
+  const [sub, template] = found.operands;
+  if (sub !== "new" || ["list", "search", "update", "uninstall", "details"].includes(template ?? "")) return [];
+  return [firstValue(found, ["output", "o"]) ?? "."];
+}
+
+/** django-admin: `startproject`/`startapp <name> [directory]` writes the named package inside the directory, or the working directory. */
+function djangoWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["settings", "pythonpath", "template", "extension", "name", "exclude", "verbosity", "v", "database", "output", "format", "indent", "app-label", "fake-initial"]), "v");
+  if (stopped(found)) return [];
+  const [sub, name, dir] = found.operands;
+  if ((sub !== "startproject" && sub !== "startapp") || !name) return [];
+  return [dir ? path.join(dir, name) : name];
+}
+
+/** composer: `create-project <package> [directory]` and `init` scaffold under the working directory, or under `-d` when given. */
+function composerWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["working-dir", "d", "repository", "stability", "s", "ignore-platform-req", "name", "description", "author", "type", "license", "require", "require-dev", "homepage", "keywords", "minimum-stability", "autoload", "scripts", "config", "file", "f"]), "dsf");
+  if (stopped(found)) return [];
+  const base = firstValue(found, ["working-dir", "d"]);
+  const [sub, , dir] = found.operands;
+  if (sub === "create-project") return [base ? path.join(base, dir ?? ".") : dir ?? "."];
+  if (sub === "init") return [base ?? "."];
+  return [];
+}
+
+/** git: `init [directory]` scaffolds the operand or the working directory (`-C` moves where it runs, `--separate-git-dir` is written too); the rest of git is not generation. */
+function gitInitWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["C", "c", "template", "b", "initial-branch", "separate-git-dir", "object-format", "ref-format", "git-dir", "work-tree", "namespace", "exec-path", "super-prefix", "config-env", "attr-source"]), "Ccb");
+  if (stopped(found)) return [];
+  const [sub, operand] = found.operands;
+  if (sub !== "init") return [];
+  const base = firstValue(found, ["C"]);
+  const target = operand ?? ".";
+  const separate = firstValue(found, ["separate-git-dir"]);
+  return named([base && !path.isAbsolute(target) ? path.join(base, target) : target,
+    ...(separate ? [base && !path.isAbsolute(separate) ? path.join(base, separate) : separate] : [])]);
+}
+
+/** go: `mod init` and `work init` write go.mod/go.work in the working directory, and `generate` writes beside the packages it names (or the working directory); `generate -n` only prints. */
+function goWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["run", "tags", "skip", "mod", "modfile", "overlay", "o", "output", "C", "exec", "toolexec", "compiler", "gccgoflags", "gcflags", "ldflags", "asmflags", "buildvcs", "covermode", "coverpkg", "p", "parallel", "timeout"]), "opC");
+  if (stopped(found)) return [];
+  const [sub, subSub] = found.operands;
+  if ((sub === "mod" || sub === "work") && subSub === "init") return ["."];
+  if (sub === "generate") {
+    if (found.flags.has("n")) return [];
+    const packages = named(found.operands.slice(1)).filter((pkg) => pkg.startsWith(".") || pkg.startsWith("/"));
+    return packages.length ? packages : ["."];
+  }
+  return [];
+}
+
+/** prisma's `migrate dev` writes the migration it creates under the project; the other migrate forms only touch the database. */
+function prismaWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["schema", "name", "create-only", "skip-seed", "skip-generate"]));
+  const [sub, subSub] = found.operands;
+  if (sub === "migrate" && subSub === "dev" && !stopped(found)) return ["."];
+  return tableWrites(GENERATORS["prisma"]!, args);
+}
+
+/** ent: `generate [schema]` writes the generated package beside the schema (or its `--target`), and `new <name>` writes a schema in the project. */
+function entWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["target", "feature", "template", "storage", "header", "build-flags", "idtype"]));
+  if (stopped(found)) return [];
+  const [sub, operand] = found.operands;
+  if (sub === "generate") return [firstValue(found, ["target"]) ?? operand ?? "."];
+  if (sub === "new") return ["."];
+  return [];
+}
+
+/** wire: `gen [packages]` writes wire_gen.go beside each package it names, or in the working directory; `check` only reports. */
+function wireWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["tags", "header-file"]));
+  if (stopped(found) || found.operands[0] !== "gen") return [];
+  const packages = named(found.operands.slice(1)).filter((pkg) => pkg.startsWith(".") || pkg.startsWith("/"));
+  return packages.length ? packages : ["."];
+}
+
+/** apollo: `codegen:generate [output]` and `client:codegen [output]` write the generated types to the operand, or the working directory. */
+function apolloWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["config", "c", "includes", "excludes", "target", "output-flat", "tag-name", "passthrough-custom-scalars", "custom-scalars-prefix", "add-typename", "global-types-file", "use-read-only-types", "namespace", "endpoint", "header", "key", "variant", "graph"]), "c");
+  if (stopped(found)) return [];
+  const [sub, output] = found.operands;
+  if (sub !== "codegen:generate" && sub !== "client:codegen") return [];
+  return [output ?? "."];
+}
+
+/** copier: `copy <template> <destination>` scaffolds the destination, and `update` rewrites the project it runs in; `--pretend` only reports. */
+function copierWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["vcs-ref", "r", "data", "d", "answers-file", "a", "exclude", "x", "skip", "tasks", "min-version", "quiet", "q"]), "rdaxq");
+  if (stopped(found)) return [];
+  const [sub, , destination] = found.operands;
+  if (sub === "copy" || sub === "recopy") return [destination ?? "."];
+  if (sub === "update") return ["."];
+  return [];
+}
+
+/** giter8: `g8 <template> --name=<directory>` scaffolds the named directory, or the working directory. */
+function giter8Writes(args: string[]): string[] {
+  const found = scan(args, new Set(["name", "out-dir", "branch", "tag", "directory", "d"]), "d");
+  if (stopped(found)) return [];
+  return [firstValue(found, ["out-dir"]) ?? firstValue(found, ["name"]) ?? "."];
+}
+
+/** poetry: `new` scaffolds the operand directory and `init` writes pyproject.toml in the working directory. */
+function poetryWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["name", "description", "author", "license", "python", "dependency", "dev-dependency", "readme", "directory", "C", "project", "P", "extras", "E", "group", "G", "source", "format", "f", "output", "o", "lock", "only", "without", "with", "sync"]), "CPEGfo");
+  if (stopped(found)) return [];
+  const [sub, operand] = found.operands;
+  if (sub === "new") return [operand ?? "."];
+  if (sub === "init") return ["."];
+  return [];
+}
+
+/** A `create-<name>` scaffolder, or the `create <name>` / `init <name>` spelling of one: the operand after the name is the new directory. */
+function createWrites(args: string[], namedFirst: boolean): string[] {
+  const found = scan(args, new Set(["template", "t", "example", "e", "example-path", "import-alias", "preset", "pm", "package-manager", "use-npm", "use-yarn", "use-pnpm", "use-bun", "git", "name", "dir", "directory", "out-dir", "output", "o", "registry", "proxy", "mirror", "skip-git", "skip-install", "install", "force", "f", "overwrite", "empty", "blank", "type", "id", "app-id", "org", "description", "author", "license", "version", "v"]), "teofv");
+  if (stopped(found)) return [];
+  const target = namedFirst ? found.operands[0] : found.operands[1];
+  return [firstValue(found, ["dir", "directory", "out-dir", "output", "o"]) ?? target ?? "."];
+}
+
+/** A package manager's `init`: with an initializer it is that `create-<name>` scaffolder, without one it writes the manifest in the working directory (or its `--prefix`). */
+function packageInitWrites(args: string[]): string[] {
+  const found = scan(args, new Set(["prefix", "workspace", "w", "init-license", "init-author-name", "init-author-email", "init-author-url", "init-version", "init-type", "scope", "registry", "tag", "access", "otp", "userconfig", "globalconfig", "cache", "loglevel", "color", "foreground-scripts", "ignore-scripts", "script-shell", "node-options"]), "w");
+  if (stopped(found)) return [];
+  if (found.operands.length) return createWrites(args, false);
+  return [firstValue(found, ["prefix"]) ?? "."];
+}
+
+/** A segment's command with a runner taken off its front, for the generators: `npx prisma`, `pnpm exec prisma`, `pnpm prisma`, `uv run sqlc`, `python -m cookiecutter`. A `run` script is not a tool, so `pnpm run prisma` is left alone. */
+function generatorCommand(words: string[]): string[] {
+  const [verb, next, ...rest] = words;
+  if (!verb) return words;
+  if (/^(?:npx|pnpx|bunx|uvx)$/.test(verb)) {
+    let at = 1;
+    for (; words[at]?.startsWith("-"); at++) if (RUNNER_VALUES.has(words[at]!)) at++;
+    return words.slice(at);
+  }
+  if (/^(?:pnpm|yarn|npm|bun)$/.test(verb)) {
+    if (next === "create") return ["create", ...rest];
+    if (next === "init") return ["package-init", ...rest];
+    if (next && /^(?:exec|dlx|x)$/.test(next)) {
+      let at = 2;
+      for (; words[at]?.startsWith("-"); at++) if (RUNNER_VALUES.has(words[at]!)) at++;
+      return words.slice(at);
+    }
+    if ((verb === "pnpm" || verb === "yarn") && next && !next.startsWith("-")) return words.slice(1);
+    return words;
+  }
+  if ((verb === "uv" || verb === "pipx") && next === "run") {
+    let at = 2;
+    for (; words[at]?.startsWith("-"); at++) if (/^(?:--with|--python|-p|--extra|--index|--index-url|--find-links|--constraints|-c|--requirements|-r|--spec|--from)$/.test(words[at]!)) at++;
+    return words.slice(at);
+  }
+  if (verb === "bundle" && next === "exec") return rest;
+  if (/^python[\d.]*$/.test(verb ?? "") && next === "-m" && (rest[0] === "cookiecutter" || rest[0] === "django")) {
+    return [rest[0] === "django" ? "django-admin" : "cookiecutter", ...rest.slice(1)];
+  }
+  return words;
+}
+
+/** The files a code generator or scaffolder writes, each resolved where it runs. */
+function generatorWrites(words: string[]): string[] {
+  const [rawVerb, ...rawArgs] = generatorCommand(words);
+  const verb = (rawVerb ?? "").replace(/\.[cm]?[jt]s$/, "");
+  const args = rawArgs;
+  if (verb === "create") return createWrites(args, false);
+  if (verb === "package-init") return packageInitWrites(args);
+  if (/^create-[\w-]+$/.test(verb)) return createWrites(args, true);
+  switch (verb) {
+    case "protoc": return protocWrites(args);
+    case "buf": return bufWrites(args);
+    case "cargo": case "cargo-generate": return cargoWrites(verb, args);
+    case "rails": case "ng": case "nest": case "vue": return frameworkWrites(verb, args);
+    case "dotnet": return dotnetWrites(args);
+    case "django-admin": return djangoWrites(args);
+    case "composer": return composerWrites(args);
+    case "git": return gitInitWrites(args);
+    case "go": return goWrites(args);
+    case "prisma": return prismaWrites(args);
+    case "ent": return entWrites(args);
+    case "wire": return wireWrites(args);
+    case "apollo": return apolloWrites(args);
+    case "copier": return copierWrites(args);
+    case "g8": case "giter8": return giter8Writes(args);
+    case "poetry": return poetryWrites(args);
+    case "ionic": {
+      const found = scan(args, new Set(["type", "capacitor", "cordova", "project-id", "package-id", "id", "git-host", "pro-id", "link", "channel", "appflow-id", "default", "list", "l"]), "l");
+      if (stopped(found)) return [];
+      if (found.operands[0] === "start") return [found.operands[1] ?? "."];
+      return tableWrites(GENERATORS["ionic"]!, args);
+    }
+    default: {
+      const spec = GENERATORS[verb];
+      return spec ? tableWrites(spec, args) : [];
+    }
+  }
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a code generator or scaffolder writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...generatorWrites(words)]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
