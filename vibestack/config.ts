@@ -1139,7 +1139,14 @@ function normalizeTomlMultilineStrings(text: string): string {
       if (text.startsWith(triple, i)) {
         const end = text.indexOf(triple, i + 3);
         if (end === -1) { out += text.slice(i); break; }
-        let value = text.slice(i + 3, end).replace(/^\r?\n/, "");
+        // TOML lets a multi-line value end in one or two quotes right before
+        // the closing delimiter, so a run of four/five quotes is one/two
+        // trailing value quotes plus the three-quote delimiter; indexOf
+        // stops at the first of them, so keep the trailing quotes in value.
+        let runEnd = end;
+        while (runEnd < text.length && text[runEnd] === ch) runEnd++;
+        const trailing = runEnd - end === 4 || runEnd - end === 5 ? runEnd - end - 3 : 0;
+        let value = text.slice(i + 3, end + trailing).replace(/^\r?\n/, "");
         if (ch === '"') {
           value = value.replace(/\\[ \t]*\r?\n[ \t\r\n]*/g, "");
           let decoded = "";
@@ -1153,7 +1160,7 @@ function normalizeTomlMultilineStrings(text: string): string {
           value = decoded;
         }
         out += JSON.stringify(value.replace(/\r?\n[ \t]*$/, ""));
-        i = end + 2;
+        i = end + trailing + 2;
         continue;
       }
       out += ch;
