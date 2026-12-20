@@ -962,6 +962,68 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parsePantsSourceRootDirs(root: string): string[] {
+  const pantsPath = path.join(root, "pants.toml");
+  if (!fs.existsSync(pantsPath)) return [];
+  let text: string;
+  try {
+    text = fs.readFileSync(pantsPath, "utf8");
+  } catch {
+    return [];
+  }
+  const expandSegments = (segments: string[]): string[] => {
+    let current = [""];
+    for (const seg of segments) {
+      const next: string[] = [];
+      for (const base of current) {
+        if (seg === "*") {
+          try {
+            for (const entry of fs.readdirSync(path.join(root, base), { withFileTypes: true })) {
+              if (entry.isDirectory() && !SKIP_DIR_NAMES.has(entry.name)) next.push(base ? `${base}/${entry.name}` : entry.name);
+            }
+          } catch {}
+        } else if (seg === "**") {
+          const walk = (rel: string, depth: number): void => {
+            if (rel) next.push(rel);
+            if (depth >= 8 || next.length > 500) return;
+            try {
+              for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+                if (entry.isDirectory() && !SKIP_DIR_NAMES.has(entry.name)) walk(rel ? `${rel}/${entry.name}` : entry.name, depth + 1);
+              }
+            } catch {}
+          };
+          walk(base, 0);
+        } else {
+          next.push(base ? `${base}/${seg}` : seg);
+        }
+      }
+      current = [...new Set(next)];
+      if (current.length > 500) current = current.slice(0, 500);
+    }
+    return current;
+  };
+  const includes: string[] = [];
+  const excludes: string[] = [];
+  for (const rawPattern of parseTomlStringArray(text, /^\[\s*(?:source|"source"|'source')\s*\]$/, "root_patterns")) {
+    let raw = rawPattern.trim();
+    const negated = raw.startsWith("-") || raw.startsWith("!");
+    if (negated) raw = raw.slice(1).trim();
+    raw = raw.replace(/^\/+/, "");
+    if (!raw || raw.includes("?") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+    const segments = raw.split("/").filter((seg) => seg !== "" && seg !== ".");
+    if (segments.length === 0 || segments.includes("..")) continue;
+    if (segments.some((seg) => seg.includes("*") && seg !== "*" && seg !== "**")) continue;
+    for (const rel of expandSegments(segments)) {
+      const clean = normalizeRelPosix(rel);
+      if (!clean || clean === "." || clean.split("/").includes("..")) continue;
+      if (negated) excludes.push(clean);
+      else includes.push(clean);
+    }
+  }
+  return [...new Set(includes)].filter(
+    (dir) => !excludes.some((ex) => dir === ex || dir.startsWith(`${ex}/`)),
+  );
+}
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1111,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const pantsDir of parsePantsSourceRootDirs(root)) {
+    candidate(pantsDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
