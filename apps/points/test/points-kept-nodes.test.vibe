@@ -176,6 +176,34 @@ it.live(`A folder whose first event-log read failed starts its record at the fir
   }
 })
 
+it.live(`An event page that cannot advance the sequence is read once and stays incomplete (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end")`, () => effect {
+  provide NodeServices.layer, webCrypto {
+    try scoped(effect {
+      const fs = try FileSystem.FileSystem
+      let requests = 0
+      const network = HttpClient.make((request) => {
+        requests += 1
+        const events = [{ seq: 1, repository: "Ada/Widgets", itemNumber: 9, receivedAt: "not-a-date" }]
+        return succeed(HttpClientResponse.fromWeb(request, jsonReply({ events, newest: 1 }, { status: 200 })))
+      })
+      const directory = try fs.makeTempDirectoryScoped()
+      effect function logRead() {
+        const environment = Layer.merge(Layer.succeed(HttpClient.HttpClient, network), ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_KEPT_NODES: directory })))
+        provide environment {
+          const options = try keptNodeOptions(["Ada/Widgets"], false, "https://events.test")
+          return { events: options?.events ?? [], logComplete: options?.logComplete ?? false }
+        }
+      }
+      const options = try logRead()
+      try Effect.try(() => assert.deepStrictEqual({ requests, logComplete: options.logComplete, events: options.events }, {
+        requests: 1,
+        logComplete: false,
+        events: [],
+      }))
+    })
+  }
+})
+
 it.live('A kept issue answer whose referenced pull request changed state is read live (spec/points/keptNodeAnswers.md, "Story: Read only the pull requests and issues that changed")', () => effect {
   provide NodeServices.layer, webCrypto {
     try scoped(effect {
