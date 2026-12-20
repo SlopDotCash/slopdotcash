@@ -1012,7 +1012,7 @@ function parseDenoWorkspaceDirs(root: string): string[] {
       for (const entry of parsed.workspace) {
         if (typeof entry !== "string") continue;
         const rel = normalizeRelPosix(entry.trim());
-        if (rel && !rel.startsWith("..")) dirs.push(rel);
+        if (rel && rel !== "." && !rel.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(rel) && !rel.split("/").includes("..")) dirs.push(rel);
       }
       return [...new Set(dirs)];
     } catch {
