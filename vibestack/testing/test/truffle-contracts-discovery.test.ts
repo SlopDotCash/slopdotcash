@@ -1,0 +1,178 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("truffle contracts discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers the Truffle contracts_directory and defaults to contracts", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-truffle-"));
+    try {
+
+      for (const dir of ["contracts", "old"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Token.sol"), "contract Token {}\n");
+      }
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "const path = require(\"path\");\nmodule.exports = {\n  // contracts_directory: \"./old\",\n  contracts_directory: path.join(__dirname, \"contracts\"),\n};\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "module.exports = {};\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.mkdirSync(path.join(root, "contracts", "sub"), { recursive: true });
+      fs.writeFileSync(path.join(root, "contracts", "sub", "Sub.sol"), "contract Sub {}\n");
+      fs.writeFileSync(path.join(root, "contracts", "sub", "Sub2.sol"), "contract Sub2 {}\n");
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "const path = require(\"path\");\nmodule.exports = { contracts_directory: path.join(__dirname, \"contracts\", \"sub\") };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "const path = require(\"path\");\nmodule.exports = { contracts_directory: path.join(__dirname, \"contracts\", \"..\", \"old\") };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "module.exports = { note: \"contracts_directory: './old'\", contracts_directory: \"./contracts\" };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "const path = require(\"path\");\nmodule.exports = { note: \"contracts_directory: path.join(__dirname, 'old')\", contracts_directory: path.join(__dirname, \"contracts\", \"sub\") };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "module.exports = { note: \"contracts_directory: './old'\" };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "module.exports = { \"contracts_directory\": \"./old\" };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, "truffle-config.js"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("survives regex and template decoys, takes the last key, defaults on an unparseable value, and reads .ts and root configs", () => {
+    const make = (files: Record<string, string>): string => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-truffle-recover-"));
+      for (const [rel, body] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+        fs.writeFileSync(path.join(root, rel), body);
+      }
+      return root;
+    };
+    const sol = "contract Token {}\n";
+    const roots: string[] = [];
+    try {
+      roots.push(make({
+        "contracts/Token.sol": sol, "old/Token.sol": sol, "old/Other.sol": sol,
+        "truffle-config.js": "const re = /\"/; const note = `x ${\"contracts_directory: './old'\"} y`;\nmodule.exports = { contracts_directory: \"./contracts\" };\n",
+      }));
+      expect(auditExternalServices(roots[0]!).scannedFiles).toBe(1);
+      roots.push(make({
+        "contracts/Token.sol": sol, "old/Token.sol": sol, "old/Other.sol": sol,
+        "truffle-config.js": "module.exports = { contracts_directory: \"./old\", contracts_directory: \"./contracts\" };\n",
+      }));
+      expect(auditExternalServices(roots[1]!).scannedFiles).toBe(1);
+      roots.push(make({
+        "contracts/Token.sol": sol, "old/Token.sol": sol,
+        "truffle-config.js": "const dir = \"old\"; module.exports = { contracts_directory: \"./\" + dir };\n",
+      }));
+      expect(auditExternalServices(roots[2]!).scannedFiles).toBe(1);
+      roots.push(make({
+        "contracts/Token.sol": sol, "sub/Token.sol": sol, "sub/Other.sol": sol,
+        "truffle-config.ts": "export default { contracts_directory: \"./sub\" };\n",
+      }));
+      expect(auditExternalServices(roots[3]!).scannedFiles).toBe(2);
+      roots.push(make({
+        "Token.sol": sol, "contracts/Token.sol": sol,
+        "truffle-config.js": "module.exports = { contracts_directory: \".\" };\n",
+      }));
+      expect(auditExternalServices(roots[4]!).scannedFiles).toBe(3);
+      roots.push(make({
+        "contracts/Token.sol": sol, "old/Token.sol": sol, "old/Other.sol": sol,
+        "truffle-config.js": "const dir = \"old\"; module.exports = { contracts_directory: `./${dir}` };\n",
+      }));
+      expect(auditExternalServices(roots[5]!).scannedFiles).toBe(1);
+    } finally {
+      for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("does not read a division after ++ or a keyword-named property as a regex, and survives nested templates", () => {
+    const make = (config: string): string => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-truffle-div-"));
+      for (const rel of ["contracts/Token.sol", "sub/Token.sol", "sub/Other.sol", "old/Token.sol"]) {
+        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+        fs.writeFileSync(path.join(root, rel), "contract Token {}\n");
+      }
+      fs.writeFileSync(path.join(root, "truffle-config.js"), config);
+      return root;
+    };
+    const roots: string[] = [];
+    try {
+      roots.push(make("let n = 1; const half = n++ / 2;\nmodule.exports = { contracts_directory: \"./sub\" };\n"));
+      expect(auditExternalServices(roots[0]!).scannedFiles).toBe(2);
+      roots.push(make("const helpers = { return: 4 }; const half = helpers.return / 2;\nmodule.exports = { contracts_directory: \"./sub\" };\n"));
+      expect(auditExternalServices(roots[1]!).scannedFiles).toBe(2);
+      roots.push(make("const note = `outer ${`inner ${\"contracts_directory: './old'\"} done`} end`;\nmodule.exports = { contracts_directory: \"./sub\" };\n"));
+      expect(auditExternalServices(roots[2]!).scannedFiles).toBe(2);
+      roots.push(make("const re = /a\\/\\//; if (/b/.test(\"b\")) {}\nmodule.exports = { contracts_directory: \"./sub\" };\n"));
+      expect(auditExternalServices(roots[3]!).scannedFiles).toBe(2);
+    } finally {
+      for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("a nested contracts_directory decoy does not override the top-level key, and the assignment form is read", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-truffle-nested-"));
+    try {
+      for (const dir of ["contracts", "sub", "old"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Token.sol"), "contract Token {}\n");
+      }
+      fs.writeFileSync(path.join(root, "sub", "Other.sol"), "contract Other {}\n");
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "module.exports = { contracts_directory: \"./sub\", networks: { helper: { contracts_directory: \"./old\" } } };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "module.exports = {};\nmodule.exports.contracts_directory = \"./sub\";\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "exports.contracts_directory = \"./old\";\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("anchors the key to the exported object, keeps the string mask aligned after astral characters, and reads a regex after throw/do", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-truffle-anchor-"));
+    try {
+      for (const [dir, count] of [["contracts", 1], ["sub", 2], ["old", 3]] as const) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        for (let i = 0; i < count; i++) {
+          fs.writeFileSync(path.join(root, dir, `Token${i}.sol`), "contract Token {}\n");
+        }
+      }
+      const astral = String.fromCodePoint(0x1f600, 0x1f600);
+      const cases: Array<[string, number]> = [
+        ["const d = { contracts_directory: './old' };\nmodule.exports = {};\n", 1],
+        ["const d = { contracts_directory: './old' };\nmodule.exports = { contracts_directory: './sub' };\n", 2],
+        ["module.exports = { contracts_directory: './old' };\nmodule.exports = {};\n", 1],
+        ["const config = { contracts_directory: './sub' };\nmodule.exports = config;\n", 2],
+        [`const s = '${astral}'; const note = "contracts_directory: './old'"; module.exports = { contracts_directory: './sub' };\n`, 2],
+        ["function f() { throw /\"/; } module.exports = { contracts_directory: './sub' };\n", 2],
+        ["do /\"/.test('x'); while (false); module.exports = { contracts_directory: './sub' };\n", 2],
+      ];
+      for (const [config, expected] of cases) {
+        fs.writeFileSync(path.join(root, "truffle-config.js"), config);
+        expect(auditExternalServices(root).scannedFiles).toBe(expected);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads path.resolve, shorthand, and spread contracts_directory spellings", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-truffle-spellings-"));
+    try {
+      for (const [dir, count] of [["contracts", 1], ["sub", 2]] as const) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        for (let i = 0; i < count; i++) {
+          fs.writeFileSync(path.join(root, dir, `Token${i}.sol`), "contract Token {}\n");
+        }
+      }
+      const cfg = path.join(root, "truffle-config.js");
+      fs.writeFileSync(cfg, "const path = require(\"path\");\nmodule.exports = { contracts_directory: path.resolve(__dirname, \"sub\") };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(cfg, "const contracts_directory = \"./sub\";\nmodule.exports = { contracts_directory };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(cfg, "const base = { contracts_directory: \"./sub\" };\nmodule.exports = { ...base };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(cfg, "const base = { contracts_directory: \"./sub\" };\nmodule.exports = { ...base, contracts_directory: \"./contracts\" };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
