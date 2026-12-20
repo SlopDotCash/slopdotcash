@@ -1026,9 +1026,23 @@ function parseMoonProjectDirs(root: string): string[] {
   }
   const patterns: string[] = [];
   let inProjects = false;
+  let flowBuffer = "";
   for (const rawLine of text.split(/\r?\n/)) {
     const line = stripYamlLineComment(rawLine);
     if (!line.trim()) continue;
+    if (flowBuffer) {
+      flowBuffer += ` ${line.trim()}`;
+      if (/[\]}]\s*$/.test(flowBuffer)) {
+        const isMap = flowBuffer.startsWith("{");
+        for (const item of splitYamlFlowItems(flowBuffer.slice(1, -1))) {
+          const colon = item.indexOf(":");
+          const val = unquoteYamlScalar(isMap && colon >= 0 ? item.slice(colon + 1) : item);
+          if (val) patterns.push(val);
+        }
+        flowBuffer = "";
+      }
+      continue;
+    }
     const headerMatch = /^projects\s*:\s*(.*?)\s*$/.exec(line);
     if (headerMatch) {
       const flow = headerMatch[1]!;
@@ -1039,6 +1053,9 @@ function parseMoonProjectDirs(root: string): string[] {
           const val = unquoteYamlScalar(item);
           if (val) patterns.push(val);
         }
+        inProjects = false;
+      } else if ((flow.startsWith("[") && !flow.endsWith("]")) || (flow.startsWith("{") && !flow.endsWith("}"))) {
+        flowBuffer = flow;
         inProjects = false;
       } else if (flow.startsWith("{") && flow.endsWith("}")) {
         for (const item of splitYamlFlowItems(flow.slice(1, -1))) {
@@ -1051,7 +1068,7 @@ function parseMoonProjectDirs(root: string): string[] {
       continue;
     }
     if (!inProjects) continue;
-    if (!/^\s/.test(line)) break;
+    if (!/^\s/.test(line) && !/^-\s/.test(line)) break;
     const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(line);
     const mapMatch = /^\s*[^:\s][^:]*:\s*(.+?)\s*$/.exec(line);
     const rawVal = (itemMatch ?? mapMatch)?.[1]?.trim();
