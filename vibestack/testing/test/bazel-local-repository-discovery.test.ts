@@ -1,0 +1,24 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("bazel local repository discovery", () => {
+  it("discovers local_repository paths declared in WORKSPACE and MODULE.bazel", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bazel-local-"));
+    try {
+      for (const dir of ["libs/one", "libs/two", "libs/old"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "WORKSPACE"), 'workspace(name = "x")\nlocal_repository(name = "one", path = "libs/one")\n# local_repository(name = "old", path = "libs/old")\nnew_local_repository(\n    name = "two",\n    path = "libs/two",\n    build_file_content = "exports_files([])",\n)\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.rmSync(path.join(root, "WORKSPACE"));
+      fs.writeFileSync(path.join(root, "MODULE.bazel"), 'module(name = "x")\nlocal_repository(name = "one", path = "libs/one")\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
