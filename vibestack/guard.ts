@@ -273,11 +273,65 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+
+function cjpegWrites(args: string[]): string[] {
+  const safe = (word: string) => word !== "" && !/[*?[\]~$`]/.test(word) && !word.endsWith("/") && ![ ".", ".."].includes(path.basename(word)) && !word.startsWith("/dev/") && !word.includes("://");
+  const flags = new Set(["-grayscale", "-greyscale", "-rgb", "-optimize", "-progressive", "-targa", "-arithmetic", "-noicc", "-nooverwrite", "-report", "-strict", "-verbose", "-debug", "-baseline"]);
+  const positionals: string[] = [];
+  let outfile: string | undefined, precision: number | undefined, lossless: string | undefined, targa = false;
+  const listOk = (value: string, each: (part: string) => boolean) => value.split(",").every(each);
+  const valueOk = (name: string, value: string): boolean => {
+    switch (name) {
+      case "-quality": return listOk(value, (part) => /^\d+$/.test(part) && Number(part) <= 100);
+      case "-precision": precision = /^\d+$/.test(value) ? Number(value) : undefined; return precision !== undefined && precision >= 2 && precision <= 16;
+      case "-lossless": lossless = value; return /^[1-7](?:,\d+)?$/.test(value);
+      case "-dct": return ["int", "fast", "float"].includes(value);
+      case "-icc": return safe(value) && /\.(?:icc|icm)$/i.test(value);
+      case "-restart": return /^\d+B?$/.test(value);
+      case "-smooth": return /^\d+$/.test(value) && Number(value) <= 100;
+      case "-maxmemory": return /^\d+[mM]?$/.test(value) && Number.parseInt(value, 10) > 0;
+      case "-outfile": if (outfile !== undefined) return false; outfile = value; return safe(value) && value !== "-";
+      case "-qtables": case "-scans": return safe(value);
+      case "-qslots": return listOk(value, (part) => /^\d+$/.test(part));
+      case "-sample": return listOk(value, (part) => /^[1-4]x[1-4]$/.test(part));
+      default: return false;
+    }
+  };
+  const values = new Set(["-quality", "-precision", "-lossless", "-dct", "-icc", "-restart", "-smooth", "-maxmemory", "-outfile", "-qtables", "-qslots", "-sample", "-scans"]);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word.startsWith("-") && word !== "-") {
+      if (word === "-version" || word === "-memdst") return [];
+      if (flags.has(word)) { if (word === "-targa") targa = true; continue; }
+      if (!values.has(word)) return [];
+      const value = args[++at];
+      if (value === undefined || !valueOk(word, value)) return [];
+      continue;
+    }
+    positionals.push(word);
+  }
+  if (positionals.length > 1 || outfile === undefined) return [];
+  const input = positionals[0];
+  if (input !== undefined && (!safe(input) || !/\.(?:png|ppm|pgm|bmp|gif|tga)$/i.test(input))) return [];
+  if (targa && input !== undefined && !/\.tga$/i.test(input)) return [];
+  const bits = precision ?? 8;
+  if (precision !== undefined && precision !== 8 && precision !== 12 && lossless === undefined) return [];
+  if (lossless !== undefined) {
+    const point = lossless.split(",")[1];
+    if (point !== undefined && Number(point) >= bits) return [];
+  }
+  if (outfile === input || !/\.jpe?g$/i.test(outfile)) return [];
+  return [outfile];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
+    const [tool, ...args] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const cjpeg = tool?.split("/").at(-1) === "cjpeg" ? cjpegWrites(args) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...cjpeg].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
