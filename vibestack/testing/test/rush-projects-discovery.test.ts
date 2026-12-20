@@ -20,4 +20,38 @@ describe("rush projects discovery (spec/governance.md, \"Story: Complete the app
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("discovers a Rush project at the repo root declared with projectFolder '.'", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "slop-rush-root-"));
+    const root = path.join(base, "repo");
+    try {
+      fs.mkdirSync(path.join(root, "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "src", "index.ts"), "export const value = 1;\n");
+      // A sibling src the ".." entry below must never reach.
+      fs.mkdirSync(path.join(base, "src"), { recursive: true });
+      fs.writeFileSync(path.join(base, "src", "outside.ts"), "export const outside = 1;\n");
+      // Foundry redirects the plain root-src candidate to contracts/, so
+      // only the Rush declaration can discover the root src here.
+      fs.writeFileSync(path.join(root, "foundry.toml"), '[profile.default]\nsrc = "contracts"\n');
+      fs.writeFileSync(path.join(root, "rush.json"), JSON.stringify({ projects: [
+        { packageName: "root", projectFolder: "." },
+        { packageName: "root-again", projectFolder: "./" },
+        { packageName: "escape", projectFolder: ".." },
+        { packageName: "absolute", projectFolder: "/elsewhere" },
+      ] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, "rush.json"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      // Without Foundry the root src is also a plain candidate; the Rush
+      // root entries must dedupe with it instead of scanning it twice.
+      fs.rmSync(path.join(root, "foundry.toml"));
+      fs.writeFileSync(path.join(root, "rush.json"), JSON.stringify({ projects: [
+        { packageName: "root", projectFolder: "." },
+        { packageName: "root-again", projectFolder: "./" },
+      ] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
 });
