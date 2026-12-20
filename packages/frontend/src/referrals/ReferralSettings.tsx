@@ -16,15 +16,20 @@ export type ReferralSettingsProps = {
 
 type NameFormProps = Omit<ReferralSettingsProps, "origin" | "onCopy">;
 
+/** @throws {never} */
+export function referralCodeToSave(text: string): string {
+  return text.trim();
+}
+
 function NameForm({ settings, problem, onEdit, onSave }: NameFormProps) {
   const [text, setText] = useState(settings.draft);
-  const normalized = text.trim();
+  const normalized = referralCodeToSave(text);
   const saving = settings.notice === "Saving";
   const offered = canSubmit(settings, settings.draft, normalized, validReferralCode(normalized));
   const failed = settings.notice === "InvalidDraft" || settings.notice === "SaveFailed";
   const save = (event: FormEvent) => {
     event.preventDefault();
-    if (offered) onSave(text);
+    if (offered) onSave(normalized);
   };
   return (
     <form className="flex flex-col items-start gap-4" onSubmit={save}>
@@ -45,7 +50,7 @@ function NameForm({ settings, problem, onEdit, onSave }: NameFormProps) {
           }}
         />
       </Field>
-      {settings.savedCode !== "" ? <p className="text-sm text-muted-foreground">Saving a new name stops your current link.</p> : null}
+      {settings.savedCode.trim() !== "" ? <p className="text-sm text-muted-foreground">Saving a new name stops your current link.</p> : null}
       <Button type="submit" variant="secondary" loading={saving} disabled={!offered}>
         {saving ? "Saving…" : "Save"}
       </Button>
@@ -57,14 +62,14 @@ function NameForm({ settings, problem, onEdit, onSave }: NameFormProps) {
 
 /** @model spec/frontend/referralSettings.md */
 export function ReferralSettings({ settings, origin, problem, onEdit, onSave, onCopy }: ReferralSettingsProps) {
-  if (settings.actor === "") return null;
+  if (settings.actor.trim() === "") return null;
   return (
     <section id="referral" aria-labelledby="referral-heading" className="flex flex-col gap-4">
       <h2 id="referral-heading" className="text-xl font-semibold text-foreground">
         Referral link
       </h2>
       <p>A project listed through your link names you as its referrer.</p>
-      {settings.savedCode !== "" ? <Address value={referralLink(origin, settings.savedCode)} label="Your referral link" copyLabel="Copy link" onCopy={onCopy} /> : null}
+      {settings.savedCode.trim() !== "" ? <Address value={referralLink(origin, settings.savedCode.trim())} label="Your referral link" copyLabel="Copy link" onCopy={onCopy} /> : null}
       <NameForm key={`${settings.lifetime}:${settings.savedCode}`} settings={settings} problem={problem} onEdit={onEdit} onSave={onSave} />
       <p>
         <a href={requestedPage} className="font-medium text-primary underline-offset-4 hover:underline">
