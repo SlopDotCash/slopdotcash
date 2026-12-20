@@ -65,8 +65,12 @@ export function zeroedPoolCap({ monthlyPool, monthlyCapMinor, hasCycleCaps, asse
   return { monthlyCapMinor: 0n, monthlyCapDisplay: assetKind !== undefined && assetKind !== "stablecoin" ? "0 TOKEN" : "$0" };
 }
 
-const canonicalVault = (vault: string) => (vault.startsWith("0x") ? vault.toLowerCase() : vault);
-const vaultKey = (network: string, vault: string) => `${network}\n${canonicalVault(vault)}`;
+const canonicalVault = (vault: string) => {
+  const recorded = vault.trim();
+  return /^0x/iu.test(recorded) ? recorded.toLowerCase() : recorded;
+};
+const recordedNetwork = (network: string) => network.trim().toLowerCase();
+const vaultKey = (network: string, vault: string) => `${recordedNetwork(network)}\n${canonicalVault(vault)}`;
 
 /** @throws {never} */
 export function payingVaultFreeMinor(
@@ -75,15 +79,15 @@ export function payingVaultFreeMinor(
   networkPays: (network: string) => boolean,
 ): bigint | undefined {
   if (vaults === undefined) return undefined;
-  const recorded = new Set(deployments.filter((deployment) => networkPays(deployment.network)).map((deployment) => vaultKey(deployment.network, deployment.vault)));
+  const recorded = new Set(deployments.filter((deployment) => recordedNetwork(deployment.network) !== "" && deployment.vault.trim() !== "" && networkPays(recordedNetwork(deployment.network))).map((deployment) => vaultKey(deployment.network, deployment.vault)));
   const seen = new Set<string>();
   let total = 0n;
   let found = false;
   for (const vault of vaults) {
     const key = vaultKey(vault.network, vault.vault);
-    if (!recorded.has(key) || seen.has(key)) continue;
+    if (recordedNetwork(vault.network) === "" || vault.vault.trim() === "" || !recorded.has(key) || seen.has(key)) continue;
     seen.add(key);
-    if (vault.freeBalance === null) continue;
+    if (vault.freeBalance === null || vault.freeBalance < 0n) continue;
     found = true;
     total += vault.freeBalance;
   }
@@ -109,7 +113,7 @@ export function cyclePoolFunding({
   readonly networkPays?: (network: string) => boolean;
 }): { readonly funded: boolean; readonly fundedMinor: bigint } {
   const committed = committedMinor ?? 0n;
-  if (funding === undefined || cycleId !== formatPeriod(funding.period)) {
+  if (funding === undefined || cycleId.trim() !== formatPeriod(funding.period)) {
     return { funded: !monthlyPoolUnfunded({ fundingState, committedMinor: committed }), fundedMinor: committed };
   }
   const funded = funding.display === "PoolFunded";
