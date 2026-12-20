@@ -307,9 +307,12 @@ const archiveFile = (file: string | undefined) => file && file !== "-" ? [file] 
 function tarWrites(args: string[]): string[] {
   let mode = "", file: string | undefined, dest = ".", top: string | undefined, stdout = false;
   const side: string[] = [], members: string[] = [];
-  const longValues = new Set(["--exclude", "--exclude-from", "--files-from", "--format", "--owner", "--group", "--mode", "--mtime", "--sort", "--transform", "--xform", "--blocking-factor", "--record-size", "--tape-length", "--starting-file", "--newer", "--newer-mtime", "--label", "--volno-file", "--info-script", "--new-volume-script", "--use-compress-program", "--checkpoint-action", "--warning", "--quote-style", "--pax-option", "--to-command", "--occurrence", "--totals", "--hard-dereference"]);
+  // Only options whose argument is required belong here: a boolean (`--hard-dereference`) or optional-argument
+  // (`--totals[=SIGNAL]`, `--occurrence[=NUMBER]`, `--checkpoint[=NUMBER]`) option never consumes the next word,
+  // so listing one would swallow a following mode cluster such as `-cf` and lose the write entirely.
+  const longValues = new Set(["--exclude", "--exclude-from", "--files-from", "--format", "--owner", "--group", "--mode", "--mtime", "--sort", "--transform", "--xform", "--blocking-factor", "--record-size", "--tape-length", "--starting-file", "--newer", "--newer-mtime", "--label", "--volno-file", "--info-script", "--new-volume-script", "--use-compress-program", "--checkpoint-action", "--warning", "--quote-style", "--quoting-style", "--pax-option", "--to-command"]);
   const modes: Record<string, string> = { "--create": "c", "--extract": "x", "--get": "x", "--list": "t", "--append": "r", "--update": "u", "--catenate": "A", "--concatenate": "A", "--delete": "D", "--diff": "d", "--compare": "d", "--test-label": "t" };
-  const valueLetters = "fCbTXgLFIKNVW";
+  const valueLetters = "fCbTXgLFIKNV"; // `-W`/`--verify` is boolean: it must not consume the next word either.
   const take = (letter: string, value: string) => {
     if (letter === "f") file = value;
     else if (letter === "C") dest = value;
@@ -382,7 +385,7 @@ function unzipWrites(verb: string, args: string[]): string[] {
   return extracted(dest, operands.slice(1), flat);
 }
 
-/** zip and its companions: the archive operand is written (added to, freshened, entry-deleted, commented, cloaked), `--out` names a repair's result, `-T` tests and `-sf` lists; `-x`/`-i` patterns and `-P` are values, not files. */
+/** zip and its companions: the archive operand is written (added to, freshened, entry-deleted, commented, cloaked), `--out`/`-O` names a repair's or copy's result, `-T` tests and `-sf` lists; `-x`/`-i` patterns and `-P` are values, not files. The companions give the same letters different meanings, so which letters take a value is per verb: zipsplit's `-p` prefix and `-b` path name where the split parts land and its `-t` only reports, while zip's `-p` is the boolean `--paths` and its `-t`/`-s` take a date and a split size. */
 function zipWrites(verb: string, args: string[]): string[] {
   let read = verb === "zipnote" && !args.some((word) => /^-[a-zA-Z]*w/.test(word));
   let out: string | undefined, prefix: string | undefined, pattern = false;
@@ -396,21 +399,23 @@ function zipWrites(verb: string, args: string[]): string[] {
       const name = eq === -1 ? word : word.slice(0, eq);
       const value = () => eq === -1 ? args[++at] ?? "" : word.slice(eq + 1);
       if (name === "--help" || name === "--version" || name === "--test" || name === "--show-files") read = true;
-      else if (name === "--out") out = value();
+      else if (name === "--out" || name === "--output-file") out = value();
       else if (longValues.has(name)) { if (name === "--exclude" || name === "--include") pattern = true; value(); }
       pattern = false;
       continue;
     }
     if (word.startsWith("-") && word !== "-") {
       pattern = false;
+      const valueLetters = verb === "zipsplit" ? "pnbr" : verb === "zip" ? "PnbtsO" : verb === "zipcloak" ? "bO" : "b";
       for (let i = 1; i < word.length; i++) {
         const letter = word[i]!;
-        if (letter === "T" || letter === "h" || letter === "L") read = true;
-        else if (letter === "s" && word[i + 1] === "f") read = true;
-        else if (letter === "x" || letter === "i") { pattern = true; break; }
-        else if ("Pnbts".includes(letter)) {
+        if (letter === "T" || letter === "h" || letter === "L" || (verb === "zipsplit" && letter === "t")) read = true;
+        else if (verb === "zip" && letter === "s" && word[i + 1] === "f") read = true;
+        else if (verb === "zip" && (letter === "x" || letter === "i")) { pattern = true; break; }
+        else if (valueLetters.includes(letter)) {
           const value = word.slice(i + 1) || (args[++at] ?? "");
-          if (verb === "zipsplit" && letter === "p") prefix = value;
+          if (verb === "zipsplit" && (letter === "p" || letter === "b")) prefix = value;
+          else if (letter === "O") out = value;
           break;
         }
       }

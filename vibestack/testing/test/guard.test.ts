@@ -120,6 +120,34 @@ describe("archivers", () => {
     expect(shellWrites("pax -f gen/a.tar", "/repo")).toEqual([]);
   });
 
+  it("does not let boolean or optional-argument tar options swallow the mode", () => {
+    expect(shellWrites("tar --hard-dereference -cf gen/a.tar src", "/repo")).toEqual(["/repo/gen/a.tar"]);
+    expect(shellWrites("tar --totals -cf gen/a.tar src", "/repo")).toEqual(["/repo/gen/a.tar"]);
+    expect(shellWrites("tar --totals=SIGUSR1 -cf gen/a.tar src", "/repo")).toEqual(["/repo/gen/a.tar"]);
+    expect(shellWrites("tar --occurrence -xf a.tar -C gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("tar --occurrence=2 -xf a.tar -C gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("tar -W -cf gen/a.tar src", "/repo")).toEqual(["/repo/gen/a.tar"]);
+    // Required-argument options still consume their value, attached or separate.
+    expect(shellWrites("tar --exclude gen/f.ts -cf src/a.tar src", "/repo")).toEqual(["/repo/src/a.tar"]);
+    expect(shellWrites("tar --sort name -cf gen/a.tar src", "/repo")).toEqual(["/repo/gen/a.tar"]);
+  });
+
+  it("records where zipsplit parts land, without breaking zip's own letters", () => {
+    expect(shellWrites("zipsplit -p gen/part a.zip", "/repo")).toEqual(["/repo/gen/part"]);
+    expect(shellWrites("zipsplit -pgen/part a.zip", "/repo")).toEqual(["/repo/gen/part"]);
+    expect(shellWrites("zipsplit -b gen a.zip", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("zipsplit -s -b gen a.zip", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("zipsplit -n 100k -r 10 -p gen/part a.zip", "/repo")).toEqual(["/repo/gen/part"]);
+    expect(shellWrites("zipsplit -t a.zip", "/repo")).toEqual([]);
+    expect(shellWrites("zipsplit a.zip", "/repo")).toEqual(["/repo"]);
+    // For zip itself `-p` is boolean and `-t`/`-s` take values; `-O` names the output wherever it sits.
+    expect(shellWrites("zip -p gen/a.zip src", "/repo")).toEqual(["/repo/gen/a.zip"]);
+    expect(shellWrites("zip -t 01012026 gen/a.zip src", "/repo")).toEqual(["/repo/gen/a.zip"]);
+    expect(shellWrites("zip -s 10m gen/a.zip src", "/repo")).toEqual(["/repo/gen/a.zip"]);
+    expect(shellWrites("zip src/a.zip -O gen/out.zip src", "/repo")).toEqual(["/repo/gen/out.zip"]);
+    expect(shellWrites("zipcloak src/a.zip -O gen/out.zip", "/repo")).toEqual(["/repo/gen/out.zip"]);
+  });
+
   it("resolves extraction destinations after cd and wrappers", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
     // /repo has no project markers here, so decide() allows; shellWrites above carries the paths it judges.
