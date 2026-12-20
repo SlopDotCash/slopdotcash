@@ -102,6 +102,7 @@ describe("shellWrites electronics tools (spec/contributor/workflow.md, \"Story: 
     ["ncsim top -input gen/run.tcl", ["/repo/ncsim.log"]],
     ["vcs -full64 -sverilog -o gen/simv -l gen/vcs.log gen/top.sv", ["/repo/gen/simv", "/repo/gen/vcs.log"]],
     ["vcs -sverilog gen/top.sv", ["/repo/simv"]],
+    ["vcs -timescale 1ns/1ps -o gen/simv -l gen/vcs.log gen/top.sv", ["/repo/gen/simv", "/repo/gen/vcs.log"]],
     ["vsim -c -do gen/run.do -wlf gen/wave.wlf -log gen/vsim.log top", ["/repo/gen/vsim.log", "/repo/gen/wave.wlf"]],
     ["vsim -c top", ["/repo/transcript", "/repo/vsim.wlf"]],
     ["vlog -work gen/lib gen/top.sv", ["/repo/gen/lib"]],

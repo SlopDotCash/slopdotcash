@@ -716,7 +716,7 @@ const cadenceShellWrites = (stem: string) => (args: string[]) => {
 
 /** Yosys: `-o`/`-l`, and the file an inline `-p` script writes (`synth_ice40 -json gen/blink.json`). */
 function yosysWrites(args: string[]): string[] {
-  const takes = { o: 1, l: 1, p: 1, s: 1, f: 1, b: 1, m: 1, q: 0, t: 0, T: 0, H: 0, d: 0, v: 1, "q": 0 };
+  const takes = { o: 1, l: 1, p: 1, s: 1, f: 1, b: 1, m: 1, q: 0, t: 0, T: 0, H: 0, d: 0, v: 1 };
   const scan = edaScan(args, takes);
   const out: (string | undefined)[] = [...edaNamed(scan, "o", "l")];
   for (const script of edaNamed(scan, "p")) {
@@ -892,7 +892,7 @@ const EDA_TOOLS: Record<string, (args: string[]) => string[]> = Object.assign(Ob
   vcs: (args: string[]) => {
     const takes = {
       o: 1, l: 1, f: 1, F: 1, y: 1, timescale: 1, sverilog: 0, full64: 0, debug_access: 1, cm: 1,
-      "cm_dir": 1, "cm_name": 1, Mdir: 1, "Mupdate": 0, "Mlib": 1, ntb_opts: 1, "timescale": 1,
+      "cm_dir": 1, "cm_name": 1, Mdir: 1, "Mupdate": 0, "Mlib": 1, ntb_opts: 1,
       "licqueue": 0, "parallel": 1, "j": 1, "v2k": 0, "override_timescale": 1, "error": 1, "warn": 1,
     };
     const scan = edaScan(args, takes);
