@@ -273,6 +273,10 @@ test("a build rewrites only what changed and returns those files, and the ESLint
 
   const radiusMsg = await lint("radius.tsx", eslint, 'export const R = () => <p className="rounded-2xl">r</p>\n')
   expect(radiusMsg[0]?.message).toContain("Use a radius token: rounded-sm")
+  // Inset and text shadows have no token sizes: Tailwind's sizes and arbitrary values are refused, a color token still passes.
+  const insetClasses = ["inset-shadow-primary", "text-shadow-primary", "inset-shadow-sm", "text-shadow-lg", "inset-shadow-[inset_0_1px_2px_var(--primary)]", "text-shadow-[0_1px_2px_var(--primary)]"]
+  const insetBad = await lint("inset-shadow.tsx", eslint, insetClasses.map((name) => `<p className="${name}" />`).join("\n") + "\n")
+  expect(insetBad.map(({ line, ruleId }: { line: number; ruleId: string }) => [line, ruleId])).toEqual(Array.from({ length: 4 }, (_, i) => [3 + i, restricted]))
 
   const special = parseTokens({
     ...tokens,
