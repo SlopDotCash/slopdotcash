@@ -13,7 +13,7 @@ export interface Followed {
   readonly membership: Lookup
 }
 
-effect function registry([rows]: ReadonlyArray<Rows>) {
+export effect function registry([rows]: ReadonlyArray<Rows>) {
   const codes = try decoded(CodeRow, rows ?? [], "referral codes")
   const actors = [...new Set(codes.map((row) => row.github_id))]
   const heldByActor = new Map<string, string[]>()
