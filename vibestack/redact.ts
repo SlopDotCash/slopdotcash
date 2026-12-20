@@ -110,6 +110,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     name: "private-key-pem",
     regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
+  { name: "pictify-api-key", regex: /\bpic_live_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "fipsign-api-key", regex: /\bpqa_[0-9a-f]{64}(?![0-9a-fA-F])/g },
+  { name: "robase-api-key", regex: /\brobe_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
+  { name: "zeptodb-api-key", regex: /\bzepto_[0-9a-fA-F]{64}(?![0-9a-fA-F])/g },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
   {
