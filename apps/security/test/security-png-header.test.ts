@@ -32,6 +32,7 @@ const ihdr = (width: number, height: number, depth = 8, color = 2, interlace = 0
 };
 const signature = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const idat = chunk("IDAT", new Uint8Array([0x78, 0x9c, 0x63, 0, 0, 0, 1, 0, 1]));
+const emptyIdat = chunk("IDAT", new Uint8Array(0));
 const iend = chunk("IEND", new Uint8Array(0));
 const png = (...parts: Uint8Array[]): Uint8Array => new Uint8Array(parts.flatMap((part) => [...part]));
 
@@ -43,5 +44,11 @@ describe('scanner PNG header structure (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 0), idat, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 3, 7), idat, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 2, 2), idat, iend))).toBeNull();
+  });
+
+  it("lists a PNG as media only when its IDAT chunks carry image data", () => {
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1), emptyIdat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1), emptyIdat, emptyIdat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1), emptyIdat, idat, iend))).toBe("png");
   });
 });

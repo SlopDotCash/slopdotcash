@@ -46,7 +46,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
-    if (type === "IDAT") data = true;
+    if (type === "IDAT" && length > 0) data = true;
     if (type === "IEND") return data && length === 0 && offset === bytes.length;
   }
   return false;
