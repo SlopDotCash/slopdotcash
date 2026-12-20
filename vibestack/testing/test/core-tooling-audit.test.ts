@@ -129,6 +129,32 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(cleanedAws).not.toContain("oauthcode123");
   });
 
+  it("redacts VoidHex and Raven and Anzenv and MaluMail API keys and flags them in findSecrets", () => {
+    const hex48 = "0123456789abcdef".repeat(3);
+    const hex64 = "0123456789abcdef".repeat(4);
+    const cases: Array<[string, string]> = [
+      [`vh_live_${hex64}`, "voidhex-api-key"],
+      [`rvn_live_${hex64}`, "raven-api-key"],
+      [`anzenv_sk_${hex64}`, "anzenv-api-key"],
+      [`mm_${hex48}`, "malumail-api-key"],
+    ];
+    for (const [token, reason] of cases) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token })).toEqual([{ path: "$.note", reason }]);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "prefixes vh_live_ rvn_live_ anzenv_sk_ mm_ mentioned",
+      `vh_live_${"a".repeat(63)}`, `vh_live_${"a".repeat(65)}`,
+      `rvn_live_${"b".repeat(63)}`, `rvn_live_${"b".repeat(65)}`,
+      `anzenv_sk_${"c".repeat(63)}`, `anzenv_sk_${"c".repeat(65)}`,
+      `mm_${"d".repeat(47)}`, `mm_${"d".repeat(49)}`,
+      `mm_${"ABCDEF0123456789".repeat(3)}`,
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+
   it("redacts session credentials and inline auth params the URL path already catches", () => {
     const value = "opaque123456";
     expect(redactHeaders({ "x-session-id": value, "x-request-id": "req1" })).toEqual({
