@@ -860,6 +860,15 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   let seenPackages = false;
   let prevIndent = -1;
   let prevWasMappingKey = false;
+  const mapStack: number[] = [];
+  const noteMappingLine = (line: string, indent: number): void => {
+    const dash = /^\s*-\s+/.exec(line);
+    const effIndent = dash ? dash[0].length : indent;
+    const body = dash ? line.slice(dash[0].length) : line.trim();
+    if (!/^[^:\s][^:]*:(\s|$)/.test(body)) return;
+    while (mapStack.length > 0 && mapStack[mapStack.length - 1]! >= effIndent) mapStack.pop();
+    if (/:\s*$/.test(body)) mapStack.push(effIndent);
+  };
   let flowBuffer = "";
   const finalizeFlow = (): void => {
     const end = flowEnd(flowBuffer);
@@ -968,7 +977,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
     if (!noComment.trim()) continue;
     const indent = rawLine.length - rawLine.trimStart().length;
     const header = /^\s*(?:packages|"packages"|'packages')\s*:\s*(.*)$/.exec(noComment);
-    if (header && !seenPackages && !(indent > 0 && prevWasMappingKey && prevIndent < indent)) {
+    if (header && !seenPackages && !mapStack.some((open) => open < indent)) {
       seenPackages = true;
       inPackages = true;
       const rest = header[1]!.trim();
@@ -978,12 +987,14 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       }
       prevIndent = indent;
       prevWasMappingKey = false;
+      noteMappingLine(noComment, indent);
       continue;
     }
     if (header) {
       inPackages = false;
       prevIndent = indent;
       prevWasMappingKey = false;
+      noteMappingLine(noComment, indent);
       continue;
     }
     if (inPackages) {
@@ -1004,6 +1015,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
     }
     prevIndent = rawLine.length - rawLine.trimStart().length;
     prevWasMappingKey = /:\s*$/.test(noComment.trim()) && !/^\s*-/.test(noComment);
+    noteMappingLine(noComment, indent);
   }
   if (flowBuffer) finalizeFlow();
   return includes.length > 0 ? { includes, excludes } : undefined;
