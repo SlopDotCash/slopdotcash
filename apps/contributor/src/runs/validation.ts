@@ -70,10 +70,34 @@ export function validGithubUrl(value: unknown): value is string {
   return url.protocol === "https:" && url.hostname === "github.com" && url.username === "" && url.password === "" && url.port === "";
 }
 
+const parameterPattern = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+=(?:[!#$%&'*+.^_`|~0-9A-Za-z-]+|"(?:[^"\\\u0000-\u001f\u007f]|\\[\u0000-\u007f])*")$/u;
+
 /** @throws {never} */
 export function traceContentType(value: string): TraceContentType | undefined {
-  const base = (value.split(";", 1)[0] ?? "").trim().toLowerCase();
-  return contentTypes.find((type) => type === base);
+  const parts: string[] = [];
+  let part = "";
+  let quoted = false;
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index] ?? "";
+    if (quoted && character === "\\") {
+      part += value.slice(index, index + 2);
+      index += 1;
+    } else if (character === '"') {
+      quoted = !quoted;
+      part += character;
+    } else if (character === ";" && !quoted) {
+      parts.push(part);
+      part = "";
+    } else {
+      part += character;
+    }
+  }
+  if (quoted) return undefined;
+  parts.push(part);
+  const base = (parts[0] ?? "").trim().toLowerCase();
+  const type = contentTypes.find((candidate) => candidate === base);
+  if (type === undefined) return undefined;
+  return parts.slice(1).every((parameter) => parameterPattern.test(parameter.trim())) ? type : undefined;
 }
 
 /** @throws {never} */
