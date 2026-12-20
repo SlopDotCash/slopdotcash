@@ -44,8 +44,11 @@ export const rewardChains: ReadonlyArray<readonly [Chain, string]> = chainOrder.
 
 /** @throws {never} */
 export function rewardSymbol(selection: Pick<RewardAssetSelection, "network" | "assetKind" | "tokenSymbol">): string {
-  if (selection.assetKind === "token") return selection.tokenSymbol.trim() || "token";
-  return rewardNetwork(selection.network)?.[selection.assetKind].symbol ?? "token";
+  const assetKind = selection.assetKind.trim().toLowerCase();
+  if (assetKind === "token") return selection.tokenSymbol.trim() || "token";
+  if (assetKind !== "native" && assetKind !== "stablecoin") return "token";
+  const network = selection.network.trim().toLowerCase() as Chain;
+  return rewardNetwork(network)?.[assetKind].symbol ?? "token";
 }
 
 /** @throws {never} */
