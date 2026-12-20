@@ -37,12 +37,17 @@ function reasonOf(candidate: Candidate) {
  * its spelling, so an offset spelling of an earlier instant sorts
  * before a later one whatever its text; spelling then workUnitId
  * break ties by code units. An unparseable occurredAt yields NaN
- * from millisOf and falls through to the spelling tie-break, so the
- * order stays deterministic.
+ * from millisOf and sorts after every readable instant, so the
+ * order is a transitive total order however readable and unreadable
+ * candidates mix; unreadable candidates order among themselves by
+ * spelling then workUnitId.
  */
 export function candidateOrder(left: Candidate, right: Candidate) {
-  return millisOf(left.award.occurredAt) - millisOf(right.award.occurredAt)
-    || compareCodeUnits(left.award.occurredAt, right.award.occurredAt)
+  const leftAt = millisOf(left.award.occurredAt)
+  const rightAt = millisOf(right.award.occurredAt)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return leftAt - rightAt
+  if (Number.isFinite(leftAt) !== Number.isFinite(rightAt)) return Number.isFinite(leftAt) ? -1 : 1
+  return compareCodeUnits(left.award.occurredAt, right.award.occurredAt)
     || compareCodeUnits(left.award.workUnitId, right.award.workUnitId)
 }
 

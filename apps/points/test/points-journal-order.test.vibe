@@ -40,4 +40,33 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
     ].sort(candidateOrder)
     assert.deepStrictEqual(tied.map((item) => item.award.workUnitId), ["w_B", "w_a"])
   })
+
+  it.effect('Penalty candidates with an unreadable occurredAt sort last in every input order (spec/points/journal.md, "History is append-only, chained and never moves an occurrence time")', () => effect {
+    const candidate = (occurredAt: string, workUnitId: string) => ({ award: { occurredAt, workUnitId } }) as never
+    // The offset spelling is the earlier instant (03:00Z) but the
+    // later spelling, and the unreadable spelling falls between the
+    // two readable spellings: without the finite guard the pairwise
+    // comparisons cycle (offset < late < unreadable < offset) and
+    // the sorted result depends on the input order.
+    const expected = ["w_offset", "w_late", "w_unreadable"]
+    const permutations = [
+      [candidate("2026-12-18T10:00:00+07:00", "w_offset"), candidate("2026-12-18T08:00:00Z", "w_late"), candidate("2026-12-18T09:00:00X", "w_unreadable")],
+      [candidate("2026-12-18T10:00:00+07:00", "w_offset"), candidate("2026-12-18T09:00:00X", "w_unreadable"), candidate("2026-12-18T08:00:00Z", "w_late")],
+      [candidate("2026-12-18T08:00:00Z", "w_late"), candidate("2026-12-18T10:00:00+07:00", "w_offset"), candidate("2026-12-18T09:00:00X", "w_unreadable")],
+      [candidate("2026-12-18T08:00:00Z", "w_late"), candidate("2026-12-18T09:00:00X", "w_unreadable"), candidate("2026-12-18T10:00:00+07:00", "w_offset")],
+      [candidate("2026-12-18T09:00:00X", "w_unreadable"), candidate("2026-12-18T10:00:00+07:00", "w_offset"), candidate("2026-12-18T08:00:00Z", "w_late")],
+      [candidate("2026-12-18T09:00:00X", "w_unreadable"), candidate("2026-12-18T08:00:00Z", "w_late"), candidate("2026-12-18T10:00:00+07:00", "w_offset")],
+    ]
+    for (const shuffled of permutations) {
+      assert.deepStrictEqual(shuffled.sort(candidateOrder).map((item) => item.award.workUnitId), expected)
+    }
+    // Unreadable candidates order among themselves by spelling, then
+    // workUnitId, both by code units.
+    const unreadable = [
+      candidate("unreadable-b", "w_b"),
+      candidate("unreadable-a", "w_z"),
+      candidate("unreadable-a", "w_a"),
+    ].sort(candidateOrder)
+    assert.deepStrictEqual(unreadable.map((item) => item.award.workUnitId), ["w_a", "w_z", "w_b"])
+  })
 })
