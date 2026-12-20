@@ -129,6 +129,32 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(cleanedAws).not.toContain("oauthcode123");
   });
 
+  it("redacts Statalog and Nxwork and DBackup and Onboard API keys and flags them in findSecrets", () => {
+    const hex60 = "0123456789abcdef".repeat(3) + "0123456789ab";
+    const hex64 = "0123456789abcdef".repeat(4);
+    const cases: Array<[string, string]> = [
+      [`st_${hex64}`, "statalog-api-key"],
+      [`nxw_${hex64}`, "nxwork-api-key"],
+      [`dbackup_${hex60}`, "dbackup-api-key"],
+      [`onb_live_${hex64}`, "onboard-api-key"],
+    ];
+    for (const [token, reason] of cases) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token })).toEqual([{ path: "$.note", reason }]);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "prefixes st_ nxw_ dbackup_ onb_live_ mentioned",
+      `st_${"a".repeat(63)}`, `st_${"a".repeat(65)}`, `st_${"ABCDEF0123456789".repeat(4)}`,
+      `nxw_${"b".repeat(63)}`, `nxw_${"b".repeat(65)}`,
+      `dbackup_${"c".repeat(59)}`, `dbackup_${"c".repeat(61)}`,
+      `dbackup_${"ABCDEF0123456789".repeat(3) + "ABCDEF012345"}`,
+      `onb_live_${"d".repeat(63)}`, `onb_live_${"d".repeat(65)}`,
+    ].join(" ");
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+
   it("redacts session credentials and inline auth params the URL path already catches", () => {
     const value = "opaque123456";
     expect(redactHeaders({ "x-session-id": value, "x-request-id": "req1" })).toEqual({
