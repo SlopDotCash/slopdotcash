@@ -273,11 +273,412 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The archivers: tools that pack files into an archive or unpack one. Each entry names the parser its command line
+ * needs; the parsers share one shape. Creating, appending to, updating or repairing an archive writes the archive
+ * file the command line names (reading the files packed into it writes nothing). Extracting writes the members
+ * named, under the destination directory when one is given, and where no member is named the destination directory
+ * itself is counted, since the members' names are inside the archive and the destination is the finest place the
+ * command line names. Listing, testing, hashing and printing to stdout write nothing, and an option's value (an
+ * exclusion pattern, a password, a format) is never mistaken for a file.
+ */
+const ARCHIVERS: Record<string, string> = {
+  ...Object.fromEntries(["tar", "gtar", "bsdtar"].map((name) => [name, "tar"])),
+  ...Object.fromEntries(["zip", "zipcloak", "zipnote", "zipsplit"].map((name) => [name, name])),
+  ...Object.fromEntries(["unzip", "zipinfo"].map((name) => [name, "unzip"])),
+  ...Object.fromEntries(["7z", "7zz", "7za", "7zr"].map((name) => [name, "7z"])),
+  ...Object.fromEntries(["rar", "unrar"].map((name) => [name, "rar"])),
+  jar: "jar", cpio: "cpio", ar: "ar", cabextract: "cabextract",
+  ...Object.fromEntries(["unar", "lsar"].map((name) => [name, name])),
+  "dpkg-deb": "dpkg-deb", pax: "pax",
+};
+
+/** Where extracted members land: each member under the destination, or the destination itself when none is named. */
+const extracted = (dest: string, members: string[], flat = false) =>
+  members.length ? members.map((member) => {
+    const name = (flat ? path.basename(member) : member).replace(/^\.\//, "");
+    return path.isAbsolute(name) || dest === "." ? name : path.join(dest, name);
+  }) : [dest];
+
+/** The archive file a create or update writes: itself, unless it is stdout. */
+const archiveFile = (file: string | undefined) => file && file !== "-" ? [file] : [];
+
+/** tar: a mode letter (old-style bundle or dashed cluster or long option), the archive `-f` names, `-C`/`--one-top-level` where extraction lands, and side files (`-g` snapshot, `--index-file`). */
+function tarWrites(args: string[]): string[] {
+  let mode = "", file: string | undefined, dest = ".", top: string | undefined, stdout = false;
+  const side: string[] = [], members: string[] = [];
+  const longValues = new Set(["--exclude", "--exclude-from", "--files-from", "--format", "--owner", "--group", "--mode", "--mtime", "--sort", "--transform", "--xform", "--blocking-factor", "--record-size", "--tape-length", "--starting-file", "--newer", "--newer-mtime", "--label", "--volno-file", "--info-script", "--new-volume-script", "--use-compress-program", "--checkpoint-action", "--warning", "--quote-style", "--pax-option", "--to-command", "--occurrence", "--totals", "--hard-dereference"]);
+  const modes: Record<string, string> = { "--create": "c", "--extract": "x", "--get": "x", "--list": "t", "--append": "r", "--update": "u", "--catenate": "A", "--concatenate": "A", "--delete": "D", "--diff": "d", "--compare": "d", "--test-label": "t" };
+  const valueLetters = "fCbTXgLFIKNVW";
+  const take = (letter: string, value: string) => {
+    if (letter === "f") file = value;
+    else if (letter === "C") dest = value;
+    else if (letter === "g" || letter === "index") side.push(value);
+  };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { members.push(...args.slice(at + 1)); break; }
+    if (word === "--help" || word === "--version") return [];
+    if (at === 0 && /^[a-zA-Z]+$/.test(word) && /[cxtruAd]/.test(word)) {
+      // Old style: `tar xzf a.tgz -C gen`; the letters that take a value take the next words, in order.
+      for (const letter of word) {
+        if ("cxtruAd".includes(letter)) mode = letter;
+        else if (letter === "O") stdout = true;
+        else if (valueLetters.includes(letter)) take(letter, args[++at] ?? "");
+      }
+      continue;
+    }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = () => eq === -1 ? args[++at] ?? "" : word.slice(eq + 1);
+      if (modes[name]) mode = modes[name]!;
+      else if (name === "--file") file = value();
+      else if (name === "--directory") dest = value();
+      else if (name === "--one-top-level") top = eq === -1 ? undefined : word.slice(eq + 1);
+      else if (name === "--to-stdout") stdout = true;
+      else if (name === "--listed-incremental" || name === "--index-file") side.push(value());
+      else if (longValues.has(name)) value();
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if ("cxtruAd".includes(letter)) mode = letter;
+        else if (letter === "O") stdout = true;
+        else if (valueLetters.includes(letter)) { take(letter, word.slice(i + 1) || (args[++at] ?? "")); break; }
+      }
+      continue;
+    }
+    members.push(word);
+  }
+  if (mode === "x") return [...side, ...(stdout ? [] : extracted(top ?? dest, members))];
+  if ("cruAD".includes(mode)) return [...side, ...archiveFile(file)];
+  return side;
+}
+
+/** unzip: the archive operand, members after it, `-x` exclusions, `-d` where they land; `-l`/`-t`/`-v`/`-Z` list or test, `-p`/`-c` print to stdout, `-j` keeps only member basenames. */
+function unzipWrites(verb: string, args: string[]): string[] {
+  if (verb === "zipinfo") return [];
+  let dest = ".", read = false, flat = false, excluding = false;
+  const operands: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { operands.push(...args.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      excluding = false;
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if ("ltvZpc".includes(letter)) read = true;
+        else if (letter === "j") flat = true;
+        else if (letter === "x") { excluding = true; break; }
+        else if (letter === "d" || letter === "P") { const value = word.slice(i + 1) || (args[++at] ?? ""); if (letter === "d") dest = value; break; }
+      }
+      continue;
+    }
+    if (!excluding) operands.push(word);
+  }
+  if (read || !operands.length) return [];
+  return extracted(dest, operands.slice(1), flat);
+}
+
+/** zip and its companions: the archive operand is written (added to, freshened, entry-deleted, commented, cloaked), `--out` names a repair's result, `-T` tests and `-sf` lists; `-x`/`-i` patterns and `-P` are values, not files. */
+function zipWrites(verb: string, args: string[]): string[] {
+  let read = verb === "zipnote" && !args.some((word) => /^-[a-zA-Z]*w/.test(word));
+  let out: string | undefined, prefix: string | undefined, pattern = false;
+  const operands: string[] = [];
+  const longValues = new Set(["--exclude", "--include", "--password", "--suffixes", "--temp-path", "--split-size", "--from-cd", "--before", "--after"]);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { operands.push(...args.slice(at + 1)); break; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = () => eq === -1 ? args[++at] ?? "" : word.slice(eq + 1);
+      if (name === "--help" || name === "--version" || name === "--test" || name === "--show-files") read = true;
+      else if (name === "--out") out = value();
+      else if (longValues.has(name)) { if (name === "--exclude" || name === "--include") pattern = true; value(); }
+      pattern = false;
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      pattern = false;
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if (letter === "T" || letter === "h" || letter === "L") read = true;
+        else if (letter === "s" && word[i + 1] === "f") read = true;
+        else if (letter === "x" || letter === "i") { pattern = true; break; }
+        else if ("Pnbts".includes(letter)) {
+          const value = word.slice(i + 1) || (args[++at] ?? "");
+          if (verb === "zipsplit" && letter === "p") prefix = value;
+          break;
+        }
+      }
+      continue;
+    }
+    if (!pattern) operands.push(word);
+  }
+  if (read) return [];
+  if (out) return archiveFile(out);
+  if (verb === "zipsplit") return [prefix ?? "."];
+  return archiveFile(operands[0]);
+}
+
+/** 7z: a command letter (`a`/`u`/`d`/`rn` write the archive, `x`/`e` extract, `t`/`l`/`h` list, test or hash), `-o` where extraction lands, `-so` to stdout, and switches whose attached value is a pattern, password or method. */
+function sevenZipWrites(args: string[]): string[] {
+  let command = "", dest = ".", stdout = false;
+  const operands: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { operands.push(...args.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      const letter = word[1]!;
+      if (word === "-so") stdout = true;
+      else if (letter === "o") dest = word.slice(2) || (args[++at] ?? dest);
+      else if ((letter === "p" || letter === "x" || letter === "i") && word.length === 2) at++;
+      continue;
+    }
+    if (!command) command = word;
+    else operands.push(word);
+  }
+  if ("aud".includes(command) || command === "rn") return stdout ? [] : archiveFile(operands[0]);
+  if (command === "x" || command === "e") return stdout ? [] : extracted(dest, operands.slice(1), command === "e");
+  return [];
+}
+
+/** rar/unrar: a command word (`a`/`u`/`d`/`rn` and friends write the archive, `x`/`e` extract to a trailing-slash destination, `t`/`l`/`v`/`p` read), switches carrying their values attached. */
+function rarWrites(args: string[]): string[] {
+  let command = "";
+  const operands: string[] = [];
+  for (const word of args) {
+    if (word.startsWith("-") && word !== "-") continue;
+    if (!command) command = word;
+    else operands.push(word);
+  }
+  if (["a", "u", "f", "m", "d", "rn", "c", "k", "rr", "s", "ch"].includes(command)) return archiveFile(operands[0]);
+  if (command === "x" || command === "e") {
+    const rest = operands.slice(1);
+    const dest = rest.at(-1)?.endsWith("/") || rest.at(-1)?.endsWith("\\") ? rest.pop()! : ".";
+    return extracted(dest, rest, command === "e");
+  }
+  return [];
+}
+
+/** jar: a mode letter in a bundle (`cf`, `xf`, `uf`, `tf`, `i` for the index), `-f` the archive, `-m`/`-e` values; extraction lands in the working directory. */
+function jarWrites(args: string[]): string[] {
+  let mode = "", file: string | undefined;
+  const members: string[] = [];
+  const longModes: Record<string, string> = { "--create": "c", "--extract": "x", "--update": "u", "--list": "t", "--generate-index": "i", "--describe-module": "t", "--validate": "t" };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { members.push(...args.slice(at + 1)); break; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = () => eq === -1 ? args[++at] ?? "" : word.slice(eq + 1);
+      if (longModes[name]) mode = longModes[name]!;
+      else if (name === "--file") file = value();
+      else if (["--manifest", "--main-class", "--module-version", "--release", "--date"].includes(name)) value();
+      continue;
+    }
+    if (/^-?[a-zA-Z]+$/.test(word) && /[cxuti]/.test(word) && !members.length && mode === "") {
+      for (const letter of word.replace(/^-/, "")) {
+        if ("cxuti".includes(letter)) mode = letter;
+        else if (letter === "f") file = args[++at];
+        else if (letter === "m" || letter === "e") at++;
+        else if (letter === "C") at++;
+      }
+      continue;
+    }
+    members.push(word);
+  }
+  if (mode === "x") return extracted(".", members);
+  if ("cui".includes(mode)) return archiveFile(file);
+  return [];
+}
+
+/** cpio: `-o` creates (to `-O`/`-F`, else stdout), `-i` extracts (to `-D`, patterns naming members, `-t` only lists), `-p` copies into its last operand. */
+function cpioWrites(args: string[]): string[] {
+  let mode = "", list = false, file: string | undefined, dest = ".";
+  const operands: string[] = [];
+  const longValues = new Set(["--format", "--owner", "--message", "--io-size", "--pattern-file", "--warning", "--rsh-command", "--block-size"]);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { operands.push(...args.slice(at + 1)); break; }
+    if (word.startsWith("<")) { if (word === "<") at++; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = () => eq === -1 ? args[++at] ?? "" : word.slice(eq + 1);
+      if (name === "--create") mode = "o";
+      else if (name === "--extract" || name === "--copy-in") mode = "i";
+      else if (name === "--copy-pass") mode = "p";
+      else if (name === "--list") list = true;
+      else if (name === "--file" || name === "--output") file = value();
+      else if (name === "--input") value();
+      else if (name === "--directory") dest = value();
+      else if (longValues.has(name)) value();
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if ("oip".includes(letter)) mode = letter;
+        else if (letter === "t") list = true;
+        else if ("FIODHRMCEW".includes(letter)) {
+          const value = word.slice(i + 1) || (args[++at] ?? "");
+          if (letter === "F" || letter === "O") file = value;
+          else if (letter === "D") dest = value;
+          break;
+        }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (mode === "o") return archiveFile(file);
+  if (mode === "i") return list ? [] : extracted(dest, operands);
+  if (mode === "p" && operands.length) return [operands.at(-1)!];
+  return [];
+}
+
+/** ar: an operation bundle (`r`/`q`/`d`/`m`/`s` write the archive, `x` extracts its members here or under `--output`, `t`/`p` read). */
+function arWrites(args: string[]): string[] {
+  let operation = "", dest = ".";
+  const operands: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--help" || word === "--version") return [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--output") dest = eq === -1 ? args[++at] ?? dest : word.slice(eq + 1);
+      else if (name === "--plugin" || name === "--target") { if (eq === -1) at++; }
+      continue;
+    }
+    if (!operation && /^-?[a-zA-Z]+$/.test(word)) { operation = word.replace(/^-/, ""); continue; }
+    if (word.startsWith("-")) continue;
+    operands.push(word);
+  }
+  const archiveAt = /[abi]/.test(operation) && !/[xtp]/.test(operation) ? 1 : 0;
+  if (operation.includes("x")) return extracted(dest, operands.slice(archiveAt + 1));
+  if (/[rqdms]/.test(operation)) return archiveFile(operands[archiveAt]);
+  return [];
+}
+
+/** cabextract and unar: extraction into `-d`/`-o` (unar otherwise into a folder named for the archive); `-l`/`-t`/`-p` and lsar only read. */
+function cabWrites(verb: string, args: string[]): string[] {
+  if (verb === "lsar") return [];
+  let dest: string | undefined, read = false;
+  const operands: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    const name = word.replace(/^--?/, "").split("=")[0]!;
+    const attached = word.includes("=") ? word.split("=").slice(1).join("=") : undefined;
+    if (word.startsWith("-") && word !== "-") {
+      if (["l", "list", "t", "test", "p", "pipe", "h", "help", "v", "version"].includes(name) && verb === "cabextract") read = true;
+      else if (name === "d" || name === "directory" || name === "o" || name === "output-directory") dest = attached ?? args[++at];
+      else if (verb === "cabextract" && /^d.+/.test(name)) dest = name.slice(1);
+      else if (verb === "unar" && /^o.+/.test(name)) dest = name.slice(1);
+      else if (["F", "filter", "e", "encoding", "p", "password", "indexes", "i"].includes(name)) { if (attached === undefined) at++; }
+      else if (verb === "unar" && ["h", "help", "v", "version"].includes(name)) read = true;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (read || !operands.length) return [];
+  if (dest) return [dest];
+  if (verb === "unar") return [path.basename(operands[0]!).replace(/\.[^.]+$/, "") || "."];
+  return ["."];
+}
+
+/** dpkg-deb: `-x`/`-R` extract into the named directory, `-e` extracts control files (into `DEBIAN` by default), `-b` builds the named archive; `-c`/`-I`/`-f` and the tarfile forms read. */
+function dpkgWrites(args: string[]): string[] {
+  let mode = "";
+  const operands: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word.startsWith("--")) {
+      const name = word.split("=")[0]!;
+      if (["--extract", "--vextract", "--raw-extract"].includes(name)) mode = "x";
+      else if (name === "--control") mode = "e";
+      else if (name === "--build" || name === "--new") mode = "b";
+      else if (["--contents", "--info", "--field", "--ctrl-tarfile", "--fsys-tarfile", "--help", "--version"].includes(name)) mode = "t";
+      else if (["--compression", "--strategy"].includes(name) && !word.includes("=")) at++;
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      for (const letter of word.slice(1)) {
+        if ("xXeRb".includes(letter)) mode = letter === "b" ? "b" : letter === "e" ? "e" : "x";
+        else if ("cIf".includes(letter)) mode = "t";
+        else if ("ZSz".includes(letter)) break;
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (mode === "x") return operands[1] ? [operands[1]] : [];
+  if (mode === "e") return [operands[1] ?? "DEBIAN"];
+  if (mode === "b") return operands[1] ? archiveFile(operands[1]) : operands[0] ? [path.join(path.dirname(operands[0]), `${path.basename(operands[0])}.deb`)] : [];
+  return [];
+}
+
+/** pax: `-w` writes the archive `-f` names (else stdout), `-r` extracts here, `-rw` copies into the last operand, and neither lists. */
+function paxWrites(args: string[]): string[] {
+  let read = false, write = false, file: string | undefined;
+  const operands: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { operands.push(...args.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if (letter === "r") read = true;
+        else if (letter === "w") write = true;
+        else if ("fsoxbp".includes(letter)) {
+          const value = word.slice(i + 1) || (args[++at] ?? "");
+          if (letter === "f") file = value;
+          break;
+        }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (read && write) return operands.length ? [operands.at(-1)!] : [];
+  if (write) return archiveFile(file);
+  if (read) return extracted(".", operands);
+  return [];
+}
+
+/** The files an archiver command writes, by the parser its table entry names. */
+function archiveWrites(words: string[]): string[] {
+  const kind = words[0] && Object.hasOwn(ARCHIVERS, words[0]) ? ARCHIVERS[words[0]] : undefined;
+  if (!kind) return [];
+  const args = words.slice(1);
+  switch (kind) {
+    case "tar": return tarWrites(args);
+    case "unzip": return unzipWrites(words[0]!, args);
+    case "zip": case "zipcloak": case "zipnote": case "zipsplit": return zipWrites(kind, args);
+    case "7z": return sevenZipWrites(args);
+    case "rar": return rarWrites(args);
+    case "jar": return jarWrites(args);
+    case "cpio": return cpioWrites(args);
+    case "ar": return arWrites(args);
+    case "cabextract": case "unar": case "lsar": return cabWrites(kind, args);
+    case "dpkg-deb": return dpkgWrites(args);
+    case "pax": return paxWrites(args);
+    default: return [];
+  }
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the archive or extracted files an archiver writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const edited = edits ? rest.filter((word) => !word.startsWith("-")) : [];
+    return [...writes, ...edited, ...archiveWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
