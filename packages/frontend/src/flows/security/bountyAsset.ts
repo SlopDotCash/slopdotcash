@@ -69,10 +69,8 @@ export function rewardAssetChoice(choice: Pick<FundingChoice, "network" | "asset
       if (!symbolPattern.test(symbol)) return { kind: "invalid", message: "Enter a symbol of 1-16 letters or digits" };
       return { kind: "asset", asset: { network: choice.network, kind: "token", address, symbol }, decimals: tokenDecimals };
     }
-    default: {
-      const unknownKind: never = choice.assetKind;
-      return unknownKind;
-    }
+    default:
+      return { kind: "invalid", message: "Choose a native coin, stablecoin or token" };
   }
 }
 
