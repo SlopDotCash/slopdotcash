@@ -287,6 +287,13 @@ interface GeoScan {
  * (`gdalwarp -t_srs EPSG:3857`, `wgrib2 gen/in.grb -grib gen/out.grb`) read that way too, an option that takes
  * several values (`-te 0 0 1 1`) takes them all, and `--` ends the options.
  */
+/**
+ * How many values a named setting takes, read only from the table itself: an option spelled `--constructor`
+ * or `--toString` is a flag the tool does not name, never a member inherited through the prototype.
+ */
+const geoTakes = (takes: Record<string, number>, name: string): number | undefined =>
+  Object.hasOwn(takes, name) ? takes[name] : undefined;
+
 function geoScan(args: string[], takes: Record<string, number> = {}, singleDash = false): GeoScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -298,7 +305,7 @@ function geoScan(args: string[], takes: Record<string, number> = {}, singleDash 
     if (word.startsWith("--") || (singleDash && word.length > 2)) {
       const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
       const name = eq === -1 ? body : body.slice(0, eq);
-      const count = takes[name];
+      const count = geoTakes(takes, name);
       if (eq !== -1) record(name, body.slice(eq + 1));
       else if (count !== undefined) {
         if (args[at + 1] === undefined) record(name, "");
@@ -309,7 +316,7 @@ function geoScan(args: string[], takes: Record<string, number> = {}, singleDash 
     const letters = word.slice(1);
     for (let i = 0; i < letters.length; i++) {
       const letter = letters[i]!;
-      const count = takes[letter];
+      const count = geoTakes(takes, letter);
       if (count === undefined) { flags.add(letter); continue; }
       const attached = letters.slice(i + 1).replace(/^=/, "");
       if (attached) record(letter, attached);
@@ -407,12 +414,12 @@ function geoSub(args: string[], takes: Record<string, number> = {}, singleDash =
     if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2)];
     if (word.startsWith("--") || (singleDash && word.length > 2)) {
       const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
-      if (eq === -1) at += takes[body] ?? 0;
+      if (eq === -1) at += geoTakes(takes, body) ?? 0;
       continue;
     }
     const letters = word.slice(1);
-    const first = [...letters].findIndex((letter) => takes[letter] !== undefined);
-    if (first !== -1 && first === letters.length - 1) at += takes[letters[first]!]!;
+    const first = [...letters].findIndex((letter) => geoTakes(takes, letter) !== undefined);
+    if (first !== -1 && first === letters.length - 1) at += geoTakes(takes, letters[first]!)!;
   }
   return ["", []];
 }
@@ -439,6 +446,14 @@ const GDAL_VALUES: Record<string, number> = {
   creation_option: 1, o: 1, p: 1, z: 1, g: 1, t: 1, c: 1, w: 1, u: 1, x: 1, y: 1, k: 1, n: 1,
 };
 
+/**
+ * gdal2tiles' own settings: the GDAL table without `e`, `k`, `n` and `x`, which other utilities read as
+ * settings taking a value but gdal2tiles reads as the boolean flags resume, force-kml, no-kml and
+ * exclude-transparent, so `gdal2tiles.py -e gen/in.tif gen/tiles` writes the tile directory it names last.
+ */
+const GDAL2TILES_VALUES: Record<string, number> = Object.fromEntries(
+  Object.entries(GDAL_VALUES).filter(([name]) => !["e", "k", "n", "x"].includes(name)));
+
 /** A GDAL utility whose last operand is the dataset it writes: `gdal_translate gen/in.tif gen/out.tif`. */
 const gdalLast = (args: string[]) => {
   const { operands } = geoScan(args, GDAL_VALUES, true);
@@ -459,7 +474,7 @@ const gdalFirst = (args: string[]) => {
  * directory and index, and a dataset copy, rename or delete. Info, transform and SRS utilities print.
  */
 function gdalOwn(verb: string, args: string[]): string[] {
-  const scan = geoScan(args, GDAL_VALUES, true);
+  const scan = geoScan(args, verb.startsWith("gdal2tiles") ? GDAL2TILES_VALUES : GDAL_VALUES, true);
   if (verb.startsWith("gdal_polygonize")) return scan.operands.length >= 2 ? geoTargets([scan.operands[1]]) : [];
   if (verb === "gdaladdo") {
     const dataset = scan.operands[0];
@@ -808,7 +823,7 @@ function geoWrites(words: string[]): string[] {
     }));
   }
   if (LAS_TOOLS.has(verb)) return lasWrites(verb, args);
-  const tool = GEO_TOOLS[verb];
+  const tool = Object.hasOwn(GEO_TOOLS, verb) ? GEO_TOOLS[verb] : undefined;
   return tool === undefined ? [] : geoTargets(tool(args));
 }
 
