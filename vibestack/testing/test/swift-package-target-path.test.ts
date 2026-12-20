@@ -18,4 +18,18 @@ describe("swift package target path", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("discovers a target whose nested dependency call precedes its custom path", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-nested-"));
+    try {
+      for (const dir of ["Modules/App", "Modules/Lib", "Modules/Old"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Main.swift"), "struct Main {}\n");
+      }
+      fs.writeFileSync(path.join(root, "Package.swift"), '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "X", targets: [\n  .executableTarget(name: "App", dependencies: [.product(name: "Dep", package: "dep")], path: "Modules/App"),\n  .target(name: "Lib", dependencies: [.byName(name: "Helper")], path: "Modules/Lib"),\n  // .target(name: "Old", path: "Modules/Old"),\n])\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
