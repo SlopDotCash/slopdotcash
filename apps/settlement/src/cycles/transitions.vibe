@@ -242,9 +242,11 @@ effect function remember(history: Map<string, Trusted>, manifest: Parsed) {
 }
 
 effect function rowsKept(accepted: Parsed, proposed: Parsed) {
+  const proposedOf = new Map<(typeof proposed.rows)[number]["intentId"], (typeof proposed.rows)[number]>()
+  for (const row of proposed.rows) if (!proposedOf.has(row.intentId)) proposedOf.set(row.intentId, row)
   for (const previous of accepted.rows) {
     if (!evidenceRow(previous.model)) continue
-    const next = proposed.rows.find((row) => row.intentId === previous.intentId)
+    const next = proposedOf.get(previous.intentId)
     if (next === undefined || next.actor !== previous.actor) throw refusal("Unsafe destination history cannot remove or substitute its contributor row")
     if (!prefixOf(previous.model.reports, next.model.reports)) throw refusal("Unsafe destination history must retain its exact append-only report prefix")
     if (!holdKept(previous.model, next.model)) throw refusal("An accepted unsafe destination hold must retain its original wallet, amount, and zero approval")
