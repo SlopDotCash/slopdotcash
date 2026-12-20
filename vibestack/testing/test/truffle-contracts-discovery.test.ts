@@ -1,0 +1,26 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("truffle contracts discovery", () => {
+  it("discovers the Truffle contracts_directory and defaults to contracts", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-truffle-"));
+    try {
+
+      for (const dir of ["contracts", "old"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Token.sol"), "contract Token {}\n");
+      }
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "const path = require(\"path\");\nmodule.exports = {\n  // contracts_directory: \"./old\",\n  contracts_directory: path.join(__dirname, \"contracts\"),\n};\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "module.exports = {};\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, "truffle-config.js"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
