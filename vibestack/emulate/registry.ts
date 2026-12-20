@@ -957,14 +957,14 @@ function parseFoundrySrcDir(root: string): string {
           }
         }
         segments.push(current.trim());
-        section = segments.join(".");
+        section = segments.join("\u0000");
         continue;
       }
-      const dotted = /^\s*(?:profile|"profile"|'profile')\s*\.\s*(?:default|"default"|'default')\s*\.\s*(?:src|"src"|'src')\s*=\s*["']([^"']+)["']/.exec(line);
+      const dotted = section === null ? /^\s*(?:profile|"profile"|'profile')\s*\.\s*(?:default|"default"|'default')\s*\.\s*(?:src|"src"|'src')\s*=\s*["']([^"']+)["']/.exec(line) : null;
       if (dotted?.[1]?.trim()) return normalizeRelPosix(dotted[1].trim());
       const bare = /^\s*(?:src|"src"|'src')\s*=\s*["']([^"']+)["']/.exec(line);
       if (bare?.[1]?.trim()) {
-        if (section === "profile.default") return normalizeRelPosix(bare[1].trim());
+        if (section === "profile\u0000default") return normalizeRelPosix(bare[1].trim());
         if (section === null && fallback === undefined) fallback = normalizeRelPosix(bare[1].trim());
       }
     }
