@@ -273,11 +273,483 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** One robotics simulation tool's arguments read as the tool reads them: operands, each option's values, and its flags. */
+interface RobScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  flags: Set<string>;
+}
+
+/**
+ * Scan an robotics simulation tool's arguments past its settings' values, so
+ * `gz sim --record-path gen/log gen/world.sdf`, `ros2 bag record -o gen/bag /scan` and
+ * `xacro -o gen/robot.urdf gen/robot.xacro` write only what they name: `--record-path=gen/log`,
+ * `--record-path gen/log`, `-ogen/bag` and a single-dash long option (`gazebo -record_path gen/log
+ * gen/world.world`) all name the same setting, an option that takes several values takes them all (a count
+ * of -1 takes every word up to the next option), an option whose value is optional records an empty value
+ * when none follows, and `--` ends the options. A letter's meaning is the tool's: rosbag's `-O` names
+ * the bag it writes where its `-e` topic regex is only a filter, and xacro's `-o` names the URDF it
+ * writes where its `.xacro` operand is only read. Option tables are read with `Object.hasOwn`, so
+ * `--constructor` is an unknown flag, never a setting.
+ */
+function robScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): RobScan {
+  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  const countOf = (name: string) => (Object.hasOwn(takes, name) ? takes[name] : undefined);
+  const valueLike = (word: string | undefined) => word !== undefined && (!word.startsWith("-") || /^-\d/.test(word) || word === "-");
+  const consume = (name: string, count: number, at: number): number => {
+    if (count === -1) {
+      let taken = 0;
+      while (valueLike(args[at + 1])) { record(name, args[++at]!); taken++; }
+      if (taken === 0) record(name, "");
+      return at;
+    }
+    if (optional.has(name) && !valueLike(args[at + 1])) { record(name, ""); return at; }
+    if (args[at + 1] === undefined) record(name, "");
+    for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(name, args[++at]!);
+    return at;
+  };
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-") && !word.startsWith("+")
+      || (/^-\d/.test(word) && countOf(word[1]!) === undefined && countOf(word.slice(1).split("=")[0]!) === undefined)) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("+")) {
+      const body = word.slice(1), eq = body.indexOf("=");
+      const name = eq === -1 ? body.split("+")[0]! : body.slice(0, eq);
+      const count = countOf(name);
+      if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (body.includes("+")) record(name, body.slice(body.indexOf("+") + 1));
+      else if (count !== undefined) at = consume(name, count, at);
+      else flags.add(name);
+      continue;
+    }
+    if (word.startsWith("--") || (word.length > 2 && countOf(word.slice(1).split("=")[0]!) !== undefined)) {
+      const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const count = countOf(name);
+      if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (count !== undefined) at = consume(name, count, at);
+      else flags.add(name);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      const count = countOf(letter);
+      if (count === undefined || count === 0) { flags.add(letter); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else at = consume(letter, count, at);
+      break;
+    }
+  }
+  return { operands, options, flags };
+}
+
+/**
+ * A segment's command with a delegating runner taken off its front, and a tool fetched or run by name read as
+ * the tool itself: `mpirun -np 8 gz sim --record-path gen/log gen/world.sdf`, `conda run -n ros ros2 bag record -o gen/bag -a`,
+ * `python3 xacro.py -o gen/robot.urdf gen/robot.xacro`, `xvfb-run -a -e gen/xvfb.err webots gen/world.wbt`
+ * (whose own `-e` error file is a write too) and `timeout 3600 gz sim --record-path gen/log gen/world.sdf`.
+ * A package script (`pnpm run simulate`) is not a robotics simulation tool.
+ */
+function robCommand(words: string[]): { words: string[]; extra: string[] } {
+  const extra: string[] = [];
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      let next = at + 1;
+      for (; words[next]?.startsWith("-"); next++) if (RUNNER_VALUES.has(words[next]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
+      break;
+    }
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (/^(?:conda|micromamba|mamba)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["-n", "--name", "-p", "--prefix", "--cwd"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    if (verb === "xvfb-run") {
+      at++;
+      const values = new Set(["-n", "--server-num", "-s", "--server-args", "-e", "--error-file", "-f", "--auth-file", "-w", "--wait"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (/^(?:-e|--error-file)$/.test(name)) extra.push(eq === -1 ? words[at + 1] ?? "" : word.slice(eq + 1));
+        if (eq === -1 && values.has(name)) at++;
+      }
+      continue;
+    }
+    if (/^(?:mpirun|mpiexec|orterun|srun|aprun|jsrun)$/.test(verb)) {
+      at++;
+      const values = new Set(["-np", "-n", "-N", "--np", "--n", "-hostfile", "--hostfile", "-machinefile", "--machinefile",
+        "-ppn", "--map-by", "--bind-to", "--rank-by", "-x", "--export", "-env", "--chdir", "-w", "--wd", "--workdir",
+        "-p", "--partition", "-A", "--account", "-t", "--time", "-c", "--cpus-per-task", "--mem", "-J", "--job-name",
+        "--nodes", "--ntasks", "--ntasks-per-node", "--gpus", "--gres", "-d", "--dependency", "-q", "--qos"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (/^(?:-o|--output|-e|--error)$/.test(name)) extra.push(eq === -1 ? words[at + 1] ?? "" : word.slice(eq + 1));
+        if (eq === -1 && (values.has(name) || /^(?:-o|--output|-e|--error)$/.test(name))) at++;
+        else if (eq === -1 && /^-[a-zA-Z]$/.test(word) && "npNwptcAJ".includes(word[1]!)) at++;
+      }
+      continue;
+    }
+    if (verb === "timeout") {
+      at++;
+      const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && values.has(word)) at++;
+      }
+      if (/^[\d.]+[smhd]?$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
+  if (rest[0] === "java") {
+    const jar = rest.indexOf("-jar");
+    if (jar !== -1 && rest[jar + 1] !== undefined) {
+      const name = path.basename(rest[jar + 1]!).replace(/\.jar$/i, "").replace(/[-_]?\d.*$/, "");
+      return { words: [name, ...rest.slice(jar + 2)], extra };
+    }
+    return { words: rest, extra };
+  }
+  if (/^(?:python[0-9.]*|perl|ruby)$/.test(rest[0] ?? "") && rest[1] !== undefined && !rest[1].startsWith("-")) {
+    return { words: [path.basename(rest[1]), ...rest.slice(2)], extra };
+  }
+  return { words: rest, extra };
+}
+
+/** Every value an option was given, under any of its spellings. */
+const robNamed = ({ options }: RobScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
+
+/**
+ * A file an robotics simulation tool can be said to write: not stdout, a device stream, a URL or remote object store, or
+ * a name only the shell can resolve.
+ */
+function robLocal(target: string | undefined): string | undefined {
+  if (target === undefined || target === "" || target === "-" || target === "/dev/null"
+    || target === "/dev/stdout" || target === "/dev/stderr" || target.toLowerCase() === "stdout" || target === "NULL"
+    || /[$`]/.test(target)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return undefined;
+  return target;
+}
+
+/** The usable targets among these, in order, each once. */
+const robTargets = (targets: (string | undefined)[]) =>
+  [...new Set(targets.map(robLocal).filter((target): target is string => target !== undefined))];
+
+/** The subcommand after a tool's global options, and the arguments after it: a subcommand form runs. */
+function robSub(args: string[], takes: Record<string, number> = {}): [string, string[]] {
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!word.startsWith("-") || word === "-") return [word, args.slice(at + 1)];
+    if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2)];
+    if (word.startsWith("--")) {
+      const body = word.slice(2), eq = body.indexOf("=");
+      if (eq === -1) at += (Object.hasOwn(takes, body) ? takes[body]! : 0);
+      continue;
+    }
+    const letters = word.slice(1);
+    const first = [...letters].findIndex((letter) => Object.hasOwn(takes, letter));
+    if (first !== -1 && first === letters.length - 1) at += takes[letters[first]!]!;
+  }
+  return ["", []];
+}
+
+/** Whether a command only asks for help or a version, so it writes nothing however it is spelled. */
+const robAsking = (args: string[]) => /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "")
+  || args.some((word) => /^(?:--help|-help|--version|-version)$/.test(word));
+
+/** Whether a command is a dry run, so it writes nothing however it is spelled. */
+const robDry = (args: string[]) => args.some((word) => /^-{1,2}dry-run$/.test(word));
+
+/** A file's stem: `gen/city.inp` is `gen/city`, and a name with no extension is itself. */
+const robStem = (file: string) => file.replace(/\[[^\]]*\]$/, "").replace(/\.[^/.]+$/, "");
+
+/** A tool that writes beside its input under the input's stem: `urdf_to_graphiz gen/robot.urdf` writes `gen/robot.gv`. */
+const robBeside = (...extensions: string[]) =>
+  (args: string[]) => {
+    const input = robScan(args).operands[0];
+    return input === undefined ? [] : robTargets(extensions.map((ext) => robStem(input) + ext));
+  };
+
+
+/** A robotics viewer, GUI, print-only dump or script/launch shell: what a project, scene or script names is the project's, so nothing here. */
+const ROB_SILENT = () => [] as string[];
+
+/** The values of a tool's named output options: `ros2 bag record -o gen/bag /scan` writes `gen/bag`, and `/scan` is a topic. */
+const robNamedOut = (takes: Record<string, number>, ...names: string[]) =>
+  (args: string[]) => robTargets(robNamed(robScan(args, takes), ...names));
+
+/** A converter whose last operand is the file it writes and whose earlier operands it reads: `mcap convert gen/in.bag gen/out.mcap`. */
+const robLastOperand = (takes: Record<string, number> = {}, least = 2) =>
+  (args: string[]) => {
+    const { operands } = robScan(args, takes);
+    return operands.length >= least ? robTargets([operands.at(-1)]) : [];
+  };
+
+/** A tool that rewrites each operand in place: `rosbag compress gen/in.bag` rewrites the bag it names. */
+const robInPlace = (takes: Record<string, number> = {}) =>
+  (args: string[]) => robTargets(robScan(args, takes).operands);
+
+/**
+ * A tool known by a generic name (`compile`, `mavproxy`'s master, an ArduPilot SITL binary) is only
+ * that tool when its model is spelled as the tool spells it, so `compile gen/notes.txt gen/out.txt`
+ * and a bare `arducopter` write nothing here.
+ */
+const robSpelledCwd = (takes: Record<string, number>, spelled: (scan: RobScan) => boolean) =>
+  (args: string[]) => (spelled(robScan(args, takes)) ? ["."] : []);
+
+/**
+ * Gazebo, classic and Sim: `--record-path`/`--record_path` is the directory the recording is
+ * written to (a bare `--record` records under the home directory, so nothing here), the world
+ * operand is only read, and classic Gazebo's `-r` records where `gz sim`'s `-r` merely runs.
+ * Playback, topic/service/model inspection and the SDF printer only read or print.
+ */
+function gazeboWrites(args: string[]): string[] {
+  const scan = robScan(args, {
+    e: 1, physics: 1, record_encoding: 1, "record-encoding": 1, record_path: 1, "record-path": 1,
+    record_period: 1, "record-period": 1, record_filter: 1, "record-filter": 1, seed: 1,
+    iterations: 1, "physics-engine": 1, "render-engine": 1, v: 1, verbose: 1, playback: 1,
+    p: 1, play: 1, "log-overwrite": 0, "log-compress": 0, "record-resources": 0, record: 0,
+    r: 0, s: 0, server: 0, g: 0, gui: 0, u: 0, "headless-rendering": 0,
+  });
+  return robTargets(robNamed(scan, "record_path", "record-path"));
+}
+
+/** The `gz`/`ign` program: only its `sim`/`gazebo` recording form writes here; the rest inspect, print or fetch into the home directory. */
+function gzWrites(args: string[]): string[] {
+  const [sub, rest] = robSub(args);
+  return /^(?:sim|gazebo)$/.test(sub) ? gazeboWrites(rest) : [];
+}
+
+/**
+ * ROS 2 bags: `ros2 bag record -o gen/bag /scan` writes the bag directory it names, and without
+ * `-o` a timestamped folder in the working directory; `reindex` rewrites a bag's metadata in
+ * place. Topics are not files, `convert`'s `-o` names the options file it reads, and
+ * info/play/list and every other `ros2` verb (launch, run, topic, service) write nothing here.
+ */
+function ros2Writes(args: string[]): string[] {
+  const [sub, rest] = robSub(args);
+  if (sub !== "bag") return [];
+  const [verb, bagArgs] = robSub(rest);
+  if (verb === "record") {
+    const scan = robScan(bagArgs, {
+      o: 1, output: 1, s: 1, storage: 1, f: 1, "serialization-format": 1, b: 1, "max-bag-size": 1,
+      d: 1, "max-bag-duration": 1, e: 1, regex: 1, x: 1, exclude: 1, p: 1, "polling-interval": 1,
+      "compression-mode": 1, "compression-format": 1, "qos-profile-overrides-path": 1,
+      "storage-preset-profile": 1, "max-cache-size": 1, "max-cache-duration": 1, a: 0, all: 0,
+      "no-discovery": 0, "use-sim-time": 0, "include-hidden-topics": 0, "include-unpublished-topics": 0,
+    });
+    const named = robNamed(scan, "o", "output");
+    return named.length ? robTargets(named) : ["."];
+  }
+  if (verb === "reindex") return robInPlace({ s: 1, storage: 1 })(bagArgs);
+  return [];
+}
+
+/**
+ * ROS 1 bags: `rosbag record -O gen/run.bag /scan` writes the bag it names, `-o gen/run` the
+ * timestamped bag under that prefix, and neither a timestamped bag in the working directory;
+ * `filter`/`fix` write their second operand (a filter expression follows it), `compress`/`decompress`/`reindex` rewrite their
+ * operand in place, and info/play only read. The `-e`/`-x` topic regexes are filters, not files.
+ */
+function rosbagWrites(args: string[]): string[] {
+  const [verb, rest] = robSub(args);
+  if (verb === "record") {
+    const scan = robScan(rest, {
+      o: 1, O: 1, e: 1, regex: 1, x: 1, exclude: 1, duration: 1, size: 1, limit: 1, node: 1,
+      buffsize: 1, chunksize: 1, a: 0, all: 0, j: 0, bz2: 0, lz4: 0, split: 0, quiet: 0,
+    });
+    const named = robNamed(scan, "O", "o");
+    return named.length ? robTargets(named) : ["."];
+  }
+  if (verb === "filter" || verb === "fix") { const { operands } = robScan(rest); return operands.length >= 2 ? robTargets([operands[1]]) : []; }
+  if (/^(?:compress|decompress|reindex)$/.test(verb)) return robInPlace()(rest);
+  return [];
+}
+
+/**
+ * MCAP recordings: `convert` writes its last operand, `merge`/`filter`/`compress`/`decompress`/
+ * `sort`/`recover` write their `-o`/`--output` or last operand, `get` writes its `--output`, and
+ * `add` modifies its recording in place; cat/info/list/doctor only print.
+ */
+function mcapWrites(args: string[]): string[] {
+  const [verb, rest] = robSub(args);
+  const takes = { o: 1, output: 1, compression: 1, "include-topic": 1, "exclude-topic": 1,
+    "start-time": 1, "end-time": 1, name: 1, file: 1, metadata: 1, distro: 1 };
+  if (verb === "convert") {
+    const named = robNamedOut(takes, "o", "output")(rest);
+    return named.length ? named : robLastOperand(takes)(rest);
+  }
+  if (/^(?:merge|filter|compress|decompress|sort|recover)$/.test(verb)) {
+    const named = robNamedOut(takes, "o", "output")(rest);
+    return named.length ? named : robLastOperand(takes)(rest);
+  }
+  if (verb === "get") return robNamedOut(takes, "o", "output")(rest);
+  if (verb === "add") return robLastOperand(takes, 1)(rest);
+  return [];
+}
+
+/** MuJoCo's model compiler, known by the generic name `compile`: only a spelled model in and `.mjb` out is MuJoCo's. */
+function mujocoCompileWrites(args: string[]): string[] {
+  const { operands } = robScan(args);
+  const [input, output] = operands;
+  return input !== undefined && output !== undefined && /\.(?:xml|mjb)$/i.test(input) && /\.mjb$/i.test(output)
+    ? robTargets([output]) : [];
+}
+
+/** `urdf_to_graphiz gen/robot.urdf` creates `robot.gv` and `robot.pdf` in the working directory; `check_urdf` only prints. */
+function urdfGraphizWrites(args: string[]): string[] {
+  const input = robScan(args).operands.find((word) => /\.urdf$/i.test(word));
+  if (input === undefined) return [];
+  const stem = robStem(input.split("/").at(-1)!);
+  return robTargets([`${stem}.gv`, `${stem}.pdf`]);
+}
+
+/** Trajectory evaluation (evo): the trajectory operands are read; only the `--save_*` options name files it writes. */
+const evoWrites = robNamedOut({
+  "save_results": 1, "save_plot": 1, "save_table": 1, "save_as_tum": 1, "save_as_kitti": 1,
+  "save_as_bag": 1, logfile: 1, config: 1, t_max_diff: 1, t_offset: 1, plot_mode: 1, ref: 1,
+  pose_relation: 1, delta: 1, delta_unit: 1, "save_as_bag2": 1,
+}, "save_results", "save_plot", "save_table", "save_as_tum", "save_as_kitti", "save_as_bag", "save_as_bag2", "logfile");
+
+/** Kalibr calibration: a spelled `--bag` run writes its calibration and report into the working directory. */
+const kalibrWrites = robSpelledCwd(
+  { bag: 1, target: 1, models: 1, topics: 1, "bag-from": 1, "bag-to": 1, "timeoffset-padding": 1 },
+  (scan) => scan.options.has("bag"));
+
+/** FlightGear: only a `--generic=file,out,…,<file>,…` protocol writes a local file; a socket protocol writes nothing here. */
+function flightgearWrites(args: string[]): string[] {
+  const scan = robScan(args, {
+    generic: 1, "fg-root": 1, aircraft: 1, airport: 1, runway: 1, timeofday: 1,
+    "log-level": 1, "log-class": 1, geometry: 1, fdm: 1, "prop": 1,
+  });
+  return robTargets(robNamed(scan, "generic").map((value) => {
+    const parts = value.split(",");
+    return parts[0] === "file" && parts[1] === "out" ? parts[3] : undefined;
+  }));
+}
+
+/**
+ * The robotics simulation and recording tools, in one table: each name's settings that take a
+ * value and where its output goes, so a world, scene, model or topic a command reads is never
+ * mistaken for the file it writes.
+ */
+const ROB_TOOLS: Record<string, (args: string[]) => string[]> = Object.assign(Object.create(null), {
+  // Simulators that record only where they are told to
+  gazebo: gazeboWrites, gzserver: gazeboWrites, gzclient: gazeboWrites, gz: gzWrites, ign: gzWrites,
+  webots: robNamedOut({ "log-performance": 1, mode: 1, port: 1, "extern-urls": 1, "stdout": 0, "stderr": 0, batch: 0, minimize: 0, "no-rendering": 0 }, "log-performance"),
+  jsbsim: robNamedOut({ outputlogfile: 1, script: 1, model: 1, logdirectivefile: 1, root: 1, catalog: 1 }, "outputlogfile"),
+  fgfs: flightgearWrites,
+  // ArduPilot SITL and MAVProxy fill the working directory with logs, spelled forms only
+  arducopter: robSpelledCwd({ model: 1, speedup: 1, defaults: 1, home: 1 }, (scan) => scan.options.has("model")),
+  arduplane: robSpelledCwd({ model: 1, speedup: 1, defaults: 1, home: 1 }, (scan) => scan.options.has("model")),
+  ardurover: robSpelledCwd({ model: 1, speedup: 1, defaults: 1, home: 1 }, (scan) => scan.options.has("model")),
+  ardusub: robSpelledCwd({ model: 1, speedup: 1, defaults: 1, home: 1 }, (scan) => scan.options.has("model")),
+  mavproxy: robSpelledCwd({ master: 1, out: 1, "aircraft": 1, "state-basedir": 1 }, (scan) => scan.options.has("master")),
+  pantler: robSpelledCwd({}, (scan) => scan.operands.some((word) => /\.moos$/i.test(word))),
+  plogger: robSpelledCwd({}, (scan) => scan.operands.some((word) => /\.moos$/i.test(word))),
+  // Recording and bag/recording file tools
+  ros2: ros2Writes, rosbag: rosbagWrites, mcap: mcapWrites, "mcap-cli": mcapWrites, "pymcap-cli": mcapWrites,
+  // Robot descriptions and model conversion
+  xacro: robNamedOut({ o: 1, output: 1 }, "o", "output"),
+  urdf_to_graphiz: urdfGraphizWrites,
+  urdf2webots: robNamedOut({ input: 1, output: 1, "tool-slot": 1 }, "output"),
+  compile: mujocoCompileWrites,
+  // Trajectory evaluation and calibration
+  evo_traj: evoWrites, evo_ape: evoWrites, evo_rpe: evoWrites, evo_res: evoWrites,
+  kalibr_calibrate_cameras: kalibrWrites, kalibr_calibrate_imu: kalibrWrites,
+  kalibr_calibrate_camera_imu: kalibrWrites,
+  kalibr_bagcreater: robNamedOut({ folder: 1, "output-bag": 1 }, "output-bag"),
+  kalibr_create_target_pdf: robSpelledCwd({ type: 1, nx: 1, ny: 1, csx: 1, csy: 1, "marker-size": 1 }, (scan) => scan.options.has("type")),
+  // Depth-camera recording and conversion
+  "rs-record": robNamedOut({ f: 1, file: 1, t: 1, time: 1 }, "f", "file"),
+  "rs-convert": robNamedOut({ i: 1, input: 1, p: 1, prefix: 1 }, "p", "prefix"),
+  // Point-cloud converters and filters: the last operand is the cloud they write
+  pcl_convert_pcd_ascii_binary: robLastOperand(), pcl_pcd2ply: robLastOperand(),
+  pcl_ply2pcd: robLastOperand(), pcl_ply2obj: robLastOperand(), pcl_obj2pcd: robLastOperand(),
+  pcl_pcd2vtk: robLastOperand(), pcl_vtk2pcd: robLastOperand(), pcl_mesh2pcd: robLastOperand(),
+  pcl_pcd2png: robLastOperand(), pcl_png2pcd: robLastOperand(), pcl_voxel_grid: robLastOperand(),
+  pcl_outlier_removal: robLastOperand(), pcl_pass_through_filter: robLastOperand(),
+  pcl_progressive_morphological_filter: robLastOperand(), pcl_fast_bilateral_filter: robLastOperand(),
+  pcl_bilateral_filter: robLastOperand(), pcl_mls_smoothing: robLastOperand(),
+  pcl_normal_estimation: robLastOperand(), pcl_pcd_change_viewpoint: robLastOperand(),
+  pcl_transform_point_cloud: robLastOperand(), pcl_merge_pcd: robLastOperand(),
+  pcl_concatenate_points_pcd: () => ["."],
+  // Viewers, GUIs, print-only dumps and launch/script shells that write nothing here
+  rviz: ROB_SILENT, rviz2: ROB_SILENT, rqt: ROB_SILENT, "rqt_gui": ROB_SILENT,
+  foxglove: ROB_SILENT, "foxglove-studio": ROB_SILENT, lichtblick: ROB_SILENT,
+  plotjuggler: ROB_SILENT, rerun: ROB_SILENT, simulate: ROB_SILENT, testspeed: ROB_SILENT,
+  derivative: ROB_SILENT, check_urdf: ROB_SILENT, "moveit_setup_assistant": ROB_SILENT,
+  "drake-visualizer": ROB_SILENT, model_visualizer: ROB_SILENT, "meshcat-server": ROB_SILENT,
+  coppeliasim: ROB_SILENT, "isaac-sim": ROB_SILENT, isaacsim: ROB_SILENT, carla: ROB_SILENT,
+  carlaue4: ROB_SILENT, airsim: ROB_SILENT, choreonoid: ROB_SILENT, openrave: ROB_SILENT,
+  gmat: ROB_SILENT, gmatconsole: ROB_SILENT, px4: ROB_SILENT, qgroundcontrol: ROB_SILENT,
+  missionplanner: ROB_SILENT, "betaflight-configurator": ROB_SILENT, "inav-configurator": ROB_SILENT,
+  veloview: ROB_SILENT, "realsense-viewer": ROB_SILENT, "rs-depth-quality": ROB_SILENT,
+  "rs-enumerate-devices": ROB_SILENT, pcl_viewer: ROB_SILENT, pcl_visualizer: ROB_SILENT,
+  roslaunch: ROB_SILENT, rosrun: ROB_SILENT, roscore: ROB_SILENT, rosmaster: ROB_SILENT,
+  cartographer_offline_node: ROB_SILENT, slam_toolbox: ROB_SILENT,
+});
+
+/**
+ * The file a robotics simulation or recording tool writes in one segment, if it is one: a dry
+ * run, help and version write nothing, a delegating runner's own log or error file counts, and a
+ * build or version suffix (`gazebo.exe`, `webots2025`, `xacro.py`) is the tool itself.
+ */
+function robWrites(words: string[]): string[] {
+  const { words: command, extra } = robCommand(words);
+  const [rawVerb, ...args] = command;
+  if (rawVerb === undefined) return robTargets(extra);
+  let verb = rawVerb.toLowerCase();
+  for (;;) {
+    const stripped = verb.replace(/\.(?:exe|py|sh|bat|cmd|jar|cli|x)$/, "");
+    if (stripped === verb) break;
+    verb = stripped;
+  }
+  const versioned = /^(gazebo|webots|rosbag|fgfs|jsbsim)\d[\d._-]*$/.exec(verb);
+  if (versioned) verb = versioned[1]!;
+  if (robAsking(args) || robDry(args)) return robTargets(extra);
+  const tool = Object.hasOwn(ROB_TOOLS, verb) ? ROB_TOOLS[verb] : undefined;
+  return robTargets([...extra, ...(tool === undefined ? [] : tool(args))]);
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a robotics simulation or recording tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...robWrites(words)]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
