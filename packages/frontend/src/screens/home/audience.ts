@@ -5,16 +5,25 @@ export const audienceParameter = "audience";
 
 export const journeys: ReadonlyArray<HomeAudience> = ["Contributor", "Maintainer"];
 
+const recordedAudience = (address: URL): string => {
+  for (const [key, value] of address.searchParams) {
+    if (key.trim().toLowerCase() === audienceParameter) return value.trim().toLowerCase();
+  }
+  return "";
+};
+
 /** @throws {never} */
 export function journeyOf(address: URL): HomeAudience {
-  return audienceOf(address.searchParams.get(audienceParameter) ?? "");
+  return audienceOf(recordedAudience(address));
 }
 
 /** @throws {never} */
 export function journeyAddress(address: URL, journey: HomeAudience): URL {
   const next = new URL(address);
   const query = audienceQuery(journey);
-  if (query === "") next.searchParams.delete(audienceParameter);
-  else next.searchParams.set(audienceParameter, query);
+  for (const key of [...next.searchParams.keys()]) {
+    if (key.trim().toLowerCase() === audienceParameter) next.searchParams.delete(key);
+  }
+  if (query !== "") next.searchParams.set(audienceParameter, query);
   return next;
 }
