@@ -88,12 +88,26 @@ function wireOf(text: string): { readonly model?: unknown; readonly max_tokens?:
 export function boundedFetch(gate: WireGate, dryRun: boolean, spentMicroUsd: number, send: typeof fetch): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
+    let claimed = false;
     const stop = (reason: WireStop): never => {
+      if (claimed) {
+        gate.sent = false;
+        claimed = false;
+      }
       gate.stop = reason;
       throw new Error(reason);
     };
     if (request.url !== screeningEndpoint || request.method !== "POST" || gate.sent) stop("request-bound");
-    const body = await request.text();
+    gate.sent = true;
+    claimed = true;
+    let body: string;
+    try {
+      body = await request.text();
+    } catch (error) {
+      gate.sent = false;
+      claimed = false;
+      throw error;
+    }
     const wire = wireOf(body);
     if (wire?.model !== screeningModel || wire.max_tokens !== outputTokens) stop("request-bound");
     const bytes = new TextEncoder().encode(body).byteLength;
@@ -101,7 +115,8 @@ export function boundedFetch(gate: WireGate, dryRun: boolean, spentMicroUsd: num
     if (priceBoundMicroUsd(bytes) > maximumMicroUsd) stop("price-bound");
     if (spentMicroUsd + maximumMicroUsd > totalMaximumMicroUsd) stop("total-over-budget");
     if (dryRun) stop("dry-run");
-    gate.sent = true;
+    claimed = false;
+    gate.stop = undefined;
     return send(request.url, { method: "POST", headers: request.headers, body, redirect: "manual", signal: request.signal });
   };
 }
