@@ -92,7 +92,9 @@ export function eligibilityWord(bounty: Pick<SecurityBounty, "eligibility">): st
 
 /** @throws {never} */
 export function bountyFundingLabel(bounty: NonNullable<ListedProject["securityBounty"]>): string {
-  return bounty.funding.state === "pledged" ? "Pledged" : "Funded";
+  const state = bounty.funding.state.trim();
+  if (state === "pledged") return "Pledged";
+  return state === "verified" || state === "verified-available" ? "Funded" : "Funding unconfirmed";
 }
 
 /** @throws {never} */
