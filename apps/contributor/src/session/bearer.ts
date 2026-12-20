@@ -20,7 +20,7 @@ export function maxLifetime(operator: boolean): number {
 //@ pure
 export function tokenBounded(tokenLength: number): boolean {
   //@ ensures \result === (tokenLength <= 4 + 4096 + 43)
-  return tokenLength <= tokenPrefixChars + maxPayloadChars + signatureChars;
+  return Number.isInteger(tokenLength) && tokenLength >= 0 && tokenLength <= tokenPrefixChars + maxPayloadChars + signatureChars;
 }
 
 /** @throws {never} */
