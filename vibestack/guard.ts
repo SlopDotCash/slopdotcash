@@ -281,6 +281,13 @@ interface BioScan {
 }
 
 /**
+ * The values the current tool's scans consumed, while `bioWrites` runs it: a
+ * `--help` or `--dry-run` among them is an option's value (a bcftools query
+ * `-f` format, a snippy `--ref`), never the flag that writes nothing.
+ */
+let bioOptionValues: Set<string> | undefined;
+
+/**
  * Scan a sequencing or genomics tool's arguments past its settings' values, so
  * `samtools sort -o gen/aln.sorted.bam gen/aln.bam`, `bcftools call -o gen/calls.vcf gen/pileup.bcf` and
  * `salmon quant -i gen/index -o gen/quant` write only what they name: `--output=gen/calls.vcf`,
@@ -292,9 +299,13 @@ interface BioScan {
  * where it is the index it reads under `quant`. Option tables are read with `Object.hasOwn`, so
  * `--constructor` is an unknown flag, never a setting.
  */
-function bioScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): BioScan {
+function bioScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set(),
+  unknownValue = false): BioScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
-  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  const record = (name: string, value: string) => {
+    options.set(name, [...(options.get(name) ?? []), value]);
+    bioOptionValues?.add(value);
+  };
   const countOf = (name: string) => (Object.hasOwn(takes, name) ? takes[name] : undefined);
   const valueLike = (word: string | undefined) => word !== undefined && (!word.startsWith("-") || /^-\d/.test(word) || word === "-");
   const consume = (name: string, count: number, at: number): number => {
@@ -326,13 +337,18 @@ function bioScan(args: string[], takes: Record<string, number> = {}, optional: S
       else flags.add(name);
       continue;
     }
-    if (word.startsWith("--") || (word.length > 2 && countOf(word.slice(1).split("=")[0]!) !== undefined)) {
+    if (word.startsWith("--") || (word.length > 2
+      && (countOf(word.slice(1).split("=")[0]!) !== undefined || unknownValue))) {
       const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
       const name = eq === -1 ? body : body.slice(0, eq);
       const count = countOf(name);
       if (count === 0) flags.add(name);
       else if (eq !== -1) record(name, body.slice(eq + 1));
       else if (count !== undefined) at = consume(name, count, at);
+      // An operand-position tool's unknown long option is read as taking the next
+      // word, so its value never shifts the operands the output is read from;
+      // its known boolean options are in the table above as taking none.
+      else if (unknownValue && valueLike(args[at + 1])) record(name, args[++at]!);
       else flags.add(name);
       continue;
     }
@@ -353,6 +369,8 @@ function bioScan(args: string[], takes: Record<string, number> = {}, optional: S
 /**
  * A segment's command with a delegating runner taken off its front, and a tool fetched or run by name read as
  * the tool itself: `conda run -n bio samtools sort -o gen/aln.sorted.bam gen/aln.bam`,
+ * `env OMP_NUM_THREADS=4 samtools sort …`, `nice -n 10 samtools sort …`,
+ * `apptainer exec img.sif samtools sort …` (the image operand is not the command),
  * `python3 spades.py -o gen/assembly`, `xvfb-run -a -e gen/xvfb.err fastqc gen/reads.fq.gz`
  * (whose own `-e` error file is a write too) and `timeout 3600 bwa index gen/ref.fa`.
  * A package script (`pnpm run align`) is not a sequencing or genomics tool.
@@ -418,6 +436,47 @@ function bioCommand(words: string[]): { words: string[]; extra: string[] } {
       }
       continue;
     }
+    if (verb === "env") {
+      at++;
+      const values = new Set(["-u", "--unset", "-C", "--chdir", "-S", "--split-string"]);
+      for (; words[at] !== undefined; at++) {
+        const word = words[at]!;
+        if (/^[A-Za-z_]\w*=/.test(word)) continue;
+        if (!word.startsWith("-") || word === "-") break;
+        if (word === "--") { at++; break; }
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (eq === -1 && (values.has(name) || /^-[a-zA-Z]*[uCS]$/.test(word))) at++;
+      }
+      continue;
+    }
+    if (verb === "nice") {
+      at++;
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (word === "-n" || word === "--adjustment") at++;
+      }
+      continue;
+    }
+    if (/^(?:apptainer|singularity)$/.test(verb)) {
+      let next = at + 1;
+      for (; words[next]?.startsWith("-"); next++) if (words[next] === "--config") next++;
+      if (words[next] !== "exec") break;
+      at = next + 1;
+      const values = new Set(["-B", "--bind", "-H", "--home", "-W", "--workdir", "-s", "--shell",
+        "--pwd", "--env", "--env-file", "--overlay", "--mount", "--network", "--network-args",
+        "--hostname", "--dns", "--scratch", "--tmpdir", "--fusemount", "--security", "--add-caps",
+        "--drop-caps", "--apply-cgroups", "--memory", "--memory-swap", "--memory-reservation",
+        "--cpus", "--blkio-weight", "--pids-limit", "--umask", "--no-mount", "--compat"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && (values.has(word) || /^-[a-zA-Z]*[BHsW]$/.test(word))) at++;
+      }
+      if (words[at] !== undefined) at++;
+      continue;
+    }
     if (verb === "timeout") {
       at++;
       const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
@@ -474,33 +533,37 @@ function bioSub(args: string[], takes: Record<string, number> = {}): [string, st
     if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2)];
     if (word.startsWith("--")) {
       const body = word.slice(2), eq = body.indexOf("=");
-      if (eq === -1) at += (Object.hasOwn(takes, body) ? takes[body]! : 0);
+      const count = eq === -1 && Object.hasOwn(takes, body) ? takes[body]! : 0;
+      for (let n = 1; n <= count; n++) bioOptionValues?.add(args[at + n] ?? "");
+      at += count;
       continue;
     }
     const letters = word.slice(1);
     const first = [...letters].findIndex((letter) => Object.hasOwn(takes, letter));
-    if (first !== -1 && first === letters.length - 1) at += takes[letters[first]!]!;
+    if (first !== -1 && first === letters.length - 1) {
+      for (let n = 1; n <= takes[letters[first]!]!; n++) bioOptionValues?.add(args[at + n] ?? "");
+      at += takes[letters[first]!]!;
+    }
   }
   return ["", []];
 }
 
-/** Whether a command only asks for help or a version, so it writes nothing however it is spelled. */
-const bioAsking = (args: string[]) => /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "")
-  || args.some((word) => /^(?:--help|-help|--version|-version)$/.test(word));
+/**
+ * The help or version words a command carries as flags, so it writes nothing
+ * however they are spelled: a word after `--` is an operand, and a word an
+ * option consumed as its value is filtered out by `bioWrites` once the tool's
+ * own scan has run.
+ */
+const bioAsking = (args: string[]) => args.filter((word, at) =>
+  (/^(?:--help|-help|--version|-version)$/.test(word) && !args.slice(0, at).includes("--"))
+  || (at === 0 && /^(?:help|version)$/.test(word)));
 
-/** Whether a command is a dry run, so it writes nothing however it is spelled. */
-const bioDry = (args: string[]) => args.some((word) => /^-{1,2}dry-run$/.test(word));
+/** The dry-run words a command carries as flags, read the same way. */
+const bioDry = (args: string[]) => args.filter((word, at) =>
+  /^-{1,2}dry-run$/.test(word) && !args.slice(0, at).includes("--"));
 
 /** A file's stem: `gen/reads.fq` is `gen/reads`, and a name with no extension is itself. */
 const bioStem = (file: string) => file.replace(/\[[^\]]*\]$/, "").replace(/\.[^/.]+$/, "");
-
-/** A tool that writes beside its input under the input's stem: an index builder writes its suffixes there. */
-const bioBeside = (...extensions: string[]) =>
-  (args: string[]) => {
-    const input = bioScan(args).operands[0];
-    return input === undefined ? [] : bioTargets(extensions.map((ext) => bioStem(input) + ext));
-  };
-
 
 /** A sequencing viewer, print-only dump or stdout stream: what a pipeline names is the pipeline's, so nothing here. */
 const BIO_SILENT = () => [] as string[];
@@ -587,7 +650,7 @@ function bcftoolsWrites(args: string[]): string[] {
   const [sub, rest] = bioSub(args);
   const takes = {
     o: 1, output: 1, O: 1, "output-type": 1, r: 1, regions: 1, R: 1, "regions-file": 1,
-    s: 1, samples: 1, S: 1, f: 1, "apply-filters": 1, i: 1, include: 1, e: 1, exclude: 1,
+    s: 1, samples: 1, S: 1, f: 1, format: 1, "apply-filters": 1, i: 1, include: 1, e: 1, exclude: 1,
     threads: 1, a: 1, annotations: 1, c: 1, columns: 1, h: 1, header: 1, m: 1, mode: 1,
     d: 1, g: 1, T: 1, "temp-dir": 1, "max-mem": 1, p: 1, prefix: 1, w: 1, write: 1,
     "fasta-ref": 1, "no-version": 0, D: 0, G: 0, u: 0, t: 0, tbi: 0, csi: 0,
@@ -801,12 +864,12 @@ const cutadaptWrites = bioNamedOut({
  * `_val_1`/`_val_2` when `--paired`.
  */
 function trimmomaticWrites(args: string[]): string[] {
-  const [mode, rest] = bioSub(args);
-  if (mode !== "PE" && mode !== "SE") return [];
-  const scan = bioScan(rest, {
+  const scan = bioScan(args, {
     threads: 1, trimlog: 1, summary: 1, basein: 1, baseout: 1, phred33: 0, phred64: 0,
-    quiet: 0, validatePairs: 0,
-  });
+    quiet: 0, validatePairs: 0, version: 0,
+  }, new Set(), true);
+  const [mode, ...operands] = scan.operands;
+  if (mode !== "PE" && mode !== "SE") return [];
   const targets = [...bioNamed(scan, "trimlog", "summary")];
   const baseout = bioNamed(scan, "baseout").at(-1);
   if (baseout !== undefined) {
@@ -814,9 +877,9 @@ function trimmomaticWrites(args: string[]): string[] {
     const ext = baseout.slice(stem.length);
     targets.unshift(...["_1P", "_1U", "_2P", "_2U"].map((suffix) => stem + suffix + ext));
   } else if (mode === "PE") {
-    targets.unshift(...scan.operands.slice(2, 6));
-  } else if (scan.operands.length >= 2) {
-    targets.unshift(scan.operands[1]!);
+    targets.unshift(...operands.slice(2, 6));
+  } else if (operands.length >= 2) {
+    targets.unshift(operands[1]!);
   }
   return bioTargets(targets);
 }
@@ -1038,16 +1101,24 @@ function diamondWrites(args: string[]): string[] {
 }
 
 function mmseqsWrites(args: string[]): string[] {
-  const [sub, rest] = bioSub(args);
+  const takes = {
+    threads: 1, s: 1, sensitivity: 1, e: 1, "min-seq-id": 1, c: 1, "cov-mode": 1,
+    "cluster-mode": 1, "db-load-mode": 1, "format-output": 1, "alignment-mode": 1,
+    "max-seqs": 1, "split-memory-limit": 1, v: 1, "search-type": 1, "format-mode": 1,
+    split: 1, "split-mode": 1, "seq-id-mode": 1, "cluster-steps": 1, "kmer-per-seq": 1,
+    mask: 1, "comp-bias-corr": 1, "max-accept": 1, "max-rejected": 1,
+    "min-ungapped-score": 1, "gap-open": 1, "gap-extend": 1, "sub-mat": 1,
+    "num-iterations": 1, "prefilter-mode": 1, "spaced-kmer-mode": 1, "createdb-mode": 1,
+    gpu: 1, compressed: 1, lookup: 1, "exhaustive-search": 0, "add-self-matches": 0,
+    "mask-lower-case": 0, "check-compatible": 0, "remove-tmp-files": 0,
+    "write-lookup": 0, "cluster-reassign": 0,
+  };
+  const [sub, rest] = bioSub(args, takes);
   const at: Record<string, number> = {
     createdb: 1, search: 2, align: 2, cluster: 1, linclust: 1, "easy-search": 2,
     "easy-cluster": 1, "easy-linclust": 1, "easy-taxonomy": 2, databases: 1, taxonomy: 2,
   };
-  const scan = bioScan(rest, {
-    threads: 1, s: 1, sensitivity: 1, e: 1, "min-seq-id": 1, c: 1, "cov-mode": 1,
-    "cluster-mode": 1, "db-load-mode": 1, "format-output": 1, "alignment-mode": 1,
-    "max-seqs": 1, "split-memory-limit": 1, v: 1,
-  });
+  const scan = bioScan(rest, takes, new Set(), true);
   if (sub === "convertalis" || sub === "createtsv") {
     return scan.operands.length >= 2 ? bioTargets([scan.operands.at(-1)]) : [];
   }
@@ -1254,8 +1325,14 @@ function raxmlWrites(args: string[]): string[] {
 function embossWrites(args: string[]): string[] {
   const scan = bioScan(args, {
     sequence: 1, asequence: 1, bsequence: 1, outseq: 1, outfile: 1, gapopen: 1,
-    gapextend: 1, datafile: 1, frame: 1, table: 1, minsize: 1, reverse: 0, auto: 0,
-  });
+    gapextend: 1, datafile: 1, frame: 1, table: 1, minsize: 1, maxsize: 1, find: 1,
+    sformat: 1, osformat: 1, sformat1: 1, sformat2: 1, sbegin: 1, send: 1,
+    sbegin1: 1, send1: 1, sbegin2: 1, send2: 1, endopen: 1, endextend: 1, aformat: 1,
+    reverse: 0, auto: 0, sreverse: 0, sask: 0, stdout: 0, filter: 0, options: 0,
+    debug: 0, verbose: 0, warning: 0, error: 0, fatal: 0, die: 0, brief: 0,
+    nobrief: 0, endweight: 0, circular: 0, methionine: 0, clean: 0, alternative: 0,
+    nocomplement: 0, noreverse: 0, tag: 0,
+  }, new Set(), true);
   const named = bioNamed(scan, "outseq", "outfile");
   if (named.length) return bioTargets(named);
   return scan.operands.length >= 2 ? bioTargets([scan.operands.at(-1)]) : [];
@@ -1383,9 +1460,14 @@ function bioWrites(words: string[]): string[] {
   }
   const versioned = /^(samtools|bcftools|blastn|blastp|iqtree|kraken2|bowtie2|hisat2|fastqc|multiqc)\d[\d._-]*$/.exec(verb);
   if (versioned) verb = versioned[1]!;
-  if (bioAsking(args) || bioDry(args)) return bioTargets(extra);
   const tool = Object.hasOwn(BIO_TOOLS, verb) ? BIO_TOOLS[verb] : undefined;
-  return bioTargets([...extra, ...(tool === undefined ? [] : tool(args))]);
+  if (tool === undefined) return bioTargets(extra);
+  const consumed = new Set<string>();
+  bioOptionValues = consumed;
+  let targets: string[];
+  try { targets = tool(args); } finally { bioOptionValues = undefined; }
+  const flagged = [...bioAsking(args), ...bioDry(args)].some((word) => !consumed.has(word));
+  return bioTargets(flagged ? extra : [...extra, ...targets]);
 }
 
 /** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a sequencing or genomics tool writes, each resolved where it runs. */
