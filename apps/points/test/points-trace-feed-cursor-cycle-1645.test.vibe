@@ -1,0 +1,11 @@
+// spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once"
+import { assert, it } from "@effect/vitest"
+import { cursorRepeated } from "../src/collect/feeds/traces.vibe"
+
+it('a trace feed cursor that cycles back to an earlier page is a repeat, not only an immediate one (spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")', () => {
+  const seen = new Set(["a", "b"])
+  assert.strictEqual(cursorRepeated(seen, "a"), true)
+  assert.strictEqual(cursorRepeated(seen, "b"), true)
+  assert.strictEqual(cursorRepeated(seen, ""), true)
+  assert.strictEqual(cursorRepeated(seen, "c"), false)
+})
