@@ -24,6 +24,14 @@ describe("truffle contracts discovery (spec/governance.md, \"Story: Complete the
       expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.writeFileSync(path.join(root, "truffle-config.js"), "const path = require(\"path\");\nmodule.exports = { contracts_directory: path.join(__dirname, \"contracts\", \"..\", \"old\") };\n");
       expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "module.exports = { note: \"contracts_directory: './old'\", contracts_directory: \"./contracts\" };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "const path = require(\"path\");\nmodule.exports = { note: \"contracts_directory: path.join(__dirname, 'old')\", contracts_directory: path.join(__dirname, \"contracts\", \"sub\") };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "module.exports = { note: \"contracts_directory: './old'\" };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "module.exports = { \"contracts_directory\": \"./old\" };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
       fs.rmSync(path.join(root, "truffle-config.js"));
       expect(auditExternalServices(root).scannedFiles).toBe(0);
     } finally {
