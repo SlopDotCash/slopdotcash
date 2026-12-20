@@ -978,15 +978,7 @@ function parseAnchorProgramDirs(root: string): string[] {
       return real === canonicalRoot || real.startsWith(canonicalRoot + path.sep);
     } catch { return true; }
   };
-  const addProgramDir = (rel: string): void => {
-    const clean = normalizeRelPosix(rel).replace(/\/Cargo\.toml$/, "");
-    if (clean === ".") {
-      if (isContained("src")) dirs.add("src");
-      return;
-    }
-    if (!isSafeRel(clean) || !isContained(clean)) return;
-    const srcRel = clean.endsWith("/src") ? clean : `${clean}/src`;
-    if (isContained(srcRel)) dirs.add(srcRel);
+  const addCustomLibDir = (clean: string): void => {
     try {
       const cargo = fs.readFileSync(path.join(root, clean, "Cargo.toml"), "utf8");
       let inLib = false;
@@ -1003,16 +995,73 @@ function parseAnchorProgramDirs(root: string): string[] {
         const libRel = normalizeRelPosix(path.posix.join(clean, raw));
         if (!isSafeRel(libRel)) continue;
         const dir = path.posix.dirname(libRel);
-        const libDir = dir === "." ? clean : dir;
-        if (isContained(libDir)) dirs.add(libDir);
+        const libDir = dir === "." ? (clean === "." ? undefined : clean) : dir;
+        if (libDir && isSafeRel(libDir) && isContained(libDir)) dirs.add(libDir);
       }
     } catch {}
   };
+  const addProgramDir = (rel: string): void => {
+    const clean = normalizeRelPosix(rel).replace(/\/Cargo\.toml$/, "");
+    if (clean === ".") {
+      if (isContained("src")) dirs.add("src");
+      addCustomLibDir(clean);
+      return;
+    }
+    if (!isSafeRel(clean) || !isContained(clean)) return;
+    const srcRel = clean.endsWith("/src") ? clean : `${clean}/src`;
+    if (isContained(srcRel)) dirs.add(srcRel);
+    addCustomLibDir(clean);
+  };
   let members: string[] = [];
+  let rootMember = false;
+  let rootExcluded = false;
   const excluded = new Set<string>();
   try {
     const text = fs.readFileSync(anchorPath, "utf8");
     members = parseTomlStringArray(text, /^\[\s*workspace\s*\]$/, "members");
+    // The TOML string-array reader normalizes "./" away, so recover the raw
+    // workspace spellings to recognize a root member/exclude declared "./".
+    {
+      let inWorkspace = false;
+      let collecting: string | undefined;
+      let buffer = "";
+      for (const rawLine of text.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!collecting && line.startsWith("[")) {
+          inWorkspace = /^\[\s*workspace\s*\]$/.test(line);
+          continue;
+        }
+        if (!inWorkspace) continue;
+        if (!collecting) {
+          const m = /^(members|exclude)\s*=\s*(.*)$/.exec(line);
+          if (!m || !m[2]!.trimStart().startsWith("[")) continue;
+          collecting = m[1]!;
+          buffer = m[2]!;
+        } else {
+          buffer += ` ${line}`;
+        }
+        let quote: string | undefined;
+        let end = -1;
+        for (let i = 0; i < buffer.length; i++) {
+          const ch = buffer[i]!;
+          if (quote) {
+            if (ch === "\\") i++;
+            else if (ch === quote) quote = undefined;
+          } else if (ch === '"' || ch === "'") quote = ch;
+          else if (ch === "#") break;
+          else if (ch === "]") { end = i; break; }
+        }
+        if (end < 0) continue;
+        for (const str of buffer.slice(0, end).matchAll(/"([^"]*)"|'([^']*)'/g)) {
+          const value = (str[1] ?? str[2] ?? "").trim().replaceAll("\\", "/");
+          if (value !== "." && value !== "./") continue;
+          if (collecting === "members") rootMember = true;
+          else rootExcluded = true;
+        }
+        collecting = undefined;
+        buffer = "";
+      }
+    }
     for (const pat of parseTomlStringArray(text, /^\[\s*workspace\s*\]$/, "exclude")) {
       const clean = normalizeRelPosix(pat).replace(/\/Cargo\.toml$/, "");
       if (!isSafeRel(clean)) continue;
@@ -1026,9 +1075,10 @@ function parseAnchorProgramDirs(root: string): string[] {
     const clean = normalizeRelPosix(pat);
     if (!isSafeRel(clean.replace(/\/\*$/, ""))) continue;
     for (const memberDir of expandWorkspacePattern(root, clean)) {
-      if (!isExcluded(memberDir)) addProgramDir(memberDir);
+      if (!isExcluded(memberDir) && !(memberDir === "." && rootExcluded)) addProgramDir(memberDir);
     }
   }
+  if (rootMember && !rootExcluded && !isExcluded(".")) addProgramDir(".");
   try {
     for (const entry of fs.readdirSync(path.join(root, "programs"), { withFileTypes: true })) {
       if (SKIP_DIR_NAMES.has(entry.name)) continue;
