@@ -857,8 +857,19 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   const includes: string[] = [];
   const excludes: string[] = [];
   let inPackages = false;
+  const stripYamlComment = (line: string): string => {
+    let quote = "";
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'")) quote = ch;
+      else if (!quote && ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) return line.slice(0, i);
+    }
+    return line;
+  };
   for (const rawLine of content.split(/\r?\n/)) {
-    const noComment = rawLine.replace(/#.*$/, "");
+    const noComment = stripYamlComment(rawLine);
     if (!noComment.trim()) continue;
     if (/^\s*packages\s*:\s*$/.test(noComment)) {
       inPackages = true;
