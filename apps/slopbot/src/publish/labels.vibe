@@ -19,6 +19,11 @@ export function labelScope(label: string): WriteScope {
   return label === categoryLabel("scam") ? "security" : "contributor"
 }
 
+export function unconfirmedLabel(labels: ReadonlyArray<string>, present: ReadonlyArray<string>) {
+  const named = new Set(present.map((name) => name.toLowerCase()))
+  return labels.find((label) => !named.has(label.toLowerCase()))
+}
+
 function labelsPath(item: ScopedItem) {
   return `/repositories/${item.ref.repositoryId}/issues/${item.number}/labels`
 }
@@ -26,7 +31,7 @@ function labelsPath(item: ScopedItem) {
 export effect function addLabels(item: ScopedItem, labels: ReadonlyArray<string>) {
   for (const label of labels) try requireScope(item, labelScope(label))
   const sent = try (try GitHub).send("POST", labelsPath(item), { labels }, labelList)
-  const missing = labels.find((label) => !(sent.value ?? []).some((entry) => entry.name === label))
+  const missing = unconfirmedLabel(labels, (sent.value ?? []).map((entry) => entry.name))
   if (sent.status !== 200 || sent.value === undefined || missing !== undefined) throw new LabelUnconfirmed({ status: sent.status, label: missing ?? labels.join(",") })
 }
 
