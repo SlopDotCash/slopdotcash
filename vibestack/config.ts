@@ -901,37 +901,149 @@ export interface WorkspaceGlobs {
   readonly exclude: readonly string[];
 }
 
-function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => boolean | void): void {
-  let quote: "'" | '"' | undefined;
+function scanYamlUnquoted(
+  text: string,
+  onChar: (ch: string, index: number, bracketDepth: number) => boolean | void,
+  inFlow = false,
+  initialQuote?: "'" | '"',
+  initialScalarStart = true,
+): { quote: "'" | '"' | undefined; scalarStart: boolean } {
+  // A quoted flow scalar may span lines, so the caller can seed the quote
+  // left open by the previous line and gets back the quote (if any) still
+  // open at the end of this text. A plain flow scalar may also continue on
+  // the next line, so scalar-start state is seeded and returned the same
+  // way: an apostrophe opening a continuation line is literal text, not a
+  // quote opener.
+  let quote: "'" | '"' | undefined = initialQuote;
+  let scalarStart = initialScalarStart;
+  let flowDepth = inFlow ? 1 : 0;
+  // Brackets the scanner itself opened, innermost last. A bracket at a
+  // scalar start opens a flow collection; a mid-scalar bracket is a literal
+  // glob character (character class / brace expansion). Closers only pop a
+  // matching opener from this stack, so a literal glob closer never
+  // consumes the surrounding flow depth. The inFlow seed is context, not an
+  // opener in this text, so it is never popped here.
+  const brackets: { close: "]" | "}"; literal: boolean }[] = inFlow ? [{ close: "]", literal: false }] : [];
+  const seedDepth = brackets.length;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (quote === '"') {
       if (ch === "\\") i++;
       else if (ch === '"') quote = undefined;
-    } else if (quote === "'") {
+      continue;
+    }
+    if (quote === "'") {
       if (ch === "'" && text[i + 1] === "'") i++;
       else if (ch === "'") quote = undefined;
-    } else if (ch === "'" || ch === '"') {
+      continue;
+    }
+    if ((ch === "'" || ch === '"') && scalarStart) {
       quote = ch;
-    } else if (onChar(ch, i) === true) {
-      return;
+      scalarStart = false;
+      continue;
+    }
+    if (onChar(ch, i, brackets.length) === true) return { quote, scalarStart };
+    if (ch === "[" || ch === "{") {
+      // A bracket only opens a flow collection at a scalar start; mid-scalar
+      // it is a literal glob character (character class / brace expansion),
+      // so a following apostrophe stays literal too.
+      brackets.push({ close: ch === "[" ? "]" : "}", literal: !scalarStart });
+      if (scalarStart) {
+        flowDepth++;
+        scalarStart = true;
+      } else {
+        scalarStart = false;
+      }
+    } else if ((ch === "]" || ch === "}") && brackets.length > seedDepth) {
+      // A literal closer closes its own character class / brace expansion
+      // even when a different literal bracket opened inside it (the "{"
+      // in "a[b{c]d/*"): look deeper through literal openers for a match
+      // and pop through it. Never cross a flow opener, so a literal
+      // closer still cannot consume the surrounding flow depth.
+      let match = -1;
+      for (let j = brackets.length - 1; j >= seedDepth; j--) {
+        if (!brackets[j]!.literal) break;
+        if (brackets[j]!.close === ch) {
+          match = j;
+          break;
+        }
+      }
+      if (match >= 0) {
+        brackets.length = match;
+        scalarStart = false;
+      } else if (brackets[brackets.length - 1]!.close === ch) {
+        if (!brackets.pop()!.literal) flowDepth--;
+        scalarStart = false;
+      }
+    } else if (ch === "," && flowDepth > 0 && !brackets.some((bracket) => bracket.literal)) {
+      // A comma inside a literal brace expansion / character class is glob
+      // content, not a flow separator, so it must not make a following
+      // apostrophe a quote opener ("a{b,'c}/*" is one plain pattern).
+      scalarStart = true;
+    } else if (
+      ch === ":" &&
+      !brackets.some((bracket) => bracket.literal) &&
+      (text[i + 1] === undefined ||
+        /\s/u.test(text[i + 1]!) ||
+        // In flow context a bracket right after the colon starts a nested
+        // collection ("a:[b]" is a mapping pair), but a quote there is
+        // plain-scalar content: YAML needs a space after the colon for a
+        // mapping value, so "modules/o:'hara/*" is one pattern.
+        (flowDepth > 0 && /[[{]/u.test(text[i + 1]!)))
+    ) {
+      scalarStart = true;
+    } else if (
+      scalarStart &&
+      (ch === "&" || ch === "!") &&
+      /^(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))\s+['"\[{]/u.test(text.slice(i))
+    ) {
+      // A YAML node property (anchor "&a" or tag "!!str") preceding a
+      // quoted/flow scalar: the scalar has not started yet, so the quote
+      // after the property still opens ("&a 'a # b/*'" keeps its " # ").
+      // A "!" glued to a pattern ("!apps/old") is not a property here
+      // because no quoted/flow scalar follows it after whitespace.
+      // Consume the property token; scalarStart stays true.
+      const property = /^(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))/u.exec(text.slice(i))!;
+      i += property[0].length - 1;
+    } else if (
+      !/\s/u.test(ch) &&
+      !(ch === "-" && scalarStart && flowDepth === 0 && (text[i + 1] === undefined || /\s/u.test(text[i + 1]!)))
+    ) {
+      // A leading "-" only keeps the scalar start when it is the block
+      // sequence indicator (outside flow, followed by space or end of
+      // line); "-'a/*" is a plain scalar whose apostrophe is literal.
+      scalarStart = false;
     }
   }
+  return { quote, scalarStart };
 }
 
-function stripYamlComment(line: string): string {
+function stripYamlComment(
+  line: string,
+  inFlow = false,
+  initialQuote?: "'" | '"',
+  initialScalarStart = true,
+): { line: string; quote: "'" | '"' | undefined; scalarStart: boolean } {
   let cut = line.length;
-  scanYamlUnquoted(line, (ch, i) => {
-    if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
-      cut = i;
-      return true;
-    }
-  });
-  return line.slice(0, cut);
+  const { quote, scalarStart } = scanYamlUnquoted(
+    line,
+    (ch, i) => {
+      if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
+        cut = i;
+        return true;
+      }
+    },
+    inFlow,
+    initialQuote,
+    initialScalarStart,
+  );
+  return { line: line.slice(0, cut), quote, scalarStart };
 }
 
 function unquoteYamlScalar(raw: string): string {
-  const trimmed = raw.trim();
+  // Strip a node property ("&a 'x/*'", "!!str 'x/*'") so the anchored/tagged
+  // quoted value itself is recovered.
+  const trimmed = raw.trim().replace(/^(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))\s+(?=['"])/u, "");
   if (trimmed.length >= 2) {
     if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
       return trimmed.slice(1, -1).replace(/''/g, "'");
@@ -945,8 +1057,10 @@ function unquoteYamlScalar(raw: string): string {
 
 function findFlowClose(flowBuffer: string): number {
   let found = -1;
-  scanYamlUnquoted(flowBuffer, (ch, i) => {
-    if (i > 0 && ch === "]") {
+  scanYamlUnquoted(flowBuffer, (ch, i, bracketDepth) => {
+    // Only the "]" that closes the outermost "[" ends the list; a "]"
+    // closing a literal character class sits at a deeper bracket depth.
+    if (i > 0 && ch === "]" && bracketDepth === 1) {
       found = i;
       return true;
     }
@@ -957,13 +1071,20 @@ function findFlowClose(flowBuffer: string): number {
 function splitYamlFlowItems(flowBody: string): string[] {
   const items: string[] = [];
   let start = 0;
-  scanYamlUnquoted(flowBody, (ch, i) => {
-    if (ch === ",") {
-      const piece = unquoteYamlScalar(flowBody.slice(start, i));
-      if (piece) items.push(piece);
-      start = i + 1;
-    }
-  });
+  scanYamlUnquoted(
+    flowBody,
+    (ch, i, bracketDepth) => {
+      // Split only on commas at the seeded flow depth, not on commas
+      // inside a literal brace expansion / character class or a nested
+      // flow collection.
+      if (ch === "," && bracketDepth === 1) {
+        const piece = unquoteYamlScalar(flowBody.slice(start, i));
+        if (piece) items.push(piece);
+        start = i + 1;
+      }
+    },
+    true,
+  );
   const tail = unquoteYamlScalar(flowBody.slice(start));
   if (tail) items.push(tail);
   return items;
@@ -975,9 +1096,20 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   let inPackages = false;
   let inFlow = false;
   let flowBuffer = "";
+  // Quote left open by the previous line of a multi-line flow list; a
+  // " # " on the continuation line is scalar content, not a comment.
+  let flowQuote: "'" | '"' | undefined;
+  // Scalar-start state at the end of the previous flow line, carried so a
+  // plain scalar continuing on the next line keeps its apostrophes literal.
+  let flowScalarStart = true;
 
   for (const rawLine of lines) {
-    const line = stripYamlComment(rawLine);
+    const stripped = stripYamlComment(rawLine, inFlow, flowQuote, flowScalarStart);
+    const line = stripped.line;
+    if (inFlow) {
+      flowQuote = stripped.quote;
+      flowScalarStart = stripped.scalarStart;
+    }
     if (!inPackages) {
       const header = /^packages\s*:(.*)$/.exec(line);
       if (!header) continue;
@@ -985,6 +1117,8 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       const rest = header[1]!.trim();
       if (rest.startsWith("[")) {
         inFlow = true;
+        flowQuote = stripped.quote;
+        flowScalarStart = stripped.scalarStart;
         flowBuffer = rest;
         const endIdx = findFlowClose(flowBuffer);
         if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
@@ -1004,6 +1138,8 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     const trimmed = line.trim();
     if (trimmed.startsWith("[")) {
       inFlow = true;
+      flowQuote = stripped.quote;
+      flowScalarStart = stripped.scalarStart;
       flowBuffer = trimmed;
       const endIdx = findFlowClose(flowBuffer);
       if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
