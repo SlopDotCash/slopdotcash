@@ -1008,13 +1008,36 @@ function parseDenoWorkspaceDirs(root: string): string[] {
       }
       const parsed = JSON.parse(text) as { workspace?: unknown };
       if (!Array.isArray(parsed.workspace)) return [];
-      const dirs: string[] = [];
+      // Deno workspace members may be glob patterns: each /* segment
+      // matches one folder depth, ** matches at any depth, and a !
+      // prefix excludes directories.
+      const includes: string[] = [];
+      const excludes: string[] = [];
       for (const entry of parsed.workspace) {
         if (typeof entry !== "string") continue;
-        const rel = normalizeRelPosix(entry.trim());
-        if (rel && rel !== "." && !rel.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(rel) && !rel.split("/").includes("..")) dirs.push(rel);
+        const val = entry.trim();
+        const negated = val.startsWith("!");
+        const rel = normalizeRelPosix(negated ? val.slice(1).trim() : val);
+        if (!rel || rel === "." || rel.startsWith("/") || /^[A-Za-z]:[\\/]/.test(rel) || rel.split("/").includes("..")) continue;
+        if (negated) excludes.push(rel);
+        else includes.push(rel);
       }
-      return [...new Set(dirs)];
+      const excluded = new Set<string>();
+      for (const pat of excludes) {
+        for (const dir of expandWorkspacePattern(root, pat)) excluded.add(dir);
+      }
+      const dirs = new Set<string>();
+      for (const pat of includes) {
+        const isGlob = /[*?[]/.test(pat);
+        for (const dir of expandWorkspacePattern(root, pat)) {
+          if (excluded.has(dir) || [...excluded].some((ex) => dir.startsWith(`${ex}/`))) continue;
+          // A glob can match plain folders (and, for **, ancestors of
+          // members); only dirs that look like Deno members count.
+          if (isGlob && !["deno.json", "deno.jsonc", "package.json"].some((name) => fs.existsSync(path.join(root, dir, name)))) continue;
+          dirs.add(dir);
+        }
+      }
+      return [...dirs].sort();
     } catch {
       return [];
     }
