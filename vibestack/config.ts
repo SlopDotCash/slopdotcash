@@ -901,10 +901,14 @@ export interface WorkspaceGlobs {
   readonly exclude: readonly string[];
 }
 
-// One anchor/tag property pattern for every site that skips one: the scanner
+// One anchor/tag property pattern for every site that skips them: the scanner
 // (before a quoted scalar or a flow collection), the quoted-scalar unquoter,
-// and the `packages:` header (before an anchored/tagged flow sequence).
-const yamlPropertyPattern = String.raw`(?:&[^\s\[\]{},#]+|!(?:![\w-]*|[\w-]+!|[\w-]+))`;
+// and the `packages:` header (before an anchored/tagged flow sequence). YAML
+// allows one anchor and one tag together, in either order, so every site
+// consumes the complete property prefix, not just the first property.
+const yamlAnchorPattern = String.raw`&[^\s\[\]{},#]+`;
+const yamlTagPattern = String.raw`!(?:![\w-]*|[\w-]+!|[\w-]+)`;
+const yamlPropertyPattern = `(?:${yamlAnchorPattern}\\s+${yamlTagPattern}|${yamlTagPattern}\\s+${yamlAnchorPattern}|${yamlAnchorPattern}|${yamlTagPattern})`;
 const yamlPropertyBeforeValue = new RegExp(`(${yamlPropertyPattern})\\s+['"\\[{]`, "uy");
 const yamlPropertyBeforeQuote = new RegExp(`^${yamlPropertyPattern}\\s+(?=['"])`, "u");
 const yamlPropertyBeforeFlow = new RegExp(`^${yamlPropertyPattern}\\s+(?=\\[)`, "u");
