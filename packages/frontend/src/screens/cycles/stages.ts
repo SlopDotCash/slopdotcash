@@ -125,12 +125,12 @@ export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<St
 
 /** @throws {never} */
 export function terminalMessage(record: CycleIndexEntry | undefined): string | undefined {
-  if (record?.kind === "external-prize-share") return "External prize · not paid by Slop";
-  if (record?.state === "wound-up") return "Vault returned · awards unfunded";
+  if (record?.kind.trim().toLowerCase() === "external-prize-share") return "External prize · not paid by Slop";
+  if (record?.state.trim().toLowerCase() === "wound-up") return "Vault returned · awards unfunded";
   return undefined;
 }
 
 /** @throws {never} */
 export function cycleTerminal(record: CycleIndexEntry | undefined): boolean {
-  return terminalMessage(record) !== undefined || record?.state === "closed-no-awards";
+  return terminalMessage(record) !== undefined || record?.state.trim().toLowerCase() === "closed-no-awards";
 }
