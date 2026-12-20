@@ -543,9 +543,10 @@ export const codeDirs = (root: string): string[] => {
   return ["", ...[...new Set([...discovered, ...declared])].sort().map((dir) => `${dir}/`)];
 };
 /** Parse a TOML string array value (e.g. `members = [...]`) under a matching `[section]`. */
-export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, keyName: string): string[] {
+export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, keyName: string, dottedPrefix?: string): string[] {
   const lines = content.split(/\r?\n/);
   let inSection = false;
+  let seenSection = false;
   let collecting = false;
   let buffer = "";
   const results: string[] = [];
@@ -556,11 +557,16 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
     if (line.startsWith("[")) {
       if (collecting) break;
       inSection = sectionHeaderRe.test(line);
+      seenSection = true;
       continue;
     }
-    if (!inSection) continue;
+    if (!inSection && (seenSection || collecting)) continue;
     if (!collecting) {
-      const m = new RegExp(`^${keyName}\\s*=\\s*(.*)$`).exec(line);
+      const m = inSection
+        ? new RegExp(`^${keyName}\\s*=\\s*(.*)$`).exec(line)
+        : dottedPrefix === undefined
+          ? null
+          : new RegExp(`^${dottedPrefix}\\s*\\.\\s*${keyName}\\s*=\\s*(.*)$`).exec(line);
       if (!m) continue;
       if (m[1]!.trim() && !m[1]!.trimStart().startsWith("[")) continue;
       collecting = true;
