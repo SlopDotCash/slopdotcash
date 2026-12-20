@@ -40,4 +40,20 @@ describe("deno workspace discovery (spec/governance.md, \"Story: Complete the ap
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("expands glob workspace members and honours ! exclusions", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-deno-ws-glob-"));
+    try {
+      for (const member of ["packages/one", "packages/two", "packages/skip", "packages/group/three"]) {
+        fs.mkdirSync(path.join(root, member), { recursive: true });
+        fs.writeFileSync(path.join(root, member, "mod.ts"), "export {};\n");
+        fs.writeFileSync(path.join(root, member, "deno.json"), JSON.stringify({ name: member }));
+      }
+      fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ workspace: ["./packages/*", "!./packages/skip"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ workspace: ["./packages/**", "!./packages/skip"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
