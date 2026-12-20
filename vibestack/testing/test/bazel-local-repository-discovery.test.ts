@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { auditExternalServices } from "../../emulate/registry.ts";
 
-describe("bazel local repository discovery", () => {
+describe("bazel local repository discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
   it("discovers local_repository paths declared in WORKSPACE and MODULE.bazel", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bazel-local-"));
     try {
