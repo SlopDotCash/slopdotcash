@@ -52,17 +52,20 @@ const timeFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "sh
 
 /** @throws {never} */
 export function kindLabel(kind: string): string {
-  return checkKinds.find(([id]) => id === kind)?.[1] ?? kind;
+  const name = kind.trim();
+  return checkKinds.find(([id]) => id === name)?.[1] ?? (name || "Unknown check");
 }
 
 /** @throws {never} */
 export function verdictLabel(verdict: string): string {
-  return verdicts.find(([id]) => id === verdict)?.[1] ?? verdict;
+  const name = verdict.trim();
+  return verdicts.find(([id]) => id === name)?.[1] ?? (name || "No verdict");
 }
 
 /** @throws {never} */
 export function phaseLabel(phase: string): string {
-  return phaseLabels[phase] ?? phase;
+  const name = phase.trim();
+  return phaseLabels[name] ?? (name || "Unknown phase");
 }
 
 /** @throws {never} */
@@ -77,7 +80,9 @@ export function noticeText(notice: string): string | undefined {
 
 /** @throws {never} */
 export function usdc(minor: string): string {
-  return /^[0-9]{1,30}$/u.test(minor) ? `${formatBaseUnits({ value: BigInt(minor), decimals: 6 })} USDC` : minor;
+  const amount = minor.trim();
+  if (amount === "") return "—";
+  return /^[0-9]{1,30}$/u.test(amount) ? `${formatBaseUnits({ value: BigInt(amount), decimals: 6 })} USDC` : amount;
 }
 
 /** @throws {never} */
@@ -87,6 +92,8 @@ export function sharePercent(shareBps: number): string {
 
 /** @throws {never} */
 export function utcTime(iso: string): string {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? iso : `${timeFormat.format(at)} UTC`;
+  const text = iso.trim();
+  if (text === "") return "—";
+  const at = new Date(text);
+  return Number.isNaN(at.getTime()) ? text : `${timeFormat.format(at)} UTC`;
 }
