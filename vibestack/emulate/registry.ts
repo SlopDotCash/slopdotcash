@@ -998,7 +998,7 @@ function parseGradleIncludedModules(root: string): string[] {
         const raw = dirMatch[1]!.trim().replace(/^:+/, "");
         const rel = normalizeRelPosix(raw.replaceAll(":", "/"));
         const dir = normalizeRelPosix(dirMatch[2]!.trim());
-        if (rel && dir && !dir.startsWith("..")) projectDirs.set(rel, dir);
+        if (rel && dir && dir !== "." && !dir.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(dir) && !dir.split("/").includes("..")) projectDirs.set(rel, dir);
       }
     } catch { /* ignore unreadable settings.gradle */ }
   }
