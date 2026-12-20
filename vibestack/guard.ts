@@ -273,11 +273,544 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** One converter command's arguments read as the tool reads them: operands, each option's values, and its flags. */
+interface ConvertScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  flags: Set<string>;
+}
+
+/** How one converter spells the options that take a value, so a setting is never mistaken for a file it writes. */
+interface ConvertSpec {
+  /** Long option names (without dashes) that take the next word, or `=value`, as their value. */
+  values?: string[];
+  /** Short option letters that take the rest of their word, or the next word, as their value. */
+  short?: string;
+  /** The tool spells long options with one dash too: `ffmpeg -vf scale=…`, `pdflatex -jobname=x`, `gs -sDEVICE=pdfwrite`. */
+  singleDash?: boolean;
+  /** Where the converter writes, from its scan; empty when it only reads, prints, or writes somewhere unnameable. */
+  writes: (scan: ConvertScan, args: string[]) => string[];
+}
+
+/**
+ * Scan a converter's arguments past its settings' values, so `pandoc -f markdown -t html doc.md -o gen/doc.html`,
+ * `magick in.png -resize 50% gen/out.jpg` and `ffmpeg -i in.mp4 -vf scale=640:-1 gen/out.mp4` write only what they
+ * name: `--output=gen/x`, `--output gen/x` and `-ogen/x` all name the same setting, and `--` ends the options.
+ * A stream specifier rides on its option (`-c:v libx264`, `-b:a 128k`) and takes a value the same way.
+ */
+function convertScan(args: string[], spec: ConvertSpec): ConvertScan {
+  const values = new Set(spec.values ?? []), short = spec.short ?? "";
+  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-") || /^-\d/.test(word)) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("--") || spec.singleDash) {
+      const body = word.slice(word.startsWith("--") ? 2 : 1);
+      const eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const takes = values.has(name) || values.has(name.split(":")[0]!) || (name.length === 1 && short.includes(name));
+      if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (takes && args[at + 1] !== undefined) record(name, args[++at]!);
+      else if (takes) record(name, "");
+      else flags.add(name);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (!short.includes(letter)) { flags.add(letter); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else if (args[at + 1] !== undefined) record(letter, args[++at]!);
+      else record(letter, "");
+      break;
+    }
+  }
+  return { operands, options, flags };
+}
+
+/** A segment's command with a delegating runner taken off its front: `pnpm exec svgo`, `uv run weasyprint`, `bundle exec asciidoctor`. A package script (`pnpm run convert`) is not a converter and stays as it is. */
+function convertCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bunx)$/.test(verb)) {
+      let next = at + 1;
+      for (; words[next]?.startsWith("-"); next++) if (RUNNER_VALUES.has(words[next]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
+      break;
+    }
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
+  return rest;
+}
+
+/** The last value an option was given, under any of its spellings. */
+const convertOption = ({ options }: ConvertScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []).filter(Boolean).at(-1);
+
+/** Every value an option was given, under any of its spellings. */
+const convertOptions = ({ options }: ConvertScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []).filter(Boolean);
+
+/** Whether the scan carries any of these flags or valued options. */
+const convertHas = ({ options, flags }: ConvertScan, ...names: string[]) => names.some((name) => flags.has(name) || options.has(name));
+
+/** A file name a converter can be said to write: not stdout, a device, a URL, a stream, or a name only the shell can resolve. */
+const convertTarget = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && target !== "/dev/null" && target !== "/dev/stdout"
+  && !/[$`]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:pipe|fd|info|null|udp|tcp|rtmp|rtsp|srt|data):/i.test(target);
+
+/** The usable targets among these, in order, each once. */
+const convertTargets = (targets: (string | undefined)[]) => [...new Set(targets.filter(convertTarget))];
+
+/** A path with its extension replaced: `gen/doc.md` and `pdf` are `gen/doc.pdf`; a name with none gains one. */
+const convertStem = (file: string, extension: string) => {
+  const dir = path.dirname(file), base = path.basename(file);
+  const stem = base.includes(".") && !base.startsWith(".") ? base.slice(0, base.lastIndexOf(".")) : base;
+  return path.join(dir, `${stem}.${extension}`);
+};
+
+/** The last operand, when at least `least` operands stand before it as inputs: the output of `convert in out`, `qpdf in out`, `sox in out`. */
+const convertLast = ({ operands }: ConvertScan, least = 1) => (operands.length > least ? [operands.at(-1)] : []);
+
+/** The named output option, under any of its spellings: `-o`, `--output`, `--outfile`. */
+const convertNamed = (scan: ConvertScan, ...names: string[]) => [convertOption(scan, ...names)];
+
+/**
+ * The media and document converters: each tool's settings that take a value, and where it writes — its named output,
+ * its output operand, the file it rewrites in place, or the name it derives from its input. A form that only reads
+ * (identify, ffprobe, `--check`, a dry run), prints to stdout, or names its output through the shell writes nothing
+ * the guard can name.
+ */
+const CONVERT_TOOLS: Record<string, ConvertSpec> = {
+  // Video and audio: the output is the operand the inputs and settings leave behind, or the named output.
+  ...Object.fromEntries(["ffmpeg", "avconv"].map((name): [string, ConvertSpec] => [name, {
+    singleDash: true,
+    values: ["i", "f", "c", "codec", "vcodec", "acodec", "scodec", "map", "vf", "af", "filter", "filter_complex", "filter_complex_script", "ss", "to", "t", "r", "s", "aspect", "b", "q", "qscale", "crf", "preset", "tune", "profile", "level", "pix_fmt", "movflags", "metadata", "frames", "vframes", "aframes", "ar", "ac", "ab", "maxrate", "minrate", "bufsize", "g", "keyint_min", "sc_threshold", "pass", "passlogfile", "threads", "cpu-used", "deadline", "lag-in-frames", "tile-columns", "row-mt", "speed", "aq-mode", "x265-params", "x264opts", "vf", "af", "lavfi", "stream_loop", "itsoffset", "timestamp", "target", "vtag", "atag", "stag", "tag", "language", "disposition", "program", "streamid", "muxrate", "packetsize", "readrate", "seek_timestamp", "indexmem", "format", "sample_fmt", "channel_layout", "vol", "af", "audio_service_type", "force_key_frames", "enc_time_base", "bsf", "dframes", "sinks", "sources", "init_hw_device", "filter_hw_device", "hwaccel", "hwaccel_device", "vaapi_device", "v", "loglevel", "progress", "stats_period", "max_muxing_queue_size", "shortest_buf_duration", "fps_mode", "vsync", "async", "start_time", "recording_time", "output_ts_offset", "input_ts_offset", "itsscale", "dts_delta_threshold", "enc_time_base", "muxpreload", "muxdelay", "fpre", "pre", "vpre", "apre", "spre", "map_metadata", "map_chapters", "chapters", "attach", "dump_attachment", "scodec", "newaudio", "newvideo", "newsubtitle"],
+    writes: (scan) => convertHas(scan, "h", "formats", "codecs", "encoders", "decoders", "filters", "devices", "protocols", "buildconf", "pix_fmts", "layouts", "sample_fmts", "colors", "bsfs")
+      ? [] : [...scan.operands, convertOption(scan, "progress")],
+  }])),
+  HandBrakeCLI: {
+    values: ["input", "output", "preset", "preset-import-file", "preset-import-gui", "title", "chapters", "angle", "start-at", "stop-at", "format", "encoder", "encoder-preset", "encoder-tune", "encoder-profile", "encoder-level", "quality", "vb", "width", "height", "crop", "loose-crop", "maxWidth", "maxHeight", "display-width", "pixel-aspect", "modulus", "decomb", "deinterlace", "detelecine", "denoise", "nlmeans", "nlmeans-tune", "chroma-smooth", "unsharp", "lapsharp", "deblock", "colorspace", "rotate", "pad", "scale", "audio", "aencoder", "audio-copy-mask", "audio-fallback", "ab", "aq", "ac", "mixdown", "normalize-mix", "drc", "gain", "audio-lang-list", "first-audio", "subtitle", "subtitle-forced", "subtitle-burned", "subtitle-default", "native-language", "srt-file", "srt-codeset", "srt-offset", "srt-lang", "ssa-file", "ssa-offset", "ssa-lang", "markers"],
+    short: "ioZz",
+    writes: (scan) => convertHas(scan, "preset-list", "title") && !convertOption(scan, "o", "output") ? [] : convertNamed(scan, "o", "output"),
+  },
+  mkvmerge: {
+    values: ["output", "title", "default-language", "track-name", "language", "forced-display-flag", "track-enabled-flag", "default-track-flag", "hearing-impaired-flag", "visual-impaired-flag", "text-descriptions-flag", "original-flag", "commentary-flag", "sync", "cues", "default-duration", "fix-bitstream-timing-information", "compression", "attachments", "attach-file", "attachment-name", "attachment-mime-type", "attachment-description", "global-tags", "tags", "chapter-language", "chapter-charset", "chapters", "split", "link-to-previous", "link-to-next", "segmentinfo", "segment-uid", "track-order", "append-to", "timestamp-scale", "ui-language", "output-charset", "redirect-output", "command-line-charset", "priority", "probe-range-percentage", "min-timestamp", "engage", "debug", "output-format"],
+    short: "o",
+    writes: (scan) => convertHas(scan, "i", "identify-for-mmg", "identify-for-mkvtoolnix-gui", "list-types") ? [] : convertNamed(scan, "o", "output"),
+  },
+  mkvpropedit: {
+    values: ["edit", "set", "delete", "add-attachment", "replace-attachment", "update-attachment", "delete-attachment", "attachment-name", "attachment-mime-type", "attachment-description", "tags", "chapters", "ui-language", "output-charset", "redirect-output", "command-line-charset", "priority"],
+    writes: (scan) => convertHas(scan, "version") || !convertHas(scan, "set", "delete", "add-attachment", "replace-attachment", "update-attachment", "delete-attachment", "tags", "chapters")
+      ? [] : scan.operands.slice(0, 1),
+  },
+  MP4Box: {
+    singleDash: true,
+    values: ["add", "cat", "new", "out", "brand", "rb", "ab", "created", "modified", "lang", "name", "copyright", "hint", "mtu", "rate", "scale", "single", "split", "split-size", "split-chunk", "split-ext", "dash", "dash-ctx", "segment-name", "segment-ext", "tmp", "rap", "subsegs-per-sidx", "sidx-keys", "bs-switching", "profile", "cp", "cprt", "chap", "itags", "udta", "xml", "set-meta", "rem", "raw", "raws", "dump", "dump-srt", "dump-xml", "dump-chap", "dump-udta", "dump-tx3g", "srt", "ttxt", "webvtt", "smil", "dref", "ref", "delay", "dur", "fadd", "add-image", "image", "cover", "info"],
+    writes: (scan) => convertNamed(scan, "new", "out"),
+  },
+  sox: {
+    values: ["combine", "buffer", "effects-file", "help-effect", "input-buffer", "plot", "replay-gain", "temp"],
+    short: "rcebtvVo",
+    writes: (scan) => {
+      if (convertHas(scan, "h")) return [];
+      const effects = new Set(["allpass", "band", "bandpass", "bandreject", "bass", "bend", "biquad", "channels", "chorus", "compand", "contrast", "dcshift", "deemph", "delay", "dither", "divide", "downsample", "earwax", "echo", "echos", "equalizer", "fade", "fir", "firfit", "flanger", "gain", "highpass", "hilbert", "input", "ladspa", "loudness", "lowpass", "mcompand", "mix", "noiseprof", "noisered", "norm", "oops", "output", "overdrive", "pad", "phaser", "pitch", "rate", "remix", "repeat", "reverb", "reverse", "riaa", "silence", "sinc", "spectrogram", "speed", "splice", "stat", "stats", "stretch", "swap", "synth", "tempo", "treble", "trim", "tremolo", "upsample", "vad", "vol"]);
+      const at = scan.operands.findIndex((word) => effects.has(word));
+      const files = at === -1 ? scan.operands : scan.operands.slice(0, at);
+      const spectrogram = at !== -1 && scan.operands[at] === "spectrogram"
+        ? [convertOption(scan, "o") ?? "spectrogram.png"] : [];
+      return [...(files.length > 1 || (files.length === 1 && convertHas(scan, "n")) ? files.slice(-1) : []), ...spectrogram];
+    },
+  },
+  lame: {
+    values: ["preset", "tt", "ta", "tl", "ty", "tc", "tn", "tg", "ti", "tv", "pad-id3v2-size", "athaa-type", "athaa-sensitivity", "cwlimit", "comp", "scale", "scale-l", "scale-r", "gain", "out-dir"],
+    short: "bBqVmfF",
+    writes: (scan) => {
+      if (convertHas(scan, "longhelp", "license", "genre-list")) return [];
+      const [input, output] = scan.operands;
+      if (!input) return [];
+      const named = output ?? path.basename(convertStem(input, convertHas(scan, "decode") ? "wav" : "mp3"));
+      const dir = convertOption(scan, "out-dir");
+      return [dir && !output ? path.join(dir, named) : named];
+    },
+  },
+  opusenc: {
+    values: ["bitrate", "comp", "framesize", "expect-loss", "max-delay", "comment", "title", "artist", "album", "genre", "date", "tracknumber", "padding", "picture", "serial", "set-ctl-int"],
+    writes: (scan) => convertHas(scan, "version") ? [] : convertLast(scan),
+  },
+  oggenc: {
+    values: ["output", "bitrate", "min-bitrate", "max-bitrate", "quality", "resample", "advanced-encode-option", "title", "artist", "album", "tracknum", "date", "genre", "comment", "name", "serial"],
+    short: "obmMq",
+    writes: (scan) => {
+      if (convertHas(scan, "version")) return [];
+      const named = convertOption(scan, "o", "output");
+      if (named) return [named];
+      return scan.operands.map((input) => path.basename(convertStem(input, "ogg")));
+    },
+  },
+  oggdec: {
+    values: ["output"],
+    short: "o",
+    writes: (scan) => {
+      if (convertHas(scan, "version")) return [];
+      const named = convertOption(scan, "o", "output");
+      if (named) return [named];
+      return scan.operands.map((input) => path.basename(convertStem(input, "wav")));
+    },
+  },
+  flac: {
+    values: ["output-name", "output-prefix", "seekpoint", "skip", "until", "blocksize", "max-lpc-order", "qlp-coeff-precision", "rice-partition-order", "tag", "tag-from-file", "cue", "picture", "set-tag", "remove-tag", "import-tags-from", "export-tags-to", "padding"],
+    short: "o",
+    writes: (scan) => {
+      if (convertHas(scan, "t", "test", "c", "stdout")) return [];
+      const named = convertOption(scan, "o", "output-name");
+      if (named) return [named];
+      const prefix = convertOption(scan, "output-prefix");
+      const extension = convertHas(scan, "d", "decode") ? "wav" : "flac";
+      return scan.operands.map((input) => prefix ? `${prefix}${path.basename(convertStem(input, extension))}` : convertStem(input, extension));
+    },
+  },
+  metaflac: {
+    values: ["set-tag", "remove-tag", "import-tags-from", "export-tags-to", "import-picture-from", "export-picture-to", "add-seekpoint", "show-tag", "show-vc-field", "block-number", "data-format"],
+    writes: (scan) => convertHas(scan, "version") || !convertHas(scan, "set-tag", "remove-tag", "remove-all-tags", "import-tags-from", "import-picture-from", "add-seekpoint", "add-replay-gain", "remove-replay-gain")
+      ? convertNamed(scan, "export-tags-to", "export-picture-to") : [...scan.operands, ...convertOptions(scan, "export-tags-to", "export-picture-to")],
+  },
+
+  // Images: the last operand is the output, mogrify and the optimizers rewrite their operands, and the
+  // single-purpose encoders name theirs with `-o` or a second operand.
+  ...Object.fromEntries(["convert", "magick", "gm"].map((name): [string, ConvertSpec] => [name, {
+    singleDash: true,
+    values: ["adaptive-blur", "adaptive-resize", "adaptive-sharpen", "affine", "alpha", "annotate", "attenuate", "authenticate", "auto-threshold", "backdrop", "background", "bench", "bias", "black-point-compensation", "black-threshold", "blend", "blue-primary", "blue-shift", "blur", "border", "bordercolor", "brightness-contrast", "caption", "cdl", "channel", "channel-fx", "charcoal", "chop", "clip", "clip-mask", "clip-path", "clone", "clut", "colorize", "colormap", "colors", "colorspace", "combine", "comment", "compare", "complex", "compose", "composite", "compress", "connected-components", "contrast", "contrast-stretch", "convolve", "copy", "crop", "cycle", "decipher", "define", "delay", "delete", "density", "depth", "deskew", "direction", "displace", "dispose", "dissimilarity-threshold", "distort", "distribute-cache", "dither", "draw", "duplicate", "edge", "emboss", "encipher", "encoding", "endian", "evaluate", "evaluate-sequence", "extent", "extract", "family", "features", "fill", "filter", "font", "foreground", "format", "frame", "function", "fuzz", "fx", "gamma", "gaussian-blur", "geometry", "gravity", "green-primary", "hald-clut", "highlight-color", "hough-lines", "iconGeometry", "iconic", "implode", "insert", "intensity", "intent", "interlace", "interline-spacing", "interpolate", "interpolative-resize", "interword-spacing", "kerning", "kmeans", "label", "lat", "layers", "level", "level-colors", "limit", "linear-stretch", "linewidth", "liquid-rescale", "list", "local-contrast", "log", "loop", "lowlight-color", "map", "mask", "mattecolor", "maximum", "mean-shift", "median", "metric", "minimum", "mode", "modulate", "morph", "morphology", "motion-blur", "name", "noise", "opaque", "ordered-dither", "orient", "page", "paint", "path", "pause", "perceptible", "pointsize", "polaroid", "poly", "posterize", "precision", "preview", "print", "profile", "quality", "quantize", "raise", "random-threshold", "range-threshold", "read-mask", "red-primary", "regard-warnings", "region", "remap", "repage", "resample", "resize", "roll", "rotate", "sample", "sampling-factor", "scale", "scene", "seed", "segment", "selective-blur", "sepia-tone", "set", "shade", "shadow", "sharpen", "shave", "shear", "sigmoidal-contrast", "size", "sketch", "smush", "solarize", "sort-pixels", "splice", "spread", "statistic", "stretch", "stroke", "strokewidth", "style", "swap", "swirl", "text", "texture", "threshold", "thumbnail", "tile", "tile-offset", "tint", "title", "transparent", "transparent-color", "treedepth", "type", "undercolor", "units", "unsharp", "update", "view", "vignette", "virtual-pixel", "visual", "wave", "wavelet-denoise", "weight", "white-point", "white-threshold", "window", "window-group", "write", "write-mask"],
+    writes: (scan, args) => {
+      if (convertHas(scan, "list")) return [];
+      const sub = scan.operands[0];
+      if (name === "gm" || name === "magick") {
+        if (sub === "identify" || sub === "compare" || sub === "version" || sub === "help") return [];
+        if (sub === "mogrify") return mogrifyWrites(scan, args);
+        if (sub !== undefined && ["convert", "composite", "montage", "animate", "display", "import", "stream", "conjure"].includes(sub)) {
+          if (sub === "animate" || sub === "display" || sub === "conjure") return [];
+          const rest = { ...scan, operands: scan.operands.slice(1) };
+          return [...convertOptions(scan, "write"), ...convertLast(rest).map(stripFormat)];
+        }
+        if (name === "gm") return [];
+      }
+      return [...convertOptions(scan, "write"), ...convertLast(scan).map(stripFormat)];
+    },
+  }])),
+  mogrify: {
+    singleDash: true,
+    values: ["format", "path", "resize", "quality", "thumbnail", "define", "set", "comment", "label", "profile", "density", "depth", "colorspace", "background", "gravity", "extent", "crop", "rotate", "alpha", "channel", "fill", "font", "pointsize", "draw", "annotate", "blur", "sharpen", "level", "gamma", "modulate", "border", "bordercolor", "frame", "shave", "scale", "sample", "resample", "units", "compress", "interlace", "sampling-factor", "type", "limit", "seed", "fuzz", "metric", "morphology", "distort", "evaluate", "fx", "function", "ordered-dither", "posterize", "quantize", "segment", "solarize", "threshold", "transparent", "unsharp", "vignette", "wave", "write"],
+    writes: (scan, args) => mogrifyWrites(scan, args),
+  },
+  ...Object.fromEntries(["cwebp", "dwebp", "gif2webp", "img2webp", "webpmux"].map((name): [string, ConvertSpec] => [name, {
+    singleDash: true,
+    values: ["o", "q", "preset", "m", "size", "psnr", "sns", "f", "alpha_q", "alpha_filter", "alpha_method", "alpha_compression", "hint", "metadata", "z", "near_lossless", "set", "get", "frame", "loop", "bgcolor", "kmin", "kmax", "min_size", "mixed", "d", "resize", "crop"],
+    writes: (scan) => convertHas(scan, "help", "version", "h", "V", "info") ? [] : convertNamed(scan, "o"),
+  }])),
+  ...Object.fromEntries(["avifenc", "avifdec", "cjxl", "djxl", "heif-convert", "heif-enc", "zopflipng"].map((name): [string, ConvertSpec] => [name, {
+    values: ["output", "quality", "speed", "jobs", "depth", "min", "max", "minalpha", "maxalpha", "target-size", "target-psnr", "effort", "distance", "format", "iterations", "filters", "thumbnail", "yuv", "range", "tilerowslog2", "tilecolslog2", "autotiling", "codec", "premultiply", "grid", "clap", "irot", "imir", "pasp", "pixi", "alpha", "gainmap", "repetition", "duration", "timescale"],
+    short: "oqsjde",
+    writes: (scan) => {
+      if (convertHas(scan, "help", "version", "h", "V", "info")) return [];
+      const named = convertOption(scan, "o", "output");
+      return named ? [named] : convertLast(scan);
+    },
+  }])),
+  jpegtran: {
+    singleDash: true,
+    values: ["outfile", "copy", "restart", "scans", "maxmemory", "crop", "rotate", "flip", "transform", "grayscale", "arithmetic"],
+    writes: (scan) => convertHas(scan, "help", "version") ? [] : convertNamed(scan, "outfile"),
+  },
+  "rsvg-convert": {
+    values: ["output", "format", "width", "height", "background-color", "stylesheet", "zoom", "x-zoom", "y-zoom", "dpi-x", "dpi-y", "dpi", "page-width", "page-height", "left", "top", "export-id"],
+    short: "ofwh",
+    writes: (scan) => convertHas(scan, "help", "version") ? [] : convertNamed(scan, "o", "output"),
+  },
+  optipng: {
+    singleDash: true,
+    values: ["out", "dir", "log", "i", "o"],
+    writes: (scan) => {
+      if (convertHas(scan, "simulate")) return [];
+      const named = convertOption(scan, "out");
+      if (named) return [named];
+      const dir = convertOption(scan, "dir");
+      return scan.operands.map((input) => dir ? path.join(dir, path.basename(input)) : input);
+    },
+  },
+  oxipng: {
+    short: "o",
+    values: ["out", "dir", "strip", "interlace", "bit-depth", "color-type", "deflate", "filters", "threads"],
+    writes: (scan) => {
+      if (convertHas(scan, "pretend", "dry-run")) return [];
+      const named = convertOption(scan, "out");
+      if (named) return [named];
+      const dir = convertOption(scan, "dir");
+      return scan.operands.map((input) => dir ? path.join(dir, path.basename(input)) : input);
+    },
+  },
+  jpegoptim: {
+    short: "dmSt",
+    values: ["dest", "max", "size", "threshold"],
+    writes: (scan) => {
+      if (convertHas(scan, "noaction", "stdout")) return [];
+      const dir = convertOption(scan, "d", "dest");
+      return scan.operands.map((input) => dir ? path.join(dir, path.basename(input)) : input);
+    },
+  },
+  pngquant: {
+    short: "o",
+    values: ["output", "ext", "quality", "speed", "posterize", "floyd"],
+    writes: (scan) => {
+      if (convertHas(scan, "version")) return [];
+      const named = convertOption(scan, "o", "output");
+      if (named) return [named];
+      const ext = convertOption(scan, "ext") ?? "-fs8.png";
+      return scan.operands.map((input) => ext.startsWith(".") ? convertStem(input, ext.slice(1)) : `${input.replace(/\.[^.]*$/, "")}${ext}`);
+    },
+  },
+  gifsicle: {
+    values: ["output", "colors", "color-method", "dither", "lossy", "optimize", "resize", "resize-width", "resize-height", "resize-fit", "resize-touch", "scale", "crop", "delay", "loopcount", "disposal", "transparent", "background", "comment", "name", "extension"],
+    short: "o",
+    writes: (scan) => {
+      if (convertHas(scan, "info", "explode", "explode-by-name")) return [];
+      const named = convertOption(scan, "o", "output");
+      if (named) return [named];
+      return convertHas(scan, "b", "batch") ? scan.operands : [];
+    },
+  },
+  svgo: {
+    short: "iof",
+    values: ["input", "output", "folder", "config", "enable", "disable", "datauri", "indent", "eol"],
+    writes: (scan) => {
+      if (convertHas(scan, "show-plugins")) return [];
+      const named = convertOption(scan, "o", "output");
+      if (named) return [named];
+      const folder = convertOption(scan, "f", "folder");
+      if (folder) return [folder];
+      const input = convertOption(scan, "i", "input");
+      return input ? [input] : scan.operands;
+    },
+  },
+  exiftool: {
+    values: ["o", "out", "ext", "extension", "if", "api", "config", "charset", "lang", "w", "textOut", "W", "tagOut", "geotag", "geotime", "fileOrder", "tagsFromFile", "srcfile", "d", "dateFormat", "sep", "echo", "echo2", "echo3", "echo4", "execute", "globalTimeShift", "stay_open"],
+    singleDash: true,
+    writes: (scan, args) => {
+      if (convertHas(scan, "ver", "list", "listw", "listf", "listg", "listx")) return [];
+      const named = convertOption(scan, "o", "out");
+      const assigns = args.some((word) => /^-[A-Za-z][\w:.-]*(?:[+-]?=|<)/.test(word) && !/^-(?:o|out|api|config|if|ext|charset|lang|d|sep|fileOrder|srcfile|tagsFromFile|geotag|geotime|echo\d?)=/.test(word));
+      if (named) return [named];
+      return assigns || convertHas(scan, "tagsFromFile", "geotag") ? scan.operands : [];
+    },
+  },
+
+  // Documents: a named output, a derived name beside the input or in the named directory, or stdout.
+  pandoc: {
+    values: ["from", "to", "output", "data-dir", "metadata", "metadata-file", "variable", "template", "css", "highlight-style", "syntax-definition", "include-in-header", "include-before-body", "include-after-body", "reference-doc", "reference-location", "pdf-engine", "pdf-engine-opt", "bibliography", "csl", "citation-abbreviations", "mathjax", "extract-media", "resource-path", "request-header", "abbreviations", "eol", "wrap", "columns", "tab-stop", "dpi", "number-offset", "top-level-division", "slide-level", "markdown-headings", "default-image-extension", "filter", "lua-filter", "shift-heading-level-by", "base-header-level", "log", "help"],
+    short: "ftoVMHBAF",
+    writes: (scan) => convertHas(scan, "dump-args")
+      ? [] : [...convertNamed(scan, "o", "output"), convertOption(scan, "extract-media"), convertOption(scan, "log")],
+  },
+  ...Object.fromEntries(["libreoffice", "soffice"].map((name): [string, ConvertSpec] => [name, {
+    values: ["convert-to", "outdir", "infilter", "convert-images-to", "accept", "unaccept", "pidfile", "language"],
+    writes: (scan) => {
+      const to = convertOption(scan, "convert-to");
+      if (!to || convertHas(scan, "version")) return [];
+      const extension = to.split(":")[0]!;
+      const dir = convertOption(scan, "outdir");
+      return scan.operands.map((input) => {
+        const named = path.basename(convertStem(input, extension));
+        return dir ? path.join(dir, named) : named;
+      });
+    },
+  }])),
+  typst: {
+    values: ["root", "font-path", "input", "format", "ppi", "pages", "pdf-standard", "creation-timestamp", "features", "diagnostic-format", "color", "package-path", "package-cache-path", "cert", "field", "one", "target"],
+    short: "f",
+    writes: (scan) => {
+      const [sub, input, output] = scan.operands;
+      if (sub !== "compile" && sub !== "watch") return [];
+      if (output) return [output];
+      if (!input) return [];
+      return [convertStem(input, convertOption(scan, "f", "format") ?? "pdf")];
+    },
+  },
+  ...Object.fromEntries(["pdflatex", "xelatex", "lualatex", "latex", "tex", "pdftex", "luatex", "xetex", "platex", "uplatex"].map((name): [string, ConvertSpec] => [name, {
+    singleDash: true,
+    values: ["output-directory", "output-format", "jobname", "aux-directory", "interaction", "synctex", "fmt", "progname", "cnf-line", "translate-file", "default-translate-file", "kpathsea-debug", "mktex", "output-comment", "papersize", "enc", "src-specials"],
+    writes: (scan) => {
+      if (convertHas(scan, "kpathsea-version", "credits")) return [];
+      const input = scan.operands[0];
+      if (!input && !convertOption(scan, "jobname")) return [];
+      const job = convertOption(scan, "jobname") ?? path.basename(convertStem(input!, ""));
+      const stem = job.endsWith(".") ? job.slice(0, -1) : job;
+      const dir = convertOption(scan, "output-directory") ?? ".";
+      const auxDir = convertOption(scan, "aux-directory") ?? dir;
+      const format = convertOption(scan, "output-format") ?? (name.includes("pdf") || name === "xelatex" || name === "lualatex" || name === "luatex" || name === "xetex" ? "pdf" : "dvi");
+      const main = convertHas(scan, "draftmode") ? [] : [path.join(dir, `${stem}.${format}`)];
+      return [...main, path.join(auxDir, `${stem}.aux`), path.join(auxDir, `${stem}.log`)];
+    },
+  }])),
+  latexmk: {
+    singleDash: true,
+    values: ["output-directory", "outdir", "aux-directory", "auxdir", "jobname", "e", "r", "deps-out", "MF", "interaction", "view", "bibtex", "biber", "makeindex", "pdflatex", "lualatex", "xelatex", "latex"],
+    writes: (scan) => {
+      if (convertHas(scan, "c", "C", "CA", "CF", "commands", "showextraoptions")) return [];
+      const dir = convertOption(scan, "output-directory", "outdir") ?? ".";
+      const format = convertHas(scan, "dvi") ? "dvi" : convertHas(scan, "ps") ? "ps" : "pdf";
+      return scan.operands.map((input) => path.join(dir, path.basename(convertStem(input, format))));
+    },
+  },
+  asciidoctor: {
+    short: "bdoDBar",
+    values: ["backend", "doctype", "out-file", "destination-dir", "base-dir", "source-dir", "attribute", "require", "template-dir", "template-engine", "safe-mode", "failure-level", "log-level", "eruby"],
+    writes: (scan) => {
+      if (convertHas(scan, "version")) return [];
+      const named = convertOption(scan, "o", "out-file");
+      if (named) return [named];
+      const dir = convertOption(scan, "D", "destination-dir");
+      const backend = convertOption(scan, "b", "backend");
+      const extension = backend === "docbook" ? "xml" : backend === "manpage" ? "1" : backend && backend !== "html" && backend !== "html5" ? backend : "html";
+      return scan.operands.map((input) => {
+        const namedFile = path.basename(convertStem(input, extension));
+        return dir ? path.join(dir, namedFile) : path.join(path.dirname(input), namedFile);
+      });
+    },
+  },
+  ...Object.fromEntries(["rst2html", "rst2html4", "rst2html5", "rst2latex", "rst2xetex", "rst2odt", "rst2xml", "rst2pseudoxml", "rst2man", "rst2s5"].map((name): [string, ConvertSpec] => [name, {
+    values: ["title", "source-url", "strip-elements-with-class", "strip-class", "report", "halt", "warnings", "input-encoding", "input-encoding-error-handler", "output-encoding", "output-encoding-error-handler", "language", "record-dependencies", "config", "template", "stylesheet", "stylesheet-path", "initial-header-level", "field-name-limit", "option-limit", "footnote-references", "attribution", "smartquotes-locales", "math-output", "documentoptions", "table-style", "graphicx-option", "latex-preamble", "document-class", "document-options", "hyperlink-color", "sectnum-xform", "section-prefix-for-enumerators", "section-enumerator-separator", "literal-block-env", "use-bibtex", "reference-label"],
+    writes: (scan) => convertHas(scan, "version") ? [] : [...convertLast(scan), convertOption(scan, "record-dependencies"), convertOption(scan, "warnings")],
+  }])),
+  ...Object.fromEntries(["wkhtmltopdf", "wkhtmltoimage"].map((name): [string, ConvertSpec] => [name, {
+    values: ["page-size", "page-width", "page-height", "margin-top", "margin-bottom", "margin-left", "margin-right", "orientation", "encoding", "user-style-sheet", "zoom", "dpi", "image-dpi", "image-quality", "quality", "width", "height", "crop-w", "crop-h", "crop-x", "crop-y", "format", "title", "header-left", "header-center", "header-right", "header-font-name", "header-font-size", "header-spacing", "footer-left", "footer-center", "footer-right", "footer-font-name", "footer-font-size", "footer-spacing", "header-html", "footer-html", "cover", "xsl-style-sheet", "cookie", "custom-header", "username", "password", "proxy", "bypass-proxy-for", "cache-dir", "cookie-jar", "allow", "window-status", "run-script", "javascript-delay", "viewport-size", "minimum-font-size", "outline-depth", "copies", "log-level"],
+    writes: (scan) => convertHas(scan, "extended-help", "license", "manpage", "readme", "htmldoc", "pdfdoc") ? [] : convertLast(scan),
+  }])),
+  weasyprint: {
+    short: "s",
+    values: ["stylesheet", "media-type", "base-url", "attachment", "pdf-variant", "pdf-version", "pdf-identifier", "font-config", "jpeg-quality", "dpi", "cache-folder", "timeout", "allowed-protocols"],
+    writes: (scan) => convertHas(scan, "info") ? [] : convertLast(scan),
+  },
+  qpdf: {
+    values: ["password", "password-file", "encrypt", "pages", "split-pages", "overlay", "underlay", "stamp", "add-attachment", "remove-attachment", "copy-attachments-from", "stream-data", "compress-streams", "decode-level", "compression-level", "object-streams", "normalize-content", "ii-min-bytes", "keep-files-open-threshold", "job-json-file", "json-key", "json-object", "show-object", "rotate", "page-labels", "min-version", "force-version", "fallback-min-version"],
+    writes: (scan) => {
+      if (convertHas(scan, "license", "copyright", "check", "is-encrypted", "requires-password", "show-encryption", "show-encryption-key", "show-npages", "show-object", "show-xref", "show-linearization", "json")) return [];
+      if (convertHas(scan, "replace-input")) return scan.operands.slice(0, 1);
+      return scan.operands.length > 1 ? scan.operands.slice(-1) : convertHas(scan, "empty") ? scan.operands : [];
+    },
+  },
+  gs: {
+    singleDash: true,
+    values: ["o", "sOutputFile", "sDEVICE", "permit-file-read", "permit-file-write", "permit-file-control", "permit-file-all"],
+    writes: (scan) => convertHas(scan, "version") ? [] : convertNamed(scan, "sOutputFile", "o"),
+  },
+  pdftk: {
+    values: ["input_pw", "output_pw", "owner_pw", "user_pw", "allow"],
+    writes: (scan, args) => {
+      const at = args.indexOf("output");
+      return at !== -1 && args[at + 1] !== undefined ? [args[at + 1]] : [];
+    },
+  },
+  pdfunite: { writes: (scan) => convertLast(scan, 1) },
+  pdfseparate: {
+    values: ["f", "l", "print-filenames"],
+    short: "fl",
+    writes: (scan) => scan.operands.length > 1 ? scan.operands.slice(-1) : [],
+  },
+  ...Object.fromEntries(["pdftoppm", "pdftocairo", "pdfimages"].map((name): [string, ConvertSpec] => [name, {
+    values: ["f", "l", "r", "rx", "ry", "scale-to", "scale-to-x", "scale-to-y", "x", "y", "W", "H", "sz", "jpegopt", "tiffcompression", "aa", "aaVector", "opw", "upw", "paper", "paperw", "paperh", "sep", "icc"],
+    short: "flrxyWH",
+    writes: (scan) => convertHas(scan, "help", "version", "list") ? [] : scan.operands.length > 1 ? scan.operands.slice(-1) : [],
+  }])),
+  ...Object.fromEntries(["dot", "neato", "fdp", "twopi", "circo", "sfdp", "patchwork", "osage", "nop", "acyclic", "bcomps", "cluster", "diffimg", "dijkstra", "edgepaint", "gc", "gml2gv", "graphml2gv", "gvc", "gvcolor", "gvgen", "gvpack", "gvr", "mm2gv", "prune", "sccmap", "tred", "unflatten"].map((name): [string, ConvertSpec] => [name, {
+    values: ["T", "o", "K", "G", "N", "E", "l", "v", "q", "x", "n", "s", "y", "c", "O", "P", "L", "d", "f", "i", "m", "u", "w"],
+    short: "ToKGNEl",
+    writes: (scan) => {
+      if (convertHas(scan, "V", "help")) return [];
+      const named = convertOption(scan, "o");
+      if (named) return [named];
+      if (!convertHas(scan, "O")) return [];
+      const format = convertOption(scan, "T") ?? "dot";
+      return scan.operands.map((input) => path.basename(`${input}.${format.split(":")[0]}`));
+    },
+  }])),
+  inkscape: {
+    short: "o",
+    values: ["export-filename", "export-type", "export-area", "export-margin", "export-background", "export-background-opacity", "export-dpi", "export-width", "export-height", "export-id", "export-ps-level", "export-pdf-version", "export-png-color-mode", "export-png-compression", "export-png-antialias", "actions", "display", "query-id", "select"],
+    writes: (scan) => convertHas(scan, "query-all", "query-x", "query-y", "query-width", "query-height") ? [] : convertNamed(scan, "o", "export-filename"),
+  },
+  plantuml: {
+    singleDash: true,
+    short: "ot",
+    values: ["o", "output", "output-dir", "t", "format", "charset", "config", "nbthread", "timeout", "exclude", "pattern", "theme", "stdrpt"],
+    writes: (scan) => {
+      if (convertHas(scan, "checkonly", "syntax", "language", "pipe", "pipe-no-stderr", "computeurl", "decodeurl")) return [];
+      const dir = convertOption(scan, "o", "output", "output-dir");
+      const format = convertOption(scan, "t", "format") ?? [...scan.flags].find((flag) => /^t[a-z]+$/.test(flag))?.slice(1) ?? "png";
+      return scan.operands.map((input) => {
+        const named = path.basename(convertStem(input, format));
+        return dir ? path.join(dir, named) : path.join(path.dirname(input), named);
+      });
+    },
+  },
+  mmdc: {
+    values: ["input", "output", "theme", "width", "height", "backgroundColor", "configFile", "cssFile", "scale", "pdfFit", "puppeteerConfigFile", "outputFormat", "svgId", "iconPacks", "iconPacksNamesAndUrls"],
+    short: "iotwHbcs",
+    writes: (scan) => convertHas(scan, "version") ? [] : convertNamed(scan, "o", "output"),
+  },
+};
+
+/** An ImageMagick output with its format prefix taken off: `png:gen/out` writes `gen/out`, `info:` and `-` write no file. */
+function stripFormat(target: string): string {
+  const match = /^([a-z][a-z0-9]*):(.+)$/i.exec(target);
+  return match && !/^[a-z]$/i.test(match[1]!) ? match[2]! : target;
+}
+
+/** Where mogrify writes: each operand in place, or under `-path`, with `-format`'s extension. */
+function mogrifyWrites(scan: ConvertScan, _args: string[]): string[] {
+  if (convertHas(scan, "list")) return [];
+  const dir = convertOption(scan, "path");
+  const format = convertOption(scan, "format");
+  const operands = scan.operands[0] === "mogrify" ? scan.operands.slice(1) : scan.operands;
+  return operands.map((input) => {
+    const named = format ? path.basename(convertStem(input, format)) : path.basename(input);
+    return dir ? path.join(dir, named) : format ? path.join(path.dirname(input), named) : input;
+  });
+}
+
+/** The files a media or document converter writes in one segment, each as named where it runs. */
+function convertWrites(words: string[]): string[] {
+  const [verb, ...args] = convertCommand(words);
+  const spec = verb !== undefined && Object.hasOwn(CONVERT_TOOLS, verb) ? CONVERT_TOOLS[verb]! : undefined;
+  if (!spec) return [];
+  return convertTargets(spec.writes(convertScan(args, spec), args));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a media or document converter writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...convertWrites(words)]
+      .filter(Boolean).map((target) => path.resolve(dir, target.replace(/^~(?=$|\/)/, os.homedir())));
   });
 }
 
