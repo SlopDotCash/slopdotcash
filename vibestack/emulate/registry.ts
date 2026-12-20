@@ -993,12 +993,14 @@ function readPackageJsonWorkspaceDirs(root: string): string[] | undefined {
   const ws = parsePackageJsonWorkspaces(root);
   if (!ws) return undefined;
   const dirs = new Set<string>();
+  let expanded = 0;
   for (const pat of ws.includes) {
     for (const pkgDir of expandWorkspacePattern(root, pat)) {
+      expanded++;
       if (!isWorkspaceExcluded(root, pkgDir, ws.excludes)) dirs.add(pkgDir);
     }
   }
-  if (dirs.size === 0 && ws.declared > 0) return undefined;
+  if (dirs.size === 0 && expanded === 0 && ws.declared > 0) return undefined;
   return [...dirs].sort();
 }
 
