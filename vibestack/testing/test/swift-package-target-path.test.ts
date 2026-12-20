@@ -36,4 +36,18 @@ describe("swift package target path (spec/governance.md, \"Story: Complete the a
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("discovers custom-pathed test, plugin, and macro targets", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-test-target-"));
+    try {
+      for (const dir of ["Modules/AppTests", "Modules/Plugin", "Modules/Macro", "Modules/OldTests", "Modules/EscapeTests", "Modules/AbsTests"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Main.swift"), "struct Main {}\n");
+      }
+      fs.writeFileSync(path.join(root, "Package.swift"), '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "X", targets: [\n  .testTarget(name: "AppTests", dependencies: ["Lib"], path: "Modules/AppTests"),\n  .plugin(name: "P", capability: .buildTool(), path: "Modules/Plugin"),\n  .macro(name: "M", dependencies: [.product(name: "SwiftSyntaxMacros", package: "swift-syntax")], path: "Modules/Macro"),\n  .testTarget(name: "Escape", path: "Modules/../Modules/EscapeTests"),\n  .testTarget(name: "Abs", path: "' + path.join(root, "Modules", "AbsTests") + '"),\n  // .testTarget(name: "Old", path: "Modules/OldTests"),\n])\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
