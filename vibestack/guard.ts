@@ -273,11 +273,123 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** A path operand a guard helper may claim: no shell expansion, glob, home shortcut or URL. */
+const safeOperand = (word: string) => word !== "" && !/[$`~*?[\]]/.test(word) && !word.includes("://");
+
+/**
+ * The file an `inkscape` export writes, claimed only for the documented `-o`/`--export-filename=` form with one safe
+ * document input (or `--pipe` stdin): `-` is stdout, an `--export-type` must be the single type the output extension
+ * already names (otherwise Inkscape adjusts the extension), and only the man page's exact option spellings with
+ * validated values are accepted. Anything else — help/version/query/GUI/actions, `--export-overwrite`,
+ * `--export-extension`, `--export-latex`, several inputs or export ids, an unknown option — claims nothing.
+ */
+function inkscapeWrites(args: string[]): string[] {
+  const flags = new Set([
+    "--pipe", "--pdf-poppler", "--no-convert-text-baseline-spacing", "--export-area-page", "--export-area-drawing",
+    "--export-area-snap", "--export-id-only", "--export-plain-svg", "--export-text-to-path", "--export-ignore-filters",
+    "--export-use-hints",
+  ]);
+  const positive = (value: string) => /^\d+(?:\.\d+)?$/.test(value) && Number(value) > 0;
+  const values: Record<string, (value: string) => boolean> = {
+    "--pages": (value) => /^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$/.test(value) && value.split(/[,-]/).every((n) => Number(n) > 0),
+    "--convert-dpi-method": (value) => /^(?:none|scale-viewbox|scale-document)$/.test(value),
+    "--export-type": (value) => /^(?:svg|png|ps|eps|pdf|emf|wmf)$/.test(value),
+    "--export-area": (value) => /^-?\d+(?:\.\d+)?:-?\d+(?:\.\d+)?:-?\d+(?:\.\d+)?:-?\d+(?:\.\d+)?$/.test(value),
+    "--export-dpi": positive,
+    "--export-width": positive,
+    "--export-height": positive,
+    "--export-margin": (value) => /^\d+(?:\.\d+)?$/.test(value),
+    "--export-page": (value) => value === "all" || (/^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$/.test(value) && value.split(/[,-]/).every((n) => Number(n) > 0)),
+    "--export-id": (value) => /^[A-Za-z_][\w.-]*$/.test(value),
+    "--export-png-color-mode": (value) => /^(?:Gray_1|Gray_2|Gray_4|Gray_8|Gray_16|RGB_8|RGB_16|GrayAlpha_8|GrayAlpha_16|RGBA_8|RGBA_16)$/.test(value),
+    "--export-png-compression": (value) => /^[0-9]$/.test(value),
+    "--export-png-antialias": (value) => /^[0-3]$/.test(value),
+    "--export-png-use-dithering": (value) => /^(?:false|true)$/.test(value),
+    "--export-ps-level": (value) => /^[23]$/.test(value),
+    "--export-pdf-version": (value) => /^\d+\.\d+$/.test(value),
+    "--export-background": (value) => safeOperand(value) && /^[#A-Za-z][\w#(),. %]*$/.test(value),
+    "--export-background-opacity": (value) => /^\d+(?:\.\d+)?$/.test(value) && Number(value) <= 255,
+  };
+  const shortFlags: Record<string, string> = {
+    p: "--pipe", C: "--export-area-page", D: "--export-area-drawing", j: "--export-id-only",
+    l: "--export-plain-svg", T: "--export-text-to-path", t: "--export-use-hints",
+  };
+  const shortValues: Record<string, string> = {
+    n: "--pages", a: "--export-area", d: "--export-dpi", w: "--export-width", h: "--export-height",
+    i: "--export-id", b: "--export-background", y: "--export-background-opacity",
+  };
+  const seen = new Set<string>();
+  const inputs: string[] = [];
+  let output: string | undefined;
+  const take = (name: string, value: string): boolean => {
+    if (name === "--export-filename") {
+      if (output !== undefined) return false;
+      output = value;
+      return true;
+    }
+    if (!values[name]?.(value)) return false;
+    seen.add(`${name}=${value}`);
+    return true;
+  };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") return [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (flags.has(name)) {
+        if (eq !== -1) return [];
+        seen.add(name);
+      } else if (name === "--export-filename" || Object.hasOwn(values, name)) {
+        if (eq === -1 || !take(name, word.slice(eq + 1))) return [];
+      } else return [];
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      const letters = word.slice(1);
+      let consumed = false;
+      for (let i = 0; i < letters.length; i++) {
+        const letter = letters[i]!;
+        if (Object.hasOwn(shortFlags, letter)) {
+          seen.add(shortFlags[letter]!);
+          continue;
+        }
+        const name = letter === "o" ? "--export-filename" : shortValues[letter];
+        if (!name) return [];
+        const attached = letters.slice(i + 1);
+        const value = attached !== "" ? attached : args[++at];
+        if (value === undefined || !take(name, value)) return [];
+        consumed = true;
+        break;
+      }
+      if (!consumed && letters === "") return [];
+      continue;
+    }
+    inputs.push(word);
+  }
+  if (output === undefined || output === "-" || !safeOperand(output)) return [];
+  const outputExt = /\.([^./]+)$/.exec(output)?.[1]?.toLowerCase();
+  if (!outputExt || !/^(?:svg|png|ps|eps|pdf|emf|wmf)$/.test(outputExt)) return [];
+  const types = [...seen].filter((entry) => entry.startsWith("--export-type="));
+  if (types.length > 1 || [...seen].filter((entry) => entry.startsWith("--export-id=")).length > 1) return [];
+  const type = types[0]?.slice("--export-type=".length);
+  if (type !== undefined && type !== outputExt) return [];
+  if (seen.has("--export-plain-svg") && outputExt !== "svg") return [];
+  if (seen.has("--pipe")) return inputs.length === 0 ? [output] : [];
+  if (inputs.length !== 1) return [];
+  const input = inputs[0]!;
+  if (!safeOperand(input) || !/\.(?:svg|svgz|pdf|ps|eps)$/i.test(input)) return [];
+  return [output];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and an `inkscape` export file, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const [tool, ...args] = command(words);
+    const exported = tool === "inkscape" ? inkscapeWrites(args) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...exported].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
