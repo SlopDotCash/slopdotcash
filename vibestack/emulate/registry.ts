@@ -989,6 +989,15 @@ function parseLernaPackageDirs(root: string): string[] {
       return real === canonicalRoot || real.startsWith(canonicalRoot + path.sep);
     } catch { return false; }
   };
+  // The scanned directory is <pkg>/src, so containment must hold for src
+  // itself: an in-root package whose src symlinks outside is refused. A
+  // missing src is allowed (it simply yields no candidate directory).
+  const isSrcContained = (pkgDir: string): boolean => {
+    try {
+      const real = fs.realpathSync(path.join(root, pkgDir, "src"));
+      return real === canonicalRoot || real.startsWith(canonicalRoot + path.sep);
+    } catch { return true; }
+  };
   const dirs = new Set<string>();
   for (const pat of rawPackages) {
     const clean = pat.trim();
@@ -1003,7 +1012,7 @@ function parseLernaPackageDirs(root: string): string[] {
         for (const dir of [...dirs]) {
           if (dir === pkgDir || dir.startsWith(`${pkgDir}/`)) dirs.delete(dir);
         }
-      } else {
+      } else if (isSrcContained(pkgDir)) {
         dirs.add(pkgDir);
       }
     }
