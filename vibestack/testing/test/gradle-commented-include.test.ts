@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { auditExternalServices } from "../../emulate/registry.ts";
 
-describe("gradle commented include", () => {
+describe("gradle commented include (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
   it("discovers an included module at its remapped projectDir and ignores commented includes", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-gradle-comment-"));
     try {
