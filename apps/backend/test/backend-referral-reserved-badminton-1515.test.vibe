@@ -1,0 +1,18 @@
+// spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"
+import { assert, it } from "@effect/vitest"
+import { nameEvidence } from "../src/referrals/name.vibe"
+
+it('a referral code is reserved only when a reserved part stands at its edge (spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes")', () => {
+  assert.deepStrictEqual(
+    {
+      badminton: nameEvidence("badminton").reserved,
+      admin: nameEvidence("admin").reserved,
+      prefixed: nameEvidence("admin-desk").reserved,
+      suffixed: nameEvidence("x-admin").reserved,
+      official: nameEvidence("official-slop").reserved,
+      supporter: nameEvidence("supporter").reserved,
+      slop: nameEvidence("slop").reserved,
+    },
+    { badminton: false, admin: true, prefixed: true, suffixed: true, official: true, supporter: true, slop: true },
+  )
+})
