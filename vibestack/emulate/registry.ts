@@ -937,6 +937,8 @@ function parseFoundrySrcDir(root: string): string {
     const text = fs.readFileSync(foundryPath, "utf8");
     const match = /^\s*src\s*=\s*["']([^"']+)["']/m.exec(text);
     if (match?.[1]?.trim()) return normalizeRelPosix(match[1].trim());
+    const inline = /\bprofile\s*(?:\.\s*default\s*=\s*\{[^}]*?|=\s*\{[^}]*?\bdefault\s*=\s*\{[^}]*?)\bsrc\s*=\s*["']([^"']+)["']/s.exec(text);
+    if (inline?.[1]?.trim()) return normalizeRelPosix(inline[1].trim());
   } catch { /* ignore unreadable foundry.toml */ }
   return "src";
 }
