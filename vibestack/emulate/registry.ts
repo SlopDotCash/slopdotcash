@@ -969,7 +969,7 @@ function truffleRegexAllowed(out: string): boolean {
   const word = /([A-Za-z_$][\w$]*)$/.exec(trimmed)?.[1];
   if (word) {
     if (trimmed[trimmed.length - word.length - 1] === ".") return false;
-    return ["return", "typeof", "case", "in", "of", "new", "delete", "void", "instanceof", "yield", "await"].includes(word);
+    return ["return", "typeof", "case", "in", "of", "new", "delete", "void", "instanceof", "yield", "await", "throw", "do", "else"].includes(word);
   }
   return "(=:,!&|?{};+-*%<>^~".includes(trimmed[trimmed.length - 1]!);
 }
@@ -1034,7 +1034,7 @@ function stripTruffleComments(text: string): string {
 }
 
 function maskTruffleStrings(text: string): string {
-  const chars = [...text];
+  const chars = text.split("");
   const maskSpan = (from: number, to: number): void => {
     if (text.slice(from, to) === "contracts_directory") return;
     for (let k = from; k < to; k++) if (chars[k] !== "\n") chars[k] = " ";
@@ -1110,21 +1110,52 @@ function parseTruffleContractsDir(root: string): string | undefined {
     return undefined;
   }
   const masked = maskTruffleStrings(text);
-  const depthAt = (index: number): number => {
+  const objectSpanAt = (open: number): { start: number; end: number } | undefined => {
     let depth = 0;
-    for (let i = 0; i < index; i++) {
-      if (masked[i] === "{" || masked[i] === "[" || masked[i] === "(") depth++;
-      else if (masked[i] === "}" || masked[i] === "]" || masked[i] === ")") depth--;
+    for (let i = open; i < masked.length; i++) {
+      if (masked[i] === "{") depth++;
+      else if (masked[i] === "}" && --depth === 0) return { start: open, end: i };
     }
-    return depth;
+    return undefined;
   };
-  const keyMatches = [...masked.matchAll(/\bcontracts_directory["'`]?\s*:/g)];
-  const topLevel = keyMatches.filter((m) => depthAt(m.index) <= 1);
+  const exportedObjectSpan = (from: number): { start: number; end: number } | undefined => {
+    let i = from;
+    while (i < masked.length && /\s/.test(masked[i]!)) i++;
+    if (masked[i] === "{") return objectSpanAt(i);
+    const ident = /^[A-Za-z_$][\w$]*/.exec(masked.slice(i))?.[0];
+    if (!ident || ["function", "class"].includes(ident)) return undefined;
+    const decl = new RegExp(
+      `(?:\\b(?:const|let|var)\\s+|(?<![\\w$.]))${ident.replace(/[$]/g, "\\$")}\\s*=(?!=)\\s*\\{`, "g");
+    let span: { start: number; end: number } | undefined;
+    for (const m of masked.matchAll(decl)) {
+      if (m.index >= i) break;
+      span = objectSpanAt(m.index + m[0].length - 1) ?? span;
+    }
+    return span;
+  };
+  const exportMatches = [...masked.matchAll(
+    /\bmodule\s*\.\s*exports\s*=(?!=)|(?<![\w$.])exports\s*=(?!=)|\bexport\s+default\b|\bexport\s*=(?!=)/g)];
+  const lastExport = exportMatches[exportMatches.length - 1];
   const assignMatches = [...masked.matchAll(/\b(?:module\s*\.\s*exports|exports)\s*\.\s*contracts_directory\s*=(?!=)/g)];
-  const keyMatch = topLevel[topLevel.length - 1];
   const assignMatch = assignMatches[assignMatches.length - 1];
-  if (!keyMatch && !assignMatch) return "contracts";
-  const useAssign = assignMatch && (!keyMatch || assignMatch.index > keyMatch.index);
+  const useAssign = assignMatch && (!lastExport || assignMatch.index > lastExport.index);
+  let keyMatch: RegExpMatchArray | undefined;
+  if (!useAssign && lastExport) {
+    const span = exportedObjectSpan(lastExport.index + lastExport[0].length);
+    if (span) {
+      for (const m of masked.matchAll(/\bcontracts_directory["'`]?\s*:/g)) {
+        if (m.index <= span.start) continue;
+        if (m.index >= span.end) break;
+        let depth = 0;
+        for (let i = span.start; i < m.index; i++) {
+          if (masked[i] === "{") depth++;
+          else if (masked[i] === "}") depth--;
+        }
+        if (depth === 1) keyMatch = m;
+      }
+    }
+  }
+  if (!keyMatch && !useAssign) return "contracts";
   const chosen = useAssign ? assignMatch : keyMatch!;
   const rest = text.slice(chosen.index);
   const joinMatch = useAssign
