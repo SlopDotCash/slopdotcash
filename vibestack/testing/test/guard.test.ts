@@ -52,7 +52,6 @@ describe("shell comments", () => {
   });
 });
 
-
 describe("shellWrites pdftotext", () => {
   it("counts the text file a pdftotext run writes", () => {
     expect(shellWrites("pdftotext in.pdf out.txt", "/repo")).toEqual(["/repo/out.txt"]);
