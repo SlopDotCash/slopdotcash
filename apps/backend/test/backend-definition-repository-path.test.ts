@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { definitionProblem } from "../src/projects/owner/definition.ts";
+import { definitionProblem, transitionProblem } from "../src/projects/owner/definition.ts";
 
 function projectWithAlias(alias: string | undefined) {
   const repository: Record<string, unknown> = {
@@ -128,4 +128,25 @@ it('rejects the Solana native sentinel as a direct funding address (spec/backend
   const withRoute = (address: string) => ({ ...base, funding: { ...base.funding, addresses: [route(address)] } });
   expect(definitionProblem(withRoute("11111111111111111111111111111111"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
   expect(definitionProblem(withRoute("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), {})).toBeUndefined();
+});
+
+it('allows a saved Solana sentinel funding route to rotate to a valid successor (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const project = projectWithAlias(undefined);
+  const rotationAt = "2026-12-01T00:00:00.000Z";
+  const priorRoute = { address: "1".repeat(32), asset: "USDC", network: "solana", effectiveAt: "2026-11-01T00:00:00.000Z", replacedAt: null };
+  const previous = { ...project, funding: { ...project.funding, addresses: [priorRoute] } };
+  const next = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: rotationAt },
+        { ...priorRoute, address: "1".repeat(31) + "2", effectiveAt: rotationAt },
+      ],
+    },
+  };
+  expect(transitionProblem(previous, next, rotationAt, {})).toBeUndefined();
+  expect(definitionProblem(next, {})).toBeUndefined();
+  const closedOnly = { ...project, funding: { ...project.funding, addresses: [{ ...priorRoute, replacedAt: rotationAt }] } };
+  expect(definitionProblem(closedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
 });
