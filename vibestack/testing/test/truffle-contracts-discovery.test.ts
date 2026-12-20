@@ -126,4 +126,31 @@ describe("truffle contracts discovery (spec/governance.md, \"Story: Complete the
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("anchors the key to the exported object, keeps the string mask aligned after astral characters, and reads a regex after throw/do", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-truffle-anchor-"));
+    try {
+      for (const [dir, count] of [["contracts", 1], ["sub", 2], ["old", 3]] as const) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        for (let i = 0; i < count; i++) {
+          fs.writeFileSync(path.join(root, dir, `Token${i}.sol`), "contract Token {}\n");
+        }
+      }
+      const astral = String.fromCodePoint(0x1f600, 0x1f600);
+      const cases: Array<[string, number]> = [
+        ["const d = { contracts_directory: './old' };\nmodule.exports = {};\n", 1],
+        ["const d = { contracts_directory: './old' };\nmodule.exports = { contracts_directory: './sub' };\n", 2],
+        ["module.exports = { contracts_directory: './old' };\nmodule.exports = {};\n", 1],
+        ["const config = { contracts_directory: './sub' };\nmodule.exports = config;\n", 2],
+        [`const s = '${astral}'; const note = "contracts_directory: './old'"; module.exports = { contracts_directory: './sub' };\n`, 2],
+        ["function f() { throw /\"/; } module.exports = { contracts_directory: './sub' };\n", 2],
+        ["do /\"/.test('x'); while (false); module.exports = { contracts_directory: './sub' };\n", 2],
+      ];
+      for (const [config, expected] of cases) {
+        fs.writeFileSync(path.join(root, "truffle-config.js"), config);
+        expect(auditExternalServices(root).scannedFiles).toBe(expected);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
