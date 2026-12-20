@@ -905,8 +905,12 @@ function scanYamlUnquoted(
   text: string,
   onChar: (ch: string, index: number, bracketDepth: number) => boolean | void,
   inFlow = false,
-): void {
-  let quote: "'" | '"' | undefined;
+  initialQuote?: "'" | '"',
+): "'" | '"' | undefined {
+  // A quoted flow scalar may span lines, so the caller can seed the quote
+  // left open by the previous line and gets back the quote (if any) still
+  // open at the end of this text.
+  let quote: "'" | '"' | undefined = initialQuote;
   let scalarStart = true;
   let flowDepth = inFlow ? 1 : 0;
   // Brackets the scanner itself opened, innermost last. A bracket at a
@@ -934,7 +938,7 @@ function scanYamlUnquoted(
       scalarStart = false;
       continue;
     }
-    if (onChar(ch, i, brackets.length) === true) return;
+    if (onChar(ch, i, brackets.length) === true) return quote;
     if (ch === "[" || ch === "{") {
       // A bracket only opens a flow collection at a scalar start; mid-scalar
       // it is a literal glob character (character class / brace expansion),
@@ -989,11 +993,16 @@ function scanYamlUnquoted(
       scalarStart = false;
     }
   }
+  return quote;
 }
 
-function stripYamlComment(line: string, inFlow = false): string {
+function stripYamlComment(
+  line: string,
+  inFlow = false,
+  initialQuote?: "'" | '"',
+): { line: string; quote: "'" | '"' | undefined } {
   let cut = line.length;
-  scanYamlUnquoted(
+  const quote = scanYamlUnquoted(
     line,
     (ch, i) => {
       if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
@@ -1002,8 +1011,9 @@ function stripYamlComment(line: string, inFlow = false): string {
       }
     },
     inFlow,
+    initialQuote,
   );
-  return line.slice(0, cut);
+  return { line: line.slice(0, cut), quote };
 }
 
 function unquoteYamlScalar(raw: string): string {
@@ -1060,9 +1070,14 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   let inPackages = false;
   let inFlow = false;
   let flowBuffer = "";
+  // Quote left open by the previous line of a multi-line flow list; a
+  // " # " on the continuation line is scalar content, not a comment.
+  let flowQuote: "'" | '"' | undefined;
 
   for (const rawLine of lines) {
-    const line = stripYamlComment(rawLine, inFlow);
+    const stripped = stripYamlComment(rawLine, inFlow, flowQuote);
+    const line = stripped.line;
+    if (inFlow) flowQuote = stripped.quote;
     if (!inPackages) {
       const header = /^packages\s*:(.*)$/.exec(line);
       if (!header) continue;
@@ -1070,6 +1085,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       const rest = header[1]!.trim();
       if (rest.startsWith("[")) {
         inFlow = true;
+        flowQuote = stripped.quote;
         flowBuffer = rest;
         const endIdx = findFlowClose(flowBuffer);
         if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
@@ -1089,6 +1105,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     const trimmed = line.trim();
     if (trimmed.startsWith("[")) {
       inFlow = true;
+      flowQuote = stripped.quote;
       flowBuffer = trimmed;
       const endIdx = findFlowClose(flowBuffer);
       if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
