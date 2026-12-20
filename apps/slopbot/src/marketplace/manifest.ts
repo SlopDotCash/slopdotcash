@@ -87,7 +87,7 @@ export function appManifestFor(webhookUrl: string, homepageUrl: string): GitHubA
 
 /** @throws {never} */
 export function accountKindOf(accountType: string): AccountKind {
-  return accountType === "Organization" ? "OrgAccount" : "UserAccount";
+  return accountType.trim().toLowerCase() === "organization" ? "OrgAccount" : "UserAccount";
 }
 
 /** @throws {never} */
@@ -95,7 +95,7 @@ export function planTierFromPrice(monthlyPriceInCents: number, yearlyPriceInCent
   if (!Number.isSafeInteger(monthlyPriceInCents) || !Number.isSafeInteger(yearlyPriceInCents)) return "NoPlan";
   if (monthlyPriceInCents < 0 || yearlyPriceInCents < 0) return "NoPlan";
   if (monthlyPriceInCents === 0 && yearlyPriceInCents === 0) return "FreePlan";
-  return accountType === "Organization" ? "PaidOrgPlan" : "NoPlan";
+  return accountKindOf(accountType) === "OrgAccount" ? "PaidOrgPlan" : "NoPlan";
 }
 
 /** @throws {never} */
