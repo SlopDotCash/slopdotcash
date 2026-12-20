@@ -962,6 +962,28 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseCocoaPodsLocalPodDirs(root: string): string[] {
+  const podfilePath = path.join(root, "Podfile");
+  if (!fs.existsSync(podfilePath)) return [];
+  let text: string;
+  try {
+    text = fs.readFileSync(podfilePath, "utf8");
+  } catch {
+    return [];
+  }
+  const dirs: string[] = [];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.replace(/#.*$/, "");
+    if (!/^\s*pod\s+['"]/.test(line)) continue;
+    const match = /:path\s*=>\s*['"]([^'"]+)['"]/.exec(line) ?? /\bpath:\s*['"]([^'"]+)['"]/.exec(line);
+    const raw = match?.[1]?.trim();
+    if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+    const rel = normalizeRelPosix(raw);
+    if (rel && rel !== "." && !rel.split("/").includes("..")) dirs.push(rel);
+  }
+  return [...new Set(dirs)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1071,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const podDir of parseCocoaPodsLocalPodDirs(root)) {
+    candidate(podDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
