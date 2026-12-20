@@ -1111,6 +1111,12 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const lernaDir of parseLernaPackageDirs(root)) {
     candidate(`${lernaDir}/src`);
+    try {
+      const hasSrc = fs.statSync(path.join(root, lernaDir, "src"), { throwIfNoEntry: false })?.isDirectory() ?? false;
+      const hasRootSource = fs.readdirSync(path.join(root, lernaDir), { withFileTypes: true })
+        .some((entry) => entry.isFile() && SOURCE_FILE_RE.test(entry.name) && !entry.name.endsWith(".d.ts"));
+      if (!hasSrc || hasRootSource) candidate(lernaDir);
+    } catch { /* ignore unreadable package dir */ }
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
