@@ -32,7 +32,7 @@ export const MAX_EXCLUDED = 10;
 
 const DAY = 86_400;
 const repositoryName = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const login = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const login = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 function hasControl(text: string): boolean {
   for (const character of text) {
     const code = character.charCodeAt(0);
