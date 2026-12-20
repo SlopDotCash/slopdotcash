@@ -637,6 +637,18 @@ describe(`A snapshot names what a tolerant read left out (${leftOut})`, () => {
     }
   })
 
+  it("a sighting from an earlier attempt does not list an item the next attempt never sighted", () => {
+    const dirty = dirtyList()
+    dirty.left?.sight("PR_1", "R_1", Date.parse("2026-11-20T00:00:00.000Z"))
+    dirty.left?.leave(["PR_1"])
+    assert.deepStrictEqual(dirty.left?.entries().map(([id]) => id), ["PR_1"])
+    dirty.left?.clear()
+    dirty.left?.leave(["PR_1"])
+    assert.deepStrictEqual(dirty.left?.entries(), [])
+    dirty.left?.sight("PR_1", "R_1", Date.parse("2026-12-02T00:00:00.000Z"))
+    assert.deepStrictEqual(dirty.left?.entries().map(([id, sighting]) => [id, sighting.atMs]), [["PR_1", Date.parse("2026-12-02T00:00:00.000Z")]])
+  })
+
   it("an item counts at the end of each month between its opening and its merge, at the merge, and to the window's end when its time is unknown", () => {
     const from = Date.parse("2026-11-27T00:10:00.000Z")
     const to = Date.parse("2027-01-01T00:10:00.000Z")
