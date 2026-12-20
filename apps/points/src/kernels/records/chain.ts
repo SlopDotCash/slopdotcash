@@ -48,9 +48,48 @@ function amountFits(award: Award): boolean {
   return award.category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0;
 }
 
+// No legacy acceptance path is needed for the three checks below:
+// spec/points/journal.md already forbids every form they refuse in any
+// retained revision (alwaysRevisionsWellFormed: a provisional award is
+// MergedWork or Review; amountAllowed: PayoutReceived is exactly 25;
+// validKey: source and work unit are positive identifiers), and payout
+// recognition's only producer (payoutRecognition/awards.vibe) emits 25
+// for eligible recipients and nothing otherwise. A retained journal
+// holding a zero payout, a provisional non-review award or a blank key
+// would already violate the spec, so refusing it here restates the
+// invariant rather than breaking a conforming journal.
+function provisionalFits(award: Award): boolean {
+  return !award.provisional || award.category === "merged-pull-request" || award.category === "substantive-review";
+}
+
+function nonBlank(text: string): boolean {
+  // Blank means blank in Unicode, not just ASCII: an id of only a
+  // non-breaking space (U+00A0), an em space (U+2003) or an ideographic
+  // space (U+3000) is as empty as one of plain spaces. The set is the
+  // JavaScript whitespace set: TAB..CR, space, NBSP, OGHAM SPACE MARK,
+  // U+2000..U+200A, LINE/PARAGRAPH SEPARATOR, NARROW NBSP, MEDIUM
+  // MATHEMATICAL SPACE, IDEOGRAPHIC SPACE and ZERO WIDTH NO-BREAK SPACE.
+  let i = 0;
+  while (i < text.length) {
+    //@ invariant 0 <= i && i <= text.length
+    //@ decreases text.length - i
+    const code = text.charCodeAt(i);
+    const blank = code === 32 || (code >= 9 && code <= 13) || code === 160 || code === 5760
+      || (code >= 8192 && code <= 8202) || code === 8232 || code === 8233 || code === 8239
+      || code === 8287 || code === 12288 || code === 65279;
+    if (!blank) return true;
+    i = i + 1;
+  }
+  return false;
+}
+
+function keyFits(award: Award): boolean {
+  return nonBlank(award.sourceId) && nonBlank(award.workUnitId);
+}
+
 function awardFits(revision: Revision, generatedAt: string): boolean {
   const award = revision.award;
-  return amountFits(award) && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
+  return keyFits(award) && amountFits(award) && provisionalFits(award) && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
 }
 
 function reversalFits(revision: Revision, penalty: Penalty): boolean {
@@ -74,7 +113,7 @@ function payoutFits(award: Award): boolean {
   if (award.category !== "payout-received") return true;
   if (award.sourceId.length < 14) return false;
   const cycle = award.sourceId.slice(7, 14);
-  return (award.amount === 0 || award.amount === 25) && !award.provisional && cycleValid(cycle)
+  return award.amount === 25 && !award.provisional && cycleValid(cycle)
     && award.sourceId === "payout:" + cycle + ":" + award.actor.id
     && award.workUnitId === award.sourceId
     && award.sourceUrl === "https://slop.cash/cycles/" + award.projectId + "/" + cycle;
