@@ -37,6 +37,7 @@ export function jsonDigest(value: unknown): string {
       return;
     }
     if (item === null || typeof item !== "object") {
+      if (typeof item === "number" && !Number.isFinite(item)) throw new TypeError("Evidence contains non-JSON data");
       const encoded = JSON.stringify(item) as string | undefined;
       if (encoded === undefined) throw new TypeError("Evidence contains non-JSON data");
       emit(encoded);
