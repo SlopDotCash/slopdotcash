@@ -902,15 +902,20 @@ export interface WorkspaceGlobs {
 }
 
 // One anchor/tag property pattern for every site that skips them: the scanner
-// (before a quoted scalar or a flow collection), the quoted-scalar unquoter,
-// and the `packages:` header (before an anchored/tagged flow sequence). YAML
+// (before a quoted scalar or a flow collection), the scalar unquoter (before
+// a quoted or plain scalar), and the `packages:` header (before an
+// anchored/tagged flow sequence). YAML
 // allows one anchor and one tag together, in either order, so every site
 // consumes the complete property prefix, not just the first property.
 const yamlAnchorPattern = String.raw`&[^\s\[\]{},#]+`;
-const yamlTagPattern = String.raw`!(?:![\w-]*|[\w-]+!|[\w-]+)`;
+// A tag is `!!str`, `!foo`, the bare non-specific `!`, or a verbatim `!<...>`.
+const yamlTagPattern = String.raw`!(?:<[^>]*>|![\w-]*|[\w-]+!|[\w-]+)?`;
 const yamlPropertyPattern = `(?:${yamlAnchorPattern}\\s+${yamlTagPattern}|${yamlTagPattern}\\s+${yamlAnchorPattern}|${yamlAnchorPattern}|${yamlTagPattern})`;
-const yamlPropertyBeforeValue = new RegExp(`(${yamlPropertyPattern})\\s+['"\\[{]`, "uy");
-const yamlPropertyBeforeQuote = new RegExp(`^${yamlPropertyPattern}\\s+(?=['"])`, "u");
+// Sticky, for the scanner: skip a complete property prefix before any node
+// (quoted, plain, or flow), so e.g. the comma inside a verbatim tag in a
+// flow sequence is not read as an item separator.
+const yamlPropertyBeforeValue = new RegExp(`(${yamlPropertyPattern})\\s+(?=\\S)`, "uy");
+const yamlPropertyPrefix = new RegExp(`^${yamlPropertyPattern}\\s+`, "u");
 const yamlPropertyBeforeFlow = new RegExp(`^${yamlPropertyPattern}\\s+(?=\\[)`, "u");
 
 function scanYamlUnquoted(
@@ -1016,7 +1021,10 @@ function stripYamlComment(
 }
 
 function unquoteYamlScalar(raw: string): string {
-  const trimmed = raw.trim().replace(yamlPropertyBeforeQuote, "");
+  // Strip the complete anchor/tag prefix whatever scalar follows it, quoted
+  // or plain: the prefix is node metadata, not part of the glob. Requiring
+  // whitespace after it keeps the plain negation `!apps/old` intact.
+  const trimmed = raw.trim().replace(yamlPropertyPrefix, "");
   if (trimmed.length >= 2) {
     if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
       return trimmed.slice(1, -1).replace(/''/g, "'");

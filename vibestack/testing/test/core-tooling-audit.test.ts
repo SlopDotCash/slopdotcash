@@ -308,6 +308,20 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("packages: !!seq &members [modules/*]\n")).toEqual(["modules/*"]);
     expect(parsePnpmWorkspacePackages("packages: [&a !!str 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages:\n  - !!str &a 'a # b/*'\n  - apps/*\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages("packages:\n  - &a apps/*\n  - !!str libs/*\n  - &b !!str modules/*\n  - !apps/old\n"),
+    ).toEqual(["apps/*", "libs/*", "modules/*", "!apps/old"]);
+    expect(parsePnpmWorkspacePackages("packages: [&a apps/*, !!str libs/*]\n")).toEqual(["apps/*", "libs/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        "packages:\n  - ! 'a # b/*'\n  - !<tag:yaml.org,2002:str> 'c # d/*'\n  - &a ! 'e # f/*'\n  - apps/*\n",
+      ),
+    ).toEqual(["a # b/*", "c # d/*", "e # f/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [! 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [!<tag:yaml.org,2002:str> apps/*, libs/*]\n")).toEqual([
+      "apps/*",
+      "libs/*",
+    ]);
     expect(parsePnpmWorkspacePackages("packages: [a{b: 'c}/*, apps/*]\n")).toEqual(["a{b: 'c}/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages:\n  - a:'b/* # comment\n  - apps/*\n")).toEqual(["a:'b/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages('packages:\n  - a:"b/* # comment\n  - apps/*\n')).toEqual(['a:"b/*', "apps/*"]);
