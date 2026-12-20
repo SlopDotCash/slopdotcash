@@ -19,6 +19,7 @@ export type CodeBlockProps = Omit<ComponentProps<"pre">, "children"> & {
 // spec/frontend/projections.md, "Interface capability requirements survive responsive and accessibility modes"
 export function CodeBlock({ code, label, kind = "code", className, ...props }: CodeBlockProps) {
   const id = useId();
+  if (!code.trim()) return null;
   const block = (
     <pre
       role="group"
