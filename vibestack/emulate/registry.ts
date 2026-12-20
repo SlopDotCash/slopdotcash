@@ -964,17 +964,24 @@ function parseGradleIncludedModules(root: string): string[] {
 
 function parseNxSourceDirs(root: string): string[] {
   const dirs: string[] = [];
-  for (const group of ["apps", "libs"]) {
-    const groupPath = path.join(root, group);
+  const projectDirs: string[] = [];
+  const collectProjectDirs = (rel: string, depth: number): void => {
     let entries: fs.Dirent[] = [];
     try {
-      entries = fs.readdirSync(groupPath, { withFileTypes: true });
-    } catch { }
+      entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
+    } catch { return; }
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const projectJson = path.join(groupPath, entry.name, "project.json");
-      if (!fs.existsSync(projectJson)) continue;
-      let raw = `${group}/${entry.name}/src`;
+      if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "node_modules") continue;
+      const child = `${rel}/${entry.name}`;
+      if (fs.existsSync(path.join(root, child, "project.json"))) projectDirs.push(child);
+      else if (depth < 2) collectProjectDirs(child, depth + 1);
+    }
+  };
+  for (const group of ["apps", "libs", "packages"]) collectProjectDirs(group, 0);
+  {
+    for (const projectDir of projectDirs) {
+      const projectJson = path.join(root, projectDir, "project.json");
+      let raw = `${projectDir}/src`;
       try {
         const parsedProject = JSON.parse(fs.readFileSync(projectJson, "utf8")) as Record<string, unknown>;
         if (parsedProject && typeof parsedProject === "object" && typeof parsedProject.sourceRoot === "string" && parsedProject.sourceRoot.trim()) raw = parsedProject.sourceRoot;
@@ -1002,7 +1009,7 @@ function parseNxSourceDirs(root: string): string[] {
     if (typeof project === "string") raw = `${project}/src`;
     else if (project && typeof project === "object" && !Array.isArray(project)) {
       const record = project as Record<string, unknown>;
-      if (typeof record.sourceRoot === "string") raw = record.sourceRoot;
+      if (typeof record.sourceRoot === "string" && record.sourceRoot.trim()) raw = record.sourceRoot;
       else if (typeof record.root === "string") raw = `${record.root}/src`;
     }
     if (!raw) continue;
