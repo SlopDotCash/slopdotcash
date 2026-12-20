@@ -273,11 +273,76 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+function cjpegliWrites(args: string[]): string[] {
+  const safe = (word: string) => word !== "" && !/[*?[\]~$`]/.test(word) && !word.endsWith("/") && ![".", ".."].includes(path.basename(word)) && !word.startsWith("/dev/");
+  const positionals: string[] = [];
+  const qualitySettings = new Set<string>();
+  let ended = false, progressive = 2, fixedCode = false;
+  const valueOk = (name: string, value: string): boolean => {
+    switch (name) {
+      case "distance": qualitySettings.add(name); return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) && Number(value) <= 25;
+      case "quality": qualitySettings.add(name); return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 100;
+      case "target_size": if (/^\d+$/.test(value) && Number(value) > 0) qualitySettings.add(name); return /^\d+$/.test(value);
+      case "chroma_subsampling": return ["444", "440", "422", "420"].includes(value);
+      case "progressive_level": progressive = Number(value); return /^[0-2]$/.test(value);
+      case "num_reps": return /^\d+$/.test(value);
+      case "dec-hints": {
+        const eq = value.indexOf("=");
+        if (eq <= 0) return false;
+        const key = value.slice(0, eq), hint = value.slice(eq + 1);
+        if (key === "color_space") return /^[A-Za-z0-9_.:-]+$/.test(hint);
+        if (key === "icc_pathname") return safe(hint) && hint !== "-";
+        return false;
+      }
+      default: return false;
+    }
+  };
+  const values: Record<string, string> = {
+    "-x": "dec-hints", "--dec-hints": "dec-hints",
+    "-d": "distance", "--distance": "distance",
+    "-q": "quality", "--quality": "quality",
+    "--chroma_subsampling": "chroma_subsampling",
+    "-p": "progressive_level", "--progressive_level": "progressive_level",
+    "--target_size": "target_size", "--num_reps": "num_reps",
+  };
+  const flags = new Set(["--xyb", "--std_quant", "--noadaptive_quantization", "--quiet", "-v", "--verbose"]);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!ended && word === "--") { ended = true; continue; }
+    if (!ended && word.startsWith("-") && word !== "-") {
+      if (["-h", "--help", "--disable_output"].includes(word)) return [];
+      if (word === "--fixed_code") { fixedCode = true; continue; }
+      if (flags.has(word)) continue;
+      const eq = word.indexOf("=");
+      if (eq > 0) {
+        const name = word.startsWith("--") ? values[word.slice(0, eq)] : undefined;
+        if (!name || !valueOk(name, word.slice(eq + 1))) return [];
+        continue;
+      }
+      const name = values[word];
+      if (!name) return [];
+      const value = args[++at];
+      if (value === undefined || !valueOk(name, value)) return [];
+      continue;
+    }
+    positionals.push(word);
+  }
+  if (positionals.length !== 2 || qualitySettings.size > 1) return [];
+  if (fixedCode && progressive !== 0) return [];
+  const [input, output] = positionals as [string, string];
+  if (!safe(input) || !/\.(?:png|apng|gif|exr|ppm|pfm|pgx)$/i.test(input) || input.includes("://")) return [];
+  if (!safe(output) || output === input || !/\.jpe?g$/i.test(output)) return [];
+  return [output];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
+    const [tool, ...args] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const cjpegli = tool?.split("/").at(-1) === "cjpegli" ? cjpegliWrites(args) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...cjpegli].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
