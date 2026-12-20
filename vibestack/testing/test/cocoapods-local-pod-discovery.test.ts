@@ -8,12 +8,14 @@ describe("cocoapods local pod discovery (spec/governance.md, \"Story: Complete t
   it("discovers local pods declared with a path in the Podfile", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pods-"));
     try {
-      for (const dir of ["libs/one", "libs/two", "libs/old"]) {
+      for (const dir of ["libs/one", "libs/two", "libs/old", "libs/one#2"]) {
         fs.mkdirSync(path.join(root, dir), { recursive: true });
         fs.writeFileSync(path.join(root, dir, "Mod.swift"), "public let value = 1\n");
       }
       fs.writeFileSync(path.join(root, "Podfile"), "platform :ios, '15.0'\ntarget 'App' do\n  pod 'One', :path => 'libs/one'\n  pod 'Two', path: 'libs/two'\n  # pod 'Old', :path => 'libs/old'\n  pod 'Remote', '~> 1.0'\nend\n");
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "Podfile"), "target 'App' do\r\n  pod 'One',\r\n    :path => 'libs/one'\r\n  pod('Two', path: 'libs/two')\r\n  pod 'Hash', :path => 'libs/one#2'\r\n  # pod 'Old', :path => 'libs/old'\r\n  pod 'Remote', '~> 1.0'\r\nend\r\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
       fs.rmSync(path.join(root, "Podfile"));
       expect(auditExternalServices(root).scannedFiles).toBe(0);
     } finally {
