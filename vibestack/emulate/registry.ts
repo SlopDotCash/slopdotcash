@@ -1091,7 +1091,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
       const hasRootSource = fs.readdirSync(path.join(root, boltDir), { withFileTypes: true })
         .some((entry) => entry.isFile() && SOURCE_FILE_RE.test(entry.name) && !entry.name.endsWith(".d.ts"));
       if (hasRootSource) candidate(boltDir);
-    } catch { /* ignore unreadable Bolt package dir */ }
+    } catch {}
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
