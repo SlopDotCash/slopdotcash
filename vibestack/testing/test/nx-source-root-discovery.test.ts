@@ -77,4 +77,37 @@ describe("nx source root discovery (spec/governance.md, \"Story: Complete the ap
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("finds project.json nested at depth five", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-nx-deep-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "a", "b", "c", "d", "e", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "a", "b", "c", "d", "e", "src", "client.ts"), "export const x = 1;\n");
+      fs.writeFileSync(path.join(root, "libs", "a", "b", "c", "d", "e", "project.json"), JSON.stringify({ name: "deep" }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("finds project.json through in-root symlinked directories, refusing escaping and cyclic links", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-nx-link-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-nx-outside-"));
+    try {
+      fs.mkdirSync(path.join(root, ".hidden", "real", "src"), { recursive: true });
+      fs.mkdirSync(path.join(root, "libs"), { recursive: true });
+      fs.writeFileSync(path.join(root, ".hidden", "real", "src", "client.ts"), "export const x = 1;\n");
+      fs.writeFileSync(path.join(root, ".hidden", "real", "project.json"), JSON.stringify({ name: "linked" }));
+      fs.symlinkSync(path.join(root, ".hidden", "real"), path.join(root, "libs", "link"), "dir");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.mkdirSync(path.join(outside, "src"), { recursive: true });
+      fs.writeFileSync(path.join(outside, "src", "client.ts"), "export const x = 1;\n");
+      fs.writeFileSync(path.join(outside, "project.json"), JSON.stringify({ name: "outside" }));
+      fs.symlinkSync(outside, path.join(root, "libs", "escape"), "dir");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.symlinkSync(path.join(root, "libs"), path.join(root, "libs", "loop"), "dir");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
