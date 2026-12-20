@@ -86,10 +86,12 @@ function Mark({ network, className }: { network: (typeof families)[NetworkMarkPr
 
 /** A network's mark, named by its network. Show a network's state with a `Status` beside it. */
 export function NetworkMark({ network, showName = true, decorative = false, size, className, ...props }: NetworkMarkProps) {
+  const family = Object.hasOwn(families, network) ? families[network] : undefined;
+  const name = network.trim() ? network : "Unknown network";
   return (
     <span aria-hidden={decorative || undefined} className={cn("inline-flex items-center gap-2", className)} {...props}>
-      <Mark network={families[network]} className={markVariants({ size })} />
-      {decorative && !showName ? null : <span className={showName ? undefined : "sr-only"}>{network}</span>}
+      {family ? <Mark network={family} className={markVariants({ size })} /> : null}
+      {decorative && !showName ? null : <span className={showName ? undefined : "sr-only"}>{name}</span>}
     </span>
   );
 }
