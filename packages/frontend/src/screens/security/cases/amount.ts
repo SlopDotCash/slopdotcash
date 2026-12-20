@@ -9,7 +9,7 @@ export function decimalToMinor(text: string, decimals: number): string | undefin
   if (match === null) return undefined;
   const whole = (match[1] ?? "").replaceAll(",", "");
   if (whole.length > 16) return undefined;
-  const fraction = match[2] ?? "";
+  const fraction = (match[2] ?? "").replace(/0+$/u, "");
   if (fraction.length > decimals) return undefined;
   const minor = BigInt(whole) * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, "0") || "0");
   return minor === 0n ? undefined : minor.toString();
