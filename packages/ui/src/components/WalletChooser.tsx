@@ -32,7 +32,7 @@ export type WalletChooserProps = Omit<ComponentProps<"fieldset">, "children" | "
 /** The choice of a browser wallet to connect, the connected address once there is one, or what is missing when there is none. */
 // spec/ui/controls.md, "A disabled or busy control refuses activation and stays named"
 export function WalletChooser({ legend, wallets, onConnect, address, family = "evm", empty, addressLabel = "Connected wallet", onCopy, disabled = false, className, ...props }: WalletChooserProps) {
-  if (address !== undefined) return <Address value={address} label={addressLabel} onCopy={onCopy} className={className} />;
+  if (address?.trim()) return <Address value={address.trim()} label={addressLabel} onCopy={onCopy} className={className} />;
   if (!wallets.length) return empty ?? <EmptyState title={missing[family]} icon={<Wallet className="size-6" />} className={className} />;
   return (
     <fieldset className={cn("flex min-w-0 flex-col gap-2", className)} {...props}>
