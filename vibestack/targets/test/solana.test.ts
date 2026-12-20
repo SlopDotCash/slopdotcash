@@ -271,6 +271,18 @@ describe("Solana Codama IDL parity and TargetBackend", () => {
     expect(validateCodamaParity(model.ir, extraIx).some((i) => i.code === "instruction-undocumented")).toBe(true);
     expect(validateCodamaParity(model.ir, extraIx, { unmodeledInstructions: ["emergencyDrain"] })).toEqual([]);
 
+    const duplicateIx = structuredClone(validCodamaIdl());
+    (duplicateIx.program.instructions as unknown[]).push(structuredClone(duplicateIx.program.instructions[0]));
+    expect(validateCodamaParity(model.ir, duplicateIx).some((i) => i.code === "instruction-undocumented" && i.subject === "deposit")).toBe(true);
+
+    const duplicateArg = structuredClone(validCodamaIdl());
+    (duplicateArg.program.instructions[0].arguments as unknown[]).push({
+      kind: "instructionArgumentNode",
+      name: "Amount",
+      type: { kind: "numberTypeNode", format: "u128" },
+    });
+    expect(validateCodamaParity(model.ir, duplicateArg).some((i) => i.code === "arg-extra" && i.subject === "deposit.Amount")).toBe(true);
+
     const wrongWidth = structuredClone(validCodamaIdl());
     (wrongWidth.program.instructions[0].arguments[0].type as { format?: string }).format = "u128";
     const widthIssues = validateCodamaParity(model.ir, wrongWidth);
