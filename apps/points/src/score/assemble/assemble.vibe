@@ -29,6 +29,7 @@ import type { JointEvidence } from "./lines.vibe"
 import { reviewedImplementationUnits, reviewedUnitsBySource } from "./membership.vibe"
 import { settledActors } from "./actors.vibe"
 import { assembleHolding, assemblyHeldIds, assemblyHoldsOf } from "./holds.vibe"
+import { heldOnce } from "../../collect/run/leftOut.vibe"
 import { workQueue } from "./queue.vibe"
 
 export interface AssemblyScope {
@@ -596,7 +597,7 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
   const inputs = try assemblyInputs(collection, scope.mode, scope.history ?? {})
   const scored = try scoreSnapshot(inputs.facts)
   const coverage = try valueCoverage(inputs, scored)
-  const assemblyHolds = assemblyHoldsOf(collection.value.attributionHolds, inputs.sources)
+  const assemblyHolds = heldOnce([...assemblyHoldsOf(collection.value.attributionHolds, inputs.sources), ...collection.leftOut ?? []])
   const reviewed = reviewedImplementationUnits(coverage, collection.source.repositories, try reviewedUnitsBySource(inputs.joint, collection.registry))
   const queue = try workQueue(collection, inputs.attribution.context)
   const pullRequestOutcomes = try pullRequestOutcomesOf(collection, inputs.attribution.context)
