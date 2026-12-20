@@ -43,4 +43,20 @@ describe("buck2 cell discovery (spec/governance.md, \"Story: Complete the approv
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("discovers a root cell declared as '.' or './'", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck-root-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "top.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  root = .\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  root = ./\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.rmSync(path.join(root, ".buckconfig"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
