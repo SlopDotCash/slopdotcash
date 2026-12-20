@@ -12,15 +12,27 @@ export type VaultTotalsProps = {
 const share = 10_000n;
 
 /** @throws {never} */
-function reservedOf({ reserved, reservedPrincipal, reservedFees }: ShownVaultSnapshot): string | null {
-  return reserved ?? (reservedPrincipal !== null && reservedFees !== null ? (BigInt(reservedPrincipal) + BigInt(reservedFees)).toString() : null);
+export function vaultMinorOf(value: string | null): bigint | null {
+  return value !== null && /^(?:0|[1-9][0-9]*)$/u.test(value) ? BigInt(value) : null;
+}
+
+/** @throws {never} */
+function reservedOf({ reserved, reservedPrincipal, reservedFees }: ShownVaultSnapshot): bigint | null {
+  const whole = vaultMinorOf(reserved);
+  if (whole !== null) return whole;
+  const principal = vaultMinorOf(reservedPrincipal);
+  const fees = vaultMinorOf(reservedFees);
+  return principal !== null && fees !== null ? principal + fees : null;
 }
 
 export function VaultTotals({ snapshot, asset }: VaultTotalsProps) {
-  const amount = (value: string | null) => (value === null ? "Not reported" : formatAssetAmount(BigInt(value), snapshot, asset));
+  const amount = (value: string | null) => {
+    const minor = vaultMinorOf(value);
+    return minor === null ? "Not reported" : formatAssetAmount(minor, snapshot, asset);
+  };
   const reserved = reservedOf(snapshot);
-  const free = snapshot.freeBalance === null ? null : BigInt(snapshot.freeBalance);
-  const whole = free === null || reserved === null ? 0n : free + BigInt(reserved);
+  const free = vaultMinorOf(snapshot.freeBalance);
+  const whole = free === null || reserved === null ? 0n : free + reserved;
   const freeShare = whole === 0n || free === null ? 0 : Number((free * share) / whole);
   return (
     <div className="flex flex-col gap-3">
