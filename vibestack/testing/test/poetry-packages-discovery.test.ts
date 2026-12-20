@@ -46,4 +46,17 @@ describe("poetry packages discovery (spec/governance.md, \"Story: Complete the a
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("refuses Poetry include/from values that escape the project root", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "slop-poetry-escape-"));
+    const root = path.join(base, "repo");
+    try {
+      fs.mkdirSync(path.join(base, "libs", "pkg"), { recursive: true });
+      fs.writeFileSync(path.join(base, "libs", "pkg", "mod.py"), "x = 1\n");
+      fs.mkdirSync(root, { recursive: true });
+      fs.writeFileSync(path.join(root, "pyproject.toml"), "[tool.poetry]\npackages = [{ include = \"pkg\", from = \"../libs\" }, { include = \"../libs/pkg\" }, { include = \"/etc\" }]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
 });
