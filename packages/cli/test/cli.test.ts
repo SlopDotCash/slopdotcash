@@ -108,6 +108,19 @@ describe("project CLI", () => {
     expect(markerBeforeTarget.err()).toContain('Unexpected "--" after the passthrough marker');
     expect(markerBeforeTarget.err()).not.toContain('Unexpected positional argument "status"');
 
+    const helpFlagBeforeTarget = createRecorder();
+    expect(await runCli({ argv: ["help", "--help", "status"], commands, rootDir: templateRoot, cwd: templateRoot, io: helpFlagBeforeTarget.io })).toBe(0);
+    expect(helpFlagBeforeTarget.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
+    expect(helpFlagBeforeTarget.out()).not.toContain("Usage: pnpm cli <command> [options]");
+
+    const jsonAfterMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: jsonAfterMarker.io })).toBe(2);
+    expect(jsonAfterMarker.err()).toContain('Unexpected positional argument "--json"');
+
+    const helpAfterMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "--", "status", "--help"], commands, rootDir: templateRoot, cwd: templateRoot, io: helpAfterMarker.io })).toBe(2);
+    expect(helpAfterMarker.err()).toContain('Unexpected positional argument "--help"');
+
     const extraJson = createRecorder();
     expect(await runCli({ argv: ["help", "status", "extra", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: extraJson.io })).toBe(2);
     expect(parseJson(extraJson.out())).toEqual({
