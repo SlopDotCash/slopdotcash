@@ -1000,7 +1000,34 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
       try {
         const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
+        const poetrySection = /^[ \t]*\[tool\.poetry[ \t]*\][ \t]*(?:#.*)?$([\s\S]*?)(?=^[ \t]*\[|(?![\s\S]))/m.exec(pyText)?.[1] ?? "";
+        const poetryBody = poetrySection.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join("\n");
+        const poetryArrayStart = /^\s*packages\s*=\s*\[/m.exec(poetryBody);
+        let poetryPackages = "";
+        if (poetryArrayStart) {
+          let depth = 0;
+          let quote = "";
+          const from = poetryArrayStart.index + poetryArrayStart[0].length - 1;
+          for (let i = from; i < poetryBody.length; i++) {
+            const ch = poetryBody[i]!;
+            if (quote) {
+              if (ch === "\\") i++;
+              else if (ch === quote) quote = "";
+            } else if (ch === '"' || ch === "'") quote = ch;
+            else if (ch === "#") { while (i < poetryBody.length && poetryBody[i] !== "\n") i++; i--; }
+            else if (ch === "[") depth++;
+            else if (ch === "]" && --depth === 0) { poetryPackages = poetryBody.slice(from + 1, i); break; }
+          }
+        }
+        const poetryDirs: string[] = [];
+        for (const entry of poetryPackages.matchAll(/\{([^{}]*)\}/g)) {
+          const include = /\binclude\s*=\s*["']([^"']+)["']/.exec(entry[1]!)?.[1]?.trim();
+          if (!include) continue;
+          const from = /\bfrom\s*=\s*["']([^"']+)["']/.exec(entry[1]!)?.[1]?.trim();
+          poetryDirs.push(from ? `${from}/${include}` : include);
+        }
         for (const pkg of [
+          ...poetryDirs,
           ...parseTomlStringArray(pyText, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
