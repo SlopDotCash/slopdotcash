@@ -16,10 +16,7 @@ const RANK: Readonly<Record<VerifiedCoverage, number>> = { complete: 0, "outside
 export function referencedPath(reference: string): string {
   const trimmed = reference.trim();
   if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(trimmed)) return trimmed;
-  const path = trimmed
-    .replace(/(?:#(?:part-\d+-of-\d+|signals))+$/u, "")
-    .replace(/#L\d+(?:-L?\d+)?$/u, "")
-    .replace(/:\d+(?::\d+)?(?:-\d+)?$/u, "");
+  const path = trimmed.replace(/(?:#(?:part-\d+-of-\d+|signals)|#L\d+(?:-L?\d+)?|:\d+(?::\d+)?(?:-\d+)?)+$/u, "");
   return path.startsWith("/slop-scan/") ? path : path.replace(/^(?:\.\/|\/)+/u, "");
 }
 
