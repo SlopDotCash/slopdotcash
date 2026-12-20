@@ -144,6 +144,34 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts JustEmails, Humanize AI Pro, Zaun and AgentInbox API keys and flags them in findSecrets", () => {
+    const hex = "0123456789abcdef".repeat(4);
+    const cases: [string, string][] = [
+      ["je_" + hex, "justemails-api-key"],
+      ["hmai_ak_" + hex, "humanize-ai-pro-api-key"],
+      ["zaun_" + hex, "zaun-api-key"],
+      ["zaun_scan_" + hex, "zaun-api-key"],
+      ["zaun_ingest_" + hex, "zaun-api-key"],
+      ["aik_" + hex, "agentinbox-api-key"],
+    ];
+    for (const [token, reason] of cases) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token })).toEqual([{ path: "$.note", reason }]);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = [
+      "keys start with je_ or hmai_ak_ or zaun_ or zaun_scan_ or zaun_ingest_ or aik_ followed by hex",
+      ...cases.map(([token]) => token.slice(0, -1)),
+      ...cases.map(([token]) => token + "a"),
+      "je_" + "g".repeat(64),
+      "zaun_other_" + hex,
+    ];
+    for (const value of benign) {
+      expect(redactStringSecrets(value)).toBe(value);
+      expect(findSecrets({ note: value })).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
