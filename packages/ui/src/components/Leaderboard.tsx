@@ -26,7 +26,7 @@ export type LeaderboardProps = Omit<TableProps, "children"> & {
  * Points standings. Ranks are shown as given, so equal totals read as equal ranks.
  */
 export function Leaderboard({ rows, headings = { rank: "Rank", actor: "Contributor", points: "Points", share: "Share" }, ...props }: LeaderboardProps) {
-  const shares = rows.some((row) => row.share !== undefined);
+  const shares = rows.some((row) => row.share?.trim());
   return (
     <Table {...props}>
       <TableHeader>
