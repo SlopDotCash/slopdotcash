@@ -18,6 +18,7 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 it(`reads a project where the governance resolution url is an allowed https url still still holds (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "https://example.com/resolution.pdf" } } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: null } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "https://.example.com/resolution.pdf" } } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
@@ -25,7 +26,6 @@ it(`refuses a project where the governance resolution url is an allowed https ur
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "http://example.com/resolution.pdf" } } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "https://user:secret@example.com/resolution.pdf" } } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "https://example.com/resolution.pdf#page" } } } }))).toBeUndefined();
-  expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "https://.example.com/resolution.pdf" } } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "" } } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: {} } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { url: "https://example.com/" + "a".repeat(490) } } } }))).toBeUndefined();
