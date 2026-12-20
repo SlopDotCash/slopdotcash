@@ -79,6 +79,8 @@ function entryOf(line: BurnLedgerLine): LedgerEntry | undefined {
   const input = parseBaseUnits(line.amountIn);
   const output = parseBaseUnits(line.amountOut);
   if (chain === undefined || input === undefined || output === undefined) return undefined;
+  if (line.kind !== "burn" && line.kind !== "buyback" && line.kind !== "bridge") return undefined;
+  if (line.kind === "bridge" && line.outcome !== "arrived" && line.outcome !== "refunded" && line.outcome !== null) return undefined;
   const id = presentId(line.landedTxId) ?? presentId(line.txId);
   return {
     id: line.id,
