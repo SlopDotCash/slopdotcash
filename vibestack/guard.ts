@@ -317,8 +317,13 @@ function diagScan(args: string[], spec: DiagSpec): DiagScan {
       const eq = body.indexOf("=");
       const name = eq === -1 ? body : body.slice(0, eq);
       const takes = values.has(name) || (name.length === 1 && short.includes(name));
+      const next = args[at + 1];
+      const nextName = next !== undefined && next.startsWith("-") && next !== "-"
+        ? next.replace(/^-+/, "").split("=")[0]! : undefined;
+      const nextIsOption = next === "--" || (nextName !== undefined && nextName !== ""
+        && (values.has(nextName) || (nextName.length === 1 && short.includes(nextName))));
       if (eq !== -1) record(name, body.slice(eq + 1));
-      else if (takes && args[at + 1] !== undefined) record(name, args[++at]!);
+      else if (takes && next !== undefined && !nextIsOption) record(name, args[++at]!);
       else if (takes) record(name, "");
       else flags.add(name);
       continue;
@@ -438,7 +443,7 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
   // perf: recording writes perf.data unless -o names it; stat only writes when -o names a file; reading a
   // recording back (report/script/annotate/top) writes nothing, converting one writes what it names.
   perf: {
-    values: ["output", "input", "event", "pid", "tid", "cpu", "delay", "freq", "call-graph", "to-ctf", "to-json", "output-dir", "sort", "field-separator", "percentage", "branch-filter", "filter", "max-stack", "count", "period", "realtime", "switch-output", "switch-output-size", "switch-max-files", "buildid-dir", "mmap-pages", "user", "cgroup", "affinity", "snapshot", "overwrite", "clockid", "timestamp", "threads", "symbol-filter", "dsos", "comms", "threads-filter"],
+    values: ["output", "input", "event", "pid", "tid", "cpu", "delay", "freq", "call-graph", "to-ctf", "to-json", "output-dir", "sort", "field-separator", "percentage", "branch-filter", "filter", "max-stack", "count", "period", "realtime", "switch-output", "switch-output-size", "switch-max-files", "buildid-dir", "mmap-pages", "user", "cgroup", "affinity", "snapshot", "overwrite", "clockid", "timestamp", "symbol-filter", "dsos", "comms", "threads-filter"],
     short: "oieptcFdCbs",
     writes: (scan) => {
       const sub = scan.operands[0];
@@ -474,7 +479,7 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
   },
   // async-profiler: -f names the profile, -o only its format.
   ...Object.fromEntries(["asprof", "profiler.sh"].map((name): [string, DiagSpec] => [name, {
-    values: ["file", "format", "event", "duration", "interval", "threads", "all-user", "clock", "signal", "alloc", "lock", "jstackdepth", "cstack", "features", "title", "minwidth", "reverse", "total", "norm", "dot", "from", "to", "include", "exclude", "log", "loglevel", "fdtransfer", "timeout", "chunksize", "chunktime", "loop", "begin", "end", "ttsp", "sched"],
+    values: ["file", "format", "event", "duration", "interval", "all-user", "clock", "signal", "alloc", "lock", "jstackdepth", "cstack", "features", "title", "minwidth", "total", "norm", "from", "to", "include", "exclude", "log", "loglevel", "fdtransfer", "timeout", "chunksize", "chunktime", "loop", "begin", "end", "ttsp", "sched"],
     short: "foedilt",
     writes: (scan) => diagNamed(scan, "f", "file"),
   }])),
@@ -528,7 +533,7 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
   // Nsight: profiling appends its report suffix to the named stem; exporting and stats read a report back,
   // export writing only the file it names.
   nsys: {
-    values: ["output", "format", "duration", "delay", "trace", "sample", "cpuctxsw", "backtrace", "export", "stats", "report", "filter", "force-overwrite", "cuda-memory-usage", "gpu-metrics-device", "osrt-threshold", "python-sampling", "wait", "kill", "session", "start-later", "injection-trace"],
+    values: ["output", "format", "duration", "delay", "trace", "sample", "cpuctxsw", "backtrace", "export", "stats", "report", "filter", "cuda-memory-usage", "gpu-metrics-device", "osrt-threshold", "python-sampling", "wait", "kill", "session", "start-later", "injection-trace"],
     short: "ody",
     writes: (scan) => {
       const sub = scan.operands[0];
@@ -539,7 +544,7 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
     },
   },
   ncu: {
-    values: ["output", "export", "set", "section", "metrics", "kernel-name", "launch-count", "launch-skip", "target-processes", "replay-mode", "clock-control", "cache-control", "devices", "page", "csv", "log-file", "config-file", "import", "mode", "profile-from-start"],
+    values: ["output", "export", "set", "section", "metrics", "kernel-name", "launch-count", "launch-skip", "target-processes", "replay-mode", "clock-control", "cache-control", "devices", "page", "log-file", "config-file", "import", "mode", "profile-from-start"],
     short: "of",
     writes: (scan) => {
       const exported = diagOption(scan, "export");
@@ -550,7 +555,7 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
   },
   // VTune spells its long options with one dash: the result directory, and a report file when one is named.
   ...Object.fromEntries(["vtune", "amplxe-cl"].map((name): [string, DiagSpec] => [name, {
-    values: ["result-dir", "report-output", "collect", "app-working-dir", "target-pid", "target-process", "duration", "data-limit", "discard-raw-data", "report", "format", "group-by", "filter", "column", "sort-asc", "sort-desc", "limit", "show-as", "search-dir", "source-search-dir", "symbol-search-dir", "knob", "strategy", "user-data-dir", "context-value-list", "custom-collector", "target-duration-type", "resume-after", "pause-after", "start-paused", "mrte-mode", "quiet", "verbose"],
+    values: ["result-dir", "report-output", "collect", "app-working-dir", "target-pid", "target-process", "duration", "data-limit", "discard-raw-data", "report", "format", "group-by", "filter", "column", "sort-asc", "sort-desc", "limit", "show-as", "search-dir", "source-search-dir", "symbol-search-dir", "knob", "strategy", "user-data-dir", "context-value-list", "custom-collector", "target-duration-type", "resume-after", "pause-after", "mrte-mode"],
     singleDash: true,
     writes: (scan) => diagOptions(scan, "result-dir", "report-output"),
   }])),
@@ -571,7 +576,7 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
   },
   // Android and Chrome tracing: recording writes the named trace (simpleperf's perf.data by default).
   simpleperf: {
-    values: ["output", "event", "pid", "tid", "duration", "freq", "call-graph", "symfs", "log", "app", "cpu", "group", "exclude-perf", "exclude-pid", "in-app", "trace-offcpu", "clockid", "mmap-pages", "user-buffer-size", "kernel-buffer-size"],
+    values: ["output", "event", "pid", "tid", "duration", "freq", "call-graph", "symfs", "log", "app", "cpu", "group", "exclude-perf", "exclude-pid", "clockid", "mmap-pages", "user-buffer-size", "kernel-buffer-size"],
     short: "oep",
     writes: (scan) => scan.operands[0] === "record" ? [diagOption(scan, "o", "output") ?? "perf.data"] : [],
   },
@@ -587,12 +592,12 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
   },
   // Sampling profilers for a program: the profile is named, or dropped in the directory under its usual name.
   samply: {
-    values: ["output", "rate", "pid", "presymbolicate", "save-only", "unstable-presymbolicate", "address", "port"],
+    values: ["output", "rate", "pid", "address", "port"],
     short: "op",
     writes: (scan) => scan.operands[0] === "record" ? [diagOption(scan, "o", "output") ?? "profile.json.gz"] : [],
   },
   "py-spy": {
-    values: ["output", "pid", "format", "duration", "rate", "subprocesses", "gil", "native", "idle", "threads", "full-filenames", "delay"],
+    values: ["output", "pid", "format", "duration", "rate", "delay"],
     short: "opdfr",
     writes: (scan) => scan.operands[0] === "record" ? [diagOption(scan, "o", "output") ?? "flamegraph.svg"] : [],
   },
@@ -603,7 +608,7 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
     writes: (scan) => diagNamed(scan, "o", "output"),
   },
   memray: {
-    values: ["output", "format", "split-threshold", "leak", "native", "trace-python-allocators", "follow-fork", "aggregate", "max-memory", "min-memory", "max-allocations", "show-allocations", "duration", "interval"],
+    values: ["output", "format", "split-threshold", "max-memory", "min-memory", "max-allocations", "duration", "interval"],
     short: "o",
     writes: (scan) => {
       const sub = scan.operands[0];
@@ -619,7 +624,7 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
   },
   scalene: {
     stopAtOperand: true,
-    values: ["outfile", "profile-interval", "cpu-sampling-rate", "allocation-sampling-window", "profile-only", "profile-exclude", "use-virtual-time", "program-path"],
+    values: ["outfile", "profile-interval", "cpu-sampling-rate", "allocation-sampling-window", "profile-only", "profile-exclude", "program-path"],
     writes: (scan) => diagNamed(scan, "outfile"),
   },
   cProfile: {
@@ -630,13 +635,13 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
   },
   // cargo flamegraph drops flamegraph.svg in the directory unless --output names it.
   "cargo-flamegraph": {
-    values: ["output", "freq", "min-width", "image-width", "palette", "title", "subtitle", "notes", "deterministic", "encoding", "nameattr", "factor", "countname", "nametype", "colors", "bgcolors", "hash", "reverse", "inverted", "flame-chart", "skip-after", "target", "package", "bin", "example", "test", "bench", "features", "manifest-path", "target-dir", "timings", "message-format", "perfdata", "post-process", "open"],
+    values: ["output", "freq", "min-width", "image-width", "palette", "title", "subtitle", "notes", "encoding", "nameattr", "factor", "countname", "nametype", "colors", "bgcolors", "hash", "target", "package", "bin", "example", "test", "bench", "features", "manifest-path", "target-dir", "timings", "message-format", "perfdata", "post-process"],
     short: "oFp",
     writes: (scan) => [diagOption(scan, "o", "output") ?? "flamegraph.svg"],
   },
   // pprof renders only where -output names; -top, -list and the web UI print or serve.
   pprof: {
-    values: ["output", "http", "seconds", "nodecount", "nodefraction", "edgefraction", "trim", "drop_negative", "relative_percentages", "unit", "tagroot", "tagignore", "tagshow", "taghide", "focus", "ignore", "hide", "show", "show_from", "symbolize", "buildid", "tools", "call_tree", "source_path", "search_path", "base", "diff_base", "normalize", "mean", "total_delay", "contention", "sample_index", "add_comment", "alloc_space", "alloc_objects", "inuse_space", "inuse_objects", "lines", "functions", "files", "addresses", "source", "disasm", "weblist", "raw", "peek", "text", "top", "traces", "tree", "dot", "pdf", "svg", "png", "gif", "jpg", "proto", "collapsed", "callgrind", "comment", "granularity", "output-format"],
+    values: ["output", "http", "seconds", "nodecount", "nodefraction", "edgefraction", "unit", "tagroot", "tagignore", "tagshow", "taghide", "focus", "ignore", "hide", "show", "show_from", "symbolize", "buildid", "tools", "source_path", "search_path", "base", "diff_base", "mean", "total_delay", "contention", "sample_index", "add_comment", "peek", "comment", "granularity", "output-format"],
     singleDash: true,
     writes: (scan) => diagNamed(scan, "output"),
   },
@@ -673,7 +678,7 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
     writes: (scan) => diagHas(scan, "c") ? [] : [diagOption(scan, "o") ?? "."],
   },
   ...Object.fromEntries(["mitmdump", "mitmproxy", "mitmweb"].map((name): [string, DiagSpec] => [name, {
-    values: ["save-stream-file", "read-file", "listen-host", "listen-port", "mode", "set", "scripts", "flow-detail", "anticache", "anticomp", "certs", "client-certs", "confdir", "ignore-hosts", "allow-hosts", "tcp-hosts", "upstream-auth", "proxyauth", "showhost", "ssl-insecure", "ssl-version-client", "ssl-version-server", "ciphers-client", "ciphers-server", "key-size", "no-http2", "http2-priority", "websocket", "rawtcp", "add-header", "modify-body", "modify-headers", "map-local", "map-remote", "stickycookie", "stickyauth", "view-filter", "view-order", "console-layout", "console-layout-headers", "web-host", "web-port", "web-open-browser", "save-stream-filter", "server-replay", "server-replay-nopop", "server-replay-use_headers", "server-replay-extra", "client-replay", "rfile", "wfile"],
+    values: ["save-stream-file", "read-file", "listen-host", "listen-port", "mode", "set", "scripts", "flow-detail", "anticomp", "certs", "client-certs", "confdir", "ignore-hosts", "allow-hosts", "tcp-hosts", "upstream-auth", "proxyauth", "ssl-version-client", "ssl-version-server", "ciphers-client", "ciphers-server", "key-size", "http2-priority", "add-header", "modify-body", "modify-headers", "map-local", "map-remote", "stickycookie", "stickyauth", "view-filter", "view-order", "console-layout", "console-layout-headers", "web-host", "web-port", "save-stream-filter", "server-replay", "server-replay-use_headers", "server-replay-extra", "client-replay", "rfile", "wfile"],
     short: "wrpsm",
     writes: (scan) => diagNamed(scan, "w", "save-stream-file"),
   }])),
@@ -685,13 +690,13 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
   },
   // Benchmark and load reporters: every export/report file the command names, and no other.
   hyperfine: {
-    values: ["export-json", "export-markdown", "export-csv", "export-asciidoc", "warmup", "runs", "min-runs", "max-runs", "prepare", "setup", "cleanup", "parameter-scan", "parameter-step-size", "parameter-list", "style", "shell", "time-unit", "reference", "reference-name", "sort", "output", "input", "conclude", "command-name", "show-all"],
+    values: ["export-json", "export-markdown", "export-csv", "export-asciidoc", "warmup", "runs", "min-runs", "max-runs", "prepare", "setup", "cleanup", "parameter-scan", "parameter-step-size", "parameter-list", "style", "shell", "time-unit", "reference", "reference-name", "sort", "output", "input", "conclude", "command-name"],
     short: "wrS",
     writes: (scan) => [...diagOptions(scan, "export-json", "export-markdown", "export-csv", "export-asciidoc"),
       ...diagOptions(scan, "output").filter((value) => !/^(?:null|pipe|inherit)$/.test(value))],
   },
   k6: {
-    values: ["summary-export", "console-output", "out", "archive-out", "vus", "duration", "iterations", "stage", "env", "tag", "system-tags", "summary-trend-stats", "summary-time-unit", "log-output", "log-format", "address", "batch", "batch-per-host", "rps", "max-redirects", "user-agent", "http-debug", "compatibility-mode", "setup-timeout", "teardown-timeout", "graceful-stop", "graceful-ramp-down", "execution-segment", "execution-segment-sequence", "config", "type", "upload-only", "project-id", "name", "token", "cloud", "local-ips", "blacklist-ip", "block-hostnames", "hosts", "dns", "tls-auth", "tls-cipher-suites", "tls-version", "tls-keylog", "min-iteration-duration"],
+    values: ["summary-export", "console-output", "out", "archive-out", "vus", "duration", "iterations", "stage", "env", "tag", "system-tags", "summary-trend-stats", "summary-time-unit", "log-output", "log-format", "address", "batch", "batch-per-host", "rps", "max-redirects", "user-agent", "http-debug", "compatibility-mode", "setup-timeout", "teardown-timeout", "graceful-stop", "graceful-ramp-down", "execution-segment", "execution-segment-sequence", "config", "type", "project-id", "name", "token", "local-ips", "blacklist-ip", "hosts", "dns", "tls-auth", "tls-cipher-suites", "tls-version", "tls-keylog", "min-iteration-duration"],
     short: "oOudv",
     writes: (scan) => {
       const sub = scan.operands[0];
@@ -705,13 +710,13 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
     },
   },
   locust: {
-    values: ["csv", "html", "logfile", "host", "users", "spawn-rate", "run-time", "locustfile", "config", "tags", "exclude-tags", "master-host", "master-port", "master-bind-host", "master-bind-port", "expect-workers", "expect-workers-max-wait", "web-host", "web-port", "web-login", "tls-cert", "tls-key", "class-picker", "step-users", "step-time", "loglevel", "autoquit", "stop-timeout", "processes", "show-task-ratio-json", "exit-code-on-error", "s3-bucket", "s3-region", "s3-prefix"],
+    values: ["html", "logfile", "host", "users", "spawn-rate", "run-time", "locustfile", "config", "tags", "exclude-tags", "master-host", "master-port", "master-bind-host", "master-bind-port", "expect-workers", "expect-workers-max-wait", "web-host", "web-port", "web-login", "tls-cert", "tls-key", "class-picker", "step-users", "step-time", "loglevel", "autoquit", "stop-timeout", "processes", "show-task-ratio-json", "exit-code-on-error", "s3-bucket", "s3-region", "s3-prefix"],
     short: "Hurtf",
-    writes: (scan) => diagOptions(scan, "csv", "html", "logfile"),
+    writes: (scan) => diagOptions(scan, "html", "logfile"),
   },
   // vegeta spells its long options with one dash; attack, report and encode write the named output, plot prints.
   vegeta: {
-    values: ["output", "targets", "rate", "duration", "format", "name", "body", "header", "cert", "key", "root-certs", "timeout", "workers", "max-workers", "connections", "keepalive", "insecure", "http2", "redirects", "chunked", "laddr", "every", "type", "buckets", "title", "threshold", "width", "height"],
+    values: ["output", "targets", "rate", "duration", "format", "name", "body", "header", "cert", "key", "root-certs", "timeout", "workers", "max-workers", "connections", "redirects", "laddr", "every", "type", "buckets", "title", "threshold", "width", "height"],
     singleDash: true,
     writes: (scan) => {
       const sub = scan.operands[0];
@@ -720,12 +725,12 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
     },
   },
   artillery: {
-    values: ["output", "environment", "config", "payload", "variables", "overrides", "count", "period", "target", "insecure", "quiet", "dotenv", "solo", "tags", "platform", "key", "record", "name", "note", "tags", "with-node-options"],
+    values: ["output", "environment", "config", "payload", "variables", "overrides", "count", "period", "target", "dotenv", "tags", "platform", "key", "record", "name", "note", "tags", "with-node-options"],
     short: "oecp",
     writes: (scan) => scan.operands[0] === "run" ? diagNamed(scan, "o", "output") : [],
   },
   lighthouse: {
-    values: ["output-path", "output", "chrome-flags", "preset", "only-categories", "only-audits", "skip-audits", "form-factor", "screen-emulation", "emulated-form-factor", "throttling-method", "throttling", "extra-headers", "precomputed-lantern-data", "lantern-data-output-path", "gather-mode", "audit-mode", "config-path", "plugins", "budget-path", "locale", "blocked-url-patterns", "disable-storage-reset", "max-wait-for-load", "port", "hostname", "channel", "log-level", "collect", "audit"],
+    values: ["output-path", "output", "chrome-flags", "preset", "only-categories", "only-audits", "skip-audits", "form-factor", "screen-emulation", "emulated-form-factor", "throttling-method", "throttling", "extra-headers", "precomputed-lantern-data", "lantern-data-output-path", "gather-mode", "audit-mode", "config-path", "plugins", "budget-path", "locale", "blocked-url-patterns", "max-wait-for-load", "port", "hostname", "channel", "log-level", "collect", "audit"],
     writes: (scan) => diagOptions(scan, "output-path", "lantern-data-output-path"),
   },
   // JMeter: -l names the results, -e -o the dashboard directory, -j its log; the plan itself is only read.
@@ -735,7 +740,7 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
     writes: (scan) => diagOptions(scan, "l", "o", "j"),
   },
   gatling: {
-    values: ["results-folder", "simulation", "binaries-folder", "simulations-folder", "resources-folder", "reports-only", "run-description", "mute", "launcher", "build-tool-version", "fail-on-error", "no-reports", "write-only", "keep-only"],
+    values: ["results-folder", "simulation", "binaries-folder", "simulations-folder", "resources-folder", "reports-only", "run-description", "launcher", "build-tool-version", "fail-on-error", "write-only", "keep-only"],
     short: "s",
     writes: (scan, args) => {
       const named = diagOptions(scan, "results-folder", "reports-only");
@@ -749,7 +754,7 @@ const DIAG_TOOLS: Record<string, DiagSpec> = {
   },
   // sitespeed.io drops its result tree in sitespeed-result unless --outputFolder names it.
   ...Object.fromEntries(["sitespeed.io", "sitespeed"].map((name): [string, DiagSpec] => [name, {
-    values: ["outputFolder", "resultBaseURL", "browsertime.browser", "browsertime.iterations", "browsertime.connectivity.profile", "browsertime.viewPort", "browsertime.spa", "browsertime.screenshot", "browsertime.screenshotType", "browsertime.video", "browsertime.visualMetrics", "browsertime.chrome.args", "browsertime.firefox.args", "browsertime.pageLoadStrategy", "browsertime.script", "browsertime.preScript", "browsertime.postScript", "browsertime.userAgent", "browsertime.block", "browsertime.cookie", "browsertime.requestheader", "browsertime.basicAuth", "browsertime.cacheClearRaw", "browsertime.debug", "browsertime.headless", "browsertime.xvfb", "browsertime.docker", "browsertime.connectivity.engine", "browsertime.connectivity.down", "browsertime.connectivity.up", "browsertime.connectivity.rtt", "browsertime.connectivity.hop", "browsertime.timeouts.pageLoad", "browsertime.timeouts.script", "browsertime.timeouts.pageCompleteCheck", "metrics.list", "metrics.filter", "metrics.filterList", "html.showAllWaterfallSummary", "html.pageSummaryBoxes", "html.logDownloadLink", "summary", "summary-detail", "budget", "budget.configPath", "budget.output", "influxdb.host", "influxdb.port", "influxdb.database", "influxdb.username", "influxdb.password", "graphite.host", "graphite.port", "graphite.namespace", "graphite.httpPort", "s3.key", "s3.secret", "s3.bucketname", "s3.region", "s3.path", "gcs.key", "gcs.bucket", "gcs.path", "azure.key", "azure.container", "azure.path", "scp.host", "scp.username", "scp.password", "scp.port", "scp.path", "rsync.host", "rsync.username", "rsync.port", "rsync.path", "config", "plugins.load", "plugins.list", "plugins.remove", "mobile", "firstParty", "thirdParty", "utc", "gzipHAR", "storeHAR", "html", "open", "verbose", "debug", "silent", "help"],
+    values: ["outputFolder", "resultBaseURL", "browsertime.browser", "browsertime.iterations", "browsertime.connectivity.profile", "browsertime.viewPort", "browsertime.spa", "browsertime.screenshot", "browsertime.screenshotType", "browsertime.video", "browsertime.visualMetrics", "browsertime.chrome.args", "browsertime.firefox.args", "browsertime.pageLoadStrategy", "browsertime.script", "browsertime.preScript", "browsertime.postScript", "browsertime.userAgent", "browsertime.block", "browsertime.cookie", "browsertime.requestheader", "browsertime.basicAuth", "browsertime.cacheClearRaw", "browsertime.debug", "browsertime.headless", "browsertime.xvfb", "browsertime.docker", "browsertime.connectivity.engine", "browsertime.connectivity.down", "browsertime.connectivity.up", "browsertime.connectivity.rtt", "browsertime.connectivity.hop", "browsertime.timeouts.pageLoad", "browsertime.timeouts.script", "browsertime.timeouts.pageCompleteCheck", "metrics.list", "metrics.filter", "metrics.filterList", "html.showAllWaterfallSummary", "html.pageSummaryBoxes", "html.logDownloadLink", "summary", "summary-detail", "budget", "budget.configPath", "budget.output", "influxdb.host", "influxdb.port", "influxdb.database", "influxdb.username", "influxdb.password", "graphite.host", "graphite.port", "graphite.namespace", "graphite.httpPort", "s3.key", "s3.secret", "s3.bucketname", "s3.region", "s3.path", "gcs.key", "gcs.bucket", "gcs.path", "azure.key", "azure.container", "azure.path", "scp.host", "scp.username", "scp.password", "scp.port", "scp.path", "rsync.host", "rsync.username", "rsync.port", "rsync.path", "config", "plugins.load", "plugins.list", "plugins.remove", "mobile", "firstParty", "thirdParty", "utc", "gzipHAR", "storeHAR", "html", "debug", "silent", "help"],
     short: "n",
     writes: (scan) => [diagOption(scan, "outputFolder") ?? "sitespeed-result"],
   }])),
