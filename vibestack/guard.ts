@@ -365,15 +365,21 @@ function tarWrites(rest: string[]): string[] {
   return [...new Set(out.filter(archiveFile))];
 }
 
-/** The archive a zip creates, updates or deletes entries from; a test and a show-files listing write none. */
+/**
+ * The archive a zip creates, updates or deletes entries from. `-sf`/`--show-files` only lists what would be
+ * processed and writes none, even with inputs. `-T`/`--test` is write-free only on its own (`zip -T gen/a.zip`
+ * tests the existing archive); combined with inputs, `-d` or `--out` zip first creates, updates, deletes from
+ * or copies the archive and only then tests it, so `zip -r -T gen/a.zip src` still writes `gen/a.zip`.
+ */
 function zipWrites(rest: string[]): string[] {
-  if (rest.some((word) => word === "-sf" || word === "--show-files" || word === "-T" || word === "--test" || word === "--help" || word === "-h")) return [];
-  const { operands, captured } = archiveScan(rest, {
+  if (rest.some((word) => word === "-sf" || word === "--show-files" || word === "--help" || word === "-h")) return [];
+  const { operands, captured, flags } = archiveScan(rest, {
     capture: ["--out"], skip: ["--password", "--temp-path", "--split-size", "--suffixes", "--before", "--after"],
     skipShort: "xiPbsn",
   });
   const archive = operands[0];
   const out = archiveFirst(captured, "--out");
+  if ((flags.has("-T") || flags.has("--test")) && operands.length <= 1 && !out) return [];
   return [...new Set([archive, out].filter(archiveFile))];
 }
 
