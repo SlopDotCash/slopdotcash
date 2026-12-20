@@ -825,10 +825,14 @@ function arcOldStyle(args: string[], valueLetters: string): string[] | undefined
  * `--index-file` are writes of their own in any mode; `--to-stdout` streams
  * an extraction. The `-C` of a creation is where sources are read from,
  * never where the archive lands, and an `--exclude` pattern is not a file.
+ * `-W` is the one letter the kin disagree on: GNU tar's `-W`/`--verify`
+ * (like `-w`/`--interactive`/`--confirmation`) is a bare flag, so the word
+ * after it is the next option or a member operand, while bsdtar's
+ * `-W longopt=value` takes that long option as its value.
  */
-function tarWrites(args: string[]): string[] {
+function tarWrites(args: string[], bsd = false): string[] {
   const old = /^[A-Za-z]*[cxtruAd][A-Za-z0-9]*$/.test(args[0] ?? "") && !args[0]!.startsWith("-")
-    ? arcOldStyle(args, "fbCTXILVgF") : undefined;
+    ? arcOldStyle(args, bsd ? "fbCTXILVgFW" : "fbCTXILVgF") : undefined;
   const scan = arcScan(old ?? args, {
     f: 1, file: 1, C: 1, directory: 1, T: 1, "files-from": 1, X: 1, "exclude-from": 1,
     exclude: 1, transform: 1, I: 1, "use-compress-program": 1, L: 1, "tape-length": 1,
@@ -859,7 +863,7 @@ function tarWrites(args: string[]): string[] {
     gunzip: 0, ungzip: 0, j: 0, bzip2: 0, J: 0, xz: 0, lzma: 0, lzip: 0, lzop: 0,
     zstd: 0, v: 0, verbose: 0, w: 0, interactive: 0,
     confirmation: 0, k: 0, U: 0, "unlink-first": 0,
-    W: 1, "verify": 0, "compare": 0, diff: 0, d: 0, delete: 0, c: 0, create: 0,
+    W: bsd ? 1 : 0, "verify": 0, "compare": 0, diff: 0, d: 0, delete: 0, c: 0, create: 0,
     x: 0, extract: 0, get: 0, t: 0, list: 0, r: 0, append: 0, u: 0, update: 0,
     A: 0, catenate: 0, concatenate: 0, "to-stdout": 0, O: 0, "to-command": 1,
     "restrict": 0, "no-auto-compress": 0, "no-check-device": 0, "check-device": 0,
@@ -1500,7 +1504,7 @@ const sharWrites = arcNamedOut({ o: 1, "output-prefix": 1, a: 0, archive: 0, T: 
  * `zipinfo gen/app.zip` is a known silence, not an unknown tool.
  */
 const ARCHIVE_TOOLS: Record<string, (args: string[]) => string[]> = Object.assign(Object.create(null), {
-  tar: tarWrites, gtar: tarWrites, bsdtar: tarWrites, star: tarWrites,
+  tar: tarWrites, gtar: tarWrites, bsdtar: (args: string[]) => tarWrites(args, true), star: tarWrites,
   zip: zipWrites, unzip: unzipWrites, zipinfo: ARC_SILENT, zipdetails: ARC_SILENT,
   zipnote: zipnoteWrites, zipcloak: zipcloakWrites, zipsplit: zipsplitWrites,
   funzip: ARC_SILENT, zipgrep: ARC_SILENT,
