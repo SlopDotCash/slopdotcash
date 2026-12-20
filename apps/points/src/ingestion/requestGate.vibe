@@ -51,13 +51,13 @@ export function requestGate(fits: (others: number) => boolean) {
   return {
     during: <A, E, R>(kind: Transmission, use: (admitted: Admission) => A!E!R): A!E!R => Effect.acquireUseRelease(enter(kind), use, () => leave(kind)),
     joined: <A, E, R>(use: A!E!R): A!E!R => Effect.acquireUseRelease(Effect.sync(() => { active.graphql += 1 }), () => use, () => leave("graphql")),
-    holding: <A, E, R>(limit: Limit, use: A!E!R): A!E!R => Effect.acquireUseRelease(Effect.sync(() => {
+    holding: <A, E, R>(limit: Limit, use: A!E!R): A!E!R => Effect.acquireUseRelease(effect {
       held.rest += 1
       if (limit !== "primaryRest") held.graphql += 1
       if (limit !== "secondary") return
-      if (secondaryHeld === 0) narrowMs = narrowMs === 0 ? firstNarrowMs : narrowMs * 2
+      if (secondaryHeld === 0) narrowMs = narrowMs === 0 || (try Clock.currentTimeMillis) >= narrowUntil ? firstNarrowMs : narrowMs * 2
       secondaryHeld += 1
-    }), () => use, () => effect {
+    }, () => use, () => effect {
       held.rest -= 1
       if (limit !== "primaryRest") held.graphql -= 1
       if (limit === "secondary") {
