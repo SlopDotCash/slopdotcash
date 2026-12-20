@@ -27,9 +27,13 @@ interface KnownItems {
   readonly awards: ReadonlyArray<{ readonly id: string; readonly path: string }>
 }
 
+function manifestText(manifest: unknown, key: string) {
+  const value: unknown = typeof manifest === "object" && manifest !== null ? Reflect.get(manifest, key) : undefined
+  return typeof value === "string" ? value : undefined
+}
+
 function awardId(manifest: unknown) {
-  const id: unknown = typeof manifest === "object" && manifest !== null ? Reflect.get(manifest, "id") : undefined
-  return typeof id === "string" ? id : undefined
+  return manifestText(manifest, "id")
 }
 
 function knownItems(collection: Collection): KnownItems {
@@ -161,10 +165,17 @@ export function withAssemblyHolds(collection: Collection, refused: ReadonlySet<s
   const sourceUnits = source?.heldWorkUnits?.filter((unit) => !unit.sourceNodeIds.some((id) => held.has(id)))
   const openIssues = (collection.openIssues ?? []).filter((issue) => !issues.has(issue.id))
   const openPullRequests = collection.openPullRequests.filter((pull) => !held.has(pull.id))
+  const leftAwards = (evaluated?.value.awards ?? []).flatMap((award) => {
+    const id = awardId(award.manifest) ?? award.path
+    const repository = manifestText(award.manifest, "repository")
+    const occurredAt = manifestText(award.manifest, "occurredAt")
+    return awards.has(id) && repository !== undefined && occurredAt !== undefined && Number.isFinite(Date.parse(occurredAt)) ? [{ pullRequestId: id, repository, occurredAt: new Date(occurredAt).toISOString() }] : []
+  })
   return {
     ...collection,
     openIssues,
     openPullRequests,
+    ...(leftAwards.length === 0 ? {} : { leftOut: [...collection.leftOut ?? [], ...leftAwards] }),
     ...(source === undefined ? {} : {
       source: {
         ...source,

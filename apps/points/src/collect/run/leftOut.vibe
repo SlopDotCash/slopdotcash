@@ -6,14 +6,14 @@ import { type DirtyList, searchRangeOf } from "../delta/dirty.vibe"
 
 interface Listed { readonly preflight: { readonly id: string }; readonly target: { readonly id: string } }
 
-export function countingTimes(atMs: number | undefined, fromMs: number, toMs: number): ReadonlyArray<number> {
+export function countingTimes(atMs: number | undefined, fromMs: number, toMs: number, createdMs?: number): ReadonlyArray<number> {
   const last = atMs ?? toMs - 1
   const start = new Date(fromMs)
   const times: number[] = []
   for (let month = start.getUTCMonth() + 1; ; month += 1) {
     const end = Date.UTC(start.getUTCFullYear(), month, 1) - 1
     if (end >= last) return [...times, last]
-    times.push(end)
+    if (createdMs === undefined || !(end < createdMs)) times.push(end)
   }
 }
 
@@ -22,13 +22,13 @@ export effect function leftOutOf(dirty: DirtyList | undefined, collections: Read
   const names = new Map(collections.map((collection) => [collection.preflight.id, collection.target.id] as const))
   const unsettled = dirty.ids().flatMap((id) => {
     const range = searchRangeOf(id)
-    return range === undefined || !monthlyReadHeld(false, range.qualifier !== "updated") ? [] : [[id, { repositoryNodeId: range.repositoryNodeId, atMs: range.toMs - 1 }] as const]
+    return range === undefined || !monthlyReadHeld(false, range.qualifier !== "updated") ? [] : [[id, { repositoryNodeId: range.repositoryNodeId, atMs: range.toMs - 1, createdMs: undefined }] as const]
   })
   const holds: AssemblyHold[] = []
-  for (const [pullRequestId, { repositoryNodeId, atMs }] of [...dirty.left?.entries() ?? [], ...unsettled]) {
+  for (const [pullRequestId, { repositoryNodeId, atMs, createdMs }] of [...dirty.left?.entries() ?? [], ...unsettled]) {
     const repository = names.get(repositoryNodeId)
     if (repository === undefined) continue
-    for (const time of countingTimes(atMs, bounds.fromMs, bounds.toMs)) holds.push({ pullRequestId, repository, occurredAt: try isoAt(time) })
+    for (const time of countingTimes(atMs, bounds.fromMs, bounds.toMs, createdMs)) holds.push({ pullRequestId, repository, occurredAt: try isoAt(time) })
   }
   return holds as ReadonlyArray<AssemblyHold>
 }

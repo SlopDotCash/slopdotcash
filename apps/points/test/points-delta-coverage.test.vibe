@@ -61,7 +61,7 @@ effect function journalOf(snapshots: ReadonlyArray<LeaderboardSnapshot>) {
   return { ...(try finish(store, recordedAt)), digests: applied.map((entry) => entry.digest), count, again }
 }
 
-effect function september(db: D1Database, snapshots: ReadonlyArray<LeaderboardSnapshot>, holds: ReadonlyArray<AssemblyHold> = []) {
+effect function september(db: D1Database, snapshots: ReadonlyArray<LeaderboardSnapshot>, holds: ReadonlyArray<AssemblyHold> = [], importedAt = recordedAt) {
   const built = try journalOf(snapshots)
   const repo = { id: "elizaOS/eliza", githubUrl: "https://github.com/elizaOS/eliza", displayName: "eliza", description: "", integrationBranch: "main", aliases: [] }
   const manifest = JSON.stringify({ id: "eliza", status: "active", reward: {}, repositories: [repo] })
@@ -73,7 +73,7 @@ effect function september(db: D1Database, snapshots: ReadonlyArray<LeaderboardSn
       sql`INSERT OR IGNORE INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('eliza', 1, ${manifest}, ${manifestDigest}, 'seed', '2026-08-01T00:00:00.000Z')`,
       sql`INSERT OR IGNORE INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('eliza', 'active', 1, ${manifest}, ${manifestDigest}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
     ])
-    try importJournal(built.journal, { wait: () => Effect.void, holds, mode: snapshotModeOf(snapshots.at(-1)) ?? "strict" })
+    try importJournal({ ...built.journal, generatedAt: importedAt }, { wait: () => Effect.void, holds, mode: snapshotModeOf(snapshots.at(-1)) ?? "strict" })
   }
   provide Layer.provide(ClosedMonthLive, services), Layer.provide(WindowLedgerLive, services), clock.layer {
     const ledger = try (try ClosedMonth).ledger({ projectId: "eliza", period: "2026-09" })
@@ -126,7 +126,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     const full = labelled(snapshot, "full", "2026-10-01T05:53:00.000Z")
     const waiting = try september(tolerant, [full], [{ pullRequestId: "PR_left", repository: "elizaOS/eliza", occurredAt: "2026-09-30T23:59:59.999Z" }])
     assert.deepStrictEqual(waiting, { closed: true, held: ["PR_left"], window: "no_batch" })
-    const cleared = try september(tolerant, [full, labelled(lateStrict(snapshot), "delta", "2026-10-01T05:55:00.000Z")])
+    const cleared = try september(tolerant, [full, labelled(lateStrict(snapshot), "delta", "2026-10-01T05:55:00.000Z")], [], new Date(Date.parse(recordedAt) + 1000).toISOString())
     assert.deepStrictEqual(cleared, { closed: true, held: [], window: "no_batch" })
   }, { timeout: 600_000 })
 

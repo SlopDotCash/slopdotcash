@@ -11,10 +11,11 @@ export interface DirtyList {
 export interface Sighting {
   readonly repositoryNodeId: string
   readonly atMs: number | undefined
+  readonly createdMs: number | undefined
 }
 
 export interface LeftOut {
-  sight(id: string, repositoryNodeId: string, atMs?: number): void
+  sight(id: string, repositoryNodeId: string, atMs?: number, createdMs?: number): void
   leave(ids: Iterable<string>): void
   clear(): void
   entries(): ReadonlyArray<readonly [string, Sighting]>
@@ -24,8 +25,8 @@ function leftOutItems(): LeftOut {
   const sightings = new Map<string, Sighting>()
   const left = new Set<string>()
   return {
-    sight: (id, repositoryNodeId, atMs) => {
-      if (atMs !== undefined || !sightings.has(id)) sightings.set(id, { repositoryNodeId, atMs })
+    sight: (id, repositoryNodeId, atMs, createdMs) => {
+      if (atMs !== undefined || !sightings.has(id)) sightings.set(id, { repositoryNodeId, atMs, createdMs })
     },
     leave: (ids) => {
       for (const id of ids) left.add(id)
