@@ -486,9 +486,9 @@ const LINT_TOOLS: Record<string, LintSpec> = {
     short: "cl",
     // `--generate-baseline` takes its file only as `=file`; bare, it writes the default baseline beside the config,
     // and the word after it is a path to analyse, not the baseline.
-    writes: (_scan, args) => args.flatMap((arg, at) =>
+    writes: (_scan, args) => args.flatMap((arg) =>
       arg.startsWith("--generate-baseline=") ? [arg.slice("--generate-baseline=".length)]
-        : arg === "--generate-baseline" && (args[at + 1] === undefined || args[at + 1]!.startsWith("-")) ? ["phpstan-baseline.neon"] : []),
+        : arg === "--generate-baseline" ? ["phpstan-baseline.neon"] : []),
   },
   psalm: lintReport(["report", "set-baseline", "config", "threads", "show-info", "output-format", "find-dead-code", "taint-analysis"], "c", "report", "set-baseline"),
   phpmd: lintReport(["reportfile", "reportfile-html", "reportfile-text", "reportfile-xml", "reportfile-sarif", "baseline-file", "exclude", "minimumpriority", "rulesets", "suffixes", "strict", "ignore-violations-on-exit", "cache-file", "cache-strategy", "threads"], "", "reportfile", "reportfile-html", "reportfile-text", "reportfile-xml", "reportfile-sarif"),

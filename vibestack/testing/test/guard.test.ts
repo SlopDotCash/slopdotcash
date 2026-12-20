@@ -134,6 +134,8 @@ describe("shellWrites analysis tools", () => {
     ["rubocop --autocorrect", []],
     ["phpstan analyse --error-format=json --generate-baseline=gen/phpstan-baseline.neon src", ["/repo/gen/phpstan-baseline.neon"]],
     ["phpstan analyse --generate-baseline", ["/repo/phpstan-baseline.neon"]],
+    ["phpstan analyse --generate-baseline src", ["/repo/phpstan-baseline.neon"]],
+    ["phpstan analyse --generate-baseline --level=8 src", ["/repo/phpstan-baseline.neon"]],
     ["phpstan analyse src", []],
     ["psalm --report=gen/psalm.sarif src", ["/repo/gen/psalm.sarif"]],
     ["psalm --set-baseline=gen/psalm-baseline.xml src", ["/repo/gen/psalm-baseline.xml"]],
