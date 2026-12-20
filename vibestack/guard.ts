@@ -273,11 +273,341 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** One download command's arguments read as the tool reads them: operands, each option's values, and their order. */
+interface DownloadScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  sequence: { option?: string; value?: string; operand?: string }[];
+}
+
+/**
+ * Scan a download tool's arguments past its settings' values, so `curl -H 'X: gen' -o gen/f URL`,
+ * `wget -U gen/agent -P gen URL` and `aria2c -x 4 -d gen URL` write only what they name:
+ * `--output=gen/f`, `-o gen/f` and `-ogen/f` all name the same setting, and `--` ends the options.
+ * A setting that takes two values (`yt-dlp --print-to-file WHEN:TEMPLATE FILE`) swallows both.
+ */
+function downloadScan(args: string[], longValues: Set<string>, shortValues: string, pairValues = new Set<string>()): DownloadScan {
+  const operands: string[] = [], options = new Map<string, string[]>(), sequence: DownloadScan["sequence"] = [];
+  const record = (name: string, value: string) => {
+    options.set(name, [...(options.get(name) ?? []), value]);
+    sequence.push({ option: name, value });
+  };
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-")) { operands.push(word); sequence.push({ operand: word }); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) record(name, word.slice(eq + 1));
+      else if (longValues.has(name) && args[at + 1] !== undefined) record(name, args[++at]!);
+      else record(name, "");
+      if (pairValues.has(name) && args[at + 1] !== undefined) record(name, args[++at]!);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (!shortValues.includes(letter)) { record(letter, ""); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else if (args[at + 1] !== undefined) record(letter, args[++at]!);
+      else record(letter, "");
+      break;
+    }
+  }
+  return { operands, options, sequence };
+}
+
+/** A segment's command with a delegating runner taken off its front: `pnpm exec curl …`, `uv run yt-dlp …`, `busybox wget …`. */
+function downloadCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      for (at++; words[at]?.startsWith("-"); at++) if (RUNNER_VALUES.has(words[at]!)) at++;
+      if (/^(?:exec|dlx|run|run-script|x)$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    if (/^(?:uv|pipx|poetry|hatch)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    if (/^(?:busybox|toybox)$/.test(verb)) { at++; continue; }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
+  return rest;
+}
+
+/** The file name a URL's path ends in, if it ends in one; `wget` keeps the query string in the name, the others drop it. */
+function urlName(url: string, keepQuery = false): string | undefined {
+  const bare = url.split("#")[0]!;
+  const query = keepQuery && bare.includes("?") ? `?${bare.slice(bare.indexOf("?") + 1)}` : "";
+  const pathPart = bare.split("?")[0]!.replace(/^[A-Za-z][\w+.-]*:\/\/[^/]*/, "");
+  const name = pathPart.split("/").at(-1) ?? "";
+  return name && name !== "." && name !== ".." ? name + query : undefined;
+}
+
+/** A download placed in a directory: the named file inside it, or the directory itself when the server or title names the file. */
+const placed = (dir: string | undefined, name: string | undefined) => (name ? (dir ? path.join(dir, name) : name) : dir ?? ".");
+
+/**
+ * The URLs a globbed curl or aria2c argument stands for: one `{a,b}` set or one `[1-9]` range,
+ * expanded the way the tool expands it before it names each file it saves.
+ */
+function expandGlob(url: string): string[] {
+  const braces = /\{([^{}]*,[^{}]*)\}/.exec(url);
+  if (braces) return braces[1]!.split(",").map((part) => url.slice(0, braces.index) + part + url.slice(braces.index + braces[0].length));
+  const range = /\[(\d+)-(\d+)(?::(\d+))?\]/.exec(url);
+  if (range) {
+    const [from, to, step] = [Number(range[1]), Number(range[2]), Number(range[3] ?? 1)];
+    const width = range[1]!.startsWith("0") ? range[1]!.length : 0;
+    const out: string[] = [];
+    for (let n = from; step > 0 && n <= to && out.length < 100; n += step) {
+      out.push(url.slice(0, range.index) + String(n).padStart(width, "0") + url.slice(range.index + range[0].length));
+    }
+    if (out.length) return out;
+  }
+  return [url];
+}
+
+/** The shapes a download tool's write takes, by the tool that makes it. */
+type DownloadKind = "curl" | "wget" | "aria2" | "axel" | "fetch" | "httpie" | "xh" | "ytdlp" | "gallerydl" | "gh";
+
+/**
+ * One download tool: the options that take a value, the side files it writes beside the download
+ * (a log, a cookie jar, a session, a download archive), and the options that only ask or print.
+ */
+interface DownloadTool {
+  kind: DownloadKind;
+  longValues: Set<string>;
+  shortValues: string;
+  pairValues?: Set<string>;
+  side?: string[];
+  help?: string[];
+}
+
+const WGET_VALUES = new Set(["output-document", "directory-prefix", "output-file", "append-output", "input-file", "base", "save-cookies", "load-cookies", "warc-file", "warc-header", "warc-max-size", "user", "password", "http-user", "http-password", "ftp-user", "ftp-password", "proxy-user", "proxy-password", "header", "user-agent", "referer", "post-data", "post-file", "body-data", "body-file", "method", "timeout", "dns-timeout", "connect-timeout", "read-timeout", "tries", "wait", "waitretry", "limit-rate", "quota", "bind-address", "restrict-file-names", "execute", "config", "ca-certificate", "ca-directory", "certificate", "private-key", "crl-file", "pinnedpubkey", "secure-protocol", "reject", "accept", "domains", "exclude-domains", "include-directories", "exclude-directories", "level", "cut-dirs", "start-pos", "if-modified-since", "max-redirect", "local-encoding", "remote-encoding"]);
+const WGET: DownloadTool = {
+  kind: "wget", longValues: WGET_VALUES, shortValues: "OPoaiBeUtTwQlAR DIX".replace(" ", ""),
+  side: ["output-file", "o", "append-output", "a", "save-cookies"], help: ["help", "version", "h", "V"],
+};
+const HTTP_VALUES = new Set(["output", "session", "session-read-only", "auth", "auth-type", "proxy", "verify", "cert", "cert-key", "ssl", "timeout", "style", "format", "pretty", "print", "max-redirects", "max-headers", "ciphers", "default-scheme"]);
+const YTDLP_VALUES = new Set(["output", "paths", "download-archive", "cookies", "cookies-from-browser", "batch-file", "config-location", "config-locations", "format", "format-sort", "merge-output-format", "remux-video", "recode-video", "audio-format", "audio-quality", "sub-format", "sub-langs", "username", "password", "twofactor", "video-password", "netrc-location", "proxy", "geo-verification-proxy", "source-address", "impersonate", "referer", "user-agent", "add-header", "extractor-args", "limit-rate", "throttled-rate", "retries", "fragment-retries", "retry-sleep", "file-access-retries", "extractor-retries", "sleep-requests", "sleep-interval", "max-sleep-interval", "sleep-subtitles", "match-filter", "break-match-filter", "playlist-items", "min-filesize", "max-filesize", "date", "datebefore", "dateafter", "match-title", "reject-title", "max-downloads", "min-views", "max-views", "age-limit", "download-sections", "downloader", "downloader-args", "external-downloader", "external-downloader-args", "ffmpeg-location", "convert-subs", "convert-thumbnails", "remove-chapters", "sponsorblock-mark", "sponsorblock-remove", "sponsorblock-chapter-title", "sponsorblock-api", "print", "print-to-file", "load-info-json", "encoding", "plugin-dirs", "js-runtimes", "remote-components", "concurrent-fragments", "http-chunk-size", "buffersize", "socket-timeout", "source-address", "xff", "cache-dir", "compat-options"]);
+
+const DOWNLOAD_TOOLS: Record<string, DownloadTool> = {
+  curl: {
+    kind: "curl",
+    longValues: new Set(["output", "output-dir", "dump-header", "trace", "trace-ascii", "trace-config", "stderr", "cookie-jar", "etag-save", "etag-compare", "libcurl", "config", "url", "upload-file", "form", "form-string", "data", "data-raw", "data-binary", "data-urlencode", "json", "header", "proxy-header", "user", "proxy", "preproxy", "proxy-user", "referer", "user-agent", "cookie", "cert", "key", "cacert", "capath", "cert-type", "key-type", "pass", "engine", "interface", "local-port", "max-time", "connect-timeout", "retry", "retry-delay", "retry-max-time", "limit-rate", "max-filesize", "resolve", "connect-to", "doh-url", "dns-servers", "dns-interface", "dns-ipv4-addr", "dns-ipv6-addr", "request", "range", "time-cond", "write-out", "continue-at", "quote", "ftp-port", "speed-limit", "speed-time", "keepalive-time", "max-redirs", "proto", "proto-redir", "tls-max", "ciphers", "tls13-ciphers", "pinnedpubkey", "unix-socket", "abstract-unix-socket", "socks5", "socks5-hostname", "oauth2-bearer", "aws-sigv4", "variable", "expand-output", "expand-url", "expand-header", "expand-data", "expand-json", "expand-form", "expand-variable", "hostpubmd5", "hostpubsha256", "login-options", "mail-from", "mail-rcpt", "mail-auth", "netrc-file", "service-name", "telnet-option", "tftp-blksize", "krb", "delegation", "crlfile", "curves", "dane-ca-file", "ech", "ftp-account", "ftp-alternative-to-user", "ftp-method", "ftp-ssl-ccc-mode", "happy-eyeballs-timeout-ms", "hsts", "ipfs-gateway", "keylog-file", "max-conn", "parallel-max", "proxy-cacert", "proxy-capath", "proxy-cert", "proxy-cert-type", "proxy-ciphers", "proxy-crlfile", "proxy-key", "proxy-key-type", "proxy-pass", "proxy-pinnedpubkey", "proxy-tls-max", "proxy-tlsauthtype", "proxy-tlspassword", "proxy-tlsuser", "pubkey", "random-file", "egd-file", "request-target", "sasl-authzid", "ssl-sessions", "tftp-no-options", "tlsauthtype", "tlspassword", "tlsuser", "upload-flags", "url-query", "vlan-priority", "create-file-mode", "parallel-max", "certinfo"]),
+    shortValues: "oKTFdHuxUeAbEmrzwXcDCQPylY",
+    side: ["dump-header", "D", "trace", "trace-ascii", "stderr", "cookie-jar", "c", "etag-save", "libcurl", "keylog-file", "hsts"],
+    help: ["help", "version", "h", "V", "M"],
+  },
+  wget: WGET,
+  wget2: { ...WGET },
+  aria2c: {
+    kind: "aria2",
+    longValues: new Set(["dir", "out", "input-file", "log", "save-session", "save-session-interval", "save-cookies", "load-cookies", "dht-file-path", "dht6-file-path", "server-stat-of", "server-stat-if", "max-concurrent-downloads", "max-connection-per-server", "split", "min-split-size", "piece-length", "file-allocation", "header", "user-agent", "referer", "http-user", "http-passwd", "ftp-user", "ftp-passwd", "all-proxy", "all-proxy-user", "all-proxy-passwd", "http-proxy", "https-proxy", "ftp-proxy", "connect-timeout", "timeout", "max-tries", "retry-wait", "lowest-speed-limit", "max-download-limit", "max-overall-download-limit", "max-upload-limit", "max-overall-upload-limit", "seed-time", "seed-ratio", "listen-port", "dht-listen-port", "bt-max-peers", "index-out", "select-file", "bt-exclude-tracker", "bt-tracker", "certificate", "private-key", "ca-certificate", "netrc-path", "conf-path", "stop", "stop-with-process", "event-poll", "download-result", "summary-interval", "console-log-level", "log-level", "uri-selector", "stream-piece-selector", "bt-min-crypto-level", "bt-request-peer-speed-limit", "bt-external-ip", "bt-lpd-interface", "bt-max-open-files", "bt-prioritize-piece", "bt-tracker-connect-timeout", "bt-tracker-interval", "bt-tracker-timeout", "disk-cache", "gid", "max-file-not-found", "max-resume-failure-tries", "metalink-base-uri", "metalink-language", "metalink-location", "metalink-os", "metalink-preferred-protocol", "metalink-version", "min-tls-version", "no-file-allocation-limit", "peer-agent", "peer-id-prefix", "proxy-method", "rpc-certificate", "rpc-listen-port", "rpc-max-request-size", "rpc-passwd", "rpc-private-key", "rpc-secret", "rpc-user", "socket-recv-buffer-size", "torrent-file", "metalink-file"]),
+    shortValues: "doiljxs k m u t".replace(/ /g, ""),
+    side: ["log", "l", "save-session", "save-cookies", "dht-file-path", "dht6-file-path", "server-stat-of"],
+    help: ["help", "version", "h", "v"],
+  },
+  axel: {
+    kind: "axel",
+    longValues: new Set(["output", "num-connections", "max-speed", "user-agent", "header", "timeout", "buffer-size", "max-redirect"]),
+    shortValues: "onsUH",
+    help: ["help", "version", "h", "V"],
+  },
+  fetch: {
+    kind: "fetch",
+    longValues: new Set(),
+    shortValues: "osTw",
+    help: ["h"],
+  },
+  http: { kind: "httpie", longValues: HTTP_VALUES, shortValues: "oaps", side: ["session"], help: ["help", "version"] },
+  https: { kind: "httpie", longValues: HTTP_VALUES, shortValues: "oaps", side: ["session"], help: ["help", "version"] },
+  xh: { kind: "xh", longValues: HTTP_VALUES, shortValues: "oaps", side: ["session"], help: ["help", "version", "h"] },
+  "yt-dlp": {
+    kind: "ytdlp", longValues: YTDLP_VALUES, shortValues: "oPafSrRu p2NIO".replace(/ /g, ""),
+    pairValues: new Set(["print-to-file"]),
+    side: ["download-archive", "cookies"],
+    help: ["help", "version", "h"],
+  },
+  "youtube-dl": {
+    kind: "ytdlp", longValues: YTDLP_VALUES, shortValues: "oPafSrRu p2NIO".replace(/ /g, ""),
+    pairValues: new Set(["print-to-file"]),
+    side: ["download-archive", "cookies"],
+    help: ["help", "version", "h"],
+  },
+  "gallery-dl": {
+    kind: "gallerydl",
+    longValues: new Set(["destination", "config", "config-yaml", "config-toml", "option", "filter", "range", "download-archive", "cookies", "cookies-from-browser", "username", "password", "proxy", "user-agent", "referer", "include", "exclude", "abort", "retries", "rate", "sleep", "sleep-request", "sleep-extractor", "chapter-range", "post-range", "date-before", "date-after", "http-timeout", "extractor-timeout", "chunk-size", "filesize-min", "filesize-max", "ugoira-conv-args", "ugoira-conv-ext", "input-file"]),
+    shortValues: "dcoupIXARr",
+    side: ["download-archive"],
+    help: ["help", "version", "h"],
+  },
+  gh: {
+    kind: "gh",
+    longValues: new Set(["dir", "pattern", "repo", "archive", "name", "hostname"]),
+    shortValues: "DpRn",
+    help: ["help", "version"],
+  },
+};
+DOWNLOAD_TOOLS.curlie = DOWNLOAD_TOOLS.curl!;
+
+/** The files a download command writes, before they are resolved where it runs; empty when it only prints. */
+function downloadWrites(words: string[]): string[] {
+  const [verb, ...args] = downloadCommand(words);
+  const tool = verb && Object.hasOwn(DOWNLOAD_TOOLS, verb) ? DOWNLOAD_TOOLS[verb]! : undefined;
+  if (!tool) return [];
+  const scan = downloadScan(args, tool.longValues, tool.shortValues, tool.pairValues);
+  const has = (...names: string[]) => names.some((name) => scan.options.has(name));
+  const values = (...names: string[]) => names.flatMap((name) => scan.options.get(name) ?? []);
+  const last = (...names: string[]) => values(...names).at(-1);
+  if (tool.help && has(...tool.help)) return [];
+  const side = (tool.side ?? []).flatMap((name) => values(name)).filter((file) => file && file !== "-");
+  const urls = scan.operands;
+
+  switch (tool.kind) {
+    case "curl": {
+      // curl pairs its output options with its URLs in order, however they are interleaved:
+      // `curl URL1 -o gen/f URL2` saves URL1 in gen/f and prints URL2. `--next` starts a fresh pairing.
+      interface CurlOp { urls: string[]; specs: ({ output: string } | { remote: true })[]; outDir?: string; globoff: boolean; headerName: boolean; remoteAll: boolean }
+      const ops: CurlOp[] = [{ urls: [], specs: [], globoff: false, headerName: false, remoteAll: false }];
+      for (const event of scan.sequence) {
+        const op = ops.at(-1)!;
+        if (event.operand !== undefined) op.urls.push(event.operand);
+        else if (event.option === "output" || event.option === "o") op.specs.push({ output: event.value ?? "" });
+        else if (event.option === "remote-name" || event.option === "O") op.specs.push({ remote: true });
+        else if (event.option === "url" && event.value) op.urls.push(event.value);
+        else if (event.option === "output-dir") op.outDir = event.value;
+        else if (event.option === "globoff" || event.option === "g") op.globoff = true;
+        else if (event.option === "remote-header-name" || event.option === "J") op.headerName = true;
+        else if (event.option === "remote-name-all") op.remoteAll = true;
+        else if (event.option === "next") ops.push({ urls: [], specs: [], globoff: false, headerName: false, remoteAll: false });
+      }
+      if (!ops.some((op) => op.urls.length)) return [];
+      const writes: string[] = [];
+      for (const op of ops) {
+        op.urls.forEach((url, i) => {
+          const spec = op.specs[i] ?? (op.remoteAll ? { remote: true as const } : undefined);
+          if (!spec) return;
+          const expanded = op.globoff ? [url] : expandGlob(url);
+          if ("output" in spec) {
+            if (spec.output === "-") return;
+            if (spec.output.includes("#") && expanded.length > 1) {
+              const parts = /\{([^{}]*,[^{}]*)\}/.exec(url)?.[1]?.split(",") ?? expanded.map((_, n) => String(n + 1));
+              for (const part of parts) writes.push(placed(op.outDir, spec.output.replace(/#\d+/, part)));
+            } else writes.push(placed(op.outDir, spec.output));
+          } else {
+            for (const one of expanded) {
+              if (op.headerName) writes.push(op.outDir ?? ".");
+              else {
+                const name = urlName(one);
+                if (name) writes.push(placed(op.outDir, name));
+              }
+            }
+          }
+        });
+      }
+      return [...writes, ...side];
+    }
+    case "wget": {
+      const input = has("input-file", "i");
+      if (!urls.length && !input) return [];
+      const warc = values("warc-file").map((file) => `${file}.warc.gz`);
+      if (has("spider", "s")) return [...side, ...warc];
+      const prefix = last("directory-prefix", "P");
+      const document = last("output-document", "O");
+      if (document !== undefined) return [...(document === "-" ? [] : [document]), ...side, ...warc];
+      const unknown = has("recursive", "r", "page-requisites", "p", "content-disposition", "trust-server-names", "force-directories", "x", "adjust-extension", "E") || input;
+      const downloads = unknown ? [prefix ?? "."] : urls.map((url) => placed(prefix, urlName(url, true) ?? "index.html"));
+      return [...downloads, ...side, ...warc];
+    }
+    case "aria2": {
+      const input = has("input-file", "i", "torrent-file", "metalink-file");
+      if (!urls.length && !input) return [];
+      if (has("show-files", "dry-run")) return side;
+      const dir = last("dir", "d");
+      const indexed = values("index-out").map((value) => value.slice(value.indexOf("=") + 1)).filter(Boolean);
+      const out = last("out", "o");
+      let downloads: string[];
+      if (indexed.length) downloads = indexed.map((file) => placed(dir, file));
+      else if (out) downloads = [placed(dir, out)];
+      else if (input || urls.some((url) => /^(?:magnet:)/.test(url) || /\.(?:torrent|metalink|meta4)(?:[?#]|$)/.test(url)) || has("content-disposition")) downloads = [dir ?? "."];
+      else {
+        const expanded = has("parameterized-uri", "P") ? urls.flatMap(expandGlob) : urls;
+        downloads = expanded.map((url) => placed(dir, urlName(url) ?? "index.html"));
+      }
+      return [...downloads, ...side];
+    }
+    case "axel": {
+      if (!urls.length) return [];
+      const output = last("output", "o");
+      if (output === "-") return [];
+      if (output) return [output.endsWith("/") ? placed(output, urlName(urls[0]!) ?? "index.html") : output];
+      return [urlName(urls[0]!) ?? "index.html"];
+    }
+    case "fetch": {
+      if (!urls.length) return [];
+      const output = last("o");
+      if (output === "-") return [];
+      if (output) return [output.endsWith("/") ? placed(output, urlName(urls[0]!) ?? "index.html") : output];
+      return urls.map((url) => urlName(url) ?? "index.html");
+    }
+    case "httpie":
+    case "xh": {
+      const url = urls.find((word) => !/^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(word));
+      if (!url) return [];
+      const output = last("output", "o");
+      const downloads = output ? (output === "-" ? [] : [output])
+        : has("download", "d") ? [urlName(url) ?? "."] : [];
+      return [...downloads, ...side];
+    }
+    case "ytdlp": {
+      const batch = has("batch-file", "a");
+      if (!urls.length && !batch) return [];
+      const printed = values("print-to-file").filter((_, i) => i % 2 === 1);
+      const paths = values("paths", "P").map((value) => value.replace(/^(?:home|temp):/, "")).at(-1);
+      const template = last("output", "o");
+      const templateDir = template && template !== "-"
+        ? (/%\(/.test(template) ? (template.split("/").slice(0, -1).join("/") || paths || ".") : template)
+        : undefined;
+      const writing = has("write-info-json", "write-thumbnail", "write-all-thumbnails", "write-description", "write-annotations", "write-subs", "write-auto-subs", "write-all-subs", "write-link", "write-url-link", "write-webloc-link", "write-desktop-link", "write-comments");
+      const silent = has("simulate", "s", "get-url", "g", "dump-json", "j", "dump-single-json", "list-formats", "F", "list-subs", "list-thumbnails", "get-title", "e", "get-id", "get-thumbnail", "get-description", "get-duration", "get-filename", "dump-pages", "list-extractors", "extractor-descriptions")
+        || ((has("print", "O")) && !has("no-simulate"));
+      if (silent && !has("no-simulate")) return [...(writing ? [templateDir ?? paths ?? "."] : []), ...printed, ...side];
+      if (has("skip-download")) return [...(writing ? [templateDir ?? paths ?? "."] : []), ...printed, ...side];
+      return [...(template === "-" ? [] : [templateDir ?? paths ?? "."]), ...printed, ...side];
+    }
+    case "gallerydl": {
+      const input = has("input-file", "I", "include");
+      if (!urls.length && !input) return [];
+      if (has("get-urls", "g", "simulate", "s", "extractor-info", "E", "list-keywords", "K", "list-modules", "no-download")) return side;
+      return [last("destination", "d") ?? "gallery-dl", ...side];
+    }
+    case "gh": {
+      if (!((urls[0] === "release" || urls[0] === "run") && urls[1] === "download")) return [];
+      const dir = last("dir", "D");
+      const name = last("name", "n");
+      if (urls[0] === "run" && name && !dir) return [name];
+      return [dir ?? "."];
+    }
+  }
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where a download tool saves what it fetches, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...downloadWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
