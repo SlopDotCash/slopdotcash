@@ -975,7 +975,20 @@ function parseNxSourceDirs(root: string): string[] {
     }
     dirs.push(rel);
   };
-  const scanProjectJson = (relDir: string, depth: number): void => {
+  let realRoot = path.resolve(root);
+  try {
+    realRoot = fs.realpathSync(root);
+  } catch { }
+  const visited = new Set<string>();
+  const scanProjectJson = (relDir: string): void => {
+    let realDir: string;
+    try {
+      realDir = fs.realpathSync(path.join(root, relDir));
+    } catch {
+      return;
+    }
+    if (visited.has(realDir)) return;
+    visited.add(realDir);
     const projectJson = path.join(root, relDir, "project.json");
     if (fs.existsSync(projectJson)) {
       let raw = relDir ? `${relDir}/src` : "src";
@@ -988,17 +1001,31 @@ function parseNxSourceDirs(root: string): string[] {
       } catch { }
       pushDir(raw);
     }
-    if (depth >= 4) return;
     let entries: fs.Dirent[] = [];
     try {
       entries = fs.readdirSync(path.join(root, relDir), { withFileTypes: true });
     } catch { }
     for (const entry of entries) {
-      if (!entry.isDirectory() || SKIP_DIR_NAMES.has(entry.name) || entry.name.startsWith(".")) continue;
-      scanProjectJson(relDir ? `${relDir}/${entry.name}` : entry.name, depth + 1);
+      if (SKIP_DIR_NAMES.has(entry.name) || entry.name.startsWith(".")) continue;
+      const childRel = relDir ? `${relDir}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        scanProjectJson(childRel);
+      } else if (entry.isSymbolicLink()) {
+        const childPath = path.join(root, childRel);
+        if (!fs.statSync(childPath, { throwIfNoEntry: false })?.isDirectory()) continue;
+        let realChild: string;
+        try {
+          realChild = fs.realpathSync(childPath);
+        } catch {
+          continue;
+        }
+        const realRootPrefix = realRoot.endsWith(path.sep) ? realRoot : `${realRoot}${path.sep}`;
+        if (realChild !== realRoot && !realChild.startsWith(realRootPrefix)) continue;
+        scanProjectJson(childRel);
+      }
     }
   };
-  scanProjectJson("", 0);
+  scanProjectJson("");
   const wsPath = path.join(root, "workspace.json");
   if (!fs.existsSync(wsPath)) return [...new Set(dirs)];
   let parsed: unknown;
