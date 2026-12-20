@@ -9,8 +9,9 @@ const MAX_UINT256 = (1n << 256n) - 1n;
 
 export const MAX_DECIMALS = 36;
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function fromAmount(amount: Amount): bigint {
+  if (amount.some((limb) => !Number.isInteger(limb) || limb < 0 || limb > 999)) throw new RangeError("An amount contains only integer limbs from zero through 999");
   return amount.reduceRight((value, limb) => value * LIMB + BigInt(limb), 0n);
 }
 
