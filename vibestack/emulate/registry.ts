@@ -995,6 +995,27 @@ function stripTruffleComments(text: string): string {
   return out;
 }
 
+// Blank string-literal contents (offsets and quotes preserved) so a decoy
+// string mentioning contracts_directory cannot be mistaken for the real
+// object key; a quoted key that is exactly the key name stays visible.
+function maskTruffleStrings(text: string): string {
+  const chars = [...text];
+  for (let i = 0; i < text.length; i++) {
+    const quote = text[i]!;
+    if (quote !== '"' && quote !== "'" && quote !== "`") continue;
+    let j = i + 1;
+    while (j < text.length && text[j] !== quote) {
+      if (text[j] === "\\") j++;
+      j++;
+    }
+    if (text.slice(i + 1, j) !== "contracts_directory") {
+      for (let k = i + 1; k < j; k++) if (chars[k] !== "\n") chars[k] = " ";
+    }
+    i = j;
+  }
+  return chars.join("");
+}
+
 function parseTruffleContractsDir(root: string): string | undefined {
   const configName = ["truffle-config.js", "truffle-config.cjs", "truffle.js"]
     .find((name) => fs.existsSync(path.join(root, name)));
@@ -1005,11 +1026,13 @@ function parseTruffleContractsDir(root: string): string | undefined {
   } catch {
     return undefined;
   }
-  const joinMatch = /\bcontracts_directory\s*:\s*path\.join\(\s*__dirname\s*((?:\s*,\s*(["'`])[^"'`]*\2)+)\s*\)/.exec(text);
-  const match = joinMatch ? undefined : /\bcontracts_directory\s*:\s*(["'`])([^"'`]+)\1/.exec(text);
-  if (!joinMatch && !match) {
-    return /\bcontracts_directory\s*:/.test(text) ? undefined : "contracts";
-  }
+  const masked = maskTruffleStrings(text);
+  const keyMatch = /\bcontracts_directory["'`]?\s*:/.exec(masked);
+  if (!keyMatch) return "contracts";
+  const rest = text.slice(keyMatch.index);
+  const joinMatch = /^\bcontracts_directory["`']?\s*:\s*path\.join\(\s*__dirname\s*((?:\s*,\s*(["'`])[^"'`]*\2)+)\s*\)/.exec(rest);
+  const match = joinMatch ? undefined : /^\bcontracts_directory["'`]?\s*:\s*(["'`])([^"'`]+)\1/.exec(rest);
+  if (!joinMatch && !match) return undefined;
   const raw = (joinMatch
     ? [...joinMatch[1]!.matchAll(/(["'`])([^"'`]*)\1/g)].map((segment) => segment[2]!).join("/")
     : match![2]!).trim();
