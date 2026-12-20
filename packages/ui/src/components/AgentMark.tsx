@@ -23,10 +23,11 @@ export type AgentMarkProps = Omit<ComponentProps<"span">, "children"> & {
 
 /** An agent client's mark, named by the client, in the color of the text around it. */
 export function AgentMark({ agent, showName = false, className, ...props }: AgentMarkProps) {
+  const mark = Object.hasOwn(marks, agent) ? marks[agent] : undefined;
   return (
     <span className={cn("inline-flex items-center gap-2", className)} {...props}>
-      <span aria-hidden className="size-5.5 shrink-0 bg-current mask-contain mask-center mask-no-repeat" style={{ maskImage: `url("${marks[agent]}")` }} />
-      <span className={showName ? undefined : "sr-only"}>{agent}</span>
+      {mark ? <span aria-hidden className="size-5.5 shrink-0 bg-current mask-contain mask-center mask-no-repeat" style={{ maskImage: `url("${mark}")` }} /> : null}
+      <span className={showName || !mark ? undefined : "sr-only"}>{agent}</span>
     </span>
   );
 }
