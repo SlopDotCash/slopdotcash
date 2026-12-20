@@ -45,6 +45,12 @@ describe("pnpm workspace flow hash pattern (spec/governance.md, \"Story: Complet
       expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two"]);
       fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/{literal\n  - packages/two\n");
       expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two", "packages/{literal"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "foo:\n  bar: baz\n  packages: [nested/ghost]\npackages: [packages/two]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "foo:\n  bar: baz\n  packages:\n    - nested/ghost\npackages: [packages/two]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "items:\n  - name: x\n    packages: [nested/ghost]\npackages: [packages/two]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two"]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
