@@ -1,0 +1,20 @@
+// spec/points/profiles.md, "A profile census carries the counts of removed repositories forward"
+import { assert, it } from "@effect/vitest"
+import { extendPublishedProfiles } from "../src/profiles/extend.vibe"
+import type { ProfileIndex } from "../src/profiles/shape.vibe"
+
+it.effect('a repository named twice among the targets is extended once (spec/points/profiles.md, "A profile census carries the counts of removed repositories forward")', () => effect {
+  const census: ProfileIndex = {
+    schemaVersion: "1",
+    startedAt: "2026-12-01T00:00:00.000Z",
+    generatedAt: "2026-12-02T00:00:00.000Z",
+    repositories: [{ repository: "ada/widgets", count: 0, excluded: 0 }],
+    people: [],
+  }
+  const identity = { historical: () => true, canonical: () => undefined }
+  const extended = try extendPublishedProfiles(census, ["ada/widgets", "ada/gadgets", "ada/gadgets"], identity)
+  try Effect.try(() => assert.deepStrictEqual(
+    { added: extended.added, repositories: extended.census.repositories.map((row) => row.repository) },
+    { added: ["ada/gadgets"], repositories: ["ada/widgets", "ada/gadgets"] },
+  ))
+})
