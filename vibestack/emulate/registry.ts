@@ -935,8 +935,40 @@ function parseFoundrySrcDir(root: string): string {
   if (!fs.existsSync(foundryPath)) return "src";
   try {
     const text = fs.readFileSync(foundryPath, "utf8");
-    const match = /^\s*(?:(?:profile|"profile"|'profile')\s*\.\s*(?:default|"default"|'default')\s*\.\s*)?(?:src|"src"|'src')\s*=\s*["']([^"']+)["']/m.exec(text);
-    if (match?.[1]?.trim()) return normalizeRelPosix(match[1].trim());
+    let section: string | null = null;
+    let fallback: string | undefined;
+    for (const line of text.split(/\r?\n/)) {
+      const header = /^\s*\[\s*(.+?)\s*\]\s*(?:#.*)?$/.exec(line);
+      if (header) {
+        const segments: string[] = [];
+        let current = "";
+        let quote = "";
+        for (const ch of header[1]!) {
+          if (quote) {
+            if (ch === quote) quote = "";
+            else current += ch;
+          } else if (ch === '"' || ch === "'") {
+            quote = ch;
+          } else if (ch === ".") {
+            segments.push(current.trim());
+            current = "";
+          } else {
+            current += ch;
+          }
+        }
+        segments.push(current.trim());
+        section = segments.join(".");
+        continue;
+      }
+      const dotted = /^\s*(?:profile|"profile"|'profile')\s*\.\s*(?:default|"default"|'default')\s*\.\s*(?:src|"src"|'src')\s*=\s*["']([^"']+)["']/.exec(line);
+      if (dotted?.[1]?.trim()) return normalizeRelPosix(dotted[1].trim());
+      const bare = /^\s*(?:src|"src"|'src')\s*=\s*["']([^"']+)["']/.exec(line);
+      if (bare?.[1]?.trim()) {
+        if (section === "profile.default") return normalizeRelPosix(bare[1].trim());
+        if (section === null && fallback === undefined) fallback = normalizeRelPosix(bare[1].trim());
+      }
+    }
+    if (fallback) return fallback;
   } catch { /* ignore unreadable foundry.toml */ }
   return "src";
 }
