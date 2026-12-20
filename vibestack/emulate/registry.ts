@@ -970,8 +970,22 @@ function parseSwiftPackageTargetDirs(root: string): string[] {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/^\s*\/\/.*$/gm, "");
     const dirs: string[] = [];
-    for (const target of text.matchAll(/\.(?:executableTarget|target)\s*\(([^)]*)\)/g)) {
-      const dir = /\bpath\s*:\s*"([^"]+)"/.exec(target[1]!)?.[1]?.trim();
+    for (const target of text.matchAll(/\.(?:executableTarget|target)\s*\(/g)) {
+      const start = target.index + target[0].length;
+      let depth = 1;
+      let inString = false;
+      let end = start;
+      for (; end < text.length && depth > 0; end++) {
+        const ch = text[end]!;
+        if (inString) {
+          if (ch === "\\") end++;
+          else if (ch === '"') inString = false;
+        } else if (ch === '"') inString = true;
+        else if (ch === "(") depth++;
+        else if (ch === ")") depth--;
+      }
+      const args = text.slice(start, depth === 0 ? end - 1 : end);
+      const dir = /\bpath\s*:\s*"([^"]+)"/.exec(args)?.[1]?.trim();
       if (!dir) continue;
       const rel = normalizeRelPosix(dir);
       if (rel && !rel.startsWith("..")) dirs.push(rel);
