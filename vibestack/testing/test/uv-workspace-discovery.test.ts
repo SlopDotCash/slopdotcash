@@ -1,0 +1,38 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("uv workspace discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers uv workspace members and honours the exclude list", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-ws-"));
+    try {
+      for (const member of ["one", "two", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      fs.mkdirSync(path.join(root, "libs", "data"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "data", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv.workspace]\nmembers = [".", "libs/*"]\nexclude = ["libs/skip"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv.workspace]\nmembers = ["libs/*", "libs/one", "libs/o*"]\nexclude = ["libs/skip"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-outside-"));
+      try {
+        fs.writeFileSync(path.join(outside, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(outside, "pyproject.toml"), '[project]\nname = "evil"\n');
+        fs.symlinkSync(outside, path.join(root, "libs", "evil"), "dir");
+        expect(auditExternalServices(root).scannedFiles).toBe(2);
+      } finally {
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
