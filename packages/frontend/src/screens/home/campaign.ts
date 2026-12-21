@@ -11,6 +11,10 @@ export interface CampaignFrame {
   readonly phase: CampaignPhase;
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+const graphemesOf = (text: string): string[] => [...graphemes.segment(text)].map((part) => part.segment);
+
 export interface CampaignTick {
   readonly delayMs: number;
   readonly next: CampaignFrame;
@@ -23,7 +27,7 @@ export function actionOf(campaign: Campaign, frame: CampaignFrame): string {
 
 /** @throws {never} */
 export function firstFrameOf(campaign: Campaign): CampaignFrame {
-  return { action: 0, characters: actionOf(campaign, { action: 0, characters: 0, phase: "holding" }).length, phase: "holding" };
+  return { action: 0, characters: graphemesOf(actionOf(campaign, { action: 0, characters: 0, phase: "holding" })).length, phase: "holding" };
 }
 
 /** @throws {never} */
@@ -36,7 +40,7 @@ export function campaignTick(campaign: Campaign, frame: CampaignFrame): Campaign
         ? { delayMs: heroDeleteMs, next: { ...frame, characters: frame.characters - 1 } }
         : { delayMs: heroGapMs, next: { action: (frame.action + 1) % campaign.actions.length, characters: 0, phase: "typing" } };
     case "typing":
-      return frame.characters < actionOf(campaign, frame).length
+      return frame.characters < graphemesOf(actionOf(campaign, frame)).length
         ? { delayMs: heroTypeMs, next: { ...frame, characters: frame.characters + 1 } }
         : { delayMs: 1, next: { ...frame, phase: "holding" } };
     default: {
@@ -48,5 +52,5 @@ export function campaignTick(campaign: Campaign, frame: CampaignFrame): Campaign
 
 /** @throws {never} */
 export function animatedHeading(campaign: Campaign, frame: CampaignFrame): string {
-  return `${campaign.lead} ${actionOf(campaign, frame).slice(0, frame.characters)}`;
+  return `${campaign.lead} ${graphemesOf(actionOf(campaign, frame)).slice(0, frame.characters).join("")}`;
 }
