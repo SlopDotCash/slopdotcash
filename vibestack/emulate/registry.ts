@@ -962,6 +962,86 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseDenoWorkspaceDirs(root: string): string[] {
+  for (const name of ["deno.json", "deno.jsonc"]) {
+    const denoPath = path.join(root, name);
+    if (!fs.existsSync(denoPath)) continue;
+    try {
+      const raw = fs.readFileSync(denoPath, "utf8");
+      let text = "";
+      let inString = false;
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i]!;
+        if (inString) {
+          text += ch;
+          if (ch === "\\" && i + 1 < raw.length) text += raw[++i];
+          else if (ch === '"') inString = false;
+          continue;
+        }
+        if (ch === '"') { inString = true; text += ch; continue; }
+        if (ch === "/" && raw[i + 1] === "/") {
+          while (i < raw.length && raw[i] !== "\n") i++;
+          text += "\n";
+          continue;
+        }
+        if (ch === "/" && raw[i + 1] === "*") {
+          i += 2;
+          while (i < raw.length && !(raw[i] === "*" && raw[i + 1] === "/")) i++;
+          i++;
+          continue;
+        }
+        if (ch === ",") {
+          let j = i + 1;
+          for (;;) {
+            while (j < raw.length && /\s/.test(raw[j]!)) j++;
+            if (raw[j] === "/" && raw[j + 1] === "/") {
+              while (j < raw.length && raw[j] !== "\n") j++;
+            } else if (raw[j] === "/" && raw[j + 1] === "*") {
+              j += 2;
+              while (j < raw.length && !(raw[j] === "*" && raw[j + 1] === "/")) j++;
+              j += 2;
+            } else break;
+          }
+          if (raw[j] === "]" || raw[j] === "}") continue;
+        }
+        text += ch;
+      }
+      const parsed = JSON.parse(text) as { workspace?: unknown };
+      if (!Array.isArray(parsed.workspace) || parsed.workspace.length === 0) continue;
+      const includes: string[] = [];
+      for (const entry of parsed.workspace) {
+        if (typeof entry !== "string") continue;
+        const val = entry.trim();
+        const rel = normalizeRelPosix(val);
+        if (!rel || rel === "." || rel.startsWith("/") || /^[A-Za-z]:[\\/]/.test(rel) || rel.split("/").includes("..")) continue;
+        includes.push(rel);
+      }
+      const dirs = new Set<string>();
+      for (const pat of includes) {
+        const isGlob = /[*?[]/.test(pat);
+        for (const dir of expandWorkspacePattern(root, pat)) {
+          if (isGlob && !["deno.json", "deno.jsonc", "package.json"].some((name) => fs.existsSync(path.join(root, dir, name)))) continue;
+          if (insideRootReal(root, dir)) dirs.add(dir);
+        }
+      }
+      return [...dirs].sort();
+    } catch {
+      continue;
+    }
+  }
+  return [];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -977,7 +1057,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && insideRootReal(root, norm)) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
@@ -1049,6 +1129,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const denoDir of parseDenoWorkspaceDirs(root)) {
+    candidate(denoDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
