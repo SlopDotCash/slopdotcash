@@ -7,6 +7,7 @@ import { projectionFiles } from "../../src/publication/projections.vibe";
 import { historyText, snapshotFile } from "./u9/fixtures.ts";
 
 export { acceptedReviewHistoryJson, registryAnswer, registryOrigin, repositoryRegistry, served, type Served } from "./catchup3-e1/world.ts";
+export { type AddedItems, addRepository, addedRepository } from "./delta/world.ts";
 export * from "./u5/github.ts";
 
 export interface PublishedFile {

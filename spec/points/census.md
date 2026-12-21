@@ -708,7 +708,17 @@ raised refuses nothing. The one-in-fifty audit and the weekly full read
 still catch a saved answer the new code would read differently. The registry
 digest covers each collected repository's id, owner, name, node id,
 integration branch, project and aliases, so an edited description refuses
-nothing. The file is written and read in parts, with an item held in several
+nothing. Operator decision, 21 December 2026: when the digests differ and the
+only difference is that repositories were added, the base is still used,
+because listing one repository cost a full read of all of them. The run proves
+it from the registry the base itself holds: that registry's own digest is the
+one recorded for the base, every repository in it is registered now with the
+same id, owner, name, node id, integration branch, project and aliases, and the
+base holds a collection for each. An added repository may share no node id, id,
+name or alias with one the base knows. The order repositories are listed in
+decides nothing. A repository that was removed, renamed, moved to another
+branch or project, or given another node id or alias, alone or beside an
+addition, still reads everything. The file is written and read in parts, with an item held in several
 lists written once, so its size is not bounded by the longest text the runtime
 can hold. A base the
 run cannot decode is not used either, and assembly, scoring, attribution and
@@ -716,20 +726,30 @@ value rules are unchanged by it.
 
 ```quint
 pure val baseMaxAgeMs = 691200000
+type RegistryRelation = RegistrySame | RegistryOnlyAdded | RegistryChanged
+pure def registryRelation(everyBaseRepositoryKept: bool, anyAdded: bool, addedAreNew: bool): RegistryRelation =
+  if (not(everyBaseRepositoryKept)) RegistryChanged
+  else if (not(anyAdded)) RegistrySame
+  else if (addedAreNew) RegistryOnlyAdded
+  else RegistryChanged
+pure def lawAnyOtherRegistryChangeIsAChange(anyAdded: bool, addedAreNew: bool): bool =
+  registryRelation(false, anyAdded, addedAreNew) == RegistryChanged
+pure def lawAddedRepositoryIsNeverOneTheBaseKnows(everyBaseRepositoryKept: bool): bool =
+  registryRelation(everyBaseRepositoryKept, true, false) == RegistryChanged
 type BaseVerdict = BaseFromFuture | BaseUsable | BaseTooOld | BaseRulesChanged | BaseRegistryChanged
-pure def baseVerdict(ageMs: int, rulesSame: bool, registrySame: bool): BaseVerdict =
+pure def baseVerdict(ageMs: int, rulesSame: bool, registry: RegistryRelation): BaseVerdict =
   if (ageMs < 0) BaseFromFuture
   else if (ageMs > baseMaxAgeMs) BaseTooOld
   else if (not(rulesSame)) BaseRulesChanged
-  else if (not(registrySame)) BaseRegistryChanged
+  else if (registry == RegistryChanged) BaseRegistryChanged
   else BaseUsable
-pure def lawBaseUsableOnlyWhenEverythingMatches(ageMs: int, rulesSame: bool, registrySame: bool): bool =
-  baseVerdict(ageMs, rulesSame, registrySame) == BaseUsable implies
-    (ageMs >= 0 and ageMs <= baseMaxAgeMs and rulesSame and registrySame)
-pure def lawMatchingFreshBaseIsUsable(ageMs: int): bool =
-  (ageMs >= 0 and ageMs <= baseMaxAgeMs) implies baseVerdict(ageMs, true, true) == BaseUsable
-pure def lawOldBaseIsNeverUsable(ageMs: int, rulesSame: bool, registrySame: bool): bool =
-  ageMs > baseMaxAgeMs implies baseVerdict(ageMs, rulesSame, registrySame) == BaseTooOld
+pure def lawBaseUsableOnlyWhenEverythingMatches(ageMs: int, rulesSame: bool, registry: RegistryRelation): bool =
+  baseVerdict(ageMs, rulesSame, registry) == BaseUsable implies
+    (ageMs >= 0 and ageMs <= baseMaxAgeMs and rulesSame and registry != RegistryChanged)
+pure def lawMatchingFreshBaseIsUsable(ageMs: int, registry: RegistryRelation): bool =
+  (ageMs >= 0 and ageMs <= baseMaxAgeMs and registry != RegistryChanged) implies baseVerdict(ageMs, true, registry) == BaseUsable
+pure def lawOldBaseIsNeverUsable(ageMs: int, rulesSame: bool, registry: RegistryRelation): bool =
+  ageMs > baseMaxAgeMs implies baseVerdict(ageMs, rulesSame, registry) == BaseTooOld
 pure val ageMsValues = Set(-1000, 0, 691199000, 691200000, 691201000)
 ```
 
@@ -779,12 +799,22 @@ kept, and an open set needs no mark, because the next run compares it in full;
 a search that changes again also puts a marker for its range on the dirty
 list. Every search-range marker on the base's dirty list is listed again in
 full, and every item it finds that the base does not hold is read (operator
-decision, 12 December 2026).
+decision, 12 December 2026). A repository added to the registry since the base
+is read in full (operator decision, 21 December 2026): its merged and closed
+items are searched from the window's start, as a full read searches them, and
+every open item it lists is read. Those items are changed items like any
+other, so an item of another repository that names one, or that one names, is
+read again too. The run names the added repositories in one line. An added
+repository that GitHub answers with a node the base already holds, or that a
+second added one resolves to, stops the delta and the run reads everything.
 
 ```quint
 pure val deltaLookbackMs = 900000
 pure def changedSinceMs(producedAtMs: int, cutoffAtMs: int): int =
   (if (cutoffAtMs < producedAtMs) cutoffAtMs else producedAtMs) - deltaLookbackMs
+pure def acceptedSearchFromMs(added: bool, sinceMs: int, windowFromMs: int): int = if (added) windowFromMs else sinceMs
+pure def lawAddedRepositoryIsSearchedFromTheWindowStart(sinceMs: int, windowFromMs: int): bool =
+  acceptedSearchFromMs(true, sinceMs, windowFromMs) == windowFromMs
 type ListingOutcome = ListingComplete | ListingRepeated | ListingDirty
 pure def listingOutcome(attempt: int, countChanged: bool): ListingOutcome =
   if (not(countChanged)) ListingComplete else if (attempt < 2) ListingRepeated else ListingDirty
@@ -797,6 +827,8 @@ pure def lawListingRepeatsOnlyOnce(attempt: int, countChanged: bool): bool =
 pure def lawUnchangedCountCompletes(attempt: int): bool = listingOutcome(attempt, false) == ListingComplete
 pure val producedAtMsValues = Set(0, 900000, 1765519200000)
 pure val cutoffAtMsValues = Set(0, 900000, 1765519100000, 1765519200000)
+pure val sinceMsValues = Set(0, 1765519200000)
+pure val windowFromMsValues = Set(0, 1762495200000)
 ```
 
 ### A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window
@@ -1021,12 +1053,14 @@ could not write its reread list; the run says "discarded after an audit
 mismatch" and never removes the marker itself, the runner does when it makes a
 new base current), when the base's reread list cannot be read, when
 the base is not usable (older than 8 days, a
-last full read in the future, or another rules or registry digest),
+last full read in the future, another rules digest, or a registry that
+changed in any way but added repositories),
 when the base lacks a section the delta needs (its saved acceptance answers,
 or a saved decision in an older shape, which is then simply not reused), and
 when the delta stops itself (more than six rounds or 80,000 items read again,
 or a repository whose node id on GitHub is not the one the registry records,
-which a full read does not compare unless the repository was renamed).
+which a full read does not compare unless the repository was renamed, or an
+added repository whose node the base already holds).
 A delta or verify run that read everything records `full` everywhere it
 records a mode. The
 code digest of a base is the collection memo's code digest, and its rules
