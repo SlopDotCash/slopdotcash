@@ -4,6 +4,7 @@ import { type ChangedFile, type FileChange, type ReadyReason, largeDeletionLines
 import { neutralize } from "../publish/text.ts";
 
 const ci = "CI or GitHub settings";
+const build = "a build recipe";
 const dependencies = "a dependency manifest or lockfile";
 const payments = "contracts or payment code";
 const policy = "a skill, agent or policy file";
@@ -46,6 +47,7 @@ const fileNames: ReadonlyMap<string, string> = new Map([
     ".cursorrules", ".windsurfrules",
   ].map((name) => [name, policy] as const),
   ...["spec.md", "vibestack.json", "lemmascript.json"].map((name) => [name, vibestack] as const),
+  ...["makefile", "gnumakefile", "justfile", "rakefile", "cmakelists.txt", "meson.build", "earthfile"].map((name) => [name, build] as const),
   ["slop-project.json", manifest],
   ["slopbot.json", manifest],
   ["security.md", security],
