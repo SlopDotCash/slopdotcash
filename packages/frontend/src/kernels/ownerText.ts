@@ -1,16 +1,11 @@
 // spec/frontend/projections.md, "A month that is not Funded says it is unfunded, and an owner's own text adds no amount"
-// An unambiguous amount: grouped, decimal, or k/m/b-suffixed. A bare count
-// after a currency word or ticker ("EPYH 2 roadmap") is not an amount and
-// must not delete the owner's sentence; a year-sized integer is only kept
-// in a date-like roadmap context ("USD 2026 roadmap"), not in a payout
-// claim ("We pay USD 2026 a month.").
 const AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\d+\.\d+)`;
 const CURRENCY_AMOUNT = new RegExp(
   String.raw`[$€£¥]\s*\d` +
     String.raw`|\d[\d,.]*\s*[kmb]?\s*(?:usd[a-z]?|dollars?|bucks)\b` +
-    String.raw`|(?<!\b(?:version|range)\s+(?:\d+\s*[-–—]\s*)?)(?<!\d)(?:${AMOUNT}|\d+)\s*[$€£¥]` +
-    String.raw`|\busd[tcgespd]?(?![a-z])\s*\$?\s*(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)\d+(?!\d)(?!\s*\/\s*\d)(?!\s+(?:ways|roadmap)\b))(?![a-z0-9])` +
-    String.raw`|\b(?:dollars?|bucks)\s*\$?\s*(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)\d+(?!\d)(?!\s*\/\s*\d)(?!\s+(?:ways|roadmap)\b))(?![a-z0-9])`,
+    String.raw`|(?<!\b(?:version|range)\s*[:#-]?\s*(?:\d+\s*[-–—]\s*)?)(?<!\d)(?:${AMOUNT}|\d+)\s*[$€£¥]` +
+    String.raw`|\busd[tcgespd]?(?![a-z])\s*\$?\s*(?:${AMOUNT}|(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded)\b[^.!?]*)\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:a|per)\s+\w)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:monthly|weekly|daily)\b))` +
+    String.raw`|\b(?:dollars?|bucks)\s*\$?\s*(?:${AMOUNT}|(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded)\b[^.!?]*)\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:a|per)\s+\w)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:monthly|weekly|daily)\b))`,
   "iu",
 );
 
@@ -19,7 +14,7 @@ function statesAmount(sentence: string, symbol: string | undefined): boolean {
   if (CURRENCY_AMOUNT.test(sentence)) return true;
   if (symbol === undefined || !/^[a-z0-9]+$/iu.test(symbol)) return false;
   return new RegExp(
-    String.raw`\d[\d,.]*\s*[kmb]?\s*\$?${symbol}\b|(?<![\w$])\$?${symbol}\s+(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)\d+(?!\d)(?!\s*\/\s*\d)(?!\s+(?:ways|roadmap)\b))(?![a-z0-9])\b`,
+    String.raw`\d[\d,.]*\s*[kmb]?\s*\$?${symbol}\b|(?<![\w$])\$?${symbol}\s+(?:${AMOUNT}|(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded)\b[^.!?]*)\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:a|per)\s+\w)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:monthly|weekly|daily)\b))\b`,
     "iu",
   ).test(sentence);
 }
