@@ -219,7 +219,8 @@ export function shownPool(project: ShownProject, funding: PoolFunding): ShownPro
 /** @throws {never} */
 export function contributionRepository(project: Pick<ShownProject, "repositories">): string | undefined {
   const target = project.repositories[0];
-  return target?.aliases?.at(-1) ?? target?.id;
+  const alias = [...(target?.aliases ?? [])].reverse().map((name) => name.trim()).find((name) => name !== "");
+  return alias ?? target?.id;
 }
 
 /** @throws {never} */
