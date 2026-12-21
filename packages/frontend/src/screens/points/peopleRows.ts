@@ -32,10 +32,14 @@ export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMa
 /** @throws {never} */
 export function listedPeople(census: ProfileIndex | undefined, members: ReadonlyArray<Person> | undefined): ReadonlyArray<ListedPerson> {
   const byId = new Map<string, ListedPerson>();
-  for (const person of census?.people ?? []) byId.set(person.id, { id: person.id, login: person.login, merged: profileCounts(person).merged });
+  for (const person of census?.people ?? []) {
+    const id = person.id.trim();
+    byId.set(id, { id, login: person.login, merged: profileCounts(person).merged });
+  }
   for (const member of members ?? []) {
-    const known = byId.get(member.actor.id);
-    byId.set(member.actor.id, { id: member.actor.id, login: known?.login ?? member.actor.login, merged: known?.merged ?? null, member });
+    const id = member.actor.id.trim();
+    const known = byId.get(id);
+    byId.set(id, { id, login: known?.login ?? member.actor.login, merged: known?.merged ?? null, member });
   }
   return [...byId.values()].sort((left, right) => left.login.localeCompare(right.login));
 }
