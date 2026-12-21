@@ -930,13 +930,80 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
   return [...dirs].sort();
 }
 
+function unescapeTomlBasicDotted(value: string): string {
+  return value.replace(/\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)/gs, (_match, esc: string) => {
+    if (esc.startsWith("u") || esc.startsWith("U")) {
+      const code = Number.parseInt(esc.slice(1), 16);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : esc;
+    }
+    const table: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", e: "\x1b" };
+    return table[esc] ?? esc;
+  });
+}
+
 function parseFoundrySrcDir(root: string): string {
   const foundryPath = path.join(root, "foundry.toml");
   if (!fs.existsSync(foundryPath)) return "src";
   try {
     const text = fs.readFileSync(foundryPath, "utf8");
-    const match = /^\s*src\s*=\s*["']([^"']+)["']/m.exec(text);
-    if (match?.[1]?.trim()) return normalizeRelPosix(match[1].trim());
+    let section: string | null = null;
+    let fallback: string | undefined;
+    let defaultSrc: string | undefined;
+    let duplicate = false;
+    const noteDefault = (value: string): void => {
+      if (defaultSrc !== undefined) duplicate = true;
+      else defaultSrc = value;
+    };
+    for (const line of text.split(/\r?\n/)) {
+      const header = /^\s*\[\s*(.+?)\s*\]\s*(?:#.*)?$/.exec(line);
+      if (header) {
+        const segments: string[] = [];
+        let current = "";
+        let quote = "";
+        let segBasic = false;
+        const pushSeg = (): void => {
+          const seg = current.trim();
+          segments.push(segBasic ? unescapeTomlBasicDotted(seg) : seg);
+          current = "";
+          segBasic = false;
+        };
+        for (const ch of header[1]!) {
+          if (quote) {
+            if (ch === quote) quote = "";
+            else current += ch;
+          } else if (ch === '"' || ch === "'") {
+            quote = ch;
+            if (ch === '"' && current.trim() === "") segBasic = true;
+          } else if (ch === ".") {
+            pushSeg();
+          } else {
+            current += ch;
+          }
+        }
+        pushSeg();
+        section = segments.join("\u0000");
+        continue;
+      }
+      const seg = (name: string): string => `(?:${name}|"${name.split("").map((c) => `(?:${c}|\\\\u00${c.charCodeAt(0).toString(16).padStart(2, "0")})`).join("")}"|'${name}')`;
+      const valueRe = (key: string): RegExp => new RegExp(`^\\s*${key}\\s*=\\s*(["'])((?:\\\\.|[^"'\\\\])+)\\1`);
+      const decoded = (m: RegExpExecArray | null): string | undefined => {
+        const raw = m?.[2]?.trim();
+        if (!raw) return undefined;
+        return normalizeRelPosix(m![1] === '"' ? unescapeTomlBasicDotted(raw) : raw);
+      };
+      const dottedVal = section === null ? decoded(valueRe(`${seg("profile")}\\s*\\.\\s*${seg("default")}\\s*\\.\\s*${seg("src")}`).exec(line)) : undefined;
+      if (dottedVal) noteDefault(dottedVal);
+      const nestedVal = section === "profile" ? decoded(valueRe(`${seg("default")}\\s*\\.\\s*${seg("src")}`).exec(line)) : undefined;
+      if (nestedVal) noteDefault(nestedVal);
+      const bareVal = decoded(valueRe(seg("src")).exec(line));
+      if (bareVal) {
+        if (section === "profile\u0000default") noteDefault(bareVal);
+        if (section === null && fallback === undefined) fallback = bareVal;
+      }
+    }
+    if (duplicate) return "src";
+    if (defaultSrc) return defaultSrc;
+    if (fallback) return fallback;
   } catch { /* ignore unreadable foundry.toml */ }
   return "src";
 }
