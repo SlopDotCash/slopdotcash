@@ -88,11 +88,40 @@ export function withoutMarkup(text: string): string {
 }
 
 /** @throws {never} */
+export function isSubstanceSpace(code: number): boolean {
+  return (code >= 9 && code <= 13) || code === 32 || code === 160 || code === 5760 || (code >= 8192 && code <= 8202)
+    || code === 8232 || code === 8233 || code === 8239 || code === 8287 || code === 12288 || code === 65279;
+}
+
+/** @throws {never} */
+export function withCollapsedSpaces(text: string): string {
+  //@ ensures \result.length <= text.length
+  let out = "";
+  let pending = false;
+  let i = 0;
+  while (i < text.length) {
+    //@ invariant 0 <= i && i <= text.length
+    //@ invariant out.length <= i
+    if (isSubstanceSpace(text.charCodeAt(i))) {
+      pending = out.length > 0;
+    } else {
+      if (pending) {
+        out = out + " ";
+        pending = false;
+      }
+      out = out + text.slice(i, i + 1);
+    }
+    i = i + 1;
+  }
+  return out;
+}
+
+/** @throws {never} */
 export function substantiveLength(body: string): number {
   //@ ensures \result >= 0
   const uncommented = withoutHtmlComments(body);
   const cleaned = withoutMarkup(uncommented);
-  return cleaned.trim().length;
+  return withCollapsedSpaces(cleaned).length;
 }
 
 /** @throws {never} */
