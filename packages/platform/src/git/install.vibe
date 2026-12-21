@@ -1,4 +1,5 @@
 // spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
+import { boundedBytes } from "../browser.vibe"
 import { lossyText, sha256Of, textBytes } from "./bytes.ts"
 import { MERGE_GIT_VERSION, refused } from "./model.vibe"
 import { type Environment, runCommand, runInherited } from "./process.vibe"
@@ -38,16 +39,17 @@ export effect function verifyPinnedGitInstallation(binary: string, env: Environm
   return version
 }
 
-effect function pinnedArchive() {
+export const MAX_PINNED_ARCHIVE = 64 * 1024 * 1024
+
+export effect function pinnedArchive(limitBytes: number = MAX_PINNED_ARCHIVE, seconds: number = 60) {
   const client = try HttpClient.HttpClient
-  const response = timeout(provideService(client.get(PINNED_GIT_SOURCE), FetchHttpClient.RequestInit, { redirect: "error" }), "60 seconds") catch effect () => {
+  const bytes = timeout(effect {
+    const response = try provideService(client.get(PINNED_GIT_SOURCE), FetchHttpClient.RequestInit, { redirect: "error" })
+    if (response.status < 200 || response.status > 299) throw refused("Pinned Git archive unavailable")
+    return try boundedBytes(response, limitBytes, "the pinned Git archive")
+  }, Duration.seconds(seconds)) catch effect () => {
     throw refused("Pinned Git archive unavailable")
   }
-  if (response.status < 200 || response.status > 299) throw refused("Pinned Git archive unavailable")
-  const body = response.arrayBuffer catch effect () => {
-    throw refused("Pinned Git archive unavailable")
-  }
-  const bytes = new Uint8Array(body)
   if (sha256Of(bytes) !== PINNED_GIT_SHA256) throw refused("Pinned Git archive checksum mismatch")
   return bytes
 }
