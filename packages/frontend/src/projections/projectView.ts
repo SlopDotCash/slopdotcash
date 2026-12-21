@@ -236,8 +236,8 @@ export function cycleBounds(cycleId: string): { readonly from: number; readonly 
 }
 
 function prizeLimitsOf(project: ProjectTerms): PrizeLimits | undefined {
-  const event = project.reward.kind === "external-prize-share" ? project.reward.event : undefined;
-  return event === undefined ? undefined : { startsAt: Date.parse(project.rewardStartAt), deadline: Date.parse(event.deadlineAt), founder: event.founderGithubId };
+  const event = project.reward.kind.trim().toLowerCase() === "external-prize-share" ? (project.reward as ExternalPrizeTerms).event : undefined;
+  return event === undefined ? undefined : { startsAt: Date.parse(project.rewardStartAt.trim()), deadline: Date.parse(event.deadlineAt.trim()), founder: event.founderGithubId.trim() };
 }
 
 /** @throws {RangeError} */
@@ -502,8 +502,11 @@ function prizeSharesOf(terms: ExternalPrizeTerms, leaders: ReadonlyArray<Weighte
 /** @throws {RangeError} */
 export function eventStandingRows(project: ProjectTerms, contributors: ReadonlyArray<EventContributor>): ReadonlyArray<EventStandingRow> {
   const prize = prizeLimitsOf(project);
-  if (project.reward.kind !== "external-prize-share" || prize === undefined) return [];
-  const rows = contributors.map((contributor) => ({ ...contributor, earns: earnsFromPrize(prize, contributor.githubId) }));
+  if (project.reward.kind.trim().toLowerCase() !== "external-prize-share" || prize === undefined) return [];
+  const rows = contributors.map((contributor) => {
+    const githubId = contributor.githubId.trim();
+    return { ...contributor, githubId, login: contributor.login.trim(), earns: earnsFromPrize(prize, githubId) };
+  });
   const { shares } = prizeSharesOf(project.reward, rows.map((row) => ({ actor: { id: row.githubId, login: row.login }, weight: row.earns ? BigInt(row.points) : 0n })));
   const totals = rows.map((row) => row.points);
   return rows.map((row, index) => ({ ...row, rank: rankAt(totals, row.points), sharePartsPerMillion: shares[index] }));
