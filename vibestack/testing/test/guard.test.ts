@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites password-manager and secrets tools", () => {
+describe("shellWrites password-manager and secrets tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a password-manager or secrets tool writes, as shellWrites is specified to count every file a shell command line writes", () => {
     const cases: [string, string[]][] = [
     ["pass init ABC123", ["/repo"]],
