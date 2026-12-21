@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { definitionProblem } from "../src/projects/owner/definition.ts";
+import { definitionProblem, historicalDefinitionProblem, transitionProblem } from "../src/projects/owner/definition.ts";
 
 function projectWithAlias(alias: string | undefined) {
   const repository: Record<string, unknown> = {
@@ -120,4 +120,96 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://example.org./"), {})).toBeUndefined();
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+});
+
+it('rejects the Solana native sentinel as a direct funding address (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  const base = projectWithAlias(undefined);
+  const route = (address: string) => ({ address, asset: "USDC", effectiveAt: "2026-11-01T00:00:00.000Z", network: "solana", replacedAt: null });
+  const withRoute = (address: string) => ({ ...base, funding: { ...base.funding, addresses: [route(address)] } });
+  expect(definitionProblem(withRoute("11111111111111111111111111111111"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(withRoute("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), {})).toBeUndefined();
+});
+
+it('rejects the EVM router native sentinel as a direct funding address (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  const base = projectWithAlias(undefined);
+  const route = (network: string, address: string) => ({ address, asset: "USDC", effectiveAt: "2026-11-01T00:00:00.000Z", network, replacedAt: null });
+  const withRoute = (network: string, address: string) => ({ ...base, funding: { ...base.funding, addresses: [route(network, address)] } });
+  expect(definitionProblem(withRoute("base", "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(withRoute("ethereum", "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(withRoute("base", "0x1111111111111111111111111111111111111111"), {})).toBeUndefined();
+});
+
+it('allows a saved EVM router sentinel funding route to rotate to a valid successor (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const project = projectWithAlias(undefined);
+  const rotationAt = "2026-12-01T00:00:00.000Z";
+  const priorRoute = { address: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", asset: "USDC", network: "base", effectiveAt: "2026-11-01T00:00:00.000Z", replacedAt: null };
+  const previous = { ...project, funding: { ...project.funding, addresses: [priorRoute] } };
+  const next = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: rotationAt },
+        { ...priorRoute, address: "0x1111111111111111111111111111111111111111", effectiveAt: rotationAt },
+      ],
+    },
+  };
+  expect(transitionProblem(previous, next, rotationAt, {})).toBeUndefined();
+  expect(definitionProblem(next, {})).toBeUndefined();
+  const closedOnly = { ...project, funding: { ...project.funding, addresses: [{ ...priorRoute, replacedAt: rotationAt }] } };
+  expect(definitionProblem(closedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(historicalDefinitionProblem(previous, {})).toBeUndefined();
+  expect(definitionProblem(previous, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+});
+
+it('allows a saved Solana sentinel funding route to rotate to a valid successor (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const project = projectWithAlias(undefined);
+  const rotationAt = "2026-12-01T00:00:00.000Z";
+  const priorRoute = { address: "1".repeat(32), asset: "USDC", network: "solana", effectiveAt: "2026-11-01T00:00:00.000Z", replacedAt: null };
+  const previous = { ...project, funding: { ...project.funding, addresses: [priorRoute] } };
+  const next = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: rotationAt },
+        { ...priorRoute, address: "1".repeat(31) + "2", effectiveAt: rotationAt },
+      ],
+    },
+  };
+  expect(transitionProblem(previous, next, rotationAt, {})).toBeUndefined();
+  expect(definitionProblem(next, {})).toBeUndefined();
+  const secondRotationAt = "2026-12-10T00:00:00.000Z";
+  const twiceRotated = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: rotationAt },
+        { ...priorRoute, address: "1".repeat(31) + "2", effectiveAt: rotationAt, replacedAt: secondRotationAt },
+        { ...priorRoute, address: "1".repeat(31) + "3", effectiveAt: secondRotationAt },
+      ],
+    },
+  };
+  expect(definitionProblem(twiceRotated, {})).toBeUndefined();
+  const closedOnly = { ...project, funding: { ...project.funding, addresses: [{ ...priorRoute, replacedAt: rotationAt }] } };
+  expect(definitionProblem(closedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  // A successor effective at the same instant in another serialisation
+  // still closes the sentinel; the successor's own non-canonical
+  // timestamp is then refused on its own field, not as a bad address.
+  const respelled = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: rotationAt },
+        { ...priorRoute, address: "1".repeat(31) + "2", effectiveAt: "2026-12-01T00:00:00Z" },
+      ],
+    },
+  };
+  expect(definitionProblem(respelled, {})).toMatch(/project\.funding\.addresses\[1\]\.effectiveAt is invalid/);
+  // The historical branch grandfathers a still-active stored sentinel
+  // route, while a fresh definition refuses it.
+  expect(historicalDefinitionProblem(previous, {})).toBeUndefined();
+  expect(definitionProblem(previous, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
 });
