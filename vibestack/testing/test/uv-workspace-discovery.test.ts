@@ -150,4 +150,18 @@ describe("uv workspace discovery (spec/governance.md, \"Story: Complete the appr
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("prunes an excluded member nested inside an included member", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-nested-exclude-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one", "archive"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "libs", "one", "pyproject.toml"), '[project]\nname = "one"\n');
+      fs.writeFileSync(path.join(root, "libs", "one", "archive", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "libs", "one", "archive", "pyproject.toml"), '[project]\nname = "archive"\n');
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv.workspace]\nmembers = ["libs/one", "libs/one/archive"]\nexclude = ["libs/one/archive"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
