@@ -454,7 +454,7 @@ export function hasClaimLine(body: string, review: boolean): boolean {
 
 /** @throws {never} */
 export function sameActor(left: Actor, right: Actor): boolean {
-  return left.id === right.id || left.login.toLowerCase() === right.login.toLowerCase();
+  return (left.id !== "" && left.id === right.id) || (left.login !== "" && left.login.toLowerCase() === right.login.toLowerCase());
 }
 
 /** @throws {never} */
