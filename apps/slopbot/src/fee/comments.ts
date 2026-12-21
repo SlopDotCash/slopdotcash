@@ -99,8 +99,10 @@ export function feeWays(options: ReadonlyArray<FeeOptionTerms>): FeeWay[] {
 export function unitsText(amount: string, decimals: number): string {
   const value = BigInt(amount);
   const unit = 10n ** BigInt(decimals);
-  const fraction = (value % unit).toString().padStart(decimals, "0").replace(/0+$/u, "");
-  return fraction === "" ? `${value / unit}` : `${value / unit}.${fraction}`;
+  const magnitude = value < 0n ? -value : value;
+  const fraction = (magnitude % unit).toString().padStart(decimals, "0").replace(/0+$/u, "");
+  const text = fraction === "" ? `${magnitude / unit}` : `${magnitude / unit}.${fraction}`;
+  return value < 0n ? `-${text}` : text;
 }
 
 function stableNames(ways: ReadonlyArray<FeeWay>): string {
