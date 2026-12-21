@@ -79,14 +79,22 @@ export interface VaultKeys {
 
 /** @throws {never} */
 export function vaultKeys(projectId: string, deployment: FundingDeployment, period: string): VaultKeys {
-  const target = `${deployment.network}:${deployment.vault}:${deployment.asset}`;
+  const address = (value: string): string => {
+    const trimmed = value.trim();
+    return /^0x/iu.test(trimmed) ? trimmed.toLowerCase() : trimmed;
+  };
+  const project = projectId.trim();
+  const month = period.trim();
+  const network = deployment.network.trim().toLowerCase();
+  const vault = address(deployment.vault);
+  const target = `${network}:${vault}:${address(deployment.asset)}`;
   return {
-    creation: `${storageKeys.vaultSetup.key}${projectId}`,
+    creation: `${storageKeys.vaultSetup.key}${project}`,
     transfer: `${storageKeys.vaultAction.key}${target}`,
     batch: `${storageKeys.vaultAction.key}${target}:batch`,
-    commitment: `${storageKeys.awardCommitment.key}${projectId}:${period}`,
-    setting: `${storageKeys.vaultMonthly.key}${deployment.network}:${deployment.vault}`,
-    release: `${storageKeys.monthlyRelease.key}${projectId}:${period}:${deployment.network}`,
+    commitment: `${storageKeys.awardCommitment.key}${project}:${month}`,
+    setting: `${storageKeys.vaultMonthly.key}${network}:${vault}`,
+    release: `${storageKeys.monthlyRelease.key}${project}:${month}:${network}`,
   };
 }
 
