@@ -125,9 +125,9 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     const snapshot = try decodeSnapshot((try promise(() => snapshotFile())).value)
     const full = labelled(snapshot, "full", "2026-10-01T05:53:00.000Z")
     const waiting = try september(tolerant, [full], [{ pullRequestId: "PR_left", repository: "elizaOS/eliza", occurredAt: "2026-09-30T23:59:59.999Z" }])
-    assert.deepStrictEqual(waiting, { closed: true, held: ["PR_left"], window: "no_batch" })
+    assert.deepStrictEqual(waiting, { closed: true, held: ["PR_left"], window: "held" })
     const cleared = try september(tolerant, [full, labelled(lateStrict(snapshot), "delta", "2026-10-01T05:55:00.000Z")], [], new Date(Date.parse(recordedAt) + 1000).toISOString())
-    assert.deepStrictEqual(cleared, { closed: true, held: [], window: "no_batch" })
+    assert.deepStrictEqual(cleared, { closed: true, held: [], window: "weights" })
   }, { timeout: 600_000 })
 
   it.effect(`A strict range recorded before a full or delta snapshot read days of a period does not cover that period: only strict ranges after the last overlapping marker in the batch's own list count, markers that do not touch the period change nothing, and markers recorded after a strict batch are not in its list (${rule}; spec/settlement/monthly.md, "A month is proposed only from a full read made after it ended, or from a strict batch")`, () => effect {
