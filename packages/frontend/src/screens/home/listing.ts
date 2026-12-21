@@ -95,7 +95,10 @@ export function bountyFundingLabel(bounty: NonNullable<ListedProject["securityBo
 
 /** @throws {never} */
 export function compactPrizeLabel(label: string): string {
-  return label.replace(/\$(\d{1,3}(?:,\d{3})+|\d+)(?![\d,.])/gu, (_amount, digits: string) => prizeCompact.format(BigInt(digits.replaceAll(",", ""))).toLowerCase());
+  return label.replace(/\$(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?![\d,.])/gu, (_amount, digits: string, cents?: string) => {
+    const totalCents = BigInt(digits.replaceAll(",", "")) * 100n + BigInt((cents ?? "0").padEnd(2, "0"));
+    return prizeCompact.format(Number(totalCents) / 100).toLowerCase();
+  });
 }
 
 /** @throws {never} */
