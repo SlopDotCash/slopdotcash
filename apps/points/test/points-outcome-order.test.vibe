@@ -1,0 +1,24 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { type Timed, outcomeOrder } from "../src/score/merges.vibe"
+
+const timed = (id: string, number: number, at: number) => ({ pull: { id, number }, at }) as unknown as Timed
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Merge outcomes tied on instant and pull number order by pull ID code units, not en collation (spec/points/window.md, "Story: Publish one complete window with exact counts"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const lower = timed("PR_aBc", 7, 1000)
+    const upper = timed("PR_Bcd", 7, 1000)
+    assert.isTrue("PR_aBc".localeCompare("PR_Bcd", "en") < 0)
+    assert.isTrue(outcomeOrder(upper, lower) < 0)
+    assert.isTrue(outcomeOrder(lower, upper) > 0)
+    assert.strictEqual(outcomeOrder(upper, upper), 0)
+    assert.deepStrictEqual([lower, upper].sort(outcomeOrder).map((item) => item.pull.id), [upper.pull.id, lower.pull.id])
+  })
+
+  it.effect('Merge outcome order still ranks by instant first and pull number second (spec/points/window.md, "Story: Publish one complete window with exact counts")', () => effect {
+    const tied = timed("PR_aBc", 7, 1000)
+    assert.isTrue(outcomeOrder(timed("PR_zzz", 1, 2000), tied) < 0)
+    assert.isTrue(outcomeOrder(timed("PR_zzz", 9, 1000), tied) < 0)
+    assert.isTrue(outcomeOrder(tied, timed("PR_zzz", 9, 1000)) > 0)
+  })
+})
