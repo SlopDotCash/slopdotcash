@@ -100,11 +100,11 @@ function headline(input: CommentInput) {
   return `**Slopbot review:** \`${verdict.category}\``
 }
 
-function blockedLine(input: CommentInput) {
-  const reason = input.blockedClose ?? "uncertain result"
+function blockedLine(input: CommentInput, echo: (text: string) => string) {
+  const reason = input.blockedClose === null ? "uncertain result" : echo(input.blockedClose)
   if (input.action === "hold" && input.reviewed.scope === "security") return `_Slopbot is not certain about this finding (${reason}), so a maintainer decides. This project is restricted: Slopbot adds no label and never closes this item._`
   if (input.action === "hold") return `_Slopbot is not certain about this finding (${reason}), so a maintainer decides first. If no maintainer acts within ${holdDays} days, Slopbot adds the \`${uncertainLabel}\` label only and keeps this verdict here. An uncertain finding never closes this item._`
-  return input.blockedClose === null ? "" : `_This item was not closed: ${input.blockedClose}._`
+  return input.blockedClose === null ? "" : `_This item was not closed: ${reason}._`
 }
 
 function penaltyLine(penalty: PenaltyNotice | undefined) {
@@ -135,7 +135,7 @@ export function commentBody(input: CommentInput): Composed {
     "",
     rules,
     "",
-    blockedLine(input),
+    blockedLine(input, echo),
     penaltyLine(input.penalty),
     "",
     "<details><summary>Review details</summary>",

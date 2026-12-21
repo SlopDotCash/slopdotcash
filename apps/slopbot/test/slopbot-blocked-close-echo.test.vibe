@@ -1,0 +1,19 @@
+// spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"
+import { assert, it } from "@effect/vitest"
+import { commentBody } from "../src/publish/comment.vibe"
+
+it("The blocked-close reason echoes a cited rule source neutralized, never raw", () => {
+  const source = "@victim https://example.com <b>[x](https://example.com)"
+  const composed = commentBody({
+    verdict: { category: "spam", confidence: 0.5, rule_refs: [], evidence: [], summary: "summary", limitations: [], objective_defect: null },
+    action: "hold",
+    blockedClose: `cited rule not found verbatim in ${source}`,
+    reviewed: { revision: "abc1234", policyDigest: "digest", limitations: [], scope: "contributor", defects: [] },
+    triage: undefined,
+    confirm: undefined,
+  })
+  assert.notInclude(composed.body, "@victim")
+  assert.notInclude(composed.body, "https://")
+  assert.notInclude(composed.body, "<b>")
+  assert.include(composed.body, "@​victim")
+})
