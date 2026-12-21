@@ -24,7 +24,8 @@ export type AuthorityDecision =
 /** @throws {never} */
 export function knownPermission(permission: string): boolean {
   //@ ensures \result === (permission === "admin" || permission === "write" || permission === "read" || permission === "none")
-  return permission === "admin" || permission === "write" || permission === "read" || permission === "none";
+  const value = permission.trim();
+  return value === "admin" || value === "write" || value === "read" || value === "none";
 }
 
 /** @throws {never} */
@@ -44,7 +45,7 @@ export function classifyAccessHeader(keys: string, installation: SetupText, id: 
     knownPermission(permission.value) &&
     role.kind !== "invalid"
   )
-    return { kind: "installed", id: id.value, permission: permission.value, role };
+    return { kind: "installed", id: id.value, permission: permission.value.trim(), role };
   return { kind: "malformed" };
 }
 
