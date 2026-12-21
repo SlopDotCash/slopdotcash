@@ -273,14 +273,12 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** One file-operation tool's arguments read as the tool reads them. */
 interface FsScan {
   operands: string[];
   options: Map<string, string[]>;
   flags: Set<string>;
 }
 
-/** Scan arguments past settings' values; `--out=gen/x`, `--out gen/x`, `-ogen/x`, `-out gen/x` and `--target:cs` read alike, and `--` ends the options. */
 function fsScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): FsScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -341,7 +339,6 @@ function fsScan(args: string[], takes: Record<string, number> = {}, optional: Se
   return { operands, options, flags };
 }
 
-/** A segment's command with a delegating runner taken off its front; a package script is not a file-operation tool. */
 function fsCommand(words: string[]): { words: string[]; extra: string[] } {
   const extra: string[] = [];
   let at = 0;
@@ -405,10 +402,8 @@ function fsCommand(words: string[]): { words: string[]; extra: string[] } {
   return { words: rest, extra };
 }
 
-/** Every value an option was given, under any of its spellings. */
 const fsNamed = ({ options }: FsScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
 
-/** A file a file-operation tool can be said to write: not stdout, a device, a URL, or a name only the shell can resolve. */
 function fsLocal(target: string | undefined): string | undefined {
   if (target === undefined || target === "" || target === "-" || target === "/dev/null"
     || target.startsWith("/dev/") || /^(?:stdout|stderr|null:)$/i.test(target) || target === "NULL"
@@ -417,33 +412,25 @@ function fsLocal(target: string | undefined): string | undefined {
   return target;
 }
 
-/** The usable targets among these, in order, each once. */
 const fsTargets = (targets: (string | undefined)[]) =>
   [...new Set(targets.map(fsLocal).filter((target): target is string => target !== undefined))];
 
-/** Whether a scan only asks for help or a version, or is a dry run; read from the scan, so a value spelling `--help` never suppresses a write. */
 const fsAsking = (scan: FsScan) =>
   ["help", "version", "dry-run", "dryrun"].some((name) => scan.flags.has(name));
 
-/** Whether the first word alone asks for help or a version. */
 const fsAskingFirst = (args: string[]) =>
   /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "");
 
-/** A file's base name. */
 const fsBase = (file: string) => file.split("/").at(-1) ?? file;
 
-/** Place `name` in `dir` unless it already carries a path there. */
 const fsPlace = (dir: string | undefined, name: string) =>
   dir === undefined || name.startsWith("/") ? name
     : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
 
-/** A file-operation tool that names no file this guard can count: it only prints, or writes where only it knows. */
 const FS_SILENT = (): string[] => [];
 
-/** Whether a destination names another machine: `host:path` or `user@host:path`, a slash before the colon staying local. */
 const fsRemote = (target: string) => /^[^/:]+:/.test(target) && !target.startsWith("./") && !target.startsWith("../");
 
-/** The files a copy-like tool writes: its destination, each source's name inside a target directory, and a backup beside it. */
 const fsCopy = (takes: Record<string, number>, options: {
   optional?: string[]; directory?: boolean; single?: boolean; remote?: boolean; silentFlags?: string[];
 } = {}) => (args: string[]): string[] => {
@@ -475,7 +462,6 @@ const fsCopy = (takes: Record<string, number>, options: {
     parents ? source.replace(/^\//, "") : fsBase(source.replace(/\/$/, "")))));
 };
 
-/** Every operand a tool rewrites in place, past the settings that take a value and any leading mode or owner word. */
 const fsInPlace = (takes: Record<string, number>, options: {
   optional?: string[]; skip?: number; reference?: boolean; silentFlags?: string[];
 } = {}) => (args: string[]): string[] => {
@@ -487,7 +473,6 @@ const fsInPlace = (takes: Record<string, number>, options: {
   return fsTargets(scan.operands.slice(skip));
 };
 
-/** The file an option names, past the tool's other settings' values. */
 const fsOption = (takes: Record<string, number>, outNames: string[], options: {
   optional?: string[]; extraNames?: string[]; silentFlags?: string[];
 } = {}) => (args: string[]): string[] => {
@@ -498,13 +483,7 @@ const fsOption = (takes: Record<string, number>, outNames: string[], options: {
   return fsTargets([...fsNamed(scan, ...outNames), ...fsNamed(scan, ...(options.extraNames ?? []))]);
 };
 
-/**
- * The file-operation tools: each name's settings that take a value, and where the file it writes goes.
- * A destination is read as the tool reads it, so a source, a mode, a reference file or a setting's
- * value is never mistaken for the file written, and a remote destination writes nothing here.
- */
 const FS_TOOLS: Record<string, (args: string[]) => string[]> = {
-  // Copying, moving, installing and linking: the destination operand, or each source inside a target directory.
   cp: fsCopy({ t: 1, "target-directory": 1, S: 1, suffix: 1, reflink: 1, sparse: 1, preserve: 1, "no-preserve": 1 },
     { optional: ["reflink", "preserve"] }),
   mv: fsCopy({ t: 1, "target-directory": 1, S: 1, suffix: 1 }),
@@ -513,7 +492,6 @@ const FS_TOOLS: Record<string, (args: string[]) => string[]> = {
   ln: fsCopy({ t: 1, "target-directory": 1, S: 1, suffix: 1 }, { single: true }),
   link: fsCopy({}),
   ditto: fsCopy({ arch: 1 }),
-  // Creating and stamping: every operand is the file or directory made.
   touch: fsInPlace({ d: 1, date: 1, t: 1, r: 1, reference: 1, time: 1 }),
   mkdir: fsInPlace({ m: 1, mode: 1 }),
   mkfifo: fsInPlace({ m: 1, mode: 1 }),
@@ -522,7 +500,6 @@ const FS_TOOLS: Record<string, (args: string[]) => string[]> = {
     const scan = fsScan(args, { m: 1, mode: 1 });
     return fsAsking(scan) ? [] : fsTargets([scan.operands[0]]);
   },
-  // Rewriting in place: the operands past a size, a count, a mode or an owner word.
   truncate: fsInPlace({ s: 1, size: 1, r: 1, reference: 1 }),
   shred: fsInPlace({ n: 1, iterations: 1, s: 1, size: 1, "random-source": 1 }),
   chmod: (args) => {
@@ -545,12 +522,10 @@ const FS_TOOLS: Record<string, (args: string[]) => string[]> = {
   setfattr: fsInPlace({ n: 1, name: 1, v: 1, value: 1, x: 1, "restore": 1 }),
   getfattr: FS_SILENT,
   lsattr: FS_SILENT,
-  // dd names its output as an operand setting; its input and block settings write nothing.
   dd: (args) => {
     if (fsAskingFirst(args)) return [];
     return fsTargets(args.filter((word) => word.startsWith("of=")).map((word) => word.slice(3)));
   },
-  // Synchronising and remote copying: only a local destination writes here, and a dry run writes nothing.
   rsync: (args) => {
     if (fsAskingFirst(args)) return [];
     const takes = { e: 1, rsh: 1, "rsync-path": 1, exclude: 1, include: 1, filter: 1, f: 1, "files-from": 1,
@@ -572,7 +547,6 @@ const FS_TOOLS: Record<string, (args: string[]) => string[]> = {
   },
   scp: fsCopy({ P: 1, i: 1, o: 1, F: 1, l: 1, c: 1, J: 1, S: 1 }, { remote: true }),
   rcp: fsCopy({}, { remote: true }),
-  // Splitting: the first chunk's name is the prefix plus its first suffix.
   split: (args) => {
     if (fsAskingFirst(args)) return [];
     const scan = fsScan(args, { b: 1, bytes: 1, C: 1, "line-bytes": 1, l: 1, lines: 1, n: 1, chunks: 1,
@@ -599,7 +573,6 @@ const FS_TOOLS: Record<string, (args: string[]) => string[]> = {
       : format.replace(/%0(\d+)d/, (_all, count: string) => "0".repeat(Number(count))).replace(/%d/, "0");
     return fsTargets([prefix + suffix]);
   },
-  // Renaming by replacement: util-linux rename rewrites each name; a Perl expression's result only it knows.
   rename: (args) => {
     if (fsAskingFirst(args)) return [];
     const scan = fsScan(args, {});
@@ -614,7 +587,6 @@ const FS_TOOLS: Record<string, (args: string[]) => string[]> = {
       return all ? file.split(from).join(to) : file.slice(0, at) + to + file.slice(at + from.length);
     }));
   },
-  // Soaking up stdin into a named file, and the text tools that name an output file.
   sponge: fsInPlace({}),
   sort: fsOption({ o: 1, output: 1, k: 1, key: 1, t: 1, "field-separator": 1, T: 1, "temporary-directory": 1,
     S: 1, "buffer-size": 1, parallel: 1, "random-source": 1, "compress-program": 1, "batch-size": 1 }, ["o", "output"]),
@@ -627,21 +599,17 @@ const FS_TOOLS: Record<string, (args: string[]) => string[]> = {
     { silentFlags: ["l", "list"] }),
   uudecode: fsOption({ o: 1, "output-file": 1 }, ["o", "output-file"]),
   uuencode: FS_SILENT,
-  // xxd's second operand is its output; its -o names a display offset, not a file.
   xxd: (args) => {
     if (fsAskingFirst(args)) return [];
     const scan = fsScan(args, { c: 1, cols: 1, g: 1, groupsize: 1, l: 1, len: 1, o: 1, s: 1, seek: 1, n: 1, name: 1, R: 1 });
     return fsAsking(scan) ? [] : fsTargets([scan.operands[1]]);
   },
-  // Patching: an output or reject file is named; the files a patch touches only the patch knows.
   patch: fsOption({ o: 1, output: 1, i: 1, input: 1, d: 1, directory: 1, p: 1, strip: 1, r: 1, "reject-file": 1,
     B: 1, prefix: 1, z: 1, suffix: 1, g: 1, get: 1, V: 1, "version-control": 1, "quoting-style": 1, "read-only": 1 },
     ["o", "output"], { extraNames: ["r", "reject-file"] }),
-  // awk rewrites its files only with gawk's inplace extension; -i otherwise includes a library.
   awk: (args) => fsAwk(args),
   gawk: (args) => fsAwk(args),
   mawk: FS_SILENT,
-  // Line-ending converters rewrite each file, or write each new-file pair's second name.
   dos2unix: (args) => fsLineEndings(args),
   unix2dos: (args) => fsLineEndings(args),
   mac2unix: (args) => fsLineEndings(args),
@@ -650,7 +618,6 @@ const FS_TOOLS: Record<string, (args: string[]) => string[]> = {
   mac2dos: (args) => fsLineEndings(args),
 };
 
-/** awk's files, when its inplace extension is loaded; the script word is not a file. */
 function fsAwk(args: string[]): string[] {
   if (fsAskingFirst(args)) return [];
   const scan = fsScan(args, { F: 1, "field-separator": 1, v: 1, assign: 1, f: 1, file: 1, i: 1, include: 1,
@@ -662,7 +629,6 @@ function fsAwk(args: string[]): string[] {
   return fsTargets(scripted ? scan.operands : scan.operands.slice(1));
 }
 
-/** A line-ending converter's files: each operand in place, or each `-n` pair's new name. */
 function fsLineEndings(args: string[]): string[] {
   if (fsAskingFirst(args)) return [];
   const scan = fsScan(args, { c: 1, convmode: 1 });
@@ -673,14 +639,12 @@ function fsLineEndings(args: string[]): string[] {
   return fsTargets(scan.operands);
 }
 
-/** The files a file-operation tool in this segment writes, runner and all. */
 function fileOperationWrites(words: string[]): string[] {
   const { words: command, extra } = fsCommand(words);
   const tool = Object.hasOwn(FS_TOOLS, command[0] ?? "") ? FS_TOOLS[command[0]!]! : undefined;
   return fsTargets([...extra, ...(tool ? tool(command.slice(1)) : [])]);
 }
 
-/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a file-operation tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words, dir, writes }) => {
     const [verb, ...rest] = words;

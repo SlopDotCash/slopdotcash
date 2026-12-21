@@ -52,21 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-// Option spellings follow the tools' own documentation: cp/mv/install/ln
-// writing at the destination operand or inside -t's directory
-// (https://man7.org/linux/man-pages/man1/cp.1.html,
-// https://man7.org/linux/man-pages/man1/install.1.html,
-// https://man7.org/linux/man-pages/man1/ln.1.html), dd naming its output
-// with of= (https://man7.org/linux/man-pages/man1/dd.1.html), rsync's
-// trailing slash deciding whether the destination holds the source's name,
-// and -n writing nothing (https://man7.org/linux/man-pages/man1/rsync.1.html),
-// split/csplit prefixing their first chunk
-// (https://man7.org/linux/man-pages/man1/split.1.html), sort and iconv
-// naming an output with -o (https://man7.org/linux/man-pages/man1/sort.1.html,
-// https://man7.org/linux/man-pages/man1/iconv.1.html), and xxd's -o naming a
-// display offset while its second operand is the output
-// (https://manpages.debian.org/bookworm/xxd/xxd.1.en.html).
-describe("shellWrites file-operation tools", () => {
+describe("shellWrites file-operation tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a file-operation tool writes", () => {
     const cases: [string, string[]][] = [
     ["cp gen/a gen/b", ["/repo/gen/b"]],
