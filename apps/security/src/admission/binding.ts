@@ -21,15 +21,22 @@ function isText(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= max;
 }
 
-function encodeCanonical(value: unknown): string | undefined {
-  if (Array.isArray(value)) return `[${Array.from(value, (item) => encodeCanonical(item) ?? "null").join(",")}]`;
-  if (isRecord(value)) {
-    const entries: string[] = [];
-    for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
-      const encoded = encodeCanonical(child);
-      if (encoded !== undefined) entries.push(`${JSON.stringify(key)}:${encoded}`);
+function encodeCanonical(value: unknown, seen: Set<object> = new Set()): string | undefined {
+  if (typeof value === "bigint") return undefined;
+  if (Array.isArray(value) || isRecord(value)) {
+    if (seen.has(value)) return undefined;
+    seen.add(value);
+    try {
+      if (Array.isArray(value)) return `[${Array.from(value, (item) => encodeCanonical(item, seen) ?? "null").join(",")}]`;
+      const entries: string[] = [];
+      for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
+        const encoded = encodeCanonical(child, seen);
+        if (encoded !== undefined) entries.push(`${JSON.stringify(key)}:${encoded}`);
+      }
+      return `{${entries.join(",")}}`;
+    } finally {
+      seen.delete(value);
     }
-    return `{${entries.join(",")}}`;
   }
   return JSON.stringify(value);
 }
