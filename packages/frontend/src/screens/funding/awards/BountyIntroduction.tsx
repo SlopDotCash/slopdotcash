@@ -13,7 +13,12 @@ export type BountyIntroductionProps = {
 
 /** @throws {never} */
 export function bountyPrompt(origin: string, repository: string): string {
-  return `Read ${siteOrigin(origin)}/SKILL.md and follow its private security reporting workflow for github.com/${repository}.`;
+  const name = repository
+    .trim()
+    .replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//iu, "")
+    .replace(/\/+$/u, "")
+    .replace(/\.git$/iu, "");
+  return `Read ${siteOrigin(origin)}/SKILL.md and follow its private security reporting workflow for github.com/${name}.`;
 }
 
 export function BountyIntroduction({ project, header, origin, onCopy }: BountyIntroductionProps) {
