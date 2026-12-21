@@ -52,16 +52,6 @@ describe("shell comments", () => {
   });
 });
 
-// Option spellings follow the tools' own documentation: pg_dump
-// sending its dump to the -f file and printing without one
-// (https://www.postgresql.org/docs/10/app-pgdump.html), mongodump
-// writing its dump directory or --archive file and streaming a
-// bare --archive (https://www.mongodb.com/docs/database-tools/mongodump/mongodump-examples/),
-// redis-cli transferring an RDB backup to the --rdb file, sqlite3
-// .backup, .output and .once naming their files, supabase db dump
-// saving to the -f file (https://supabase.com/docs/reference-beta/cli/db-dump),
-// and arangodump writing the --output-directory it is given
-// (https://docs.arango.ai/arangodb/3.12/components/tools/arangodump/options/).
 describe("shellWrites database tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a database tool writes", () => {
     const cases: [string, string[]][] = [
