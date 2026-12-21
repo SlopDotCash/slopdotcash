@@ -170,7 +170,8 @@ export function recordedVaultReviewOf(deployment: RecordedVaultReview, purpose: 
 
 /** @throws {never} */
 export function reviewedVaultOf(network: string, purpose: VaultPurpose): VaultReview | undefined {
-  const factory = isNetworkKey(network) ? reviewedFactory(network) : undefined;
+  const recorded = network.trim().toLowerCase();
+  const factory = isNetworkKey(recorded) ? reviewedFactory(recorded) : undefined;
   if (factory === undefined) return undefined;
   return {
     codeSha256: factory.codeSha256,
