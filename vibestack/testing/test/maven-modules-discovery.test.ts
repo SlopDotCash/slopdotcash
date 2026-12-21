@@ -1,0 +1,41 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("maven modules discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers Maven modules from pom.xml and ignores commented and profile modules", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-"));
+    try {
+      for (const mod of ["one", "two", "ghost", "profiled"]) {
+        fs.mkdirSync(path.join(root, "libs", mod, "src", "main", "kotlin"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", mod, "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      }
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project>\n  <!-- <modules><module>libs/ghost</module></modules> -->\n  <modules>\n    <module>libs/one</module>\n    <module>libs/two</module>\n  </modules>\n  <profiles><profile><modules><module>libs/profiled</module></modules></profile></profiles>\n</project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.mkdirSync(path.join(root, "libs", "one", "sub", "src", "main", "kotlin"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "sub", "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      fs.writeFileSync(path.join(root, "libs", "one", "pom.xml"), "<project><modules><module>sub</module><module>sub</module></modules></project>\n");
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project>\n  <modules><module><![CDATA[libs/one]]></module></modules>\n  <m:modules><m:module>libs/two</m:module><module>${module.dir}</module><module>/abs/ghost</module><module>../ghost</module></m:modules>\n  <profiles><profile><modules><module>libs/profiled</module></modules></profile></profiles>\n</project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.rmSync(path.join(root, "pom.xml"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads modules tags with whitespace and numeric character references in module paths", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-ws-"));
+    try {
+      for (const mod of ["one", "app"]) {
+        fs.mkdirSync(path.join(root, "libs", mod, "src", "main", "kotlin"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", mod, "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      }
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project><modules ><module >libs/one</module><module>libs/&#97;pp</module></modules></project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
