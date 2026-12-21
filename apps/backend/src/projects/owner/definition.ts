@@ -286,18 +286,21 @@ function assertFundingAddresses(value: unknown, field: string, historical: boole
       (route.network === "solana" && route.address === solanaNativeAsset) ||
       ((route.network === "base" || route.network === "ethereum") && route.address === evmRouterNativeAsset);
     const sentinelReplacedAt = typeof route.replacedAt === "string" ? route.replacedAt : null;
-    const closedBySuccessor =
-      storedSentinel &&
-      sentinelReplacedAt !== null &&
-      value.some(
-        (candidate) =>
-          isRecord(candidate) &&
-          candidate.network === route.network &&
-          candidate.asset === route.asset &&
-          typeof candidate.effectiveAt === "string" &&
-          Date.parse(candidate.effectiveAt) === Date.parse(sentinelReplacedAt) &&
-          isFundingAddress(candidate.network, candidate.address),
-      );
+    const chainReachesLiveRoute = (from: Json, seen: ReadonlySet<Json>): boolean =>
+      typeof from.replacedAt === "string" &&
+      value.some((candidate) => {
+        if (!isRecord(candidate) || seen.has(candidate)) return false;
+        if (candidate.network !== route.network || candidate.asset !== route.asset) return false;
+        if (typeof candidate.effectiveAt !== "string" || Date.parse(candidate.effectiveAt) !== Date.parse(String(from.replacedAt))) return false;
+        if (!isFundingAddress(candidate.network, candidate.address)) return false;
+        if (candidate.replacedAt === null) return true;
+        return (
+          typeof candidate.replacedAt === "string" &&
+          Date.parse(candidate.replacedAt) > Date.parse(candidate.effectiveAt) &&
+          chainReachesLiveRoute(candidate, new Set([...seen, candidate]))
+        );
+      });
+    const closedBySuccessor = storedSentinel && sentinelReplacedAt !== null && chainReachesLiveRoute(route, new Set([route]));
     if (!isFundingAddress(route.network, route.address) && !(storedSentinel && (historical || closedBySuccessor))) fail(`${routeField}.address is invalid`);
     const effectiveAt = timestamp(route.effectiveAt, `${routeField}.effectiveAt`);
     const replacedAt = route.replacedAt === null ? null : timestamp(route.replacedAt, `${routeField}.replacedAt`);

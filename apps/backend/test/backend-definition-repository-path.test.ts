@@ -192,6 +192,20 @@ it('allows a saved Solana sentinel funding route to rotate to a valid successor 
     },
   };
   expect(definitionProblem(twiceRotated, {})).toBeUndefined();
+  // The successor chain must reach a live route: a sentinel closed by a
+  // successor that is itself closed, with no current route after it,
+  // does not grandfather the sentinel.
+  const successorClosedOnly = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: rotationAt },
+        { ...priorRoute, address: "1".repeat(31) + "2", effectiveAt: rotationAt, replacedAt: secondRotationAt },
+      ],
+    },
+  };
+  expect(definitionProblem(successorClosedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
   const closedOnly = { ...project, funding: { ...project.funding, addresses: [{ ...priorRoute, replacedAt: rotationAt }] } };
   expect(definitionProblem(closedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
   // A successor effective at the same instant in another serialisation
