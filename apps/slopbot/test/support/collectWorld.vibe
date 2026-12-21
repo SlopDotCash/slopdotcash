@@ -166,6 +166,12 @@ effect function registrySnapshot(github: Seeded) {
   return { schemaVersion: 1, syncedAt: new Date(start).toISOString(), projects, revisions }
 }
 
+export effect function writeRegistry(world: Pick<CollectWorld, "github" | "registryPath" | "snapshotPath">) {
+  const fs = try FileSystem.FileSystem
+  try fs.writeFileString(world.registryPath, JSON.stringify(repositoryRegistry(world.github)))
+  try fs.writeFileString(world.snapshotPath, `${JSON.stringify(try registrySnapshot(world.github))}\n`)
+}
+
 export effect function collectWorld() {
   const fs = try FileSystem.FileSystem
   const github = try Effect.try(() => seeded())
@@ -181,9 +187,8 @@ export effect function collectWorld() {
   try fs.makeDirectory(`${outputDirectory}/data`, { recursive: true })
   try fs.writeFileString(`${outputDirectory}/data/accepted-review-history.json`, acceptedReviewHistoryJson)
   const registryPath = `${outputDirectory}/registry.json`
-  try fs.writeFileString(registryPath, JSON.stringify(repositoryRegistry(github)))
   const snapshotPath = `${outputDirectory}/registry-snapshot.json`
-  try fs.writeFileString(snapshotPath, `${JSON.stringify(try registrySnapshot(github))}\n`)
+  try writeRegistry({ github, registryPath, snapshotPath })
   const env = {
     PATH: try Config.String("PATH"),
     GITHUB_ACTIONS: "true",
