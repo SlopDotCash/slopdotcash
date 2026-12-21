@@ -55,4 +55,18 @@ describe("pnpm workspace flow hash pattern (spec/governance.md, \"Story: Complet
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("keeps a colon-hash inside a quoted pattern and a comment after a flow comma", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-flow-colon-hash-"));
+    try {
+      for (const dir of ["packages/a:#b", "packages/two", "packages/three"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages: ["packages/a:#b", packages/two]\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/a:#b", "packages/two"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages: [packages/two, # trailing comment\n  packages/three]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/three", "packages/two"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
