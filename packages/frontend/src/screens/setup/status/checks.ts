@@ -21,34 +21,40 @@ export const exemptionLabels = {
 } as const satisfies Record<NonNullable<ScanCheckState["exemptionKind"]>, string>;
 
 /** @throws {never} */
+const recordedWord = (value: string): string => value.trim().toLowerCase();
+
 export function authorityReadiness({ state }: SetupCheckState): Readiness {
-  return state === "verified" ? "SetupReady" : state === "denied" ? "SetupRefused" : "SetupUnavailable";
+  const recorded = recordedWord(state);
+  return recorded === "verified" ? "SetupReady" : recorded === "denied" ? "SetupRefused" : "SetupUnavailable";
 }
 
 /** @throws {never} */
 export function installationReadiness({ state }: SetupCheckState): Readiness {
-  if (state === "installed") return "SetupReady";
-  if (state === "missing") return "SetupMissing";
-  return state === "suspended" ? "SetupRefused" : "SetupUnavailable";
+  const recorded = recordedWord(state);
+  if (recorded === "installed") return "SetupReady";
+  if (recorded === "missing") return "SetupMissing";
+  return recorded === "suspended" ? "SetupRefused" : "SetupUnavailable";
 }
 
 /** @throws {never} */
 export function scanReadiness({ state }: ScanCheckState): Readiness {
-  if (state === "cleared") return "SetupReady";
-  if (state === "queued") return "SetupChecking";
-  if (state === "unscanned" || state === "stale") return "SetupMissing";
-  return state === "quarantined" || state === "banned" ? "SetupRefused" : "SetupUnavailable";
+  const recorded = recordedWord(state);
+  if (recorded === "cleared") return "SetupReady";
+  if (recorded === "queued") return "SetupChecking";
+  if (recorded === "unscanned" || recorded === "stale") return "SetupMissing";
+  return recorded === "quarantined" || recorded === "banned" ? "SetupRefused" : "SetupUnavailable";
 }
 
 /** @throws {never} */
 export function scanExemption(scan: ScanCheckState): string | undefined {
   if (scan.exempt !== true) return undefined;
-  return scan.exemptionKind === undefined ? exemptionLabels["existing-project"] : exemptionLabels[scan.exemptionKind];
+  return scan.exemptionKind === undefined ? exemptionLabels["existing-project"] : exemptionLabels[recordedWord(scan.exemptionKind) as NonNullable<ScanCheckState["exemptionKind"]>];
 }
 
 /** @throws {never} */
 export function checksAgain({ kind }: NextAction): boolean {
-  return kind !== "none" && kind !== "restricted" && kind !== "complete_skill_fields";
+  const recorded = recordedWord(kind);
+  return recorded !== "none" && recorded !== "restricted" && recorded !== "complete_skill_fields";
 }
 
 function kindOf(network: string | null | undefined, symbol: string): AssetKind {
