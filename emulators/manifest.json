@@ -459,7 +459,11 @@
     "www.google.com",
     "www.kernel.org",
     "www.linkedin.com",
-    "www.sitemaps.org"
+    "www.sitemaps.org",
+    "code.claude.com",
+    "chatgpt.com",
+    "cursor.com",
+    "t.me"
   ],
   "ignoreDirs": [
     "packages/platform/src/testing"
