@@ -81,7 +81,7 @@ export function assetBaseUnits(text: string, decimals: number): BaseUnits {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > tokenDecimals) return { kind: "invalid", message: "amount decimals must be an integer from 0 to 36" };
   const match = plainAmount.exec(text);
   if (match === null) return { kind: "invalid", message: "amount must be a plain decimal number" };
-  const fraction = match[2] ?? "";
+  const fraction = (match[2] ?? "").replace(/0+$/u, "");
   if (fraction.length > decimals) return { kind: "invalid", message: `amount has more decimal places than the asset's ${decimals}` };
   const minor = BigInt(match[1] ?? "0") * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, "0") || "0");
   return { kind: "units", minor: minor.toString() };
