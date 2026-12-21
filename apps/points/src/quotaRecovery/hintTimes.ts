@@ -7,7 +7,7 @@ export const latestSafeHint = 9007199254680991;
 export function hintTime(millis: number): number {
   //@ ensures \result === 0 || (\result === millis && 0 < millis && millis <= 9007199254680991)
   //@ ensures (0 < millis && millis <= 9007199254680991) ==> \result === millis
-  return 0 < millis && millis <= latestSafeHint ? millis : 0;
+  return Number.isInteger(millis) && 0 < millis && millis <= latestSafeHint ? millis : 0;
 }
 
 /** @throws {never} */
