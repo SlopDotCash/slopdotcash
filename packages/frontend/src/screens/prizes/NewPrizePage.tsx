@@ -1,7 +1,7 @@
 // spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts";
 import { prizeTokensOf } from "@repo/settlement/kernels/prizeTokens";
-import { minPayoutDaysOf, splitWindowDaysLimit } from "@repo/settlement/prizes/record";
+import { ANY_SPLIT_WINDOW_DAYS, minPayoutDaysOf, splitWindowDaysLimit } from "@repo/settlement/prizes/record";
 import { Alert, Button, Checkbox, Field, Input, Label, PageHeader, RadioGroup, Skeleton, Textarea } from "@repo/ui";
 import { useId, useState } from "react";
 import { formatDateTime } from "../../app/format.ts";
@@ -172,7 +172,7 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
             <Input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
           </Field>
         </div>}
-        {windowTooLong ? <Alert variant="destructive">A split prize runs for at most 28 days, or a calendar month when it ends on the 1st.</Alert> : null}
+        {windowTooLong ? <Alert variant="destructive">A split prize runs for at most {ANY_SPLIT_WINDOW_DAYS} days, or a calendar month when it ends on the 1st.</Alert> : null}
         <Field label="Payout days after the window" hint={`${minPayoutDays} to 90 days for awards before unused money can go back to you.`}>
           <Input type="number" min={minPayoutDays} max={90} value={payoutDays} onChange={(event) => setPayoutDays(event.target.value)} />
         </Field>
