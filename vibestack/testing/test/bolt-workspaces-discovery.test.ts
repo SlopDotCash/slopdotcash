@@ -1,0 +1,106 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("bolt workspaces discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers Bolt workspaces and honours negated workspace patterns", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bolt-"));
+    try {
+      for (const mod of ["one", "two", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", mod, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", mod, "src", "client.ts"), "export const x = 1;\n");
+      }
+      fs.mkdirSync(path.join(root, "libs", "three"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "three", "client.ts"), "export const y = 2;\n");
+      fs.writeFileSync(path.join(root, "libs", "three", "package.json"), JSON.stringify({ name: "three", main: "client.ts" }));
+      fs.writeFileSync(path.join(root, "libs", "skip", "src", "extra.ts"), "export const z = 3;\n");
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bolt-outside-"));
+      try {
+        fs.mkdirSync(path.join(outside, "evil", "src"), { recursive: true });
+        fs.writeFileSync(path.join(outside, "evil", "src", "client.ts"), "export const e = 4;\n");
+        const escape = `../${path.basename(outside)}/*`;
+        fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root", private: true, bolt: { workspaces: ["libs/*", "!libs/skip", "!", escape, `!${escape}`] } }));
+        expect(auditExternalServices(root).scannedFiles).toBe(3);
+      } finally {
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+      fs.rmSync(path.join(root, "package.json"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("honours a respelled exclusion with interior dot and doubled slashes", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bolt-respelled-"));
+    try {
+      for (const pkg of ["one", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", pkg, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", pkg, "src", "index.ts"), "export const value = 1;\n");
+      }
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ bolt: { workspaces: ["libs/*", "!libs/./skip"] } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ bolt: { workspaces: ["libs//*", "!libs//skip"] } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ bolt: { workspaces: ["libs/./one", "libs/one"] } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("lets a later positive pattern re-include a negated dir, and rejects escapes and outside symlinks", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bolt-ordered-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bolt-outside-"));
+    try {
+      for (const pkg of ["one", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", pkg, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", pkg, "src", "index.ts"), "export const value = 1;\n");
+      }
+      fs.mkdirSync(path.join(outside, "src"), { recursive: true });
+      fs.writeFileSync(path.join(outside, "src", "index.ts"), "export const value = 1;\n");
+      fs.symlinkSync(outside, path.join(root, "libs", "linked"), "dir");
+      const write = (workspaces: string[]): void =>
+        fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ bolt: { workspaces } }));
+      write(["libs/*", "!libs/skip", "libs/skip"]);
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      write(["libs/*", "!libs/skip"]);
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      write(["libs/../../x", "libs/one"]);
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+  it("does not scan a negated package through an in-root symlink alias", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bolt-alias-"));
+    try {
+      for (const pkg of ["one", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", pkg, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", pkg, "src", "index.ts"), "export const value = 1;\n");
+      }
+      fs.symlinkSync(path.join(root, "libs", "skip"), path.join(root, "libs", "linked"), "dir");
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ bolt: { workspaces: ["libs/*", "!libs/skip"] } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("does not scan a package whose src itself is a symlink escaping the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bolt-src-link-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bolt-src-outside-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "src", "index.ts"), "export const value = 1;\n");
+      fs.mkdirSync(path.join(root, "libs", "evil"), { recursive: true });
+      fs.writeFileSync(path.join(outside, "index.ts"), "export const value = 2;\n");
+      fs.symlinkSync(outside, path.join(root, "libs", "evil", "src"), "dir");
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ bolt: { workspaces: ["libs/*"] } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
