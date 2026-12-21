@@ -69,8 +69,9 @@ function clockValid(text: string): boolean {
 }
 
 /** @throws {never} */
-export function instantOf(text: string): number | null {
+export function instantOf(raw: string): number | null {
   //@ ensures \result === null || \result >= 0
+  const text = raw.trim();
   if (text.length !== 24 || !separated(text) || !clockValid(text)) return null;
   const year = numberAt(text, 0, 4);
   const month = numberAt(text, 5, 2);
