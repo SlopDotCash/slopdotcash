@@ -10,7 +10,7 @@ import {
   type Problem, type Registry, actorCoherence, actorProblem, addThirds, at, compareCodeUnits, exactIdentifier, findRepository, findRepositoryPath,
   githubLogin, has, hasKeys, parsedUrl, iso, isExactProviderModel, isRecord, isScoreThirds, isUnavailableModel, millis,
   nonEmpty, nonNegativeInteger, nonNegativeNumber, oneOf, pointsOf, positiveInteger, registryOf, repositoryIdFromUrl, repositoryUrl, sameActor, secureUrl,
-  sortedKeys, stringList, uniqueSorted,
+  sortedKeys, stringList, isUniqueSortedEitherOrder, matchesUniqueSortedEitherOrder,
 } from "./checks.vibe"
 import { externalEvidenceProblem, externalSourceId, externalUrlProblem } from "./external.vibe"
 import { implementationShares, penaltyDeductions } from "./shares.vibe"
@@ -990,7 +990,7 @@ function attributionsProblem(registry: Registry, snapshot: LeaderboardSnapshot, 
     models.set(attribution.actor.id, identifiers)
   }
   for (const leader of snapshot.leaders) {
-    if (uniqueSorted(models.get(leader.actor.id) ?? []).join("\0") !== leader.reportedModels.join("\0")) return aboutActor(snapshot, leader.actor.id, `snapshot.leaders actor ${leader.actor.login} has untraceable reported models`)
+    if (!matchesUniqueSortedEitherOrder(models.get(leader.actor.id) ?? [], leader.reportedModels)) return aboutActor(snapshot, leader.actor.id, `snapshot.leaders actor ${leader.actor.login} has untraceable reported models`)
   }
   const markers = each(snapshot.invalidAttributionMarkers, (marker, index) => {
     const path = `snapshot.invalidAttributionMarkers[${index}]`
@@ -1036,10 +1036,10 @@ function pullRequestOutcomesProblem(snapshot: LeaderboardSnapshot, raw: unknown,
       if (row.state === "merged") mergedCount += 1
       else closedCount += 1
     }
-    if (uniqueSorted(row.models).join("\0") !== row.models.join("\0")) return `${path}.models must contain unique sorted exact identifiers`
+    if (!isUniqueSortedEitherOrder(row.models)) return `${path}.models must contain unique sorted exact identifiers`
     const inexactModel = row.models.findIndex((identifier) => !isExactProviderModel(identifier))
     if (inexactModel >= 0) return `${path}.models[${inexactModel}] must be an exact provider/model identifier`
-    if (uniqueSorted(row.clients).join("\0") !== row.clients.join("\0")) return `${path}.clients must contain unique sorted client identifiers`
+    if (!isUniqueSortedEitherOrder(row.clients)) return `${path}.clients must contain unique sorted client identifiers`
     const emptyClient = row.clients.findIndex((client) => client.trim() === "")
     if (emptyClient >= 0) return `${path}.clients[${emptyClient}] must be a non-empty client identifier`
     return undefined
