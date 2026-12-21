@@ -44,14 +44,16 @@ export function withinNetworkRange(value: bigint, family: Family): boolean {
 }
 
 /** @throws {never} */
-export function parseBaseUnits(text: string, maximum: bigint = MAX_BASE_UNITS): bigint | undefined {
+export function parseBaseUnits(raw: string, maximum: bigint = MAX_BASE_UNITS): bigint | undefined {
+  const text = raw.trim();
   if (text.length > maximum.toString().length || !CANONICAL.test(text)) return undefined;
   const value = BigInt(text);
   return value <= maximum ? value : undefined;
 }
 
 /** @throws {never} */
-export function parseNativeCostLimit(text: string): bigint | undefined {
+export function parseNativeCostLimit(raw: string): bigint | undefined {
+  const text = raw.trim();
   if (!NATIVE_COST.test(text)) return undefined;
   const value = BigInt(text);
   return value <= MAX_UINT256 ? value : undefined;
@@ -64,7 +66,8 @@ export type ParsedDecimal = { kind: "Parsed"; amount: bigint } | { kind: "Refuse
 const decimalsValid = (decimals: number) => Number.isInteger(decimals) && decimals >= 0 && decimals <= MAX_DECIMALS;
 
 /** @throws {never} */
-export function parseDecimalAmount({ text, decimals, maximum = MAX_BASE_UNITS }: { text: string; decimals: number; maximum?: bigint }): ParsedDecimal {
+export function parseDecimalAmount({ text: rawText, decimals, maximum = MAX_BASE_UNITS }: { text: string; decimals: number; maximum?: bigint }): ParsedDecimal {
+  const text = rawText.trim();
   const match = DECIMAL.exec(text);
   if (!match || !decimalsValid(decimals)) return { kind: "Refused", reason: "NotDecimal" };
   const whole = match[1] ?? "";
