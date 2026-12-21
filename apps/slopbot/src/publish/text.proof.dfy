@@ -1,22 +1,40 @@
 // spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"
 
+lemma NeutralizedWithinFacts(t: string, i: int, room: int)
+  requires 0 <= i <= |t|
+  requires 0 <= room
+  ensures |neutralizedWithin(t, i, room)| <= room
+  ensures neutralizedWithin(t, i, room) == neutralizedFrom(t, i)[0..|neutralizedWithin(t, i, room)|]
+  decreases |t| - i
+{
+  if i < |t| && room > 0 {
+    var code := t[i] as int;
+    if !(55296 <= code && code <= 56319 && room == 1 && i + 1 < |t|) && |piece(t, i)| <= room {
+      NeutralizedWithinFacts(t, i + 1, room - |piece(t, i)|);
+      var rest := neutralizedWithin(t, i + 1, room - |piece(t, i)|);
+      assert neutralizedWithin(t, i, room) == piece(t, i) + rest;
+      assert neutralizedFrom(t, i) == piece(t, i) + neutralizedFrom(t, i + 1);
+      assert rest == neutralizedFrom(t, i + 1)[0..|rest|];
+      assert neutralizedFrom(t, i)[0..|neutralizedWithin(t, i, room)|] == piece(t, i) + rest;
+    }
+  }
+}
+
 lemma neutralize_ensures(text: string)
   ensures (|neutralize(text)| <= echoLimit)
   ensures isNeutral(neutralize(text))
 {
   var t := boundedSource(text);
   NeutralizedFromFacts(t, 0);
+  NeutralizedWithinFacts(t, 0, echoLimit);
   var n := neutralizedFrom(t, 0);
-  var out := cut(n);
+  var out := neutralizedWithin(t, 0, echoLimit);
   assert neutralize(text) == out;
   forall k: int | 0 <= k < |out|
     ensures !unsafeAt(out, k)
   {
-    if |n| > echoLimit {
-      assert out == n[0..echoLimit] || out == n[0..echoLimit - 1];
-      assert out == n[0..|out|];
-      PrefixUnsafe(n, |out|, k);
-    }
+    assert out == n[0..|out|];
+    PrefixUnsafe(n, |out|, k);
   }
   NeutralFromAll(out, 0);
 }
