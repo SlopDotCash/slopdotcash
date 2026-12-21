@@ -47,7 +47,6 @@ const fileNames: ReadonlyMap<string, string> = new Map([
     ".cursorrules", ".windsurfrules",
   ].map((name) => [name, policy] as const),
   ...["spec.md", "vibestack.json", "lemmascript.json"].map((name) => [name, vibestack] as const),
-  ...["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"].map((name) => [name, container] as const),
   ["slop-project.json", manifest],
   ["slopbot.json", manifest],
   ["security.md", security],
@@ -58,7 +57,8 @@ const filePatterns: ReadonlyArray<readonly [RegExp, string]> = [
   [/\.(?:gemspec|csproj|fsproj|vbproj|nuspec)$/u, dependencies],
   [/\.(?:sol|vy|move|cairo)$/u, payments],
   [/^hardhat\.config\.[a-z]+$/u, payments],
-  [/^(?:dockerfile|containerfile)(?:\.[^/]+)?$/u, container],
+  [/^(?:[^/]+\.)?(?:dockerfile|containerfile)(?:\.[^/]+)?$/u, container],
+  [/^(?:docker-)?compose(?:\.[^/]+)?\.ya?ml$/u, container],
   [/^(?:license|licence|copying)(?:\.[^/]*)?$/u, policy],
   [/\.proof\.dfy$/u, vibestack],
 ];

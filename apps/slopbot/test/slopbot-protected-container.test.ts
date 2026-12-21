@@ -11,6 +11,11 @@ describe("a container build or compose recipe is a protected path", () => {
     "docker-compose.yaml",
     "compose.yml",
     "compose.yaml",
+    "deploy/docker-compose.override.yml",
+    "compose.override.yaml",
+    "docker-compose.prod.yml",
+    "apps/api/api.Dockerfile",
+    "apps/api/prod.Containerfile",
   ])("protects %s", (path) => {
     expect(defaultPathReason(path)).toBe("a container build or compose recipe");
   });
@@ -23,7 +28,7 @@ describe("a container build or compose recipe is a protected path", () => {
     expect(detail).toBe("a container build or compose recipe (Dockerfile)");
   });
 
-  it.each(["src/index.ts", "docs/dockerfile-notes.md", "docs/compose-guide.md"])("leaves %s unprotected", (path) => {
+  it.each(["src/index.ts", "docs/dockerfile-notes.md", "docs/compose-guide.md", "docs/my-compose.yml", "compose.yml.bak"])("leaves %s unprotected", (path) => {
     expect(defaultPathReason(path)).toBeNull();
   });
 });
