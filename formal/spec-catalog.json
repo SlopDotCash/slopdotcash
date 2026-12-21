@@ -26948,18 +26948,18 @@
     },
     {
       "path": "spec/points/tangledAwards.md",
-      "sha256": "3459162d113fb0062c60e4051e02d8353f0b6f1fb6554451d1d400401d0e95cb",
+      "sha256": "d05b2d687c451bc6dfda468d183e7b6c5d5818c48f910922aa82808943c11b26",
       "module": "points__tangledAwards",
       "stories": [
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award",
-          "line": 51
+          "line": 53
         }
       ],
       "rules": [
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted",
-          "line": 57,
+          "line": 59,
           "definitions": [
             "TicketReason",
             "TicketStatus",
@@ -26975,15 +26975,25 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The project owner is never awarded and a ticket is prepared at most once",
-          "line": 104,
+          "line": 109,
           "definitions": [
             "lawOwnerNeverAwarded",
             "lawOneAwardPerTicket"
           ]
         },
         {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / An award carries the size Slopbot gave the merge, from 1 to 8 Points",
+          "line": 127,
+          "definitions": [
+            "MergeSize",
+            "awardPoints",
+            "lawAwardPointsAdmitted",
+            "lawUnsizedIsSmallest"
+          ]
+        },
+        {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A merge whose month is past its cutoff is held",
-          "line": 122,
+          "line": 156,
           "definitions": [
             "awardCutoffSeconds",
             "monthOpen",
@@ -26994,7 +27004,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The contribution time is when the head reached the target branch",
-          "line": 143,
+          "line": 177,
           "definitions": [
             "reachedBranchAt",
             "lawOccurredAtIsMergeTime"
@@ -27002,7 +27012,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / Every award file is admitted as an evaluation manifest before it is written",
-          "line": 160,
+          "line": 194,
           "definitions": [
             "runStarts",
             "tangledCopyProjects",

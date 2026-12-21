@@ -1,0 +1,38 @@
+// spec/points/tangledAwards.md, "An award carries the size Slopbot gave the merge, from 1 to 8 Points"
+export schema TangledChangeFile {
+  readonly path: string
+  readonly previousPath?: string
+  readonly status: string
+  readonly additions: number
+  readonly deletions: number
+  readonly patch?: string
+}
+
+export schema TangledChangeCommit { readonly sha: string; readonly parents: ReadonlyArray<string>; readonly message: string; readonly at: string }
+
+export schema TangledChange {
+  readonly ticket: number
+  readonly uri: string
+  readonly url: string
+  readonly repository: string
+  readonly title: string
+  readonly body: string
+  readonly author: string
+  readonly branch: string
+  readonly base: string
+  readonly head: string
+  readonly merge: string
+  readonly mergedAt: string
+  readonly policy: string
+  readonly files: ReadonlyArray<TangledChangeFile>
+  readonly commits: ReadonlyArray<TangledChangeCommit>
+  readonly limitations: ReadonlyArray<string>
+}
+
+export type MergeSizeName = "unsized" | "none" | "micro" | "small" | "medium" | "large" | "xl" | "exceptional"
+
+export schema TangledSize {
+  readonly ticket: number
+  readonly size: "unsized" | "none" | "micro" | "small" | "medium" | "large" | "xl" | "exceptional"
+  readonly summary: string
+}

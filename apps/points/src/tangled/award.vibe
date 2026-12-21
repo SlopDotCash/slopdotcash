@@ -1,16 +1,12 @@
-// spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
-module compression {
-  import { gunzipSync } from "node:zlib"
-  /** @throws {Error} */
-  export function gunzipped(bytes: Uint8Array, maxOutputLength: number): Uint8Array { return new Uint8Array(gunzipSync(bytes, { maxOutputLength })) }
-}
-import { gunzipped } from compression
+// spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"; spec/points/tangledAwards.md, "An award carries the size Slopbot gave the merge, from 1 to 8 Points"
 import { boundedBytes } from "@repo/platform/browser"
 import { sha256Hex } from "@repo/platform/crypto"
 import type { TangledLinkEntry } from "@repo/backend/client"
 import { externalSourceId } from "../client/snapshot/external.vibe"
+import type { MergeSizeName } from "../client/tangledChange.vibe"
 import type { AwardManifest } from "../evaluations/manifests.vibe"
 import type { TangledCopy } from "./read.vibe"
+import { type MergeSize, awardPoints } from "../../gen/points__tangledAwards.effect.vibe"
 
 error CaptureFailed { message: string }
 
@@ -19,9 +15,8 @@ const reviewer = "drew-dot-com"
 const wayback = "https://web.archive.org"
 const captureLimitBytes = 8 * 1024 * 1024
 const saveSeconds = 180
-const replaySeconds = 60
+const recordSeconds = 60
 const capturePath = /^\/web\/(\d{14})\/(https:\/\/.+)$/u
-const maximumReplayHops = 3
 
 export interface Evidence { readonly archiveUrl: string; readonly contentSha256: string; readonly capturedAt: string }
 
@@ -42,18 +37,13 @@ effect function requested(url: string, seconds: number) {
   return answered
 }
 
-effect function replayed(stamp: string, source: string) {
-  const first = `${wayback}/web/${stamp}id_/${source}`
-  const allowed = new Set([first, `${wayback}/web/${stamp}/${source}`])
-  let url = first
-  for (let hop = 0; hop <= maximumReplayHops; hop += 1) {
-    const replay = try requested(url, replaySeconds)
-    if (replay.status === 200) return replay
-    const next = URL.parse(replay.headers["location"] ?? "", url)?.href ?? ""
-    if (replay.status < 300 || replay.status > 399 || !allowed.has(next)) throw new CaptureFailed({ message: `the capture ${url} answered ${replay.status} outside its own capture` })
-    url = next
+effect function served(url: string) {
+  const answer = try requested(url, recordSeconds)
+  if (answer.status !== 200) throw new CaptureFailed({ message: `${url} answered ${answer.status}` })
+  const bytes = boundedBytes(answer, captureLimitBytes, url) catch effect () => {
+    throw new CaptureFailed({ message: `${url} could not be read` })
   }
-  throw new CaptureFailed({ message: `the capture ${first} redirected more than ${maximumReplayHops} times` })
+  return try sha256Hex(bytes)
 }
 
 function captureTime(stamp: string) {
@@ -61,18 +51,15 @@ function captureTime(stamp: string) {
 }
 
 export effect function capture(url: string) {
+  const before = try served(url)
   const saved = try requested(`${wayback}/save/${url}`, saveSeconds)
   const location = saved.headers["location"] ?? saved.headers["content-location"] ?? ""
   const target = URL.parse(location, wayback)
   const match = target === null || target.origin !== wayback ? null : capturePath.exec(target.pathname)
   const stamp = match?.[1]
   if (stamp === undefined || `${match?.[2] ?? ""}${target?.search ?? ""}` !== url) throw new CaptureFailed({ message: `the Wayback Machine did not capture ${url}` })
-  const replay = try replayed(stamp, url)
-  const body = boundedBytes(replay, captureLimitBytes, url) catch effect () => {
-    throw new CaptureFailed({ message: `the capture of ${url} could not be read` })
-  }
-  const bytes = body[0] === 0x1f && body[1] === 0x8b ? try Effect.try({ try: () => gunzipped(body, captureLimitBytes), catch: () => new CaptureFailed({ message: `the capture of ${url} is not readable gzip` }) }) : body
-  return { archiveUrl: `${wayback}/web/${stamp}/${url}`, contentSha256: try sha256Hex(bytes), capturedAt: captureTime(stamp) } satisfies Evidence
+  if ((try served(url)) !== before) throw new CaptureFailed({ message: `${url} changed while it was captured` })
+  return { archiveUrl: `${wayback}/web/${stamp}/${url}`, contentSha256: before, capturedAt: captureTime(stamp) } satisfies Evidence
 }
 
 export interface Credited {
@@ -108,6 +95,29 @@ export effect function awardOf(copy: TangledCopy, credited: Credited, reviewedAt
     reason: shortened(`Pull request #${credited.ticket} on ${copy.name}'s Tangled copy (${pullPage(copy, credited.ticket)}), opened by the Tangled account ${account}, which is linked to @${login}; its head commit ${credited.head} is in ${credited.branch}. Tangled merges are credited through a reviewed award because the daily collection reads GitHub only.`, 1000),
     review: { decisionUrl: placeholderDecision, reviewedAt, reviewer },
   } satisfies AwardManifest
+}
+
+const modelSizes: Readonly<Record<MergeSizeName, MergeSize>> = {
+  unsized: "SizeUnknown",
+  none: "SizeNone",
+  micro: "SizeMicro",
+  small: "SizeSmall",
+  medium: "SizeMedium",
+  large: "SizeLarge",
+  xl: "SizeXl",
+  exceptional: "SizeExceptional",
+}
+
+function sizeSentence(size: MergeSizeName, points: number) {
+  if (size === "unsized") return ` Slopbot could not size this merge, so it carries the smallest award, ${points} Point.`
+  if (size === "none") return ` Slopbot found no separate retained value in this merge, so it carries the smallest award, ${points} Point.`
+  return ` Slopbot sized this merge ${size}: ${points} ${points === 1 ? "Point" : "Points"}.`
+}
+
+export function sizedAward(manifest: AwardManifest, size: MergeSizeName): AwardManifest {
+  const points = awardPoints(modelSizes[size])
+  const sentence = sizeSentence(size, points)
+  return { ...manifest, points, reason: `${shortened(manifest.reason, 1000 - sentence.length)}${sentence}` }
 }
 
 export function awardText(manifest: AwardManifest) {
