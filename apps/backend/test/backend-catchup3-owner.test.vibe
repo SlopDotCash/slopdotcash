@@ -208,6 +208,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const base = manifest(tool)
     const refusedFalse = try area.request("/api/v1/projects", { json: { manifest: { ...base, reward: { ...base.reward, honorSystem: false } } }, as: steward })
     const refusedZero = try area.request("/api/v1/projects", { json: { manifest: { ...base, reward: { ...base.reward, honorSystem: true, monthlyCapMinor: "0", monthlyCapDisplay: "$0" } } }, as: steward })
+    const refusedParticipation = try area.request("/api/v1/projects", { json: { manifest: { ...base, participation: { state: "permission-required" } } }, as: steward })
     const beforeCreation = try area.sql("SELECT COUNT(*) AS projects FROM projects")
     const created = try area.request("/api/v1/projects", { json: { manifest: { ...base, reward: { ...base.reward, honorSystem: true } } }, as: steward })
     const promised = try stored(id)
@@ -231,6 +232,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     try same({
       refusedFalse: honorRefusal(refusedFalse),
       refusedZero: honorRefusal(refusedZero),
+      refusedParticipation: [...outcome(refusedParticipation), String(field(refusedParticipation.body, "message") ?? "").includes("participation")],
       beforeCreation,
       created: [created.status, promised.revision, rewardOf(promised.manifest).honorSystem, rewardOf(promised.manifest).paymentMode, rewardOf(promised.manifest).committedMinor],
       raised: [raised.status, field(field(raised.body, "changes"), "financial"), changed.revision, changedReward.honorSystem, changedReward.monthlyCapMinor, changedReward.paymentMode, changedReward.committedMinor, keptCaps.length > 0, keptCaps[0]?.monthlyCapMinor],
@@ -247,6 +249,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     }, {
       refusedFalse: [422, "invalid_manifest", true],
       refusedZero: [422, "invalid_manifest", true],
+      refusedParticipation: [422, "invalid_manifest", true],
       beforeCreation: [{ projects: 0 }],
       created: [201, 1, true, "disabled", "0"],
       raised: [200, ["reward"], 2, true, "2000000000", "disabled", "0", true, "1000000000"],
