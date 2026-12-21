@@ -128,7 +128,8 @@ function listedAssets(network: NetworkKey, assetAddress: string): readonly Liste
       : [EVM_NATIVE_ASSET, EVM_ROUTER_NATIVE_ASSET].map((address) => ({ kind: "native", address, symbol: "ETH", decimals: 18 }));
   const reviewed = policy.assets.map((asset): ListedAsset => ({ kind: "stablecoin", address: asset.address, symbol: asset.symbol, decimals: asset.decimals }));
   const project: readonly ListedAsset[] = network === MAINNETS.robinhood ? [{ kind: "token", address: SLOP_TOKEN, symbol: "SLOP", decimals: 18 }] : [];
-  const same = (address: string) => (policy.family === "evm" ? address.toLowerCase() === assetAddress.toLowerCase() : address === assetAddress);
+  const wanted = assetAddress.trim();
+  const same = (address: string) => (policy.family === "evm" ? address.toLowerCase() === wanted.toLowerCase() : address === wanted);
   return [...natives, ...reviewed, ...project].filter((asset) => same(asset.address));
 }
 
