@@ -35,7 +35,9 @@ function wellFormedPng(bytes: Uint8Array): boolean {
       const color = at(bytes, offset + 17);
       if (
         uint32(bytes, offset + 8) === 0 ||
+        uint32(bytes, offset + 8) > 0x7fffffff ||
         uint32(bytes, offset + 12) === 0 ||
+        uint32(bytes, offset + 12) > 0x7fffffff ||
         !(depths[color]?.includes(at(bytes, offset + 16)) ?? false) ||
         at(bytes, offset + 18) !== 0 ||
         at(bytes, offset + 19) !== 0 ||

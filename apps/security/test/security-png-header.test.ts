@@ -43,5 +43,8 @@ describe('scanner PNG header structure (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 0), idat, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 3, 7), idat, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 2, 2), idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(signature, ihdr(0x7fffffff, 0x7fffffff), idat, iend))).toBe("png");
+    expect(wellFormedImage("a.png", png(signature, ihdr(0x80000000, 1), idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 0xffffffff), idat, iend))).toBeNull();
   });
 });
