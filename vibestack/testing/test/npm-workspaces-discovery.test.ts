@@ -167,4 +167,21 @@ describe("npm workspaces discovery (spec/governance.md, \"Story: Complete the ap
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("does not scan a workspace package symlinked outside the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-npm-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-npm-outside-"));
+    try {
+      fs.mkdirSync(path.join(outside, "src"), { recursive: true });
+      fs.writeFileSync(path.join(outside, "src", "client.ts"), "export const x = 1;\n");
+      fs.mkdirSync(path.join(root, "libs", "real", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "real", "src", "client.ts"), "export const y = 2;\n");
+      fs.symlinkSync(outside, path.join(root, "libs", "linked"), "dir");
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ workspaces: ["libs/linked", "libs/real"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
