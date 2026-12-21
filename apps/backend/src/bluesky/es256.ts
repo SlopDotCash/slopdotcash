@@ -46,7 +46,9 @@ function parsed(text: string): unknown {
 /** @throws {never} */
 export function privateJwkOf(text: string): PrivateJwk | undefined {
   const value = parsed(text);
-  if (!isRecord(value) || value.kty !== "EC" || value.crv !== "P-256") return undefined;
+  const kty = typeof value?.kty === "string" ? value.kty.trim().toUpperCase() : undefined;
+  const crv = typeof value?.crv === "string" ? value.crv.trim().toUpperCase() : undefined;
+  if (!isRecord(value) || kty !== "EC" || crv !== "P-256") return undefined;
   const { d, x, y } = value;
   if (typeof d !== "string" || typeof x !== "string" || typeof y !== "string") return undefined;
   if (!coordinate.test(d) || !coordinate.test(x) || !coordinate.test(y)) return undefined;
