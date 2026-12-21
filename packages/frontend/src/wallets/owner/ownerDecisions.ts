@@ -43,15 +43,16 @@ export interface DeploymentExpected {
 /** @throws {never} */
 //@ pure
 export function settled(canonical: boolean, final: boolean, finalityRequired: boolean, status: ReceiptStatus): Settled {
+  const recorded = status.trim().toLowerCase();
   //@ ensures \result === "finalized" ==> canonical && final && status === "success"
   //@ ensures \result === "failed" ==> canonical && final && status === "reverted"
   //@ ensures \result === "included" ==> canonical && !final && status === "success"
   //@ ensures \result === "notCanonical" ==> !canonical && finalityRequired && final
   //@ ensures \result === "unknownStatus" ==> canonical && final && status === "other"
   if (!canonical) return finalityRequired && final ? "notCanonical" : "pending";
-  if (!final) return status === "success" ? "included" : "pending";
-  if (status === "reverted") return "failed";
-  return status === "success" ? "finalized" : "unknownStatus";
+  if (!final) return recorded === "success" ? "included" : "pending";
+  if (recorded === "reverted") return "failed";
+  return recorded === "success" ? "finalized" : "unknownStatus";
 }
 
 /** @throws {never} */
