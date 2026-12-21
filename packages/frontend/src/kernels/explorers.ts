@@ -38,8 +38,9 @@ export function evmExplorerOrigin(network: string): string {
 
 /** @throws {never} */
 export function transactionUrl(network: string, id: string | null | undefined): string | undefined {
-  const prefix = Object.hasOwn(TRANSACTION_PREFIX, network) ? TRANSACTION_PREFIX[network] : undefined; 
-  const suffix = Object.hasOwn(CLUSTER_SUFFIX, network) ? CLUSTER_SUFFIX[network] : "";
+  const named = network.trim().toLowerCase();
+  const prefix = Object.hasOwn(TRANSACTION_PREFIX, named) ? TRANSACTION_PREFIX[named] : undefined;
+  const suffix = Object.hasOwn(CLUSTER_SUFFIX, named) ? CLUSTER_SUFFIX[named] : "";
   const trimmed = id?.trim() ?? "";
   return trimmed && prefix ? `${prefix}${encodeURIComponent(trimmed)}${suffix}` : undefined;
 }
