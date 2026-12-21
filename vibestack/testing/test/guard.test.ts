@@ -52,17 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-// Option spellings follow the tools' own documentation: nmap's -oN/-oX/-oG/-oS
-// naming a file and -oA a basename growing .nmap, .xml and .gnmap, with '-'
-// sending a format to stdout (https://nmap.org/book/output-formats-commandline-flags.html),
-// ffuf's -o writing output to a file while -of names only its format and -od
-// the directory for matched results (https://manpages.debian.org/testing/ffuf/ffuf.1.en.html),
-// gobuster's -o naming the output file (https://manpages.ubuntu.com/manpages/jammy/man1/gobuster.1.html),
-// hashcat's -o/--outfile defining the outfile for recovered hashes while
-// --outfile-format and --session name no file (https://manpages.debian.org/testing/hashcat/hashcat.1.en.html),
-// and nikto's -output writing output to the named file and -Save saving
-// positive responses to a directory (https://man.archlinux.org/man/nikto.1.en).
-describe("shellWrites security-assessment tools", () => {
+describe("shellWrites security-assessment tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a security-assessment tool writes", () => {
     const cases: [string, string[]][] = [
     ["nmap -sV -oN gen/scan.txt example.com", ["/repo/gen/scan.txt"]],
