@@ -777,8 +777,24 @@ function finName(verb: string): string {
 
 function finWrites(words: string[]): string[] {
   const command = finCommand(words);
-  if (/^python[0-9.]*$/.test(command[0] ?? "") && command[1] === "-m") {
-    return [];
+  if (/^python[0-9.]*$/.test(command[0] ?? "")) {
+    let at = 1;
+    for (;;) {
+      const word = command[at] ?? "";
+      if (/^-[uBsEIOqv]+$/.test(word)) { at++; continue; }
+      if (/^-[XW]$/.test(word)) { at += 2; continue; }
+      if (/^-[XW]./.test(word)) { at++; continue; }
+      break;
+    }
+    if (command[at] !== "-m" || command[at + 1] === undefined) return [];
+    const mod = command[at + 1]!;
+    const last = mod.split(".").at(-1)!.replaceAll("_", "-");
+    const names = mod === "beanquery" || mod === "beancount.query.shell" ? ["bean-query"]
+      : mod.startsWith("beancount.") ? [`bean-${last}`, mod.replaceAll("_", "-")]
+      : [mod.replaceAll("_", "-"), mod.split(".")[0]!.replaceAll("_", "-")];
+    const name = names.find((candidate) => Object.hasOwn(FIN_TOOLS, candidate));
+    const tool = name === undefined ? undefined : FIN_TOOLS[name]!;
+    return finTargets(tool ? tool(command.slice(at + 2)) : []);
   }
   if (command[0] === "go" && command[1] === "run") {
     const at = command.findIndex((word, i) => i > 1 && !word.startsWith("-"));
