@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites web server, proxy and DNS tools", () => {
+describe("shellWrites web server, proxy and DNS tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a web server, proxy or DNS tool writes, as shellWrites is specified to count every file a shell command line writes", () => {
     const cases: [string, string[]][] = [
     ["nginx -c gen/nginx.conf", ["/repo"]],
