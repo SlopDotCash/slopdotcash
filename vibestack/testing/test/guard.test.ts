@@ -52,16 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-// Option spellings follow the tools' own documentation: coqc compiling
-// a .v file to a .vo beside it (https://man.archlinux.org/man/coqc.1.en),
-// minisat taking its result file as the second operand
-// (https://manpages.ubuntu.com/manpages/noble/man1/minisat.1.html),
-// R CMD BATCH writing the infile's .Rout transcript, stata -b do saving
-// the do-file's .log (https://www.stata.com/support/faqs/unix/batch-mode/),
-// dafny build writing beside the first file unless --output names it, and
-// geng taking its output file after the vertex count and any edge range
-// (https://manpages.ubuntu.com/manpages/noble/man1/nauty-geng.1.html).
-describe("shellWrites mathematics tools", () => {
+describe('shellWrites mathematics tools (SPEC.md, "One spec tree")', () => {
   it("counts the file a mathematics tool writes", () => {
     const cases: [string, string[]][] = [
     ["coqc gen/Foo.v", ["/repo/gen/Foo.vo"]],

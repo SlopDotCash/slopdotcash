@@ -273,14 +273,12 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** One mathematics tool's arguments read as the tool reads them. */
 interface MaScan {
   operands: string[];
   options: Map<string, string[]>;
   flags: Set<string>;
 }
 
-/** Scan arguments past settings' values; `--out=gen/x`, `--out gen/x`, `-ogen/x`, `-out gen/x` and `--target:cs` read alike, and `--` ends the options. */
 function maScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): MaScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -341,7 +339,6 @@ function maScan(args: string[], takes: Record<string, number> = {}, optional: Se
   return { operands, options, flags };
 }
 
-/** A segment's command with a delegating runner taken off its front; a package script is not a mathematics tool. */
 function maCommand(words: string[]): { words: string[]; extra: string[] } {
   const extra: string[] = [];
   let at = 0;
@@ -417,10 +414,8 @@ function maCommand(words: string[]): { words: string[]; extra: string[] } {
   return { words: rest, extra };
 }
 
-/** Every value an option was given, under any of its spellings. */
 const maNamed = ({ options }: MaScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
 
-/** A file a mathematics tool can be said to write: not stdout, a device, a URL, or a name only the shell can resolve. */
 function maLocal(target: string | undefined): string | undefined {
   if (target === undefined || target === "" || target === "-" || target === "/dev/null"
     || target.startsWith("/dev/") || /^(?:stdout|stderr|null:)$/i.test(target) || target === "NULL"
@@ -429,11 +424,9 @@ function maLocal(target: string | undefined): string | undefined {
   return target;
 }
 
-/** The usable targets among these, in order, each once. */
 const maTargets = (targets: (string | undefined)[]) =>
   [...new Set(targets.map(maLocal).filter((target): target is string => target !== undefined))];
 
-/** The subcommand after a tool's global options, and the arguments after it. */
 function maSubcommand(args: string[], takes: Record<string, number> = {}): [string, string[]] {
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
@@ -456,29 +449,22 @@ function maSubcommand(args: string[], takes: Record<string, number> = {}): [stri
   return ["", []];
 }
 
-/** Whether a scan only asks for help or a version, or is a dry run; read from the scan, so a value spelling `--help` never suppresses a write. */
 const maAsking = (scan: MaScan) =>
   ["help", "version", "dry-run", "dryrun"].some((name) => scan.flags.has(name));
 
-/** Whether the first word alone asks for help or a version. */
 const maAskingFirst = (args: string[]) =>
   /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "");
 
-/** A file's stem: `gen/clip.mp4` is `gen/clip`. */
 const maStem = (file: string) => file.replace(/\.[^/.]+$/, "");
 
-/** A file's base name. */
 const maBase = (file: string) => file.split("/").at(-1) ?? file;
 
-/** Place `name` in `dir` unless it already carries a path there. */
 const maPlace = (dir: string | undefined, name: string) =>
   dir === undefined || name.startsWith("/") ? name
     : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
 
-/** A mathematics tool that names no file this guard can count: it only prints, proves, or writes under the home directory. */
 const MA_SILENT = (): string[] => [];
 
-/** The file a mathematics tool writes when an option names it, past its other settings' values. */
 const maOption = (takes: Record<string, number>, outNames: string[], options: {
   optional?: string[]; silentFlags?: string[];
   defaultFile?: string | ((operands: string[]) => string | undefined);
@@ -497,7 +483,6 @@ const maOption = (takes: Record<string, number>, outNames: string[], options: {
   return maTargets([fallback, ...extra]);
 };
 
-/** The destination operand a tool writes at a fixed place among its inputs. */
 const maOperand = (index: number, takes: Record<string, number> = {}, options: { silentFlags?: string[] } = {}) =>
   (args: string[]): string[] => {
     if (maAskingFirst(args)) return [];
@@ -507,7 +492,6 @@ const maOperand = (index: number, takes: Record<string, number> = {}, options: {
     return maTargets([index < 0 ? scan.operands.at(index) : scan.operands[index]]);
   };
 
-/** A subcommand tool: only the subcommands in the table write a file this guard can name. */
 const maSub = (subs: Record<string, (args: string[]) => string[]>, globalTakes: Record<string, number> = {}) =>
   (args: string[]): string[] => {
     if (maAskingFirst(args)) return [];
@@ -518,7 +502,6 @@ const maSub = (subs: Record<string, (args: string[]) => string[]>, globalTakes: 
     return Object.hasOwn(subs, sub) ? subs[sub]!(rest) : [];
   };
 
-/** coqc and rocq compile: each `.v` operand becomes a `.vo` beside it, a `.vos` or `.vok` under those flags, and `-o` names it. */
 const maCoqc = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const scan = maScan(args, {
@@ -534,7 +517,6 @@ const maCoqc = (args: string[]): string[] => {
   return maTargets([...scan.operands.map((input) => `${maStem(input)}.${ext}`), ...glob]);
 };
 
-/** agda: `--compile` writes an executable named for the module, and `--html`/`--latex` a page under their directory; a plain check prints. */
 const maAgda = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const scan = maScan(args, {
@@ -562,7 +544,6 @@ const maAgda = (args: string[]): string[] => {
   return maTargets(graph);
 };
 
-/** dafny: `build` writes an executable named for the first file unless `--output` names it, and `translate` only what `--output` names. */
 const maDafny = maSub({
   build: maOption({ output: 1, target: 1, "no-verify": 0, verify: 0, "spill-translation": 0,
     "resource": 1, "library": 1, "unicode-char": 1, "function-syntax": 1 },
@@ -572,12 +553,10 @@ const maDafny = maSub({
   test: maOption({ output: 1, target: 1, "spill-translation": 0 }, ["output"]),
 });
 
-/** isabelle: `mkroot` creates the named session directory; building and checking write only under the home directory. */
 const maIsabelle = maSub({
   mkroot: maOperand(0, { A: 1, a: 1, b: 1, d: 1, n: 1, p: 1, s: 1, t: 1, v: 0, f: 0 }),
 });
 
-/** lake: `new`/`init` create the named package, `build` its `.lake/build`, and `update` rewrites the manifest. */
 const maLake = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const [sub, rest] = maSubcommand(args, { d: 1, dir: 1, f: 1, file: 1, K: 1, "log-level": 1 });
@@ -590,7 +569,6 @@ const maLake = (args: string[]): string[] => {
   return [];
 };
 
-/** spin: `-a` generates the verifier source `pan.c` here, and `-o` is an optimization level, not a file. */
 const maSpin = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const scan = maScan(args, {
@@ -601,7 +579,6 @@ const maSpin = (args: string[]): string[] => {
   return ["pan.c"];
 };
 
-/** boogie: a `/print:` or `/printCFG:` setting names the file it writes; the program itself only prints. */
 const maBoogie = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const named = args.flatMap((word) => {
@@ -611,7 +588,6 @@ const maBoogie = (args: string[]): string[] => {
   return maTargets(named);
 };
 
-/** fstar: `--codegen` or `--extract` writes under `--odir`, and `--cache_checked_modules` a `.checked` beside each input. */
 const maFstar = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const scan = maScan(args, {
@@ -632,7 +608,6 @@ const maFstar = (args: string[]): string[] => {
   return [];
 };
 
-/** sage: a `.sage` script is preparsed to a `.sage.py` beside it before it runs. */
 const maSage = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const scan = maScan(args, {
@@ -645,7 +620,6 @@ const maSage = (args: string[]): string[] => {
     .map((input) => `${input}.py`));
 };
 
-/** mkoctfile: `-o` names the module, else a `.oct` named for the first source, a `.o` under `-c`, a `.mex` under `--mex`; `-p` only prints. */
 const maMkoctfile = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const scan = maScan(args, {
@@ -664,7 +638,6 @@ const maMkoctfile = (args: string[]): string[] => {
   return maTargets([`${maStem(maBase(input))}.${ext}`]);
 };
 
-/** gnuplot: only a `set output` in an `-e` command names a file this guard can count; a script's output is its own business. */
 const maGnuplot = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const scan = maScan(args, { e: 1, c: 1, d: 0, p: 0, persist: 0, "raise-window": 0 });
@@ -675,7 +648,6 @@ const maGnuplot = (args: string[]): string[] => {
   }));
 };
 
-/** R: `CMD BATCH` writes its transcript, `Sweave`/`Stangle`/`Rd2pdf` a derived file here, `check` its `.Rcheck`, and `--save` the workspace. */
 const maR = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   if (args[0] === "CMD") {
@@ -708,7 +680,6 @@ const maR = (args: string[]): string[] => {
   return scan.flags.has("save") ? [".RData"] : [];
 };
 
-/** stata: `-b do` or `-b run` saves its log here named for the do-file; `-e` and a plain run print. */
 const maStata = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const at = args.findIndex((word) => word === "-b" || word === "--batch");
@@ -717,7 +688,6 @@ const maStata = (args: string[]): string[] => {
   return maTargets([input ? `${maStem(maBase(input))}.log` : undefined]);
 };
 
-/** sas: a program writes its log and listing here named for it, unless `-log`/`-print` name them. */
 const maSas = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const scan = maScan(args, {
@@ -732,7 +702,6 @@ const maSas = (args: string[]): string[] => {
     maNamed(scan, "print")[0] ?? `${stem}.lst`]);
 };
 
-/** gurobi_cl: `ResultFile=` and `LogFile=` settings name the files it writes; the model operand is read. */
 const maGurobi = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   return maTargets(args.flatMap((word) => {
@@ -741,7 +710,6 @@ const maGurobi = (args: string[]): string[] => {
   }));
 };
 
-/** cplex: a `write` command inside `-c` names the solution file; an interactive session prints. */
 const maCplex = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const scan = maScan(args, { c: -1, i: 1, f: 1 });
@@ -752,7 +720,6 @@ const maCplex = (args: string[]): string[] => {
   }));
 };
 
-/** tlc: `-dump dot file` writes the state graph; checking a spec otherwise prints. */
 const maTlc = (args: string[]): string[] => {
   if (maAskingFirst(args)) return [];
   const scan = maScan(args, {
@@ -763,8 +730,6 @@ const maTlc = (args: string[]): string[] => {
   return maTargets(maNamed(scan, "dump").filter((_, at) => at % 2 === 1));
 };
 
-
-/** A graph generator: counts and ranges come first, and a trailing non-numeric operand is the output file. */
 const maGenerator = (counts: number, takes: Record<string, number> = {}) =>
   (args: string[]): string[] => {
     if (maAskingFirst(args)) return [];
@@ -776,7 +741,6 @@ const maGenerator = (counts: number, takes: Record<string, number> = {}) =>
     return maTargets([last]);
   };
 
-/** The mathematics, computer-algebra, theorem-proving and solver tools and the file each writes, read with `Object.hasOwn` so `constructor` is no tool. */
 const MA_TOOLS: Record<string, (args: string[]) => string[]> = {
   coqc: maCoqc,
   rocq: maSub({ compile: maCoqc }),
@@ -987,14 +951,12 @@ const MA_TOOLS: Record<string, (args: string[]) => string[]> = {
   dreadnaut: MA_SILENT,
 };
 
-/** The files a mathematics tool in this segment writes, runner and all. */
 function mathWrites(words: string[]): string[] {
   const { words: command, extra } = maCommand(words);
   const tool = Object.hasOwn(MA_TOOLS, command[0] ?? "") ? MA_TOOLS[command[0]!]! : undefined;
   return maTargets([...extra, ...(tool ? tool(command.slice(1)) : [])]);
 }
 
-/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a mathematics tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words, dir, writes }) => {
     const [verb, ...rest] = words;
