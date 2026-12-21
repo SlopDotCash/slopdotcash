@@ -3,7 +3,7 @@ import { evaluationTiming } from "@repo/contributor/client"
 import { millisOf } from "@repo/platform/clock"
 import { RegistryManifests } from "@repo/ports/backend"
 import type { RetainedCommitCredit } from "@repo/ports/points"
-import { type Registry, findRepository, registryOf, repositoryIdFromUrl } from "../../client/snapshot/checks.vibe"
+import { type Registry, compareCodeUnits, findRepository, registryOf, repositoryIdFromUrl } from "../../client/snapshot/checks.vibe"
 import type { PublishedPenalty } from "../../client/snapshot/schema.vibe"
 import { valueScoringApprovedHistoryFrom } from "../../client/snapshot/schema.vibe"
 import { categories as penaltyCategories } from "../../collect/feeds/penalties.vibe"
@@ -429,7 +429,7 @@ effect function evaluatedContributions(collection: Collection, reviewed: Readonl
   }
   const reserved = new Set<string>()
   const sourceKeys = new Set<string>()
-  for (const event of [...selected].sort((left, right) => millisOf(right.occurredAt) - millisOf(left.occurredAt) || left.id.localeCompare(right.id))) {
+  for (const event of [...selected].sort((left, right) => millisOf(right.occurredAt) - millisOf(left.occurredAt) || compareCodeUnits(left.id, right.id))) {
     const sourceKey = `${event.repository}\u0000${event.source.id}`
     if (sourceKeys.has(sourceKey)) continue
     sourceKeys.add(sourceKey)
@@ -443,6 +443,10 @@ effect function evaluatedContributions(collection: Collection, reviewed: Readonl
 
 function assessmentSourceAt(acceptedAt: string) {
   return underValuePolicy(acceptedAt) ? "PaidApiReceipt" as const : "SubscriptionDeclared" as const
+}
+
+export function penaltyOrder(left: { readonly occurredAt: string; readonly id: string }, right: { readonly occurredAt: string; readonly id: string }): number {
+  return millisOf(left.occurredAt) - millisOf(right.occurredAt) || compareCodeUnits(left.id, right.id)
 }
 
 effect function publishedPenalties(collection: Collection, closed: ReadonlyArray<PullRequestRecord>, repositoryOf: ReadonlyMap<string, string>) {
@@ -473,7 +477,7 @@ effect function publishedPenalties(collection: Collection, closed: ReadonlyArray
     published.push({ id, actor: author, repository, occurredAt, category: record.category, tableVersion: record.tableVersion, debitThirds: record.debitThirds, source: { id: pull.id, kind: "pull-request", number: pull.number, title: pull.title, url: pull.url } })
     scored.push({ id, actor: author, repository, occurredAt, category, tableVersion: Number(version[1]), debitThirds: record.debitThirds })
   }
-  const order = (left: { readonly occurredAt: string; readonly id: string }, right: { readonly occurredAt: string; readonly id: string }) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id)
+  const order = penaltyOrder
   return { published: published.sort(order), scored: scored.sort(order) }
 }
 
@@ -515,7 +519,7 @@ effect function retainedReviews(collection: Collection) {
   const collected = new Set(collection.work.collections.map((repository) => repository.target.id))
   const events = collection.acceptedReviewHistory.value.events
     .filter((event) => collected.has(event.repository))
-    .sort((left, right) => millisOf(right.occurredAt) - millisOf(left.occurredAt) || left.id.localeCompare(right.id))
+    .sort((left, right) => millisOf(right.occurredAt) - millisOf(left.occurredAt) || compareCodeUnits(left.id, right.id))
   const reviews: ScoreEvent[] = []
   for (const [index, event] of events.entries()) {
     if (event.category !== "substantive-review" || event.source.kind !== "review") throw new AssemblyRefused({ message: `retainedReviewEvents[${index}] must be a formal substantive review` })
@@ -685,7 +689,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   for (const read of reads) if (!spansPolicyStart(read.decision) && !jointSpansMonths(read.decision)) currentMembers(read, joint, hydrated) catch effect (error) => { refusals.push(error) }
   if (refusals.length > 0) throw gathered(refusals)
   const penalties = try publishedPenalties(collection, closedRecords, repositoryOf)
-  const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || left.id.localeCompare(right.id))
+  const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || compareCodeUnits(left.id, right.id))
   const sources: CoverageSource[] = [
     ...ordered.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.mergedAt, merged: pull, author: pull.author, closedBy: null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
     ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined, author: pull.author, closedBy: pull.closedBy ?? null, reviews: pull.reviews, externalPrize: pull.externalPrize, ...(pull.feeUnpaid === true ? { feeUnpaid: true } : {}) })),
