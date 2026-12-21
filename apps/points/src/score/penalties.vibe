@@ -1,7 +1,8 @@
 // spec/points/penalties.md, "Story: Debit an eligible author once per pull request"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/points/penalties.md, "Accepted-work credits are keyed by author, project and UTC month"
 import { type Bucket, type Event, Machine, type Penalties, type PenaltyRow, initial as noPenalties, machineOver, standing } from "../../gen/points__penalties.effect.vibe"
 import { periodOf } from "../../gen/points__periods.effect.vibe"
-import { type Actor, FactsRefused, type Penalty, instantAtIso } from "./facts.vibe"
+import { millisOf } from "@repo/platform/clock"
+import { type Actor, FactsRefused, type Penalty, compareCodeUnits, instantAtIso } from "./facts.vibe"
 import { consume } from "./standing.ts"
 
 export interface Credited {
@@ -26,6 +27,10 @@ interface Keyed {
   readonly bucket: Bucket
 }
 
+export function comparePenaltyOrder(left: Penalty, right: Penalty): number {
+  return millisOf(left.occurredAt) - millisOf(right.occurredAt) || compareCodeUnits(left.id, right.id)
+}
+
 export effect function deductions(events: ReadonlyArray<Credited>, penalties: ReadonlyArray<Penalty>, projects: ReadonlyMap<string, string>) {
   if (penalties.length === 0) return { byActor: new Map<string, number>(), byPenalty: new Map<string, number>() } satisfies Deductions
   const actors = new Map<string, number>()
@@ -44,7 +49,7 @@ export effect function deductions(events: ReadonlyArray<Credited>, penalties: Re
   }
   const buckets = new Map<string, Penalties>()
   const bucketOf = new Map<string, Bucket>()
-  const ordered = [...penalties].sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id))
+  const ordered = [...penalties].sort(comparePenaltyOrder)
   for (const penalty of ordered) {
     const { key, bucket } = try keyed(penalty.actor, penalty.repository, penalty.occurredAt, penalty.id)
     const recordedAt = try instantAtIso(penalty.occurredAt, penalty.id)
