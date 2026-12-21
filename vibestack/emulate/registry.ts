@@ -930,13 +930,134 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
   return [...dirs].sort();
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function unescapeTomlBasicDotted(value: string): string {
+  return value.replace(/\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)/gs, (_match, esc: string) => {
+    if (esc.startsWith("u") || esc.startsWith("U")) {
+      const code = Number.parseInt(esc.slice(1), 16);
+      return code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : esc;
+    }
+    const table: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", e: "\x1b" };
+    return table[esc] ?? esc;
+  });
+}
+
 function parseFoundrySrcDir(root: string): string {
   const foundryPath = path.join(root, "foundry.toml");
   if (!fs.existsSync(foundryPath)) return "src";
   try {
-    const text = fs.readFileSync(foundryPath, "utf8");
-    const match = /^\s*src\s*=\s*["']([^"']+)["']/m.exec(text);
-    if (match?.[1]?.trim()) return normalizeRelPosix(match[1].trim());
+    const rawText = fs.readFileSync(foundryPath, "utf8");
+    const chars = rawText.split("");
+    for (let i = 0; i < rawText.length; i++) {
+      const ch = rawText[i]!;
+      if (ch === "#") {
+        while (i < rawText.length && rawText[i] !== "\n") i++;
+        continue;
+      }
+      if (ch !== '"' && ch !== "'") continue;
+      if (!rawText.startsWith(ch.repeat(3), i)) {
+        for (let j = i + 1; j < rawText.length && rawText[j] !== "\n"; j++) {
+          if (ch === '"' && rawText[j] === "\\") j++;
+          else if (rawText[j] === ch) { i = j; break; }
+          if (j === rawText.length - 1) i = j;
+        }
+        continue;
+      }
+      let end = rawText.length;
+      for (let j = i + 3; j < rawText.length; j++) {
+        if (ch === '"' && rawText[j] === "\\") { j++; continue; }
+        if (rawText[j] !== ch) continue;
+        let run = 0;
+        while (rawText[j + run] === ch) run++;
+        if (run >= 3) { end = j + Math.min(run, 5); break; }
+        j += run - 1;
+      }
+      for (let j = i; j < end; j++) if (chars[j] !== "\n") chars[j] = " ";
+      i = end - 1;
+    }
+    const text = chars.join("");
+    let section: string | null = null;
+    let fallback: string | undefined;
+    let defaultSrc: string | undefined;
+    let duplicate = false;
+    const noteDefault = (value: string): void => {
+      if (defaultSrc !== undefined) duplicate = true;
+      else defaultSrc = value;
+    };
+    for (const line of text.split(/\r?\n/)) {
+      const header = /^\s*\[\s*(.+?)\s*\]\s*(?:#.*)?$/.exec(line);
+      if (header) {
+        const segments: string[] = [];
+        let current = "";
+        let quote = "";
+        let segBasic = false;
+        const pushSeg = (): void => {
+          const seg = current.trim();
+          segments.push(segBasic ? unescapeTomlBasicDotted(seg) : seg);
+          current = "";
+          segBasic = false;
+        };
+        let escaped = false;
+        for (const ch of header[1]!) {
+          if (quote) {
+            if (escaped) { current += ch; escaped = false; }
+            else if (quote === '"' && ch === "\\") { current += ch; escaped = true; }
+            else if (ch === quote) quote = "";
+            else current += ch;
+          } else if (ch === '"' || ch === "'") {
+            quote = ch;
+            if (ch === '"' && current.trim() === "") segBasic = true;
+          } else if (ch === ".") {
+            pushSeg();
+          } else {
+            current += ch;
+          }
+        }
+        pushSeg();
+        section = segments.join("\u0000");
+        continue;
+      }
+      const seg = (name: string): string => {
+        const hexDigit = (d: string): string => (/[a-f]/.test(d) ? `[${d}${d.toUpperCase()}]` : d);
+        const esc = (c: string): string => {
+          const hex = c.charCodeAt(0).toString(16).padStart(2, "0").split("").map(hexDigit).join("");
+          return `(?:${c}|\\\\u00${hex}|\\\\U000000${hex})`;
+        };
+        return `(?:${name}|"${name.split("").map(esc).join("")}"|'${name}')`;
+      };
+      const valueRe = (key: string): RegExp => new RegExp(`^\\s*${key}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`);
+      const safeSrc = (value: string | undefined): string | undefined => {
+        if (!value || value.startsWith("/") || /^[A-Za-z]:[\\/]/.test(value) || value.split("/").includes("..")) return undefined;
+        return value;
+      };
+      const decoded = (m: RegExpExecArray | null): string | undefined => {
+        const basic = m?.[1];
+        const raw = (basic ?? m?.[2])?.trim();
+        if (!raw) return undefined;
+        return safeSrc(normalizeRelPosix(basic !== undefined ? unescapeTomlBasicDotted(raw) : raw));
+      };
+      const dottedVal = section === null ? decoded(valueRe(`${seg("profile")}\\s*\\.\\s*${seg("default")}\\s*\\.\\s*${seg("src")}`).exec(line)) : undefined;
+      if (dottedVal) noteDefault(dottedVal);
+      const nestedVal = section === "profile" ? decoded(valueRe(`${seg("default")}\\s*\\.\\s*${seg("src")}`).exec(line)) : undefined;
+      if (nestedVal) noteDefault(nestedVal);
+      const bareVal = decoded(valueRe(seg("src")).exec(line));
+      if (bareVal) {
+        if (section === "profile\u0000default") noteDefault(bareVal);
+        if (section === null && fallback === undefined) fallback = bareVal;
+      }
+    }
+    if (duplicate) return "src";
+    if (defaultSrc) return defaultSrc;
+    if (fallback) return fallback;
   } catch { /* ignore unreadable foundry.toml */ }
   return "src";
 }
@@ -977,7 +1098,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && insideRootReal(root, norm)) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
