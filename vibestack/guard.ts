@@ -273,11 +273,408 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface ReleaseSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+  unlessLong?: string[];
+  operandParent?: number;
+  operandFallback?: number[];
+  stripFileUrl?: boolean;
+  minOperands?: number;
+  suppressShorts?: string;
+  suppressWords?: string[];
+  suppressSubs?: string[];
+  unlessShorts?: string;
+  filesUnlessLong?: string[];
+  filesUnlessShorts?: string;
+  filesUnlessOperands?: boolean;
+  operandFile?: number;
+  operandLast?: boolean;
+  operandFileSkipOps?: boolean;
+  extractOps?: boolean;
+  suppressFirstOperandOps?: string;
+  operandUnlessExplicit?: boolean;
+  slashOut?: string[];
+  requireLong?: string[];
+  derived?: { flag?: string; words?: string[]; ext?: string; strip?: boolean; sourceDir?: boolean; lastSegment?: boolean; only?: string[]; single?: boolean };
+  derivedUnlessExplicit?: boolean;
+  derivedUnlessNames?: string[];
+  derivedUnlessLong?: string[];
+  derivedFallback?: string[];
+  operandDirUnlessLong?: string[];
+  alsoFiles?: string[];
+  operandOrLong?: string[];
+  requireWords?: string[];
+  suppressOperands?: string[];
+  conditionalOut?: { name: string; whenLong?: string; whenShort?: string }[];
+  flagFiles?: Record<string, string[]>;
+}
+
+interface ReleaseSpec {
+  subs: Record<string, ReleaseSub>;
+  multiOut?: string[];
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const releaseTable = (spec: ReleaseSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const RELEASE: Record<string, ReleaseSpec> = Object.assign(Object.create(null), {
+  "git-cliff": {"subs":{"":{"outLong":["output","prepend"],"outShort":"o"}},"valueShorts":"ctri"},
+  "conventional-changelog": {"subs":{"":{"outLong":["outfile"],"outShort":"o","conditionalOut":[{"name":"infile","whenLong":"same-file","whenShort":"s"},{"name":"i","whenLong":"same-file","whenShort":"s"}]}},"valueShorts":"pri"},
+  "standard-changelog": {"subs":{"":{"files":["CHANGELOG.md"],"outLong":["outfile"],"outShort":"o","overrideWith":["outfile","o","infile","i"],"conditionalOut":[{"name":"infile","whenLong":"same-file","whenShort":"s"},{"name":"i","whenLong":"same-file","whenShort":"s"}]}},"valueShorts":"pri"},
+  "github-changelog-generator": {"subs":{"":{"files":["CHANGELOG.md"],"outLong":["output"],"outShort":"o","overrideWith":["output","o"]}},"valueShorts":"tup"},
+  "git-chglog": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"c"},
+  "auto-changelog": {"subs":{"":{"files":["CHANGELOG.md"],"outLong":["output"],"outShort":"o","overrideWith":["output","o"],"suppressWords":["--stdout"]}},"valueShorts":"tlcp"},
+  "git-changelog": {"subs":{"":{"outLong":["output"],"outShort":"o","flagFiles":{"a":["History.md"]}}},"valueShorts":"t"},
+  "gren": {"subs":{"changelog":{"files":["CHANGELOG.md"]}}},
+  "kacl": {"subs":{"init":{"files":["CHANGELOG.md"]},"release":{"files":["CHANGELOG.md"]},"add":{"files":["CHANGELOG.md"],"minOperands":1}}},
+  "changie": {"subs":{"new":{"files":[".changes/unreleased"]},"batch":{"files":[".changes"]},"merge":{"files":["CHANGELOG.md"]},"init":{"files":[".changie.yaml",".changes"]}}},
+  "towncrier": {"subs":{"build":{"files":["."],"suppressWords":["--draft"]},"create":{"files":["newsfragments"],"minOperands":1}}},
+  "scriv": {"subs":{"collect":{"files":["CHANGELOG.md"]},"create":{"files":["changelog.d"]}}},
+  "reno": {"subs":{"new":{"files":["releasenotes/notes"],"minOperands":1},"report":{"outLong":["output-dir"]}}},
+  "knope": {"subs":{"release":{"files":["."]},"prepare-release":{"files":["."]},"document-change":{"files":[".changeset"]},"generate-changelog":{"files":["CHANGELOG.md"]}}},
+  "standard-version": {"subs":{"":{"files":["CHANGELOG.md"],"outLong":["infile"],"outShort":"i","overrideWith":["infile","i"],"alsoFiles":["package.json"]}},"valueShorts":"rptm"},
+  "release-it": {"subs":{"":{"files":["package.json"]}},"valueShorts":"ic"},
+  "np": {"subs":{"":{"files":["package.json"]}}},
+  "bumpp": {"subs":{"":{"files":["package.json"]}},"valueShorts":"x"},
+  "shipjs": {"subs":{"prepare":{"files":["package.json","CHANGELOG.md"]}}},
+  "beachball": {"subs":{"change":{"files":["change"]},"bump":{"files":["package.json","CHANGELOG.md"]},"publish":{"files":["package.json","CHANGELOG.md"]}}},
+  "rush": {"subs":{"change":{"files":["common/changes"]},"version":{"files":["."]},"publish":{"files":["."]}}},
+  "nx release": {"subs":{"version":{"files":["."]},"changelog":{"files":["CHANGELOG.md"],"outLong":["file","output"],"overrideWith":["file","output"]}}},
+  "nx": {"subs":{"migrate":{"files":["package.json","migrations.json"]}}},
+  "auto": {"subs":{"changelog":{"outLong":["output"]},"shipit":{"files":["package.json","CHANGELOG.md"]},"canary":{"files":["package.json"]},"next":{"files":["package.json"]}}},
+  "semantic-release": {"subs":{"":{"files":["."]},"version":{"files":["pyproject.toml","CHANGELOG.md"]},"changelog":{"files":["CHANGELOG.md"]},"publish":{"files":["."]}}},
+  "npm": {"subs":{"version":{"files":["package.json","package-lock.json"],"minOperands":1},"pkg":{"files":["package.json"],"suppressOperands":["get"]}}},
+  "yarn": {"subs":{"version":{"files":["package.json"],"minOperands":1}}},
+  "pnpm": {"subs":{"version":{"files":["package.json"],"minOperands":1}}},
+  "gh-pages": {"subs":{"":{"files":[".cache/gh-pages"]}}},
+  ...releaseTable({"subs":{"bump":{"files":["."]},"changelog":{"files":["CHANGELOG.md"],"outLong":["file-name"],"overrideWith":["file-name"]},"init":{"files":["."]}}}, ["commitizen", "cz"]),
+  ...releaseTable({"subs":{"bump":{"files":["."]},"changelog":{"outShort":"o"},"init":{"files":["cog.toml"]},"install-hook":{"files":[".git/hooks"]}}}, ["cog", "cocogitto"]),
+  ...releaseTable({"subs":{"":{"files":["."],"suppressWords":["--list"]}}}, ["bump2version", "bumpversion"]),
+  "tbump": {"subs":{"":{"files":["."],"operandOrLong":["only-patch"]}}},
+  "hatch": {"subs":{"version":{"files":["."],"minOperands":1}}},
+  "poetry": {"subs":{"version":{"files":["pyproject.toml"],"minOperands":1}}},
+  "uv": {"subs":{"version":{"files":["pyproject.toml","uv.lock"],"operandOrLong":["bump"]}}},
+  "versioneer": {"subs":{"install":{"files":["versioneer.py","setup.cfg"]}}},
+  "cargo release": {"subs":{"":{"files":["Cargo.toml","Cargo.lock"],"requireWords":["--execute","-x"]}}},
+  "cargo set-version": {"subs":{"":{"files":["Cargo.toml","Cargo.lock"],"operandOrLong":["bump"]}}},
+  "cargo bump": {"subs":{"":{"files":["Cargo.toml"],"operandOrLong":["major","minor","patch","beta","alpha","rc"]}}},
+  "cargo smart-release": {"subs":{"":{"files":["Cargo.toml","CHANGELOG.md"],"requireWords":["--execute","-x"]}}},
+  "cargo dist": {"subs":{"init":{"files":["dist-workspace.toml",".github/workflows/release.yml"]},"generate":{"files":[".github/workflows/release.yml"]},"build":{"files":["target/distrib"],"outLong":["output-dir"],"overrideWith":["output-dir"]}}},
+  "cargo ws": {"subs":{"version":{"files":["."]},"publish":{"files":["."]}}},
+  "cargo-workspaces": {"subs":{"version":{"files":["."]},"publish":{"files":["."]}}},
+  "release-plz": {"subs":{"update":{"files":["Cargo.toml","CHANGELOG.md"]},"set-version":{"files":["Cargo.toml"],"operandOrLong":["release-version"]}}},
+  "gobump": {"subs":{"":{"files":["."],"requireWords":["-w","--write"]}}},
+  "jreleaser": {"subs":{"full-release":{"files":["out/jreleaser"],"outLong":["output-directory"],"multiOut":["od"],"overrideWith":["output-directory","od"]},"release":{"files":["out/jreleaser"],"outLong":["output-directory"],"multiOut":["od"],"overrideWith":["output-directory","od"]},"changelog":{"files":["out/jreleaser"],"outLong":["output-directory"],"multiOut":["od"],"overrideWith":["output-directory","od"]},"assemble":{"files":["out/jreleaser"],"outLong":["output-directory"],"multiOut":["od"],"overrideWith":["output-directory","od"]},"package":{"files":["out/jreleaser"],"outLong":["output-directory"],"multiOut":["od"],"overrideWith":["output-directory","od"]},"init":{"files":["jreleaser.yml"]}},"valueShorts":"bc"},
+  ...releaseTable({"subs":{"release:prepare":{"files":["pom.xml","release.properties"],"suppressWords":["-DdryRun=true"]},"release:rollback":{"files":["pom.xml"]},"versions:set":{"files":["pom.xml"]},"versions:set-property":{"files":["pom.xml"]},"versions:use-next-releases":{"files":["pom.xml"]},"versions:use-latest-releases":{"files":["pom.xml"]},"versions:update-properties":{"files":["pom.xml"]},"versions:update-parent":{"files":["pom.xml"]},"versions:update-child-modules":{"files":["pom.xml"]},"versions:commit":{"files":["pom.xml"]},"versions:revert":{"files":["pom.xml"]}},"valueShorts":"fD"}, ["mvn", "mvnw"]),
+  ...releaseTable({"subs":{"release":{"files":["."]},"generateChangelog":{"files":["CHANGELOG.md"]},"changelog":{"files":["CHANGELOG.md"]}},"valueShorts":"pbcDgI"}, ["gradle", "gradlew"]),
+  "sbt": {"subs":{"release":{"files":["version.sbt"]}}},
+  "gem": {"subs":{"bump":{"files":["."]},"release":{"files":["pkg"]}}},
+  "rake": {"subs":{"release":{"files":["pkg"]},"build":{"files":["pkg"]}}},
+  "bundle": {"subs":{"viz":{"files":["gem_graph.png"],"outLong":["file"],"overrideWith":["file"]},"cache":{"files":["vendor/cache"]},"package":{"files":["vendor/cache"]}}},
+  "composer": {"subs":{"bump":{"files":["composer.json"]}}},
+  "nbgv": {"subs":{"set-version":{"files":["version.json"],"minOperands":1},"prepare-release":{"files":["version.json"]},"install":{"files":["version.json","Directory.Build.props"]}}},
+  "versionize": {"subs":{"":{"files":["."]}}},
+  "setversion": {"subs":{"":{"files":["."],"minOperands":1}}},
+  "gitversion": {"subs":{"":{"slashOut":["/outputfile","-outputfile"],"suppressWords":["/showvariable","/showconfig","/help","/version"]}}},
+  "dune-release": {"subs":{"distrib":{"files":["_build"]},"opam":{"files":["."]}}},
+  "fastlane": {"subs":{"snapshot":{"files":["fastlane/screenshots"]},"frameit":{"files":["fastlane/screenshots"],"operandDir":0},"gym":{"files":["."]},"scan":{"files":["fastlane/test_output"]},"cert":{"files":["."]},"sigh":{"files":["."]},"pem":{"files":["."]},"init":{"files":["fastlane/Fastfile","fastlane/Appfile"]}}},
+  "snapshot": {"subs":{"":{"files":["fastlane/screenshots"]}}},
+  "frameit": {"subs":{"":{"files":["fastlane/screenshots"],"operandDir":0}}},
+  "gym": {"subs":{"":{"files":["."]}}},
+  "scan": {"subs":{"":{"files":["fastlane/test_output"]}}},
+  "cert": {"subs":{"":{"files":["."]}}},
+  "sigh": {"subs":{"":{"files":["."]}}},
+  "pem": {"subs":{"":{"files":["."]}}},
+  "husky": {"subs":{"":{"files":[".husky/_"]},"init":{"files":[".husky/pre-commit","package.json"]},"add":{"operandFile":0,"minOperands":1},"set":{"operandFile":0,"minOperands":1},"install":{"files":[".husky/_"]}}},
+  "lefthook": {"subs":{"install":{"files":["lefthook.yml",".git/hooks"]},"add":{"files":[".lefthook"],"minOperands":1}}},
+  "simple-git-hooks": {"subs":{"":{"files":[".git/hooks"]}}},
+  "gitlint": {"subs":{"install-hook":{"files":[".git/hooks/commit-msg"]}}},
+  "git flow": {"subs":{"init":{"files":[".git/config"]},"release":{"files":["."],"suppressOperands":["list"]},"feature":{"files":["."],"suppressOperands":["list"]},"hotfix":{"files":["."],"suppressOperands":["list"]},"support":{"files":["."],"suppressOperands":["list"]}}},
+  "git-authors": {"subs":{"":{"files":["AUTHORS"],"suppressWords":["--list"]}}},
+  ...releaseTable({"subs":{"":{"files":[".gitignore"],"minOperands":1}}}, ["git-ignore", "git-ignore-io"]),
+  "gh release": {"subs":{"download":{"files":["."],"outLong":["dir"],"outShort":"D","overrideWith":["dir","D"]}},"valueShorts":"pn"},
+  "gh run": {"subs":{"download":{"files":["."],"outLong":["dir"],"outShort":"D","overrideWith":["dir","D"]}},"valueShorts":"n"},
+  "glab release": {"subs":{"download":{"files":["."]}}},
+  "sentry-cli sourcemaps": {"subs":{"inject":{"operandLast":true,"minOperands":1}}},
+  "brew": {"subs":{"bottle":{"files":["."]},"bump-formula-pr":{"files":["."]},"bump-cask-pr":{"files":["."]},"extract":{"files":["."],"minOperands":1}}},
+  "pyenv": {"subs":{"local":{"files":[".python-version"],"minOperands":1}}},
+  "rbenv": {"subs":{"local":{"files":[".ruby-version"],"minOperands":1}}},
+  "goenv": {"subs":{"local":{"files":[".go-version"],"minOperands":1}}},
+  "jenv": {"subs":{"local":{"files":[".java-version"],"minOperands":1}}},
+  "nodenv": {"subs":{"local":{"files":[".node-version"],"minOperands":1}}},
+  "asdf": {"subs":{"local":{"files":[".tool-versions"],"minOperands":1},"set":{"files":[".tool-versions"],"minOperands":1,"suppressWords":["--home"]}}},
+  "mise": {"subs":{"use":{"files":["mise.toml"],"outLong":["path"],"overrideWith":["path"],"minOperands":1},"set":{"files":["mise.toml"],"minOperands":1},"unset":{"files":["mise.toml"],"minOperands":1}}},
+  "proto": {"subs":{"use":{"files":[".prototools"],"minOperands":1},"pin":{"files":[".prototools"],"minOperands":1},"alias":{"files":[".prototools"],"minOperands":1}}},
+  "volta": {"subs":{"pin":{"files":["package.json"],"minOperands":1}}},
+  "direnv": {"subs":{"edit":{"files":[".envrc"],"operandDir":0}}},
+});
+
+const RELEASE_VALUE_LONGS = new Set(["D", "access", "add-sections", "alpha", "archive", "artifacts", "base", "basedir", "beta", "branch", "branches", "breaking-pattern", "bump", "cache-file", "cache-log", "changelog-path", "commit-limit", "commit-path", "commit-pattern", "compare-link", "config", "config-file", "configure-sections", "convention", "date", "dir", "due-tag", "ending-version", "exclude-labels", "exclude-path", "exclude-tags", "exclude-tags-regex", "execute", "extends", "file", "file-name", "files", "filter", "format", "front-matter", "future-release", "github-token", "gitlab-token", "header", "header-label", "i", "ignore-commit-pattern", "ignore-tags", "include-labels", "include-path", "include-tags-regex", "increment", "infile", "issue-pattern", "language", "lerna-package", "major", "max-issues", "merge-pattern", "message", "minor", "name", "next-tag", "o", "od", "only-patch", "org", "otp", "outfile", "output", "output-dir", "output-directory", "owner", "package", "patch", "path", "pattern", "plugins", "preid", "prepend", "prerelease", "preset", "project", "rc", "registry", "release-as", "release-branch", "release-count", "release-url", "release-version", "repo", "repository", "repository-url", "scope", "sections", "since-commit", "since-tag", "skip-tags", "sort", "sort-commits", "ssl-ca-file", "starting-version", "strip", "tag", "tag-filter-pattern", "tag-format", "tag-pattern", "tag-prefix", "team", "template", "token", "trailers", "type", "unreleased-label", "user", "version", "versioning", "with-commit", "with-tag", "workspace"]);
+const RELEASE_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only", "readonly", "read-only", "no-write", "stdout", "noop", "preview", "draft"]);
+
+interface ReleaseScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function releaseScan(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): ReleaseScan {
+  const scan: ReleaseScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = scan.opts.get(name) ?? [];
+    list.push(value);
+    scan.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (RELEASE_VALUE_LONGS.has(name) && args[i + 1] !== undefined && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].sort((a, b) => b.length - a.length).find((name) =>
+      body === name || body.startsWith(name + "=") || body.startsWith(name + ":") || (name.length >= 2 && body.startsWith(name)));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else scan.flags.add(letter);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const releaseLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|:memory:|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function releaseFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(releaseLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function releaseWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (args.includes("-help") || args.includes("-h") || args.includes("--help")) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? releaseWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(RELEASE, args[at]!) ? releaseWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(RELEASE, word) || (args[i + 1] !== undefined && Object.hasOwn(RELEASE, word + " " + args[i + 1]))));
+    return at === -1 ? [] : releaseWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(RELEASE, args[1]) ? releaseWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = { towncrier: "towncrier", scriv: "scriv", commitizen: "commitizen", bumpversion: "bumpversion", tbump: "tbump", reno: "reno" };
+    const module = modules[args[1]!];
+    return module ? releaseWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(RELEASE, word) || (args[i + 1] !== undefined && Object.hasOwn(RELEASE, word + " " + args[i + 1]))));
+    return at === -1 ? [] : releaseWrites(args.slice(at));
+  }
+  if (/^(?:yarn|bun)$/.test(verb) && args[0] && Object.hasOwn(RELEASE, args[0])) {
+    return releaseWrites(args.slice(0));
+  }
+  const verbSpec = Object.hasOwn(RELEASE, verb) ? RELEASE[verb]! : undefined;
+  const shortsOf = (spec: ReleaseSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "")).join("");
+  const multiOf = (spec: ReleaseSpec | undefined) => [...(spec?.multiOut ?? []), ...Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? [])];
+  const first = releaseScan(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(RELEASE, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(RELEASE, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(RELEASE, key) ? RELEASE[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const scan = releaseScan(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = scan.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...scan.long].some((name) => RELEASE_SUPPRESS.has(name))) return [];
+  const values = (name: string) => scan.opts.get(name) ?? [];
+  const hasShort = (letter: string) => scan.flags.has(letter) || values(letter).length > 0;
+  const hasLong = (name: string) => scan.long.has(name) || values(name).length > 0;
+  if ((sub.suppressSubs ?? []).includes(named ?? "")) return [];
+  if ((sub.suppressWords ?? []).some((word) => args.includes(word))) return [];
+  if ([...(sub.suppressShorts ?? "")].some(hasShort)) return [];
+  if ([...(sub.unlessShorts ?? "")].some(hasShort)) return [];
+  if ((sub.unlessLong ?? []).some(hasLong)) return [];
+  if (sub.requireLong && !sub.requireLong.some(hasLong)) return [];
+  if (sub.minOperands !== undefined && operands.length < sub.minOperands) return [];
+  if ((sub.suppressOperands ?? []).includes(operands[0] ?? "")) return [];
+  if (sub.requireWords && !sub.requireWords.some((word) => args.includes(word))) return [];
+  if (sub.operandOrLong && operands.length === 0 && !sub.operandOrLong.some(hasLong)) return [];
+  if ((sub.unlessLong ?? []).some((name) => scan.long.has(name) || values(name).length)) return [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, values(letter));
+  for (const name of [...(sub.multiOut ?? []), ...(spec.multiOut ?? [])]) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  for (const prefix of [...(sub.slashOut ?? [])].sort((a, b) => b.length - a.length)) {
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i]!;
+      if (!word.startsWith(prefix)) continue;
+      if (sub.slashOut!.some((other) => other.length > prefix.length && word.startsWith(other))) continue;
+      const rest = word.slice(prefix.length).replace(/^[:=]/, "");
+      const value = rest || args[i + 1];
+      if (value !== undefined) addExplicit(prefix, [value]);
+    }
+  }
+  for (const cond of sub.conditionalOut ?? []) {
+    const active = (cond.whenLong !== undefined && hasLong(cond.whenLong)) ||
+      (cond.whenShort !== undefined && hasShort(cond.whenShort));
+    if (active && values(cond.name).length) addExplicit(cond.name, values(cond.name));
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = explicit.map((target) => sub.stripFileUrl ? target.replace(/^file:\/\//, "") : target);
+  const filesSuppressed = (sub.derived?.flag !== undefined && hasShort(sub.derived.flag)) ||
+    (sub.derived?.words ?? []).some((word) => args.includes(word)) ||
+    (sub.filesUnlessLong ?? []).some(hasLong) ||
+    [...(sub.filesUnlessShorts ?? "")].some(hasShort) ||
+    (sub.filesUnlessOperands === true && operands.length > 0);
+  if (sub.files && !overridden && !filesSuppressed) targets.push(...sub.files);
+  if (sub.alsoFiles) targets.push(...sub.alsoFiles);
+  for (const [letter, files] of Object.entries(sub.flagFiles ?? {})) {
+    if (hasShort(letter)) targets.push(...files);
+  }
+  if (sub.operandFallback) {
+    const operand = sub.operandFallback.map((at) => operands[at]).find((value) => value !== undefined);
+    if (!releaseLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandParent !== undefined) {
+    const operand = operands[sub.operandParent];
+    if (!releaseLiteral(operand)) return [];
+    const slash = operand.replace(/\/+$/, "").lastIndexOf("/");
+    targets.push(slash === -1 ? "." : operand.slice(0, slash) || "/");
+  }
+  if (sub.operandDir !== undefined && !(sub.operandDirUnlessLong ?? []).some(hasLong)) {
+    const operand = operands[sub.operandDir];
+    if (operand === undefined) return releaseFinish(targets);
+    if (!releaseLiteral(operand)) return [];
+    const at = targets.indexOf(sub.files?.[0] ?? "");
+    if (at !== -1 && sub.files?.length === 1) targets.splice(at, 1);
+    targets.push(operand);
+  }
+  const opsLike = (word: string | undefined): word is string =>
+    word !== undefined && /^[a-zA-Z0-9]+$/.test(word) && /[cdmqp rtu xi]/.test(word.replace(/ /g, ""));
+  if (sub.suppressFirstOperandOps && opsLike(operands[0]) &&
+      [...sub.suppressFirstOperandOps].some((letter) => operands[0]!.includes(letter))) return [];
+  if (!(sub.operandUnlessExplicit && explicitNames.size > 0)) {
+    if (sub.operandFileSkipOps) {
+      if (sub.extractOps && opsLike(operands[0]) && operands[0]!.includes("x")) targets.push(".");
+      else {
+        const operand = operands[opsLike(operands[0]) ? 1 : 0];
+        if (!releaseLiteral(operand)) return [];
+        targets.push(operand);
+      }
+    } else if (sub.operandFile !== undefined) {
+      const operand = operands[sub.operandFile];
+      if (!releaseLiteral(operand)) return [];
+      targets.push(operand);
+    } else if (sub.operandLast) {
+      const operand = operands.at(-1);
+      if (!releaseLiteral(operand)) return [];
+      targets.push(operand);
+    }
+  }
+  const derivedExplicit = sub.derivedUnlessNames
+    ? sub.derivedUnlessNames.some((name) => explicitNames.has(name))
+    : sub.derivedUnlessExplicit === true && explicitNames.size > 0;
+  if (sub.derived && !derivedExplicit &&
+      !(sub.derivedUnlessLong ?? []).some(hasLong)) {
+    const derived = sub.derived;
+    const active = (derived.flag === undefined && derived.words === undefined) ||
+      (derived.flag !== undefined && hasShort(derived.flag)) ||
+      (derived.words ?? []).some((word) => args.includes(word));
+    if (active && (!derived.single || operands.length === 1)) {
+      const before = targets.length;
+      for (const operand of operands) {
+        if (operand === "..." || operand === "./...") continue;
+        const ext = operand.includes(".") ? operand.split(".").at(-1)! : "";
+        if (derived.only && !derived.only.includes(ext)) continue;
+        let base = derived.lastSegment ? operand.replace(/\/+$/, "").split("/").at(-1)! : operand.split("/").at(-1)!;
+        if (base === "." || base === ".." || base === "") { targets.push("."); continue; }
+        if (derived.strip && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
+        const name = base + (derived.ext ?? "");
+        if (derived.sourceDir && operand.includes("/")) {
+          const dir = operand.slice(0, operand.lastIndexOf("/"));
+          targets.push(dir === "" ? "/" + name : dir + "/" + name);
+        } else targets.push(name);
+      }
+      if (targets.length === before && sub.derivedFallback && operands.length === 0) targets.push(...sub.derivedFallback);
+    } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+      targets.push(...sub.derivedFallback);
+    }
+  } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+    targets.push(...sub.derivedFallback);
+  }
+  return releaseFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...releaseWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
