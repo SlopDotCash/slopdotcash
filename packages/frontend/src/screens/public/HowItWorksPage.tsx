@@ -287,6 +287,11 @@ export function HowItWorksPage() {
                 No fixed amount. Your share of a month is the funded pool times your Points divided by all Points on that project in that UTC month, so it moves as more work is merged and scored until the month locks, 72 hours after it ends. Slop&apos;s fee of {payoutFeeBasisPoints / 100}% comes out of your share. A pool paid in a project&apos;s own token pays in that token; Slop does not convert it or give it a dollar value.
               </p>
             </Answer>
+            <Answer question="Do reviews earn Points?">
+              <p>
+                Yes. Up to five reviewers of a merged pull request can earn Points, with a pool no larger than the pull request&apos;s own size. A review counts when it was submitted before the merge, is not on your own work, and says something specific about the change. From 1 January 2027, you can earn Points for up to five reviews of the same author&apos;s pull requests per project each month. Later ones stay on the record without Points.
+              </p>
+            </Answer>
             <Answer question="Who decides how big my work is?">
               <p>
                 Slopbot sizes each merged pull request into a{" "}
