@@ -231,14 +231,16 @@ export function creditedTo(logs: readonly TransferLog[], token: string, wallet: 
 
 /** @throws {never} */
 export function quantity(text: unknown): bigint | undefined {
-  if (typeof text !== "string" || !/^0x[0-9a-fA-F]{1,64}$/u.test(text)) return undefined;
-  return BigInt(text);
+  const value = typeof text === "string" ? text.trim() : "";
+  if (!/^0x[0-9a-fA-F]{1,64}$/u.test(value)) return undefined;
+  return BigInt(value);
 }
 
 /** @throws {never} */
 export function decimal(text: unknown): bigint | undefined {
-  if (typeof text !== "string" || !/^(0|[1-9][0-9]{0,77})$/u.test(text)) return undefined;
-  return BigInt(text);
+  const value = typeof text === "string" ? text.trim() : "";
+  if (!/^(0|[1-9][0-9]{0,77})$/u.test(value)) return undefined;
+  return BigInt(value);
 }
 
 /** @throws {never} */
