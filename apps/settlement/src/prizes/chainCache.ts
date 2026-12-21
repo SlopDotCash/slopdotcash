@@ -12,7 +12,9 @@ export function prizeChainCache(): Cache | undefined {
 
 /** @throws {never} */
 export function prizeChainKey(network: string, vault: string): string {
-  return `https://prize-chain.invalid/${encodeURIComponent(network)}/${encodeURIComponent(vault.startsWith("0x") ? vault.toLowerCase() : vault)}`;
+  const cleanNetwork = network.trim();
+  const cleanVault = vault.trim();
+  return `https://prize-chain.invalid/${encodeURIComponent(cleanNetwork)}/${encodeURIComponent(cleanVault.startsWith("0x") ? cleanVault.toLowerCase() : cleanVault)}`;
 }
 
 export async function cachedText(cache: Cache, key: string): Promise<string | undefined> {
