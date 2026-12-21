@@ -9,5 +9,6 @@ export function keepsShownSession(shown: SessionStatus, next: SessionStatus): bo
   //@ ensures (shown === "signedIn" && next === "failed") ==> \result
   //@ ensures (shown === "checking" || next === "signedIn" || next === "signedOut") ==> !\result
   //@ ensures (next === "failed" && shown !== "signedIn") ==> !\result
-  return shown !== "checking" && (next === "checking" || (next === "failed" && shown === "signedIn"));
+  const recorded = (status: SessionStatus): string => status.trim().toLowerCase();
+  return recorded(shown) !== "checking" && (recorded(next) === "checking" || (recorded(next) === "failed" && recorded(shown) === "signedin"));
 }
