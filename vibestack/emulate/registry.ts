@@ -963,7 +963,8 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   };
   const flowEnd = (body: string): number => {
     let quote = "";
-    let depth = 0;
+    let bracketDepth = 0;
+    let braceDepth = 0;
     for (let i = 0; i < body.length; i++) {
       const ch = body[i]!;
       if (quote === '"' && ch === "\\") i++;
@@ -972,11 +973,12 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       else if (!quote && (ch === '"' || ch === "'")) {
         const before = body.slice(0, i).trimEnd();
         if (!before || /[!,[]$/.test(before)) quote = ch;
-      } else if (!quote && (ch === "[" || ch === "{")) depth++;
+      } else if (!quote && ch === "[") bracketDepth++;
+      else if (!quote && ch === "{") braceDepth++;
       else if (!quote && ch === "]") {
-        if (depth === 0) return i;
-        depth--;
-      } else if (!quote && ch === "}") depth = Math.max(0, depth - 1);
+        if (bracketDepth === 0) return i;
+        bracketDepth--;
+      } else if (!quote && ch === "}") braceDepth = Math.max(0, braceDepth - 1);
     }
     return -1;
   };
@@ -995,7 +997,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       continue;
     }
     if (!noComment.trim()) continue;
-    const flowStart = /^\s*packages\s*:\s*\[(.*)$/.exec(noComment);
+    const flowStart = /^packages\s*:\s*\[(.*)$/.exec(noComment);
     if (flowStart) {
       const end = flowEnd(flowStart[1]!);
       if (end >= 0) {
@@ -1007,7 +1009,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       }
       continue;
     }
-    if (/^\s*packages\s*:\s*$/.test(noComment)) {
+    if (/^packages\s*:\s*$/.test(noComment)) {
       inPackages = true;
       continue;
     }
