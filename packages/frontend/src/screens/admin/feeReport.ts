@@ -25,13 +25,15 @@ export interface NetworkConversions {
 const canonicalUint = /^(0|[1-9][0-9]*)$/u;
 
 /** @throws {never} */
+const recordedWord = (value: string): string => value.trim().toLowerCase();
+
 function routeHolds(route: FeeConversionRoute): boolean {
-  return route.network !== "" && ((route.status === "usdc" && route.targetToken !== null && route.targetToken !== "") || (route.status === "not_converted" && route.targetToken === null));
+  return route.network.trim() !== "" && ((recordedWord(route.status) === "usdc" && route.targetToken !== null && route.targetToken.trim() !== "") || (recordedWord(route.status) === "not_converted" && route.targetToken === null));
 }
 
 /** @throws {never} */
 function totalHolds(total: FeeConversionTotal): boolean {
-  return total.network !== "" && total.token !== "" && total.targetToken !== "" && Number.isSafeInteger(total.conversions) && total.conversions > 0 && canonicalUint.test(total.amountIn) && canonicalUint.test(total.amountOut);
+  return total.network.trim() !== "" && total.token.trim() !== "" && total.targetToken.trim() !== "" && Number.isSafeInteger(total.conversions) && total.conversions > 0 && canonicalUint.test(total.amountIn.trim()) && canonicalUint.test(total.amountOut.trim());
 }
 
 /** @throws {never} */
@@ -46,15 +48,17 @@ function tokenLabel(address: string): string {
 
 /** @throws {never} */
 export function convertedAmount(network: string, targetToken: string, amount: string): string {
-  const chain = chainOf(network);
+  const recordedToken = targetToken.trim();
+  const chain = chainOf(network.trim());
   const stablecoin = chain === undefined ? undefined : rewardNetwork(chain)?.stablecoin;
-  const reviewed = stablecoin !== undefined && (chain === "solana" ? stablecoin.address === targetToken : stablecoin.address.toLowerCase() === targetToken.toLowerCase());
-  return reviewed ? `${formatBaseUnits({ value: BigInt(amount), decimals: stablecoin.decimals })} ${stablecoin.symbol}` : `${amount} base units of ${tokenLabel(targetToken)}`;
+  const reviewed = stablecoin !== undefined && (chain === "solana" ? stablecoin.address === recordedToken : stablecoin.address.toLowerCase() === recordedToken.toLowerCase());
+  return reviewed ? `${formatBaseUnits({ value: BigInt(amount), decimals: stablecoin.decimals })} ${stablecoin.symbol}` : `${amount} base units of ${tokenLabel(recordedToken)}`;
 }
 
 /** @throws {never} */
 export function shortAddress(address: string): string {
-  return address.length > 13 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
+  const recorded = address.trim();
+  return recorded.length > 13 ? `${recorded.slice(0, 6)}…${recorded.slice(-4)}` : recorded;
 }
 
 /** @throws {never} */
@@ -65,7 +69,7 @@ function totalOf(total: FeeConversionTotal): ConversionTotal {
 /** @throws {never} */
 export function networkConversions(report: FeeReport): ReadonlyArray<NetworkConversions> {
   return report.routes.map((route) => {
-    const totals = report.totals.filter((total) => total.network === route.network).map(totalOf);
-    return { network: route.network, name: networkName(route.network), target: route.status === "usdc" ? "USDC" : "Not converted", totals, none: totals.length === 0 && route.status === "usdc" };
+    const totals = report.totals.filter((total) => recordedWord(total.network) === recordedWord(route.network)).map(totalOf);
+    return { network: route.network, name: networkName(route.network.trim()), target: recordedWord(route.status) === "usdc" ? "USDC" : "Not converted", totals, none: totals.length === 0 && recordedWord(route.status) === "usdc" };
   });
 }
