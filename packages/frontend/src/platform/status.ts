@@ -4,5 +4,5 @@
 export function transientHttpStatus(status: number): boolean {
   //@ ensures \result === (status === 0 || status >= 500)
   //@ ensures status >= 400 && status < 500 ==> !\result
-  return status === 0 || status >= 500;
+  return Number.isInteger(status) && (status === 0 || status >= 500);
 }
