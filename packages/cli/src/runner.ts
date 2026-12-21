@@ -294,8 +294,9 @@ export async function runCli(options: RunCliOptions): Promise<number> {
 
   if (first === "help") {
     const targetName = helpTail[0] ?? "";
+    const target = byName.get(targetName);
     const markerIndex = helpTail.indexOf("--");
-    if (helpTail.length > 1 && helpTail[1] !== "--" && (markerIndex < 0 || markerIndex > 1)) {
+    if (target && helpTail.length > 1 && helpTail[1] !== "--" && (markerIndex < 0 || markerIndex > 1)) {
       emitFailure(options.io, json, "help", `Unexpected positional argument "${helpTail[1]}". Pass one command name to "help".`);
       return 2;
     }
@@ -303,9 +304,12 @@ export async function runCli(options: RunCliOptions): Promise<number> {
       emitFailure(options.io, json, "help", `Unexpected "--" after the passthrough marker. Pass one command name to "help".`);
       return 2;
     }
-    const target = byName.get(targetName);
     if (!target) {
       emitFailure(options.io, json, "help", `Unknown command "${targetName}". Run "pnpm cli --help" to list commands.`);
+      return 2;
+    }
+    if (helpTail.length > 1) {
+      emitFailure(options.io, json, "help", `Unexpected positional argument "${helpTail[1]}". Pass one command name to "help".`);
       return 2;
     }
     if (json) {

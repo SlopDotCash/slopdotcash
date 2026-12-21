@@ -123,6 +123,27 @@ describe("project CLI", () => {
       command: "help",
       error: 'Unexpected positional argument "extra". Pass one command name to "help".',
     });
+
+    const unknownBeforeMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "extra", "--", "status"], commands, rootDir: templateRoot, cwd: templateRoot, io: unknownBeforeMarker.io })).toBe(2);
+    expect(unknownBeforeMarker.err()).toContain('Unknown command "extra"');
+    expect(unknownBeforeMarker.err()).not.toContain('Unexpected positional argument "status"');
+
+    const helpFlagBeforeTarget = createRecorder();
+    expect(await runCli({ argv: ["help", "--help", "status"], commands, rootDir: templateRoot, cwd: templateRoot, io: helpFlagBeforeTarget.io })).toBe(0);
+    expect(helpFlagBeforeTarget.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
+
+    const jsonBeforeExtra = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--json", "extra"], commands, rootDir: templateRoot, cwd: templateRoot, io: jsonBeforeExtra.io })).toBe(2);
+    expect(parseJson(jsonBeforeExtra.out())).toEqual({
+      ok: false,
+      command: "help",
+      error: 'Unexpected positional argument "extra". Pass one command name to "help".',
+    });
+
+    const dashTarget = createRecorder();
+    expect(await runCli({ argv: ["help", "-x"], commands, rootDir: templateRoot, cwd: templateRoot, io: dashTarget.io })).toBe(2);
+    expect(dashTarget.err()).toContain('Unknown command "-x"');
   });
 
   test("status inspects workspace packages and specs and supports filtering", async () => {
