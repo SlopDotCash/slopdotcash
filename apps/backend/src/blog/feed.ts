@@ -131,6 +131,7 @@ function blockText(block: BlogBlock): string {
     case "heading":
       return plainText(block.text);
     case "quote":
+      return block.cite === "" ? plainText(block.text) : `${plainText(block.text)}\n— ${block.cite}`;
     case "code":
     case "xpost":
       return block.text;
