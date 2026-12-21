@@ -76,4 +76,21 @@ describe("poetry packages discovery (spec/governance.md, \"Story: Complete the a
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("does not scan a package directory symlinked outside the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-poetry-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-poetry-outside-"));
+    try {
+      fs.writeFileSync(path.join(outside, "mod.py"), "x = 1\n");
+      fs.mkdirSync(path.join(root, "libs"), { recursive: true });
+      fs.mkdirSync(path.join(root, "pkgthree"), { recursive: true });
+      fs.writeFileSync(path.join(root, "pkgthree", "mod.py"), "x = 1\n");
+      fs.symlinkSync(outside, path.join(root, "libs", "pkgone"), "dir");
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\npackages = [{ include = "pkgone", from = "libs" }, { include = "pkgthree" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
