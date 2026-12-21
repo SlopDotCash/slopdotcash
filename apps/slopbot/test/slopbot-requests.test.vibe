@@ -661,50 +661,6 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
   })
 
-  it.effect(`Merged pull requests are the first never-started requests, oldest first, the other half of a run still takes the oldest of any kind, and a started one leaves the list (spec/slopbot/valueRequests.md, "Merged pull requests are the first never-started requests of a run"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request")`, () => effect {
-    const base = t0 + 900 * 24 * 3600 * 1000
-    const early = (second: number) => `2019-01-01T00:00:${String(second).padStart(2, "0")}.000Z`
-    clock.set(base)
-    try batch([
-      sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
-      ...requested("mf-closed-1", 81, early(1)),
-      ...requested("mf-closed-2", 82, early(2)),
-      ...requested("mf-merged-1", 83, early(3)),
-      ...requested("mf-merged-1b", 83, early(4)),
-      ...requested("mf-merged-2", 84, early(5)),
-      mergedPullInsert("mf-merged-2"),
-      mergedPullInsert("mf-merged-1"),
-      mergedPullInsert("mf-merged-1b"),
-    ])
-    const listed = effect {
-      return (try (try D1).all(sql`SELECT delivery_id FROM slopbot_value_merged_pulls WHERE delivery_id LIKE 'mf-%' ORDER BY received_at`)).map((row) => (row as { readonly delivery_id: string }).delivery_id)
-    }
-    const before = try listed
-    const due = try dueRequests(10)
-    const taken = new Set<string>()
-    const order: Array<string | undefined> = []
-    for (const claims of [0, 1, 2, 3]) {
-      const picked = pickDue({ ...due, expired: [] }, { startedAt: 0, claims }, taken)
-      if (picked !== undefined) taken.add(pullOf(picked))
-      order.push(picked?.deliveryId)
-    }
-    const paused = try dueRequests(10, [501])
-    const started = try claimed(try startRun(), "mf-merged-1")
-    const afterClaim = try listed
-    try recordOutcome(started.claim, { ...publishable, evidenceComplete: false }, [], "evidence")
-    try batch([mergedPullInsert("mf-merged-1b")])
-    const relisted = try listed
-    const next = pickDue({ ...(try dueRequests(10)), expired: [] }, { startedAt: 0, claims: 0 }, new Set())?.deliveryId
-    try same({ before, order, paused: paused.fresh.filter((request) => request.deliveryId.startsWith("mf-")), afterClaim, relisted, next }, {
-      before: ["mf-merged-1", "mf-merged-2"],
-      order: ["mf-merged-1", "mf-closed-1", "mf-merged-2", "mf-closed-2"],
-      paused: [],
-      afterClaim: ["mf-merged-2"],
-      relisted: ["mf-merged-2"],
-      next: "mf-merged-2",
-    })
-  })
-
   it.effect(`A busy pull request backs off as one, an expired claim goes first and is settled with its siblings, a new request behind held ones is still read, and the operator sees why (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "The queue counts open only for the operator secret and name no pull request")`, () => effect {
     const { env } = try Journey
     const base = t0 + 500 * 24 * 3600 * 1000
@@ -847,6 +803,50 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       released: 1,
       afterRelease: [{ state: "waiting", outcome: "retry", unfinished_claims: 0, reason: "queue-send-failed" }],
       reclaimedKind: "claimed",
+    })
+  })
+
+  it.effect(`Merged pull requests are the first never-started requests, oldest first, the other half of a run still takes the oldest of any kind, and a started one leaves the list (spec/slopbot/valueRequests.md, "Merged pull requests are the first never-started requests of a run"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request")`, () => effect {
+    const base = t0 + 900 * 24 * 3600 * 1000
+    const early = (second: number) => `2019-01-01T00:00:${String(second).padStart(2, "0")}.000Z`
+    clock.set(base)
+    try batch([
+      sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
+      ...requested("mf-closed-1", 81, early(1)),
+      ...requested("mf-closed-2", 82, early(2)),
+      ...requested("mf-merged-1", 83, early(3)),
+      ...requested("mf-merged-1b", 83, early(4)),
+      ...requested("mf-merged-2", 84, early(5)),
+      mergedPullInsert("mf-merged-2"),
+      mergedPullInsert("mf-merged-1"),
+      mergedPullInsert("mf-merged-1b"),
+    ])
+    const listed = effect {
+      return (try (try D1).all(sql`SELECT delivery_id FROM slopbot_value_merged_pulls WHERE delivery_id LIKE 'mf-%' ORDER BY received_at`)).map((row) => (row as { readonly delivery_id: string }).delivery_id)
+    }
+    const before = try listed
+    const due = try dueRequests(10)
+    const taken = new Set<string>()
+    const order: Array<string | undefined> = []
+    for (const claims of [0, 1, 2, 3]) {
+      const picked = pickDue({ ...due, expired: [] }, { startedAt: 0, claims }, taken)
+      if (picked !== undefined) taken.add(pullOf(picked))
+      order.push(picked?.deliveryId)
+    }
+    const paused = try dueRequests(10, [501])
+    const started = try claimed(try startRun(), "mf-merged-1")
+    const afterClaim = try listed
+    try recordOutcome(started.claim, { ...publishable, evidenceComplete: false }, [], "evidence")
+    try batch([mergedPullInsert("mf-merged-1b")])
+    const relisted = try listed
+    const next = pickDue({ ...(try dueRequests(10)), expired: [] }, { startedAt: 0, claims: 0 }, new Set())?.deliveryId
+    try same({ before, order, paused: paused.fresh.filter((request) => request.deliveryId.startsWith("mf-")), afterClaim, relisted, next }, {
+      before: ["mf-merged-1", "mf-merged-2"],
+      order: ["mf-merged-1", "mf-closed-1", "mf-merged-2", "mf-closed-2"],
+      paused: [],
+      afterClaim: ["mf-merged-2"],
+      relisted: ["mf-merged-2"],
+      next: "mf-merged-2",
     })
   })
 })
