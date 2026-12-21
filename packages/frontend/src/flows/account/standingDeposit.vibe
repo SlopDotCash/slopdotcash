@@ -109,7 +109,7 @@ export function standingDepositPhase(row: StandingDepositRow, nowMs: number): St
   if (Number.isNaN(paidMs)) return null
   const coverEndsMs = paidMs + STANDING_DEPOSIT_COVER_DAYS * DAY_MS
   const withdrawMs = row.withdrawRequestedAt ? Date.parse(row.withdrawRequestedAt) : Number.NaN
-  if (!Number.isNaN(withdrawMs)) {
+  if (!Number.isNaN(withdrawMs) && withdrawMs < coverEndsMs) {
     return {
       phase: "waiting",
       asked: true,
