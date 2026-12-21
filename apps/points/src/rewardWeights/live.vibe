@@ -107,7 +107,7 @@ export effect function readInFull(batch: string, repository: RegistryRepository,
   return read !== undefined
 }
 
-effect function completeBatch(repositories: ReadonlyArray<RegistryRepository>, opens: string, until: string) {
+export effect function completeWindowBatch(scopes: ReadonlyArray<{ readonly repository: RegistryRepository; readonly opens: string }>, until: string) {
   const choices = [
     { read: currentPointsBatch, covers: readInFull },
     { read: currentStrictPointsBatch, covers: coversWindow },
@@ -116,7 +116,7 @@ effect function completeBatch(repositories: ReadonlyArray<RegistryRepository>, o
     const batch = try read()
     if (batch === undefined || batch.generated_at < until) continue
     let covered = true
-    for (const repository of repositories) covered = covered && (try covers(batch.digest, repository, opens, until))
+    for (const { repository, opens } of scopes) covered = covered && (try covers(batch.digest, repository, opens, until))
     if (covered) return { batch, newest: read }
   }
   return undefined
@@ -139,7 +139,7 @@ export effect function closedLedger(month: ProjectMonth) {
     throw new RowMismatch({ text: `project ${month.projectId} manifest`, issue: "its reward start is not an exact UTC instant" })
   }
   const opens = rewardStartAt !== undefined && rewardStartAt > from ? rewardStartAt : from
-  const complete = try completeBatch(manifest.repositories, opens, until)
+  const complete = try completeWindowBatch(manifest.repositories.map((repository) => ({ repository, opens })), until)
   if (complete === undefined) return undefined
   const { batch, newest } = complete
   const bound = batchRevisionBound(batch.revision_count)
