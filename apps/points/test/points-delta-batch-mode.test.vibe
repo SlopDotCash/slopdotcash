@@ -112,7 +112,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     assert.equal(deltaOnly.mode, "delta")
     assert.deepStrictEqual(try batches(), { newest: deltaOnly.digest, strict: before.digest })
     assert.equal(try ledger(), undefined)
-    assert.deepStrictEqual(try window(true), { kind: "wait", reason: "batch_before_window_end" })
+    assert.deepStrictEqual(try window(true), { kind: "wait", reason: "not_covered" })
 
     const strict = try imported({ ...journal, generatedAt: "2026-12-01T00:30:00.000Z" }, "strict")
     assert.equal(strict.mode, "strict")
