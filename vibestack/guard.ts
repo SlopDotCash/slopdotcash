@@ -273,11 +273,317 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface InfraSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  outSingle?: string[];
+  suffixSingle?: Record<string, string[]>;
+  colonLong?: string[];
+  commaEqLong?: string[];
+  eqLong?: string[];
+  eqShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  requireShort?: string;
+  operandDir?: number;
+  destOutLong?: string[];
+  destOutShort?: string;
+  operandDest?: number;
+  destPrefixLong?: string[];
+}
+
+interface InfraSpec {
+  subs: Record<string, InfraSub>;
+  valueShorts?: string;
+  multiValues?: string[];
+}
+
+const infraTable = (spec: InfraSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const INFRA: Record<string, InfraSpec> = Object.assign(Object.create(null), {
+  "docker": {"subs":{"build":{"destOutLong":["output"],"destOutShort":"o"},"save":{"outLong":["output"],"outShort":"o"},"export":{"outLong":["output"],"outShort":"o"}},"valueShorts":"tf"},
+  "docker buildx": {"subs":{"build":{"destOutLong":["output"],"destOutShort":"o"}},"valueShorts":"tf"},
+  "docker image": {"subs":{"save":{"outLong":["output"],"outShort":"o"}}},
+  "docker container": {"subs":{"export":{"outLong":["output"],"outShort":"o"}}},
+  "docker compose": {"subs":{"convert":{"outLong":["output"],"outShort":"o"},"config":{"outLong":["output"],"outShort":"o"}},"valueShorts":"fp"},
+  "docker-compose": {"subs":{"convert":{"outLong":["output"],"outShort":"o"},"config":{"outLong":["output"],"outShort":"o"}},"valueShorts":"fp"},
+  "podman": {"subs":{"build":{"destOutLong":["output"],"destOutShort":"o"},"save":{"outLong":["output"],"outShort":"o"},"export":{"outLong":["output"],"outShort":"o"}},"valueShorts":"tf"},
+  "podman image": {"subs":{"save":{"outLong":["output"],"outShort":"o"}}},
+  "podman container": {"subs":{"export":{"outLong":["output"],"outShort":"o"}}},
+  "podman generate": {"subs":{"kube":{"outLong":["filename"],"outShort":"f"}}},
+  "podman kube": {"subs":{"generate":{"outLong":["filename"],"outShort":"f"}}},
+  "buildah": {"subs":{"bud":{"destOutLong":["output"],"destOutShort":"o"},"build":{"destOutLong":["output"],"destOutShort":"o"},"push":{"operandDest":1}},"valueShorts":"tf"},
+  "nerdctl": {"subs":{"build":{"destOutLong":["output"],"destOutShort":"o"},"save":{"outLong":["output"],"outShort":"o"},"export":{"outLong":["output"],"outShort":"o"}},"valueShorts":"tf"},
+  "nerdctl image": {"subs":{"save":{"outLong":["output"],"outShort":"o"}}},
+  "nerdctl container": {"subs":{"export":{"outLong":["output"],"outShort":"o"}}},
+  "buildctl": {"subs":{"build":{"destOutLong":["output"]}},"valueShorts":""},
+  "ctr": {"subs":{},"valueShorts":"n"},
+  "ctr image": {"subs":{"export":{"operandDir":0}},"valueShorts":"n"},
+  "ctr images": {"subs":{"export":{"operandDir":0}},"valueShorts":"n"},
+  "skopeo": {"subs":{"copy":{"operandDest":1},"sync":{"destPrefixLong":["dest"]}}},
+  "crane": {"subs":{"pull":{"operandDir":1},"export":{"operandDir":1},"append":{"outLong":["output"],"outShort":"o"}},"valueShorts":"bf"},
+  "oras": {"subs":{"pull":{"outLong":["output"],"outShort":"o"},"fetch":{"outLong":["output"],"outShort":"o"}}},
+  "oras blob": {"subs":{"fetch":{"outLong":["output"],"outShort":"o"}}},
+  "oras manifest": {"subs":{"fetch":{"outLong":["output"],"outShort":"o"}}},
+  "helm": {"subs":{"create":{"operandDir":0},"package":{"outLong":["destination"],"outShort":"d"},"template":{"outLong":["output-dir"]},"pull":{"outLong":["destination"],"outShort":"d"}},"valueShorts":"nf"},
+  "helm repo": {"subs":{"add":{"outLong":["repository-config","repository-cache"]}}},
+  "helmfile": {"subs":{"template":{"outLong":["output-dir"]},"fetch":{"outLong":["output-dir"],"outShort":"d"}},"valueShorts":"f"},
+  "kubectl": {"subs":{"kustomize":{"outLong":["output"],"outShort":"o"}},"valueShorts":"f"},
+  "kubectl config": {"subs":{"set-cluster":{"outLong":["kubeconfig"]},"set-context":{"outLong":["kubeconfig"]},"set-credentials":{"outLong":["kubeconfig"]},"use-context":{"outLong":["kubeconfig"]},"unset":{"outLong":["kubeconfig"]}}},
+  "kustomize": {"subs":{"build":{"outLong":["output"],"outShort":"o"},"create":{"files":["kustomization.yaml"]},"edit":{"files":["kustomization.yaml"]}}},
+  ...infraTable({"subs":{"plan":{"outSingle":["out"],"singleValues":["var","var-file","target","lock-timeout","parallelism","replace","backend-config","plugin-dir","chdir","platform"]},"apply":{"outSingle":["state-out","state"],"singleValues":["var","var-file","target","lock-timeout","parallelism","replace","backend-config","plugin-dir","chdir","platform"]},"destroy":{"outSingle":["state-out","state"],"singleValues":["var","var-file","target","lock-timeout","parallelism","replace","backend-config","plugin-dir","chdir","platform"]},"import":{"outSingle":["state-out","state"],"singleValues":["var","var-file","target","lock-timeout","parallelism","replace","backend-config","plugin-dir","chdir","platform"]},"init":{"files":[".terraform"],"singleValues":["var","var-file","target","lock-timeout","parallelism","replace","backend-config","plugin-dir","chdir","platform"]},"get":{"files":[".terraform/modules"],"singleValues":["var","var-file","target","lock-timeout","parallelism","replace","backend-config","plugin-dir","chdir","platform"]}},"valueShorts":""}, ["terraform", "tofu", "terragrunt"]),
+  ...infraTable({"subs":{"lock":{"files":[".terraform.lock.hcl"]}}}, ["terraform providers", "tofu providers"]),
+  ...infraTable({"subs":{"select":{"files":[".terraform/environment"]},"new":{"files":[".terraform/environment"]}}}, ["terraform workspace", "tofu workspace"]),
+  "pulumi": {"subs":{"convert":{"outLong":["out"],"outShort":"o"},"new":{"outLong":["dir"],"outShort":"d"}},"valueShorts":"s"},
+  "pulumi stack": {"subs":{"export":{"outLong":["file"],"outShort":"f"}},"valueShorts":"s"},
+  "ansible-galaxy collection": {"subs":{"build":{"outLong":["output-path"]}}},
+  "ansible-galaxy role": {"subs":{"init":{"operandDir":0}}},
+  "vagrant": {"subs":{"package":{"outLong":["output"],"outShort":"o"},"init":{"files":["Vagrantfile"],"outLong":["output"],"outShort":"o","overrideWith":["output","o"]}}},
+  "skaffold": {"subs":{"build":{"outLong":["file-output"]},"render":{"outLong":["output"],"outShort":"o"},"init":{"files":["skaffold.yaml"]},"fix":{"files":["skaffold.yaml"],"outLong":["filename"],"outShort":"f","overrideWith":["filename","f"]}},"valueShorts":"pf"},
+  "kind": {"subs":{},"valueShorts":"n"},
+  "kind create": {"subs":{"cluster":{"outLong":["kubeconfig"]}}},
+  "kind export": {"subs":{"logs":{"operandDir":0}}},
+  "sam": {"subs":{"build":{"files":[".aws-sam/build"],"outLong":["build-dir"],"outShort":"b","overrideWith":["build-dir","b"]},"package":{"outLong":["output-template-file"]}}},
+  "aws cloudformation": {"subs":{"package":{"outLong":["output-template-file"]}}},
+  "cdk": {"subs":{"synth":{"files":["cdk.out"],"outLong":["output"],"outShort":"o","overrideWith":["output","o"]}}},
+  "cdktf": {"subs":{"synth":{"files":["cdktf.out"],"outLong":["output"],"outShort":"o","overrideWith":["output","o"]},"get":{"files":[".gen"],"outLong":["output"],"outShort":"o","overrideWith":["output","o"]}}},
+  ...infraTable({"subs":{"package":{"files":[".serverless"],"outLong":["package"],"outShort":"p","overrideWith":["package","p"]},"create":{"outLong":["path"],"outShort":"p"}},"valueShorts":"ts"}, ["serverless", "sls"]),
+  "ko": {"subs":{"build":{"outLong":["tarball"]}}},
+  "apko": {"subs":{"build":{"operandDir":2}}},
+  "melange": {"subs":{"build":{"outLong":["out-dir"]}}},
+  "kbld": {"subs":{"":{"outLong":["lock-output"]}},"valueShorts":"f"},
+  "imgpkg": {"subs":{"copy":{"outLong":["to-tar"]},"pull":{"outLong":["output"],"outShort":"o"}},"valueShorts":"i"},
+});
+
+const INFRA_VALUE_LONGS = new Set(["access-mode", "account-id", "additional-tag", "additional-tags", "all", "allocate-load-balancer-node-ports", "annotation", "api-version", "app-version", "architecture", "attest", "authfile", "b", "base", "bucket", "build-arg", "build-context", "build-dir", "builder", "cache", "cache-from", "cache-to", "capacity", "cert", "chart", "chart-name", "chart-version", "claim-name", "cluster", "cluster-ip", "cluster-name", "config", "configmap", "container", "containerfile", "context", "context-name", "creds", "decryption-key", "deployment", "dest", "dest-dir", "destination", "dir", "dockerfile", "encryption-key", "external-name", "external-traffic-policy", "f", "field-selector", "file", "file-output", "filename", "format", "from", "frontend", "function-name", "group", "health-check-node-port", "home", "host-path", "ignorefile", "image", "image-repository", "include", "ingress", "internal-traffic-policy", "ip-families", "ip-family-policy", "key", "key-prefix", "kind", "kube-context", "kubeconfig", "label", "language", "load", "load-balancer-ip", "local", "lock-output", "machine", "mount", "mount-path", "name", "namespace", "namespace-file", "network", "node-port", "o", "opt", "org-name", "os", "out", "out-dir", "output", "output-dir", "output-name", "output-path", "output-template-file", "override-arch", "override-os", "override-variant", "p", "package", "password", "path", "platform", "platform-arch", "platform-os", "platform-variant", "pod", "policy", "port", "prefix", "profile", "progress", "project-name", "protocol", "provenance", "provider", "publish-not-ready-addresses", "pull", "push", "region", "region-name", "registry-name", "registry-url", "release-name", "replicas", "repo", "repository", "repository-cache", "repository-config", "repository-url", "resource", "role-arn", "runtime", "runtime-name", "sbom", "secret", "secret-name", "selector", "server", "server-name", "service", "service-name", "session-affinity", "set", "set-file", "set-string", "sign-by", "sort-by", "source", "src", "ssh", "stack", "stack-name", "stage-name", "storage-class", "subresource", "tag", "tarball", "target", "target-port", "template", "template-file", "template-name", "template-path", "template-url", "tls-verify", "to-tar", "token", "traffic-policy", "type", "user", "user-name", "username", "vagrantfile", "values", "values-file", "variant", "verb", "version", "volume", "workdir"]);
+const INFRA_SINGLE_VALUES = ["backend-config", "chdir", "lock-timeout", "out", "parallelism", "platform", "plugin-dir", "replace", "state", "state-out", "target", "var", "var-file"];
+const INFRA_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only"]);
+
+interface InfraScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function infraScan(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = []): InfraScan {
+  const scan: InfraScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = scan.opts.get(name) ?? [];
+    list.push(value);
+    scan.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (INFRA_VALUE_LONGS.has(name) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    const body = word.slice(1);
+    const splitAt = body.search(/[=:]/);
+    if (splitAt !== -1 && INFRA_SINGLE_VALUES.includes(body.slice(0, splitAt))) {
+      put(body.slice(0, splitAt), body.slice(splitAt + 1));
+      continue;
+    }
+    if (INFRA_SINGLE_VALUES.includes(body)) {
+      if (args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) put(body, args[++i]!);
+      else scan.flags.add(body);
+      continue;
+    }
+    const multi = [...multiOut, ...multiValues].find((name) => body === name || body.startsWith(name + "=") || body.startsWith(name + ":"));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    const single = INFRA_SINGLE_VALUES.filter((name) => name.length > 1 && body.startsWith(name)).sort((a, b) => b.length - a.length)[0];
+    if (single && /^(?:out|state|state-out)$/.test(single)) {
+      put(single, body.slice(single.length).replace(/^[:=]/, ""));
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else scan.flags.add(letter);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const infraLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function infraFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(infraLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+const infraDest = (value: string): string | undefined => {
+  const dest = /(?:^|,)dest=([^,]+)/.exec(value)?.[1];
+  if (dest) return dest;
+  if (/^type=local(?:,|$)/.test(value)) return ".";
+  return value.includes("=") || value.includes(",") ? undefined : value;
+};
+
+const infraPrefixDest = (value: string): string | undefined => {
+  const match = /^(docker-archive|oci-archive|oci|dir):(.+)$/.exec(value);
+  if (!match) return undefined;
+  const rest = match[2]!;
+  return match[1] !== "dir" && rest.includes(":") ? rest.slice(0, rest.lastIndexOf(":")) : rest;
+};
+
+function infraWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? infraWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(INFRA, args[at]!) ? infraWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(INFRA, word) || (args[i + 1] !== undefined && Object.hasOwn(INFRA, word + " " + args[i + 1]))));
+    return at === -1 ? [] : infraWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(INFRA, args[1]) ? infraWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = {};
+    const module = modules[args[1]!];
+    return module ? infraWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(INFRA, word) || (args[i + 1] !== undefined && Object.hasOwn(INFRA, word + " " + args[i + 1]))));
+    return at === -1 ? [] : infraWrites(args.slice(at));
+  }
+  const verbSpec = Object.hasOwn(INFRA, verb) ? INFRA[verb]! : undefined;
+  const shortsOf = (spec: InfraSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.eqShort ?? "") + (sub.destOutShort ?? "")).join("");
+  const multiOf = (spec: InfraSpec | undefined) => Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? []);
+  const first = infraScan(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(INFRA, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(INFRA, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(INFRA, key) ? INFRA[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const scan = infraScan(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? []);
+  const operands = scan.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...scan.long].some((name) => INFRA_SUPPRESS.has(name))) return [];
+  if (sub.requireShort && ![...sub.requireShort].some((letter) => scan.flags.has(letter))) {
+    const explicitOnly = (sub.outLong ?? []).filter((name) => name === "log").flatMap((name) => scan.opts.get(name) ?? []);
+    return infraFinish(explicitOnly);
+  }
+  const values = (name: string) => scan.opts.get(name) ?? [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, values(letter));
+  for (const name of sub.outSingle ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const [name, suffixes] of Object.entries(sub.suffixSingle ?? {})) {
+    for (const value of values(name)) addExplicit(name, suffixes.map((suffix) => value + suffix));
+  }
+  for (const name of sub.colonLong ?? []) {
+    for (const value of values(name)) {
+      for (const part of value.split(",")) {
+        const colon = part.indexOf(":");
+        if (colon !== -1) addExplicit(name, [part.slice(colon + 1)]);
+      }
+    }
+  }
+  for (const name of sub.commaEqLong ?? []) {
+    for (const value of values(name)) {
+      for (const part of value.split(",")) {
+        const eq = part.indexOf("=");
+        if (eq !== -1 && part.slice(0, eq) === "output") addExplicit(name, [part.slice(eq + 1)]);
+      }
+    }
+  }
+  for (const name of sub.eqLong ?? []) {
+    for (const value of values(name)) {
+      const eq = value.indexOf("=");
+      if (eq !== -1) addExplicit(name, [value.slice(eq + 1)]);
+    }
+  }
+  if (sub.eqShort) {
+    for (const value of values(sub.eqShort)) {
+      const eq = value.indexOf("=");
+      if (eq !== -1) addExplicit(sub.eqShort, [value.slice(eq + 1)]);
+    }
+  }
+  for (const name of sub.multiOut ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const name of sub.destOutLong ?? []) {
+    for (const value of values(name)) {
+      const dest = infraDest(value);
+      if (dest) addExplicit(name, [dest]);
+    }
+  }
+  for (const letter of sub.destOutShort ?? "") {
+    for (const value of values(letter)) {
+      const dest = infraDest(value);
+      if (dest) addExplicit(letter, [dest]);
+    }
+  }
+  for (const name of sub.destPrefixLong ?? []) {
+    for (const value of values(name)) {
+      const dest = infraPrefixDest(value);
+      if (dest) addExplicit(name, [dest]);
+    }
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = [...explicit];
+  if (sub.files && !overridden) targets.push(...sub.files);
+  if (sub.operandDir !== undefined) {
+    const operand = operands[sub.operandDir];
+    if (!infraLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandDest !== undefined) {
+    const dest = operands[sub.operandDest] ? infraPrefixDest(operands[sub.operandDest]!) : undefined;
+    if (dest) targets.push(dest);
+  }
+  return infraFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...infraWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
