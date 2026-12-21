@@ -126,7 +126,8 @@ export function expectedOf(plan: EvmCallPlan): ExpectedCall {
 
 /** @throws {never} */
 export function receiptStatus(status: string): ReceiptStatus {
-  return status === "0x1" ? "success" : status === "0x0" ? "reverted" : "other";
+  const recorded = status.trim().toLowerCase();
+  return recorded === "0x1" ? "success" : recorded === "0x0" ? "reverted" : "other";
 }
 
 /** @throws {never} */
