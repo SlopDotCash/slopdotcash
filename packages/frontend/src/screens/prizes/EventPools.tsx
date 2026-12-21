@@ -21,7 +21,7 @@ function Pool({ pot, now }: { pot: PrizePot; now: number }) {
       <a className={linkClass} href={`/prizes/${encodeURIComponent(pot.id)}`}>{pot.title}</a>
       <PrizeFacts pot={pot} now={now} />
       {split === undefined ? null : <p className="text-sm">{split}</p>}
-      {pot.vault === undefined ? null : <p className="text-sm"><a className={linkClass} href={prizeExplorer(pot.network, pot.vault)}>Deposits and payments</a></p>}
+      {pot.vault === undefined || prizeExplorer(pot.network, pot.vault) === undefined ? null : <p className="text-sm"><a className={linkClass} href={prizeExplorer(pot.network, pot.vault)}>Deposits and payments</a></p>}
     </li>
   );
 }
