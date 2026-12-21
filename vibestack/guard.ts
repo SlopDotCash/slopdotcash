@@ -273,11 +273,360 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface CloudSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+  unlessLong?: string[];
+  operandParent?: number;
+  operandFallback?: number[];
+  stripFileUrl?: boolean;
+  minOperands?: number;
+  suppressShorts?: string;
+  suppressWords?: string[];
+  suppressSubs?: string[];
+  unlessShorts?: string;
+  filesUnlessLong?: string[];
+  filesUnlessShorts?: string;
+  filesUnlessOperands?: boolean;
+  operandFile?: number;
+  operandLast?: boolean;
+  operandFileSkipOps?: boolean;
+  extractOps?: boolean;
+  suppressFirstOperandOps?: string;
+  operandUnlessExplicit?: boolean;
+  slashOut?: string[];
+  requireLong?: string[];
+  derived?: { flag?: string; words?: string[]; ext?: string; strip?: boolean; sourceDir?: boolean; lastSegment?: boolean; only?: string[]; single?: boolean };
+  derivedUnlessExplicit?: boolean;
+  derivedUnlessNames?: string[];
+  derivedUnlessLong?: string[];
+  derivedFallback?: string[];
+  operandDirUnlessLong?: string[];
+  alsoFiles?: string[];
+  operandOrLong?: string[];
+  requireWords?: string[];
+  suppressOperands?: string[];
+  conditionalOut?: { name: string; whenLong?: string; whenShort?: string }[];
+  flagFiles?: Record<string, string[]>;
+}
+
+interface CloudSpec {
+  subs: Record<string, CloudSub>;
+  multiOut?: string[];
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const cloudTable = (spec: CloudSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const CLOUD: Record<string, CloudSpec> = Object.assign(Object.create(null), {
+  "aws glacier": {"subs":{"get-job-output":{"operandFile":0}}},
+  "aws polly": {"subs":{"synthesize-speech":{"operandFile":0}}},
+  "aws lambda": {"subs":{"invoke":{"operandFile":0}}},
+  "aws bedrock-runtime": {"subs":{"invoke-model":{"operandFile":0},"invoke-model-with-response-stream":{"operandFile":0}}},
+  "aws sagemaker-runtime": {"subs":{"invoke-endpoint":{"operandFile":0},"invoke-endpoint-with-response-stream":{"operandFile":0}}},
+  "aws apigateway": {"subs":{"get-export":{"operandFile":0}}},
+  "aws apigatewayv2": {"subs":{"export-api":{"operandFile":0}}},
+  "aws appsync": {"subs":{"get-introspection-schema":{"operandFile":0}}},
+  "aws codeartifact": {"subs":{"get-package-version-asset":{"operandFile":0}}},
+  "aws appconfigdata": {"subs":{"get-latest-configuration":{"operandFile":0}}},
+  "aws lexruntimev2": {"subs":{"recognize-utterance":{"operandFile":0}}},
+  "aws kinesis-video-archived-media": {"subs":{"get-clip":{"operandFile":0},"get-media-for-fragment-list":{"operandFile":0}}},
+  "aws medical-imaging": {"subs":{"get-image-frame":{"operandFile":0}}},
+  "aws s3api": {"subs":{"select-object-content":{"operandFile":0}}},
+  "aws iot": {"subs":{"create-keys-and-certificate":{"outLong":["certificate-pem-outfile","public-key-outfile","private-key-outfile"]},"create-certificate-from-csr":{"outLong":["certificate-pem-outfile"]}}},
+  "aws iam": {"subs":{"create-virtual-mfa-device":{"outLong":["outfile"]}}},
+  "gcloud kms": {"subs":{"encrypt":{"outLong":["ciphertext-file"]},"decrypt":{"outLong":["plaintext-file"]},"asymmetric-sign":{"outLong":["signature-file"]},"mac":{"outLong":["signature-file"],"requireWords":["sign"]},"keys":{"outLong":["output-file"],"requireWords":["get-public-key"]}}},
+  "gcloud iam service-accounts": {"subs":{"keys":{"operandFile":1,"suppressOperands":["list","delete","get","describe","enable","disable","upload"]}}},
+  "gcloud iam workload-identity-pools": {"subs":{"create-cred-config":{"outLong":["output-file"]}}},
+  "gcloud dns record-sets": {"subs":{"export":{"operandFile":0}}},
+  "gcloud privateca certificates": {"subs":{"create":{"outLong":["cert-output-file","key-output-file"]}}},
+  "gcloud artifacts generic": {"subs":{"download":{"outLong":["destination"]}}},
+  "az keyvault certificate": {"subs":{"download":{"outLong":["file"]}},"valueShorts":"ngo"},
+  "az keyvault secret": {"subs":{"download":{"outLong":["file"]}},"valueShorts":"ngo"},
+  "az keyvault key": {"subs":{"download":{"outLong":["file"]}},"valueShorts":"ngo"},
+  "az webapp log": {"subs":{"download":{"outLong":["log-file"]}},"valueShorts":"ngo"},
+  "az functionapp log": {"subs":{"download":{"outLong":["log-file"]}},"valueShorts":"ngo"},
+  "az ml model": {"subs":{"download":{"outLong":["download-path"]}},"valueShorts":"ngo"},
+  "az ml data": {"subs":{"download":{"outLong":["download-path"]}},"valueShorts":"ngo"},
+  "az ml job": {"subs":{"download":{"outLong":["download-path"]}},"valueShorts":"ngo"},
+  "az appconfig kv": {"subs":{"export":{"outLong":["path"]}},"valueShorts":"ngo"},
+  "az network dns": {"subs":{"zone":{"outLong":["file-name"],"requireWords":["export"]}},"valueShorts":"ngo"},
+  "az ssh": {"subs":{"config":{"outLong":["file"]}},"valueShorts":"ngo"},
+  "oci ce cluster": {"subs":{"create-kubeconfig":{"outLong":["file"]}}},
+  "oci db autonomous-database": {"subs":{"generate-wallet":{"outLong":["file"]}}},
+  "oci dns zone": {"subs":{"export":{"outLong":["file"]}}},
+  "openstack image": {"subs":{"save":{"outLong":["file"]}},"valueShorts":"f"},
+  "openstack coe cluster": {"subs":{"config":{"outLong":["dir"]}},"valueShorts":"f"},
+  "openstack secret": {"subs":{"get":{"outLong":["file"]}},"valueShorts":"f"},
+  "ibmcloud iam": {"subs":{"api-key-create":{"outLong":["file"]},"service-api-key-create":{"outLong":["file"]}},"valueShorts":"d"},
+  "doctl serverless": {"subs":{"init":{"files":["."],"operandDir":0}},"valueShorts":"ot"},
+});
+
+const CLOUD_VALUE_LONGS = new Set(["accept", "accepts", "access-key", "access-key-id", "access-key-secret", "access-token", "access-token-file", "account", "account-id", "additional-authenticated-data-file", "addons", "address", "ai", "alias", "alias-name", "api-id", "api-key", "api-url", "app", "as-user", "asset", "assignee", "audience", "auth", "auth-mode", "autonomous-database-id", "base-directory", "billing-project", "bind", "body", "bootstrap-method", "bot-alias-id", "bot-id", "branch", "browser", "bucket", "bucket-name", "buckets", "build-command", "build-name", "ca-bundle", "cache-dir", "cert-output-file", "certificate", "certificate-file", "certificate-pem-outfile", "certificate-signing-request", "change-set-name", "channel", "chart", "ciphertext-file", "cli-binary-format", "cli-connect-timeout", "cli-read-timeout", "client-context", "client-id", "client-secret", "clip-fragment-selector", "cloud", "cluster", "cluster-id", "color", "column", "command", "compartment-id", "compatibility-date", "condition", "config", "config-dir", "config-file", "configuration", "configuration-token", "connect-timeout", "connection-string", "container-name", "content-file", "content-type", "context", "credential-source-file", "credential-source-format", "credential-source-headers", "credential-source-text", "credential-source-type", "credential-source-url", "cron", "csr-file", "custom-attributes", "custom-domain", "d1-databases", "data-dir", "database", "dataset", "dataset_id", "datastore-id", "db-filename", "db-name", "depth", "description", "destination", "dev-command", "device", "digest-algorithm", "dir", "display-name", "domain", "dotenv", "download-dir", "download-path", "edge-functions-dir", "encoding", "endpoint", "endpoint-name", "endpoint-url", "engine", "env", "env-file", "environment", "expected-bucket-owner", "expired-seconds", "export-type", "expression", "expression-type", "extensions", "external", "external-id", "file", "file-name", "firestore", "flavor", "folder", "format", "fragments", "framework", "from-json", "function-name", "functions", "functions-dir", "generate-type", "group-name", "guardrail-identifier", "guardrail-version", "handler", "headers", "host", "hosting", "hyperdrive", "iam-account", "image", "image-frame-id", "image-id", "image-set-id", "impersonate-service-account", "indexes", "inference-component-name", "inference-id", "input-content-type", "input-dir", "input-file", "input-serialization", "install-command", "instance-id", "instance-type", "integrations", "invocation-type", "issuer-location", "issuer-pool", "job-id", "job_id", "key", "key-file", "key-file-type", "key-output-file", "key-pair-name", "keyring", "kube-endpoint", "kubeconfig", "kv-namespaces", "label", "language-code", "lexicon-names", "local-user", "locale-id", "location", "log-file", "log-type", "mail-nickname", "main", "manifest", "max-width", "message", "metadata-dir", "minify", "mode", "model-id", "module", "name", "namespace", "namespace-name", "node-compat", "only", "org", "os-auth-url", "os-cloud", "os-identity-api-version", "os-interface", "os-password", "os-project-name", "os-region-name", "os-username", "outfile", "output", "output-dir", "output-file", "output-format", "output-s3-bucket-name", "output-serialization", "output-type", "package", "package-name", "package-version", "page", "page-size", "parameters", "password", "path", "payload", "pem-file", "performance-config-latency", "plaintext-file", "playback-mode", "plugins", "policy-arn", "policy-name", "poll-interval", "port-range", "prefix", "principal-id", "principal-type", "priv-launch-key", "private-key-file", "private-key-outfile", "profile", "profile-name", "project", "project_id", "public-key-file", "public-key-from-file", "public-key-outfile", "publish-dir", "qualifier", "query", "queues", "r2-objects", "ram-role-arn", "ram-role-name", "range", "read-timeout", "redirects", "region", "region-name", "rendering", "repository", "request-attributes", "request-log-file", "request-metadata", "request-progress", "resource-group", "response-content-type", "rest-api-id", "result-file", "retry-count", "role", "role-arn", "role-session-name", "root", "route", "routes", "rules", "runtime", "s3-bucket", "sample-rate", "san", "scan-range", "scheme", "scope", "secret", "secret-id", "secret-key", "secrets", "separator", "service-account", "service-tier", "services", "session", "session-id", "session-state", "set", "shape", "signature-file", "simulator", "site", "source", "source-arn", "source-org", "sourcemap", "space", "specification", "speech-mark-types", "src", "src-path", "sse-customer-algorithm", "sse-customer-key", "sse-customer-key-md5", "stack-name", "stage-name", "statement-id", "storage", "storage-account", "stream-arn", "stream-name", "sts-token", "subdomain", "subject", "subscription", "tag", "target", "target-arn", "target-model", "target-org", "target-variant", "template", "template-file", "tenant", "text", "thumbprint", "timeout", "token", "token-version", "trace", "trace-token", "triggers", "url", "use-profile", "user-name", "user-principal-name", "validity", "value", "values", "variables", "vault-name", "vectorize", "verbosity", "version", "virtual-mfa-device-name", "vm-name", "voice-id", "wait-timeout", "workspace-folder", "workspace-id", "workspace-name", "zip-file", "zone", "zone-file-format", "zone-name-or-id", "zone-type"]);
+const CLOUD_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only", "readonly", "read-only", "no-write", "stdout", "noop", "preview", "draft"]);
+
+interface CloudScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function cloudScan(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): CloudScan {
+  const scan: CloudScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = scan.opts.get(name) ?? [];
+    list.push(value);
+    scan.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (CLOUD_VALUE_LONGS.has(name) && args[i + 1] !== undefined && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].sort((a, b) => b.length - a.length).find((name) =>
+      body === name || body.startsWith(name + "=") || body.startsWith(name + ":") || (name.length >= 2 && body.startsWith(name)));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else scan.flags.add(letter);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const cloudLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|:memory:|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function cloudFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(cloudLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function cloudWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (args.includes("-help") || args.includes("-h") || args.includes("--help")) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? cloudWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(CLOUD, args[at]!) ? cloudWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(CLOUD, word) || (args[i + 1] !== undefined && Object.hasOwn(CLOUD, word + " " + args[i + 1]))));
+    return at === -1 ? [] : cloudWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(CLOUD, args[1]) ? cloudWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = {};
+    const module = modules[args[1]!];
+    return module ? cloudWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(CLOUD, word) || (args[i + 1] !== undefined && Object.hasOwn(CLOUD, word + " " + args[i + 1]))));
+    return at === -1 ? [] : cloudWrites(args.slice(at));
+  }
+  if (/^(?:yarn|bun)$/.test(verb) && args[0] && Object.hasOwn(CLOUD, args[0])) {
+    return cloudWrites(args.slice(0));
+  }
+  const verbSpec = Object.hasOwn(CLOUD, verb) ? CLOUD[verb]! : undefined;
+  const shortsOf = (spec: CloudSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "")).join("");
+  const multiOf = (spec: CloudSpec | undefined) => [...(spec?.multiOut ?? []), ...Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? [])];
+  const first = cloudScan(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(CLOUD, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(CLOUD, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(CLOUD, key) ? CLOUD[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const scan = cloudScan(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = scan.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...scan.long].some((name) => CLOUD_SUPPRESS.has(name))) return [];
+  const values = (name: string) => scan.opts.get(name) ?? [];
+  const hasShort = (letter: string) => scan.flags.has(letter) || values(letter).length > 0;
+  const hasLong = (name: string) => scan.long.has(name) || values(name).length > 0;
+  if ((sub.suppressSubs ?? []).includes(named ?? "")) return [];
+  if ((sub.suppressWords ?? []).some((word) => args.includes(word))) return [];
+  if ([...(sub.suppressShorts ?? "")].some(hasShort)) return [];
+  if ([...(sub.unlessShorts ?? "")].some(hasShort)) return [];
+  if ((sub.unlessLong ?? []).some(hasLong)) return [];
+  if (sub.requireLong && !sub.requireLong.some(hasLong)) return [];
+  if (sub.minOperands !== undefined && operands.length < sub.minOperands) return [];
+  if ((sub.suppressOperands ?? []).includes(operands[0] ?? "")) return [];
+  if (sub.requireWords && !sub.requireWords.some((word) => args.includes(word))) return [];
+  if (sub.operandOrLong && operands.length === 0 && !sub.operandOrLong.some(hasLong)) return [];
+  if ((sub.unlessLong ?? []).some((name) => scan.long.has(name) || values(name).length)) return [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, values(letter));
+  for (const name of [...(sub.multiOut ?? []), ...(spec.multiOut ?? [])]) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  for (const prefix of [...(sub.slashOut ?? [])].sort((a, b) => b.length - a.length)) {
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i]!;
+      if (!word.startsWith(prefix)) continue;
+      if (sub.slashOut!.some((other) => other.length > prefix.length && word.startsWith(other))) continue;
+      const rest = word.slice(prefix.length).replace(/^[:=]/, "");
+      const value = rest || args[i + 1];
+      if (value !== undefined) addExplicit(prefix, [value]);
+    }
+  }
+  for (const cond of sub.conditionalOut ?? []) {
+    const active = (cond.whenLong !== undefined && hasLong(cond.whenLong)) ||
+      (cond.whenShort !== undefined && hasShort(cond.whenShort));
+    if (active && values(cond.name).length) addExplicit(cond.name, values(cond.name));
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = explicit.map((target) => sub.stripFileUrl ? target.replace(/^file:\/\//, "") : target);
+  const filesSuppressed = (sub.derived?.flag !== undefined && hasShort(sub.derived.flag)) ||
+    (sub.derived?.words ?? []).some((word) => args.includes(word)) ||
+    (sub.filesUnlessLong ?? []).some(hasLong) ||
+    [...(sub.filesUnlessShorts ?? "")].some(hasShort) ||
+    (sub.filesUnlessOperands === true && operands.length > 0);
+  if (sub.files && !overridden && !filesSuppressed) targets.push(...sub.files);
+  if (sub.alsoFiles) targets.push(...sub.alsoFiles);
+  for (const [letter, files] of Object.entries(sub.flagFiles ?? {})) {
+    if (hasShort(letter)) targets.push(...files);
+  }
+  if (sub.operandFallback) {
+    const operand = sub.operandFallback.map((at) => operands[at]).find((value) => value !== undefined);
+    if (!cloudLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandParent !== undefined) {
+    const operand = operands[sub.operandParent];
+    if (!cloudLiteral(operand)) return [];
+    const slash = operand.replace(/\/+$/, "").lastIndexOf("/");
+    targets.push(slash === -1 ? "." : operand.slice(0, slash) || "/");
+  }
+  if (sub.operandDir !== undefined && !(sub.operandDirUnlessLong ?? []).some(hasLong)) {
+    const operand = operands[sub.operandDir];
+    if (operand === undefined) return cloudFinish(targets);
+    if (!cloudLiteral(operand)) return [];
+    const at = targets.indexOf(sub.files?.[0] ?? "");
+    if (at !== -1 && sub.files?.length === 1) targets.splice(at, 1);
+    targets.push(operand);
+  }
+  const opsLike = (word: string | undefined): word is string =>
+    word !== undefined && /^[a-zA-Z0-9]+$/.test(word) && /[cdmqp rtu xi]/.test(word.replace(/ /g, ""));
+  if (sub.suppressFirstOperandOps && opsLike(operands[0]) &&
+      [...sub.suppressFirstOperandOps].some((letter) => operands[0]!.includes(letter))) return [];
+  if (!(sub.operandUnlessExplicit && explicitNames.size > 0)) {
+    if (sub.operandFileSkipOps) {
+      if (sub.extractOps && opsLike(operands[0]) && operands[0]!.includes("x")) targets.push(".");
+      else {
+        const operand = operands[opsLike(operands[0]) ? 1 : 0];
+        if (!cloudLiteral(operand)) return [];
+        targets.push(operand);
+      }
+    } else if (sub.operandFile !== undefined) {
+      const operand = operands[sub.operandFile];
+      if (!cloudLiteral(operand)) return [];
+      targets.push(operand);
+    } else if (sub.operandLast) {
+      const operand = operands.at(-1);
+      if (!cloudLiteral(operand)) return [];
+      targets.push(operand);
+    }
+  }
+  const derivedExplicit = sub.derivedUnlessNames
+    ? sub.derivedUnlessNames.some((name) => explicitNames.has(name))
+    : sub.derivedUnlessExplicit === true && explicitNames.size > 0;
+  if (sub.derived && !derivedExplicit &&
+      !(sub.derivedUnlessLong ?? []).some(hasLong)) {
+    const derived = sub.derived;
+    const active = (derived.flag === undefined && derived.words === undefined) ||
+      (derived.flag !== undefined && hasShort(derived.flag)) ||
+      (derived.words ?? []).some((word) => args.includes(word));
+    if (active && (!derived.single || operands.length === 1)) {
+      const before = targets.length;
+      for (const operand of operands) {
+        if (operand === "..." || operand === "./...") continue;
+        const ext = operand.includes(".") ? operand.split(".").at(-1)! : "";
+        if (derived.only && !derived.only.includes(ext)) continue;
+        let base = derived.lastSegment ? operand.replace(/\/+$/, "").split("/").at(-1)! : operand.split("/").at(-1)!;
+        if (base === "." || base === ".." || base === "") { targets.push("."); continue; }
+        if (derived.strip && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
+        const name = base + (derived.ext ?? "");
+        if (derived.sourceDir && operand.includes("/")) {
+          const dir = operand.slice(0, operand.lastIndexOf("/"));
+          targets.push(dir === "" ? "/" + name : dir + "/" + name);
+        } else targets.push(name);
+      }
+      if (targets.length === before && sub.derivedFallback && operands.length === 0) targets.push(...sub.derivedFallback);
+    } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+      targets.push(...sub.derivedFallback);
+    }
+  } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+    targets.push(...sub.derivedFallback);
+  }
+  return cloudFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...cloudWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
