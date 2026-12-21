@@ -257,3 +257,44 @@ it('allows a saved Solana sentinel funding route to rotate to a valid successor 
   expect(historicalDefinitionProblem(previous, {})).toBeUndefined();
   expect(definitionProblem(previous, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
 });
+
+it('judges a sentinel rotation at the supplied as-of time, not the wall clock (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const project = projectWithAlias(undefined);
+  const rotationAt = "2099-01-01T00:00:00.000Z";
+  const priorRoute = { address: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", asset: "USDC", network: "base", effectiveAt: "2026-11-01T00:00:00.000Z", replacedAt: rotationAt };
+  const rotated = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [priorRoute, { ...priorRoute, address: "0x1111111111111111111111111111111111111111", effectiveAt: rotationAt, replacedAt: null }],
+    },
+  };
+  expect(definitionProblem(rotated, {}, "2099-06-01T00:00:00.000Z")).toBeUndefined();
+  expect(definitionProblem(rotated, {}, "2026-12-01T00:00:00.000Z")).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(rotated, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  const pastRotationAt = "2026-12-01T00:00:00.000Z";
+  const pastRotated = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: pastRotationAt },
+        { ...priorRoute, address: "0x1111111111111111111111111111111111111111", effectiveAt: pastRotationAt, replacedAt: "2026-12-10T00:00:00.000Z" },
+      ],
+    },
+  };
+  expect(definitionProblem(pastRotated, {}, "2026-12-05T00:00:00.000Z")).toBeUndefined();
+  expect(definitionProblem(pastRotated, {}, "2027-01-01T00:00:00.000Z")).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  const duplicateSuccessor = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: pastRotationAt },
+        { ...priorRoute, address: "0x1111111111111111111111111111111111111111", effectiveAt: pastRotationAt, replacedAt: null },
+        { ...priorRoute, address: "0x2222222222222222222222222222222222222222", effectiveAt: pastRotationAt, replacedAt: null },
+      ],
+    },
+  };
+  expect(definitionProblem(duplicateSuccessor, {}, "2026-12-05T00:00:00.000Z")).toMatch(/overlapping active routes/);
+});

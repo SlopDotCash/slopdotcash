@@ -271,7 +271,7 @@ function isFundingAddress(network: unknown, value: unknown): boolean {
   return false;
 }
 
-function assertFundingAddresses(value: unknown, field: string, historical: boolean): void {
+function assertFundingAddresses(value: unknown, field: string, historical: boolean, asOfMs: number): void {
   if (!Array.isArray(value) || value.length > 32) fail(`${field} must be an array of at most 32 routes`);
   const seen = new Set<string>();
   const histories = new Map<string, Array<{ readonly effectiveAt: string; readonly replacedAt: string | null }>>();
@@ -293,11 +293,7 @@ function assertFundingAddresses(value: unknown, field: string, historical: boole
         if (candidate.network !== route.network || candidate.asset !== route.asset) return false;
         if (typeof candidate.effectiveAt !== "string" || Date.parse(candidate.effectiveAt) !== Date.parse(String(from.replacedAt))) return false;
         if (!isFundingAddress(candidate.network, candidate.address)) return false;
-        // The chain must reach a route that is live now, not merely one
-        // scheduled to take over in the future: a sentinel whose rotation
-        // has not yet taken effect is still the live funding address.
-        const now = Date.now();
-        if (Date.parse(candidate.effectiveAt) <= now && (candidate.replacedAt === null || (typeof candidate.replacedAt === "string" && Date.parse(candidate.replacedAt) > now))) return true;
+        if (Date.parse(candidate.effectiveAt) <= asOfMs && (candidate.replacedAt === null || (typeof candidate.replacedAt === "string" && Date.parse(candidate.replacedAt) > asOfMs))) return true;
         return (
           typeof candidate.replacedAt === "string" &&
           Date.parse(candidate.replacedAt) > Date.parse(candidate.effectiveAt) &&
@@ -759,11 +755,11 @@ function validateReward(value: unknown, field: string, { allowLegacyExternalPriz
   return reward;
 }
 
-function validateFunding(value: unknown, projectId: string, historical: boolean): Json {
+function validateFunding(value: unknown, projectId: string, historical: boolean, asOfMs: number): Json {
   const funding = record(value, "project.funding");
   exactKeys(funding, ["addresses", "disclosure", "mode", "recordsPath"], "project.funding");
   if (funding.mode !== "direct-noncustodial" || funding.recordsPath !== `funding/${projectId}` || funding.disclosure !== stewardDisclosure) fail("project.funding non-custodial policy is invalid");
-  assertFundingAddresses(funding.addresses, "project.funding.addresses", historical);
+  assertFundingAddresses(funding.addresses, "project.funding.addresses", historical, asOfMs);
   return funding;
 }
 
@@ -775,6 +771,7 @@ export interface Trusted {
 interface DefinitionOptions {
   readonly trusted: Trusted;
   readonly historical: boolean;
+  readonly asOfMs?: number;
 }
 
 const projectKeys = ["authority", "description", "eyebrow", "funding", "headline", "id", "links", "listingTier", "modelPolicy", "name", "repositories", "reviewSkill", "reward", "schemaVersion", "skill", "slug", "status", "steward", "terms"];
@@ -837,7 +834,7 @@ function assertTrusted(project: Json, trusted: Trusted): void {
   if (project.securityBounty !== undefined && canonical(project.securityBounty) !== canonical(trusted.securityBounty)) fail("project.securityBounty changes only through the security program, which validates its terms");
 }
 
-function validateProjectDefinition(value: unknown, { trusted, historical }: DefinitionOptions): Json {
+function validateProjectDefinition(value: unknown, { trusted, historical, asOfMs = Date.now() }: DefinitionOptions): Json {
   const project = record(value, "project");
   const legacyListing = historical && !("listingTier" in project);
   exactKeys(project, [...projectKeys.filter((key) => !legacyListing || key !== "listingTier"), ...optionalProjectKeys.filter((key) => Object.hasOwn(project, key))], "project");
@@ -885,7 +882,7 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
   const generated = skill.sourcePath === contributorTemplate;
   if (generated !== (reviewSkill.sourcePath === reviewerTemplate) || (generated && project.contribution === undefined)) fail("generated project skills need both templates and project.contribution");
   const validReward = validateReward(project.reward, "project.reward", { allowLegacyExternalPrizeFee: historical, escrow, rewardAsset });
-  validateFunding(project.funding, id, historical);
+  validateFunding(project.funding, id, historical, asOfMs);
   const bounty = isRecord(project.securityBounty) ? project.securityBounty : undefined;
   const privateVaults = list(isRecord(bounty?.settlement) ? bounty.settlement.deployments : undefined).filter(isRecord);
   for (const privateVault of escrow === undefined ? [] : privateVaults)
@@ -934,15 +931,15 @@ function ownSections(value: unknown): Trusted {
 }
 
 /** @throws {never} */
-export function definitionProblem(value: unknown, trusted: Trusted): string | undefined {
-    return problemOf(() => {
-    validateProjectDefinition(value, { trusted, historical: false});
-});
+export function definitionProblem(value: unknown, trusted: Trusted, asOfIso?: string): string | undefined {
+  return problemOf(() => {
+    validateProjectDefinition(value, { trusted, historical: false, ...(asOfIso === undefined ? {} : { asOfMs: Date.parse(asOfIso) }) });
+  });
 }
 
 /** @throws {never} */
-export function historicalDefinitionProblem(value: unknown, trusted: Trusted): string | undefined {
-  return problemOf(() => validateProjectDefinition(value, { trusted, historical: true }));
+export function historicalDefinitionProblem(value: unknown, trusted: Trusted, asOfIso?: string): string | undefined {
+  return problemOf(() => validateProjectDefinition(value, { trusted, historical: true, ...(asOfIso === undefined ? {} : { asOfMs: Date.parse(asOfIso) }) }));
 }
 
 function strictStored(value: unknown): Json {
@@ -1100,9 +1097,9 @@ function assertSecurityBountyTransition(previousValue: unknown, nextValue: unkno
   if (previous !== undefined && next === undefined) fail("a security bounty program cannot be removed; close it instead");
 }
 
-function assertPolicyTransition(previousValue: unknown, nextValue: unknown, trusted: Trusted): void {
+function assertPolicyTransition(previousValue: unknown, nextValue: unknown, trusted: Trusted, asOfMs: number): void {
   const previous = validateProjectDefinition(previousValue, { trusted: ownSections(previousValue), historical: true });
-  const next = validateProjectDefinition(nextValue, { trusted, historical: false });
+  const next = validateProjectDefinition(nextValue, { trusted, historical: false, asOfMs });
   if (previous.id !== next.id) fail("project id cannot change");
   const previousFunding = record(previous.funding, "project.funding");
   const nextFunding = record(next.funding, "project.funding");
@@ -1212,7 +1209,7 @@ function assertPrizeTransition(previous: unknown, next: unknown, nowIso: string)
 /** @throws {never} */
 export function transitionProblem(previous: unknown, next: unknown, nowIso: string, trusted: Trusted = ownSections(previous)): string | undefined {
   return problemOf(() => {
-    assertPolicyTransition(previous, next, trusted);
+    assertPolicyTransition(previous, next, trusted, Date.parse(nowIso));
     assertPayoutExclusionTransition(previous, next, nowIso);
     assertCatchUpTransition(previous, next, nowIso);
     assertPrizeTransition(previous, next, nowIso);
