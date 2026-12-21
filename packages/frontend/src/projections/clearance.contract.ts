@@ -42,3 +42,30 @@ export const completedReviewWithoutVerdictIsNotClear = vectors<ScanReviewOutcome
   ],
   reviewOf,
 );
+
+const coverageOf = (visibilityGaps: ReadonlyArray<string>) =>
+  scanClearanceView({
+    state: "incomplete",
+    heldArtifacts: 0,
+    scan: {
+      flaggedChecks: [],
+      checksNotRun: [],
+      incompleteSurfaces: [],
+      visibilityGaps,
+      openFindings: [],
+      review: { primary: { status: "completed", verdict: "no-findings", risk: "low" }, specialist: null, escalated: false },
+    },
+  })?.coverage;
+
+export const missingReviewCoverageIsNamedLikePartialCoverage = vectors<ReadonlyArray<string>, ReturnType<typeof coverageOf>>(
+  [
+    [
+      ["primary:promptInjection:missing", "specialist:credentialTheft:partial"],
+      [
+        { tone: "warning", icon: "partial", label: "Primary: prompt injection missing" },
+        { tone: "warning", icon: "partial", label: "Specialist: credential theft partial" },
+      ],
+    ],
+  ],
+  coverageOf,
+);

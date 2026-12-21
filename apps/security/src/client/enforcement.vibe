@@ -112,7 +112,7 @@ function reviewBadge(name: "Primary" | "Specialist", review: ScanReviewOutcome):
   return { tone: "success", icon: "pass", label: `${name}: clear` }
 }
 
-const reviewAreaGap = /^(primary|specialist):([A-Za-z]+):partial$/u
+const reviewAreaGap = /^(primary|specialist):([A-Za-z]+):(partial|missing)$/u
 
 function unique(badges: ReadonlyArray<ScanClearanceBadge>): ReadonlyArray<ScanClearanceBadge> {
   const seen = new Set<string>()
@@ -125,7 +125,7 @@ function unique(badges: ReadonlyArray<ScanClearanceBadge>): ReadonlyArray<ScanCl
 
 function gapBadge(gap: string): ScanClearanceBadge {
   const area = reviewAreaGap.exec(gap)
-  return area === null ? { tone: "neutral", icon: "note", label: gap } : { tone: "warning", icon: "partial", label: `${area[1] === "primary" ? "Primary" : "Specialist"}: ${words(area[2] ?? "")} partial` }
+  return area === null ? { tone: "neutral", icon: "note", label: gap } : { tone: "warning", icon: "partial", label: `${area[1] === "primary" ? "Primary" : "Specialist"}: ${words(area[2] ?? "")} ${area[3] ?? ""}` }
 }
 
 export function scanClearanceView(assessment: ScanClearanceInput): ScanClearanceView | null {
