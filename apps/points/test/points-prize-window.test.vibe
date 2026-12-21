@@ -268,6 +268,26 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     assert.equal(kept.kind, "weights")
     if (kept.kind !== "weights") return
     assert.deepStrictEqual(kept.weights, marchWeights)
+    const actorId = userNodeId(1302)
+    const category = "merged-pull-request"
+    const sourceId = "march-closed-2"
+    const later = {
+      previous: null, recordedAt: "2027-04-01T18:00:00.000Z", sourceDigest: "e".repeat(64), sourceRule: "slop-score-v2",
+      award: { key: try pointKey({ projectId: "march-closed", actorId, category, sourceId }), actor: { id: actorId, login: "kim" }, projectId: "march-closed",
+        category, amount: 30, occurredAt: "2027-03-25T00:00:00.000Z", sourceId, sourceUrl: `https://github.com/${repository}/pull/2`, workUnitId: sourceId, provisional: false },
+    } satisfies RevisionBody
+    try importBatch({ ...journal, generatedAt: "2027-04-01T18:00:00.000Z", coverage: [...read, deltaRead("2027-03-02T18:00:00.000Z", "2027-04-01T18:00:00.000Z", "6")], revisions: [...revisions, { id: try pointRevisionId(later), ...later }] }, "delta")
+    const appended = try weightsOf(window)
+    assert.equal(appended.kind, "weights")
+    if (appended.kind !== "weights") return
+    const withLater = [...marchWeights, { githubId: "1302", login: "kim", points: 30 }]
+    assert.deepStrictEqual(appended.weights, withLater)
+    const { db } = try Bench
+    const clock = settableClock(Date.parse("2027-04-02T00:00:00.000Z"))
+    provide Layer.provide(ClosedMonthLive, Layer.mergeAll(d1(db), Layer.provide(RegistryManifestsLive, d1(db)), webCrypto)), clock.layer {
+      const month = try (try ClosedMonth).ledger({ projectId: "march-closed", period: "2027-03" })
+      assert.deepStrictEqual([...month?.weights ?? []].sort((a, b) => Number(a.githubId) - Number(b.githubId)), withLater)
+    }
   })
 
   it.effect(`A window with no full read after its end waits, and a delta alone after the end does not close it (${listRule}; ${journalRule}; ${monthRule})`, () => effect {
