@@ -273,11 +273,278 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface FormatSpec {
+  mode?: "default" | "flag";
+  subs?: Record<string, FormatSpec>;
+  subSeq?: string[];
+  subOptional?: string[];
+  suppressSubs?: string[];
+  writeLong?: string[];
+  writeShort?: string;
+  suppressLong?: string[];
+  suppressShort?: string;
+  longValues?: string[];
+  shortValues?: string;
+  singleLong?: string[];
+  singleLongValues?: string[];
+  optionalLong?: string[];
+  fileLong?: string[];
+  fileShort?: string;
+  fileNeedsWrite?: boolean;
+  dirOfLong?: string[];
+  noOperand?: string;
+  skipOperands?: number;
+  skipUnless?: string[];
+  writeOption?: Record<string, string>;
+  suppressOption?: Record<string, string>;
+  suppressShortOption?: Record<string, string>;
+  afterDashCheck?: boolean;
+}
+
+const formatTable = (spec: FormatSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const FORMAT: Record<string, FormatSpec> = Object.assign(Object.create(null), {
+  ...formatTable({ mode: "flag", writeLong: ["write"], writeShort: "w", suppressLong: ["check", "list-different"], suppressShort: "cl", longValues: ["config", "ignore-path", "parser", "stdin-filepath", "log-level", "plugin", "tab-width", "print-width", "trailing-comma", "arrow-parens", "end-of-line", "prose-wrap", "cache-location", "cache-strategy"] }, ["prettier"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix"], suppressLong: ["fix-dry-run"], longValues: ["config", "ext", "ignore-pattern", "format", "output-file", "rule", "plugin", "parser", "max-warnings", "cache-location", "cache-strategy", "flag", "env", "global"], shortValues: "cfo", noOperand: "." }, ["eslint"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix"], longValues: ["config", "ignore-path", "formatter", "custom-syntax", "report-output-file", "max-warnings", "cache-location"], shortValues: "f" }, ["stylelint"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix"], longValues: ["config", "ignore", "output"], shortValues: "co" }, ["markdownlint"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix"], longValues: ["config"] }, ["markdownlint-cli2"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix"], longValues: ["config", "rule", "preset", "format", "output-file", "ignore-path", "plugin"] }, ["textlint"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix"], longValues: ["config", "format", "deny", "allow", "warn", "threads", "ignore-pattern"], noOperand: "." }, ["oxlint"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix"], longValues: ["parser", "env", "global", "plugin", "ignore", "filename"], noOperand: "." }, ["standard", "semistandard"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix"], longValues: ["config", "reporter", "filename", "ignore", "extends"], noOperand: "." }, ["xo"]),
+  ...formatTable({ mode: "flag", writeLong: ["replace"], longValues: ["transform"] }, ["lebab"]),
+  ...formatTable({ suppressLong: ["check"], longValues: ["ignore"], noOperand: "package.json" }, ["sort-package-json"]),
+  ...formatTable({ suppressLong: ["dry-run"], longValues: ["config"], shortValues: "c" }, ["csscomb"]),
+  ...formatTable({ mode: "flag", writeLong: ["write"], writeShort: "w", longValues: ["config-path", "files-max-size", "diagnostic-level"], noOperand: ".", subs: { format: {}, lint: {}, check: {} } }, ["biome"]),
+  ...formatTable({ longValues: ["config", "plugins"], noOperand: ".", subs: { fmt: {} } }, ["dprint"]),
+  ...formatTable({ longValues: ["config", "rules-tags", "rules-exclude", "rules-include", "ignore"], subs: { fmt: { suppressLong: ["check"], noOperand: "." }, lint: { mode: "flag", writeLong: ["fix"], noOperand: "." } } }, ["deno"]),
+  ...formatTable({ suppressLong: ["check", "diff"], longValues: ["config", "line-length", "target-version", "exclude", "include", "required-version", "workers", "cache-dir"], shortValues: "lW" }, ["black", "pyink"]),
+  ...formatTable({ longValues: ["config", "select", "ignore", "extend-select", "extend-ignore", "target-version", "line-length", "output-format", "exclude", "extend-exclude", "cache-dir", "fixable", "unfixable", "per-file-ignores"], subs: { format: { suppressLong: ["check", "diff"], noOperand: "." }, check: { mode: "flag", writeLong: ["fix", "fix-only"], noOperand: "." } } }, ["ruff"]),
+  ...formatTable({ suppressLong: ["check-only", "check", "diff"], longValues: ["profile", "settings-path", "line-length", "src", "skip", "extend-skip", "known-first-party", "known-third-party", "known-local-folder", "multi-line-output", "indent", "directory", "filename", "jobs"], shortValues: "lpj" }, ["isort"]),
+  ...formatTable({ mode: "flag", writeLong: ["in-place"], writeShort: "i", longValues: ["style", "exclude", "lines", "parallel"], shortValues: "p" }, ["yapf"]),
+  ...formatTable({ mode: "flag", writeLong: ["in-place"], writeShort: "i", longValues: ["max-line-length", "select", "ignore", "exclude", "jobs"], shortValues: "j" }, ["autopep8"]),
+  ...formatTable({ mode: "flag", writeLong: ["in-place"], writeShort: "i", longValues: ["wrap-summaries", "wrap-descriptions", "config", "exclude", "range"] }, ["docformatter"]),
+  ...formatTable({}, ["pyupgrade"]),
+  ...formatTable({ longValues: ["application-directories", "add-import", "remove-import", "replace-import"] }, ["reorder-python-imports"]),
+  ...formatTable({ mode: "flag", writeLong: ["in-place"], writeShort: "i", longValues: ["exclude", "imports"] }, ["autoflake"]),
+  ...formatTable({ subs: { format: {} } }, ["usort", "ufmt"]),
+  ...formatTable({ longValues: ["dialect", "rules", "exclude-rules", "config", "templater", "processes", "library-path"], shortValues: "p", noOperand: ".", subs: { fix: {} } }, ["sqlfluff"]),
+  ...formatTable({ mode: "flag", writeLong: ["inplace"], writeShort: "i", fileLong: ["output"], fileShort: "o", longValues: ["config", "format-type", "keyword-case", "function-case", "type-case", "placeholder", "wrap-limit", "wrap-after", "wrap-before", "spaces", "extra-function", "extra-keyword", "extra-type"] }, ["pg_format"]),
+  ...formatTable({ suppressLong: ["check"], longValues: ["wrap", "extensions", "codeformatters", "end-of-line", "config"] }, ["mdformat"]),
+  ...formatTable({ mode: "flag", writeLong: ["write-changes"], writeShort: "w", longValues: ["ignore-words", "ignore-words-list", "skip", "exclude-file", "builtin", "quiet-level", "config", "format"], shortValues: "qxL", noOperand: "." }, ["codespell"]),
+  ...formatTable({ mode: "flag", writeLong: ["write-changes"], writeShort: "w", longValues: ["config", "format", "locale", "threads", "exclude"], noOperand: "." }, ["typos"]),
+  ...formatTable({ mode: "flag", writeShort: "w", longValues: ["locale", "source"] }, ["misspell"]),
+  ...formatTable({ mode: "flag", writeShort: "w", shortValues: "r", longValues: ["lang"] }, ["gofmt", "gofumpt"]),
+  ...formatTable({ mode: "flag", writeShort: "w", singleLong: ["format-only"], singleLongValues: ["local", "srcdir"] }, ["goimports"]),
+  ...formatTable({ mode: "flag", writeShort: "w", longValues: ["max-len", "base-formatter", "tab-len"], shortValues: "m" }, ["golines"]),
+  ...formatTable({ shortValues: "s", longValues: ["section", "cfg-file", "default-section", "alias"], subs: { write: {} } }, ["gci"]),
+  ...formatTable({ subs: { fmt: { suppressShort: "n", noOperand: "." } } }, ["go"]),
+  ...formatTable({ suppressLong: ["check"], suppressOption: { emit: "stdout" }, longValues: ["edition", "config-path", "emit", "color", "error-format", "config", "file-lines"] }, ["rustfmt"]),
+  ...formatTable({ longValues: ["package", "features", "manifest-path", "target-dir", "color", "message-format", "jobs"], shortValues: "pj", subs: { fmt: { suppressLong: ["check"], dirOfLong: ["manifest-path"], noOperand: ".", afterDashCheck: true } } }, ["cargo"]),
+  ...formatTable({ mode: "flag", writeShort: "i", suppressLong: ["dry-run"], longValues: ["style", "fallback-style", "lines", "assume-filename"], singleLongValues: ["style", "fallback-style", "lines", "assume-filename"] }, ["clang-format"]),
+  ...formatTable({ suppressLong: ["dry-run"], longValues: ["options", "style", "suffix", "exclude", "project", "indent", "align-pointer", "align-reference", "min-conditional-indent", "max-continuation-indent"] }, ["astyle"]),
+  ...formatTable({ mode: "flag", writeLong: ["replace"], fileShort: "f", fileNeedsWrite: true, shortValues: "c", longValues: ["suffix", "prefix"] }, ["uncrustify"]),
+  ...formatTable({ mode: "flag", writeLong: ["write"], writeShort: "w", suppressLong: ["list", "diff"], suppressShort: "ld", longValues: ["indent", "language-dialect", "filename"], shortValues: "i", singleLongValues: ["ln"] }, ["shfmt"]),
+  ...formatTable({ mode: "flag", writeLong: ["replace"], suppressLong: ["check", "transform", "suggest"] }, ["shellharden"]),
+  ...formatTable({ mode: "flag", writeLong: ["auto-correct", "autocorrect", "auto-correct-all", "autocorrect-all"], writeShort: "aA", suppressLong: ["dry-run"], longValues: ["config", "only", "except", "require", "format", "fail-level", "cache-root", "parallel", "jobs", "stdin-file-path"], shortValues: "crfo", noOperand: "." }, ["rubocop"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix"], longValues: ["config", "format", "only", "except", "require"], noOperand: "." }, ["standardrb"]),
+  ...formatTable({ mode: "flag", writeLong: ["autocorrect"], writeShort: "a", longValues: ["config", "format", "enable-linters", "disable-linters", "glob", "stdin-file-path", "fail-level"] }, ["erb_lint"]),
+  ...formatTable({ longValues: ["print-width", "trailing-comma", "plugins", "config", "ignore-files"], subs: { write: {} } }, ["stree"]),
+  ...formatTable({ longValues: ["config", "rules", "path-mode", "using-cache", "format", "diff-format", "jobs", "cache-file"], noOperand: ".", subs: { fix: { suppressLong: ["dry-run"] } } }, ["php-cs-fixer"]),
+  ...formatTable({ suppressLong: ["test"], longValues: ["config", "preset", "processes", "cache-file"], noOperand: "." }, ["pint"]),
+  ...formatTable({ longValues: ["standard", "extensions", "exclude", "encoding", "tab-width", "report-file", "report", "sniffs", "exclude-sniffs", "runtime-set", "bootstrap", "severity", "error-severity", "warning-severity", "basepath", "parallel", "cache"] }, ["phpcbf"]),
+  ...formatTable({ suppressLong: ["dry-run"], longValues: ["config", "output-format", "autoload-file", "only", "skip", "jobs", "cache-dir"], subOptional: ["process"], suppressSubs: ["clear-cache", "list-rules", "setup-ci", "custom-rule", "generate-config", "validate", "list"], noOperand: "." }, ["rector"]),
+  ...formatTable({ mode: "flag", writeLong: ["replace"], writeShort: "i", longValues: ["lines", "offset", "length", "assume-filename"] }, ["google-java-format", "palantir-java-format"]),
+  ...formatTable({ noOperand: ".", subs: { apply: {} } }, ["spring-javaformat"]),
+  ...formatTable({ mode: "flag", writeLong: ["format"], writeShort: "F", longValues: ["editorconfig", "reporter", "log-level", "baseline", "code-style", "limit"], noOperand: "." }, ["ktlint"]),
+  ...formatTable({ suppressLong: ["dry-run", "set-exit-if-changed"], longValues: ["max-width", "block-indent", "continuation-indent"] }, ["ktfmt"]),
+  ...formatTable({ suppressLong: ["test", "check"], suppressOption: { mode: "check" }, longValues: ["config", "exclude", "files", "mode", "assume-filename"], noOperand: "." }, ["scalafmt"]),
+  ...formatTable({ mode: "flag", writeLong: ["auto-correct"], fileLong: ["input"], fileShort: "i", fileNeedsWrite: true, longValues: ["config", "baseline", "excludes", "report", "max-issues", "jvm-target", "language-version", "api-version"] }, ["detekt"]),
+  ...formatTable({ suppressLong: ["lint", "dryrun", "dry-run"], fileLong: ["output"], longValues: ["config", "indent", "swiftversion", "rules", "exclude", "header", "linebreaks", "commas", "trimwhitespace", "wrapping", "importgrouping", "trailingclosures", "indentcase", "stripunusedargs", "wrapparameters", "wrapcollections", "wrapreturntype", "wrapconditions", "wrapternary", "wraparguments", "disable", "enable", "options", "range", "output", "cache-path", "jobs"] }, ["swiftformat"]),
+  ...formatTable({ longValues: ["configuration", "assume-filename"], subs: { format: { mode: "flag", writeLong: ["in-place"], writeShort: "i" } } }, ["swift-format"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix", "autocorrect"], longValues: ["config", "reporter", "output", "format", "baseline", "cache-path", "jobs", "compiler-log-path", "disable", "only"], noOperand: "." }, ["swiftlint"]),
+  ...formatTable({ longValues: ["line-length", "output", "language-version", "page-width", "trailing-commas", "indent"], shortValues: "lo", subs: { format: { suppressOption: { output: "none" }, suppressShortOption: { o: "none" } }, fix: { mode: "flag", writeLong: ["apply"], suppressLong: ["dry-run"] } } }, ["dart", "flutter"]),
+  ...formatTable({ longValues: ["dot-formatter", "inputs", "exclude", "stdin-filename"], noOperand: ".", subs: { format: { suppressLong: ["check-formatted", "check-equivalent"] } } }, ["mix"]),
+  ...formatTable({ mode: "flag", writeLong: ["write"], writeShort: "w", suppressLong: ["check", "verify"], longValues: ["print-width", "config", "output", "exclude"] }, ["erlfmt"]),
+  ...formatTable({ mode: "flag", writeShort: "i", writeOption: { mode: "inplace" }, suppressOption: { mode: "check" }, longValues: ["mode", "config", "ghc-opt", "start-line", "end-line", "stdin-input-file", "package", "cabal-project-dir", "fixity", "operator"] }, ["ormolu", "fourmolu"]),
+  ...formatTable({ longValues: ["style", "line-length", "indent-size", "tab-size"] }, ["hindent"]),
+  ...formatTable({ mode: "flag", writeShort: "i", longValues: ["config"], shortValues: "c" }, ["stylish-haskell"]),
+  ...formatTable({ mode: "flag", writeOption: { "write-mode": "inplace" }, longValues: ["write-mode", "config-file", "indent", "columns"] }, ["brittany"]),
+  ...formatTable({ mode: "flag", writeLong: ["inplace"], writeShort: "i", longValues: ["profile", "config", "margin", "indent", "module-item-spacing", "max-indent", "name", "input", "output"] }, ["ocamlformat"]),
+  ...formatTable({ longValues: ["root", "profile", "build-dir", "only-packages", "display", "promotion-file", "diff-command"], subs: { fmt: { suppressLong: ["preview"], noOperand: "." } } }, ["dune"]),
+  ...formatTable({ mode: "flag", writeLong: ["yes"], fileLong: ["output"], longValues: ["elm-version", "output"] }, ["elm-format"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix", "fix-all-without-prompt"], longValues: ["config", "template", "report", "ignore-dirs", "fix-limit", "namespace", "elmjson", "compiler", "elm-format-path"], noOperand: "." }, ["elm-review"]),
+  ...formatTable({ suppressLong: ["check"], longValues: ["config-path", "indent-type", "indent-width", "line-endings", "quote-style", "call-parentheses", "column-width", "range-start", "range-end", "glob", "stdin-filepath"] }, ["stylua"]),
+  ...formatTable({ mode: "flag", writeShort: "i", longValues: ["config", "indent-width", "column-limit", "tab-width", "continuation-indent-width", "line-separator", "column-table-limit", "table-sep"], shortValues: "c" }, ["lua-format"]),
+  ...formatTable({ subs: { fmt: { suppressLong: ["check", "ast-check"] } } }, ["zig"]),
+  ...formatTable({ subs: { format: { suppressLong: ["check"] } } }, ["gleam"]),
+  ...formatTable({ suppressLong: ["check"], subSeq: ["tool", "format"] }, ["crystal"]),
+  ...formatTable({ subs: { fmt: { mode: "flag", writeShort: "w", suppressLong: ["check", "diff"] } } }, ["v"]),
+  ...formatTable({ mode: "flag", writeShort: "w", suppressLong: ["check", "diff"], longValues: ["config"] }, ["odinfmt"]),
+  ...formatTable({ longValues: ["indent", "maxLineLen", "outDir"] }, ["nimpretty"]),
+  ...formatTable({ longValues: ["config"], subs: { fix: {} } }, ["cljfmt"]),
+  ...formatTable({ mode: "flag", writeShort: "w", longValues: ["style", "width"], shortValues: "c" }, ["zprint"]),
+  ...formatTable({ longValues: ["config", "option", "stdin-filepath"], noOperand: ".", subs: { format: { suppressLong: ["check", "diff"] } } }, ["taplo", "tombi"]),
+  ...formatTable({ suppressLong: ["lint", "dry"], singleLong: ["lint", "dry", "quiet", "debug"], singleLongValues: ["conf", "output_format", "stdin_path"], longValues: ["conf", "output-format", "stdin-path"], noOperand: "." }, ["yamlfmt"]),
+  ...formatTable({ mode: "flag", writeLong: ["inplace"], writeShort: "i", subOptional: ["eval"], skipOperands: 1, longValues: ["output-format", "input-format", "indent", "from-file", "split-exp", "header", "xml-attribute-prefix", "xml-content-name", "properties-separator"], shortValues: "op" }, ["yq"]),
+  ...formatTable({ suppressLong: ["check"], suppressOption: { write: "false" }, singleLong: ["check", "recursive", "diff", "no-color"], singleLongValues: ["write"], noOperand: ".", subs: { fmt: {} } }, ["terraform", "tofu"]),
+  ...formatTable({ suppressLong: ["check"], suppressOption: { write: "false" }, singleLong: ["check", "recursive", "diff"], singleLongValues: ["write"], subs: { fmt: {} } }, ["packer"]),
+  ...formatTable({ longValues: ["terragrunt-working-dir", "working-dir", "terragrunt-config", "config"], subs: { hclfmt: { suppressLong: ["check", "diff"], noOperand: "." } } }, ["terragrunt"]),
+  ...formatTable({ suppressLong: ["check"], longValues: ["exclude", "threads"] }, ["alejandra"]),
+  ...formatTable({ suppressLong: ["check"], longValues: ["width"] }, ["nixpkgs-fmt"]),
+  ...formatTable({ mode: "flag", writeLong: ["edit"], writeShort: "e", longValues: ["exclude"] }, ["deadnix"]),
+  ...formatTable({ longValues: ["config", "format"], subs: { fix: {} } }, ["statix"]),
+  ...formatTable({ longValues: ["exclude-path", "path", "config", "error-format", "timeout"], subs: { format: { mode: "flag", writeLong: ["write"], writeShort: "w", suppressLong: ["diff"], suppressShort: "d", fileLong: ["path"], fileNeedsWrite: true } } }, ["buf"]),
+  ...formatTable({ longValues: ["schema"], subs: { format: { fileLong: ["schema"], noOperand: "prisma/schema.prisma" } } }, ["prisma"]),
+  ...formatTable({ mode: "flag", writeShort: "i", longValues: ["config-file", "command-case", "keyword-case", "line-width", "tab-size", "max-subgroups", "min-prefix-chars", "max-prefix-chars", "line-ending", "literal-comment-pattern", "fence-pattern", "ruler-pattern"], shortValues: "c" }, ["cmake-format"]),
+  ...formatTable({ mode: "flag", writeLong: ["in-place"], writeShort: "i", suppressLong: ["check", "diff"], longValues: ["config", "definitions", "line-length", "indent", "sort", "workers"] }, ["gersemi"]),
+  ...formatTable({ subs: { format: { suppressLong: ["check"] } } }, ["air"]),
+  ...formatTable({ longValues: ["title", "maxlevel", "mode", "entryprefix"] }, ["doctoc"]),
+  ...formatTable({ mode: "flag", writeShort: "i", longValues: ["maxdepth", "bullets", "append"] }, ["markdown-toc"]),
+  ...formatTable({ mode: "flag", writeLong: ["backup-and-modify-in-place"], writeShort: "b", fileShort: "o", longValues: ["profile", "output"], singleLongValues: ["pro", "profile"] }, ["perltidy"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix"], optionalLong: ["fix"], suppressOption: { fix: "none" }, longValues: ["profile", "config-file", "skip-list", "warn-list", "tags", "exclude", "format", "project-dir"], shortValues: "c", noOperand: "." }, ["ansible-lint"]),
+  ...formatTable({ mode: "flag", writeLong: ["autofix"], suppressLong: ["dryrun"], subOptional: ["scan"], longValues: ["config", "pattern", "lang", "exclude", "include", "severity", "metrics", "timeout", "jobs", "output", "replacement", "fix-regex", "max-target-bytes", "max-memory", "optimization"], shortValues: "eo" }, ["semgrep"]),
+  ...formatTable({ mode: "flag", writeLong: ["update-all"], writeShort: "U", subOptional: ["run"], longValues: ["pattern", "rewrite", "lang", "config", "globs", "threads", "selector", "strictness", "rule", "filter", "report-style", "format", "output", "context", "before", "after", "max-results"], shortValues: "prlC" }, ["ast-grep", "sg"]),
+  ...formatTable({ mode: "flag", writeLong: ["in-place"], singleLong: ["in-place", "stdin", "verbose", "diff", "json-lines", "count"], singleLongValues: ["matcher", "timeout", "extensions", "match", "rewrite", "rule", "custom-matcher", "file-extensions", "directory", "exclude-dir", "exclude-file", "exclude-extensions", "exclude-pattern"], skipOperands: 2, skipUnless: ["match", "rewrite"] }, ["comby"]),
+  ...formatTable({ longValues: ["skip-check", "exclude"], noOperand: ".", subs: { fix: {} } }, ["dotenv-linter"]),
+  ...formatTable({ mode: "flag", writeLong: ["fix"], optionalLong: ["fix"], longValues: ["config", "format", "persona", "min-severity", "collect"], noOperand: "." }, ["zizmor"]),
+  ...formatTable({ longValues: ["include", "exclude", "verbosity", "diagnostics", "binarylog", "report"], subs: { format: { subOptional: ["whitespace", "style", "analyzers"], suppressLong: ["verify-no-changes"], fileLong: ["include"], noOperand: "." } } }, ["dotnet"]),
+});
+
+interface FormatScan {
+  operands: string[];
+  flags: Set<string>;
+  long: Set<string>;
+  opts: Map<string, string[]>;
+  afterDash: string[];
+}
+
+function formatScan(args: string[], spec: FormatSpec): FormatScan {
+  const scan: FormatScan = { operands: [], flags: new Set(), long: new Set(), opts: new Map(), afterDash: [] };
+  const put = (key: string, value: string) => scan.opts.set(key, [...(scan.opts.get(key) ?? []), value]);
+  const subs = Object.values(spec.subs ?? {});
+  const longValues = new Set([...(spec.longValues ?? []), ...(spec.fileLong ?? []), ...(spec.dirOfLong ?? []), ...Object.keys(spec.writeOption ?? {}), ...Object.keys(spec.suppressOption ?? {}), ...subs.flatMap((sub) => [...(sub.longValues ?? []), ...(sub.fileLong ?? []), ...(sub.dirOfLong ?? []), ...Object.keys(sub.writeOption ?? {}), ...Object.keys(sub.suppressOption ?? {})])]);
+  const optionalLong = new Set([...(spec.optionalLong ?? []), ...subs.flatMap((sub) => sub.optionalLong ?? [])]);
+  const singleLong = new Set([...(spec.singleLong ?? []), ...subs.flatMap((sub) => sub.singleLong ?? [])]);
+  const singleLongValues = new Set([...(spec.singleLongValues ?? []), ...subs.flatMap((sub) => sub.singleLongValues ?? [])]);
+  const shortValues = (spec.shortValues ?? "") + (spec.fileShort ?? "") + Object.keys(spec.suppressShortOption ?? {}).join("") + subs.map((sub) => (sub.shortValues ?? "") + (sub.fileShort ?? "") + Object.keys(sub.suppressShortOption ?? {}).join("")).join("");
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.afterDash.push(word); scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (optionalLong.has(name)) scan.long.add(name);
+      else if (longValues.has(name) && args[i + 1] !== undefined) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    const body = word.slice(1);
+    const eq = body.indexOf("=");
+    const singleName = eq === -1 ? body : body.slice(0, eq);
+    if (singleLongValues.has(singleName)) {
+      if (eq !== -1) put(singleName, body.slice(eq + 1));
+      else if (args[i + 1] !== undefined) put(singleName, args[++i]!);
+      continue;
+    }
+    if (singleLong.has(body)) { scan.long.add(body); continue; }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (shortValues.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^=/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const formatLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/[$`*?[\]]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target);
+
+function formatterWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? formatterWrites(args.slice(at + 1)) : [];
+  }
+  if ((verb === "busybox" || verb === "toybox") && args[0]) return formatterWrites(args);
+  if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+    let at = 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--filter|-F|--filter-prod|-C|--dir|--prefix|--workspace|--cwd|--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    if (/^(?:exec|dlx|run|run-script|x)$/.test(args[at] ?? "")) at++;
+    return args[at] && Object.hasOwn(FORMAT, args[at]!) ? formatterWrites(args.slice(at)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb)) {
+    const at = args.findIndex((word) => word === "-m");
+    const modules: Record<string, string> = { black: "black", ruff: "ruff", isort: "isort", yapf: "yapf", autopep8: "autopep8", docformatter: "docformatter", sqlfluff: "sqlfluff", mdformat: "mdformat", codespell: "codespell", autoflake: "autoflake" };
+    const mapped = at !== -1 ? modules[args[at + 1] ?? ""] : undefined;
+    return mapped ? formatterWrites([mapped, ...args.slice(at + 2)]) : [];
+  }
+  if (verb === "bundle" && args[0] === "exec") return formatterWrites(args.slice(1));
+  if (/^(?:poetry|uv|pipx)$/.test(verb) && args[0] === "run") {
+    let at = 1;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--with|--python|-p|--extra|--group|--project|--directory|--package|--from|--index|--index-url|--find-links|--constraint|--override|--cache-dir|--config-file|--env-file|--with-editable|--with-requirements)$/.test(args[at]!)) at++;
+    return args[at] ? formatterWrites(args.slice(at)) : [];
+  }
+  const spec = Object.hasOwn(FORMAT, verb) ? FORMAT[verb]! : undefined;
+  if (!spec) return [];
+  const scan = formatScan(args, spec);
+  if (scan.long.has("help") || scan.long.has("version")) return [];
+  let merged: FormatSpec = spec;
+  let operands = scan.operands;
+  if (spec.subSeq) {
+    if (!spec.subSeq.every((part, index) => operands[index] === part)) return [];
+    operands = operands.slice(spec.subSeq.length);
+  } else if (spec.subs) {
+    const sub = operands[0];
+    if (!sub || !Object.hasOwn(spec.subs, sub)) return [];
+    merged = { ...spec, ...spec.subs[sub]! };
+    operands = operands.slice(1);
+  }
+  if (merged.suppressSubs?.includes(operands[0] ?? "")) return [];
+  if (merged.subOptional?.includes(operands[0] ?? "")) operands = operands.slice(1);
+  const hasLong = (names: string[] | undefined) => (names ?? []).some((name) => scan.long.has(name) || scan.opts.has(name));
+  const optionIs = (options: Record<string, string> | undefined) => Object.entries(options ?? {}).some(([name, value]) => (scan.opts.get(name) ?? []).includes(value));
+  if (hasLong(merged.suppressLong) || [...(merged.suppressShort ?? "")].some((letter) => scan.flags.has(letter)) || optionIs(merged.suppressOption) || optionIs(merged.suppressShortOption)) return [];
+  if (merged.afterDashCheck && scan.afterDash.some((word) => word === "--check" || word.startsWith("--check="))) return [];
+  const writing = merged.mode !== "flag" || hasLong(merged.writeLong) || [...(merged.writeShort ?? "")].some((letter) => scan.flags.has(letter)) || optionIs(merged.writeOption);
+  const fileTargets = [...(merged.fileLong ?? []), ...(merged.fileShort ? [...merged.fileShort] : [])].flatMap((name) => scan.opts.get(name) ?? []).filter(formatLiteral);
+  const finish = (targets: string[]) => [...new Set(targets.map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+  if (!writing) return merged.fileNeedsWrite ? [] : finish(fileTargets);
+  if (merged.afterDashCheck) {
+    const kept: string[] = [];
+    for (let i = 0; i < scan.afterDash.length; i++) {
+      const word = scan.afterDash[i]!;
+      if (/^--(?:edition|config-path|emit|color|error-format|config)$/.test(word)) i++;
+      else if (!word.startsWith("-")) kept.push(word);
+    }
+    operands = [...operands.slice(0, operands.length - scan.afterDash.length), ...kept];
+  }
+  const skip = merged.skipOperands && !merged.skipUnless?.some((name) => scan.opts.has(name) || scan.long.has(name)) ? merged.skipOperands : 0;
+  const dirTargets = (merged.dirOfLong ?? []).flatMap((name) => scan.opts.get(name) ?? []).filter(formatLiteral).map((target) => path.dirname(target));
+  const targets = [...operands.slice(skip).filter(formatLiteral), ...fileTargets, ...dirTargets];
+  if (!targets.length && !operands.slice(skip).length && merged.noOperand) targets.push(merged.noOperand);
+  return finish(targets);
+}
+
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...formatterWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
