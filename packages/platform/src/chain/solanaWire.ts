@@ -21,13 +21,14 @@ export function base58Encode(bytes: Uint8Array): string {
 
 /** @throws {never} */
 export function base58Decode(text: string): Uint8Array | undefined {
+  const trimmed = text.trim();
   let bytes: Uint8Array;
   try {
-    bytes = base58.decode(text);
+    bytes = base58.decode(trimmed);
   } catch {
     return undefined;
   }
-  return base58.encode(bytes) === text ? bytes : undefined;
+  return base58.encode(bytes) === trimmed ? bytes : undefined;
 }
 
 /** @throws {never} */
@@ -38,7 +39,7 @@ export function base64Encode(bytes: Uint8Array): string {
 /** @throws {never} */
 export function base64Decode(text: string): Uint8Array | undefined {
   try {
-    return base64.decode(text);
+    return base64.decode(text.trim());
   } catch {
     return undefined;
   }
@@ -61,7 +62,8 @@ export function isAddress(text: string): text is Address {
 
 /** @throws {never} */
 export function address(text: string): Address | undefined {
-  return isAddress(text) ? text : undefined;
+  const trimmed = text.trim();
+  return isAddress(trimmed) ? trimmed : undefined;
 }
 
 /** @throws {never} */
