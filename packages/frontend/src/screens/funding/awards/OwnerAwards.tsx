@@ -175,7 +175,7 @@ export function OwnerAwards({ runtime, project, awardMonths, networkPays }: Owne
             <span aria-live="polite" className="min-w-40 text-center font-semibold text-foreground">
               {monthText(period)}
             </span>
-            <Button variant="secondary" size="icon" aria-label="Next award month" disabled={period >= bounds.last} onClick={() => setPeriod(shiftMonth(period, 1))}>
+            <Button variant="secondary" size="icon" aria-label="Next award month" disabled={period >= bounds.start} onClick={() => setPeriod(shiftMonth(period, 1))}>
               <ChevronRight aria-hidden="true" />
             </Button>
           </nav>

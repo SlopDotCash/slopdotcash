@@ -1438,6 +1438,37 @@ describe("Monthly award navigation", () => {
       earlierPublicCycle: { ...decemberBounds, first: "2026-09" },
     });
   });
+
+  it("returns to the latest public cycle month after stepping back", async () => {
+    const december = Date.parse("2026-12-01T00:00:00.000Z");
+    const project: FundingProject = { ...lockProject, id: "eliza", slug: "eliza" };
+    const route: Route = { kind: "Project", projectId: project.id, cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" };
+    const runtime = pageRuntime(route);
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    const hostedClock = vi.spyOn(Date, "now").mockReturnValue(december);
+    answering = (path) => path === "/api/v1/project-session"
+      ? new Response(JSON.stringify({ session: null }), { headers: { "content-type": "application/json" } })
+      : new Response(JSON.stringify({ error: "not_found" }), { status: 404, headers: { "content-type": "application/json" } });
+    cleanups.push(() => {
+      hostedClock.mockRestore();
+      answering = undefined;
+      void act(() => root.unmount());
+      void runtime.dispose();
+    });
+    await act(() => Promise.resolve(root.render(<OwnerAwards runtime={runtime} project={project} awardMonths={["2026-12"]} networkPays={() => true} />)));
+    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Open");
+    expect(open).toBeDefined();
+    await act(() => Promise.resolve(open?.click()));
+    const nav = container.querySelector('[aria-label="Contribution month"]');
+    const previous = nav?.querySelector<HTMLButtonElement>('[aria-label="Previous award month"]');
+    const next = nav?.querySelector<HTMLButtonElement>('[aria-label="Next award month"]');
+    expect({ month: nav?.textContent?.trim(), nextDisabled: next?.disabled }).toEqual({ month: "December 2026", nextDisabled: true });
+    await act(() => Promise.resolve(previous?.click()));
+    expect({ month: nav?.textContent?.trim(), nextDisabled: next?.disabled }).toEqual({ month: "November 2026", nextDisabled: false });
+    await act(() => Promise.resolve(next?.click()));
+    expect({ month: nav?.textContent?.trim(), nextDisabled: next?.disabled }).toEqual({ month: "December 2026", nextDisabled: true });
+  });
 });
 
 // spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"
