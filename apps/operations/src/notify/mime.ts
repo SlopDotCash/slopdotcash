@@ -23,7 +23,7 @@ export interface AdminMime {
 
 //@ pure
 export function isByte(value: number): boolean {
-  return 0 <= value && value <= 255;
+  return Number.isInteger(value) && 0 <= value && value <= 255;
 }
 
 //@ pure
