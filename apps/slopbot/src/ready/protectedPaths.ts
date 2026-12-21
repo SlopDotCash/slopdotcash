@@ -4,6 +4,7 @@ import { type ChangedFile, type FileChange, type ReadyReason, largeDeletionLines
 import { neutralize } from "../publish/text.ts";
 
 const ci = "CI or GitHub settings";
+const container = "a container build or compose recipe";
 const dependencies = "a dependency manifest or lockfile";
 const payments = "contracts or payment code";
 const policy = "a skill, agent or policy file";
@@ -46,6 +47,7 @@ const fileNames: ReadonlyMap<string, string> = new Map([
     ".cursorrules", ".windsurfrules",
   ].map((name) => [name, policy] as const),
   ...["spec.md", "vibestack.json", "lemmascript.json"].map((name) => [name, vibestack] as const),
+  ...["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"].map((name) => [name, container] as const),
   ["slop-project.json", manifest],
   ["slopbot.json", manifest],
   ["security.md", security],
@@ -56,6 +58,7 @@ const filePatterns: ReadonlyArray<readonly [RegExp, string]> = [
   [/\.(?:gemspec|csproj|fsproj|vbproj|nuspec)$/u, dependencies],
   [/\.(?:sol|vy|move|cairo)$/u, payments],
   [/^hardhat\.config\.[a-z]+$/u, payments],
+  [/^(?:dockerfile|containerfile)(?:\.[^/]+)?$/u, container],
   [/^(?:license|licence|copying)(?:\.[^/]*)?$/u, policy],
   [/\.proof\.dfy$/u, vibestack],
 ];
