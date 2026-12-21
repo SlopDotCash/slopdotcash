@@ -114,10 +114,13 @@ function sizeSentence(size: MergeSizeName, points: number) {
   return ` Slopbot sized this merge ${size}: ${points} ${points === 1 ? "Point" : "Points"}.`
 }
 
+const priorSizeSentence = / Slopbot (?:could not size this merge, so it carries the smallest award, \d+ Point|found no separate retained value in this merge, so it carries the smallest award, \d+ Point|sized this merge (?:micro|small|medium|large|xl|exceptional): \d+ Points?)\.$/u
+
 export function sizedAward(manifest: AwardManifest, size: MergeSizeName): AwardManifest {
   const points = awardPoints(modelSizes[size])
   const sentence = sizeSentence(size, points)
-  return { ...manifest, points, reason: `${shortened(manifest.reason, 1000 - sentence.length)}${sentence}` }
+  const reason = manifest.reason.replace(priorSizeSentence, "")
+  return { ...manifest, points, reason: `${shortened(reason, 1000 - sentence.length)}${sentence}` }
 }
 
 export function awardText(manifest: AwardManifest) {
