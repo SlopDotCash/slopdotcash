@@ -34,12 +34,13 @@ export function acceptedIndices(commits: readonly AcceptedCommit[], resolutions:
 
 export function containsString(values: readonly string[], target: string): boolean {
   //@ ensures \result === stringsContain(values, target, values.length)
+  const wanted = target.trim();
   let i = values.length;
   while (i > 0) {
     //@ invariant 0 <= i && i <= values.length
     //@ invariant stringsContain(values, target, values.length) === stringsContain(values, target, i)
     //@ decreases i
-    if (values[i - 1] === target) return true;
+    if (wanted !== "" && (values[i - 1] ?? "").trim() === wanted) return true;
     i = i - 1;
   }
   return false;
