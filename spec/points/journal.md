@@ -1080,7 +1080,8 @@ takes the newest `strict` batch and only the revisions inside that batch's
 prefix: the closeout ledger, a complete prize or event window, and the
 closeout and October guards. A newer `full` or `delta` batch and the revisions
 it appended never reach them. Operator decision, 20 December 2026: the
-closed-month ledger is the one exception. It takes the newest batch of any
+closed-month ledger is an exception. Operator decision, 21 December 2026
+(Drew): a prize window is the other, and reads the same way. Each takes the newest batch of any
 mode once a full read made after the month ended stands behind it
 ("A full snapshot records which repositories it read in full"), and the newest
 `strict` batch otherwise. The site's display readers keep the newest batch of
@@ -1167,9 +1168,10 @@ pure def lawNonStrictSnapshotCoversNoRepository(mode: BatchMode): bool =
 Operator decision, 20 December 2026: after its marker, a `full` snapshot adds
 one entry for each repository it collected, named `_full.` followed
 by the repository, with the snapshot's window and digest. Only the closed-month
-ledger reads these entries (spec/settlement/monthly.md, "A month is proposed
-only from a full read made after it ended, or from a strict batch"); no other
-reader counts them, because a GitHub owner name never starts with an underscore. An
+ledger and a prize window read these entries (spec/settlement/monthly.md, "A
+month is proposed only from a full read made after it ended, or from a strict
+batch"; spec/settlement/prizePots.md, "A list is written only once the window
+is over and its data is complete"); no other reader counts them, because a GitHub owner name never starts with an underscore. An
 entry stands for a whole month when its window starts no later than the
 month's first counted moment and ends no earlier than the month's end, so it
 was read after the month ended. It stops standing when a later `full` snapshot
