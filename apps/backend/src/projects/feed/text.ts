@@ -43,5 +43,6 @@ export function cleanText(input: unknown, lines: Lines): string {
 
 /** @throws {never} */
 export function handleOf(input: unknown): string {
-  return typeof input === "string" && input.length <= longestHandle && handleShape.test(input) && input !== "handle.invalid" ? input : unknownHandle;
+  const handle = typeof input === "string" ? input.toLowerCase() : "";
+  return handle.length <= longestHandle && handleShape.test(handle) && handle !== "handle.invalid" ? handle : unknownHandle;
 }
