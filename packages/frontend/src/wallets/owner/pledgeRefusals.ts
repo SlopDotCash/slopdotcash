@@ -7,7 +7,7 @@ export interface ContractError {
   readonly selector: string;
 }
 
-const nestedKeys = ["data", "message", "cause", "error", "details"] as const;
+const nestedKeys = ["data", "message", "name", "cause", "error", "details"] as const;
 const deepest = 4;
 
 /** @throws {never} */
