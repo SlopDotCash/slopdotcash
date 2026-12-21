@@ -119,6 +119,9 @@ export const anUnfundedProjectsOwnTextLosesEachSentenceThatStatesAnAmount = vect
     [["AUD 3 ways to save. Keep this.", undefined], "AUD 3 ways to save. Keep this."],
     [["AUDX 500 is a ticker. Keep this.", undefined], "AUDX 500 is a ticker. Keep this."],
     [["We pay 500 AUDX a month. Keep this.", undefined], "We pay 500 AUDX a month. Keep this."],
+    [["We pay USD 500-600 in total. Keep this.", undefined], "Keep this."],
+    [["USD 500-600 roadmap. Keep this.", undefined], "USD 500-600 roadmap. Keep this."],
+    [["We pay for careful reviewed work on the shared project board and its many open tasks and notes USD 2026 in total. Keep this.", undefined], "We pay for careful reviewed work on the shared project board and its many open tasks and notes USD 2026 in total. Keep this."],
   ],
   ([text, symbol]) => withoutAmounts(text, symbol),
 );
