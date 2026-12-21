@@ -52,27 +52,30 @@ const timeFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "sh
 
 /** @throws {never} */
 export function kindLabel(kind: string): string {
-  return checkKinds.find(([id]) => id === kind)?.[1] ?? kind;
+  const named = kind.trim();
+  return checkKinds.find(([id]) => id === named)?.[1] ?? named;
 }
 
 /** @throws {never} */
 export function verdictLabel(verdict: string): string {
-  return verdicts.find(([id]) => id === verdict)?.[1] ?? verdict;
+  const named = verdict.trim();
+  return verdicts.find(([id]) => id === named)?.[1] ?? named;
 }
 
 /** @throws {never} */
 export function phaseLabel(phase: string): string {
-  return phaseLabels[phase] ?? phase;
+  const named = phase.trim();
+  return phaseLabels[named] ?? named;
 }
 
 /** @throws {never} */
 export function deadlineLabel(phase: string): string | undefined {
-  return deadlineLabels[phase];
+  return deadlineLabels[phase.trim()];
 }
 
 /** @throws {never} */
 export function noticeText(notice: string): string | undefined {
-  return noticeTexts[notice];
+  return noticeTexts[notice.trim()];
 }
 
 /** @throws {never} */
