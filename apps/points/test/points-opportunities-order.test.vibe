@@ -1,0 +1,16 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { ScoreOpportunity } from "../src/client/snapshot/schema.vibe"
+import { compareOpportunities } from "../src/score/assemble/assemble.vibe"
+
+const opportunity = (id: string, occurredAt: string, number: number) => ({ id, occurredAt, source: { number } }) as unknown as ScoreOpportunity
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Tied opportunities in the published snapshot order by ID code units, not the runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    assert.isTrue("U_kgDOZabc".localeCompare("U_kgDOaabc") > 0)
+    assert.isTrue(compareOpportunities(opportunity("U_kgDOZabc", "2026-12-20T00:00:00Z", 7), opportunity("U_kgDOaabc", "2026-12-20T00:00:00Z", 7)) < 0)
+    assert.deepStrictEqual([opportunity("U_kgDOaabc", "2026-12-20T00:00:00Z", 7), opportunity("U_kgDOZabc", "2026-12-20T00:00:00Z", 7)].sort(compareOpportunities).map((item) => item.id), ["U_kgDOZabc", "U_kgDOaabc"])
+    assert.deepStrictEqual([opportunity("U_kgDOZabc", "2026-12-20T00:00:00Z", 7), opportunity("U_kgDOaabc", "2026-12-20T00:00:00Z", 3)].sort(compareOpportunities).map((item) => item.id), ["U_kgDOaabc", "U_kgDOZabc"])
+    assert.deepStrictEqual([opportunity("U_kgDOZabc", "2026-12-19T00:00:00Z", 1), opportunity("U_kgDOaabc", "2026-12-20T00:00:00Z", 9)].sort(compareOpportunities).map((item) => item.id), ["U_kgDOaabc", "U_kgDOZabc"])
+  })
+})
