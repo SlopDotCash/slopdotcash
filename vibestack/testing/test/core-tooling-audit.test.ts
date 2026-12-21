@@ -297,6 +297,13 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
       "apps/*",
     ]);
     expect(parsePnpmWorkspacePackages("packages:\n  - &a 'a # b/*'\n  - !!str 'c # d/*'\n  - apps/*\n")).toEqual(["a # b/*", "c # d/*", "apps/*"]);
+    // Block entries whose scalar continues on the next line: a lone anchor
+    // or tag is not itself a pattern, and a multiline quoted scalar folds.
+    expect(parsePnpmWorkspacePackages("packages:\n  - &a\n    'x # y/*'\n  - apps/*\n")).toEqual(["x # y/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - !!str\n    apps/*\n  - libs/*\n")).toEqual(["apps/*", "libs/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - 'a\n    b # c/*'\n  - apps/*\n")).toEqual(["a b # c/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [!foo.bar 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - !foo.bar 'a # b/*'\n  - apps/*\n")).toEqual(["a # b/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [\n  apps/*, 'a # b/*'\n]\n")).toEqual(["apps/*", "a # b/*"]);
     expect(parsePnpmWorkspacePackages("packages: [\n  'a\n  b # c/*', apps/*\n]\n")).toEqual([
       "a b # c/*",

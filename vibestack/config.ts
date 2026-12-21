@@ -902,7 +902,7 @@ export interface WorkspaceGlobs {
 }
 
 const yamlAnchorPattern = String.raw`&[^\s\[\]{},#]+`;
-const yamlTagPattern = String.raw`!(?:<[^>]*>|![\w-]*|[\w-]+!|[\w-]+)?`;
+const yamlTagPattern = String.raw`!(?:<[^>]*>|![^\s\[\]{},!]*|[\w-]+![^\s\[\]{},!]*|[^\s\[\]{},!]+)?`;
 const yamlPropertyPattern = `(?:${yamlAnchorPattern}\\s+${yamlTagPattern}|${yamlTagPattern}\\s+${yamlAnchorPattern}|${yamlAnchorPattern}|${yamlTagPattern})`;
 const yamlPropertyBeforeValue = new RegExp(`(${yamlPropertyPattern})\\s+(?=\\S)`, "uy");
 const yamlPropertyOnly = new RegExp(`(${yamlPropertyPattern})\\s*$`, "uy");
@@ -1084,13 +1084,38 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   let flowBuffer = "";
   let flowQuote: "'" | '"' | undefined;
   let flowScalarStart = true;
+  // A block item whose scalar continues on indented lines below it (a lone
+  // anchor/tag, or a multiline quoted/plain scalar) accumulates those lines
+  // before unquoting, carrying the scanner's quote/scalar-start state so a
+  // `#` inside the continued scalar is not read as a comment.
+  let blockItem: string | undefined;
+  let blockIndent = 0;
+  let blockQuote: "'" | '"' | undefined;
+  let blockScalarStart = true;
+  const flushBlockItem = (): void => {
+    if (blockItem === undefined) return;
+    const raw = blockItem;
+    blockItem = undefined;
+    // A lone anchor or `!!tag` with no scalar after it is not a pattern.
+    if (/^(?:&[^\s\[\]{},#]+|!![^\s\[\]{},!]*)$/u.test(raw.trim())) return;
+    const scalar = unquoteYamlScalar(raw);
+    if (scalar) patterns.push(scalar);
+  };
 
   for (const rawLine of lines) {
-    const stripped = stripYamlComment(rawLine, inFlow, flowQuote, flowScalarStart);
+    const rawIndent = /^\s*/u.exec(rawLine)![0].length;
+    const isContinuation =
+      !inFlow && inPackages && blockItem !== undefined && rawLine.trim() !== "" && rawIndent > blockIndent;
+    const stripped = isContinuation
+      ? stripYamlComment(rawLine, false, blockQuote, blockScalarStart)
+      : stripYamlComment(rawLine, inFlow, flowQuote, flowScalarStart);
     const line = stripped.line;
     if (inFlow) {
       flowQuote = stripped.quote;
       flowScalarStart = stripped.scalarStart;
+    } else if (isContinuation) {
+      blockQuote = stripped.quote;
+      blockScalarStart = stripped.scalarStart;
     }
     if (!inPackages) {
       const header = /^packages\s*:(.*)$/.exec(line);
@@ -1116,7 +1141,15 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     }
 
     if (!line.trim()) continue;
-    if (/^(?!-(?:\s|$))\S/.test(line)) break;
+    if (isContinuation) {
+      const piece = line.trim();
+      blockItem = blockItem ? `${blockItem} ${piece}` : piece;
+      continue;
+    }
+    if (/^(?!-(?:\s|$))\S/.test(line)) {
+      flushBlockItem();
+      break;
+    }
     const trimmed = line.trim();
     if (trimmed.startsWith("[")) {
       inFlow = true;
@@ -1127,13 +1160,17 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
       continue;
     }
-    const itemMatch = /^-\s*(.+)$/.exec(trimmed);
+    const itemMatch = /^(\s*)-(?:\s+(.*)|\s*)$/u.exec(line);
     if (itemMatch) {
-      const scalar = unquoteYamlScalar(itemMatch[1]!);
-      if (scalar) patterns.push(scalar);
+      flushBlockItem();
+      blockIndent = itemMatch[1]!.length;
+      blockItem = (itemMatch[2] ?? "").trim();
+      blockQuote = stripped.quote;
+      blockScalarStart = stripped.scalarStart;
     }
   }
 
+  flushBlockItem();
   return inPackages ? patterns : undefined;
 }
 
