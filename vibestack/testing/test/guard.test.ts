@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites spreadsheet and tabular-data tools", () => {
+describe('shellWrites spreadsheet and tabular-data tools (spec/contributor/workflow.md, "Story: Ship useful work through the project\'s repository")', () => {
   it("counts the file a spreadsheet or tabular-data tool writes, as shellWrites is specified to count every file a shell command line writes", () => {
     const cases: [string, string[]][] = [
     ["sc-im gen/book.sc", ["/repo/gen/book.sc"]],
@@ -154,7 +154,16 @@ describe("shellWrites spreadsheet and tabular-data tools", () => {
     ["csvsql --db sqlite:///gen/app.db --insert gen/data.csv", ["/repo/gen/app.db"]],
     ["csvsql gen/data.csv", []],
     ["csvsql --query select gen/data.csv", []],
-    ["csvclean gen/data.csv", []],
+    ["csvclean gen/data.csv", ["/repo/gen/data_out.csv", "/repo/gen/data_err.csv"]],
+    ["csvclean --dry-run gen/data.csv", []],
+    ["csvclean -n gen/data.csv", []],
+    ["csvclean --help", []],
+    ["csvclean --version", []],
+    ["csvclean", ["/repo/stdin_out.csv", "/repo/stdin_err.csv"]],
+    ["csvclean -", ["/repo/stdin_out.csv", "/repo/stdin_err.csv"]],
+    ["csvclean gen/data", ["/repo/gen/data_out.csv", "/repo/gen/data_err.csv"]],
+    ["csvclean gen/data.tsv", ["/repo/gen/data_out.csv", "/repo/gen/data_err.csv"]],
+    ["csvclean -e utf-8 -K 2 gen/data.csv", ["/repo/gen/data_out.csv", "/repo/gen/data_err.csv"]],
     ["csvcut -c 1 gen/data.csv", []],
     ["csvformat gen/data.csv", []],
     ["csvgrep -c name -m alice gen/data.csv", []],

@@ -553,6 +553,19 @@ const tabCsvsql = (args: string[]): string[] => {
   return file === db && /^[a-z][a-z0-9+.-]*:\/\//i.test(db) ? [] : tabTargets([file]);
 };
 
+const tabCsvclean = (args: string[]): string[] => {
+  if (tabAskingFirst(args)) return [];
+  const scan = tabScan(args, { ...TAB_COMMON, n: 0, "dry-run": 0, d: 1, delimiter: 1, q: 1,
+    quotechar: 1, u: 1, quoting: 1, p: 1, escapechar: 1, z: 1, maxfieldsize: 1, e: 1,
+    encoding: 1, K: 1, "skip-lines": 1, "date-format": 1, "datetime-format": 1, snifflimit: 1 });
+  if (tabAsking(scan) || tabFlag(scan, "n")) return [];
+  const input = scan.operands[0];
+  if (input === undefined || input === "-") return tabTargets(["stdin_out.csv", "stdin_err.csv"]);
+  const slash = input.lastIndexOf("/"), dot = input.lastIndexOf(".");
+  const base = dot > slash + 1 ? input.slice(0, dot) : input;
+  return tabTargets([`${base}_out.csv`, `${base}_err.csv`]);
+};
+
 const TAB_TOOLS: Record<string, (args: string[]) => string[]> = {
   "sc-im": tabDataFile({}),
   sc: tabDataFile({}),
@@ -598,7 +611,7 @@ const TAB_TOOLS: Record<string, (args: string[]) => string[]> = {
   miller: tabMiller,
   mlr: tabMiller,
   csvsql: tabCsvsql,
-  csvclean: tabSilent({}),
+  csvclean: tabCsvclean,
   csvcut: tabSilent({ c: 1, columns: 1 }),
   csvformat: tabSilent({}),
   csvgrep: tabSilent({ c: 1, columns: 1, m: 1, match: 1, r: 1, regex: 1 }),
