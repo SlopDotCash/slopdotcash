@@ -78,12 +78,15 @@ export function securityOnly(project: BacklogProjectManifest | null | undefined,
 }
 
 export function backlogJudged(project: BacklogProjectManifest | null | undefined, nowMs: number): boolean {
+  const status = project?.status?.trim().toLowerCase();
+  const listingTier = project?.listingTier?.trim().toLowerCase();
+  const kind = project?.reward?.kind?.trim().toLowerCase();
   return (
     project !== undefined
     && project !== null
-    && project.status === "active"
-    && project.listingTier !== "retired"
-    && project.reward?.kind === "monthly-pool"
+    && status === "active"
+    && listingTier !== "retired"
+    && kind === "monthly-pool"
     && !securityOnly(project, nowMs)
   );
 }
