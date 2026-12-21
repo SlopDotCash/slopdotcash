@@ -71,7 +71,7 @@ export function awardReservationsInReceipt(vault: string, receipt: WalletReceipt
   const logs = receipt.logs.filter((log) => log.address.toLowerCase() === vault.toLowerCase() && log.topics[0]?.toLowerCase() === EVENT_TOPICS.AwardCommitted);
   let lastIndex = -1;
   for (const log of logs) {
-    if (log.removed || log.blockNumber !== receipt.blockNumber || log.blockHash !== receipt.blockHash
+    if (log.removed || log.blockNumber !== receipt.blockNumber || log.blockHash.toLowerCase() !== receipt.blockHash.toLowerCase()
       || log.transactionHash.toLowerCase() !== receipt.transactionHash.toLowerCase() || log.logIndex <= lastIndex) return undefined;
     lastIndex = log.logIndex;
   }
