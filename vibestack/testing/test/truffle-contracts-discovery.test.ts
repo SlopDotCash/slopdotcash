@@ -156,7 +156,7 @@ describe("truffle contracts discovery (spec/governance.md, \"Story: Complete the
   it("reads path.resolve, shorthand, and spread contracts_directory spellings", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-truffle-spellings-"));
     try {
-      for (const [dir, count] of [["contracts", 1], ["sub", 2]] as const) {
+      for (const [dir, count] of [["contracts", 1], ["sub", 2], ["old", 3]] as const) {
         fs.mkdirSync(path.join(root, dir), { recursive: true });
         for (let i = 0; i < count; i++) {
           fs.writeFileSync(path.join(root, dir, `Token${i}.sol`), "contract Token {}\n");
@@ -170,6 +170,38 @@ describe("truffle contracts discovery (spec/governance.md, \"Story: Complete the
       fs.writeFileSync(cfg, "const base = { contracts_directory: \"./sub\" };\nmodule.exports = { ...base };\n");
       expect(auditExternalServices(root).scannedFiles).toBe(2);
       fs.writeFileSync(cfg, "const base = { contracts_directory: \"./sub\" };\nmodule.exports = { ...base, contracts_directory: \"./contracts\" };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(cfg, "const path = require(\"path\");\nconst contracts_directory = path.join(__dirname, \"sub\");\nmodule.exports = { contracts_directory };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("a shorthand declaration decoy inside a string does not override the real declaration", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-truffle-shorthand-decoy-"));
+    try {
+      for (const [dir, count] of [["contracts", 1], ["sub", 2], ["old", 3]] as const) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        for (let i = 0; i < count; i++) {
+          fs.writeFileSync(path.join(root, dir, `Token${i}.sol`), "contract Token {}\n");
+        }
+      }
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "const contracts_directory = \"./sub\";\nconst note = \"const contracts_directory = './old'\";\nmodule.exports = { contracts_directory };\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("a shorthand declaration with trailing concatenation falls back to the contracts default", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-truffle-shorthand-concat-"));
+    try {
+      for (const [dir, count] of [["contracts", 1], ["sub", 2]] as const) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        for (let i = 0; i < count; i++) {
+          fs.writeFileSync(path.join(root, dir, `Token${i}.sol`), "contract Token {}\n");
+        }
+      }
+      fs.writeFileSync(path.join(root, "truffle-config.js"), "const suffix = \"x\";\nconst contracts_directory = \"./sub\" + suffix;\nmodule.exports = { contracts_directory };\n");
       expect(auditExternalServices(root).scannedFiles).toBe(1);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
