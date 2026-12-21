@@ -20900,7 +20900,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "1fc62f1c1b5a21569c421882117bc9a4e3b72e2d5ddd9cd2b03a4142f5ef9589",
+      "sha256": "20694b111ed39fa94c744dea43e762813b8e4101264bcdbaa6e3ec4dfadbc764",
       "module": "operations__release",
       "stories": [
         {
@@ -21105,7 +21105,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 569,
+          "line": 570,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -21119,7 +21119,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published",
-          "line": 623,
+          "line": 624,
           "definitions": [
             "ChecksMode",
             "HumanChecksRelease",
@@ -21144,7 +21144,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 699,
+          "line": 700,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -21159,7 +21159,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 741,
+          "line": 742,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -21179,7 +21179,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 776,
+          "line": 777,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -21194,7 +21194,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 806,
+          "line": 807,
           "definitions": [
             "goodRef",
             "refValues",
@@ -21296,7 +21296,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 784
+          "line": 785
         }
       ]
     },

@@ -467,7 +467,8 @@ submission-fee Worker. Before it publishes, the run creates its
 environment's [blog media](../backend/blog.md) bucket (`slop-blog-media`, or
 `slop-staging-blog-media` on staging) if the provider has none by that name.
 An enabled service uploads a version tagged with the tested source, deploys it to all
-traffic and reads back that exact tag; `publishService` records the
+traffic and reads back that exact tag; while the provider does not know the
+uploaded version yet, the run asks again for up to half a minute; `publishService` records the
 read-back of the tested source's tag on the version serving all traffic.
 The fee converter is published through the runtime's own guard: its
 reviewed configuration passes the preflight, carries the tested source, and
