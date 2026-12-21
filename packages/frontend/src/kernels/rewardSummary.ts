@@ -57,7 +57,8 @@ const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFra
 
 /** @throws {never} */
 function compactWhole(value: string): string {
-  return /^[\d,]+$/u.test(value) ? compact.format(BigInt(value.replaceAll(",", ""))).toLowerCase() : value;
+  if (/^[\d,]+$/u.test(value)) return compact.format(BigInt(value.replaceAll(",", ""))).toLowerCase();
+  return /^[\d,]+\.\d+$/u.test(value) ? compact.format(Number(value.replaceAll(",", ""))).toLowerCase() : value;
 }
 
 /** @throws {never} */
