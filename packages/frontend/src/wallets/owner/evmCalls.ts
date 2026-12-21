@@ -189,7 +189,9 @@ export function reviewedVaultOf(network: string, purpose: VaultPurpose): VaultRe
 
 /** @throws {never} */
 export function codeBytes(code: unknown): Uint8Array | undefined {
-  return typeof code === "string" && /^0x(?:[0-9a-fA-F]{2})+$/u.test(code) ? hexToBytes(code as `0x${string}`) : undefined;
+  if (typeof code !== "string") return undefined;
+  const recorded = code.trim().toLowerCase();
+  return /^0x(?:[0-9a-fA-F]{2})+$/u.test(recorded) ? hexToBytes(recorded as `0x${string}`) : undefined;
 }
 
 /** @throws {never} */
