@@ -1161,15 +1161,17 @@ function parseTruffleContractsDir(root: string): string | undefined {
       for (const m of masked.matchAll(/\bcontracts_directory\s*(?=[,}])/g)) {
         if (m.index <= span.start || m.index >= span.end || m.index < chosenAt) continue;
         if (depthAt(m.index) !== 1) continue;
-        const decls = [...text.slice(0, span.start).matchAll(
-          /(?:\b(?:const|let|var)\s+)contracts_directory\s*=\s*(?:path\.(?:join|resolve)\(\s*__dirname\s*((?:\s*,\s*(["'`])[^"'`]*\2)+)\s*\)|(["'`])([^"'`]+)\3)/g)];
+        const decls = [...masked.slice(0, span.start).matchAll(
+          /(?:\b(?:const|let|var)\s+)contracts_directory\s*=\s*(?:path\.(?:join|resolve)\(\s*__dirname\s*((?:\s*,\s*(["'`])[^"'`]*\2)+)\s*\)|(["'`])[^"'`]+\3)/g)];
         const decl = decls[decls.length - 1];
         if (!decl) continue;
-        shorthandValue = decl[1]
-          ? [...decl[1].matchAll(/(["'`])([^"'`]*)\1/g)].map((segment) => segment[2]!).join("/")
-          : decl[4]!;
         keyMatch = m;
         chosenAt = m.index;
+        shorthandValue = undefined;
+        if (/^\s*\+/.test(masked.slice(decl.index + decl[0].length))) continue;
+        const declText = text.slice(decl.index, decl.index + decl[0].length);
+        const literals = [...declText.matchAll(/(["'`])([^"'`]*)\1/g)].map((segment) => segment[2]!);
+        shorthandValue = decl[1] ? literals.join("/") : literals[0]!;
       }
       for (const m of masked.matchAll(/\.\.\.\s*([A-Za-z_$][\w$]*)/g)) {
         if (m.index <= span.start || m.index >= span.end || m.index < chosenAt) continue;
