@@ -279,60 +279,60 @@ interface PmScan {
   flags: Set<string>;
 }
 
-function pmScan(args: string[], takes: Recopm<string, number> = {}): PmScan {
+function pmScan(args: string[], takes: Record<string, number> = {}): PmScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
-  const recopm = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
   const countOf = (name: string) => (Object.hasOwn(takes, name) ? takes[name] : undefined);
-  const valueLike = (wopm: string | undefined) => wopm !== undefined && (!wopm.startsWith("-") || /^-\d/.test(wopm) || wopm === "-");
+  const valueLike = (word: string | undefined) => word !== undefined && (!word.startsWith("-") || /^-\d/.test(word) || word === "-");
   const consume = (name: string, count: number, at: number): number => {
     if (count === -1) {
       let taken = 0;
-      while (valueLike(args[at + 1])) { recopm(name, args[++at]!); taken++; }
-      if (taken === 0) recopm(name, "");
+      while (valueLike(args[at + 1])) { record(name, args[++at]!); taken++; }
+      if (taken === 0) record(name, "");
       return at;
     }
-    if (args[at + 1] === undefined) recopm(name, "");
-    for (let n = 0; n < count && args[at + 1] !== undefined; n++) recopm(name, args[++at]!);
+    if (args[at + 1] === undefined) record(name, "");
+    for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(name, args[++at]!);
     return at;
   };
   let optionsEnded = false;
   for (let at = 0; at < args.length; at++) {
-    const wopm = args[at]!;
-    if (optionsEnded || wopm === "-" || !wopm.startsWith("-") && !wopm.startsWith("+")
-      || (/^-\d/.test(wopm) && countOf(wopm[1]!) === undefined && countOf(wopm.slice(1).split("=")[0]!) === undefined)) { operands.push(wopm); continue; }
-    if (wopm === "--") { optionsEnded = true; continue; }
-    if (wopm.startsWith("+")) {
-      const body = wopm.slice(1), eq = body.indexOf("=");
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-") && !word.startsWith("+")
+      || (/^-\d/.test(word) && countOf(word[1]!) === undefined && countOf(word.slice(1).split("=")[0]!) === undefined)) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("+")) {
+      const body = word.slice(1), eq = body.indexOf("=");
       const name = eq === -1 ? body.split("+")[0]! : body.slice(0, eq);
       const count = countOf(name);
-      if (count === 0 && eq !== -1 && /^(?:false|0|no|off|none)$/i.test(body.slice(eq + 1))) recopm(name, body.slice(eq + 1));
+      if (count === 0 && eq !== -1 && /^(?:false|0|no|off|none)$/i.test(body.slice(eq + 1))) record(name, body.slice(eq + 1));
       else if (count === 0) flags.add(name);
-      else if (eq !== -1) recopm(name, body.slice(eq + 1));
-      else if (body.includes("+")) recopm(name, body.slice(body.indexOf("+") + 1));
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (body.includes("+")) record(name, body.slice(body.indexOf("+") + 1));
       else if (count !== undefined) at = consume(name, count, at);
       else flags.add(name);
       continue;
     }
-    const candidate = wopm.slice(wopm.startsWith("--") ? 2 : 1).split(/[:=]/)[0]!;
-    if (wopm.startsWith("--") || (wopm.length > 2 && countOf(candidate) !== undefined)) {
-      const body = wopm.slice(wopm.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
+    const candidate = word.slice(word.startsWith("--") ? 2 : 1).split(/[:=]/)[0]!;
+    if (word.startsWith("--") || (word.length > 2 && countOf(candidate) !== undefined)) {
+      const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
       const name = eq === -1 ? body : body.slice(0, eq);
       const count = countOf(name) ?? countOf(candidate);
-      if (count === 0 && eq !== -1 && /^(?:false|0|no|off|none)$/i.test(body.slice(eq + 1))) recopm(name, body.slice(eq + 1));
+      if (count === 0 && eq !== -1 && /^(?:false|0|no|off|none)$/i.test(body.slice(eq + 1))) record(name, body.slice(eq + 1));
       else if (count === 0) flags.add(name);
-      else if (eq !== -1) recopm(name, body.slice(eq + 1));
-      else if (body.includes(":") && countOf(candidate) !== undefined) recopm(candidate, body.slice(body.indexOf(":") + 1));
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (body.includes(":") && countOf(candidate) !== undefined) record(candidate, body.slice(body.indexOf(":") + 1));
       else if (count !== undefined) at = consume(name, count, at);
       else flags.add(name);
       continue;
     }
-    const letters = wopm.slice(1);
+    const letters = word.slice(1);
     for (let i = 0; i < letters.length; i++) {
       const letter = letters[i]!;
       const count = countOf(letter);
       if (count === undefined || count === 0) { flags.add(letter); continue; }
       const attached = letters.slice(i + 1).replace(/^=/, "");
-      if (attached && !attached.startsWith(":")) recopm(letter, attached);
+      if (attached && !attached.startsWith(":")) record(letter, attached);
       else at = consume(attached ? letter + attached : letter, count, at);
       break;
     }
@@ -340,70 +340,70 @@ function pmScan(args: string[], takes: Recopm<string, number> = {}): PmScan {
   return { operands, options, flags };
 }
 
-function pmCommand(wopms: string[]): string[] {
+function pmCommand(words: string[]): string[] {
   let at = 0;
   for (;;) {
-    const verb = wopms[at] ?? "";
+    const verb = words[at] ?? "";
     if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
       let next = at + 1;
       const values = new Set(["--filter", "-F", "--filter-prod", "-C", "--dir", "--prefix", "--workspace", "--cwd", "--package", "-p", "--call", "-c", "--registry", "--userconfig", "--node-options"]);
-      for (; wopms[next]?.startsWith("-"); next++) if (values.has(wopms[next]!.split("=")[0]!)) next++;
-      if (/^(?:exec|dlx|x)$/.test(wopms[next] ?? "")) { at = next + 1; continue; }
-      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && wopms[next] !== undefined && !/^(?:run|run-script)$/.test(wopms[next]!)) { at = next; continue; }
+      for (; words[next]?.startsWith("-"); next++) if (values.has(words[next]!.split("=")[0]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
       break;
     }
-    if (verb === "bun" && wopms[at + 1] === "x") { at += 2; continue; }
-    if (verb === "deno" && wopms[at + 1] === "x") { at += 2; continue; }
-    if (/^(?:uv|pipx|poetry|hatch|pdm)$/.test(verb) && wopms[at + 1] === "run") {
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (verb === "deno" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch|pdm)$/.test(verb) && words[at + 1] === "run") {
       at += 2;
       const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
-      for (; wopms[at]?.startsWith("-"); at++) if (values.has(wopms[at]!.split("=")[0]!)) at++;
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
       continue;
     }
-    if ((verb === "uv" && wopms[at + 1] === "tool" && wopms[at + 2] === "run")
-      || (verb === "pipx" && wopms[at + 1] === "run")) {
+    if ((verb === "uv" && words[at + 1] === "tool" && words[at + 2] === "run")
+      || (verb === "pipx" && words[at + 1] === "run")) {
       at += verb === "uv" ? 3 : 2;
       const values = new Set(["--with", "--python", "--package", "--from", "--spec", "--index-url", "--pip-args"]);
-      for (; wopms[at]?.startsWith("-"); at++) if (values.has(wopms[at]!.split("=")[0]!)) at++;
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
       continue;
     }
     if (verb === "uvx") {
       at++;
       const values = new Set(["--from", "--with", "--python", "--package", "--index-url"]);
-      for (; wopms[at]?.startsWith("-"); at++) if (values.has(wopms[at]!.split("=")[0]!)) at++;
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
       continue;
     }
-    if (/^(?:conda|micromamba|mamba)$/.test(verb) && wopms[at + 1] === "run") {
+    if (/^(?:conda|micromamba|mamba)$/.test(verb) && words[at + 1] === "run") {
       at += 2;
       const values = new Set(["-n", "--name", "-p", "--prefix", "--cwd"]);
-      for (; wopms[at]?.startsWith("-"); at++) if (values.has(wopms[at]!.split("=")[0]!)) at++;
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
       continue;
     }
-    if (verb === "bundle" && wopms[at + 1] === "exec") { at += 2; continue; }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
     if (verb === "stdbuf") {
       at++;
       const values = new Set(["-i", "--input", "-o", "--output", "-e", "--error"]);
-      for (; wopms[at]?.startsWith("-"); at++) {
-        const wopm = wopms[at]!;
-        if (wopm === "--") { at++; break; }
-        if (!wopm.includes("=") && values.has(wopm)) at++;
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && values.has(word)) at++;
       }
       continue;
     }
     if (verb === "timeout") {
       at++;
       const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
-      for (; wopms[at]?.startsWith("-"); at++) {
-        const wopm = wopms[at]!;
-        if (wopm === "--") { at++; break; }
-        if (!wopm.includes("=") && values.has(wopm)) at++;
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && values.has(word)) at++;
       }
-      if (/^[\d.]+[smhd]?$/.test(wopms[at] ?? "")) at++;
+      if (/^[\d.]+[smhd]?$/.test(words[at] ?? "")) at++;
       continue;
     }
     break;
   }
-  const rest = wopms.slice(at);
+  const rest = words.slice(at);
   if (rest[0]?.includes("/") && !rest[0].startsWith("@")) rest[0] = path.basename(rest[0]);
   if (/^(?:busybox|toybox|coreutils)$/.test(rest[0] ?? "") && rest[1] !== undefined && !rest[1].startsWith("-")) {
     return [path.basename(rest[1]), ...rest.slice(2)];
@@ -439,20 +439,20 @@ const pmPlace = (dir: string | undefined, name: string) =>
 const pmDirOf = (file: string) => file.includes("/") ? file.slice(0, file.lastIndexOf("/")) || "/" : ".";
 
 interface PmSpec {
-  takes?: Recopm<string, number>;
-  sub?: Recopm<string, PmSpec>;
+  takes?: Record<string, number>;
+  sub?: Record<string, PmSpec>;
   allowNoSub?: boolean;
   silent?: string[];
-  silentValues?: Recopm<string, string[]>;
+  silentValues?: Record<string, string[]>;
   require?: string[];
-  requireValues?: Recopm<string, string[]>;
+  requireValues?: Record<string, string[]>;
   out?: string[];
   outDefault?: string;
   operandOut?: "first" | "second" | "last" | "all" | "none";
   operandUnlessOut?: boolean;
   operandSuffix?: string;
   operandReplace?: [RegExp, string];
-  flagFiles?: Recopm<string, string | string[]>;
+  flagFiles?: Record<string, string | string[]>;
   stopAtDashDash?: boolean;
   afterDashDashSilent?: string[];
   requireOperand?: boolean;
@@ -464,18 +464,18 @@ const pmFlag = (scan: PmScan, name: string) =>
   scan.flags.has(name)
   || (scan.options.get(name) ?? []).some((value) => value !== "" && !/^(?:false|0|no|off|none)$/i.test(value));
 
-const pmValue = (scan: PmScan, values: Recopm<string, string[]> | undefined) =>
+const pmValue = (scan: PmScan, values: Record<string, string[]> | undefined) =>
   Object.entries(values ?? {}).some(([name, wanted]) =>
     (scan.options.get(name) ?? []).some((value) => wanted.includes(value)));
 
-const PM_COMMON: Recopm<string, number> = { help: 0, version: 0, verbose: 0, quiet: 0, debug: 0, trace: 0,
+const PM_COMMON: Record<string, number> = { help: 0, version: 0, verbose: 0, quiet: 0, debug: 0, trace: 0,
   profile: 0, benchmark: 0, test: 0, check: 0, list: 0, info: 0 };
 
 const pmTool = (spec: PmSpec) => (args: string[]): string[] => {
   const asking = spec.asking !== false;
   if (asking && pmAskingFirst(args)) return [];
   const dashDash = args.indexOf("--");
-  if (dashDash !== -1 && (spec.afterDashDashSilent ?? []).some((wopm) => args.slice(dashDash + 1).includes(wopm))) return [];
+  if (dashDash !== -1 && (spec.afterDashDashSilent ?? []).some((word) => args.slice(dashDash + 1).includes(word))) return [];
   const scan = pmScan(spec.stopAtDashDash && dashDash !== -1 ? args.slice(0, dashDash) : args, { ...PM_COMMON, ...(spec.takes ?? {}) });
   if (asking && pmAsking(scan)) return [];
   let operands = scan.operands;
