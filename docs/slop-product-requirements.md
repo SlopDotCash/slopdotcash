@@ -631,7 +631,7 @@ Only accepted-work Points for the project and period determine reward shares. Pa
 | Deep | 90 |
 | Specialist | 240 |
 
-Every accepted merge receives at least 10 Points, including a zero-size assessment. Keep source, rubric, model, and corrections with the record. Group split or related PRs into one work unit. Prevent duplicate credit across commits, stacked PRs, and indirect merges. Do not apply account-level caps or diminishing credit.
+Every accepted merge receives at least 10 Points, including a zero-size assessment. Keep source, rubric, model, and corrections with the record. Group split or related PRs into one work unit. Prevent duplicate credit across commits, stacked PRs, and indirect merges. Do not apply account-level caps or diminishing credit; the review limit per author below is the one exception.
 
 Share merge credit with verified implementation authors. Credit useful reviews separately. Exclude bots, self-review, post-merge reviews, repeated comments, and duplicate or empty reviews. A useful review may validate a change without requesting corrections.
 
@@ -640,6 +640,8 @@ Determine implementation recipients from GitHub-linked primary commit authors. O
 Owner decision, 13 November 2026: keep the PR or grouped work unit's value score unchanged and split its implementation Points in proportion to each recipient's additions plus deletions in the unique accepted, non-merge commits, on every base branch. Exclude synchronization merges and work already credited in another accepted source. For a retained-copy claim, count the accepted copy's changed lines. Allocate whole Points by largest remainder, breaking ties by immutable GitHub actor ID; no per-recipient minimum may inflate the total. Complete zero-line evidence uses equal shares for binary or empty changes. Missing line evidence for multiple recipients holds the allocation; it never implies equal weights. A sole verified recipient receives the whole score. Rebalancing without a current value assessment preserves the complete previously recorded PR total, including a former carrier's share, and changes only its recipients. Keep original occurrence dates and append corrections; approved, funded, scheduled and paid rewards remain unchanged.
 
 Credit at most the first five distinct qualifying reviewers. Use each reviewer's highest band. The review pool is their summed bands, capped at the PR's assessed credit, with a 10-point minimum. Allocate proportionally by largest remainder in 10-point increments. Break ties by first qualifying review time, then review node ID.
+
+Operator decision, 21 December 2026: from reviews submitted on 1 January 2027, a reviewer earns credit for at most five reviews of the same author's PRs per project and UTC month. The first five to earn credit count, in the order the PRs were merged. Later ones stay on the record without credit, and the next qualifying reviewer takes the place. Merge credit is unaffected.
 
 Use reviewed evaluation manifests only for useful work that ordinary scoring does not cover. Never reward a source twice. A merged PR later removed by GitHub retains its recorded Points and reward eligibility.
 

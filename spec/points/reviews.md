@@ -276,6 +276,38 @@ pure def lawAssessedPoolIsKept(largestAssessed: int): bool =
   largestAssessed >= 10 implies reviewPoolSize(largestAssessed) == largestAssessed
 ```
 
+### At most five reviews of one author earn credit per reviewer, project and month
+
+A reviewer earns credit for at most five reviews of the same author's pull
+requests on one project in one UTC calendar month. It keeps review credit
+spread over a project's contributors instead of passing between the same two
+accounts. It judges no account and reads nothing but the review, its time
+and the pull request's author (operator decision, 21 December 2026).
+
+The month is the month the review was submitted, and the limit applies to
+reviews submitted from 1 January 2027, 00:00 UTC. Merged pull requests are
+taken in the order they were merged, then pull requests closed without a
+merge in the order they were closed, and only a review that receives a share
+counts towards the five. A later review keeps its record with the reason
+`review-credit-author-limit` and takes no place in its pull request's pool,
+so the next qualifying reviewer moves up. A pull request whose author is
+unknown has no limit. Merge credit is unaffected.
+
+The count covers the collection window, which always holds the whole current
+month. When the window has moved past the first day of an older month, the
+count starts at the oldest review the window still holds.
+
+```quint
+pure val authorReviewLimit = 5
+pure val authorReviewLimitFrom = 1798761600000
+pure def authorReviewLimited(submittedAt: int): bool = submittedAt >= authorReviewLimitFrom
+pure def authorReviewCounts(alreadyCredited: int): bool = alreadyCredited < authorReviewLimit
+pure def lawEarlierReviewsHaveNoAuthorLimit(submittedAt: int): bool =
+  submittedAt < authorReviewLimitFrom implies not(authorReviewLimited(submittedAt))
+pure def lawSixthReviewOfAnAuthorEarnsNothing(alreadyCredited: int): bool =
+  alreadyCredited >= 5 implies not(authorReviewCounts(alreadyCredited))
+```
+
 ### Simulation samples exercise missing, matching and conflicting evidence
 
 These input sets bound simulation only. The generated guards accept every
