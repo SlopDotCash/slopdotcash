@@ -962,6 +962,349 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function scanYamlUnquoted(
+  text: string,
+  initialFlowDepth: number,
+  onChar: (ch: string, index: number, flowDepth: number) => boolean | void,
+): void {
+  let quote: string | null = null;
+  let flowDepth = initialFlowDepth;
+  let atScalarStart = true;
+  let inIndicator = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote === "'") {
+      if (ch === "'" && text[i + 1] === "'") i++;
+      else if (ch === "'") quote = null;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\") i++;
+      else if (ch === '"') quote = null;
+      continue;
+    }
+    if ((ch === "'" || ch === '"') && atScalarStart) {
+      quote = ch;
+      atScalarStart = false;
+      continue;
+    }
+    if (onChar(ch, i, flowDepth) === true) return;
+    if (inIndicator) {
+      if (!/[\s,\[\]{}]/.test(ch)) continue;
+      inIndicator = false;
+      atScalarStart = true;
+    }
+    if (/\s/.test(ch)) continue;
+    const next = text[i + 1];
+    if (atScalarStart && (ch === "&" || ch === "!")) {
+      inIndicator = true;
+    } else if (atScalarStart && (ch === "[" || ch === "{")) {
+      flowDepth++;
+      atScalarStart = true;
+    } else if ((ch === "]" || ch === "}") && flowDepth > 0) {
+      flowDepth--;
+      atScalarStart = false;
+    } else if (ch === "," && flowDepth > 0) {
+      atScalarStart = true;
+    } else if (
+      ch === ":" &&
+      (next === undefined || /[\s'"[\]{,]/.test(next) || text[i - 1] === "'" || text[i - 1] === '"')
+    ) {
+      atScalarStart = true;
+    } else if (atScalarStart && (ch === "-" || ch === "?") && (next === undefined || /\s/.test(next))) {
+      atScalarStart = true;
+    } else {
+      atScalarStart = false;
+    }
+  }
+}
+
+function stripYamlLineComment(line: string): string {
+  let cut = line.length;
+  scanYamlUnquoted(line, 0, (ch, i) => {
+    if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) {
+      cut = i;
+      return true;
+    }
+  });
+  return line.slice(0, cut);
+}
+
+function splitYamlFlowItems(inner: string): string[] {
+  const items: string[] = [];
+  let start = 0;
+  scanYamlUnquoted(inner, 1, (ch, i, flowDepth) => {
+    if (ch === "," && flowDepth === 1) {
+      items.push(inner.slice(start, i));
+      start = i + 1;
+    }
+  });
+  items.push(inner.slice(start));
+  return items.map((item) => item.trim()).filter(Boolean);
+}
+
+function findYamlMapColon(text: string, initialFlowDepth: number): number {
+  let firstOutsideQuotes = -1;
+  let separator = -1;
+  scanYamlUnquoted(text, initialFlowDepth, (ch, i, flowDepth) => {
+    if (ch !== ":" || flowDepth !== initialFlowDepth) return;
+    if (firstOutsideQuotes < 0) firstOutsideQuotes = i;
+    const next = text[i + 1];
+    if (
+      next === undefined ||
+      /[\s'"[\]{,]/.test(next) ||
+      text[i - 1] === "'" ||
+      text[i - 1] === '"'
+    ) {
+      separator = i;
+      return true;
+    }
+  });
+  return separator >= 0 ? separator : firstOutsideQuotes;
+}
+
+function yamlFlowClosed(text: string): boolean {
+  let depth = -1;
+  scanYamlUnquoted(`${text} ,`, 0, (ch, i, flowDepth) => {
+    if (i === text.length + 1) depth = flowDepth;
+  });
+  return depth === 0;
+}
+
+function stripYamlAnchor(val: string): string {
+  let out = val.trim();
+  for (;;) {
+    const m = /^(?:&[^\s\[\]{},]+|![^\s\[\]{},]+)\s+/.exec(out);
+    if (!m) return out;
+    out = out.slice(m[0].length).trim();
+  }
+}
+
+function yamlOpenQuote(text: string): string | null {
+  let quote: string | null = null;
+  let atScalarStart = true;
+  let inIndicator = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote === "'") {
+      if (ch === "'" && text[i + 1] === "'") i++;
+      else if (ch === "'") quote = null;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\") i++;
+      else if (ch === '"') quote = null;
+      continue;
+    }
+    if ((ch === "'" || ch === '"') && atScalarStart) {
+      quote = ch;
+      atScalarStart = false;
+      continue;
+    }
+    if (inIndicator) {
+      if (!/[\s,\[\]{}]/.test(ch)) continue;
+      inIndicator = false;
+      atScalarStart = true;
+    }
+    if (/\s/.test(ch)) continue;
+    const next = text[i + 1];
+    if (atScalarStart && (ch === "&" || ch === "!")) {
+      inIndicator = true;
+    } else if (atScalarStart && (ch === "[" || ch === "{")) {
+      atScalarStart = true;
+    } else if (ch === "]" || ch === "}") {
+      atScalarStart = false;
+    } else if (ch === ",") {
+      atScalarStart = true;
+    } else if (
+      ch === ":" &&
+      (next === undefined || /[\s'"[\]{,]/.test(next) || text[i - 1] === "'" || text[i - 1] === '"')
+    ) {
+      atScalarStart = true;
+    } else if (atScalarStart && (ch === "-" || ch === "?") && (next === undefined || /\s/.test(next))) {
+      atScalarStart = true;
+    } else {
+      atScalarStart = false;
+    }
+  }
+  return quote;
+}
+
+function yamlQuoteCloses(text: string, quote: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote === '"' && ch === "\\") i++;
+    else if (quote === "'" && ch === "'" && text[i + 1] === "'") i++;
+    else if (ch === quote) return true;
+  }
+  return false;
+}
+
+function unquoteYamlScalar(val: string): string {
+  const trimmed = stripYamlAnchor(val);
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replace(/''/g, "'").trim();
+  }
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1).replace(/\\(.)/g, "$1").trim();
+  }
+  return trimmed;
+}
+
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseMoonProjectDirs(root: string): string[] {
+  const wsPath = path.join(root, ".moon", "workspace.yml");
+  if (!fs.existsSync(wsPath)) return [];
+  let text: string;
+  try {
+    text = fs.readFileSync(wsPath, "utf8");
+  } catch {
+    return [];
+  }
+  const patterns: string[] = [];
+  const pushFlowList = (flow: string): void => {
+    for (const item of splitYamlFlowItems(flow.slice(1, -1))) {
+      const val = unquoteYamlScalar(item);
+      if (val) patterns.push(val);
+    }
+  };
+  const pushFlowMap = (flow: string): void => {
+    for (const item of splitYamlFlowItems(flow.slice(1, -1))) {
+      const colon = findYamlMapColon(item, 1);
+      if (colon < 0) continue;
+      const key = unquoteYamlScalar(item.slice(0, colon));
+      const rawVal = stripYamlAnchor(item.slice(colon + 1).trim());
+      if (key === "globFormat") continue;
+      if (key === "globs" && rawVal.startsWith("[") && rawVal.endsWith("]")) pushFlowList(rawVal);
+      else if (key === "sources" && rawVal.startsWith("{") && rawVal.endsWith("}")) pushFlowMap(rawVal);
+      else {
+        const val = unquoteYamlScalar(rawVal);
+        if (val) patterns.push(val);
+      }
+    }
+  };
+  let inProjects = false;
+  let flowBuffer = "";
+  let blockScalarIndent = -1;
+  let quoteChar: string | null = null;
+  let section: string | null = null;
+  let sectionIndent = -1;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = stripYamlLineComment(rawLine);
+    if (!line.trim()) continue;
+    if (quoteChar) {
+      if (yamlQuoteCloses(line, quoteChar)) quoteChar = null;
+      continue;
+    }
+    const lineIndent = line.length - line.trimStart().length;
+    if (blockScalarIndent >= 0) {
+      if (lineIndent > blockScalarIndent) continue;
+      blockScalarIndent = -1;
+    }
+    if (flowBuffer) {
+      flowBuffer += ` ${line.trim()}`;
+      if (yamlFlowClosed(flowBuffer)) {
+        if (flowBuffer.startsWith("{")) pushFlowMap(flowBuffer);
+        else pushFlowList(flowBuffer);
+        flowBuffer = "";
+      }
+      continue;
+    }
+    const headerMatch = /^projects\s*:\s*(.*?)\s*$/.exec(line);
+    if (headerMatch) {
+      const flow = stripYamlAnchor(headerMatch[1]!);
+      if (!flow) {
+        inProjects = true;
+      } else if ((flow.startsWith("[") || flow.startsWith("{")) && yamlFlowClosed(flow)) {
+        if (flow.startsWith("{")) pushFlowMap(flow);
+        else pushFlowList(flow);
+        inProjects = false;
+      } else if (flow.startsWith("[") || flow.startsWith("{")) {
+        flowBuffer = flow;
+        inProjects = false;
+      } else if (/^[|>]/.test(flow)) {
+        blockScalarIndent = 0;
+        inProjects = false;
+      } else if (flow) {
+        inProjects = false;
+      }
+      continue;
+    }
+    if (/^(?:[^:\n]+:\s*|\s*-\s*)[|>][+-]?\d*\s*$/.test(line)) {
+      blockScalarIndent = lineIndent;
+      continue;
+    }
+    const openQuote = yamlOpenQuote(line);
+    if (openQuote) {
+      quoteChar = openQuote;
+      continue;
+    }
+    if (!inProjects) continue;
+    if (!/^\s/.test(line) && !/^-\s/.test(line)) break;
+    const indent = line.length - line.trimStart().length;
+    const trimmed = line.trim();
+    const itemMatch = /^-\s*(.+?)\s*$/.exec(trimmed);
+    const mapColon = itemMatch ? -1 : findYamlMapColon(trimmed, 0);
+    const key = mapColon > 0 ? unquoteYamlScalar(trimmed.slice(0, mapColon)) : null;
+    const keyVal = mapColon > 0 ? trimmed.slice(mapColon + 1).trim() : "";
+    if (key && (key === "globs" || key === "sources" || key === "globFormat") && (section === null || indent <= sectionIndent)) {
+      const sectionVal = stripYamlAnchor(keyVal);
+      if (key !== "globFormat" && sectionVal && !sectionVal.startsWith("[") && !sectionVal.startsWith("{")) {
+        const val = unquoteYamlScalar(sectionVal);
+        if (val) patterns.push(val);
+        continue;
+      }
+      section = key;
+      sectionIndent = indent;
+      if (key === "globs" && sectionVal.startsWith("[") && sectionVal.endsWith("]")) pushFlowList(sectionVal);
+      else if (key === "sources" && sectionVal.startsWith("{") && sectionVal.endsWith("}")) pushFlowMap(sectionVal);
+      else if ((sectionVal.startsWith("[") || sectionVal.startsWith("{")) && !yamlFlowClosed(sectionVal)) flowBuffer = sectionVal;
+      continue;
+    }
+    if (section !== null && key && indent <= sectionIndent) {
+      section = null;
+      sectionIndent = -1;
+    }
+    if (section === "globFormat") continue;
+    if (section === "globs") {
+      const rawVal = itemMatch?.[1]?.trim();
+      if (rawVal) {
+        const val = unquoteYamlScalar(rawVal);
+        if (val) patterns.push(val);
+      }
+      continue;
+    }
+    if (section === "sources") {
+      if (keyVal) {
+        const val = unquoteYamlScalar(keyVal);
+        if (val) patterns.push(val);
+      }
+      continue;
+    }
+    const rawVal = (itemMatch?.[1] ?? (keyVal || undefined))?.trim();
+    if (!rawVal) continue;
+    const val = unquoteYamlScalar(rawVal);
+    if (val) patterns.push(val);
+  }
+  const dirs = new Set<string>();
+  for (const pat of patterns) {
+    if (pat.startsWith("/") || /^[A-Za-z]:[\\/]/.test(pat)) continue;
+    for (const expanded of expandWorkspacePattern(root, pat)) {
+      if (!expanded.split("/").includes("..") && insideRootReal(root, expanded)) dirs.add(expanded);
+    }
+  }
+  return [...dirs].sort();
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -977,7 +1320,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && insideRootReal(root, norm)) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
@@ -1049,6 +1392,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const moonDir of parseMoonProjectDirs(root)) {
+    candidate(`${moonDir}/src`);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
