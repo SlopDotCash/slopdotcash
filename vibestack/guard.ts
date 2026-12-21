@@ -273,14 +273,12 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** One document tool's arguments read as the tool reads them. */
 interface DcScan {
   operands: string[];
   options: Map<string, string[]>;
   flags: Set<string>;
 }
 
-/** Scan arguments past settings' values; `--out=gen/x`, `--out gen/x`, `-ogen/x`, `-out gen/x` and `--target:cs` read alike, and `--` ends the options. */
 function dcScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): DcScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -341,7 +339,6 @@ function dcScan(args: string[], takes: Record<string, number> = {}, optional: Se
   return { operands, options, flags };
 }
 
-/** A segment's command with a delegating runner taken off its front; a package script is not a document tool. */
 function dcCommand(words: string[]): { words: string[]; extra: string[] } {
   const extra: string[] = [];
   let at = 0;
@@ -419,10 +416,8 @@ function dcCommand(words: string[]): { words: string[]; extra: string[] } {
   return { words: rest, extra };
 }
 
-/** Every value an option was given, under any of its spellings. */
 const dcNamed = ({ options }: DcScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
 
-/** A file a document tool can be said to write: not stdout, a device, a URL, or a name only the shell can resolve. */
 function dcLocal(target: string | undefined): string | undefined {
   if (target === undefined || target === "" || target === "-" || target === "/dev/null"
     || target.startsWith("/dev/") || /^(?:stdout|stderr|null:)$/i.test(target) || target === "NULL"
@@ -431,11 +426,9 @@ function dcLocal(target: string | undefined): string | undefined {
   return target;
 }
 
-/** The usable targets among these, in order, each once. */
 const dcTargets = (targets: (string | undefined)[]) =>
   [...new Set(targets.map(dcLocal).filter((target): target is string => target !== undefined))];
 
-/** The subcommand after a tool's global options, and the arguments after it. */
 function dcSubcommand(args: string[], takes: Record<string, number> = {}): [string, string[]] {
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
@@ -458,29 +451,22 @@ function dcSubcommand(args: string[], takes: Record<string, number> = {}): [stri
   return ["", []];
 }
 
-/** Whether a scan only asks for help or a version, or is a dry run; read from the scan, so a value spelling `--help` never suppresses a write. */
 const dcAsking = (scan: DcScan) =>
   ["help", "version", "dry-run", "dryrun"].some((name) => scan.flags.has(name));
 
-/** Whether the first word alone asks for help or a version. */
 const dcAskingFirst = (args: string[]) =>
   /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "");
 
-/** A file's stem: `gen/clip.mp4` is `gen/clip`. */
 const dcStem = (file: string) => file.replace(/\.[^/.]+$/, "");
 
-/** A file's base name. */
 const dcBase = (file: string) => file.split("/").at(-1) ?? file;
 
-/** Place `name` in `dir` unless it already carries a path there. */
 const dcPlace = (dir: string | undefined, name: string) =>
   dir === undefined || name.startsWith("/") ? name
     : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
 
-/** A document tool that names no file this guard can count: it only prints, checks, or opens a window. */
 const DC_SILENT = (): string[] => [];
 
-/** The file a document tool writes when an option names it, past its other settings' values. */
 const dcOption = (takes: Record<string, number>, outNames: string[], options: {
   optional?: string[]; silentFlags?: string[];
   defaultFile?: string | ((operands: string[]) => string | undefined);
@@ -499,7 +485,6 @@ const dcOption = (takes: Record<string, number>, outNames: string[], options: {
   return dcTargets([fallback, ...extra]);
 };
 
-/** The destination operand a tool writes at a fixed place among its inputs. */
 const dcOperand = (index: number, takes: Record<string, number> = {}, options: { silentFlags?: string[] } = {}) =>
   (args: string[]): string[] => {
     if (dcAskingFirst(args)) return [];
@@ -509,7 +494,6 @@ const dcOperand = (index: number, takes: Record<string, number> = {}, options: {
     return dcTargets([index < 0 ? scan.operands.at(index) : scan.operands[index]]);
   };
 
-/** A subcommand tool: only the subcommands in the table write a file this guard can name. */
 const dcSub = (subs: Record<string, (args: string[]) => string[]>, globalTakes: Record<string, number> = {}) =>
   (args: string[]): string[] => {
     if (dcAskingFirst(args)) return [];
@@ -520,11 +504,6 @@ const dcSub = (subs: Record<string, (args: string[]) => string[]>, globalTakes: 
     return Object.hasOwn(subs, sub) ? subs[sub]!(rest) : [];
   };
 
-/**
- * The file a tool derives from its input's name: beside the input, or here under
- * its base name (`cwd`), or in a named directory; an option naming the file wins.
- * The extension may follow a format setting read from the scan.
- */
 const dcDerived = (ext: string | ((scan: DcScan) => string), takes: Record<string, number> = {}, options: {
   out?: string[]; dir?: string[]; cwd?: boolean; extraNames?: string[]; silentFlags?: string[];
 } = {}) => (args: string[]): string[] => {
@@ -543,7 +522,6 @@ const dcDerived = (ext: string | ((scan: DcScan) => string), takes: Record<strin
   }), ...extra]);
 };
 
-/** A TeX engine: the job's file here, named for the input, `-jobname`, or `-output-directory`; `-output-format` picks its kind and `-draftmode` leaves only the log. */
 const dcTex = (ext: string) => (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const scan = dcScan(args, {
@@ -563,7 +541,6 @@ const dcTex = (ext: string) => (args: string[]): string[] => {
   return dcTargets([dir ? dcPlace(dir, `${dcBase(job)}.${kind}`) : `${job}.${kind}`]);
 };
 
-/** latexmk: the mode flag picks the kind (plain latexmk makes DVI), `-outdir`/`-jobname` place and name it, and `-c`/`-C` only clean. */
 const dcLatexmk = (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const scan = dcScan(args, {
@@ -582,7 +559,6 @@ const dcLatexmk = (args: string[]): string[] => {
   return dcTargets([dir ? dcPlace(dir, `${dcBase(job)}.${kind}`) : `${job}.${kind}`]);
 };
 
-/** typst: `compile`/`watch` write the second operand or the input's PDF beside it (`-f` picks the kind, `--deps` its list); `init` creates the named directory. */
 const dcTypst = dcSub({
   compile: (args: string[]): string[] => {
     const scan = dcScan(args, {
@@ -615,7 +591,6 @@ const dcTypstCompile = (args: string[]): string[] => {
   return dcTargets([`${dcStem(input)}.${kind}`, ...deps]);
 };
 
-/** LibreOffice: only `--convert-to` (and `--print-to-file`) write, each input named here or in `--outdir` with the new extension; opening a document prints nothing this guard counts. */
 const dcLibreOffice = (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const scan = dcScan(args, {
@@ -634,7 +609,6 @@ const dcLibreOffice = (args: string[]): string[] => {
   }));
 };
 
-/** sphinx-build: the output directory is the second operand, under the builder in make mode (`-M html src build`). */
 const dcSphinxBuild = (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const scan = dcScan(args, {
@@ -649,7 +623,6 @@ const dcSphinxBuild = (args: string[]): string[] => {
   return dcTargets([make ? dcPlace(outdir, make) : outdir]);
 };
 
-/** qpdf: the outfile after the infile, the sole operand with `--empty`, the infile itself with `--replace-input`, and the word after `--` with `--pages`; inspection writes nothing. */
 const dcQpdf = (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   if (args.includes("--pages")) {
@@ -671,14 +644,12 @@ const dcQpdf = (args: string[]): string[] => {
   return dcTargets([scan.operands[1]]);
 };
 
-/** pdftk: the file after its `output` word; without one it prints. */
 const dcPdftk = (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const at = args.indexOf("output");
   return at === -1 ? [] : dcTargets([args[at + 1]]);
 };
 
-/** tesseract: the output base plus the kind its config operand names (`.txt` plain, `.pdf`, `.hocr`, `.tsv`); `stdout` prints. */
 const dcTesseract = (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const scan = dcScan(args, { l: 1, psm: 1, oem: 1, c: 1, dpi: 1, "tessdata-dir": 1, "user-words": 1, "user-patterns": 1 });
@@ -690,7 +661,6 @@ const dcTesseract = (args: string[]): string[] => {
   return dcTargets([base.endsWith(`.${ext}`) ? base : `${base}.${ext}`]);
 };
 
-/** A graphviz layout engine: `-o` names the file, `-O` derives it by appending the `-T` kind to the input's name; plain it prints. */
 const dcGraphviz = (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const scan = dcScan(args, { o: 1, T: 1, K: 1, l: 1, G: 1, N: 1, E: 1, s: 1, n: 1, O: 0, v: 0, q: 0, x: 0, y: 0 });
@@ -702,7 +672,6 @@ const dcGraphviz = (args: string[]): string[] => {
   return dcTargets(scan.operands.filter((input) => input !== "-").map((input) => `${input}.${format}`));
 };
 
-/** plantuml: each input's diagram beside it or in `-o`'s directory, kind from `-t`; `-pipe` and `-checkonly` print. */
 const dcPlantuml = (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const scan = dcScan(args, {
@@ -719,7 +688,6 @@ const dcPlantuml = (args: string[]): string[] => {
   }));
 };
 
-/** Ghostscript: `-sOutputFile=` or `-o` names the file; the device and the rest are settings. */
 const dcGhostscript = (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const scan = dcScan(args, { o: 1, sOutputFile: 1, sDEVICE: 1, sPAPERSIZE: 1, r: 1, dBATCH: 0, dNOPAUSE: 0, dSAFER: 0, q: 0 });
@@ -727,7 +695,6 @@ const dcGhostscript = (args: string[]): string[] => {
   return dcTargets(dcNamed(scan, "o", "sOutputFile"));
 };
 
-/** mutool: `draw`/`convert`/`merge`/`create` write what `-o` names, `clean`/`poster` their second operand; `show` and friends print. */
 const dcMutool = dcSub({
   draw: dcOption({ o: 1, F: 1, r: 1, w: 1, h: 1, c: 1, A: 1, B: 1, P: 1, S: 1, "O": 1 }, ["o"]),
   convert: dcOption({ o: 1, F: 1, O: 1 }, ["o"]),
@@ -737,13 +704,11 @@ const dcMutool = dcSub({
   poster: dcOperand(1, { x: 1, y: 1 }),
 });
 
-/** Apache FOP: the format option itself names the file (`-pdf out.pdf`), past `-xml`/`-xsl`/`-fo` inputs. */
 const dcFop = dcOption(
   { xml: 1, xsl: 1, fo: 1, pdf: 1, ps: 1, txt: 1, rtf: 1, png: 1, tiff: 1, pcl: 1, afp: 1, c: 1, "param": 2 },
   ["pdf", "ps", "txt", "rtf", "png", "tiff", "pcl", "afp"],
 );
 
-/** jupyter nbconvert: `--output`/`--output-dir` place it, else the notebook's name with the `--to` kind beside it. */
 const dcNbconvert = (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const scan = dcScan(args, {
@@ -766,7 +731,6 @@ const dcNbconvert = (args: string[]): string[] => {
   }));
 };
 
-/** quarto: `render` writes the input's HTML beside it unless `--output`/`--output-dir` say otherwise; `create` makes the named project. */
 const dcQuarto = dcSub({
   render: dcDerived((scan) => { const to = dcNamed(scan, "to").at(-1) ?? "html"; return to === "latex" ? "tex" : to === "revealjs" ? "html" : to; }, { output: 1, "output-dir": 1, to: 1, profile: 1, "execute-dir": 1, quiet: 0 },
     { out: ["output"], dir: ["output-dir"] }),
@@ -774,7 +738,6 @@ const dcQuarto = dcSub({
   "create-project": dcOperand(0),
 });
 
-/** ebook-meta: a setting option rewrites the book in place, `--to-opf` writes the metadata file; plain it prints. */
 const dcEbookMeta = (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const scan = dcScan(args, {
@@ -789,7 +752,6 @@ const dcEbookMeta = (args: string[]): string[] => {
   return setting ? dcTargets([scan.operands[0]]) : [];
 };
 
-/** A converter whose second operand names the file, else derived from the first: beside it, or here under its base name. */
 const dcPair = (ext: string, takes: Record<string, number> = {}, cwd = false, infix = "") =>
   (args: string[]): string[] => {
     if (dcAskingFirst(args)) return [];
@@ -801,7 +763,6 @@ const dcPair = (ext: string, takes: Record<string, number> = {}, cwd = false, in
     return dcTargets([`${dcStem(cwd ? dcBase(input) : input)}${infix}.${ext}`]);
   };
 
-/** A converter whose last operand is the file it writes, after one or more inputs. */
 const dcLast = (takes: Record<string, number> = {}) => (args: string[]): string[] => {
   if (dcAskingFirst(args)) return [];
   const scan = dcScan(args, takes);
@@ -809,9 +770,7 @@ const dcLast = (takes: Record<string, number> = {}) => (args: string[]): string[
   return dcTargets([scan.operands.at(-1)]);
 };
 
-/** Every document tool this guard reads, by the name it is run under. */
 const DC_TOOLS: Record<string, (args: string[]) => string[]> = {
-  // TeX engines and their companions: the job's file here.
   tex: dcTex("dvi"), pdftex: dcTex("pdf"), xetex: dcTex("pdf"), luatex: dcTex("pdf"),
   luahbtex: dcTex("pdf"), latex: dcTex("dvi"), pdflatex: dcTex("pdf"), xelatex: dcTex("pdf"),
   lualatex: dcTex("pdf"), platex: dcTex("dvi"), uplatex: dcTex("dvi"),
@@ -873,7 +832,6 @@ const DC_TOOLS: Record<string, (args: string[]) => string[]> = {
   repstopdf: dcDerived("pdf", { outfile: 1, "gsopt": 1, debug: 0 }, { out: ["outfile"] }),
   epspdf: dcDerived("pdf", { o: 1, outfile: 1, scale: 1 }, { out: ["o", "outfile"] }),
   mptopdf: dcDerived("pdf", {}, {}),
-  // Markup converters: an option names the file, or the input's name derives it.
   pandoc: dcOption({ o: 1, output: 1, f: 1, from: 1, r: 1, read: 1, t: 1, to: 1, w: 1, write: 1,
     template: 1, "data-dir": 1, d: 1, defaults: 1, "metadata-file": 1, M: 1, metadata: 1,
     V: 1, variable: 1, "pdf-engine": 1, "pdf-engine-opt": 1, "reference-doc": 1,
@@ -978,7 +936,6 @@ const DC_TOOLS: Record<string, (args: string[]) => string[]> = {
   fop: dcFop,
   dita: dcOption({ input: 1, output: 1, format: 1, "filter": 1, "propertyfile": 1, temp: 1, "clean.temp": 1 },
     ["output"]),
-  // Office, ebook and HTML-to-PDF converters.
   libreoffice: dcLibreOffice, soffice: dcLibreOffice,
   unoconv: dcDerived((scan) => dcNamed(scan, "f", "format").at(-1) ?? "pdf",
     { o: 1, output: 1, f: 1, format: 1, "doctype": 1, e: 1, "export": 1, port: 1, server: 1 },
@@ -995,7 +952,6 @@ const DC_TOOLS: Record<string, (args: string[]) => string[]> = {
   kindlegen: dcDerived("mobi", { o: 1, c: 1, verbose: 0, western: 0, gif: 0, locale: 1 }, { out: ["o"] }),
   docx2txt: dcOperand(1, {}),
   antiword: DC_SILENT, catdoc: DC_SILENT, odt2txt: DC_SILENT, sigil: DC_SILENT, calibredb: DC_SILENT,
-  // PDF, DjVu and PostScript tools.
   qpdf: dcQpdf, pdftk: dcPdftk,
   pdfunite: dcLast({}),
   pdfseparate: dcOperand(1, { f: 1, l: 1 }),
@@ -1065,7 +1021,6 @@ const DC_TOOLS: Record<string, (args: string[]) => string[]> = {
   psselect: dcOperand(1, { p: 1, e: 0, o: 0, r: 0, q: 0 }), pstops: dcOperand(2, { p: 1, q: 0 }),
   psresize: dcOperand(1, { p: 1, P: 1, w: 1, h: 1, W: 1, H: 1, q: 0 }),
   pdfinfo: DC_SILENT, pdffonts: DC_SILENT, pdfsig: DC_SILENT,
-  // Documentation and site generators: the output directory they build into.
   "sphinx-build": dcSphinxBuild,
   "sphinx-quickstart": dcOperand(0, { p: 1, project: 1, a: 1, author: 1, v: 1, version: 1, r: 1, release: 1, l: 1, language: 1, sep: 0, "no-sep": 0, q: 0, quiet: 0, "no-batchfile": 0 }),
   "sphinx-apidoc": dcOption({ o: 1, "output-dir": 1, d: 1, "maxdepth": 1, s: 1, suffix: 1, f: 0, force: 0, e: 0, separate: 0, T: 0, "no-toc": 0 }, ["o", "output-dir"]),
@@ -1154,7 +1109,6 @@ const DC_TOOLS: Record<string, (args: string[]) => string[]> = {
     g: dcOption({ d: 0, deploy: 0, w: 0, watch: 0, f: 0, force: 0 }, [], { defaultFile: "public" }),
     init: dcOperand(0),
   }),
-  // Document figures: diagram renderers.
   dot: dcGraphviz, neato: dcGraphviz, twopi: dcGraphviz, circo: dcGraphviz, fdp: dcGraphviz,
   sfdp: dcGraphviz, patchwork: dcGraphviz, osage: dcGraphviz, nop: dcGraphviz,
   nop1: dcGraphviz, nop2: dcGraphviz,
@@ -1171,7 +1125,6 @@ const DC_TOOLS: Record<string, (args: string[]) => string[]> = {
   nwdiag: dcOption({ o: 1, T: 1, f: 1, font: 1, antialias: 0 }, ["o"]),
   packetdiag: dcOption({ o: 1, T: 1, f: 1, font: 1, antialias: 0 }, ["o"]),
   rackdiag: dcOption({ o: 1, T: 1, f: 1, font: 1, antialias: 0 }, ["o"]),
-  // Spell checkers that correct the file in place.
   aspell: (args) => {
     const scan = dcScan(args, { c: 0, check: 0, list: 0, pipe: 0, d: 1, master: 1, p: 1, personal: 1, lang: 1, mode: 1 });
     if (dcAskingFirst(args) || dcAsking(scan)) return [];
@@ -1185,14 +1138,12 @@ const DC_TOOLS: Record<string, (args: string[]) => string[]> = {
   },
 };
 
-/** The files a document tool in this segment writes, runner and all. */
 function documentWrites(words: string[]): string[] {
   const { words: command, extra } = dcCommand(words);
   const tool = Object.hasOwn(DC_TOOLS, command[0] ?? "") ? DC_TOOLS[command[0]!]! : undefined;
   return dcTargets([...extra, ...(tool ? tool(command.slice(1)) : [])]);
 }
 
-/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a document tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words, dir, writes }) => {
     const [verb, ...rest] = words;

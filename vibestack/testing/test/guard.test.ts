@@ -52,23 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-// Option spellings follow the tools' own documentation: pandoc writing only
-// where -o names it (https://manpages.ubuntu.com/manpages/jammy/man1/pandoc.1.html),
-// typst compile taking its output as the second operand
-// (https://man.archlinux.org/man/typst-compile.1.en.txt), pdflatex naming its
-// job with -jobname and placing it with -output-directory
-// (https://man.cx/pdftex(1)), LibreOffice --convert-to writing each input
-// under its new extension in --outdir or here
-// (https://manpages.ubuntu.com/manpages/jammy/man1/loweb.1.html),
-// sphinx-build taking its output directory as the second operand
-// (https://man.archlinux.org/man/sphinx-build.1.en), asciidoctor -o/-D
-// (https://man.archlinux.org/man/extra/asciidoctor/asciidoctor.1.en), qpdf's
-// infile/outfile pair (https://qpdf.readthedocs.io/en/12.4/cli.html),
-// ebook-convert's input/output operands
-// (https://manual.calibre-ebook.com/generated/en/ebook-convert.html), and
-// groff's -o naming pages, not a file
-// (https://www.gnu.org/software/groff/manual/groff.html.node/Groff-Options.html).
-describe("shellWrites document tools", () => {
+describe("shellWrites document tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a document tool writes", () => {
     const cases: [string, string[]][] = [
     ["tex gen/main.tex", ["/repo/main.dvi"]],
