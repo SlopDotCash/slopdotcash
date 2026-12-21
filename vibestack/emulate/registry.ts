@@ -962,6 +962,139 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseAnchorProgramDirs(root: string): string[] {
+  const anchorPath = path.join(root, "Anchor.toml");
+  if (!fs.existsSync(anchorPath)) return [];
+  const dirs = new Set<string>();
+  const isSafeRel = (rel: string): boolean =>
+    !!rel && !path.isAbsolute(rel) && !/^[a-zA-Z]:/.test(rel) &&
+    !rel.split("/").some((seg) => seg === ".." || SKIP_DIR_NAMES.has(seg));
+  const canonicalRoot = ((): string => {
+    try { return fs.realpathSync(root); } catch { return path.resolve(root); }
+  })();
+  const isContained = (rel: string): boolean => {
+    try {
+      const real = fs.realpathSync(path.join(root, rel));
+      return real === canonicalRoot || real.startsWith(canonicalRoot + path.sep);
+    } catch { return false; }
+  };
+  const addCustomLibDir = (clean: string): void => {
+    try {
+      const cargo = fs.readFileSync(path.join(root, clean, "Cargo.toml"), "utf8");
+      let inLib = false;
+      for (const line of cargo.split(/\r?\n/)) {
+        const header = /^\s*\[\s*(.+?)\s*\]\s*(?:#.*)?$/.exec(line);
+        if (header) {
+          inLib = header[1]!.replace(/["'\s]/g, "") === "lib";
+          continue;
+        }
+        if (!inLib) continue;
+        const match = /^\s*(?:path|"path"|'path')\s*=\s*(?:"([^"]+)"|'([^']+)')/.exec(line);
+        const raw = (match?.[1] ?? match?.[2])?.trim();
+        if (!raw) continue;
+        const libRel = normalizeRelPosix(path.posix.join(clean, raw));
+        if (!isSafeRel(libRel)) continue;
+        const dir = path.posix.dirname(libRel);
+        if (dir === "." && clean === ".") {
+          if (isContained(libRel) && fs.statSync(path.join(root, libRel), { throwIfNoEntry: false })?.isFile()) dirs.add(libRel);
+          continue;
+        }
+        const libDir = dir === "." ? clean : dir;
+        if (isSafeRel(libDir) && isContained(libDir)) dirs.add(libDir);
+      }
+    } catch {}
+  };
+  const addProgramDir = (rel: string): void => {
+    const clean = normalizeRelPosix(rel).replace(/\/Cargo\.toml$/, "");
+    if (clean === ".") {
+      if (isContained("src")) dirs.add("src");
+      addCustomLibDir(clean);
+      return;
+    }
+    if (!isSafeRel(clean) || !isContained(clean)) return;
+    const srcRel = clean.endsWith("/src") ? clean : `${clean}/src`;
+    if (isContained(srcRel)) dirs.add(srcRel);
+    addCustomLibDir(clean);
+  };
+  let members: string[] = [];
+  let rootMember = false;
+  let rootExcluded = false;
+  const excluded = new Set<string>();
+  try {
+    const text = fs.readFileSync(anchorPath, "utf8");
+    members = parseTomlStringArray(text, /^\[\s*workspace\s*\]$/, "members");
+    {
+      let inWorkspace = false;
+      let collecting: string | undefined;
+      let buffer = "";
+      for (const rawLine of text.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!collecting && line.startsWith("[")) {
+          inWorkspace = /^\[\s*workspace\s*\]$/.test(line);
+          continue;
+        }
+        if (!inWorkspace) continue;
+        if (!collecting) {
+          const m = /^(members|exclude)\s*=\s*(.*)$/.exec(line);
+          if (!m || !m[2]!.trimStart().startsWith("[")) continue;
+          collecting = m[1]!;
+          buffer = m[2]!;
+        } else {
+          buffer += `\n${line}`;
+        }
+        let quote: string | undefined;
+        let end = -1;
+        for (let i = 0; i < buffer.length; i++) {
+          const ch = buffer[i]!;
+          if (quote) {
+            if (ch === "\\") i++;
+            else if (ch === quote) quote = undefined;
+          } else if (ch === '"' || ch === "'") quote = ch;
+          else if (ch === "#") { while (i < buffer.length && buffer[i] !== "\n") i++; }
+          else if (ch === "]") { end = i; break; }
+        }
+        if (end < 0) continue;
+        for (const str of buffer.slice(0, end).matchAll(/"([^"]*)"|'([^']*)'/g)) {
+          const value = (str[1] ?? str[2] ?? "").trim().replaceAll("\\", "/");
+          if (value !== "." && value !== "./") continue;
+          if (collecting === "members") rootMember = true;
+          else rootExcluded = true;
+        }
+        collecting = undefined;
+        buffer = "";
+      }
+    }
+    for (const pat of parseTomlStringArray(text, /^\[\s*workspace\s*\]$/, "exclude")) {
+      const clean = normalizeRelPosix(pat).replace(/\/Cargo\.toml$/, "");
+      if (!isSafeRel(clean)) continue;
+      excluded.add(clean);
+      for (const expanded of expandWorkspacePattern(root, clean)) excluded.add(expanded);
+    }
+  } catch {}
+  const isExcluded = (rel: string): boolean =>
+    excluded.has(normalizeRelPosix(rel).replace(/\/src$/, ""));
+  for (const pat of members) {
+    const clean = normalizeRelPosix(pat);
+    if (!isSafeRel(clean.replace(/\/\*$/, ""))) continue;
+    for (const memberDir of expandWorkspacePattern(root, clean)) {
+      if (!isExcluded(memberDir) && !(memberDir === "." && rootExcluded)) addProgramDir(memberDir);
+    }
+  }
+  if (rootMember && !rootExcluded && !isExcluded(".")) addProgramDir(".");
+  try {
+    for (const entry of fs.readdirSync(path.join(root, "programs"), { withFileTypes: true })) {
+      if (SKIP_DIR_NAMES.has(entry.name)) continue;
+      const isDir = entry.isDirectory() ||
+        (entry.isSymbolicLink() &&
+          fs.statSync(path.join(root, "programs", entry.name), { throwIfNoEntry: false })?.isDirectory());
+      if (isDir && !isExcluded(`programs/${entry.name}`)) {
+        addProgramDir(`programs/${entry.name}`);
+      }
+    }
+  } catch {}
+  return [...dirs].sort();
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1037,7 +1170,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   if (fs.existsSync(cargoPath)) {
     try {
       const cargoText = fs.readFileSync(cargoPath, "utf8");
-      const members = parseTomlStringArray(cargoText, /^\[workspace\]$/i, "members");
+      const members = parseTomlStringArray(cargoText, /^\[\s*workspace\s*\]$/i, "members");
       for (const pat of members) {
         for (const memberDir of expandWorkspacePattern(root, pat)) {
           if (isIgnoredDir(memberDir, ignoreDirs)) continue;
@@ -1049,6 +1182,12 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const anchorDir of parseAnchorProgramDirs(root)) {
+    if (fs.statSync(path.join(root, anchorDir), { throwIfNoEntry: false })?.isFile()) {
+      if (!isIgnoredDir(anchorDir, ignoreDirs)) dirs.add(anchorDir);
+    } else candidate(anchorDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
@@ -1073,6 +1212,11 @@ function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly stri
   if (isIgnoredDir(normDir, ignoreDirs)) return;
   const fullDir = path.resolve(root, normDir);
   if (!fs.existsSync(fullDir)) return;
+  if (fs.statSync(fullDir, { throwIfNoEntry: false })?.isFile()) {
+    const name = path.posix.basename(normDir);
+    if (SOURCE_FILE_RE.test(name) && !name.endsWith(".d.ts") && !SKIP_FIXTURE_FILE_RE.test(name)) out.push(normDir);
+    return;
+  }
   for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
     if (SKIP_DIR_NAMES.has(entry.name)) continue;
     const childRel = normalizeRelPosix(path.posix.join(normDir, entry.name));
