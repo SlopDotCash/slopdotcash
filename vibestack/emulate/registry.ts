@@ -881,13 +881,13 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       else includes.push(normalizeRelPosix(val));
     }
   }
-  return includes.length > 0 ? { includes, excludes } : undefined;
+  return includes.length > 0 || excludes.length > 0 ? { includes, excludes } : undefined;
 }
 
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const clean = normalizeRelPosix(pattern);
   if (!clean) return [];
-  if (!clean.includes("*") && !clean.includes("?") && !clean.includes("[")) {
+  if (!clean.includes("*") && !clean.includes("?") && !clean.includes("[") && !clean.includes("{") && !/[@+*?!]\(/.test(clean)) {
     const full = path.join(root, clean);
     return fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() ? [clean] : [];
   }
@@ -907,7 +907,7 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
   return results.sort();
 }
 
-export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
+function parsePnpmWorkspace(root: string): { readonly dirs: string[] | undefined; readonly excludes: string[] } | undefined {
   const ws = parsePnpmWorkspaceGlobs(root);
   if (!ws) return undefined;
   const excluded = new Set<string>();
@@ -927,7 +927,195 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
       if (!isExcluded(pkgDir)) dirs.add(pkgDir);
     }
   }
-  return [...dirs].sort();
+  return { dirs: ws.includes.length > 0 ? [...dirs].sort() : undefined, excludes: ws.excludes };
+}
+
+export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
+  return parsePnpmWorkspace(root)?.dirs;
+}
+
+function parsePackageJsonWorkspaces(root: string): { readonly includes: string[]; readonly excludes: string[]; readonly patterns: ReadonlyArray<{ readonly rel: string; readonly negated: boolean }>; readonly declared: number } | undefined {
+  const pkgPath = path.join(root, "package.json");
+  if (!fs.existsSync(pkgPath)) return undefined;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8").replace(/^\uFEFF/, "")) as { workspaces?: unknown };
+    const raw = Array.isArray(pkg.workspaces)
+      ? pkg.workspaces
+      : pkg.workspaces && typeof pkg.workspaces === "object" && Array.isArray((pkg.workspaces as { packages?: unknown }).packages)
+        ? (pkg.workspaces as { packages: unknown[] }).packages
+        : undefined;
+    if (!raw) return undefined;
+    const includes: string[] = [];
+    const excludes: string[] = [];
+    const patterns: Array<{ rel: string; negated: boolean }> = [];
+    for (const entry of raw) {
+      if (typeof entry !== "string") continue;
+      const val = entry.trim();
+      if (!val) continue;
+      const negated = val.startsWith("!");
+      const rawRel = negated ? val.slice(1).trim() : val;
+      if (rawRel.startsWith("/") || rawRel.startsWith("\\")) continue;
+      const rel = rawRel === "." || rawRel === "./" ? "." : normalizeRelPosix(rawRel).split("/").filter((seg) => seg !== "" && seg !== ".").join("/");
+      if (!rel || rel.startsWith("/") || /^[A-Za-z]:[\\/]/.test(rel) || rel.split("/").includes("..")) continue;
+      if (negated) excludes.push(rel);
+      else includes.push(rel);
+      patterns.push({ rel, negated });
+    }
+    return { includes, excludes, patterns, declared: raw.length };
+  } catch {
+    return undefined;
+  }
+}
+
+const workspaceSegmentReCache = new Map<string, RegExp>();
+function workspaceSegmentRegExp(seg: string): RegExp {
+  const cached = workspaceSegmentReCache.get(seg);
+  if (cached) return cached;
+  const splitTop = (body: string, sep: string): string[] => {
+    const parts: string[] = [];
+    let depth = 0;
+    let current = "";
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i]!;
+      if (ch === "{" || ch === "(") depth++;
+      else if (ch === "}" || ch === ")") depth--;
+      if (ch === sep && depth === 0) { parts.push(current); current = ""; }
+      else current += ch;
+    }
+    parts.push(current);
+    return parts;
+  };
+  const compile = (pat: string): string => {
+    let out = "";
+    for (let i = 0; i < pat.length; i++) {
+      const ch = pat[i]!;
+      const next = pat[i + 1];
+      if ((ch === "@" || ch === "?" || ch === "*" || ch === "+" || ch === "!") && next === "(") {
+        let depth = 0;
+        let end = -1;
+        for (let j = i + 1; j < pat.length; j++) {
+          if (pat[j] === "(") depth++;
+          else if (pat[j] === ")" && --depth === 0) { end = j; break; }
+        }
+        if (end > i) {
+          const alts = splitTop(pat.slice(i + 2, end), "|").map(compile).join("|");
+          const rest = pat.slice(end + 1);
+          if (ch === "!") return `${out}(?!(?:${alts})${compile(rest)}$)[^/]*`;
+          out += ch === "@" ? `(?:${alts})` : `(?:${alts})${ch}`;
+          i = end;
+          continue;
+        }
+      }
+      if (ch === "*") { out += "[^/]*"; continue; }
+      if (ch === "?") { out += "[^/]"; continue; }
+      if (ch === "{") {
+        let depth = 0;
+        let end = -1;
+        for (let j = i; j < pat.length; j++) {
+          if (pat[j] === "{") depth++;
+          else if (pat[j] === "}" && --depth === 0) { end = j; break; }
+        }
+        if (end > i) {
+          out += `(?:${splitTop(pat.slice(i + 1, end), ",").map(compile).join("|")})`;
+          i = end;
+          continue;
+        }
+      }
+      if (ch === "[") {
+        let j = i + 1;
+        if (pat[j] === "!" || pat[j] === "^") j++;
+        if (pat[j] === "]") j++;
+        while (j < pat.length && pat[j] !== "]") j++;
+        if (j < pat.length && j > i + 1) {
+          let body = pat.slice(i + 1, j);
+          const negated = body.startsWith("!") || body.startsWith("^");
+          if (negated) body = body.slice(1);
+          body = body.replace(/\\/g, "\\\\").replace(/\]/g, "\\]");
+          out += `[${negated ? "^" : ""}${body}]`;
+          i = j;
+          continue;
+        }
+      }
+      out += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+    return out;
+  };
+  const re = new RegExp(`^${compile(seg)}$`);
+  workspaceSegmentReCache.set(seg, re);
+  return re;
+}
+
+function workspacePatternMatches(dir: string, pattern: string): boolean {
+  const dirSegs = dir.split("/");
+  const patSegs = pattern.split("/");
+  const memo = new Map<string, boolean>();
+  const matchFrom = (di: number, pi: number): boolean => {
+    const key = `${di},${pi}`;
+    const cached = memo.get(key);
+    if (cached !== undefined) return cached;
+    let result: boolean;
+    if (pi === patSegs.length) {
+      result = di === dirSegs.length;
+    } else if (patSegs[pi] === "**") {
+      result = false;
+      for (let skip = di; skip <= dirSegs.length; skip++) {
+        if (matchFrom(skip, pi + 1)) { result = true; break; }
+      }
+    } else if (di >= dirSegs.length) {
+      result = false;
+    } else {
+      const seg = patSegs[pi]!;
+      result = workspaceSegmentRegExp(seg).test(dirSegs[di]!) && matchFrom(di + 1, pi + 1);
+    }
+    memo.set(key, result);
+    return result;
+  };
+  return matchFrom(0, 0);
+}
+
+function isWorkspaceExcluded(root: string, dir: string, patterns: readonly string[]): boolean {
+  const realOf = (rel: string): string | undefined => {
+    try { return fs.realpathSync(path.join(root, rel)); } catch { return undefined; }
+  };
+  const dirReal = realOf(dir);
+  for (const pat of patterns) {
+    if (workspacePatternMatches(dir, pat) || workspacePatternMatches(dir, `${pat}/**`)) return true;
+    for (const expanded of expandWorkspacePattern(root, pat)) {
+      if (dir === expanded || dir.startsWith(`${expanded}/`)) return true;
+      const expandedReal = realOf(expanded);
+      if (dirReal && expandedReal && (dirReal === expandedReal || dirReal.startsWith(`${expandedReal}${path.sep}`))) return true;
+    }
+  }
+  return false;
+}
+
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parsePackageJsonWorkspace(root: string): { readonly dirs: string[] | undefined; readonly excludes: string[] } | undefined {
+  const ws = parsePackageJsonWorkspaces(root);
+  if (!ws) return undefined;
+  const dirs = new Set<string>();
+  let expanded = 0;
+  for (const { rel: pat, negated } of ws.patterns) {
+    const expandedDirs = expandWorkspacePattern(root, pat);
+    if (!negated) {
+      for (const pkgDir of expandedDirs) { expanded++; dirs.add(pkgDir); }
+    } else {
+      for (const dir of [...dirs]) {
+        if (isWorkspaceExcluded(root, dir, [pat])) dirs.delete(dir);
+      }
+    }
+  }
+  const unusable = dirs.size === 0 && expanded === 0 && ws.declared > 0 && !ws.patterns.some((pat) => !pat.negated);
+  return { dirs: unusable ? undefined : [...dirs].sort(), excludes: ws.excludes };
 }
 
 function parseFoundrySrcDir(root: string): string {
@@ -973,11 +1161,11 @@ function hasDirectPythonFiles(dirPath: string): boolean {
 
 function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
   const dirs = new Set<string>();
-  const candidate = (rel: string): void => {
+  const candidate = (rel: string, guardReal = false): void => {
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && (!guardReal || insideRootReal(root, norm))) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
@@ -1051,10 +1239,20 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     candidate(`${gradleMod}/src/main`);
   }
 
-  const wsDirs = readPnpmWorkspaceDirs(root);
+  const pnpm = parsePnpmWorkspace(root);
+  const packageJson = parsePackageJsonWorkspace(root);
+  const pnpmDirs = pnpm?.dirs;
+  const packageJsonDirs = packageJson?.dirs;
+  const pnpmExcludes = pnpm?.excludes ?? [];
+  const packageJsonExcludes = packageJson?.excludes ?? [];
+  const unionDirs = [...new Set([
+    ...(pnpmDirs ?? []).filter((dir) => !isWorkspaceExcluded(root, dir, packageJsonExcludes)),
+    ...(packageJsonDirs ?? []).filter((dir) => !isWorkspaceExcluded(root, dir, pnpmExcludes)),
+  ])].sort();
+  const wsDirs = pnpmDirs === undefined && packageJsonDirs === undefined ? undefined : unionDirs;
   if (wsDirs) {
     for (const pkgDir of wsDirs) {
-      if (!isIgnoredDir(pkgDir, ignoreDirs)) candidate(`${pkgDir}/src`);
+      if (!isIgnoredDir(pkgDir, ignoreDirs)) candidate(`${pkgDir}/src`, true);
     }
   } else {
     for (const group of ["apps", "packages"]) {
