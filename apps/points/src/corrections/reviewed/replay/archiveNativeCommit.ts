@@ -32,7 +32,7 @@ export function archiveCommitBatch(data: Uint8Array, requested: readonly string[
     const [first, ...fields] = body.toString("ascii",0,stop).split("\n");
     const tree = first?.slice(5) ?? "";
     const parents = fields.filter((value) => value.startsWith("parent ")).map((value) => value.slice(7));
-    exact(first?.startsWith("tree ") && sha.test(tree) && parents.every((parent) => sha.test(parent)));
+    exact(first?.startsWith("tree ") && sha.test(tree) && parents.every((parent) => sha.test(parent)) && new Set(parents).size === parents.length);
     result.push({ sha:id, tree, parents });
     cursor = finish + 1;
   }
