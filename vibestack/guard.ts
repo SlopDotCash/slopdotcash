@@ -273,14 +273,12 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** One archive tool's arguments read as the tool reads them. */
 interface ArScan {
   operands: string[];
   options: Map<string, string[]>;
   flags: Set<string>;
 }
 
-/** Scan arguments past settings' values; `--out=gen/x`, `--out gen/x`, `-ogen/x`, `-out gen/x` and `--target:cs` read alike, and `--` ends the options. */
 function arScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): ArScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -301,8 +299,7 @@ function arScan(args: string[], takes: Record<string, number> = {}, optional: Se
   let optionsEnded = false;
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
-    if (optionsEnded || word === "-" || !word.startsWith("-") && !word.startsWith("+")
-      || (/^-\d/.test(word) && countOf(word[1]!) === undefined && countOf(word.slice(1).split("=")[0]!) === undefined)) { operands.push(word); continue; }
+    if (optionsEnded || word === "-" || !word.startsWith("-") && !word.startsWith("+")) { operands.push(word); continue; }
     if (word === "--") { optionsEnded = true; continue; }
     if (word.startsWith("+")) {
       const body = word.slice(1), eq = body.indexOf("=");
@@ -343,7 +340,6 @@ function arScan(args: string[], takes: Record<string, number> = {}, optional: Se
   return { operands, options, flags };
 }
 
-/** A segment's command with a delegating runner taken off its front; a package script is not a archive tool. */
 function arCommand(words: string[]): { words: string[]; extra: string[] } {
   const extra: string[] = [];
   let at = 0;
@@ -408,10 +404,8 @@ function arCommand(words: string[]): { words: string[]; extra: string[] } {
   return { words: rest, extra };
 }
 
-/** Every value an option was given, under any of its spellings. */
 const arNamed = ({ options }: ArScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
 
-/** A file a archive tool can be said to write: not stdout, a device, a URL, or a name only the shell can resolve. */
 function arLocal(target: string | undefined): string | undefined {
   if (target === undefined || target === "" || target === "-" || target === "/dev/null"
     || target.startsWith("/dev/") || /^(?:stdout|stderr|null:)$/i.test(target) || target === "NULL"
@@ -420,27 +414,21 @@ function arLocal(target: string | undefined): string | undefined {
   return target;
 }
 
-/** The usable targets among these, in order, each once. */
 const arTargets = (targets: (string | undefined)[]) =>
   [...new Set(targets.map(arLocal).filter((target): target is string => target !== undefined))];
 
-/** Whether a scan only asks for help or a version, or is a dry run; read from the scan, so a value spelling `--help` never suppresses a write. */
 const arAsking = (scan: ArScan) =>
   ["help", "version", "dry-run", "dryrun"].some((name) => scan.flags.has(name));
 
-/** Whether the first word alone asks for help or a version. */
 const arAskingFirst = (args: string[]) =>
   /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "");
 
-/** A file's base name. */
 const arBase = (file: string) => file.split("/").at(-1) ?? file;
 
-/** Place `name` in `dir` unless it already carries a path there. */
 const arPlace = (dir: string | undefined, name: string) =>
   dir === undefined || name.startsWith("/") ? name
     : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
 
-/** Strip a known archive suffix, or the last suffix, from a decompressed file's name. */
 function arStrip(file: string, suffixes: string[]): string {
   const suffix = suffixes.find((known) => file.toLowerCase().endsWith(known));
   if (suffix) return file.slice(0, -suffix.length);
@@ -448,20 +436,15 @@ function arStrip(file: string, suffixes: string[]): string {
   return at > file.lastIndexOf("/") ? file.slice(0, at) : file;
 }
 
-/** Settings archive tools commonly take a value for, so the value is never read as a file written. */
 const AR_VALUES = {
   exclude: 1, include: 1, password: 1, "exclude-from": 1, "files-from": 1, format: 1, owner: 1,
   group: 1, mode: 1, threads: 1, level: 1, dictionary: 1, "block-size": 1, "record-size": 1,
 } as const;
 
-/**
- * A compressor that rewrites each operand beside itself (`gzip gen/a` writes `gen/a.gz`, `gunzip gen/a.gz` writes
- * `gen/a`), or the one output a setting names; printing, listing and testing write nothing.
- */
-function arCompressor(suffix: string, decompress = false, operandOutput = false) {
+function arCompressor(suffix: string, decompress = false, operandOutput = false, extra: Record<string, number> = {}) {
   return (args: string[]): string[] => {
     const scan = arScan(args, {
-      ...AR_VALUES, S: 1, suffix: 1, o: 1, output: 1, "output-file": 1, q: 1, quality: 1, w: 1, window: 1,
+      ...AR_VALUES, ...extra, S: 1, suffix: 1, o: 1, output: 1, "output-file": 1, quality: 1, w: 1, window: 1,
       T: 1, B: 1, b: 1, p: 1, D: 1, "target-compressed-block-size": 1, "block-size": 1, memlimit: 1,
       "memlimit-compress": 1, "memlimit-decompress": 1, format: 1, "format-version": 1,
     });
@@ -478,11 +461,10 @@ function arCompressor(suffix: string, decompress = false, operandOutput = false)
   };
 }
 
-/** tar's mode and archive: creating, appending and updating write the `-f` file; extracting writes its members under `-C`. */
-function arTar(args: string[]): string[] {
+function arTar(args: string[], substitute = false): string[] {
   const bundle = /^[a-zA-Z]+$/.test(args[0] ?? "") && /[cxtrudA]/.test(args[0]!) ? args[0]! : undefined;
   const scan = arScan(bundle ? [`-${bundle}`, ...args.slice(1)] : args, {
-    ...AR_VALUES, f: 1, file: 1, C: 1, directory: 1, T: 1, transform: 1, s: 1, mtime: 1, b: 1,
+    ...AR_VALUES, ...(substitute ? { s: 1 } : {}), f: 1, file: 1, C: 1, directory: 1, T: 1, transform: 1, mtime: 1, b: 1,
     "blocking-factor": 1, "checkpoint-action": 1, "info-script": 1, "newer-mtime": 1, N: 1, "after-date": 1,
     "starting-file": 1, K: 1, label: 1, V: 1, "volume-label": 1, "index-file": 1, "listed-incremental": 1,
     g: 1, "use-compress-program": 1, I: 1, "exclude-tag": 1, "exclude-tag-under": 1, "exclude-tag-all": 1,
@@ -501,7 +483,6 @@ function arTar(args: string[]): string[] {
   return arTargets([arNamed(scan, "f", "file").at(-1)]);
 }
 
-/** zip's archive operand, or the `--out` file a repair writes; testing writes nothing. */
 function arZip(args: string[]): string[] {
   const scan = arScan(args, {
     ...AR_VALUES, x: 1, i: 1, P: 1, n: 1, b: 1, s: 1, t: 1, tt: 1, out: 1, logfile: 1, O: 1, "temp-path": 1,
@@ -510,7 +491,6 @@ function arZip(args: string[]): string[] {
   return arTargets([arNamed(scan, "out").at(-1) ?? scan.operands[0]]);
 }
 
-/** unzip's members under `-d`, or that directory; listing, testing and piping write nothing. */
 function arUnzip(args: string[]): string[] {
   const scan = arScan(args, { ...AR_VALUES, d: 1, x: 1, P: 1 });
   if (arAskingFirst(args) || arAsking(scan)) return [];
@@ -522,7 +502,6 @@ function arUnzip(args: string[]): string[] {
   return arTargets(members.map((member) => arPlace(dir, junk ? arBase(member) : member)));
 }
 
-/** A 7-Zip command: adding, updating, deleting and renaming write the archive; extracting writes members under `-o`. */
 function arSevenZip(args: string[]): string[] {
   const scan = arScan(args.filter((arg) => !/^-(?:ao|ax|ai|an|am|ar|as|at|au|av|aw|sdel|sfx)/.test(arg)), {
     ...AR_VALUES, o: 1, p: 1, x: 1, i: 1, t: 1, v: 1, m: 1, w: 1, s: 1, b: 1,
@@ -539,7 +518,6 @@ function arSevenZip(args: string[]): string[] {
   return [];
 }
 
-/** A RAR command: adding and updating write the archive; extracting writes members in the destination directory. */
 function arRar(args: string[]): string[] {
   const scan = arScan(args, { ...AR_VALUES, p: 1, hp: 1, x: 1, v: 1, m: 1, ap: 1, id: 1, log: 1 });
   if (arAskingFirst(args) || arAsking(scan)) return [];
@@ -555,7 +533,6 @@ function arRar(args: string[]): string[] {
   return [];
 }
 
-/** ar's archive operand, or the members it extracts; listing and printing write nothing. */
 function arAr(args: string[]): string[] {
   const bundle = /^[a-zA-Z]+$/.test(args[0] ?? "") ? args[0]! : undefined;
   const scan = arScan(bundle ? [`-${bundle}`, ...args.slice(1)] : args, { ...AR_VALUES, X: 1, plugin: 1, target: 1 });
@@ -569,7 +546,6 @@ function arAr(args: string[]): string[] {
   return [];
 }
 
-/** cpio's `-O` archive, its extracted patterns under `-D`, or a pass-through destination. */
 function arCpio(args: string[]): string[] {
   const scan = arScan(args, {
     ...AR_VALUES, O: 1, F: 1, file: 1, H: 1, D: 1, directory: 1, R: 1, E: 1, "pattern-file": 1, "block-size": 1,
@@ -586,9 +562,8 @@ function arCpio(args: string[]): string[] {
   return [];
 }
 
-/** pax's `-f` archive when writing, its extracted patterns when reading, or a copy destination. */
 function arPax(args: string[]): string[] {
-  const scan = arScan(args, { ...AR_VALUES, f: 1, s: 1, o: 1, b: 1, t: 1, "block-size": 1 });
+  const scan = arScan(args, { ...AR_VALUES, f: 1, s: 1, o: 1, b: 1, "block-size": 1 });
   if (arAskingFirst(args) || arAsking(scan)) return [];
   const writing = scan.flags.has("w"), reading = scan.flags.has("r");
   if (writing && reading) return arTargets([scan.operands.at(-1)]);
@@ -597,7 +572,6 @@ function arPax(args: string[]): string[] {
   return [];
 }
 
-/** jar's bundle letters, each value letter taking the next word in turn; listing writes nothing. */
 function arJar(args: string[]): string[] {
   if ((args[0] ?? "").startsWith("--")) {
     const scan = arScan(args, { ...AR_VALUES, f: 1, file: 1, e: 1, "main-class": 1, m: 1, manifest: 1, C: 1 });
@@ -622,7 +596,6 @@ function arJar(args: string[]): string[] {
   return [];
 }
 
-/** An extractor that writes its members in a named directory, or here; listing, testing and piping write nothing. */
 function arExtractor(dirNames: string[], silent: string[], takes: Record<string, number> = {}, sub?: string[]) {
   return (args: string[]): string[] => {
     const scan = arScan(args, { ...AR_VALUES, ...takes });
@@ -638,7 +611,6 @@ function arExtractor(dirNames: string[], silent: string[], takes: Record<string,
   };
 }
 
-/** A bundle-letter archiver (lha, zoo, arj): adding writes the archive, extracting writes here, listing nothing. */
 function arBundle(args: string[]): string[] {
   const scan = arScan(args, { ...AR_VALUES, x: 1, p: 1 });
   if (arAskingFirst(args) || arAsking(scan)) return [];
@@ -649,9 +621,8 @@ function arBundle(args: string[]): string[] {
   return [];
 }
 
-/** How one archive or compression tool names the file it writes. */
 const AR_TOOLS: Record<string, (args: string[]) => string[]> = {
-  tar: arTar, gtar: arTar, bsdtar: arTar,
+  tar: arTar, gtar: arTar, bsdtar: (args) => arTar(args, true),
   zip: arZip, unzip: arUnzip,
   "7z": arSevenZip, "7za": arSevenZip, "7zr": arSevenZip, "7zz": arSevenZip,
   rar: arRar, unrar: arRar,
@@ -670,7 +641,7 @@ const AR_TOOLS: Record<string, (args: string[]) => string[]> = {
   lzma: arCompressor(".lzma"), unlzma: arCompressor(".lzma", true),
   zstd: arCompressor(".zst"), unzstd: arCompressor(".zst", true),
   lz4: arCompressor(".lz4", false, true), unlz4: arCompressor(".lz4", true, true),
-  brotli: arCompressor(".br"), lzip: arCompressor(".lz"), plzip: arCompressor(".lz"),
+  brotli: arCompressor(".br", false, false, { q: 1 }), lzip: arCompressor(".lz"), plzip: arCompressor(".lz"),
   lunzip: arCompressor(".lz", true), lzop: arCompressor(".lzo"),
   compress: arCompressor(".Z"), uncompress: arCompressor(".Z", true),
   lrzip: arCompressor(".lrz"), rzip: arCompressor(".rz"), snzip: arCompressor(".sz"),
@@ -789,7 +760,6 @@ const AR_TOOLS: Record<string, (args: string[]) => string[]> = {
   },
 };
 
-/** An ISO image tool's `-o` file; its volume, boot and path settings name inputs, not the image. */
 function arIso(args: string[]): string[] {
   const scan = arScan(args, {
     ...AR_VALUES, o: 1, output: 1, V: 1, volid: 1, A: 1, appid: 1, p: 1, publisher: 1, preparer: 1, b: 1,
@@ -808,7 +778,6 @@ function archiveWrites(words: string[]): string[] {
   return arTargets([...extra, ...(tool ? tool(command.slice(1)) : [])]);
 }
 
-/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file an archive or compression tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words, dir, writes }) => {
     const [verb, ...rest] = words;

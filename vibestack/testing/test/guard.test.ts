@@ -52,13 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-// Option spellings follow the tools' own documentation: tar's -c/-x/-t modes and -f archive
-// (https://www.gnu.org/software/tar/manual/), gzip replacing a file with a .gz beside it while
-// -c writes to stdout and -t only tests (https://www.gnu.org/software/gzip/manual/gzip.html),
-// zip's archive operand and unzip's -d extraction directory
-// (https://infozip.sourceforge.net/), and 7z's a/x/l commands with -o output directory
-// (https://documentation.help/7-Zip/).
-describe("shellWrites archive and compression tools", () => {
+describe("shellWrites archive and compression tools (AGENTS.md, \"Hard rules\")", () => {
   it("counts the file an archive or compression tool writes", () => {
     const cases: [string, string[]][] = [
     ["tar -cf gen/a.tar gen/src", ["/repo/gen/a.tar"]],
@@ -212,6 +206,21 @@ describe("shellWrites archive and compression tools", () => {
     ["echo x > gen/f", ["/repo/gen/f"]],
     ["tee gen/f", ["/repo/gen/f"]],
     ["sed -i gen/f", ["/repo/gen/f"]],
+    ["zip -9 gen/a.zip gen/src", ["/repo/gen/a.zip"]],
+    ["gzip -9 gen/a", ["/repo/gen/a.gz"]],
+    ["zstd -19 gen/a", ["/repo/gen/a.zst"]],
+    ["gzip -q gen/a", ["/repo/gen/a.gz"]],
+    ["xz -q gen/a", ["/repo/gen/a.xz"]],
+    ["zstd -q gen/a", ["/repo/gen/a.zst"]],
+    ["bzip2 -q gen/a", ["/repo/gen/a.bz2"]],
+    ["brotli -q 5 gen/a", ["/repo/gen/a.br"]],
+    ["brotli -q5 gen/a", ["/repo/gen/a.br"]],
+    ["tar -xsf gen/a.tar", ["/repo"]],
+    ["tar -x -s -f gen/a.tar", ["/repo"]],
+    ["tar -csf gen/a.tar gen/src", ["/repo/gen/a.tar"]],
+    ["bsdtar -x -s /old/new/ -f gen/a.tar -C gen/out", ["/repo/gen/out"]],
+    ["pax -r -t gen/out", ["/repo/gen/out"]],
+    ["pax -r -t -f gen/a.tar member.txt", ["/repo/member.txt"]],
     ];
     for (const [command, expected] of cases) {
       expect(shellWrites(command, "/repo"), command).toEqual(expected);
