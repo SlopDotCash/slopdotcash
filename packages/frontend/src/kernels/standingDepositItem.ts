@@ -4,14 +4,16 @@ import { keccak256 } from "viem";
 
 export const STANDING_DEPOSIT_SLOP_DECIMALS = 18;
 const CANONICAL_AMOUNT = /^(?:0|[1-9][0-9]*)$/u;
-function recordedAmount(amount: string): bigint {
+function recordedAmount(raw: string): bigint {
+  const amount = raw.trim();
   if (!CANONICAL_AMOUNT.test(amount)) throw new RangeError("not a canonical base-unit amount");
   return BigInt(amount);
 }
 
 /** @throws {never} */
-export function standingDepositItem(githubId: string, round: number): string {
+export function standingDepositItem(rawGithubId: string, round: number): string {
   try {
+    const githubId = rawGithubId.trim();
     if (!/^[0-9]+$/u.test(githubId) || !Number.isSafeInteger(round) || round <= 0) return "";
     const id = BigInt(githubId);
     if (id === 0n || id > 0xffffffffffffffffn) return "";
