@@ -23,6 +23,8 @@ export const theBuiltInSetCoversEachNamedCategory = exactly<string, string | nul
   ["Makefile", "a build recipe"],
   ["apps/api/GNUmakefile", "a build recipe"],
   ["justfile", "a build recipe"],
+  [".justfile", "a build recipe"],
+  ["apps/api/.JUSTFILE", "a build recipe"],
   ["Rakefile", "a build recipe"],
   ["CMakeLists.txt", "a build recipe"],
   ["package-lock.json", "a dependency manifest or lockfile"],

@@ -7,6 +7,8 @@ describe("a build recipe is a protected path", () => {
     "Makefile",
     "apps/api/GNUmakefile",
     "justfile",
+    ".justfile",
+    "apps/api/.JUSTFILE",
     "Rakefile",
     "CMakeLists.txt",
     "meson.build",

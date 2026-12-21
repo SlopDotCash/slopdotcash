@@ -47,7 +47,7 @@ const fileNames: ReadonlyMap<string, string> = new Map([
     ".cursorrules", ".windsurfrules",
   ].map((name) => [name, policy] as const),
   ...["spec.md", "vibestack.json", "lemmascript.json"].map((name) => [name, vibestack] as const),
-  ...["makefile", "gnumakefile", "justfile", "rakefile", "cmakelists.txt", "meson.build", "earthfile"].map((name) => [name, build] as const),
+  ...["makefile", "gnumakefile", "justfile", ".justfile", "rakefile", "cmakelists.txt", "meson.build", "earthfile"].map((name) => [name, build] as const),
   ["slop-project.json", manifest],
   ["slopbot.json", manifest],
   ["security.md", security],
