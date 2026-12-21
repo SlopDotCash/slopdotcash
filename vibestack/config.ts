@@ -1106,14 +1106,107 @@ export function workspaceMemberDirs(root: string): string[] {
   return [...new Set(found)].sort((a, b) => a.localeCompare(b));
 }
 
+function decodeTomlBasicEscape(slice: string, slashIdx: number): { value: string; next: number; invalid?: boolean } {
+  const esc = slice[slashIdx + 1]!;
+  const simple: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", '"': '"', "\\": "\\" };
+  if (esc === "u" || esc === "U") {
+    const len = esc === "u" ? 4 : 8;
+    const hex = slice.slice(slashIdx + 2, slashIdx + 2 + len);
+    if (hex.length === len && /^[0-9A-Fa-f]+$/.test(hex)) {
+      const code = Number.parseInt(hex, 16);
+      if (code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)) {
+        return { value: String.fromCodePoint(code), next: slashIdx + 1 + len };
+      }
+    }
+    return { value: "", next: slashIdx + 1, invalid: true };
+  }
+  if (esc in simple) return { value: simple[esc]!, next: slashIdx + 1 };
+  return { value: "", next: slashIdx + 1, invalid: true };
+}
+
+
+function normalizeTomlMultilineStrings(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === "#") {
+      while (i < text.length && text[i] !== "\n") out += text[i++];
+      i--;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const triple = ch.repeat(3);
+      if (text.startsWith(triple, i)) {
+        let end = -1;
+        if (ch === '"') {
+          for (let j = i + 3; j < text.length; j++) {
+            if (text[j] === "\\") { j++; continue; }
+            if (text.startsWith(triple, j)) { end = j; break; }
+          }
+        } else {
+          end = text.indexOf(triple, i + 3);
+        }
+        if (end === -1) { out += text.slice(i); break; }
+        let runEnd = end;
+        while (runEnd < text.length && text[runEnd] === ch) runEnd++;
+        const trailing = runEnd - end === 4 || runEnd - end === 5 ? runEnd - end - 3 : 0;
+        let value = text.slice(i + 3, end + trailing).replace(/^\r?\n/, "");
+        if (ch === '"') {
+          value = value.replace(/\\[ \t]*\r?\n[ \t\r\n]*/g, (match, offset: number, whole: string) => {
+            let preceding = 0;
+            while (whole[offset - 1 - preceding] === "\\") preceding++;
+            return preceding % 2 === 1 ? match : "";
+          });
+          let decoded = "";
+          let invalid = false;
+          for (let j = 0; j < value.length; j++) {
+            if (value[j] === "\\" && j + 1 < value.length) {
+              const d = decodeTomlBasicEscape(value, j);
+              if (d.invalid) invalid = true;
+              decoded += d.value;
+              j = d.next;
+            } else decoded += value[j];
+          }
+          value = invalid ? "" : decoded;
+        }
+        out += JSON.stringify(value.replace(/\r?\n[ \t]*$/, ""));
+        i = end + trailing + 2;
+        continue;
+      }
+      out += ch;
+      for (i++; i < text.length && text[i] !== ch && text[i] !== "\n"; i++) {
+        out += text[i];
+        if (ch === '"' && text[i] === "\\" && i + 1 < text.length) out += text[++i];
+      }
+      if (i < text.length && text[i] === ch) out += ch;
+      else i--;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function stripTomlComment(line: string): string {
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quote === "\"" && ch === "\\") i++;
+    else if (quote && ch === quote) quote = "";
+    else if (!quote && (ch === "\"" || ch === "'") && /(?:^|[[=,{:])\s*$/.test(line.slice(0, i))) quote = ch;
+    else if (!quote && ch === "#") return line.slice(0, i);
+  }
+  return line;
+}
+
 function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: string): string[] {
-  const lines = text.split(/\r?\n/);
+  const lines = normalizeTomlMultilineStrings(text).split(/\r?\n/);
   let inSection = false;
   let collecting = false;
   let buf = "";
   const keyRe = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`);
   for (const rawLine of lines) {
-    const line = rawLine.replace(/#.*$/, "");
+    const line = stripTomlComment(rawLine);
     const trimmed = line.trim();
     if (!collecting && /^\[[^\]]+\]$/.test(trimmed)) {
       inSection = sectionRe.test(trimmed);
@@ -1128,12 +1221,36 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
     } else {
       buf += ` ${line}`;
     }
-    if (collecting && buf.includes("]")) {
-      const closeIdx = buf.indexOf("]");
+    let closeIdx = -1;
+    if (collecting) {
+      let quote = "";
+      for (let i = 0; i < buf.length; i++) {
+        const ch = buf[i]!;
+        if (quote === "\"" && ch === "\\") i++;
+        else if (quote && ch === quote) quote = "";
+        else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+        else if (!quote && ch === "]") { closeIdx = i; break; }
+      }
+    }
+    if (collecting && closeIdx >= 0) {
       const slice = buf.slice(0, closeIdx + 1);
       const out: string[] = [];
-      for (const match of slice.matchAll(/["']([^"']+)["']/g)) {
-        if (match[1]) out.push(match[1]);
+      for (let i = 0; i < slice.length; i++) {
+        const quote = slice[i]!;
+        if (!/[[,]\s*$/.test(slice.slice(0, i))) continue;
+        if (quote !== "\"" && quote !== "'") continue;
+        let value = "";
+        let invalid = false;
+        for (i++; i < slice.length && slice[i] !== quote; i++) {
+          if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) {
+            const decoded = decodeTomlBasicEscape(slice, i);
+            if (decoded.invalid) invalid = true;
+            value += decoded.value;
+            i = decoded.next;
+          }
+          else value += slice[i];
+        }
+        if (value && !invalid) out.push(value);
       }
       return out;
     }
