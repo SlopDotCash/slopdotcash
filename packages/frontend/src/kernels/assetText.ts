@@ -128,14 +128,16 @@ function listedAssets(network: NetworkKey, assetAddress: string): readonly Liste
       : [EVM_NATIVE_ASSET, EVM_ROUTER_NATIVE_ASSET].map((address) => ({ kind: "native", address, symbol: "ETH", decimals: 18 }));
   const reviewed = policy.assets.map((asset): ListedAsset => ({ kind: "stablecoin", address: asset.address, symbol: asset.symbol, decimals: asset.decimals }));
   const project: readonly ListedAsset[] = network === MAINNETS.robinhood ? [{ kind: "token", address: SLOP_TOKEN, symbol: "SLOP", decimals: 18 }] : [];
-  const same = (address: string) => (policy.family === "evm" ? address.toLowerCase() === assetAddress.toLowerCase() : address === assetAddress);
+  const recorded = assetAddress.trim();
+  const same = (address: string) => (policy.family === "evm" ? address.trim().toLowerCase() === recorded.toLowerCase() : address.trim() === recorded);
   return [...natives, ...reviewed, ...project].filter((asset) => same(asset.address));
 }
 
 /** @throws {never} */
 export function knownAsset({ network, assetAddress, assetDecimals }: PaymentAsset): AssetTicker | undefined {
-  if (!isNetworkKey(network)) return undefined;
-  const listed = listedAssets(network, assetAddress).find((asset) => asset.decimals === assetDecimals);
+  const named = network.trim().toLowerCase();
+  if (!isNetworkKey(named)) return undefined;
+  const listed = listedAssets(named, assetAddress).find((asset) => asset.decimals === assetDecimals);
   return listed === undefined ? undefined : { kind: listed.kind, symbol: listed.symbol };
 }
 
