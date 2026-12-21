@@ -1,0 +1,44 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("cocoapods local pod discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers local pods declared with a path in the Podfile", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pods-"));
+    try {
+      for (const dir of ["libs/one", "libs/two", "libs/old", "libs/one#2"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Mod.swift"), "public let value = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "Podfile"), "platform :ios, '15.0'\ntarget 'App' do\n  pod 'One', :path => 'libs/one'\n  pod 'Two', path: 'libs/two'\n  # pod 'Old', :path => 'libs/old'\n  pod 'Remote', '~> 1.0'\nend\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "Podfile"), "target 'App' do\r\n  pod 'One',\r\n    :path => 'libs/one'\r\n  pod('Two', path: 'libs/two')\r\n  pod 'Hash', :path => 'libs/one#2'\r\n  # pod 'Old', :path => 'libs/old'\r\n  pod 'Remote', '~> 1.0'\r\nend\r\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(root, "Podfile"), "=begin\npod 'Old', :path => 'libs/old'\n=end\npod 'One', :path => 'libs/one'\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "Podfile"), "target 'App' do\n  pod 'One', :path =>\n    'libs/one'\n  pod 'Two', :path => \\\n    'libs/two'\n# pod 'Old', :path =>\n    'libs/old'\nend\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.rmSync(path.join(root, "Podfile"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("does not scan a local pod that symlinks outside the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pods-link-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pods-outside-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "Mod.swift"), "public let value = 1\n");
+      fs.writeFileSync(path.join(outside, "Mod.swift"), "public let value = 1\n");
+      fs.symlinkSync(outside, path.join(root, "libs", "linked"), "dir");
+      fs.writeFileSync(path.join(root, "Podfile"), "pod 'One', :path => 'libs/one'\npod 'Linked', :path => 'libs/linked'\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
