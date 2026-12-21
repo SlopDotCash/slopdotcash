@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { type TermsPageName } from "../../app/extraRouteHead.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import { buyback } from "./terms/buyback.tsx";
+import { learn } from "./terms/learn.tsx";
 import { octoberAllocation } from "./terms/october-allocation.tsx";
 import { privacy } from "./terms/privacy.tsx";
 import { referrals } from "./terms/referrals.tsx";
@@ -18,6 +19,7 @@ export const TERMS_PAGES = {
   "sponsored-pools": sponsoredPools,
   privacy,
   "secure-your-repo": secureYourRepo,
+  learn,
 } satisfies Record<TermsPageName, TermsPage>;
 
 export function RecordTermsPage({ name, live }: { name: TermsPageName; live?: ReactNode }) {
