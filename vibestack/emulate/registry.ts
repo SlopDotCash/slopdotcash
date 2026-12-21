@@ -999,8 +999,74 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
     if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
       try {
-        const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
+        const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8").replace(/^([ \t]*)(?:"(members|exclude)"|'(members|exclude)')([ \t]*=)/gm, "$1$2$3$4");
+        const uvExcluded = new Set<string>();
+        const uvDottedKey = (name: string): string => `(?:workspace|"workspace"|'workspace')\\s*\\.\\s*(?:${name}|"${name}"|'${name}')`;
+        const uvHeader = /^\[\s*(?:tool|\"tool\"|'tool')\s*\.\s*(?:uv|\"uv\"|'uv')\s*\.\s*(?:workspace|\"workspace\"|'workspace')\s*\]$/;
+        const uvToolHeader = /^\[\s*(?:tool|\"tool\"|'tool')\s*\.\s*(?:uv|\"uv\"|'uv')\s*\]$/;
+        const uvInline = (name: string): string[] => {
+          const out: string[] = [];
+          let inTool = false;
+          for (const line of pyText.split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (trimmed.startsWith("[")) { inTool = uvToolHeader.test(trimmed.replace(/\s*#.*$/, "")); continue; }
+            if (!inTool) continue;
+            const tableStart = new RegExp(`^(?:workspace|"workspace"|'workspace')\\s*=\\s*\\{`).exec(trimmed);
+            if (!tableStart) continue;
+            let depth = 0;
+            let quote = "";
+            let tableEnd = -1;
+            for (let i = tableStart[0].length - 1; i < trimmed.length; i++) {
+              const ch = trimmed[i]!;
+              if (quote) {
+                if (quote === '"' && ch === "\\") i++;
+                else if (ch === quote) quote = "";
+              } else if (ch === '"' || ch === "'") quote = ch;
+              else if (ch === "{") depth++;
+              else if (ch === "}" && --depth === 0) { tableEnd = i; break; }
+            }
+            if (tableEnd === -1) continue;
+            const tableBody = trimmed.slice(tableStart[0].length, tableEnd);
+            const arrStart = new RegExp(`(?:^|,)\\s*(?:${name}|"${name}"|'${name}')\\s*=\\s*\\[`).exec(tableBody);
+            if (!arrStart) continue;
+            let arrDepth = 0;
+            let arrQuote = "";
+            let arrEnd = -1;
+            const arrFrom = arrStart.index + arrStart[0].length - 1;
+            for (let i = arrFrom; i < tableBody.length; i++) {
+              const ch = tableBody[i]!;
+              if (arrQuote) {
+                if (arrQuote === '"' && ch === "\\") i++;
+                else if (ch === arrQuote) arrQuote = "";
+              } else if (ch === '"' || ch === "'") arrQuote = ch;
+              else if (ch === "[") arrDepth++;
+              else if (ch === "]" && --arrDepth === 0) { arrEnd = i; break; }
+            }
+            if (arrEnd === -1) continue;
+            for (const m of tableBody.slice(arrFrom + 1, arrEnd).matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'/g)) out.push(m[1] ?? m[2]!);
+          }
+          return out;
+        };
+        for (const pat of [...parseTomlStringArray(pyText, uvHeader, "exclude"), ...parseTomlStringArray(pyText, uvToolHeader, uvDottedKey("exclude")), ...uvInline("exclude")]) {
+          for (const expanded of expandWorkspacePattern(absBase, pat)) uvExcluded.add(expanded);
+        }
+        const uvDirs: string[] = [];
+        const uvSeen = new Set<string>();
+        let canonicalBase = absBase;
+        try { canonicalBase = fs.realpathSync(absBase); } catch { }
+        for (const pat of [...parseTomlStringArray(pyText, uvHeader, "members"), ...parseTomlStringArray(pyText, uvToolHeader, uvDottedKey("members")), ...uvInline("members")]) {
+          for (const memberDir of expandWorkspacePattern(absBase, pat)) {
+            if (memberDir === "." || uvSeen.has(memberDir) || uvExcluded.has(memberDir) || [...uvExcluded].some((ex) => memberDir.startsWith(`${ex}/`))) continue;
+            if (!fs.existsSync(path.join(absBase, memberDir, "pyproject.toml"))) continue;
+            let realMember: string;
+            try { realMember = fs.realpathSync(path.join(absBase, memberDir)); } catch { continue; }
+            if (realMember !== canonicalBase && !realMember.startsWith(`${canonicalBase}${path.sep}`)) continue;
+            uvSeen.add(memberDir);
+            uvDirs.push(memberDir);
+          }
+        }
         for (const pkg of [
+          ...uvDirs,
           ...parseTomlStringArray(pyText, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
