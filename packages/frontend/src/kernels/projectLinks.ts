@@ -97,7 +97,7 @@ export function normalizeWebsiteInput(input: string): LinkInput {
 /** @throws {never} */
 export function xHandle(url: string | undefined): string | null {
   const parsed = url ? URL.parse(url) : null;
-  const name = parsed?.pathname.slice(1) ?? "";
+  const name = parsed?.pathname.slice(1).replace(/\/$/u, "") ?? "";
   return parsed?.origin === "https://x.com" && xHandlePattern.test(name) ? name : null;
 }
 
