@@ -1051,15 +1051,15 @@ function parseFoundrySrcDir(root: string): string {
       if (nestedVal) noteDefault(nestedVal);
       const inlineQuoted = "\"(?:\\\\.|[^\"\\\\])*\"|'[^']*'";
       const inlineBody = `(?:[^{}\\n"']|${inlineQuoted}|\\{(?:[^{}\\n"']|${inlineQuoted})*\\})*?`;
-      const inlineRe = (key: string): RegExp => new RegExp(`^\\s*${key}\\s*=\\s*(?:\\{${inlineBody})?${seg("src")}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`);
+      const inlineRe = (key: string): RegExp => new RegExp(`^\\s*${key}\\s*=\\s*(?:\\{${inlineBody}(?<![A-Za-z0-9_-]))?${seg("src")}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`);
       const inlineVal = section === null
-        ? decoded(new RegExp(`^\\s*${seg("profile")}\\s*=\\s*\\{${inlineBody}${seg("default")}\\s*=\\s*\\{${inlineBody}${seg("src")}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`).exec(line))
+        ? decoded(new RegExp(`^\\s*${seg("profile")}\\s*=\\s*\\{${inlineBody}(?<![A-Za-z0-9_-])${seg("default")}\\s*=\\s*\\{${inlineBody}(?<![A-Za-z0-9_-])${seg("src")}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`).exec(line))
         : section === "profile" ? decoded(inlineRe(seg("default")).exec(line)) : undefined;
       if (inlineVal) noteDefault(inlineVal);
       const dottedInlineVal = section === null ? decoded(inlineRe(`${seg("profile")}\\s*\\.\\s*${seg("default")}`).exec(line)) : undefined;
       if (dottedInlineVal) noteDefault(dottedInlineVal);
       const inlineDottedVal = section === null
-        ? decoded(new RegExp(`^\\s*${seg("profile")}\\s*=\\s*\\{${inlineBody}${seg("default")}\\s*\\.\\s*${seg("src")}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`).exec(line))
+        ? decoded(new RegExp(`^\\s*${seg("profile")}\\s*=\\s*\\{${inlineBody}(?<![A-Za-z0-9_-])${seg("default")}\\s*\\.\\s*${seg("src")}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`).exec(line))
         : undefined;
       if (inlineDottedVal) noteDefault(inlineDottedVal);
       const bareVal = decoded(valueRe(seg("src")).exec(line));
