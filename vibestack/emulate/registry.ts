@@ -930,15 +930,21 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
   return [...dirs].sort();
 }
 
-function unescapeTomlBasicDotted(value: string): string {
-  return value.replace(/\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)/gs, (_match, esc: string) => {
+function unescapeTomlBasicDotted(value: string): string | undefined {
+  let invalid = false;
+  const out = value.replace(/\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)/gs, (_match, esc: string) => {
     if (esc.startsWith("u") || esc.startsWith("U")) {
       const code = Number.parseInt(esc.slice(1), 16);
-      return code <= 0x10ffff ? String.fromCodePoint(code) : esc;
+      if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
+        invalid = true;
+        return "";
+      }
+      return String.fromCodePoint(code);
     }
     const table: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", e: "\x1b" };
     return table[esc] ?? esc;
   });
+  return invalid ? undefined : out;
 }
 
 function parseFoundrySrcDir(root: string): string {
@@ -963,12 +969,19 @@ function parseFoundrySrcDir(root: string): string {
         let segBasic = false;
         const pushSeg = (): void => {
           const seg = current.trim();
-          segments.push(segBasic ? unescapeTomlBasicDotted(seg) : seg);
+          segments.push(segBasic ? (unescapeTomlBasicDotted(seg) ?? "\u0001") : seg);
           current = "";
           segBasic = false;
         };
+        let escaped = false;
         for (const ch of header[1]!) {
-          if (quote) {
+          if (quote === '"' && escaped) {
+            current += ch;
+            escaped = false;
+          } else if (quote === '"' && ch === "\\") {
+            current += ch;
+            escaped = true;
+          } else if (quote) {
             if (ch === quote) quote = "";
             else current += ch;
           } else if (ch === '"' || ch === "'") {
@@ -985,11 +998,14 @@ function parseFoundrySrcDir(root: string): string {
         continue;
       }
       const seg = (name: string): string => `(?:${name}|"${name.split("").map((c) => `(?:${c}|\\\\u00${c.charCodeAt(0).toString(16).padStart(2, "0")})`).join("")}"|'${name}')`;
-      const valueRe = (key: string): RegExp => new RegExp(`^\\s*${key}\\s*=\\s*(["'])((?:\\\\.|[^"'\\\\])+)\\1`);
+      const valueRe = (key: string): RegExp => new RegExp(`^\\s*${key}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`);
       const decoded = (m: RegExpExecArray | null): string | undefined => {
-        const raw = m?.[2]?.trim();
+        if (!m) return undefined;
+        const basic = m[1] !== undefined;
+        const raw = (basic ? m[1] : m[2])?.trim();
         if (!raw) return undefined;
-        return normalizeRelPosix(m![1] === '"' ? unescapeTomlBasicDotted(raw) : raw);
+        const value = basic ? unescapeTomlBasicDotted(raw) : raw;
+        return value === undefined ? undefined : normalizeRelPosix(value);
       };
       const dottedVal = section === null ? decoded(valueRe(`${seg("profile")}\\s*\\.\\s*${seg("default")}\\s*\\.\\s*${seg("src")}`).exec(line)) : undefined;
       if (dottedVal) noteDefault(dottedVal);
@@ -1002,8 +1018,23 @@ function parseFoundrySrcDir(root: string): string {
       }
     }
     if (duplicate) return "src";
-    if (defaultSrc) return defaultSrc;
-    if (fallback) return fallback;
+    const chosen = defaultSrc ?? fallback;
+    if (chosen) {
+      const safeSrc = (value: string): boolean => {
+        if (!value || path.isAbsolute(value) || value.startsWith("/") || value.startsWith("\\") || /^[a-zA-Z]:(?:[\\/]|$)/.test(value)) return false;
+        if (value.split("/").includes("..")) return false;
+        const full = path.join(root, value);
+        if (!fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) return true;
+        try {
+          const realRoot = fs.realpathSync(root);
+          const real = fs.realpathSync(full);
+          return real === realRoot || real.startsWith(realRoot + path.sep);
+        } catch {
+          return false;
+        }
+      };
+      return safeSrc(chosen) ? chosen : "src";
+    }
   } catch { /* ignore unreadable foundry.toml */ }
   return "src";
 }
@@ -1040,11 +1071,16 @@ function hasDirectPythonFiles(dirPath: string): boolean {
 
 function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
   const dirs = new Set<string>();
+  const realRoot = (() => { try { return fs.realpathSync(root); } catch { return root; } })();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (!fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) return;
+    let real: string;
+    try { real = fs.realpathSync(full); } catch { return; }
+    if (real !== realRoot && !real.startsWith(realRoot + path.sep)) return;
+    dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
