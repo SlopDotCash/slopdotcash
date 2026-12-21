@@ -273,11 +273,335 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface DeckScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  flags: Set<string>;
+}
+
+function deckScan(args: string[], takes: Record<string, number> = {}): DeckScan {
+  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  const countOf = (name: string) => (Object.hasOwn(takes, name) ? takes[name] : undefined);
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-")
+      || (/^-\d/.test(word) && countOf(word[1]!) === undefined)) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("--")) {
+      const body = word.slice(2), eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const count = countOf(name);
+      if (count === 0 && eq !== -1 && /^(?:false|0|no|off|none)$/i.test(body.slice(eq + 1))) record(name, body.slice(eq + 1));
+      else if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (count !== undefined) {
+        if (args[at + 1] === undefined) record(name, "");
+        for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(name, args[++at]!);
+      } else flags.add(name);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      const count = countOf(letter);
+      if (count === undefined || count === 0) { flags.add(letter); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else {
+        if (args[at + 1] === undefined) record(letter, "");
+        for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(letter, args[++at]!);
+      }
+      break;
+    }
+  }
+  return { operands, options, flags };
+}
+
+function deckCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      let next = at + 1;
+      const values = new Set(["--filter", "-F", "--filter-prod", "-C", "--dir", "--prefix", "--workspace", "--cwd", "--package", "-p", "--call", "-c", "--registry", "--userconfig", "--node-options"]);
+      for (; words[next]?.startsWith("-"); next++) if (values.has(words[next]!.split("=")[0]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
+      break;
+    }
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (verb === "deno" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch|pdm)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if ((verb === "uv" && words[at + 1] === "tool" && words[at + 2] === "run")
+      || (verb === "pipx" && words[at + 1] === "run")) {
+      at += verb === "uv" ? 3 : 2;
+      const values = new Set(["--with", "--python", "--package", "--from", "--spec", "--index-url", "--pip-args"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package", "--index-url"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (/^(?:conda|micromamba|mamba)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["-n", "--name", "-p", "--prefix", "--cwd"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (verb === "timeout") {
+      at++;
+      const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && values.has(word)) at++;
+      }
+      if (/^[\d.]+[smhd]?$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/") && !rest[0].startsWith("@")) rest[0] = path.basename(rest[0]);
+  if (/^(?:busybox|toybox|coreutils)$/.test(rest[0] ?? "") && rest[1] !== undefined && !rest[1].startsWith("-")) {
+    return [path.basename(rest[1]), ...rest.slice(2)];
+  }
+  return rest;
+}
+
+const deckNamed = ({ options }: DeckScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
+
+function deckLocal(target: string | undefined): string | undefined {
+  if (target === undefined || target === "" || target === "-" || target === "/dev/null"
+    || target.startsWith("/dev/") || /^(?:stdout|stderr|null:)$/i.test(target) || target === "NULL"
+    || /[$`]/.test(target)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return undefined;
+  return target;
+}
+
+const deckTargets = (targets: (string | undefined)[]) =>
+  [...new Set(targets.map(deckLocal).filter((target): target is string => target !== undefined))];
+
+const deckAsking = (scan: DeckScan) =>
+  ["help", "version", "dry-run", "dryrun", "h", "V"].some((name) => scan.flags.has(name));
+
+const deckAskingFirst = (args: string[]) =>
+  /^(?:--help|-help|help|--version|-version|version|-\?|\/\?)$/.test(args[0] ?? "");
+
+const deckFlag = (scan: DeckScan, name: string) =>
+  scan.flags.has(name)
+  || (scan.options.get(name) ?? []).some((value) => value !== "" && !/^(?:false|0|no|off|none)$/i.test(value));
+
+const deckSwapExt = (file: string, ext: string) =>
+  /\.[^/.]+$/.test(file) ? file.replace(/\.[^/.]+$/, ext) : file + ext;
+
+interface DeckSpec {
+  takes?: Record<string, number>;
+  sub?: Record<string, DeckSpec>;
+  allowNoSub?: boolean;
+  silent?: string[];
+  require?: string[];
+  out?: string[];
+  outDefault?: string;
+  operandOut?: "first" | "second" | "last" | "all";
+  operandUnlessOut?: boolean;
+  operandSuffix?: string;
+  operandExt?: string;
+  requireOperand?: boolean;
+  silentSubs?: string[];
+}
+
+const DECK_COMMON: Record<string, number> = { help: 0, version: 0, verbose: 0, quiet: 0, debug: 0 };
+
+const deckTool = (spec: DeckSpec) => (args: string[]): string[] => {
+  if (deckAskingFirst(args)) return [];
+  const scan = deckScan(args, { ...DECK_COMMON, ...(spec.takes ?? {}) });
+  if (deckAsking(scan)) return [];
+  let operands = scan.operands;
+  let active = spec;
+  if (spec.sub) {
+    if (operands[0] !== undefined && (spec.silentSubs ?? []).includes(operands[0])) return [];
+    const sub = operands[0] !== undefined && Object.hasOwn(spec.sub, operands[0]) ? spec.sub[operands[0]] : undefined;
+    if (sub) { active = { ...spec, ...sub, sub: undefined }; operands = operands.slice(1); }
+    else if (!spec.allowNoSub) return [];
+  }
+  if ((active.silent ?? []).some((name) => deckFlag(scan, name))) return [];
+  if (active.require !== undefined
+    && !active.require.some((name) => deckFlag(scan, name) || deckNamed(scan, name).some(Boolean))) return [];
+  if (active.requireOperand && operands.length === 0) return [];
+  const out = deckNamed(scan, ...(active.out ?? [])).filter(Boolean);
+  let operandFiles: string[] = [];
+  if (!(active.operandUnlessOut && out.length)) {
+    const picked = active.operandOut === "first" ? operands.slice(0, 1)
+      : active.operandOut === "second" ? operands.slice(1, 2)
+      : active.operandOut === "last" ? operands.slice(-1)
+      : active.operandOut === "all" ? operands : [];
+    operandFiles = picked.map((file) => {
+      let name = file;
+      if (active.operandExt) name = deckSwapExt(name, active.operandExt);
+      if (active.operandSuffix && !name.endsWith(active.operandSuffix)) name += active.operandSuffix;
+      return name;
+    });
+  }
+  const files = [...out, ...operandFiles];
+  const resolved = deckTargets(files);
+  if (!resolved.length && !files.length && active.outDefault !== undefined) return deckTargets([active.outDefault]);
+  return resolved;
+};
+
+const deckEditor = (takes: Record<string, number> = {}) =>
+  deckTool({ takes, outDefault: ".", operandOut: "first" });
+
+const deckHere = (takes: Record<string, number> = {}) =>
+  deckTool({ takes, outDefault: "." });
+
+const deckSilent = (takes: Record<string, number> = {}) => deckTool({ takes });
+
+const deckConvert = (takes: Record<string, number> = {}) =>
+  deckTool({ takes, operandOut: "second" });
+
+const deckMarp = (args: string[]): string[] => {
+  if (deckAskingFirst(args)) return [];
+  const scan = deckScan(args, { ...DECK_COMMON, o: 1, output: 1, I: 1, "input-dir": 1,
+    c: 1, "config-file": 1, theme: 1, "theme-set": 1, template: 1, pdf: 0, pptx: 0,
+    html: 0, image: 0, images: 0, watch: 0, server: 0, preview: 0, "allow-local-files": 0 });
+  if (deckAsking(scan) || deckFlag(scan, "server")) return [];
+  const out = deckNamed(scan, "o", "output").filter(Boolean).at(-1);
+  if (out !== undefined) return deckTargets([out]);
+  const input = scan.operands[0];
+  if (input === undefined) {
+    return deckNamed(scan, "I", "input-dir").some(Boolean) ? deckTargets(["."]) : [];
+  }
+  const ext = deckFlag(scan, "pdf") ? ".pdf"
+    : deckFlag(scan, "pptx") ? ".pptx"
+    : deckFlag(scan, "image") || deckFlag(scan, "images") ? ".png" : ".html";
+  return deckTargets([deckSwapExt(input, ext)]);
+};
+
+const deckSlidev = (args: string[]): string[] => {
+  if (deckAskingFirst(args)) return [];
+  const scan = deckScan(args, { ...DECK_COMMON, o: 1, output: 1, out: 1, base: 1, theme: 1,
+    format: 1, port: 1, remote: 1, download: 0, dark: 0, "with-clicks": 0, "per-slide": 0 });
+  if (deckAsking(scan)) return [];
+  const sub = scan.operands[0];
+  if (sub === "build") {
+    const out = deckNamed(scan, "out", "o", "output").filter(Boolean).at(-1);
+    return deckTargets([out ?? "dist"]);
+  }
+  if (sub === "export") {
+    const out = deckNamed(scan, "output", "o", "out").filter(Boolean).at(-1);
+    if (out !== undefined) return deckTargets([out]);
+    const format = deckNamed(scan, "format").filter(Boolean).at(-1) ?? "pdf";
+    if (format === "png") return deckTargets(["slides-export"]);
+    return deckTargets([`slides-export.${format}`]);
+  }
+  if (sub === "format") return deckTargets([scan.operands[1] ?? "slides.md"]);
+  if (sub === "theme" && scan.operands[1] === "eject") return deckTargets(["theme"]);
+  return [];
+};
+
+const deckRevealMd = (args: string[]): string[] => {
+  if (deckAskingFirst(args)) return [];
+  const scan = deckScan(args, { ...DECK_COMMON, static: 1, print: 1, "print-size": 1,
+    "static-dirs": 1, theme: 1, highlightTheme: 1, port: 1, host: 1, watch: 0 });
+  if (deckAsking(scan)) return [];
+  const files: string[] = [];
+  const printed = deckNamed(scan, "print").filter(Boolean).at(-1);
+  if (printed !== undefined) files.push(printed);
+  const statics = deckNamed(scan, "static");
+  if (statics.length) files.push(statics.filter(Boolean).at(-1) ?? "_static");
+  return deckTargets(files);
+};
+
+const deckPresenterm = (args: string[]): string[] => {
+  if (deckAskingFirst(args)) return [];
+  const scan = deckScan(args, { ...DECK_COMMON, "export-pdf": 0, "export-html": 0,
+    present: 0, "validate-snippets": 0, "list-comment-commands": 0, config: 1, theme: 1 });
+  if (deckAsking(scan)) return [];
+  const input = scan.operands[0];
+  if (input === undefined) return [];
+  if (deckFlag(scan, "export-pdf")) return deckTargets([deckSwapExt(input, ".pdf")]);
+  if (deckFlag(scan, "export-html")) return deckTargets([deckSwapExt(input, ".html")]);
+  return [];
+};
+
+const DECK_TOOLS: Record<string, (args: string[]) => string[]> = {
+  marp: deckMarp,
+  "marp-cli": deckMarp,
+  slidev: deckSlidev,
+  "reveal-md": deckRevealMd,
+  presenterm: deckPresenterm,
+  decktape: deckConvert({ slides: 1, size: 1, pause: 1, "load-pause": 1, "chrome-arg": 1,
+    "chrome-path": 1, "buffer-time": 1, selector: 1 }),
+  hovercraft: deckConvert({ t: 1, template: 1, c: 1, css: 1, j: 1, js: 1 }),
+  rst2s5: deckConvert({}),
+  "rst2s5.py": deckConvert({}),
+  landslide: deckTool({ takes: { d: 1, destination: 1, t: 1, theme: 1, x: 1, extensions: 1,
+      o: 1, output: 1 }, out: ["d", "destination", "o", "output"],
+    outDefault: "presentation.html", requireOperand: true }),
+  cleaver: deckTool({ takes: { o: 1, output: 1, watch: 0 }, out: ["o", "output"],
+    operandOut: "first", operandExt: ".html", operandUnlessOut: true, requireOperand: true }),
+  pdfpc: deckTool({ takes: { d: 1, duration: 1, n: 1, notes: 1, c: 1, cache: 1,
+      "last-minutes": 1 }, operandOut: "first", operandSuffix: "pc", requireOperand: true }),
+  impress: deckEditor({}),
+  simpress: deckEditor({}),
+  calligrastage: deckEditor({}),
+  kpresenter: deckEditor({}),
+  ease: deckEditor({}),
+  pinpoint: deckHere({}),
+  impressive: deckHere({}),
+  keyjnote: deckHere({}),
+  pympress: deckHere({}),
+  dspdfviewer: deckHere({}),
+  mdp: deckSilent({}),
+  patat: deckSilent({}),
+  sent: deckSilent({}),
+  slides: deckSilent({}),
+  lookatme: deckSilent({}),
+  present: deckSilent({}),
+  tpp: deckSilent({}),
+};
+
+function deckName(verb: string): string {
+  const base = (verb.split("/").at(-1) ?? verb).replace(/@[^/]+$/, "");
+  if (/slidev/.test(verb)) return "slidev";
+  if (/marp/.test(verb)) return "marp";
+  if (/reveal-md/.test(verb)) return "reveal-md";
+  return base;
+}
+
+function deckWrites(words: string[]): string[] {
+  const command = deckCommand(words);
+  if (command[0] === "go" && command[1] === "run") {
+    const at = command.findIndex((word, i) => i > 1 && !word.startsWith("-"));
+    if (at !== -1) {
+      const name = deckName(command[at]!);
+      const tool = Object.hasOwn(DECK_TOOLS, name) ? DECK_TOOLS[name] : undefined;
+      if (tool) return deckTargets(tool(command.slice(at + 1)));
+    }
+    return [];
+  }
+  const name = deckName(command[0] ?? "");
+  const tool = Object.hasOwn(DECK_TOOLS, name) ? DECK_TOOLS[name] : undefined;
+  return deckTargets(tool ? tool(command.slice(1)) : []);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...deckWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
