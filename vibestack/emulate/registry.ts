@@ -963,7 +963,9 @@ function stripGradleComments(text: string, nested: boolean): string {
       while (i < text.length && text[i] !== "\n") { out += " "; i++; }
       i--;
     } else if (ch === "/" && next === "*") {
-      let depth = nested ? 0 : 1;
+      let depth = 1;
+      out += "  ";
+      i += 2;
       while (i < text.length) {
         if (nested && text[i] === "/" && text[i + 1] === "*") { depth++; out += "  "; i += 2; }
         else if (text[i] === "*" && text[i + 1] === "/") {
@@ -982,6 +984,30 @@ function stripGradleComments(text: string, nested: boolean): string {
   return out;
 }
 
+function gradleStringSpans(text: string): Array<readonly [number, number]> {
+  const spans: Array<readonly [number, number]> = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch !== '"' && ch !== "'") continue;
+    if (text.startsWith(ch.repeat(3), i)) {
+      const end = text.indexOf(ch.repeat(3), i + 3);
+      const stop = end === -1 ? text.length : end + 3;
+      spans.push([i, stop]);
+      i = stop - 1;
+      continue;
+    }
+    let j = i + 1;
+    while (j < text.length && text[j] !== "\n") {
+      if (text[j] === "\\") j++;
+      else if (text[j] === ch) break;
+      j++;
+    }
+    spans.push([i, Math.min(j + 1, text.length)]);
+    i = j;
+  }
+  return spans;
+}
+
 function parseGradleIncludedModules(root: string): string[] {
   const modules: string[] = [];
   const projectDirs = new Map<string, string>();
@@ -990,7 +1016,10 @@ function parseGradleIncludedModules(root: string): string[] {
     if (!fs.existsSync(filePath)) continue;
     try {
       const text = stripGradleComments(fs.readFileSync(filePath, "utf8"), name.endsWith(".kts"));
+      const stringSpans = gradleStringSpans(text);
+      const inString = (index: number): boolean => stringSpans.some(([start, stop]) => index > start && index < stop);
       for (const callMatch of text.matchAll(/\binclude\s*(?:\(([^)]*)\)|([^\r\n]+))/g)) {
+        if (inString(callMatch.index)) continue;
         const argList = callMatch[1] ?? callMatch[2] ?? "";
         for (const strMatch of argList.matchAll(/["']([^"']+)["']/g)) {
           const raw = strMatch[1]!.trim().replace(/^:+/, "");
@@ -1000,6 +1029,7 @@ function parseGradleIncludedModules(root: string): string[] {
         }
       }
       for (const dirMatch of text.matchAll(/\bproject\s*\(\s*["']([^"']+)["']\s*\)\s*\.\s*projectDir\s*=\s*(?:file|new\s+File|File)\s*\(\s*(?:rootDir\s*,\s*)?["']([^"']+)["']\s*\)/g)) {
+        if (inString(dirMatch.index)) continue;
         const raw = dirMatch[1]!.trim().replace(/^:+/, "");
         const rel = normalizeRelPosix(raw.replaceAll(":", "/"));
         const dir = normalizeRelPosix(dirMatch[2]!.trim());
