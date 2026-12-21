@@ -1,0 +1,108 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("swift package target path (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers Package.swift targets at a custom path", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-pkg-"));
+    try {
+      for (const dir of ["Modules/App", "Modules/Lib", "Modules/Old"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Main.swift"), "struct Main {}\n");
+      }
+      fs.writeFileSync(path.join(root, "Package.swift"), '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "X", targets: [\n  .executableTarget(name: "App", path: "Modules/App"),\n  .target(name: "Lib", dependencies: [], path: "Modules/Lib"),\n  // .target(name: "Old", path: "Modules/Old"),\n])\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers a target whose nested dependency call precedes its custom path", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-nested-"));
+    try {
+      for (const dir of ["Modules/App", "Modules/Lib", "Modules/Old"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Main.swift"), "struct Main {}\n");
+      }
+      for (const dir of ["Modules/Escape", "Modules/Abs"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Main.swift"), "struct Main {}\n");
+      }
+      fs.writeFileSync(path.join(root, "Package.swift"), '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "X", targets: [\n  .executableTarget(name: "App", dependencies: [.product(name: "Dep", package: "dep")], path: "Modules/App"),\n  .target(name: "Lib", dependencies: [.byName(name: "Helper")], path: "Modules/Lib"),\n  .target(name: "Escape", path: "Modules/../Modules/Escape"),\n  .target(name: "Abs", path: "' + path.join(root, "Modules", "Abs") + '"),\n  // .target(name: "Old", path: "Modules/Old"),\n])\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers custom-pathed test, plugin, and macro targets", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-test-target-"));
+    try {
+      for (const dir of ["Modules/AppTests", "Modules/Plugin", "Modules/Macro", "Modules/OldTests", "Modules/EscapeTests", "Modules/AbsTests"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Main.swift"), "struct Main {}\n");
+      }
+      fs.writeFileSync(path.join(root, "Package.swift"), '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "X", targets: [\n  .testTarget(name: "AppTests", dependencies: ["Lib"], path: "Modules/AppTests"),\n  .plugin(name: "P", capability: .buildTool(), path: "Modules/Plugin"),\n  .macro(name: "M", dependencies: [.product(name: "SwiftSyntaxMacros", package: "swift-syntax")], path: "Modules/Macro"),\n  .testTarget(name: "Escape", path: "Modules/../Modules/EscapeTests"),\n  .testTarget(name: "Abs", path: "' + path.join(root, "Modules", "AbsTests") + '"),\n  // .testTarget(name: "Old", path: "Modules/OldTests"),\n])\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("only a depth-one path label counts, through nested comments and string forms", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-depth-"));
+    try {
+      for (const dir of ["Modules/Lib", "Modules/Docs", "Modules/Raw", "Modules/Interp", "Modules/Trail", "Modules/Ghost", "Modules/Phantom"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Main.swift"), "struct Main {}\n");
+      }
+      fs.writeFileSync(path.join(root, "Package.swift"), '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "X", targets: [\n  .target(name: "Lib", dependencies: [.target(name: "Inner", path: "Modules/Ghost")], exclude: ["path: \\"Modules/Ghost\\""], path: "Modules/Lib"),\n  .target(name: "Docs", exclude: ["""\n    ) path: "Modules/Ghost"\n    """], path: "Modules/Docs"),\n  .target(name: "Raw", exclude: [#" ) path: "Modules/Ghost" "#], path: "Modules/Raw"),\n  .target(name: "Interp\\(foo(")"))", path: "Modules/Interp"),\n  /* outer /* inner */ .target(name: "Phantom", path: "Modules/Phantom") */\n  .target(name: "Trail", path: "Modules/Trail"), // .target(name: "Ghost", path: "Modules/Ghost")\n])\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(5);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("bounds interpolation nesting, recovers after an unterminated string, and pins closing hashes", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-recover-"));
+    try {
+      for (const dir of ["Modules/Lib", "Modules/Deep", "Modules/Raw"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "Main.swift"), "struct Main {}\n");
+      }
+      let deep = '"x"';
+      for (let n = 0; n < 100; n++) deep = '"\\(f(' + deep + '))"';
+      fs.writeFileSync(path.join(root, "Package.swift"), '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "X", targets: [\n  .target(name: "Broken", exclude: ["""\n    oops never closed\n  ], path: "Modules/Lib"),\n  .target(name: ' + deep + ', path: "Modules/Deep"),\n  .target(name: "Raw", exclude: [#" ) path: "Modules/Ghost" "##], path: #"Modules/Raw"##),\n])\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("does not scan a target path symlinked outside the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-outside-"));
+    try {
+      fs.mkdirSync(path.join(root, "Sources", "One"), { recursive: true });
+      fs.writeFileSync(path.join(root, "Sources", "One", "One.swift"), "public let x = 1\n");
+      fs.writeFileSync(path.join(outside, "Linked.swift"), "public let x = 1\n");
+      fs.symlinkSync(outside, path.join(root, "Sources", "Linked"), "dir");
+      fs.writeFileSync(path.join(root, "Package.swift"), 'let package = Package(name: "P", targets: [.target(name: "One", path: "Sources/One"), .target(name: "Linked", path: "Sources/Linked")])\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+  it("an out-of-range unicode escape drops only its own target", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-badesc-"));
+    try {
+      fs.mkdirSync(path.join(root, "Modules", "Lib"), { recursive: true });
+      fs.writeFileSync(path.join(root, "Modules", "Lib", "Main.swift"), "struct Main {}\n");
+      fs.writeFileSync(path.join(root, "Package.swift"), 'let package = Package(name: "P", targets: [.target(name: "Bad", path: "Modules/\\u{110000}"), .target(name: "Surr", path: "Modules/\\u{D800}"), .target(name: "Lib", path: "Modules/Lib")])\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
