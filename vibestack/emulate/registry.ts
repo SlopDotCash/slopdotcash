@@ -1172,7 +1172,7 @@ function parseMoonProjectDirs(root: string): string[] {
       const colon = findYamlMapColon(item, 1);
       if (colon < 0) continue;
       const key = unquoteYamlScalar(item.slice(0, colon));
-      const rawVal = item.slice(colon + 1).trim();
+      const rawVal = stripYamlAnchor(item.slice(colon + 1).trim());
       if (key === "globFormat") continue;
       if (key === "globs" && rawVal.startsWith("[") && rawVal.endsWith("]")) pushFlowList(rawVal);
       else if (key === "sources" && rawVal.startsWith("{") && rawVal.endsWith("}")) pushFlowMap(rawVal);
@@ -1246,12 +1246,13 @@ function parseMoonProjectDirs(root: string): string[] {
     const mapColon = itemMatch ? -1 : findYamlMapColon(trimmed, 0);
     const key = mapColon > 0 ? unquoteYamlScalar(trimmed.slice(0, mapColon)) : null;
     const keyVal = mapColon > 0 ? trimmed.slice(mapColon + 1).trim() : "";
-    if (key && (key === "globs" || key === "sources" || key === "globFormat") && (section === null || indent <= sectionIndent)) {
+    const sectionVal = stripYamlAnchor(keyVal);
+    if (key && (key === "globs" || key === "sources" || key === "globFormat") && (section === null || indent <= sectionIndent) && (key === "globFormat" || !sectionVal || sectionVal.startsWith("[") || sectionVal.startsWith("{"))) {
       section = key;
       sectionIndent = indent;
-      const sectionVal = stripYamlAnchor(keyVal);
       if (key === "globs" && sectionVal.startsWith("[") && sectionVal.endsWith("]")) pushFlowList(sectionVal);
       else if (key === "sources" && sectionVal.startsWith("{") && sectionVal.endsWith("}")) pushFlowMap(sectionVal);
+      else if ((sectionVal.startsWith("[") || sectionVal.startsWith("{")) && !yamlFlowClosed(sectionVal)) flowBuffer = sectionVal;
       continue;
     }
     if (section !== null && key && indent <= sectionIndent) {
@@ -1300,11 +1301,16 @@ function hasDirectPythonFiles(dirPath: string): boolean {
 
 function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
   const dirs = new Set<string>();
+  const realRoot = (() => { try { return fs.realpathSync(root); } catch { return root; } })();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (!fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) return;
+    let real: string;
+    try { real = fs.realpathSync(full); } catch { return; }
+    if (real !== realRoot && !real.startsWith(realRoot + path.sep)) return;
+    dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
