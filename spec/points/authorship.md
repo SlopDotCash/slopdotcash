@@ -68,7 +68,16 @@ ordinary rule. Outside October 2026 or the five projects the carry binding
 changes nothing. An ambiguous claim holds the commit for review. The absence
 of an eligible recipient holds attribution. A retained-copy binding is
 observed only from a [reference discussion](./referenceDiscussion.md) read
-from the census source with complete comment counts.
+from the census source with complete comment counts. Operator decision,
+21 December 2026: when that evidence cannot be read because the files to
+recover exceed the 256 MiB limit or GitHub answers that a diff takes too long
+to generate, and every closed, unmerged pull request the complete discussion
+names has the same permanent author ID as this pull request, whose author is
+eligible, no binding could name anyone else, so the source keeps the ordinary
+fallback instead of being held. It is not recorded for reuse and is read again
+by the next collection. An original by another or unknown author, any other
+failure, a finished read that shows a limitation and a `strict` collection are
+treated as before.
 
 ```quint
 pure def primaryRecipient(o: Observed): int = match o { | Seen(x) => if (x.linked and eligibleKind(x.kind) and x.actor > 0) x.actor else 0 | Unknown => 0 }
