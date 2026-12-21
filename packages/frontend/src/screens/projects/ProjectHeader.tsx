@@ -12,7 +12,8 @@ export type ProjectHeaderProps = {
 /** @throws {URIError} */
 function ownerAvatar(project: ProjectHeaderProps["project"]): string {
   const repository = project.repositories[0];
-  const owner = (repository?.aliases?.at(-1) ?? repository?.id ?? "").split("/")[0] ?? "";
+  const alias = repository?.aliases?.at(-1);
+  const owner = ((alias?.split("/")[0] ? alias : repository?.id) ?? "").split("/")[0] ?? "";
   return owner ? `https://avatars.githubusercontent.com/${encodeURIComponent(owner)}?size=96` : "";
 }
 
