@@ -273,11 +273,505 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface BuildSpec {
+  mode?: "option" | "never" | "cc" | "inplace" | "last" | "archive" | "jar" | "go";
+  subs?: Record<string, BuildSpec>;
+  outLong?: string[];
+  outShort?: string;
+  dirLong?: string[];
+  dirShort?: string;
+  extraLong?: string[];
+  extraShort?: string;
+  longValues?: string[];
+  shortValues?: string;
+  singleValues?: string[];
+  suppressLong?: string[];
+  suppressShort?: string;
+  suppressOpts?: string[];
+  defaultDir?: string;
+  derivedExt?: string;
+  stemDefault?: boolean;
+  stemBeside?: boolean;
+  stdoutDefault?: boolean;
+  inplaceSingle?: boolean;
+  requireShort?: string;
+  operandAt?: number;
+  operandDir?: boolean;
+  chdirShort?: string;
+  chdirLong?: string[];
+  projectLong?: string[];
+  projectShort?: string;
+  operandProject?: boolean;
+}
+
+const buildTable = (spec: BuildSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const CC: BuildSpec = { mode: "cc", outShort: "o", shortValues: "ILlxFTQ", singleValues: ["isystem", "iquote", "idirafter", "imacros", "include", "target", "arch", "std", "march", "mtune", "mabi", "mcpu", "Xcompiler", "Xlinker", "Xassembler", "Xpreprocessor"] };
+
+const BUILD: Record<string, BuildSpec> = Object.assign(Object.create(null), {
+  ...buildTable(CC, ["gcc", "g++", "cc", "c++", "clang", "clang++", "tcc", "icc", "icx", "icpc", "emcc", "em++", "nvcc", "hipcc", "dpcpp", "gfortran", "flang", "ifort", "ifx", "gccgo", "gdc", "zigcc"]),
+  ...buildTable({ outShort: "o", defaultDir: "a.out", longValues: ["output"], outLong: ["output"], shortValues: "Llyu", singleValues: ["oformat", "m", "plugin", "sysroot"] }, ["ld", "ld.lld", "lld", "gold", "mold", "ld64.lld", "wasm-ld"]),
+  ...buildTable({ mode: "archive" }, ["ar", "llvm-ar", "gcc-ar"]),
+  ...buildTable({ mode: "inplace", outShort: "o", outLong: ["output"], longValues: ["set-rpath", "add-rpath", "remove-rpath", "replace-needed", "add-needed", "remove-needed", "set-interpreter", "set-soname", "output"] }, ["ranlib", "llvm-ranlib", "gcc-ranlib", "strip", "llvm-strip", "patchelf"]),
+  ...buildTable({ mode: "last", inplaceSingle: true, shortValues: "OIF", longValues: ["output-target", "input-target", "only-section", "remove-section", "add-section", "set-section-flags", "change-section-address", "redefine-sym", "prefix-symbols", "keep-symbols", "strip-symbols", "add-symbol"] }, ["objcopy", "llvm-objcopy"]),
+  ...buildTable({ mode: "never" }, ["nm", "llvm-nm", "readelf", "llvm-readelf", "objdump", "llvm-objdump", "addr2line", "llvm-symbolizer", "c++filt", "size", "strings", "ldd", "java", "node", "php", "perl", "ruby", "lua", "Rscript"]),
+  ...buildTable({ outShort: "o", defaultDir: "a.out", shortValues: "mf", longValues: ["32", "64"] }, ["as", "llvm-mc"]),
+  ...buildTable({ outShort: "o", derivedExt: ".o", shortValues: "fFpiIlD", longValues: ["format", "include", "define", "prefix", "postfix", "listing", "depend"] }, ["nasm", "yasm"]),
+  ...buildTable({ outShort: "o", derivedExt: ".bc" }, ["llvm-as"]),
+  ...buildTable({ outShort: "o", derivedExt: ".wasm", longValues: ["debug-names"] }, ["wat2wasm"]),
+  ...buildTable({ outShort: "o", stdoutDefault: true, shortValues: "O", longValues: ["enable", "disable", "pass-arg"] }, ["wasm-opt", "wasm2wat", "wasm-as", "wasm-dis"]),
+  ...buildTable({ outShort: "o", outLong: ["out-dir", "out"], dirLong: ["out-dir"], longValues: ["crate-type", "crate-name", "edition", "emit", "target", "cfg", "extern", "codegen", "cap-lints", "remap-path-prefix", "error-format", "color", "sysroot"], shortValues: "LCl", stemDefault: true }, ["rustc"]),
+  ...buildTable({ longValues: ["manifest-path", "target-dir", "package", "features", "target", "color", "message-format", "jobs", "profile", "bin", "example", "test", "bench", "config"], shortValues: "pj", projectLong: ["manifest-path"], subs: {
+    build: { dirLong: ["target-dir"], defaultDir: "target" },
+    check: { dirLong: ["target-dir"], defaultDir: "target" },
+    test: { dirLong: ["target-dir"], defaultDir: "target" },
+    bench: { dirLong: ["target-dir"], defaultDir: "target" },
+    clippy: { dirLong: ["target-dir"], defaultDir: "target" },
+    doc: { dirLong: ["target-dir"], defaultDir: "target/doc" },
+    run: { dirLong: ["target-dir"], defaultDir: "target" },
+  } }, ["cargo"]),
+  ...buildTable({ longValues: ["tags", "ldflags", "gcflags", "asmflags", "mod", "modfile", "coverprofile", "cpuprofile", "memprofile", "trace", "o", "C", "exec", "run", "count", "timeout"], shortValues: "oC", chdirShort: "C", subs: {
+    build: { mode: "go", outShort: "o" },
+    install: { outShort: "o", stdoutDefault: true },
+    test: { outShort: "o", extraLong: ["coverprofile", "cpuprofile", "memprofile", "trace", "testlogfile"], stdoutDefault: true },
+    generate: { defaultDir: "." },
+  } }, ["go"]),
+  ...buildTable({ longValues: ["target", "opt", "scheduler", "gc", "tags", "o", "port", "baudrate", "serial"], shortValues: "o", subs: { build: { outShort: "o", stdoutDefault: true }, flash: { outShort: "o", stdoutDefault: true } } }, ["tinygo"]),
+  ...buildTable({ dirShort: "d", longValues: ["classpath", "class-path", "sourcepath", "bootclasspath", "extdirs", "endorseddirs", "processorpath", "processor", "release", "source", "target", "encoding", "module-path", "add-modules", "limit-modules", "patch-module"], shortValues: "cp", derivedExt: ".class" }, ["javac"]),
+  ...buildTable({ mode: "jar", longValues: ["file", "main-class", "manifest", "module-version", "hashes", "release", "date"], shortValues: "C" }, ["jar"]),
+  ...buildTable({ dirLong: ["output"], longValues: ["add-modules", "module-path", "launcher", "compress", "endian", "vm", "release-info", "exclude-files", "exclude-resources", "strip-native-commands", "strip-debug", "no-header-files", "no-man-pages", "bind-services", "limit-modules", "suggest-providers"], stdoutDefault: true }, ["jlink"]),
+  ...buildTable({ dirLong: ["dest"], longValues: ["input", "main-jar", "main-class", "name", "type", "app-version", "vendor", "copyright", "description", "icon", "arguments", "java-options", "runtime-image", "temp", "resource-dir", "install-dir"], defaultDir: "." }, ["jpackage"]),
+  ...buildTable({ longValues: ["classpath", "class-path", "sourcepath", "jdk-home", "jvm-target", "api-version", "language-version", "module-name", "friend-paths", "opt-in", "P", "Xplugin", "Xallow-unstable-dependencies", "Xuse-14-inline-classes-mangling"], dirShort: "d", defaultDir: "." }, ["kotlinc", "kotlinc-jvm"]),
+  ...buildTable({ dirShort: "d", longValues: ["classpath", "sourcepath", "bootclasspath", "extdirs", "encoding", "target", "release", "opt", "deprecation", "feature", "language", "source", "outdir", "d"], derivedExt: ".class" }, ["scalac"]),
+  ...buildTable({ dirShort: "d", longValues: ["classpath", "encoding", "sourcepath", "configscript", "indy", "jointCompilationOptions"], derivedExt: ".class" }, ["groovyc"]),
+  ...buildTable({ longValues: ["config", "output", "project", "solution", "framework", "runtime", "source", "verbosity", "nologo", "property", "p", "restore", "no-restore", "self-contained", "os", "arch"], shortValues: "cop", operandProject: true, subs: {
+    build: { outLong: ["output", "artifacts-path"], outShort: "o", defaultDir: "bin" },
+    publish: { outLong: ["output", "artifacts-path"], outShort: "o", defaultDir: "bin" },
+    pack: { outLong: ["output", "artifacts-path"], outShort: "o", defaultDir: "bin" },
+    test: { outLong: ["output", "artifacts-path"], outShort: "o", defaultDir: "bin" },
+  } }, ["dotnet"]),
+  ...buildTable({ singleValues: ["out", "target", "reference", "r", "define", "d", "platform", "langversion", "main", "keyfile", "doc", "nowarn", "warn", "optimize", "debug", "checked"], outLong: ["out"], stemDefault: true }, ["csc", "mcs", "dmcs"]),
+  ...buildTable({ outLong: ["out"], longValues: ["target", "reference", "define", "platform", "langversion", "main", "keyfile", "doc", "nowarn", "warn", "optimize", "debug", "checked", "lib", "nologo"], stemDefault: true }, ["fsharpc", "fsc"]),
+  ...buildTable({ outShort: "o", longValues: ["target", "sdk", "module-name", "module-link-name", "emit-module-path", "emit-objc-header-path", "import-objc-header", "F", "I", "L", "l", "Xcc", "Xlinker", "Xfrontend", "swift-version", "num-threads"], shortValues: "FILl", stemDefault: true }, ["swiftc"]),
+  ...buildTable({ longValues: ["package-path", "build-path", "scratch-path", "configuration", "product", "target", "triple", "sdk", "toolchain", "destination", "jobs", "enable-test-discovery", "sanitize", "arch", "xcconfig"], shortValues: "cj", subs: {
+    build: { dirLong: ["build-path", "scratch-path"], defaultDir: ".build" },
+    test: { dirLong: ["build-path", "scratch-path"], defaultDir: ".build" },
+    run: { dirLong: ["build-path", "scratch-path"], defaultDir: ".build" },
+  } }, ["swift"]),
+  ...buildTable({ dirLong: ["derivedDataPath", "archivePath"], longValues: ["project", "workspace", "scheme", "configuration", "sdk", "destination", "derivedDataPath", "archivePath", "exportPath", "exportOptionsPlist", "resultBundlePath", "jobs", "toolchain", "xcconfig", "target", "alltargets"], shortValues: "j", stdoutDefault: true }, ["xcodebuild"]),
+  ...buildTable({ outShort: "o", dirLong: ["outputdir", "odir", "hidir", "stubdir", "dumpdir"], longValues: ["package", "package-id", "package-env", "hide-package", "trust", "distrust", "ignore-package", "plugin-opt", "ghc-options", "outputdir", "odir", "hidir", "stubdir", "dumpdir", "o", "output"], shortValues: "LliI", stemDefault: true }, ["ghc"]),
+  ...buildTable({ longValues: ["builddir", "project-file", "project-dir", "package-env", "compiler", "with-compiler", "with-hc", "with-ghc", "ghc-options", "haddock-options", "jobs", "constraint", "preference", "allow-newer"], shortValues: "j", subs: {
+    build: { dirLong: ["builddir"], defaultDir: "dist-newstyle" },
+    test: { dirLong: ["builddir"], defaultDir: "dist-newstyle" },
+    bench: { dirLong: ["builddir"], defaultDir: "dist-newstyle" },
+    haddock: { dirLong: ["builddir"], defaultDir: "dist-newstyle" },
+  } }, ["cabal"]),
+  ...buildTable({ longValues: ["stack-yaml", "work-dir", "jobs", "ghc-options", "flag", "package", "resolver", "compiler", "system-ghc", "install-ghc", "arch", "os", "docker", "nix"], shortValues: "j", subs: {
+    build: { dirLong: ["work-dir"], defaultDir: ".stack-work" },
+    test: { dirLong: ["work-dir"], defaultDir: ".stack-work" },
+    bench: { dirLong: ["work-dir"], defaultDir: ".stack-work" },
+    haddock: { dirLong: ["work-dir"], defaultDir: ".stack-work" },
+  } }, ["stack"]),
+  ...buildTable({ outShort: "o", longValues: ["I", "cc", "cclib", "ccopt", "output-obj", "output-complete-obj", "output-complete-exe", "runtime-variant", "use-runtime", "use-prims", "prims", "dllpath", "make-runtime", "make-complete-lib", "make-complete-exe", "pack"], shortValues: "I", derivedExt: ".cmo" }, ["ocamlc"]),
+  ...buildTable({ outShort: "o", longValues: ["I", "cc", "cclib", "ccopt", "output-obj", "output-complete-obj", "output-complete-exe", "runtime-variant", "use-runtime", "use-prims", "prims", "dllpath", "make-runtime", "make-complete-lib", "make-complete-exe", "pack"], shortValues: "I", derivedExt: ".cmx" }, ["ocamlopt"]),
+  ...buildTable({ longValues: ["root", "profile", "build-dir", "only-packages", "display", "promotion-file", "diff-command", "workspace", "context", "instrument-with", "always-show-command-line", "show-output", "trace-file", "config-file", "config", "pkg-config-path"], subs: {
+    build: { dirLong: ["build-dir"], defaultDir: "_build" },
+    test: { dirLong: ["build-dir"], defaultDir: "_build" },
+    runtest: { dirLong: ["build-dir"], defaultDir: "_build" },
+  } }, ["dune"]),
+  ...buildTable({ longValues: ["I", "pa", "o", "outdir", "bin_opt_info", "debug_info", "native", "no_code_generation", "warnings_as_errors", "warn_error_list", "warn_missing_spec", "warn_unused_vars", "warn_unused_import", "warn_obsolete_guard", "warn_export_all", "warn_export_vars"], dirShort: "o", derivedExt: ".beam" }, ["erlc"]),
+  ...buildTable({ dirShort: "o", longValues: ["ignore-module-conflict", "warnings-as-errors", "no-prune-code-paths", "no-optional-deps", "verbose", "compiler-opts"], defaultDir: "." }, ["elixirc"]),
+  ...buildTable({ longValues: ["profile", "as", "dir", "config", "jobs", "keep-going", "verbose", "quiet", "color", "warnings-as-errors", "no-prune-code-paths", "no-optional-deps", "no-archives-check", "no-deps-check", "no-checkout-deps", "no-symlink-deps"], subs: {
+    compile: { defaultDir: "_build" },
+    escriptize: { defaultDir: "_build" },
+    release: { defaultDir: "_build" },
+    eunit: { defaultDir: "_build" },
+    ct: { defaultDir: "_build" },
+  } }, ["rebar3"]),
+  ...buildTable({ longValues: ["warnings-as-errors", "force", "parallel", "verbose", "quiet", "color", "no-prune-code-paths", "no-optional-deps", "no-archives-check", "no-deps-check", "no-checkout-deps", "no-symlink-deps", "no-update-deps", "no-upgrade-deps", "no-fetch-deps", "no-compile-deps"], subs: {
+    compile: { defaultDir: "_build" },
+    test: { defaultDir: "_build" },
+    "escript.build": { defaultDir: "." },
+    release: { defaultDir: "_build" },
+  } }, ["mix"]),
+  ...buildTable({ longValues: ["target", "warnings-as-errors", "no-print-progress", "package", "module", "out", "path", "compiler", "mode", "runtime", "erlang", "javascript", "deno", "node", "bun"], subs: {
+    build: { defaultDir: "build" },
+    test: { defaultDir: "build" },
+    run: { defaultDir: "build" },
+    check: { defaultDir: "build" },
+  } }, ["gleam"]),
+  ...buildTable({ longValues: ["prefix", "libdir", "includedir", "bindir", "datadir", "mandir", "infodir", "sysconfdir", "localstatedir", "sharedstatedir", "runstatedir", "oldincludedir", "docdir", "htmldir", "dvidir", "pdfdir"], subs: {
+    build: { dirLong: ["prefix"], defaultDir: "zig-out" },
+    test: { dirLong: ["prefix"], defaultDir: ".zig-cache" },
+    "build-exe": { longValues: ["femit-bin", "femit-asm", "femit-llvm-ir", "femit-llvm-bc", "femit-h", "femit-docs", "name", "target", "mcpu", "ofmt", "O", "mod", "dep", "pkg-begin", "pkg-end", "main-pkg-path"], outLong: ["femit-bin"], stemDefault: true, suppressLong: ["fno-emit-bin"] },
+    "build-lib": { longValues: ["femit-bin", "name", "target", "mcpu", "ofmt", "O"], outLong: ["femit-bin"], stemDefault: true },
+    "build-obj": { longValues: ["femit-bin", "name", "target", "mcpu", "ofmt", "O"], outLong: ["femit-bin"], derivedExt: ".o" },
+    cc: CC,
+    "c++": CC,
+  } }, ["zig"]),
+  ...buildTable({ longValues: ["out", "outdir", "nimcache", "path", "define", "d", "opt", "cpu", "os", "cc", "gcc.exe", "gcc.linkerexe", "clang.exe", "clang.linkerexe", "vcc.exe", "vcc.linkerexe"], outLong: ["out"], dirLong: ["outdir"], stemDefault: true, stemBeside: true, subs: {
+    c: { outLong: ["out"], dirLong: ["outdir"], stemDefault: true, stemBeside: true },
+    compile: { outLong: ["out"], dirLong: ["outdir"], stemDefault: true, stemBeside: true },
+    cpp: { outLong: ["out"], dirLong: ["outdir"], stemDefault: true, stemBeside: true },
+    js: { outLong: ["out"], dirLong: ["outdir"], derivedExt: ".js" },
+  } }, ["nim"]),
+  ...buildTable({ longValues: ["output", "o", "release", "debug", "no-debug", "single-module", "threads", "target", "mcpu", "mattr", "link-flags", "define", "D", "prelude", "warnings", "error-trace"], shortValues: "oD", subs: {
+    build: { outShort: "o", stemDefault: true },
+    docs: { dirLong: ["output"], defaultDir: "docs" },
+  } }, ["crystal"]),
+  ...buildTable({ singleValues: ["of", "od", "op", "oq", "ox", "Xf", "X", "I", "J", "L", "P", "version", "debug", "release", "unittest", "cov"], outLong: ["of"], dirLong: ["od"], stemDefault: true }, ["dmd", "ldc2", "ldmd2"]),
+  ...buildTable({ outShort: "o", longValues: ["pkg", "girdir", "vapidir", "metadatadir", "target-glib", "profile", "cc", "cc-options", "Xcc", "Xlinker", "define", "D", "enable-experimental", "enable-experimental-non-null", "enable-gobject-tracing", "enable-mem-profiler"], shortValues: "oD", stemDefault: true }, ["valac"]),
+  ...buildTable({ outShort: "o", longValues: ["o", "output", "prod", "debug", "g", "cg", "shared", "static", "cc", "cflags", "ldflags", "define", "d", "os", "arch", "target"], shortValues: "od", stemDefault: true, stemBeside: true }, ["v"]),
+  ...buildTable({ longValues: ["out", "o", "target", "microarch", "opt", "debug", "release", "sanitize", "define", "collection", "extra-linker-flags", "extra-assembler-flags", "build-mode", "no-bounds-check", "no-type-assert", "no-crt"], outLong: ["out"], subs: {
+    build: { outLong: ["out"], stemDefault: true },
+    run: { outLong: ["out"], stemDefault: true },
+    test: { outLong: ["out"], stemDefault: true },
+    check: { mode: "never" },
+  } }, ["odin"]),
+  ...buildTable({ outLong: ["outDir", "outFile", "declarationDir", "tsBuildInfoFile"], dirLong: ["outDir", "declarationDir"], longValues: ["project", "p", "target", "module", "moduleResolution", "lib", "types", "typeRoots", "rootDir", "baseUrl", "paths", "jsx", "sourceMap", "inlineSourceMap", "declaration", "emitDeclarationOnly"], shortValues: "p", suppressLong: ["noEmit", "showConfig"], derivedExt: ".js" }, ["tsc"]),
+  ...buildTable({ outLong: ["outfile", "outdir", "metafile"], dirLong: ["outdir"], longValues: ["bundle", "format", "platform", "target", "external", "loader", "define", "alias", "banner", "footer", "global-name", "main-fields", "conditions", "resolve-extensions", "tsconfig", "log-level"], stdoutDefault: true, suppressLong: ["analyze"] }, ["esbuild"]),
+  ...buildTable({ outLong: ["file", "dir", "output.file", "output.dir"], outShort: "o", dirShort: "d", longValues: ["config", "c", "format", "f", "name", "n", "globals", "g", "external", "e", "plugin", "p", "input", "i", "output", "sourcemap"], shortValues: "cfngepi", stdoutDefault: true }, ["rollup"]),
+  ...buildTable({ outLong: ["output-path", "output-filename"], dirLong: ["output-path"], longValues: ["config", "c", "mode", "env", "entry", "output-path", "output-filename", "output-public-path", "output-library", "output-library-target", "output-chunk-filename", "output-asset-module-filename", "devtool", "target", "watch", "w"], shortValues: "c", defaultDir: "dist", suppressLong: ["serve"] }, ["webpack"]),
+  ...buildTable({ longValues: ["config", "c", "base", "mode", "m", "logLevel", "l", "clearScreen", "debug", "d", "filter", "f", "host", "port", "strictPort", "https"], shortValues: "cmldf", subs: {
+    build: { dirLong: ["outDir"], defaultDir: "dist" },
+  } }, ["vite"]),
+  ...buildTable({ longValues: ["dist-dir", "public-url", "target", "log-level", "cache-dir", "config", "mode", "profile", "detailed-report", "reporter", "feature-flag", "env", "no-cache", "no-minify", "no-scope-hoist", "no-content-hash"], shortValues: "p", subs: {
+    build: { dirLong: ["dist-dir"], defaultDir: "dist" },
+    watch: { dirLong: ["dist-dir"], defaultDir: "dist" },
+  } }, ["parcel"]),
+  ...buildTable({ outLong: ["out-dir", "out-file"], dirLong: ["out-dir"], outShort: "o", dirShort: "d", longValues: ["config-file", "filename", "source-file-name", "source-root", "source-maps", "ignore", "only", "extensions", "copy-files", "include-dotfiles", "watch", "quiet", "verbose", "retain-lines", "compact", "minified"], stdoutDefault: true }, ["babel"]),
+  ...buildTable({ outLong: ["out-dir"], dirLong: ["out-dir"], outShort: "o", dirShort: "d", longValues: ["config-file", "filename", "source-file-name", "source-root", "source-maps", "ignore", "only", "extensions", "copy-files", "watch", "quiet", "verbose", "log-watch-compilation", "is-module", "module", "script"], stdoutDefault: true }, ["swc"]),
+  ...buildTable({ outLong: ["out-dir", "outDir"], dirLong: ["out-dir", "outDir"], longValues: ["format", "target", "platform", "entry", "config", "tsconfig", "external", "noExternal", "dts", "sourcemap", "minify", "clean", "splitting", "treeshake", "legacy-output", "cjsInterop"], defaultDir: "dist" }, ["tsup"]),
+  ...buildTable({ outShort: "o", longValues: ["debug", "standalone", "s", "node", "no-browser-field", "browser-field", "ignore-missing", "transform", "t", "global-transform", "g", "plugin", "p", "external", "x", "require"], shortValues: "stgpxrueo", stdoutDefault: true }, ["browserify", "watchify"]),
+  ...buildTable({ outShort: "o", longValues: ["compress", "c", "mangle", "m", "output", "o", "source-map", "toplevel", "name-cache", "ie8", "safari10", "module", "wrap", "enclose", "keep-fnames", "keep-classnames"], shortValues: "cmobfd", stdoutDefault: true }, ["terser", "uglifyjs"]),
+  ...buildTable({ outLong: ["js_output_file"], longValues: ["js", "js_output_file", "compilation_level", "warning_level", "language_in", "language_out", "externs", "define", "D", "entry_point", "dependency_mode", "module_resolution", "process_common_js_modules", "transform_amd_modules", "angular_pass", "polymer_pass"], shortValues: "D", stdoutDefault: true }, ["closure-compiler", "google-closure-compiler"]),
+  ...buildTable({ longValues: ["outdir", "outfile", "target", "format", "external", "packages", "splitting", "minify", "sourcemap", "root", "entrypoints", "public-path", "env", "define", "loader", "banner"], subs: {
+    build: { outLong: ["outfile"], dirLong: ["outdir"], stdoutDefault: true },
+  } }, ["bun"]),
+  ...buildTable({ longValues: ["output", "o", "target", "config", "import-map", "lock", "vendor", "no-remote", "cached-only", "reload", "unstable", "allow-all", "allow-env", "allow-ffi", "allow-hrtime", "allow-net"], shortValues: "o", subs: {
+    compile: { outLong: ["output"], outShort: "o", stemDefault: true },
+    bundle: { mode: "last", stdoutDefault: true },
+  } }, ["deno"]),
+  ...buildTable({ longValues: ["out-dir", "target", "mode", "scope", "weak-refs", "reference-types", "multivalue", "bulk-memory", "threads", "simd", "relaxed-simd", "exception-handling", "gc", "function-references", "tail-call", "extended-const"], subs: {
+    build: { dirLong: ["out-dir"], defaultDir: "pkg" },
+    pack: { dirLong: ["out-dir"], defaultDir: "pkg" },
+    test: { dirLong: ["out-dir"], defaultDir: "pkg" },
+  } }, ["wasm-pack"]),
+  ...buildTable({ longValues: ["dist", "release", "public-url", "filehash", "root-certificate", "tls-key-path", "tls-cert-path", "address", "port", "open", "no-autoreload", "watch", "offline", "frozen", "locked", "config"], subs: {
+    build: { dirLong: ["dist"], defaultDir: "dist" },
+    serve: { dirLong: ["dist"], defaultDir: "dist" },
+    watch: { dirLong: ["dist"], defaultDir: "dist" },
+  } }, ["trunk"]),
+  ...buildTable({ longValues: ["experimental-https", "experimental-https-key", "experimental-https-cert", "experimental-https-ca", "turbo", "turbopack", "webpack", "debug", "profile", "experimental-build-mode", "experimental-app-only", "experimental-debug-memory-usage", "experimental-upload-trace", "experimental-next-config-strip-types", "experimental-cpu-prof", "experimental-test-mode"], subs: {
+    build: { defaultDir: ".next" },
+  } }, ["next"]),
+  ...buildTable({ longValues: ["preset", "dotenv", "logLevel", "cwd", "rootDir", "srcDir", "buildDir", "modulesDir", "workspaceDir", "alias", "extensions", "ignore", "ignorePrefix", "ignoreOptions", "watch", "watchers"], subs: {
+    build: { defaultDir: ".output" },
+    generate: { defaultDir: ".output" },
+    prepare: { defaultDir: ".nuxt" },
+  } }, ["nuxt", "nuxi"]),
+  ...buildTable({ mode: "last", stdoutDefault: true, longValues: ["load-path", "style", "source-map", "embed-source-map", "embed-sources", "error-css", "update", "watch", "poll", "stop-on-error", "interactive", "color", "no-color", "unicode", "trace", "quiet"], shortValues: "I" }, ["sass", "scss"]),
+  ...buildTable({ mode: "last", stdoutDefault: true, longValues: ["include-path", "source-map", "source-map-rootpath", "source-map-basepath", "source-map-include-source", "source-map-inline", "source-map-url", "source-map-map-inline", "rootpath", "relative-urls", "strict-imports", "insecure", "no-js", "lint", "clean-css", "compress"], shortValues: "I" }, ["lessc"]),
+  ...buildTable({ outLong: ["out"], dirShort: "o", longValues: ["out", "compress", "watch", "sourcemap", "include", "I", "use", "u", "define", "D", "import", "i", "prefix", "P", "css", "c"], shortValues: "oIuDiPc", stdoutDefault: true }, ["stylus"]),
+  ...buildTable({ outLong: ["output", "dir"], outShort: "o", dirShort: "d", longValues: ["config", "c", "use", "u", "parser", "syntax", "stringifier", "map", "no-map", "ext", "base", "replace", "r", "verbose", "w", "watch"], shortValues: "cuodrw", stdoutDefault: true }, ["postcss"]),
+  ...buildTable({ outLong: ["output", "o"], outShort: "o", longValues: ["input", "i", "output", "o", "config", "c", "postcss", "p", "content", "minify", "m", "watch", "w", "poll", "help", "version"], shortValues: "iocpmw", stdoutDefault: true }, ["tailwindcss"]),
+  ...buildTable({ outLong: ["output-file", "o"], outShort: "o", longValues: ["minify", "bundle", "sourcemap", "targets", "drafts", "custom-media", "custom-selectors", "nesting", "is-selector", "logical-properties", "colors", "alpha-colors", "color-function", "clamp", "lab-colors", "oklab-colors"], stdoutDefault: true }, ["lightningcss"]),
+  ...buildTable({ outLong: ["output-dir", "compile-dir", "output", "o"], dirShort: "o", longValues: ["compile", "compile-dir", "output-dir", "output", "o", "bare", "map", "no-header", "watch", "w", "print", "p", "stdio", "s", "interactive", "i"], shortValues: "owpsiejrt", requireShort: "c", derivedExt: ".js" }, ["coffee"]),
+  ...buildTable({ longValues: ["output", "optimize", "debug", "docs", "report", "compiler", "elm-version", "package", "packages", "source-directories", "test-dependencies", "dependencies", "exact-dependencies", "elm-home", "elm-stuff", "elm-json"], subs: {
+    make: { outLong: ["output"], defaultDir: "index.html" },
+  } }, ["elm"]),
+  ...buildTable({ longValues: ["output", "o", "comments", "censor-lib", "censor-code", "no-prefix", "prefix", "verbose", "quiet", "silent", "dry-run", "check", "test", "run", "eval"], shortValues: "o", subs: {
+    compile: { dirLong: ["output"], dirShort: "o", defaultDir: "output" },
+  } }, ["purs"]),
+  ...buildTable({ longValues: ["output", "source-maps", "comments", "censor-lib", "censor-code", "no-prefix", "prefix"], subs: {
+    build: { defaultDir: "output" },
+    test: { defaultDir: "output" },
+    run: { defaultDir: "output" },
+    bundle: { outLong: ["output"], stdoutDefault: true },
+  } }, ["spago"]),
+  ...buildTable({ longValues: ["R", "Q", "I", "load", "require", "top", "batch", "verbose", "quiet", "silent", "dry-run", "check", "test", "run", "eval"], shortValues: "RQI", derivedExt: ".vo" }, ["coqc"]),
+  ...buildTable({ outShort: "o", longValues: ["f", "o", "R", "Q", "I", "load", "require", "top", "batch"], shortValues: "foRQI", defaultDir: "Makefile" }, ["coq_makefile"]),
+  ...buildTable({ outShort: "o", longValues: ["root", "D", "o", "c", "deps", "print-prefix", "print-libdir"], shortValues: "Doc", stdoutDefault: true }, ["lean"]),
+  ...buildTable({ longValues: ["dir", "d", "file", "f", "config", "root", "package", "target", "jobs", "verbose", "quiet", "silent", "dry-run", "check", "test", "run"], shortValues: "df", subs: {
+    build: { defaultDir: ".lake" },
+    test: { defaultDir: ".lake" },
+    exe: { defaultDir: ".lake" },
+  } }, ["lake"]),
+  ...buildTable({ outShort: "o", longValues: ["o", "output", "debug", "release", "optimize", "verbose", "quiet", "silent", "dry-run", "check", "test", "run", "eval"], shortValues: "o", stemDefault: true, stemBeside: true }, ["fpc", "ppcx64", "ppc386"]),
+  ...buildTable({ outShort: "o", longValues: ["o", "output", "debug", "release", "optimize", "verbose", "quiet", "silent", "dry-run", "check", "test", "run", "eval"], shortValues: "o", stemDefault: true }, ["gnatmake"]),
+  ...buildTable({ longValues: ["P", "X", "j", "v", "q", "s", "n", "f", "c", "l", "a", "b", "d", "e", "g", "h"], shortValues: "PXj", defaultDir: "obj" }, ["gprbuild"]),
+  ...buildTable({ outShort: "o", longValues: ["o", "output", "debug", "release", "optimize", "verbose", "quiet", "silent", "dry-run", "check", "test", "run", "eval"], shortValues: "o", defaultDir: "luac.out" }, ["luac", "luajit"]),
+  ...buildTable({ outShort: "o", longValues: ["o", "output", "debug", "release", "optimize", "verbose", "quiet", "silent", "dry-run", "check", "test", "run", "eval"], shortValues: "o", derivedExt: ".mrb" }, ["mrbc"]),
+  ...buildTable({ outShort: "o", longValues: ["o", "output", "debug", "release", "optimize", "verbose", "quiet", "silent", "dry-run", "check", "test", "run", "eval"], shortValues: "o", defaultDir: "a.out" }, ["pp"]),
+  ...buildTable({ operandDir: true, longValues: ["d", "ddir", "f", "force", "q", "quiet", "l", "legacy", "b", "invalidation-mode", "j", "jobs", "x", "exclude", "i", "include"], shortValues: "dfqlbjxispeo" }, ["compileall"]),
+  ...buildTable({ outShort: "o", longValues: ["o", "output", "debug", "release", "optimize", "verbose", "quiet", "silent", "dry-run", "check", "test", "run", "eval"], shortValues: "o", derivedExt: ".c" }, ["cython", "cythonize"]),
+  ...buildTable({ dirLong: ["output-dir"], longValues: ["output-dir", "output-filename", "mode", "standalone", "onefile", "module", "package", "include-package", "include-module", "include-plugin", "enable-plugin", "disable-plugin", "nofollow-import-to", "follow-import-to", "follow-imports", "show-progress"], defaultDir: "." }, ["nuitka"]),
+  ...buildTable({ dirLong: ["distpath"], longValues: ["distpath", "workpath", "specpath", "name", "n", "onefile", "F", "onedir", "D", "spec-file", "a", "ascii", "clean", "log-level", "upx-dir", "noupx"], shortValues: "nFDacwispr", defaultDir: "dist" }, ["pyinstaller", "PyInstaller"]),
+  ...buildTable({ outShort: "o", longValues: ["o", "output", "console-script", "c", "entry-point", "e", "python", "p", "site-packages", "s", "compressed", "no-compress", "preamble", "root", "build-id", "no-build-id"], shortValues: "oceps", stdoutDefault: true }, ["shiv"]),
+  ...buildTable({ outShort: "o", longValues: ["o", "output", "python", "p", "main", "m", "compress", "c", "help", "version", "verbose", "quiet", "silent", "dry-run", "check", "test"], shortValues: "opm", derivedExt: ".pyz" }, ["zipapp"]),
+  ...buildTable({ longValues: ["C", "f", "file", "makefile", "j", "jobs", "l", "load-average", "o", "old-file", "assume-old", "W", "what-if", "new-file", "assume-new", "I"], shortValues: "CfjloWIBstwOrRpEVh", chdirShort: "C", suppressShort: "nq", suppressLong: ["dry-run", "just-print", "recon", "question", "print-data-base", "print-targets"], defaultDir: "." }, ["make", "gmake", "bmake", "nmake"]),
+  ...buildTable({ longValues: ["C", "f", "file", "j", "jobs", "l", "load-average", "k", "keep-going", "n", "dry-run", "t", "tool", "d", "debug", "v"], shortValues: "Cfjlktdvh", chdirShort: "C", suppressShort: "n", suppressLong: ["dry-run"], suppressOpts: ["t"], defaultDir: "." }, ["ninja", "samu"]),
+  ...buildTable({ dirLong: ["build", "B", "install-prefix", "prefix"], dirShort: "B", longValues: ["S", "B", "G", "T", "A", "D", "U", "C", "build", "install", "open", "find-package", "graphviz", "system-information", "log-level", "preset"], shortValues: "SBGTADUCjtvh", defaultDir: "." }, ["cmake"]),
+  ...buildTable({ longValues: ["C", "prefix", "libdir", "includedir", "bindir", "datadir", "mandir", "infodir", "sysconfdir", "localstatedir", "sharedstatedir", "runstatedir", "oldincludedir", "docdir", "htmldir", "dvidir"], shortValues: "C", subs: {
+    setup: { operandAt: 0 },
+    configure: { operandAt: 0 },
+    compile: { dirShort: "C", defaultDir: "." },
+    test: { dirShort: "C", defaultDir: "." },
+    install: { dirLong: ["destdir"], defaultDir: "." },
+  } }, ["meson"]),
+  ...buildTable({ longValues: ["file", "f", "pom-file", "settings", "s", "global-settings", "gs", "toolchains", "t", "define", "D", "property", "activate-profiles", "P", "offline", "o"], shortValues: "fstDPoUCcbeXVvh", projectLong: ["file", "pom-file"], projectShort: "f", subs: {
+    compile: { defaultDir: "target" },
+    test: { defaultDir: "target" },
+    package: { defaultDir: "target" },
+    verify: { defaultDir: "target" },
+    install: { defaultDir: "target" },
+    deploy: { defaultDir: "target" },
+  } }, ["mvn", "mvnw"]),
+  ...buildTable({ longValues: ["project-dir", "p", "settings-file", "c", "build-file", "b", "init-script", "I", "gradle-user-home", "g", "offline", "parallel", "max-workers", "configure-on-demand", "build-cache", "no-build-cache"], shortValues: "pcbIgxtqidsSvh", projectLong: ["project-dir"], projectShort: "p", suppressLong: ["dry-run"], suppressShort: "m", subs: {
+    build: { defaultDir: "build" },
+    assemble: { defaultDir: "build" },
+    test: { defaultDir: "build" },
+    check: { defaultDir: "build" },
+    jar: { defaultDir: "build" },
+    war: { defaultDir: "build" },
+    ear: { defaultDir: "build" },
+    bootJar: { defaultDir: "build" },
+    bootWar: { defaultDir: "build" },
+  } }, ["gradle", "gradlew"]),
+  ...buildTable({ longValues: ["sbt-dir", "sbt-boot", "sbt-global", "sbt-ivy", "ivy", "mem", "debug", "verbose", "quiet", "silent", "dry-run", "check", "test", "run", "eval", "playground"], subs: {
+    compile: { defaultDir: "target" },
+    test: { defaultDir: "target" },
+    package: { defaultDir: "target" },
+    assembly: { defaultDir: "target" },
+    publishLocal: { defaultDir: "target" },
+  } }, ["sbt"]),
+  ...buildTable({ longValues: ["home", "j", "jobs", "keep-going", "k", "offline", "bsp", "interactive", "i", "help", "h", "version", "v", "verbose", "quiet", "silent"], shortValues: "jkihv", defaultDir: "out" }, ["mill", "millw"]),
+  ...buildTable({ longValues: ["output_base", "output_user_root", "install_base", "repository_cache", "distdir", "experimental_repository_cache_hardlinks", "experimental_repository_cache_urls_as_default_canonical_id", "experimental_repository_disable_download", "experimental_repository_disable_execute", "experimental_repository_disable_fetch", "experimental_repository_disable_extract", "experimental_repository_disable_patch", "experimental_repository_disable_build", "experimental_repository_disable_test", "experimental_repository_disable_run", "experimental_repository_disable_query"], subs: {
+    build: { defaultDir: "bazel-bin" },
+    test: { defaultDir: "bazel-testlogs" },
+    run: { defaultDir: "bazel-bin" },
+    coverage: { defaultDir: "bazel-out" },
+  } }, ["bazel", "bazelisk"]),
+  ...buildTable({ longValues: ["isolation-dir", "config-file", "config", "modifier", "target-platforms", "modifier-platforms", "show-output", "show-full-output", "show-simple-output", "show-json-output", "show-output-format", "show-output-template", "show-output-file", "show-output-dir", "show-output-path", "show-output-location"], subs: {
+    build: { defaultDir: "buck-out" },
+    test: { defaultDir: "buck-out" },
+    run: { defaultDir: "buck-out" },
+  } }, ["buck2", "buck"]),
+  ...buildTable({ longValues: ["pants-config-files", "pantsrc-files", "pants-workdir", "pants-distdir", "pants-local-store-dir", "pants-named-caches-dir", "pants-ca-certs-path", "pants-ignore-warnings", "pants-print-stacktrace", "pants-dynamic-ui", "pants-dynamic-ui-renderer", "pants-colors", "pants-level", "pants-log-level", "pants-logdir", "pants-log-files"], subs: {
+    package: { defaultDir: "dist" },
+    test: { defaultDir: "dist" },
+    run: { defaultDir: "dist" },
+  } }, ["pants"]),
+  ...buildTable({ longValues: ["repo_root", "config", "profile", "verbosity", "v", "quiet", "q", "plain_output", "colour", "color", "no_colour", "no_color", "show_all_output", "show_output", "show_full_output", "show_simple_output"], shortValues: "vq", subs: {
+    build: { defaultDir: "plz-out" },
+    test: { defaultDir: "plz-out" },
+    run: { defaultDir: "plz-out" },
+  } }, ["plz", "please"]),
+  ...buildTable({ longValues: ["buildfile", "f", "file", "lib", "listener", "logger", "inputhandler", "property", "D", "keep-going", "k", "quiet", "q", "silent", "S", "verbose"], shortValues: "fDkqSvdehs", suppressShort: "p", suppressLong: ["projecthelp", "diagnostics"], defaultDir: "." }, ["ant"]),
+});
+
+interface BuildScan {
+  operands: string[];
+  flags: Set<string>;
+  long: Set<string>;
+  opts: Map<string, string[]>;
+}
+
+function buildScan(args: string[], spec: BuildSpec): BuildScan {
+  const scan: BuildScan = { operands: [], flags: new Set(), long: new Set(), opts: new Map() };
+  const put = (key: string, value: string) => scan.opts.set(key, [...(scan.opts.get(key) ?? []), value]);
+  const subs = Object.values(spec.subs ?? {});
+  const all = [spec, ...subs];
+  const longValues = new Set(all.flatMap((s) => [...(s.longValues ?? []), ...(s.outLong ?? []), ...(s.dirLong ?? []), ...(s.extraLong ?? []), ...(s.chdirLong ?? []), ...(s.projectLong ?? [])]));
+  const singleValues = [...new Set(all.flatMap((s) => s.singleValues ?? []))].sort((a, b) => b.length - a.length);
+  const shortValues = all.map((s) => (s.shortValues ?? "") + (s.outShort ?? "") + (s.dirShort ?? "") + (s.extraShort ?? "") + (s.chdirShort ?? "") + (s.projectShort ?? "")).join("");
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-") || /^-\d/.test(word)) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const colon = word.indexOf(":");
+      const cut = eq !== -1 ? eq : colon !== -1 && longValues.has(word.slice(2, colon)) ? colon : -1;
+      const name = cut === -1 ? word.slice(2) : word.slice(2, cut);
+      if (cut !== -1) put(name, word.slice(cut + 1));
+      else if (longValues.has(name) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    const body = word.slice(1);
+    const single = singleValues.find((name) => body === name || body.startsWith(name + "=") || body.startsWith(name + ":") || (name.length > 2 && body.startsWith(name) && /[:=]/.test(body[name.length] ?? "")));
+    if (single) {
+      const tail = body.slice(single.length).replace(/^[:=]/, "");
+      if (tail) put(single, tail);
+      else if (args[i + 1] !== undefined) put(single, args[++i]!);
+      continue;
+    }
+    const eq = body.indexOf("=");
+    if (eq !== -1 && longValues.has(body.slice(0, eq))) { put(body.slice(0, eq), body.slice(eq + 1)); continue; }
+    const colon = body.indexOf(":");
+    if (colon !== -1 && longValues.has(body.slice(0, colon))) { put(body.slice(0, colon), body.slice(colon + 1)); continue; }
+    if (longValues.has(body) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) { put(body, args[++i]!); continue; }
+    const attached = singleValues.find((name) => ["of", "od", "op", "oq", "ox"].includes(name) && body.startsWith(name) && body.length > name.length);
+    if (attached) { put(attached, body.slice(attached.length).replace(/^[:=]/, "")); continue; }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (shortValues.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const buildLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/[$`*?[\]]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target);
+
+const buildStem = (file: string) => path.basename(file).replace(/\.[^.]+$/, "");
+const buildDerived = (file: string, ext: string) => file.replace(/\.[^/.]+$/, "") + ext;
+
+function buildWrites(words: string[], dir: string): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? buildWrites(args.slice(at + 1), dir) : [];
+  }
+  if (["ccache", "sccache", "distcc", "icecc"].includes(verb) && args[0]) return buildWrites(args, dir);
+  if (/^(?:pnpm|npx|pnpx|npm|yarn|bunx)$/.test(verb)) {
+    let at = 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--filter|-F|--filter-prod|-C|--dir|--prefix|--workspace|--cwd|--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    if (/^(?:exec|dlx|run|run-script|x)$/.test(args[at] ?? "")) at++;
+    return args[at] && Object.hasOwn(BUILD, args[at]!) ? buildWrites(args.slice(at), dir) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb)) {
+    const at = args.findIndex((word) => word === "-m");
+    const modules: Record<string, string> = { compileall: "compileall", PyInstaller: "pyinstaller", cython: "cython", nuitka: "nuitka", zipapp: "zipapp", shiv: "shiv" };
+    const mapped = at !== -1 ? modules[args[at + 1] ?? ""] : undefined;
+    return mapped ? buildWrites([mapped, ...args.slice(at + 2)], dir) : [];
+  }
+  if (/^(?:poetry|uv|pipx)$/.test(verb) && args[0] === "run") {
+    let at = 1;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--with|--python|-p|--extra|--group|--project|--directory|--package|--from|--index|--index-url|--find-links|--constraint|--override|--cache-dir|--config-file|--env-file|--with-editable|--with-requirements)$/.test(args[at]!)) at++;
+    return args[at] ? buildWrites(args.slice(at), dir) : [];
+  }
+  let spec = Object.hasOwn(BUILD, verb) ? BUILD[verb]! : undefined;
+  if (!spec) {
+    if (/(?:^|-)(?:gcc|g\+\+|clang|clang\+\+|cc|c\+\+)(?:-\d+(?:\.\d+)?)?$/.test(verb)) spec = CC;
+    else if (/(?:^|-)(?:ld|ld\.lld)$/.test(verb)) spec = BUILD["ld"]!;
+    else if (/(?:^|-)ar$/.test(verb)) spec = BUILD["ar"]!;
+    else if (/(?:^|-)ranlib$/.test(verb)) spec = BUILD["ranlib"]!;
+    else if (/(?:^|-)strip$/.test(verb)) spec = BUILD["strip"]!;
+    else if (/(?:^|-)objcopy$/.test(verb)) spec = BUILD["objcopy"]!;
+    else if (/(?:^|-)as$/.test(verb)) spec = BUILD["as"]!;
+    else if (/(?:^|-)(?:nm|readelf|objdump)$/.test(verb)) spec = BUILD["nm"]!;
+    else return [];
+  }
+  const scan = buildScan(args, spec);
+  if (scan.long.has("help") || scan.long.has("version") || scan.flags.has("h") && verb === "make") return [];
+  let merged: BuildSpec = spec;
+  let operands = scan.operands;
+  if (spec.subs) {
+    const sub = operands[0];
+    if (!sub || !Object.hasOwn(spec.subs, sub)) return [];
+    merged = { ...spec, ...spec.subs[sub]!, subs: undefined };
+    operands = operands.slice(1);
+  }
+  if ((merged.suppressLong ?? []).some((name) => scan.long.has(name) || scan.opts.has(name))) return [];
+  if ([...(merged.suppressShort ?? "")].some((letter) => scan.flags.has(letter))) return [];
+  if ((merged.suppressOpts ?? []).some((name) => scan.opts.has(name))) return [];
+  const optValues = (names: string[] | undefined) => (names ?? []).flatMap((name) => scan.opts.get(name) ?? []);
+  const chdir = optValues(merged.chdirLong)[0] ?? (merged.chdirShort ? scan.opts.get(merged.chdirShort)?.[0] : undefined);
+  const project = optValues(merged.projectLong)[0] ?? (merged.projectShort ? scan.opts.get(merged.projectShort)?.[0] : undefined);
+  const projectDir = project ? (/\.[^/.]+$/.test(project) ? path.dirname(project) : project) : undefined;
+  const operandProject = merged.operandProject && operands[0] && /\.(?:csproj|fsproj|vbproj|sln)$/.test(operands[0]) ? path.dirname(operands[0]) : undefined;
+  const base = chdir ?? projectDir ?? operandProject;
+  const finish = (targets: (string | undefined)[]) => [...new Set(targets.filter(buildLiteral).map((target) => {
+    const expanded = target.replace(/^~(?=$|\/)/, os.homedir());
+    return base && !path.isAbsolute(expanded) ? path.join(base, expanded) : expanded;
+  }))];
+  const outputs = [...optValues(merged.outLong), ...optValues(merged.dirLong), ...optValues(merged.extraLong),
+    ...(merged.outShort ? scan.opts.get(merged.outShort) ?? [] : []),
+    ...(merged.dirShort ? scan.opts.get(merged.dirShort) ?? [] : []),
+    ...(merged.extraShort ? scan.opts.get(merged.extraShort) ?? [] : [])];
+  if (verb === "tsc" && scan.long.has("init")) return finish(["tsconfig.json"]);
+  if (verb === "tsc" && (scan.opts.has("p") || scan.opts.has("project") || scan.flags.has("b"))) return finish(outputs.length ? outputs : ["."]);
+  if (verb === "webpack" && operands[0] === "serve") return [];
+  if (verb === "v" && ["run", "test", "fmt", "check"].includes(operands[0] ?? "")) return [];
+  if (verb === "ghc" && scan.flags.has("c") && !outputs.length) return finish(operands.map((operand) => buildDerived(operand, ".o")));
+  const mode = merged.mode ?? "option";
+  if (mode === "never") return [];
+  if (mode === "cc") {
+    const out = scan.opts.get("o")?.[0];
+    const dep = scan.opts.get("F")?.[0];
+    const sources = operands.filter((word) => word !== "-");
+    if (args.some((word) => ["-fsyntax-only", "-print-file-name", "-dumpmachine", "-dumpversion", "-print-search-dirs", "-print-multi-lib", "-print-sysroot"].includes(word) || word.startsWith("-print-file-name=")) || scan.long.has("fsyntax-only") || scan.long.has("print-file-name") || scan.long.has("print-prog-name") || scan.long.has("dumpmachine") || scan.long.has("dumpversion") || scan.long.has("print-search-dirs") || scan.long.has("print-multi-lib") || scan.long.has("print-multi-directory") || scan.long.has("print-sysroot") || scan.long.has("print-libgcc-file-name")) return finish([dep]);
+    if (scan.flags.has("E") || args.some((word) => word === "-M" || word === "-MM")) return finish([out, dep]);
+    const targets: (string | undefined)[] = [dep];
+    if (scan.flags.has("c")) targets.push(out ?? undefined, ...(out ? [] : sources.map((source) => buildStem(source) + ".o")));
+    else if (scan.flags.has("S")) targets.push(out ?? undefined, ...(out ? [] : sources.map((source) => buildStem(source) + ".s")));
+    else if (sources.length) targets.push(out ?? "a.out");
+    else if (out) targets.push(out);
+    if ((scan.flags.has("D") || scan.long.has("MMD") || scan.long.has("MD")) && !dep && targets.some(Boolean)) {
+      const main = targets.find(Boolean)!;
+      targets.push(main.replace(/\.[^/.]+$/, "") + ".d");
+    }
+    return finish(targets);
+  }
+  if (mode === "archive") {
+    const op = operands[0] ?? "";
+    if (/^[a-z]*t/.test(op) || scan.long.has("help")) return [];
+    if (/^[a-z]*x/.test(op)) return finish(["."]);
+    return finish([operands[1]]);
+  }
+  if (mode === "jar") {
+    const file = scan.opts.get("file")?.[0];
+    const op = operands[0] ?? "";
+    if (/^[a-z]*t/.test(op)) return [];
+    if (/^[a-z]*x/.test(op)) return finish(["."]);
+    if (file) return finish([file]);
+    return finish([operands[1]]);
+  }
+  if (mode === "go") {
+    if (outputs.length) return finish(outputs);
+    const pkg = operands.find((word) => !word.includes("="));
+    if (!pkg || pkg === ".") return finish([path.basename(dir)]);
+    if (/\.go$/.test(pkg)) return finish([buildStem(pkg)]);
+    return finish([path.basename(pkg.replace(/\/$/, ""))]);
+  }
+  if (mode === "inplace") return finish(outputs.length ? outputs : operands);
+  if (mode === "last") {
+    if (outputs.length) return finish(outputs);
+    if (operands.length >= 2) return finish([operands.at(-1)]);
+    return merged.inplaceSingle && operands.length === 1 ? finish(operands) : [];
+  }
+  if (outputs.length) return finish(outputs);
+  if (merged.requireShort && !scan.flags.has(merged.requireShort)) return [];
+  if (merged.operandAt !== undefined) return finish([operands[merged.operandAt]]);
+  if (merged.operandDir) return finish(operands.map((operand) => path.join(operand, "__pycache__")));
+  if (merged.defaultDir) return finish([merged.defaultDir]);
+  if (merged.derivedExt) return finish(operands.filter((word) => word !== "-").map((operand) => buildDerived(operand, merged.derivedExt!)));
+  if (merged.stemDefault) {
+    const source = operands.find((word) => word !== "-");
+    if (!source) return [];
+    return finish([merged.stemBeside ? path.join(path.dirname(source), buildStem(source)) : buildStem(source)]);
+  }
+  return [];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...buildWrites(words, dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
