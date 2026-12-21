@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"; spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
+// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "A project's month shows shares while funded and merged pull requests otherwise"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"; spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
 import { Alert, Button, cn, DataState, NotFound, PageHeader, shell, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
 import { useState } from "react";
@@ -123,6 +123,16 @@ function ProjectTop({ project, boot, reads, networkPays, nowMs }: Pick<Found, "p
   );
 }
 
+function Contributors({ runtime, project, reads, networkPays, nowMs }: Pick<Found, "runtime" | "project" | "reads" | "networkPays"> & { nowMs: number }) {
+  const pool = useShownRead(reads.pool, "all");
+  const funding = projectFunding({ project, read: { status: pool.status, vaults: pool.value?.get(project.id) }, networkPays, nowMs });
+  return (
+    <div id="contributors">
+      <ProjectStandings runtime={runtime} projectId={project.id} pool={funding.display} />
+    </div>
+  );
+}
+
 function MergeLine({ project, reads, nowMs }: Pick<Found, "project" | "reads"> & { nowMs: number }) {
   const merge = useShownRead(reads.merge, "all");
   return <MergeActivity project={project} merge={merge} nowMs={nowMs} />;
@@ -244,9 +254,7 @@ function ProjectOverview({ section, ...found }: Found & { section: ProjectRuntim
       {feedRequested(project.id) ? <Feed runtime={runtime} project={project} reads={reads} /> : null}
       {active ? <SuggestedWork section={section} project={project} boot={boot} reads={reads} repositoryRegistry={repositoryRegistry} /> : null}
       <History runtime={runtime} project={project} reads={reads} networkPays={networkPays} nowMs={nowMs} />
-      <div id="contributors">
-        <ProjectStandings runtime={runtime} projectId={project.id} />
-      </div>
+      <Contributors runtime={runtime} project={project} reads={reads} networkPays={networkPays} nowMs={nowMs} />
     </main>
   );
 }
