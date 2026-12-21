@@ -54,4 +54,21 @@ describe("pnpm workspace hash pattern (spec/governance.md, \"Story: Complete the
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("ignores a nested packages key and an unmatched brace does not swallow following lines", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-nested-"));
+    try {
+      for (const dir of ["nested/ghost", "packages/one", "packages/two"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "foo:\n  packages: [nested/ghost]\npackages: [packages/one]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/one"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "foo:\n  packages:\n    - nested/ghost\npackages:\n  - packages/one\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/one"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages: [packages/{literal]\npackages:\n  - packages/two\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
