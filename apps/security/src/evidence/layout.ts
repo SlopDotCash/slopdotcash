@@ -29,8 +29,9 @@ export function chunkLayout(value: unknown, size: number): ReadonlyArray<Evidenc
   for (const [index, part] of (value as ReadonlyArray<unknown>).entries()) {
     if (part === null || typeof part !== "object" || Object.keys(part).sort().join() !== "index,sha256,sizeBytes") return undefined;
     const fields = part as Record<string, unknown>;
-    if (fields.index !== index || !isDigest(fields.sha256) || fields.sizeBytes !== Number(partSize(BigInt(size), width, BigInt(index)))) return undefined;
-    parts.push({ index, sha256: fields.sha256, sizeBytes: fields.sizeBytes });
+    const sha256 = typeof fields.sha256 === "string" ? fields.sha256.trim() : fields.sha256;
+    if (fields.index !== index || !isDigest(sha256) || fields.sizeBytes !== Number(partSize(BigInt(size), width, BigInt(index)))) return undefined;
+    parts.push({ index, sha256, sizeBytes: fields.sizeBytes });
   }
   return parts;
 }
