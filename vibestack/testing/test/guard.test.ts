@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites presentation and slideshow tools", () => {
+describe("shellWrites presentation and slideshow tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a presentation or slideshow tool writes, as shellWrites is specified to count every file a shell command line writes", () => {
     const cases: [string, string[]][] = [
     ["marp gen/deck.md", ["/repo/gen/deck.html"]],
