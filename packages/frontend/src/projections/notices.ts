@@ -18,7 +18,9 @@ function present(sender: string, title: string, action: string): NoticePresentat
 
 const project = (title: string, action = "Open project") => (n: Notice) => present(n.subject, title, action);
 
-const restricted = (state: string) => (n: Notice) => present(n.subject, state, n.actionPath === "/admin" ? "Open admin" : "Open project");
+const recordedWord = (value: string): string => value.trim().toLowerCase();
+
+const restricted = (state: string) => (n: Notice) => present(n.subject, state, n.actionPath.trim() === "/admin" ? "Open admin" : "Open project");
 
 function payoutException(n: Notice): NoticePresentation {
   if (n.eventKey.startsWith("monthly-underfunded:")) return present(n.subject, "Awards underfunded", "Open monthly awards");
@@ -77,19 +79,19 @@ const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {
 
 /** @throws {never} */
 export function noticePresentation(notice: Pick<InboxNotice, "kind" | "eventKey" | "subject" | "actionPath" | "pointsDisputeReceipt">): NoticePresentation {
-  return presentations[notice.kind](notice);
+  return presentations[recordedWord(notice.kind) as NotificationKind]({ ...notice, eventKey: notice.eventKey.trim() });
 }
 
 /** @throws {never} */
 export function reviewReminder(notice: Pick<InboxNotice, "kind" | "eventKey">): boolean {
-  return notice.kind === "project_revision" && notice.eventKey.startsWith(reportQueueKey);
+  return recordedWord(notice.kind) === "project_revision" && notice.eventKey.trim().startsWith(reportQueueKey);
 }
 
 /** @throws {never} */
 export function caseRevision(notice: Pick<InboxNotice, "kind" | "eventKey">): string | null {
-  return notice.kind === "security_case" ? (/^security-case:[^:]+:(\d+)$/u.exec(notice.eventKey)?.[1] ?? null) : null;
+  return recordedWord(notice.kind) === "security_case" ? (/^security-case:[^:]+:(\d+)$/u.exec(notice.eventKey.trim())?.[1] ?? null) : null;
 }
 
 export function emailDeliveryLabel(delivery: EmailDelivery): string {
-  return deliveryLabels[delivery];
+  return deliveryLabels[recordedWord(delivery) as EmailDelivery] ?? delivery.trim();
 }
