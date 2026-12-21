@@ -103,8 +103,10 @@ function isEip1193(value: unknown): value is Eip1193 {
 export function announcementOf(detail: unknown): Announcement | undefined {
   if (!isRecord(detail) || !isRecord(detail.info) || !isEip1193(detail.provider)) return undefined;
   const { uuid, name, rdns, icon } = detail.info;
-  if (typeof uuid !== "string" || !uuidV4.test(uuid) || typeof name !== "string" || name.trim() === "" || typeof rdns !== "string" || typeof icon !== "string") return undefined;
-  return { uuid: uuid.toLowerCase(), name, rdns, icon, provider: detail.provider };
+  if (typeof uuid !== "string" || typeof name !== "string" || typeof rdns !== "string" || typeof icon !== "string") return undefined;
+  const recorded = { uuid: uuid.trim().toLowerCase(), name: name.trim(), rdns: rdns.trim(), icon: icon.trim() };
+  if (!uuidV4.test(recorded.uuid) || recorded.name === "") return undefined;
+  return { ...recorded, provider: detail.provider };
 }
 
 /** @throws {never} */
