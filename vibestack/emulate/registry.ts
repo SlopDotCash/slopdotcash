@@ -941,13 +941,55 @@ function parseFoundrySrcDir(root: string): string {
   return "src";
 }
 
+function stripGradleComments(text: string, nested: boolean): string {
+  let out = "";
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const next = text[i + 1] ?? "";
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && next) out += text[++i];
+      else if (ch === quote) quote = "";
+    } else if ((ch === '"' || ch === "'") && text.startsWith(ch.repeat(3), i)) {
+      const end = text.indexOf(ch.repeat(3), i + 3);
+      const stop = end === -1 ? text.length : end + 3;
+      out += text.slice(i, stop);
+      i = stop - 1;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+    } else if (ch === "/" && next === "/") {
+      while (i < text.length && text[i] !== "\n") { out += " "; i++; }
+      i--;
+    } else if (ch === "/" && next === "*") {
+      let depth = nested ? 0 : 1;
+      while (i < text.length) {
+        if (nested && text[i] === "/" && text[i + 1] === "*") { depth++; out += "  "; i += 2; }
+        else if (text[i] === "*" && text[i + 1] === "/") {
+          depth--; out += "  "; i += 2;
+          if (depth === 0) break;
+        } else {
+          out += text[i] === "\n" ? "\n" : " ";
+          i++;
+        }
+      }
+      i--;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
 function parseGradleIncludedModules(root: string): string[] {
   const modules: string[] = [];
+  const projectDirs = new Map<string, string>();
   for (const name of ["settings.gradle.kts", "settings.gradle"]) {
     const filePath = path.join(root, name);
     if (!fs.existsSync(filePath)) continue;
     try {
-      const text = fs.readFileSync(filePath, "utf8");
+      const text = stripGradleComments(fs.readFileSync(filePath, "utf8"), name.endsWith(".kts"));
       for (const callMatch of text.matchAll(/\binclude\s*(?:\(([^)]*)\)|([^\r\n]+))/g)) {
         const argList = callMatch[1] ?? callMatch[2] ?? "";
         for (const strMatch of argList.matchAll(/["']([^"']+)["']/g)) {
@@ -957,9 +999,15 @@ function parseGradleIncludedModules(root: string): string[] {
           if (rel && !rel.startsWith("..")) modules.push(rel);
         }
       }
+      for (const dirMatch of text.matchAll(/\bproject\s*\(\s*["']([^"']+)["']\s*\)\s*\.\s*projectDir\s*=\s*(?:file|new\s+File|File)\s*\(\s*(?:rootDir\s*,\s*)?["']([^"']+)["']\s*\)/g)) {
+        const raw = dirMatch[1]!.trim().replace(/^:+/, "");
+        const rel = normalizeRelPosix(raw.replaceAll(":", "/"));
+        const dir = normalizeRelPosix(dirMatch[2]!.trim());
+        if (rel && dir && dir !== "." && !dir.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(dir) && !dir.split("/").includes("..")) projectDirs.set(rel, dir);
+      }
     } catch { /* ignore unreadable settings.gradle */ }
   }
-  return [...new Set(modules)];
+  return [...new Set(modules.map((mod) => projectDirs.get(mod) ?? mod))];
 }
 
 function hasDirectPythonFiles(dirPath: string): boolean {
