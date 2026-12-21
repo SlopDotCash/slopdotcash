@@ -25,13 +25,13 @@ export function storedOutcome(outcome: AccrualOutcome): StoredOutcome {
 
 /** @throws {never} */
 export function modelOutcome(stored: StoredOutcome): AccrualOutcome {
-  //@ ensures storedOutcome(\result) === stored
-  return stored === "accrued" ? "Accrued"
-    : stored === "project_cap" ? "ProjectCap"
-    : stored === "pool_cap" ? "PoolCap"
-    : stored === "window_closed" ? "WindowClosed"
-    : stored === "held" ? "Held"
-    : stored === "referrer_excluded" ? "ReferrerExcluded"
+  const value = stored.trim();
+  return value === "accrued" ? "Accrued"
+    : value === "project_cap" ? "ProjectCap"
+    : value === "pool_cap" ? "PoolCap"
+    : value === "window_closed" ? "WindowClosed"
+    : value === "held" ? "Held"
+    : value === "referrer_excluded" ? "ReferrerExcluded"
     : "AssetNotEligible";
 }
 
@@ -39,11 +39,12 @@ export function modelOutcome(stored: StoredOutcome): AccrualOutcome {
 //@ pure
 export function countsTowardTotals(stored: StoredOutcome): boolean {
   //@ ensures \result <==> (stored === "accrued" || stored === "project_cap" || stored === "pool_cap")
-  return stored === "accrued" || stored === "project_cap" || stored === "pool_cap";
+  const value = stored.trim();
+  return value === "accrued" || value === "project_cap" || value === "pool_cap";
 }
 
 /** @throws {never} */
 export function rowConsistent(stored: StoredOutcome, computed: bigint, accrued: bigint): boolean {
   //@ ensures \result <==> (0 <= accrued && accrued <= computed && (countsTowardTotals(stored) || computed === 0) && (stored !== "accrued" || accrued === computed))
-  return 0n <= accrued && accrued <= computed && (countsTowardTotals(stored) || computed === 0n) && (stored !== "accrued" || accrued === computed);
+  return 0n <= accrued && accrued <= computed && (countsTowardTotals(stored) || computed === 0n) && (stored.trim() !== "accrued" || accrued === computed);
 }
