@@ -14,7 +14,8 @@ const exact = (value: bigint) => value >= 0n && value <= LARGEST_FEE;
 
 /** @throws {never} */
 export function nextReplacement({ original, latest, ceiling }: { original: FeeFields; latest: FeeFields; ceiling: bigint }): Replacement {
-  const fields = [original.maxFeePerGas, original.maxPriorityFeePerGas, latest.maxFeePerGas, latest.maxPriorityFeePerGas, ceiling];
+  const capped = ceiling > LARGEST_FEE ? LARGEST_FEE : ceiling;
+  const fields = [original.maxFeePerGas, original.maxPriorityFeePerGas, latest.maxFeePerGas, latest.maxPriorityFeePerGas, capped];
   if (!fields.every(exact)) return { kind: "Keep" };
   const [originalMax, originalPriority, latestMax, latestPriority, cap] = fields.map(Number);
   if (!validInputs(originalMax, originalPriority, latestMax, latestPriority, cap)) return { kind: "Keep" };
