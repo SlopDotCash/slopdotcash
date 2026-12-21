@@ -367,7 +367,7 @@ function uniqueRuns(snapshot: LeaderboardSnapshot, project: ProjectTerms): { rea
   }
   const actorsByKey = new Map<string, Set<string>>();
   for (const attribution of snapshot.attributions) {
-    if (attribution.actor === null || attribution.run === null) continue;
+    if (attribution.actor === null || attribution.run === null || attribution.run.projectId !== project.id) continue;
     const actors = actorsByKey.get(attribution.run.deviceKeyId) ?? new Set<string>();
     actors.add(attribution.actor.id);
     actorsByKey.set(attribution.run.deviceKeyId, actors);
