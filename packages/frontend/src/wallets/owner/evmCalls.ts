@@ -58,7 +58,9 @@ export function wordValue(answer: unknown): bigint | undefined {
 
 /** @throws {never} */
 export function quantityValue(answer: unknown): bigint | undefined {
-  return typeof answer === "string" && /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u.test(answer) ? BigInt(answer) : undefined;
+  if (typeof answer !== "string") return undefined;
+  const recorded = answer.trim().toLowerCase();
+  return /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u.test(recorded) ? BigInt(recorded) : undefined;
 }
 
 /** @throws {never} */
