@@ -18,21 +18,23 @@ function present(sender: string, title: string, action: string): NoticePresentat
 
 const project = (title: string, action = "Open project") => (n: Notice) => present(n.subject, title, action);
 
-const restricted = (state: string) => (n: Notice) => present(n.subject, state, n.actionPath === "/admin" ? "Open admin" : "Open project");
+const eventKeyOf = (n: Notice): string => n.eventKey.trim().toLowerCase();
+
+const restricted = (state: string) => (n: Notice) => present(n.subject, state, n.actionPath.trim().toLowerCase() === "/admin" ? "Open admin" : "Open project");
 
 function payoutException(n: Notice): NoticePresentation {
-  if (n.eventKey.startsWith("monthly-underfunded:")) return present(n.subject, "Awards underfunded", "Open monthly awards");
-  if (n.eventKey.startsWith("monthly-cut:")) return present(n.subject, "Owner cut your monthly amount", "Open month");
+  if (eventKeyOf(n).startsWith("monthly-underfunded:")) return present(n.subject, "Awards underfunded", "Open monthly awards");
+  if (eventKeyOf(n).startsWith("monthly-cut:")) return present(n.subject, "Owner cut your monthly amount", "Open month");
   return present(n.subject, "Payout held", "Open project");
 }
 
 const appeal = (dispute: string, contribution: string) => (n: Notice) =>
-  n.eventKey.startsWith(disputeKey) ? present("Slopbot", dispute, "Open Points review") : present("Slopbot", contribution, "Open appeal on GitHub");
+  eventKeyOf(n).startsWith(disputeKey) ? present("Slopbot", dispute, "Open Points review") : present("Slopbot", contribution, "Open appeal on GitHub");
 
 function projectRevision(n: Notice): NoticePresentation {
-  if (n.eventKey.startsWith("recruiting-intro:")) return present(n.subject, "Recruiting introduction", "Manage recruiting settings");
-  if (n.eventKey.startsWith(reportQueueKey)) return present(n.subject, "Reports are waiting", "Open Inbox");
-  if (n.eventKey.startsWith("backlog-rule:")) return present(n.subject, n.eventKey.includes(":out:") ? "Out of rotation" : "Backlog notice", "Open settings");
+  if (eventKeyOf(n).startsWith("recruiting-intro:")) return present(n.subject, "Recruiting introduction", "Manage recruiting settings");
+  if (eventKeyOf(n).startsWith(reportQueueKey)) return present(n.subject, "Reports are waiting", "Open Inbox");
+  if (eventKeyOf(n).startsWith("backlog-rule:")) return present(n.subject, eventKeyOf(n).includes(":out:") ? "Out of rotation" : "Backlog notice", "Open settings");
   return present(n.subject, "Settings changed", "Open project");
 }
 
@@ -43,7 +45,7 @@ const presentations: Readonly<Record<NotificationKind, (n: Notice) => NoticePres
   project_scan_failed: project("Scan failed"),
   project_installation_lost: project("Reinstall Slopbot"),
   project_revision: projectRevision,
-  award_reserved: (n) => present(n.subject, n.eventKey.startsWith("award-unclaimed:") ? "Award waiting for you" : "Award reserved", "Open payouts"),
+  award_reserved: (n) => present(n.subject, eventKeyOf(n).startsWith("award-unclaimed:") ? "Award waiting for you" : "Award reserved", "Open payouts"),
   payment_paid: project("Payment paid", "Open payouts"),
   payout_held: project("Payout held", "Open payouts"),
   wallet_changed: (n) => present("Wallets", `${n.subject} wallet added`, "Review wallets"),
@@ -57,7 +59,7 @@ const presentations: Readonly<Record<NotificationKind, (n: Notice) => NoticePres
   security_case: (n) => present("Security", `Case ${n.subject.slice(-8)} updated`, "Open security cases"),
   security_report_received: (n) => present("Security", `Report ${n.subject.slice(-8)} received`, "Open security cases"),
   slopbot_appeal_review: (n) =>
-    n.eventKey.startsWith(disputeKey)
+    eventKeyOf(n).startsWith(disputeKey)
       ? present("Slopbot", n.pointsDisputeReceipt ? "Points dispute filed" : "Points dispute to review", "Open Points review")
       : present("Slopbot", "Appeal to decide", "Open appeal on GitHub"),
   slopbot_appeal_resolved: appeal("Points dispute resolved", "Appeal resolved"),
@@ -77,19 +79,20 @@ const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {
 
 /** @throws {never} */
 export function noticePresentation(notice: Pick<InboxNotice, "kind" | "eventKey" | "subject" | "actionPath" | "pointsDisputeReceipt">): NoticePresentation {
-  return presentations[notice.kind](notice);
+  const kind = notice.kind.trim().toLowerCase() as NotificationKind;
+  return presentations[kind](notice);
 }
 
 /** @throws {never} */
 export function reviewReminder(notice: Pick<InboxNotice, "kind" | "eventKey">): boolean {
-  return notice.kind === "project_revision" && notice.eventKey.startsWith(reportQueueKey);
+  return notice.kind.trim().toLowerCase() === "project_revision" && notice.eventKey.trim().toLowerCase().startsWith(reportQueueKey);
 }
 
 /** @throws {never} */
 export function caseRevision(notice: Pick<InboxNotice, "kind" | "eventKey">): string | null {
-  return notice.kind === "security_case" ? (/^security-case:[^:]+:(\d+)$/u.exec(notice.eventKey)?.[1] ?? null) : null;
+  return notice.kind.trim().toLowerCase() === "security_case" ? (/^security-case:[^:]+:(\d+)$/u.exec(notice.eventKey.trim().toLowerCase())?.[1] ?? null) : null;
 }
 
 export function emailDeliveryLabel(delivery: EmailDelivery): string {
-  return deliveryLabels[delivery];
+  return deliveryLabels[delivery.trim().toLowerCase() as EmailDelivery];
 }
