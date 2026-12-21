@@ -33,7 +33,8 @@ const CLUSTER_SUFFIX: Readonly<Record<string, string>> = Object.freeze({
 
 /** @throws {never} */
 export function evmExplorerOrigin(network: string): string {
-  return network === "base" || network === "robinhood" ? EVM_EXPLORER_ORIGIN[network] : EVM_EXPLORER_ORIGIN.ethereum;
+  const named = network.trim().toLowerCase();
+  return named === "base" ? EVM_EXPLORER_ORIGIN.base : named === "robinhood" ? EVM_EXPLORER_ORIGIN.robinhood : EVM_EXPLORER_ORIGIN.ethereum;
 }
 
 /** @throws {never} */
