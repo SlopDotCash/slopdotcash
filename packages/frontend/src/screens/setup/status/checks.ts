@@ -54,8 +54,9 @@ export function checksAgain({ kind }: NextAction): boolean {
 function kindOf(network: string | null | undefined, symbol: string): AssetKind {
   const chains = network !== null && network !== undefined && isChain(network) ? [network] : rewardChains.map(([chain]) => chain);
   const coins = chains.map((chain) => rewardNetwork(chain)).filter((coin) => coin !== undefined);
-  if (coins.some((coin) => coin.native.symbol === symbol)) return "native";
-  return coins.some((coin) => coin.stablecoin.symbol === symbol) ? "stablecoin" : "token";
+  const wanted = symbol.trim().toUpperCase();
+  if (coins.some((coin) => coin.native.symbol.toUpperCase() === wanted)) return "native";
+  return coins.some((coin) => coin.stablecoin.symbol.toUpperCase() === wanted) ? "stablecoin" : "token";
 }
 
 /** @throws {never} */
