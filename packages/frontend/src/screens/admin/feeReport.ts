@@ -46,6 +46,7 @@ function tokenLabel(address: string): string {
 
 /** @throws {never} */
 export function convertedAmount(network: string, targetToken: string, amount: string): string {
+  if (!canonicalUint.test(amount)) return `${amount} base units of ${tokenLabel(targetToken)}`;
   const chain = chainOf(network);
   const stablecoin = chain === undefined ? undefined : rewardNetwork(chain)?.stablecoin;
   const reviewed = stablecoin !== undefined && (chain === "solana" ? stablecoin.address === targetToken : stablecoin.address.toLowerCase() === targetToken.toLowerCase());
