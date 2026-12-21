@@ -143,7 +143,7 @@ export interface SeasonTable {
 
 /** @throws {RangeError} */
 function monthOf(text: string, field: string): number {
-  const match = monthPattern.exec(text);
+  const match = monthPattern.exec(text.trim());
   if (match === null) throw new RangeError(`${field} must be a month written YYYY-MM`);
   return Number(match[1]) * 100 + Number(match[2]);
 }
@@ -208,8 +208,9 @@ export function parseSeasons(raw: unknown): ReadonlyArray<Season> {
 
 /** @throws {RangeError} */
 export function seasonNamed(seasons: ReadonlyArray<Season>, id: string): Season {
-  const found = seasons.find((season) => season.id === id);
-  if (found === undefined) throw new RangeError(`season ${id} is not in the seasons file`);
+  const trimmed = id.trim();
+  const found = seasons.find((season) => season.id === trimmed);
+  if (found === undefined) throw new RangeError(`season ${trimmed} is not in the seasons file`);
   return found;
 }
 
