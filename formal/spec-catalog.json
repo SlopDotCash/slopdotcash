@@ -45550,7 +45550,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "9ec94c5f14db6f85e9e1e2c7953e75440310ac74476ccf52de1941fee4083288",
+      "sha256": "4f0bb3f853563bf546679d3b015843b831612f05ca2c384c28fbdb32db1ff17a",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -45559,15 +45559,15 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 329
+          "line": 365
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 598
+          "line": 634
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 799
+          "line": 835
         }
       ],
       "rules": [
@@ -45614,7 +45614,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A request claimed three times without an outcome ends as exhausted attempts",
-          "line": 159,
+          "line": 160,
           "definitions": [
             "claimLimit",
             "unfinished",
@@ -45625,7 +45625,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
-          "line": 188,
+          "line": 189,
           "definitions": [
             "Pick",
             "freshFirst",
@@ -45637,8 +45637,20 @@
           ]
         },
         {
+          "heading": "Story: Claim each due request alone for its pull request / Merged pull requests are the first never-started requests of a run",
+          "line": 231,
+          "definitions": [
+            "listsMerged",
+            "freshBefore",
+            "lawMergedGoesBeforeUnmerged",
+            "lawArrivalDecidesAmongEquals",
+            "lawStartedPullIsNeverListed",
+            "lawEveryOtherClaimIgnoresMerge"
+          ]
+        },
+        {
           "heading": "Story: Claim each due request alone for its pull request / A run claims for an installation only within its remaining GitHub allowance",
-          "line": 229,
+          "line": 265,
           "definitions": [
             "allowanceReserve",
             "claimCost",
@@ -45655,7 +45667,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged",
-          "line": 280,
+          "line": 316,
           "definitions": [
             "storedLimitBytes",
             "keptDays",
@@ -45671,7 +45683,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 331,
+          "line": 367,
           "definitions": [
             "PullRead",
             "Admission",
@@ -45691,7 +45703,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked and transient outcomes back off per pull request, final ones stop",
-          "line": 420,
+          "line": 456,
           "definitions": [
             "weekSeconds",
             "daySeconds",
@@ -45720,7 +45732,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 522,
+          "line": 558,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -45729,7 +45741,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 557,
+          "line": 593,
           "definitions": [
             "targetOf",
             "parked",
@@ -45746,7 +45758,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 600,
+          "line": 636,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -45780,7 +45792,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 681,
+          "line": 717,
           "definitions": [
             "keyA",
             "keyValues",
@@ -45815,7 +45827,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 805,
+          "line": 841,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
@@ -45850,21 +45862,21 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 347
+          "line": 383
         },
         {
           "target": "./valueInference.md",
-          "line": 352
+          "line": 388
         },
         {
           "target": "./valueInference.md",
-          "line": 362
+          "line": 398
         }
       ]
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "c13099d54895136c8fe395c43a1a928aa03be8d8448fbec079acd6505f5e6c3c",
+      "sha256": "79569b069b8d5c4d7ab088100c7dd3e2e166bc5e47a268d24f5f0d647ccd4bf1",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -45877,11 +45889,11 @@
         },
         {
           "heading": "Story: Redeliver the deliveries Slopbot failed to accept",
-          "line": 248
+          "line": 251
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority",
-          "line": 337
+          "line": 340
         }
       ],
       "rules": [
@@ -45950,7 +45962,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on",
-          "line": 221,
+          "line": 224,
           "definitions": [
             "receiptDelaySeconds",
             "queueDelaySeconds",
@@ -45960,7 +45972,7 @@
         },
         {
           "heading": "Story: Redeliver the deliveries Slopbot failed to accept / A failed delivery is redelivered at most three times, never once accepted, and at most 100 a run",
-          "line": 257,
+          "line": 260,
           "definitions": [
             "Redelivery",
             "noRedelivery",
@@ -45990,7 +46002,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 339,
+          "line": 342,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -46006,7 +46018,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 389,
+          "line": 392,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -46069,8 +46081,12 @@
           "line": 121
         },
         {
+          "target": "./valueRequests.md#merged-pull-requests-are-the-first-never-started-requests-of-a-run",
+          "line": 180
+        },
+        {
           "target": "./jobQueue.md",
-          "line": 500
+          "line": 503
         }
       ]
     },
