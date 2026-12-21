@@ -42,7 +42,10 @@ const reviewAreaGap = /^(primary|specialist):([A-Za-z]+):partial$/u;
 const badge = (tone: ClearanceTone, icon: ClearanceIcon, label: string): ClearanceBadge => ({ tone, icon, label });
 
 function words(value: string): string {
-  return value.replace(/([a-z])([A-Z])/gu, (_match, before: string, after: string) => `${before} ${after.toLowerCase()}`).replaceAll("-", " ");
+  return value
+    .replace(/([A-Z]+)([A-Z][a-z])/gu, (_match, acronym: string, word: string) => `${acronym} ${word.charAt(0).toLowerCase()}${word.slice(1)}`)
+    .replace(/([a-z])([A-Z])/gu, (_match, before: string, after: string) => `${before} ${after.toLowerCase()}`)
+    .replaceAll("-", " ");
 }
 
 function reviewBadge(name: "Primary" | "Specialist", review: ScanReviewOutcome): ClearanceBadge {
