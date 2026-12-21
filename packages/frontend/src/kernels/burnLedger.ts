@@ -37,7 +37,9 @@ export interface LedgerView {
 }
 
 function chainOf(network: string): Chain | undefined {
-  return Object.hasOwn(MAINNETS, network) ? (network as Chain) : undefined;
+  const key = network.trim().toLowerCase();
+  if (Object.hasOwn(MAINNETS, key)) return key as Chain;
+  return (Object.keys(MAINNETS) as Chain[]).find((chain) => MAINNETS[chain] === key);
 }
 
 /** @throws {RangeError} */
