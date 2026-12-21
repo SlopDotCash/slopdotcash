@@ -213,7 +213,7 @@ function scoringOrder(facts: ScoringFacts): ScoringOrder {
   const merged = (facts.acceptedImplementationDigests?.size ?? 0) > 0
     ? [...facts.merged].sort((left, right) => millisOf(left.mergedAt) - millisOf(right.mergedAt) || compareCodeUnits(left.id, right.id))
     : facts.merged
-  const evaluated = [...(facts.evaluated ?? [])].sort((left, right) => millisOf(right.occurredAt) - millisOf(left.occurredAt) || left.id.localeCompare(right.id))
+  const evaluated = [...(facts.evaluated ?? [])].sort((left, right) => millisOf(right.occurredAt) - millisOf(left.occurredAt) || compareCodeUnits(left.id, right.id))
   return { merged: rankOf(merged.map((pull) => pull.id)), evaluated: rankOf(evaluated.map((event) => event.id)), pulls: rankOf(facts.merged.map((pull) => pull.id)) }
 }
 
