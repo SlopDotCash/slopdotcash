@@ -72,4 +72,50 @@ describe("foundry dotted default src (spec/governance.md, \"Story: Complete the 
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("reads apostrophes, literal quotes and a trailing literal backslash, and refuses a surrogate escape", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-foundry-quote-"));
+    try {
+      for (const dir of ["it's", 'a"b', "dir", "contracts", "src"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "A.sol"), "contract A {}\n");
+        fs.writeFileSync(path.join(root, dir, "B.sol"), "contract B {}\n");
+      }
+      fs.rmSync(path.join(root, "src", "B.sol"));
+      const toml = path.join(root, "foundry.toml");
+      fs.writeFileSync(toml, '[profile.default]\nsrc = "it\'s"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(toml, "[profile.default]\nsrc = 'a\"b'\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(toml, "[profile.default]\nsrc = 'dir\\'\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(toml, '[profile.default]\nsrc = "contr\\uD800acts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(toml, '["prof\\"ile".default]\nsrc = "contracts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("refuses an escaping src and falls back to src", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-foundry-escape-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-foundry-outside-"));
+    try {
+      fs.writeFileSync(path.join(outside, "A.sol"), "contract A {}\n");
+      fs.writeFileSync(path.join(outside, "B.sol"), "contract B {}\n");
+      fs.mkdirSync(path.join(root, "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "src", "A.sol"), "contract A {}\n");
+      fs.symlinkSync(outside, path.join(root, "contracts"), "dir");
+      const toml = path.join(root, "foundry.toml");
+      fs.writeFileSync(toml, '[profile.default]\nsrc = "contracts"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(toml, 'profile.default.src = "../' + path.basename(outside) + '"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(toml, 'profile.default.src = "' + outside + '"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
