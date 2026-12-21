@@ -36,7 +36,8 @@ export function roleCalldata(getter: RoleGetter): Hex {
 
 /** @throws {never} */
 export function roleAddress(answer: Hex): string | undefined {
-  return /^0x0{24}[0-9a-fA-F]{40}$/u.test(answer) ? `0x${answer.slice(26).toLowerCase()}` : undefined;
+  const text = answer.trim();
+  return /^0x0{24}[0-9a-fA-F]{40}$/u.test(text) ? `0x${text.slice(26).toLowerCase()}` : undefined;
 }
 
 /** @throws {never} */
