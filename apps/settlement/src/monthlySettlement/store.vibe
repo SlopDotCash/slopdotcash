@@ -91,7 +91,7 @@ effect function pledgeCopyOf(key: MonthKey, place: VaultPlace | undefined, snaps
   if (!total.supported) return { ...none, hold } satisfies PledgeCopy
   const openTotal = sum(stored.filter((row) => row.open).map((row) => fromAmount(row.amount)))
   if (openTotal !== fromAmount(total.amount)) throw new RowMismatch({ text: "vault month pledges", issue: `the open pledges add up to ${openTotal}, not the stored open total ${snapshot.open_pledged_gross}` })
-  const pledges = stored.map((row) => ({ period: row.period, amount: row.amount, open: row.open }) satisfies Pledge)
+  const pledges = stored.filter((row) => fromAmount(row.amount) > 0n).map((row) => ({ period: row.period, amount: row.amount, open: row.open }) satisfies Pledge)
   const heldBack = fromAmount(otherOpenPledges(total, stored, modelNetwork(place.network), place.vault, key.period))
   const modelled = fromAmount(otherOpenPledged({ ...unopenedVault, pledges }, key.period))
   if (modelled !== heldBack) throw new RowMismatch({ text: "vault month pledges", issue: `other months hold ${modelled} by their rows, but ${heldBack} by the stored open total` })

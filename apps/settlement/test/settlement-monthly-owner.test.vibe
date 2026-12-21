@@ -33,8 +33,11 @@ interface Answer {
 }
 
 const context: ExecutionContext = { waitUntil: () => undefined }
-const served = new Set(["base-sepolia", "base-mainnet"])
+const served = new Set(["base-sepolia", "base-mainnet", "solana-devnet"])
 const vaultDigits: Readonly<Record<string, string>> = { alpha: "1", bravo: "2", charlie: "3", delta: "4", echo: "7", foxtrot: "8", golf: "5", hotel: "a", india: "b", juliet: "c", november: "d", oscar: "e", papa: "f", quebec: "6" }
+const solanaVaults: Readonly<Record<string, string>> = { "zero-solana": "7PJ9FvVQaiNEiGDPDc4dytUinerkhWJq3qFd8bGp5PVK", "open-later": "6NhxSaed6SF3uCAgzQViCZixETGpvxuFzo5eRGiaGM7", "closed-own": "3QZBA7XCw8pfJ1ECnynswkroXVejyTmBUvJFSoR3i2Wp" }
+const solanaAsset = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+const pledgeReadMonths = ["2026-11", "2026-12", ...Array.from({ length: 11 }, (_, index) => `2027-${String(index + 1).padStart(2, "0")}`)]
 const userStewarded = new Set(["golf", "quebec"])
 const listers: ReadonlyMap<string, string> = new Map([["oscar", "88"], ["quebec", "88"]])
 const restricted = new Set<string>()
@@ -54,7 +57,11 @@ const Started = Layer.effect(Journey, effect {
 })
 
 function vaultOf(projectId: string) {
-  return `0x${(vaultDigits[projectId] ?? "9").repeat(40)}`
+  return solanaVaults[projectId] ?? (projectId === "zero-evm" ? `0x${"9a".repeat(20)}` : `0x${(vaultDigits[projectId] ?? "9").repeat(40)}`)
+}
+
+function railOf(projectId: string) {
+  return solanaVaults[projectId] === undefined ? { chain: "base", network: "base-sepolia", asset } : { chain: "solana", network: "solana-devnet", asset: solanaAsset }
 }
 
 function manifestOf(projectId: string) {
@@ -67,7 +74,7 @@ function manifestOf(projectId: string) {
     authority: { state: "verified" },
     terms: { receiptPolicy: { state: "active" } },
     reward: { kind: "monthly-pool", monthlyCapMinor: "1000000000", rewardStartAt: "2026-10-01T00:00:00.000Z" },
-    escrow: { chain: "base", effectiveCycle: slop ? "2026-10" : "2026-11", feeMode: "deduct-from-gross", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, deployments: [{ network: slop ? "base-mainnet" : "base-sepolia", vault: vaultOf(projectId), asset }] },
+    escrow: { chain: railOf(projectId).chain, effectiveCycle: slop ? "2026-10" : "2026-11", feeMode: "deduct-from-gross", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, deployments: [{ network: slop ? "base-mainnet" : railOf(projectId).network, vault: vaultOf(projectId), asset: railOf(projectId).asset }] },
   })
 }
 
@@ -126,11 +133,11 @@ effect function fundedSlopOctober(env: Env, issue?: OctoberFixtureIssue) {
 }
 
 effect function snapshot(env: Env, projectId: string, free: string | null, observedAt: string, openPledged: string | null = null, blockTime: string = observedAt) {
-  try seed(env, "INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, block_number, block_time, observed_at, open_pledged_gross) VALUES (?, 'base-sepolia', 'base', ?, ?, 6, ?, '0', '0', '0', '0', '0', ?, '1', ?, ?, ?) ON CONFLICT (project_id, network, vault) DO UPDATE SET free_balance = excluded.free_balance, total_deposited = excluded.total_deposited, block_time = excluded.block_time, observed_at = excluded.observed_at, open_pledged_gross = excluded.open_pledged_gross", projectId, vaultOf(projectId), asset, free ?? "0", free, blockTime, observedAt, openPledged)
+  try seed(env, "INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, block_number, block_time, observed_at, open_pledged_gross) VALUES (?, ?, ?, ?, ?, 6, ?, '0', '0', '0', '0', '0', ?, '1', ?, ?, ?) ON CONFLICT (project_id, network, vault) DO UPDATE SET free_balance = excluded.free_balance, total_deposited = excluded.total_deposited, block_time = excluded.block_time, observed_at = excluded.observed_at, open_pledged_gross = excluded.open_pledged_gross", projectId, railOf(projectId).network, railOf(projectId).chain, vaultOf(projectId), railOf(projectId).asset, free ?? "0", free, blockTime, observedAt, openPledged)
 }
 
-effect function pledge(env: Env, projectId: string, period: string, amount: string, vault: string = vaultOf(projectId)) {
-  try seed(env, "INSERT INTO vault_month_pledges (project_id, network, vault, period, amount, open, block_number, observed_at) VALUES (?, 'base-sepolia', ?, ?, ?, 1, '1', '2026-12-02T12:00:00.000Z')", projectId, vault, period, amount)
+effect function pledge(env: Env, projectId: string, period: string, amount: string, vault: string = vaultOf(projectId), open = 1) {
+  try seed(env, "INSERT INTO vault_month_pledges (project_id, network, vault, period, amount, open, block_number, observed_at) VALUES (?, ?, ?, ?, ?, ?, '1', '2026-12-02T12:00:00.000Z')", projectId, railOf(projectId).network, vault, period, amount, open)
 }
 
 effect function noticeDetail(env: Env, eventKey: string) {
@@ -473,6 +480,32 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
       oscarLister: 1, oscarSteward: 0, quebecSteward: 1, quebecLister: 0,
       refused: [{ key: "whiskey/2026-11", reason: "RowMismatch" }],
       whiskeyObligations: 0,
+    })
+  })
+
+  it.effect(`A month stored with a zero amount locks nothing: the coordinator freezes and funds the month on EVM and Solana, and an open or closed pledge above zero still counts (spec/settlement/monthPledges.md, "Another month's open pledge is held back from this month's funding")`, () => effect {
+    const { env } = try Journey
+    clock.set(Date.parse("2026-12-02T12:00:00.000Z"))
+    const months = ["zero-evm", "zero-solana", "open-later", "closed-own"]
+    const locked: Readonly<Record<string, Readonly<Record<string, readonly [string, number]>>>> = { "open-later": { "2026-12": ["300000000", 1] }, "closed-own": { "2026-11": ["1000000000", 0], "2026-12": ["300000000", 1] } }
+    for (const projectId of months) {
+      try proposed(env, projectId)
+      for (const period of pledgeReadMonths) {
+        const [amount, open] = locked[projectId]?.[period] ?? ["0", 0]
+        try pledge(env, projectId, period, amount, vaultOf(projectId), open)
+      }
+    }
+    try automaticOff(env, "closed-own")
+    const totals: Readonly<Record<string, string>> = { "zero-evm": "0", "zero-solana": "0", "open-later": "300000000", "closed-own": "300000000" }
+    clock.set(Date.parse("2026-12-04T00:05:00.000Z"))
+    for (const projectId of months) try snapshot(env, projectId, projectId === "closed-own" ? "1300000000" : "1000000000", "2026-12-04T00:01:00.000Z", totals[projectId])
+    const report = try coordinate(env)
+    const own = (key: string) => months.includes(key.split("/")[0] ?? "")
+    const obligations = try count(env, "SELECT count(*) AS n FROM monthly_payment_obligations WHERE project_id IN ('zero-evm', 'zero-solana', 'closed-own') AND period = '2026-11'")
+    try snapshot(env, "open-later", "1300000000", "2026-12-04T00:02:00.000Z", "300000000")
+    const covered = try coordinate(env)
+    try same({ frozen: report.frozen.filter(own).sort(), created: report.created.filter(own).sort(), waiting: report.waiting.filter((entry) => own(entry.key)), failures: report.failures.filter((entry) => own(entry.key)), obligations, covered: covered.created.filter(own) }, {
+      frozen: ["closed-own/2026-11", "open-later/2026-11", "zero-evm/2026-11", "zero-solana/2026-11"], created: ["closed-own/2026-11", "zero-evm/2026-11", "zero-solana/2026-11"], waiting: [{ key: "open-later/2026-11", reason: "underfunded" }], failures: [], obligations: 9, covered: ["open-later/2026-11"],
     })
   })
 
