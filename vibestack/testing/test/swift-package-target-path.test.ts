@@ -79,4 +79,20 @@ describe("swift package target path (spec/governance.md, \"Story: Complete the a
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("does not scan a target path symlinked outside the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-swift-outside-"));
+    try {
+      fs.writeFileSync(path.join(outside, "Main.swift"), "struct Outside {}\n");
+      fs.mkdirSync(path.join(root, "Modules", "Real"), { recursive: true });
+      fs.writeFileSync(path.join(root, "Modules", "Real", "Main.swift"), "struct Real {}\n");
+      fs.symlinkSync(outside, path.join(root, "Modules", "Linked"), "dir");
+      fs.writeFileSync(path.join(root, "Package.swift"), '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "X", targets: [\n  .target(name: "Linked", path: "Modules/Linked"),\n  .target(name: "Real", path: "Modules/Real"),\n])\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
