@@ -2,11 +2,15 @@
 import { Button, cn, PageHeader, shell } from "@repo/ui";
 import { Component, type ReactNode } from "react";
 
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
+export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean; seen: ReactNode }> {
+  override state = { failed: false, seen: this.props.children };
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  static getDerivedStateFromProps(props: { children: ReactNode }, state: { failed: boolean; seen: ReactNode }) {
+    return props.children === state.seen ? null : { failed: false, seen: props.children };
   }
 
   override render() {
