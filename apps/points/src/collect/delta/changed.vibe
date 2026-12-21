@@ -74,6 +74,10 @@ interface BaseItem {
 const hub = "\u0000"
 const reference = /(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:pull|issues)\/(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|#(\d+))(?!\w)/giu
 const token = /[A-Za-z0-9_-]{3,}/gu
+const itemId = /^(?:PR_|I_|MDEx|MDU6)[A-Za-z0-9_-]+$/u
+const itemIdToken = /(?<![A-Za-z0-9_-])(?:PR_|I_|MDEx|MDU6)[A-Za-z0-9_-]+/gu
+const readKeys = new WeakMap<BaseItem, ReadonlyArray<string>>()
+const readMentions = new WeakMap<object, ReadonlyArray<string>>()
 
 function repositoryOfUrl(url: string | undefined) {
   const path = url === undefined ? [] : URL.parse(url)?.pathname.split("/") ?? []
@@ -125,9 +129,30 @@ function referencedKeys(text: string, own: string | undefined) {
   return keys
 }
 
-function mentionedIds(value: unknown, known: ReadonlySet<string>) {
+function keysOf(item: BaseItem) {
+  const read = readKeys.get(item)
+  if (read !== undefined) return read
+  const keys = referencedKeys(textOf(item), repositoryOfUrl(item.url))
+  readKeys.set(item, keys)
+  return keys
+}
+
+function unshared(values: ReadonlySet<string>) {
+  return Array.from(values, (value) => [...value].join(""))
+}
+
+function itemIdsIn(value: object) {
+  const read = readMentions.get(value)
+  if (read !== undefined) return read
+  const ids = unshared(new Set((JSON.stringify(value) ?? "").match(itemIdToken) ?? []))
+  readMentions.set(value, ids)
+  return ids
+}
+
+function mentionedIds(value: unknown, known: ReadonlySet<string>, wellFormed: boolean): ReadonlyArray<string> {
+  if (wellFormed && typeof value === "object" && value !== null) return itemIdsIn(value).filter((candidate) => known.has(candidate))
   const text = JSON.stringify(value) ?? ""
-  return new Set([...text.matchAll(token)].map((match) => match[0]).filter((candidate) => known.has(candidate)))
+  return [...new Set([...text.matchAll(token)].map((match) => match[0]))].filter((candidate) => known.has(candidate))
 }
 
 function itemRelations(items: ReadonlyArray<BaseItem>) {
@@ -142,8 +167,7 @@ function itemRelations(items: ReadonlyArray<BaseItem>) {
     for (const part of [...(item.comments ?? []), ...(item.reviews ?? [])]) owners.set(part.id, item.id)
   }
   for (const item of items) {
-    const own = repositoryOfUrl(item.url)
-    for (const key of referencedKeys(textOf(item), own)) link(references, item.id, byKey.get(key) ?? "")
+    for (const key of keysOf(item)) link(references, item.id, byKey.get(key) ?? "")
     for (const id of [...(item.closingIssueIds ?? []), ...(item.referencedPullRequestIds ?? []), ...(item.closedByPullRequests ?? []).map((pull) => pull.id)]) link(references, item.id, id)
     for (const commit of item.commits ?? []) group(units, `oid:${commit.oid}`, [item.id])
   }
@@ -169,7 +193,8 @@ export function newlyRelated(base: Collection, now: Collection): ReadonlySet<str
 function relations(collection: Collection) {
   const { known, owners, references, units } = itemRelations(baseItems(collection))
   const { value } = collection
-  for (const [index, row] of value.jointValueDecisions.entries()) group(units, `joint:${index}`, [row.sourceId, ...mentionedIds(row.decision, known)])
+  const wellFormed = [...known].every((id) => itemId.test(id))
+  for (const [index, row] of value.jointValueDecisions.entries()) group(units, `joint:${index}`, [row.sourceId, ...mentionedIds(row.decision, known, wellFormed)])
   for (const [index, unit] of value.heldWorkUnits.entries()) group(units, `held:${index}`, unit.sourceNodeIds)
   for (const credit of value.retainedCommitCredits) link(units, credit.pullRequestId, credit.originalPullRequestId)
   const history = collection.implementation?.history
