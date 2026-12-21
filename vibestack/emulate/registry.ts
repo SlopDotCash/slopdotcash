@@ -858,8 +858,6 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   const excludes: string[] = [];
   let inPackages = false;
   let seenPackages = false;
-  let prevIndent = -1;
-  let prevWasMappingKey = false;
   const mapStack: number[] = [];
   const noteMappingLine = (line: string, indent: number): void => {
     const dash = /^\s*-\s+/.exec(line);
@@ -969,8 +967,6 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       } else {
         flowBuffer += ` ${noComment.trim()}`;
         if (flowEnd(flowBuffer) >= 0) finalizeFlow();
-        prevIndent = rawLine.length - rawLine.trimStart().length;
-        prevWasMappingKey = /:\s*$/.test(noComment.trim());
         continue;
       }
     }
@@ -985,15 +981,11 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
         flowBuffer = rest;
         if (flowEnd(flowBuffer) >= 0) finalizeFlow();
       }
-      prevIndent = indent;
-      prevWasMappingKey = false;
       noteMappingLine(noComment, indent);
       continue;
     }
     if (header) {
       inPackages = false;
-      prevIndent = indent;
-      prevWasMappingKey = false;
       noteMappingLine(noComment, indent);
       continue;
     }
@@ -1013,8 +1005,6 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
       else includes.push(normalizeRelPosix(val));
     }
-    prevIndent = rawLine.length - rawLine.trimStart().length;
-    prevWasMappingKey = /:\s*$/.test(noComment.trim()) && !/^\s*-/.test(noComment);
     noteMappingLine(noComment, indent);
   }
   if (flowBuffer) finalizeFlow();
