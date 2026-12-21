@@ -54,7 +54,15 @@ function pathOf(evidence: string): string | null {
 }
 
 function isTemplatePath(filePath: string): boolean {
-  const normalized = filePath.trim().replace(/^\.\//u, "");
+  const trimmed = filePath.trim();
+  if (trimmed.startsWith("/")) return false;
+  const parts: string[] = [];
+  for (const part of trimmed.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  const normalized = parts.join("/");
   return normalized === templatePrefix || normalized.startsWith(`${templatePrefix}/`);
 }
 
