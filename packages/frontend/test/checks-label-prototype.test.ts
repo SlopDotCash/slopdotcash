@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { deadlineLabel, noticeText, phaseLabel } from "../src/screens/checks/text.ts";
 
-describe("human check labels", () => {
+describe("spec/slopbot/humanChecks.md, \"A request fixes its kind, its written steps or question, and the named environment of a device test\" (src/screens/checks/text.ts)", () => {
   it("labels known phases, deadlines and notices and falls back for unknown ones", () => {
     expect(phaseLabel("Open")).toBe("Open");
     expect(phaseLabel("Claimed")).toBe("Claimed, waiting for assignment");
