@@ -126,13 +126,14 @@ export function vaultMonthlyCap(
   vaultDecimals: number,
   nowMs: number = Date.now(),
 ): MonthlyCap {
-  if (reward.kind !== "monthly-pool") return { kind: "refused", message: monthlyCapMessages.noAmount };
-  const network = isNetworkKey(deployment.network) ? NETWORKS[deployment.network] : undefined;
+  if (reward.kind.trim().toLowerCase() !== "monthly-pool") return { kind: "refused", message: monthlyCapMessages.noAmount };
+  const recordedNetwork = deployment.network.trim().toLowerCase();
+  const network = isNetworkKey(recordedNetwork) ? NETWORKS[recordedNetwork] : undefined;
   if (network === undefined) return { kind: "refused", message: monthlyCapMessages.asset };
   const reference = defaultAsset(network);
   const expected = reward.asset?.address ?? reference?.address;
-  const canonical = (text: string) => (network.family === "evm" ? text.toLowerCase() : text);
-  if (network.chain !== reward.chain || (reward.asset !== null && reward.asset.network !== network.chain) || expected === undefined || canonical(deployment.asset) !== canonical(expected))
+  const canonical = (text: string) => (network.family === "evm" ? text.trim().toLowerCase() : text.trim());
+  if (network.chain !== reward.chain.trim().toLowerCase() || (reward.asset !== null && reward.asset.network.trim().toLowerCase() !== network.chain) || expected === undefined || canonical(deployment.asset) !== canonical(expected))
     return { kind: "refused", message: monthlyCapMessages.asset };
   if (vaultDecimals !== (reward.asset?.decimals ?? reference?.decimals)) return { kind: "refused", message: monthlyCapMessages.decimals };
   if (!canonicalUintPattern.test(reward.monthlyCapMinor)) return { kind: "refused", message: monthlyCapMessages.invalid };
