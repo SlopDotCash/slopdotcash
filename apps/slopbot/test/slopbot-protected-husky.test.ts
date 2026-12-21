@@ -9,11 +9,13 @@ describe("a git hook definition is a protected path", () => {
     "apps/api/.husky/commit-msg",
     ".Husky/pre-commit",
     ".husky/_/husky.sh",
+    ".githooks/pre-commit",
+    "apps/api/.githooks/pre-push",
   ])("protects %s", (path) => {
     expect(defaultPathReason(path)).toBe("a git hook definition");
   });
 
-  it.each(["docs/husky-notes.md", "src/husky.ts", ".huskyrc-notes.md"])("leaves %s unprotected", (path) => {
+  it.each(["docs/husky-notes.md", "src/husky.ts", ".huskyrc-notes.md", "docs/githooks-notes.md"])("leaves %s unprotected", (path) => {
     expect(defaultPathReason(path)).toBeNull();
   });
 

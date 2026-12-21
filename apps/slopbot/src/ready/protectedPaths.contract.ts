@@ -47,6 +47,8 @@ export const theBuiltInSetCoversEachNamedCategory = exactly<string, string | nul
   ["Security.md", "SECURITY.md"],
   [".husky/pre-commit", "a git hook definition"],
   ["apps/api/.husky/pre-push", "a git hook definition"],
+  [".githooks/pre-commit", "a git hook definition"],
+  ["apps/api/.githooks/pre-push", "a git hook definition"],
   ["assets/logo.png", "a binary file or a file without a text diff"],
   ["dist/app.wasm", "a binary file or a file without a text diff"],
   ["src/parser.ts", null],
