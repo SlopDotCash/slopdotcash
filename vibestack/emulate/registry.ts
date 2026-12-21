@@ -971,7 +971,7 @@ function hasDirectPythonFiles(dirPath: string): boolean {
   return false;
 }
 
-function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
+function discoverSrcDirs(root: string, ignoreDirs: readonly string[], pruneDirs: string[] = []): string[] {
   const dirs = new Set<string>();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
@@ -1072,7 +1072,13 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
         const uvFullDottedKey = (name: string): string => `(?:uv|"uv"|'uv')\\s*\\.\\s*${uvDottedKey(name)}`;
         const uvRootDottedKey = (name: string): string => `(?:tool|"tool"|'tool')\\s*\\.\\s*${uvFullDottedKey(name)}`;
         for (const pat of [...parseTomlStringArray(pyText, uvHeader, "exclude"), ...parseTomlStringArray(pyText, uvToolHeader, uvDottedKey("exclude")), ...parseTomlStringArray(pyText, uvToolOnlyHeader, uvFullDottedKey("exclude")), ...parseTomlStringArray(uvRootText, uvHeader, uvRootDottedKey("exclude")), ...uvInline("exclude")]) {
-          for (const expanded of expandWorkspacePattern(absBase, pat)) uvExcluded.add(expanded);
+          for (const expanded of expandWorkspacePattern(absBase, pat)) {
+            uvExcluded.add(expanded);
+            // An excluded member nested inside an included one is pruned
+            // from the walk too, not only from the scan roots.
+            const pruneRel = normalizeRelPosix(`${prefix}${expanded}`);
+            if (pruneRel) pruneDirs.push(pruneRel);
+          }
         }
         const uvDirs: string[] = [];
         const uvSeen = new Set<string>();
@@ -1693,9 +1699,10 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
     ...(options?.ignoreDirs ?? []).map((d) => normalizeRelPosix(d.trim())).filter(Boolean),
   ];
 
-  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs);
+  const pruneDirs: string[] = [];
+  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs, pruneDirs);
   const rawFiles: string[] = [];
-  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, ignoreDirs, rawFiles);
+  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, [...ignoreDirs, ...pruneDirs], rawFiles);
   const files = [...new Set(rawFiles)].sort();
 
   const byService = new Map<string, ExternalServiceReference[]>();
