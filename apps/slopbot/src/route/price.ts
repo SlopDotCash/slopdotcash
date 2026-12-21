@@ -21,12 +21,13 @@ export interface TokenUsage {
 /** @throws {never} */
 export function rateOf(key: string): Rate | null {
   //@ ensures \result !== null ==> \result.input >= 0 && \result.cacheWrite >= 0 && \result.cacheRead >= 0 && \result.output >= 0
-  if (key === "orbio/anthropic/claude-sonnet-5.5") return { input: 2000000n, cacheWrite: 2500000n, cacheRead: 100000n, output: 10000000n, listPrice: true };
-  if (key === "orbio/openai/gpt-6.1-terra") return { input: 1000000n, cacheWrite: 1250000n, cacheRead: 50000n, output: 5000000n, listPrice: true };
-  if (key === "surplus/claude-sonnet-5.5") return { input: 2000000n, cacheWrite: 2500000n, cacheRead: 100000n, output: 10000000n, listPrice: false };
-  if (key === "surplus/gpt-6.1-terra") return { input: 1000000n, cacheWrite: 1250000n, cacheRead: 50000n, output: 5000000n, listPrice: false };
-  if (key === "surplus/claude-opus-5.5") return { input: 600000n, cacheWrite: 600000n, cacheRead: 600000n, output: 3000000n, listPrice: false };
-  if (key === "surplus/gpt-6.1-sol") return { input: 2000000n, cacheWrite: 2000000n, cacheRead: 100000n, output: 10000000n, listPrice: false };
+  const name = key.trim();
+  if (name === "orbio/anthropic/claude-sonnet-5.5") return { input: 2000000n, cacheWrite: 2500000n, cacheRead: 100000n, output: 10000000n, listPrice: true };
+  if (name === "orbio/openai/gpt-6.1-terra") return { input: 1000000n, cacheWrite: 1250000n, cacheRead: 50000n, output: 5000000n, listPrice: true };
+  if (name === "surplus/claude-sonnet-5.5") return { input: 2000000n, cacheWrite: 2500000n, cacheRead: 100000n, output: 10000000n, listPrice: false };
+  if (name === "surplus/gpt-6.1-terra") return { input: 1000000n, cacheWrite: 1250000n, cacheRead: 50000n, output: 5000000n, listPrice: false };
+  if (name === "surplus/claude-opus-5.5") return { input: 600000n, cacheWrite: 600000n, cacheRead: 600000n, output: 3000000n, listPrice: false };
+  if (name === "surplus/gpt-6.1-sol") return { input: 2000000n, cacheWrite: 2000000n, cacheRead: 100000n, output: 10000000n, listPrice: false };
   return null;
 }
 
