@@ -2,7 +2,7 @@
 import { SITE_ORIGIN } from "../platform/site.ts";
 import { type BlogTarget, blogTargetOf } from "../screens/blog/target.ts";
 
-export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo"] as const;
+export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo", "learn"] as const;
 
 export type TermsPageName = (typeof termsPageNames)[number];
 
@@ -34,6 +34,7 @@ const termsTitles: Readonly<Record<TermsPageName, string>> = {
   "sponsored-pools": "Sponsored pools",
   privacy: "Privacy policy",
   "secure-your-repo": "Private security reporting for your repo",
+  learn: "Learn to code on real projects",
 };
 
 const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
@@ -78,6 +79,8 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
       return { kind: "Terms", name: "privacy" };
     case "/secure-your-repo":
       return { kind: "Terms", name: "secure-your-repo" };
+    case "/learn":
+      return { kind: "Terms", name: "learn" };
     default:
       return undefined;
   }
