@@ -2,9 +2,9 @@
 const AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\d+\.\d+|\.\d+)`;
 const CURRENCY_AMOUNT = new RegExp(
   String.raw`[$€£¥]\s*(?:\d|\.\d)` +
-    String.raw`|\d[\d,.]*\s*[kmb]?\s*(?:usd[a-z]?|eur|gbp|jpy|dollars?|bucks|euros?|pounds?|yen)\b` +
+    String.raw`|\d[\d,.]*\s*[kmb]?\s*(?:usd[a-z]?|eur|gbp|jpy|aud|cad|chf|cny|nzd|hkd|sgd|krw|inr|brl|mxn|zar|dollars?|bucks|euros?|pounds?|yen)\b` +
     String.raw`|(?<!\b(?:version|range)\s*[:#-]?\s*(?:\d+\s*[-–—]\s*)?)(?<!\d)(?:${AMOUNT}|\d+)\s*[$€£¥]` +
-    String.raw`|\b(?:usd[tcgespd]?|eur|gbp|jpy)(?![a-z])\s*\$?\s*(?:${AMOUNT}|(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded)\b[^.!?]*)\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:a|per)\s+\w)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:monthly|weekly|daily)\b)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:bounty|bounties|reward|rewards|prize|prizes|payout|payouts|bonus|bonuses)\b))` +
+    String.raw`|\b(?:usd[tcgespd]?|eur|gbp|jpy|aud|cad|chf|cny|nzd|hkd|sgd|krw|inr|brl|mxn|zar)(?![a-z])\s*\$?\s*(?:${AMOUNT}|(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded)\b[^.!?]*)\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:a|per)\s+\w)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:monthly|weekly|daily)\b)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:bounty|bounties|reward|rewards|prize|prizes|payout|payouts|bonus|bonuses)\b))` +
     String.raw`|\b(?:dollars?|bucks|euros?|pounds?|yen)\s*\$?\s*(?:${AMOUNT}|(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded)\b[^.!?]*)\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:a|per)\s+\w)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:monthly|weekly|daily)\b)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:bounty|bounties|reward|rewards|prize|prizes|payout|payouts|bonus|bonuses)\b))`,
   "iu",
 );
