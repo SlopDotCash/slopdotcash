@@ -96,9 +96,10 @@ export function normalizeWebsiteInput(input: string): LinkInput {
 
 /** @throws {never} */
 export function xHandle(url: string | undefined): string | null {
-  const parsed = url ? URL.parse(url) : null;
-  const name = parsed?.pathname.slice(1) ?? "";
-  return parsed?.origin === "https://x.com" && xHandlePattern.test(name) ? name : null;
+  const parsed = url ? URL.parse(url.trim()) : null;
+  const name = parsed?.pathname.replace(/\/+$/u, "").slice(1) ?? "";
+  const profile = parsed !== null && parsed.protocol === "https:" && xHosts.has(parsed.hostname.toLowerCase()) && parsed.username === "" && parsed.password === "" && parsed.port === "";
+  return profile && xHandlePattern.test(name) ? name : null;
 }
 
 /** @throws {never} */
