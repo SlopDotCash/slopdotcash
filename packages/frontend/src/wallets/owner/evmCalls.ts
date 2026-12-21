@@ -53,7 +53,9 @@ export function hexQuantity(value: bigint): string {
 
 /** @throws {never} */
 export function wordValue(answer: unknown): bigint | undefined {
-  return typeof answer === "string" && wordPattern.test(answer) ? BigInt(answer) : undefined;
+  if (typeof answer !== "string") return undefined;
+  const recorded = answer.trim().toLowerCase();
+  return wordPattern.test(recorded) ? BigInt(recorded) : undefined;
 }
 
 /** @throws {never} */
