@@ -151,4 +151,30 @@ describe("moon projects discovery (spec/governance.md, \"Story: Complete the app
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("does not scan a project symlinked outside the root, and reads multiline/anchored flow and sources/globs project ids", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-moon-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-moon-outside-"));
+    try {
+      fs.mkdirSync(path.join(outside, "src"), { recursive: true });
+      fs.writeFileSync(path.join(outside, "src", "client.ts"), "export const x = 1;\n");
+      for (const rel of ["libs/real", "libs/one", "libs/two", "libs/sources", "libs/globs"]) {
+        fs.mkdirSync(path.join(root, rel, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, rel, "src", "client.ts"), "export const y = 2;\n");
+      }
+      fs.symlinkSync(outside, path.join(root, "libs", "linked"), "dir");
+      fs.mkdirSync(path.join(root, ".moon"), { recursive: true });
+      fs.writeFileSync(path.join(root, ".moon", "workspace.yml"), "projects:\n  - libs/linked\n  - libs/real\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, ".moon", "workspace.yml"), "projects:\n  globs: [\n    'libs/one',\n  ]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, ".moon", "workspace.yml"), "projects: { globs: &g ['libs/one'], sources: &s { two: 'libs/two' } }\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, ".moon", "workspace.yml"), "projects:\n  sources: 'libs/sources'\n  globs: 'libs/globs'\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
