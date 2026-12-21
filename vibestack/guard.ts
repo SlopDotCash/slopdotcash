@@ -273,14 +273,12 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** One security-assessment tool's arguments read as the tool reads them. */
 interface SaScan {
   operands: string[];
   options: Map<string, string[]>;
   flags: Set<string>;
 }
 
-/** Scan arguments past settings' values; `--out=gen/x`, `--out gen/x`, `-ogen/x`, `-out gen/x` and `--target:cs` read alike, and `--` ends the options. */
 function saScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): SaScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -341,7 +339,6 @@ function saScan(args: string[], takes: Record<string, number> = {}, optional: Se
   return { operands, options, flags };
 }
 
-/** A segment's command with a delegating runner taken off its front; a package script is not a security-assessment tool. */
 function saCommand(words: string[]): { words: string[]; extra: string[] } {
   const extra: string[] = [];
   let at = 0;
@@ -405,10 +402,8 @@ function saCommand(words: string[]): { words: string[]; extra: string[] } {
   return { words: rest, extra };
 }
 
-/** Every value an option was given, under any of its spellings. */
 const saNamed = ({ options }: SaScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
 
-/** A file a security-assessment tool can be said to write: not stdout, a device, a URL, or a name only the shell can resolve. */
 function saLocal(target: string | undefined): string | undefined {
   if (target === undefined || target === "" || target === "-" || target === "/dev/null"
     || target.startsWith("/dev/") || /^(?:stdout|stderr|null:)$/i.test(target) || target === "NULL"
@@ -417,30 +412,23 @@ function saLocal(target: string | undefined): string | undefined {
   return target;
 }
 
-/** The usable targets among these, in order, each once. */
 const saTargets = (targets: (string | undefined)[]) =>
   [...new Set(targets.map(saLocal).filter((target): target is string => target !== undefined))];
 
-/** Whether a scan only asks for help or a version, or is a dry run; read from the scan, so a value spelling `--help` never suppresses a write. */
 const saAsking = (scan: SaScan) =>
   ["help", "version", "dry-run", "dryrun"].some((name) => scan.flags.has(name));
 
-/** Whether the first word alone asks for help or a version. */
 const saAskingFirst = (args: string[]) =>
   /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "");
 
-/** A file's base name. */
 const saBase = (file: string) => file.split("/").at(-1) ?? file;
 
-/** Place `name` in `dir` unless it already carries a path there. */
 const saPlace = (dir: string | undefined, name: string) =>
   dir === undefined || name.startsWith("/") ? name
     : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
 
-/** A security-assessment tool that names no file this guard can count: it only prints, or writes where only it knows. */
 const SA_SILENT = (): string[] => [];
 
-/** The file an option names, past the tool's other settings' values. */
 const saOption = (takes: Record<string, number>, outNames: string[], options: {
   optional?: string[]; extraNames?: string[]; silentFlags?: string[];
 } = {}) => (args: string[]): string[] => {
@@ -451,7 +439,6 @@ const saOption = (takes: Record<string, number>, outNames: string[], options: {
   return saTargets([...saNamed(scan, ...outNames), ...saNamed(scan, ...(options.extraNames ?? []))]);
 };
 
-/** The files a base name grows: each extension appended to the value an option names. */
 const saBaseFiles = (takes: Record<string, number>, names: string[], extensions: string[]) => (args: string[]): string[] => {
   if (saAskingFirst(args)) return [];
   const scan = saScan(args, takes);
@@ -459,7 +446,6 @@ const saBaseFiles = (takes: Record<string, number>, names: string[], extensions:
   return saTargets(saNamed(scan, ...names).flatMap((base) => extensions.map((ext) => base + ext)));
 };
 
-/** nmap and ncrack: -oN/-oX/-oG/-oS name a file, -oA a base growing .nmap, .xml and .gnmap; an attached -oXfile is the old spelling of a normal-format file named Xfile. */
 const saNmap = (all: boolean) => (args: string[]): string[] => {
   if (saAskingFirst(args)) return [];
   const attached = args.filter((word) => /^-o[NXGSA]./.test(word)).map((word) => word.slice(2));
@@ -471,7 +457,6 @@ const saNmap = (all: boolean) => (args: string[]): string[] => {
   return saTargets([...attached, ...saNamed(scan, "oN", "oX", "oG", "oS"), ...bases]);
 };
 
-/** enum4linux-ng: -oJ/-oY name a file, -oA a base growing .json, .yaml and .txt. */
 const saEnum4linuxNg = (args: string[]): string[] => {
   if (saAskingFirst(args)) return [];
   const scan = saScan(args, { oJ: 1, oY: 1, oA: 1, u: 1, p: 1, w: 1, L: 1, T: 1 });
@@ -480,7 +465,6 @@ const saEnum4linuxNg = (args: string[]): string[] => {
     ...saNamed(scan, "oA").flatMap((base) => [base + ".json", base + ".yaml", base + ".txt"])]);
 };
 
-/** airodump-ng: -w names a prefix growing -01.cap and friends, --output-format picking which. */
 const saAirodump = (args: string[]): string[] => {
   if (saAskingFirst(args)) return [];
   const scan = saScan(args, { w: 1, write: 1, c: 1, channel: 1, bssid: 1, essid: 1, "output-format": 1, r: 1, ivs: 1 });
@@ -493,7 +477,6 @@ const saAirodump = (args: string[]): string[] => {
   return saTargets(saNamed(scan, "w", "write").flatMap((prefix) => suffixes.map((suffix) => prefix + suffix)));
 };
 
-/** John: --session names the .rec, .log and .pot files it keeps, --pot the pot file alone; --show, --test and --restore only read. */
 const saJohn = (args: string[]): string[] => {
   if (saAskingFirst(args)) return [];
   const scan = saScan(args, { session: 1, pot: 1, restore: 1, wordlist: 1, rules: 1, format: 1,
@@ -505,7 +488,6 @@ const saJohn = (args: string[]): string[] => {
     ...saNamed(scan, "session").flatMap((name) => [name + ".rec", name + ".log", name + ".pot"])]);
 };
 
-/** sherlock: -o names the report, --folder-output its directory, and --csv/--xlsx a file per username. */
 const saSherlock = (args: string[]): string[] => {
   if (saAskingFirst(args)) return [];
   const scan = saScan(args, { o: 1, output: 1, "folder-output": 1, timeout: 1, proxy: 1, "proxy-list": 1 });
@@ -516,7 +498,6 @@ const saSherlock = (args: string[]): string[] => {
   return ext === undefined ? [] : saTargets(scan.operands.map((name) => name + ext));
 };
 
-/** certipy: find's -output grows .txt and .json, req's -out names the certificate file. */
 const saCertipy = (args: string[]): string[] => {
   if (saAskingFirst(args)) return [];
   const scan = saScan(args, { output: 1, out: 1, u: 1, username: 1, p: 1, password: 1, "dc-ip": 1,
@@ -527,7 +508,6 @@ const saCertipy = (args: string[]): string[] => {
   return saTargets([...saNamed(scan, "out"), ...bases]);
 };
 
-/** searchsploit mirrors an exploit into here only under -m; searching and -p only print. */
 const saSearchsploit = (args: string[]): string[] => {
   if (saAskingFirst(args)) return [];
   const scan = saScan(args, {});
@@ -536,7 +516,6 @@ const saSearchsploit = (args: string[]): string[] => {
   return saTargets(scan.operands.map((name) => saBase(name)));
 };
 
-/** prowler: -o names the output directory, -F the report name inside it. */
 const saProwler = (args: string[]): string[] => {
   if (saAskingFirst(args)) return [];
   const scan = saScan(args, { o: 1, "output-directory": 1, F: 1, "output-filename": 1, M: 1,
@@ -547,7 +526,6 @@ const saProwler = (args: string[]): string[] => {
   return saTargets([dir, name === undefined ? undefined : saPlace(dir, name)]);
 };
 
-/** wfuzz: -f names file,format; its -o names a printer, not a file. */
 const saWfuzz = (args: string[]): string[] => {
   if (saAskingFirst(args)) return [];
   const scan = saScan(args, { f: 1, o: 1, w: 1, z: 1, d: 1, H: 1, b: 1, t: 1, s: 1, "hc": 1, "sc": 1 });
@@ -555,17 +533,7 @@ const saWfuzz = (args: string[]): string[] => {
   return saTargets(saNamed(scan, "f").map((value) => value.split(",")[0]));
 };
 
-/**
- * The security-assessment tools: port and host scanners, reconnaissance and subdomain
- * enumeration, web fuzzers and vulnerability scanners, credential auditing, wireless,
- * Active Directory, cloud and fuzzing tools. Each names where its report, loot, session
- * or output goes; a target, a wordlist, a format word or a setting's value is never that
- * file, so sqlmap's -o (optimisation), ffuf's -of (format), massdns's -o (format),
- * hashcat's --outfile-format and --session, and wfuzz's -o (printer) stay silent, as do
- * the print-only tools at the end.
- */
 const SA_TOOLS: Record<string, (args: string[]) => string[]> = {
-  // Port, host and service scanning.
   nmap: saNmap(true),
   ncrack: saNmap(false),
   masscan: saOption({ "output-filename": 1, "output-format": 1, oJ: 1, oX: 1, oG: 1, oL: 1, oB: 1,
@@ -585,7 +553,6 @@ const SA_TOOLS: Record<string, (args: string[]) => string[]> = {
   "smtp-user-enum": saOption({ o: 1, M: 1, mode: 1, U: 1, u: 1, t: 1, p: 1, w: 1 }, ["o"]),
   enum4linux: saOption({ o: 1, u: 1, p: 1, w: 1 }, ["o"]),
   "enum4linux-ng": saEnum4linuxNg,
-  // Reconnaissance: subdomains, DNS, URLs and HTTP probing.
   amass: saOption({ o: 1, json: 1, dir: 1, d: 1, domain: 1, df: 1, "domains-file": 1, config: 1, src: 1,
     "exclude": 1, "include": 1, "passive": 0 }, ["o"], { extraNames: ["json", "dir"] }),
   subfinder: saOption({ o: 1, oJ: 0, output: 1, d: 1, domain: 1, dL: 1, list: 1, config: 1, "provider-config": 1,
@@ -638,7 +605,6 @@ const SA_TOOLS: Record<string, (args: string[]) => string[]> = {
     "local-addr": 1 }, ["output-file"]),
   "interactsh-client": saOption({ o: 1, output: 1, server: 1, token: 1, n: 1, "number": 1, poll: 1 },
     ["o", "output"]),
-  // Web content discovery and fuzzing.
   ffuf: saOption({ o: 1, od: 1, of: 1, "debug-log": 1, "audit-log": 1, u: 1, url: 1, w: 1, wordlist: 1,
     H: 1, header: 1, d: 1, data: 1, X: 1, method: 1, t: 1, threads: 1, config: 1, request: 1, mode: 1,
     mc: 1, fc: 1, ms: 1, fs: 1 }, ["o"], { extraNames: ["od", "debug-log", "audit-log"] }),
@@ -652,7 +618,6 @@ const SA_TOOLS: Record<string, (args: string[]) => string[]> = {
   wfuzz: saWfuzz,
   dalfox: saOption({ o: 1, output: 1, w: 1, worker: 1, "user-agent": 1, cookie: 1, header: 1, data: 1,
     "custom-payload": 1, config: 1, format: 1 }, ["o", "output"]),
-  // Vulnerability and CMS scanning, TLS auditing.
   nuclei: saOption({ o: 1, output: 1, je: 1, "json-export": 1, se: 1, "sarif-export": 1, me: 1,
     "markdown-export": 1, "store-resp-dir": 1, u: 1, target: 1, l: 1, list: 1, t: 1, templates: 1,
     config: 1, severity: 1, tags: 1, c: 1, concurrency: 1, "rate-limit": 1, timeout: 1, proxy: 1 },
@@ -680,14 +645,12 @@ const SA_TOOLS: Record<string, (args: string[]) => string[]> = {
     ["xml"], { extraNames: ["json"] }),
   "zap.sh": saOption({ quickout: 1, quickurl: 1, dir: 1, config: 1, o: 1, port: 1, host: 1, "newsession": 1,
     session: 1, script: 1 }, ["quickout"]),
-  // Injection.
   sqlmap: saOption({ "output-dir": 1, "traffic-file": 1, t: 1, u: 1, url: 1, m: 1, bulkfile: 1, r: 1,
     requestfile: 1, data: 1, cookie: 1, "user-agent": 1, level: 1, risk: 1, threads: 1, dbms: 1,
     "dump-format": 1, "csv-del": 1, "session-file": 1, "har-file": 1, config: 1 },
     ["output-dir"], { extraNames: ["traffic-file", "t"], silentFlags: ["purge-output"] }),
   commix: saOption({ "output-dir": 1, u: 1, url: 1, data: 1, cookie: 1, "user-agent": 1, level: 1,
     config: 1, "request-file": 1 }, ["output-dir"]),
-  // Credential auditing and wordlists.
   hydra: saOption({ o: 1, b: 1, l: 1, L: 1, p: 1, P: 1, C: 1, t: 1, tasks: 1, s: 1, port: 1, m: 1,
     module: 1, w: 1, W: 1, e: 1, x: 1, M: 1, "output-format": 1 }, ["o"]),
   medusa: saOption({ O: 1, h: 1, H: 1, u: 1, U: 1, p: 1, P: 1, M: 1, m: 1, n: 1, t: 1, T: 1, e: 1, s: 1 },
@@ -705,14 +668,12 @@ const SA_TOOLS: Record<string, (args: string[]) => string[]> = {
     "user-agent": 1, "proxy-host": 1, "proxy-port": 1, "auth-type": 1, "auth-user": 1, "auth-pass": 1 },
     ["w", "write"]),
   rsmangler: saOption({ o: 1, output: 1, f: 1, file: 1, "min-length": 1, "max-length": 1 }, ["o", "output"]),
-  // Wireless.
   "aircrack-ng": saOption({ l: 1, w: 1, b: 1, e: 1, a: 1, n: 1, p: 1, q: 0 }, ["l"]),
   "airodump-ng": saAirodump,
   hcxdumptool: saOption({ w: 1, i: 1, interface: 1, "filterlist_ap": 1, "filterlist_client": 1, rds: 1,
     "rds_max": 1, "bpfc": 1 }, ["w"]),
   hcxpcapngtool: saOption({ o: 1, E: 1, I: 1, U: 1, R: 1, "csv": 1, "raw": 1, "raw_out": 1, "nonce-error-corrections": 1 },
     ["o"], { extraNames: ["E", "I", "U", "R", "csv", "raw", "raw_out"] }),
-  // Exploitation frameworks and Active Directory.
   msfconsole: saOption({ o: 1, output: 1, r: 1, resource: 1, x: 1, execute: 1, "environment": 1, "yaml": 1 },
     ["o", "output"]),
   msfvenom: saOption({ o: 1, out: 1, p: 1, payload: 1, f: 1, format: 1, e: 1, encoder: 1, b: 1,
@@ -744,7 +705,6 @@ const SA_TOOLS: Record<string, (args: string[]) => string[]> = {
     "local-auth": 0, "shares": 0, "users": 0 }, ["log"]),
   "evil-winrm": saOption({ l: 1, log: 1, i: 1, ip: 1, u: 1, user: 1, p: 1, password: 1, H: 1, hash: 1,
     s: 1, scripts: 1, e: 1, executables: 1 }, ["l", "log"]),
-  // Interception.
   mitmdump: saOption({ w: 1, "save-stream-file": 1, "flow-detail": 1, p: 1, "listen-port": 1,
     "listen-host": 1, mode: 1, s: 1, scripts: 1, "set": 1 }, ["w", "save-stream-file"]),
   mitmproxy: saOption({ w: 1, "save-stream-file": 1, "flow-detail": 1, p: 1, "listen-port": 1,
@@ -761,21 +721,17 @@ const SA_TOOLS: Record<string, (args: string[]) => string[]> = {
   },
   dnschef: saOption({ logfile: 1, interface: 1, port: 1, nameservers: 1, file: 1, "fakeip": 1,
     "fakedomains": 1 }, ["logfile"]),
-  // Cloud and Kubernetes auditing.
   prowler: saProwler,
   scoutsuite: saOption({ "report-dir": 1, "report-name": 1, profile: 1, region: 1, "aws-access-key-id": 1,
     "aws-secret-access-key": 1, "no-browser": 0 }, ["report-dir"]),
   cloudfox: saOption({ o: 1, outdir: 1, p: 1, profile: 1, "aws-regions": 1, "verbosity": 1 }, ["o", "outdir"]),
   "kube-bench": saOption({ outputfile: 1, config: 1, benchmark: 1, targets: 1, json: 0 }, ["outputfile"]),
-  // Fuzzing harnesses.
   "afl-fuzz": saOption({ o: 1, i: 1, M: 1, S: 1, m: 1, t: 1, x: 1, f: 1, "dict": 1 }, ["o"]),
   "afl-showmap": saOption({ o: 1, t: 1, m: 1, q: 0, c: 0 }, ["o"]),
   honggfuzz: saOption({ report: 1, W: 1, workspace: 1, i: 1, input: 1, n: 1, threads: 1, "run-time": 1,
     "dict": 1, "linux_perf_ipt_block": 0 }, ["report"], { extraNames: ["W", "workspace"] }),
-  // People search.
   sherlock: saSherlock,
   h8mail: saOption({ o: 1, output: 1, t: 1, targets: 1, c: 1, config: 1, "chase": 1 }, ["o", "output"]),
-  // Print-only, or writing only where only the tool knows.
   rustscan: SA_SILENT,
   "arp-scan": SA_SILENT,
   fping: SA_SILENT,
@@ -793,14 +749,12 @@ const SA_TOOLS: Record<string, (args: string[]) => string[]> = {
   kismet: SA_SILENT,
 };
 
-/** A Python module run as a security-assessment tool: `python3 -m sqlmap …` is sqlmap. */
 const SA_MODULES: Record<string, string> = {
   sqlmap: "sqlmap", sslyze: "sslyze", wafw00f: "wafw00f", commix: "commix", dirsearch: "dirsearch",
   paramspider: "paramspider", arjun: "arjun", sherlock: "sherlock", theHarvester: "theHarvester",
   dnsrecon: "dnsrecon", sublist3r: "sublist3r", scoutsuite: "scoutsuite", h8mail: "h8mail",
 };
 
-/** The files a security-assessment tool in this segment writes, runner and all. */
 function securityAssessmentWrites(words: string[]): string[] {
   const { words: command, extra } = saCommand(words);
   if (/^python[0-9.]*$/.test(command[0] ?? "") && command[1] === "-m"
@@ -812,7 +766,6 @@ function securityAssessmentWrites(words: string[]): string[] {
   return saTargets([...extra, ...(tool ? tool(command.slice(1)) : [])]);
 }
 
-/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a security-assessment tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words, dir, writes }) => {
     const [verb, ...rest] = words;
