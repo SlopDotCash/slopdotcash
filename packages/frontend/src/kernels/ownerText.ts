@@ -7,10 +7,10 @@
 const AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\d+\.\d+)`;
 const CURRENCY_AMOUNT = new RegExp(
   String.raw`[$€£¥]\s*\d` +
-    String.raw`|\d[\d,.]*\s*[kmb]?\s*(?:usd[tcgespd]?|dollars?|bucks)\b` +
+    String.raw`|\d[\d,.]*\s*[kmb]?\s*(?:usd[a-z]?|dollars?|bucks)\b` +
     String.raw`|(?<!\b(?:version|range)\s+(?:\d+\s*[-–—]\s*)?)(?<!\d)(?:${AMOUNT}|\d+)\s*[$€£¥]` +
-    String.raw`|\busd[tcgespd]?(?![a-z])\s*\$?\s*(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)\d+(?!\d)(?!\s+(?:ways|roadmap)\b))` +
-    String.raw`|\b(?:dollars?|bucks)\s*\$?\s*(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)\d+(?!\d)(?!\s+(?:ways|roadmap)\b))`,
+    String.raw`|\busd[tcgespd]?(?![a-z])\s*\$?\s*(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)\d+(?!\d)(?!\s*\/\s*\d)(?!\s+(?:ways|roadmap)\b))(?![a-z0-9])` +
+    String.raw`|\b(?:dollars?|bucks)\s*\$?\s*(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)\d+(?!\d)(?!\s*\/\s*\d)(?!\s+(?:ways|roadmap)\b))(?![a-z0-9])`,
   "iu",
 );
 
@@ -19,7 +19,7 @@ function statesAmount(sentence: string, symbol: string | undefined): boolean {
   if (CURRENCY_AMOUNT.test(sentence)) return true;
   if (symbol === undefined || !/^[a-z0-9]+$/iu.test(symbol)) return false;
   return new RegExp(
-    String.raw`\d[\d,.]*\s*[kmb]?\s*\$?${symbol}\b|(?<![\w$])\$?${symbol}\s+(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)\d+(?!\d)(?!\s+(?:ways|roadmap)\b))\b`,
+    String.raw`\d[\d,.]*\s*[kmb]?\s*\$?${symbol}\b|(?<![\w$])\$?${symbol}\s+(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)\d+(?!\d)(?!\s*\/\s*\d)(?!\s+(?:ways|roadmap)\b))(?![a-z0-9])\b`,
     "iu",
   ).test(sentence);
 }
