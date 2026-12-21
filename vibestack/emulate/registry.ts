@@ -1010,7 +1010,30 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
       try {
         const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
-        const poetrySection = /^[ \t]*\[[ \t]*(?:tool|"tool"|'tool')[ \t]*\.[ \t]*(?:poetry|"poetry"|'poetry')[ \t]*\][ \t]*(?:#.*)?$([\s\S]*?)(?=^[ \t]*\[|(?![\s\S]))/m.exec(pyText)?.[1] ?? "";
+        // Blank multiline strings (length- and newline-preserving) before locating the
+        // section, so a [tool.poetry] line spelled inside one is no decoy header and a
+        // "[" line inside one cannot cut the section short before packages.
+        const pyMasked = (() => {
+          const chars = pyText.split("");
+          for (let i = 0; i < pyText.length; i++) {
+            const ch = pyText[i]!;
+            if (ch === "#") { while (i < pyText.length && pyText[i] !== "\n") i++; continue; }
+            if (ch !== '"' && ch !== "'") continue;
+            if (pyText.startsWith(ch.repeat(3), i)) {
+              let j = i + 3;
+              while (j < pyText.length && !pyText.startsWith(ch.repeat(3), j)) { if (ch === '"' && pyText[j] === "\\") j++; j++; }
+              const stop = Math.min(j + 3, pyText.length);
+              for (let k = i; k < stop; k++) if (chars[k] !== "\n") chars[k] = " ";
+              i = stop - 1;
+            } else {
+              let j = i + 1;
+              while (j < pyText.length && pyText[j] !== "\n") { if (ch === '"' && pyText[j] === "\\") j++; else if (pyText[j] === ch) break; j++; }
+              i = j;
+            }
+          }
+          return chars.join("");
+        })();
+        const poetrySection = /^[ \t]*\[[ \t]*(?:tool|"tool"|'tool')[ \t]*\.[ \t]*(?:poetry|"poetry"|'poetry')[ \t]*\][ \t]*(?:#.*)?$([\s\S]*?)(?=^[ \t]*\[|(?![\s\S]))/m.exec(pyMasked)?.[1] ?? "";
         const poetryBody = poetrySection.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join("\n");
         const poetryArrayStart = /^\s*packages\s*=\s*\[/m.exec(poetryBody);
         let poetryPackages = "";
@@ -1022,7 +1045,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
           for (let i = from; i < poetryBody.length; i++) {
             const ch = poetryBody[i]!;
             if (quote) {
-              if (ch === "\\") i++;
+              if (quote === '"' && ch === "\\") i++; // backslash is literal in '...' strings
               else if (ch === quote) quote = "";
             } else if (ch === '"' || ch === "'") quote = ch;
             else if (ch === "#") {
@@ -1034,9 +1057,11 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
         }
         const poetryDirs: string[] = [];
         for (const entry of poetryPackages.matchAll(/\{([^{}]*)\}/g)) {
-          const include = /\binclude\s*=\s*["']([^"']+)["']/.exec(entry[1]!)?.[1]?.trim();
+          const incM = /\binclude\s*=\s*(?:"([^"]+)"|'([^']+)')/.exec(entry[1]!);
+          const include = (incM?.[1] ?? incM?.[2])?.trim();
           if (!include) continue;
-          const from = /\bfrom\s*=\s*["']([^"']+)["']/.exec(entry[1]!)?.[1]?.trim();
+          const fromM = /\bfrom\s*=\s*(?:"([^"]+)"|'([^']+)')/.exec(entry[1]!);
+          const from = (fromM?.[1] ?? fromM?.[2])?.trim();
           poetryDirs.push(from ? `${from}/${include}` : include);
         }
         for (const pkg of [
