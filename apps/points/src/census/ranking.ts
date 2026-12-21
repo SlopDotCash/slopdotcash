@@ -3,7 +3,13 @@
 
 export interface Reward { committedMinor: string; monthlyCapMinor: string; publishAtRoot: boolean }
 
-export function minorOrder(left: string, right: string): number {
+function minorValue(text: string): string {
+  return text.trim().replace(/^0+(?=\d)/u, "");
+}
+
+export function minorOrder(rawLeft: string, rawRight: string): number {
+  const left = minorValue(rawLeft);
+  const right = minorValue(rawRight);
   //@ ensures -1 <= \result && \result <= 1
   //@ ensures left.length > right.length ==> \result === -1
   //@ ensures left.length < right.length ==> \result === 1
