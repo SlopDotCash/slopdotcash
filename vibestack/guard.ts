@@ -273,11 +273,347 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface PackageSub {
+  files: string[];
+  min?: number;
+  operandDir?: number;
+  operandDirOptional?: boolean;
+  defaultDir?: string;
+  optDirLong?: string[];
+  optDirShort?: string;
+  optDirSingle?: string[];
+  optFiles?: string[];
+  requireDir?: boolean;
+  operandEquals?: string[];
+  operandFile?: boolean;
+  operandFileAt?: number;
+  optFileSingle?: string;
+  optFileShort?: string;
+  requireLong?: string[];
+  requireShort?: string;
+  suppressLong?: string[];
+  extraFiles?: string[];
+}
+
+interface PackageSpec {
+  subs: Record<string, string[] | PackageSub>;
+  dirLong?: string[];
+  dirShort?: string;
+  dirSingle?: string[];
+  manifestLong?: string[];
+  manifestShort?: string;
+  valueShorts?: string;
+  suppressShort?: string;
+  flagFiles?: Record<string, string[]>;
+  globalFiles?: string[];
+  globalDirLong?: string[];
+  globalSuppress?: boolean;
+}
+
+const packageTable = (spec: PackageSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const PACKAGES: Record<string, PackageSpec> = Object.assign(Object.create(null), {
+  "npm": {"subs":{"install":["package.json","package-lock.json","node_modules"],"i":["package.json","package-lock.json","node_modules"],"add":{"files":["package.json","package-lock.json","node_modules"],"min":1},"update":["package.json","package-lock.json","node_modules"],"up":["package.json","package-lock.json","node_modules"],"upgrade":["package.json","package-lock.json","node_modules"],"remove":{"files":["package.json","package-lock.json","node_modules"],"min":1},"rm":{"files":["package.json","package-lock.json","node_modules"],"min":1},"uninstall":{"files":["package.json","package-lock.json","node_modules"],"min":1},"un":{"files":["package.json","package-lock.json","node_modules"],"min":1},"prune":["package-lock.json","node_modules"],"dedupe":["package-lock.json","node_modules"],"ci":["node_modules"],"clean-install":["node_modules"],"audit":{"files":["package.json","package-lock.json","node_modules"],"min":1,"operandEquals":["fix"]},"init":["package.json"],"pkg":{"files":["package.json"],"min":2,"operandEquals":["set","delete","fix"]},"version":{"files":["package.json","package-lock.json"],"min":1},"link":["node_modules"],"rebuild":["node_modules"]},"dirLong":["prefix"],"flagFiles":{"package-lock-only":["package-lock.json"],"no-save":["node_modules"]},"globalFiles":["lib/node_modules"],"globalDirLong":["prefix"]},
+  "pnpm": {"subs":{"install":["package.json","pnpm-lock.yaml","node_modules"],"i":["package.json","pnpm-lock.yaml","node_modules"],"add":{"files":["package.json","pnpm-lock.yaml","node_modules"],"min":1},"remove":{"files":["package.json","pnpm-lock.yaml","node_modules"],"min":1},"rm":{"files":["package.json","pnpm-lock.yaml","node_modules"],"min":1},"uninstall":{"files":["package.json","pnpm-lock.yaml","node_modules"],"min":1},"un":{"files":["package.json","pnpm-lock.yaml","node_modules"],"min":1},"update":["package.json","pnpm-lock.yaml","node_modules"],"up":["package.json","pnpm-lock.yaml","node_modules"],"upgrade":["package.json","pnpm-lock.yaml","node_modules"],"prune":["pnpm-lock.yaml","node_modules"],"dedupe":["pnpm-lock.yaml","node_modules"],"import":["pnpm-lock.yaml"],"fetch":["node_modules/.pnpm"],"init":["package.json"],"audit":{"files":["package.json","pnpm-lock.yaml","node_modules"],"requireLong":["fix"]},"deploy":{"files":["."],"min":1,"operandDir":0},"link":["node_modules"],"rebuild":["node_modules"],"approve-builds":["pnpm-workspace.yaml"]},"dirLong":["dir","cwd"],"dirShort":"C","flagFiles":{"lockfile-only":["pnpm-lock.yaml"],"frozen-lockfile":["node_modules"]},"globalFiles":["."],"globalDirLong":["global-dir"]},
+  "yarn": {"subs":{"install":["package.json","yarn.lock","node_modules"],"add":{"files":["package.json","yarn.lock","node_modules"],"min":1},"remove":{"files":["package.json","yarn.lock","node_modules"],"min":1},"upgrade":["package.json","yarn.lock","node_modules"],"up":["package.json","yarn.lock","node_modules"],"import":["yarn.lock"],"dedupe":["yarn.lock"],"init":["package.json"],"link":["node_modules"],"plugin":{"files":[".yarnrc.yml",".yarn/plugins"],"min":2,"operandEquals":["import","remove"]},"set":{"files":[".yarnrc.yml"],"min":2,"operandEquals":["version"]}},"dirLong":["cwd"],"flagFiles":{"frozen-lockfile":["node_modules"],"immutable":["node_modules"]},"globalSuppress":true},
+  "bun": {"subs":{"install":["package.json","bun.lock","node_modules"],"i":["package.json","bun.lock","node_modules"],"add":{"files":["package.json","bun.lock","node_modules"],"min":1},"remove":{"files":["package.json","bun.lock","node_modules"],"min":1},"rm":{"files":["package.json","bun.lock","node_modules"],"min":1},"update":["package.json","bun.lock","node_modules"],"upgrade":["package.json","bun.lock","node_modules"],"link":["node_modules"],"init":{"files":["package.json","tsconfig.json"],"operandDir":0,"defaultDir":".","operandDirOptional":true}},"dirLong":["cwd"],"flagFiles":{"frozen-lockfile":["node_modules"]},"globalSuppress":true},
+  "deno": {"subs":{"add":{"files":["deno.json","deno.lock"],"min":1},"remove":{"files":["deno.json","deno.lock"],"min":1},"install":["deno.json","deno.lock"],"cache":{"files":["deno.lock"],"min":1},"init":{"files":["deno.json","main.ts","main_test.ts"],"operandDir":0,"defaultDir":".","operandDirOptional":true}},"globalFiles":["bin"],"globalDirLong":["root"]},
+  "corepack": {"subs":{"use":{"files":["package.json"],"min":1}}},
+  "volta": {"subs":{"pin":{"files":["package.json"],"min":1}}},
+  "lerna": {"subs":{"bootstrap":["package.json","package-lock.json","node_modules"],"add":{"files":["package.json","package-lock.json","node_modules"],"min":1},"init":["lerna.json","package.json"],"create":{"files":["package.json"],"min":1,"operandDir":0},"link":["node_modules"]}},
+  "rush": {"subs":{"update":["common/config/rush/pnpm-lock.yaml","common/temp/node_modules"],"install":["common/temp/node_modules"]}},
+  "changeset": {"subs":{"add":[".changeset"]}},
+  ...packageTable({"subs":{"install":{"files":["."],"optDirLong":["target","prefix"],"optDirShort":"t","requireDir":true}},"valueShorts":"rce"}, ["pip", "pip3"]),
+  "uv": {"subs":{"add":{"files":["pyproject.toml","uv.lock",".venv"],"min":1},"remove":{"files":["pyproject.toml","uv.lock",".venv"],"min":1},"sync":["pyproject.toml","uv.lock",".venv"],"lock":["uv.lock"],"init":{"files":["pyproject.toml","main.py","README.md",".python-version"],"operandDir":0,"defaultDir":".","operandDirOptional":true},"venv":{"files":["."],"operandDir":0,"defaultDir":".venv","operandDirOptional":true},"python":{"files":[".python-version"],"min":2,"operandEquals":["pin"]}},"dirLong":["project","directory"],"valueShorts":"p","flagFiles":{"frozen":[".venv"],"locked":[".venv"]}},
+  "uv pip": {"subs":{"install":{"files":["."],"optDirLong":["target","prefix"],"optDirShort":"t","requireDir":true},"sync":{"files":["."],"optDirLong":["python"],"requireDir":true,"optFiles":["."]},"compile":{"files":["requirements.txt"],"min":1,"optFileShort":"o"}},"valueShorts":"rce"},
+  "poetry": {"subs":{"add":{"files":["pyproject.toml","poetry.lock"],"min":1},"remove":{"files":["pyproject.toml","poetry.lock"],"min":1},"update":["poetry.lock"],"install":["poetry.lock"],"lock":["poetry.lock"],"init":["pyproject.toml"],"new":{"files":["pyproject.toml","README.md"],"min":1,"operandDir":0},"version":{"files":["pyproject.toml"],"min":1}},"dirLong":["directory"],"dirShort":"C"},
+  "pdm": {"subs":{"add":{"files":["pyproject.toml","pdm.lock",".venv"],"min":1},"remove":{"files":["pyproject.toml","pdm.lock",".venv"],"min":1},"update":["pdm.lock",".venv"],"install":["pdm.lock",".venv"],"lock":["pdm.lock"],"init":["pyproject.toml"],"sync":[".venv"]},"dirLong":["project"],"dirShort":"p"},
+  "hatch": {"subs":{"new":{"files":["pyproject.toml","README.md"],"min":1,"operandDir":0},"version":{"files":["pyproject.toml"],"min":1}},"dirLong":["project"],"dirShort":"p","valueShorts":"e"},
+  "hatch env": {"subs":{"create":[".venv"],"remove":[".venv"]}},
+  "pipenv": {"subs":{"install":["Pipfile","Pipfile.lock"],"uninstall":{"files":["Pipfile","Pipfile.lock"],"min":1},"update":["Pipfile.lock"],"lock":["Pipfile.lock"],"sync":["Pipfile.lock"],"clean":[".venv"]}},
+  "rye": {"subs":{"add":{"files":["pyproject.toml","requirements.lock"],"min":1},"remove":{"files":["pyproject.toml","requirements.lock"],"min":1},"sync":["requirements.lock",".venv"],"lock":["requirements.lock"],"init":{"files":["pyproject.toml"],"operandDir":0,"defaultDir":".","operandDirOptional":true},"pin":{"files":[".python-version"],"min":1}}},
+  ...packageTable({"subs":{"install":{"files":["."],"optDirLong":["prefix"],"optDirShort":"p","requireDir":true},"create":{"files":["."],"optDirLong":["prefix"],"optDirShort":"p","requireDir":true},"remove":{"files":["."],"optDirLong":["prefix"],"optDirShort":"p","requireDir":true},"update":{"files":["."],"optDirLong":["prefix"],"optDirShort":"p","requireDir":true}},"valueShorts":"ncf"}, ["conda", "mamba", "micromamba"]),
+  ...packageTable({"subs":{"create":{"files":["."],"optDirLong":["prefix"],"optDirShort":"p","requireDir":true},"update":{"files":["."],"optDirLong":["prefix"],"optDirShort":"p","requireDir":true}},"valueShorts":"ncf"}, ["conda env", "mamba env", "micromamba env"]),
+  "cargo": {"subs":{"add":{"files":["Cargo.toml","Cargo.lock"],"min":1},"remove":{"files":["Cargo.toml","Cargo.lock"],"min":1},"rm":{"files":["Cargo.toml","Cargo.lock"],"min":1},"update":["Cargo.lock"],"fetch":["Cargo.lock"],"generate-lockfile":["Cargo.lock"],"install":{"files":["bin"],"min":1,"optDirLong":["root"],"requireDir":true},"new":{"files":["Cargo.toml","src/main.rs",".gitignore"],"min":1,"operandDir":0},"init":{"files":["Cargo.toml","src/main.rs",".gitignore"],"operandDir":0,"defaultDir":".","operandDirOptional":true},"tauri":{"files":["src-tauri/tauri.conf.json","src-tauri/Cargo.toml"],"min":1,"operandEquals":["init"]}},"manifestLong":["manifest-path"],"valueShorts":"p"},
+  "go": {"subs":{"get":["go.mod","go.sum"],"install":{"files":["."],"optDirLong":[],"requireDir":true}},"dirShort":"C","suppressShort":"n"},
+  "go mod": {"subs":{"tidy":["go.mod","go.sum"],"download":["go.sum"],"vendor":["vendor"],"edit":["go.mod"],"init":{"files":["go.mod"],"min":1},"graph":{"files":[],"suppressLong":["x"]}},"dirShort":"C","suppressShort":"n"},
+  "go work": {"subs":{"init":["go.work"],"use":{"files":["go.work","go.work.sum"],"min":1},"edit":["go.work"],"sync":["go.work.sum"]},"dirShort":"C","suppressShort":"n"},
+  "gem": {"subs":{"install":{"files":["."],"min":1,"optDirLong":["install-dir"],"optDirShort":"i","requireDir":true},"uninstall":{"files":["."],"min":1,"optDirLong":["install-dir"],"optDirShort":"i","requireDir":true},"update":{"files":["."],"optDirLong":["install-dir"],"optDirShort":"i","requireDir":true}},"valueShorts":"v"},
+  ...packageTable({"subs":{"add":{"files":["Gemfile","Gemfile.lock"],"min":1},"remove":{"files":["Gemfile","Gemfile.lock"],"min":1},"update":["Gemfile.lock"],"install":["Gemfile.lock","vendor/bundle"],"lock":["Gemfile.lock"],"init":["Gemfile"],"gem":{"files":["Gemfile","lib"],"min":1,"operandDir":0},"config":{"files":[".bundle/config"],"min":2,"operandEquals":["set"]}},"manifestLong":["gemfile"]}, ["bundle", "bundler"]),
+  "composer": {"subs":{"require":{"files":["composer.json","composer.lock","vendor"],"min":1},"remove":{"files":["composer.json","composer.lock","vendor"],"min":1},"update":["composer.lock","vendor"],"install":["composer.lock","vendor"],"init":["composer.json"],"dump-autoload":["vendor/composer"],"config":{"files":["composer.json"],"min":2},"create-project":{"files":["composer.json","vendor"],"min":2,"operandDir":1}},"dirLong":["working-dir"],"dirShort":"d"},
+  "phive": {"subs":{"install":{"files":["phive.xml","tools"],"min":1},"update":["phive.xml","tools"]}},
+  "mvn": {"subs":{"wrapper:wrapper":["mvnw",".mvn/wrapper/maven-wrapper.properties"],"versions:set":["pom.xml"],"versions:use-latest-releases":["pom.xml"],"dependency:copy-dependencies":{"files":["."],"optDirSingle":["outputDirectory"],"optFiles":["."]},"archetype:generate":{"files":["."],"optFileSingle":"artifactId"}}},
+  "mvnw": {"subs":{"wrapper:wrapper":["mvnw",".mvn/wrapper/maven-wrapper.properties"]}},
+  ...packageTable({"subs":{"wrapper":["gradlew","gradle/wrapper/gradle-wrapper.properties","gradle/wrapper/gradle-wrapper.jar"],"init":["settings.gradle","build.gradle","gradlew"]}}, ["gradle", "gradlew"]),
+  ...packageTable({"subs":{"install":{"files":["."],"min":1,"optDirLong":["install-dir"],"optDirShort":"i","requireDir":true},"bootstrap":{"files":["."],"min":1,"optDirLong":["output"],"optDirShort":"o","requireDir":true},"setup":{"files":["."],"optDirLong":["install-dir"],"optDirShort":"i","requireDir":true}}}, ["cs", "coursier"]),
+  "dotnet": {"subs":{"add":{"files":["."],"min":2},"remove":{"files":["."],"min":2},"restore":["obj/project.assets.json"],"new":{"files":["."],"min":1,"optDirLong":["output"],"optDirShort":"o"},"sln":{"files":["."],"min":2,"operandEquals":["add","remove"]}},"manifestLong":["project"],"valueShorts":"p"},
+  "dotnet tool": {"subs":{"install":{"files":["."],"min":1,"optDirLong":["tool-path"],"requireDir":true},"update":{"files":["."],"min":1,"optDirLong":["tool-path"],"requireDir":true},"uninstall":{"files":["."],"min":1,"optDirLong":["tool-path"],"requireDir":true},"restore":[".config/dotnet-tools.json"]}},
+  "nuget": {"subs":{"install":{"files":["."],"min":1,"optDirSingle":["OutputDirectory"],"optDirLong":["output-directory"]},"restore":["packages"],"update":{"files":["."],"min":1,"optDirSingle":["OutputDirectory"],"optDirLong":["output-directory"]}}},
+  "paket": {"subs":{"add":{"files":["paket.dependencies","paket.lock","paket-files"],"min":1},"remove":{"files":["paket.dependencies","paket.lock"],"min":1},"install":["paket.lock","paket-files"],"update":["paket.lock","paket-files"],"restore":["paket-files"],"init":["paket.dependencies"]}},
+  "mix": {"subs":{"deps.get":["mix.lock","deps"],"deps.update":["mix.lock","deps"],"deps.unlock":["mix.lock"],"new":{"files":["mix.exs"],"min":1,"operandDir":0}}},
+  "rebar3": {"subs":{"get-deps":["rebar.lock","_build"],"upgrade":["rebar.lock","_build"],"unlock":["rebar.lock"],"new":{"files":["rebar.config"],"min":2,"operandEquals":["app","lib","release"],"operandDir":1}}},
+  "cabal": {"subs":{"install":{"files":["."],"min":1,"optDirLong":["installdir","install-dir"],"requireDir":true},"v2-install":{"files":["."],"min":1,"optDirLong":["installdir","install-dir"],"requireDir":true},"freeze":["cabal.project.freeze"],"v2-freeze":["cabal.project.freeze"]}},
+  "stack": {"subs":{"install":{"files":["."],"optDirLong":["local-bin-path"],"requireDir":true},"init":["stack.yaml"],"new":{"files":["stack.yaml","package.yaml"],"min":1,"operandDir":0},"unpack":{"files":["."],"min":1,"operandDir":0}}},
+  "swift package": {"subs":{"add-dependency":{"files":["Package.swift","Package.resolved"],"min":1},"remove-dependency":{"files":["Package.swift","Package.resolved"],"min":1},"update":["Package.resolved",".build"],"resolve":["Package.resolved"],"edit":{"files":["Packages"],"min":1},"unedit":{"files":["Packages"],"min":1},"init":["Package.swift"]},"dirLong":["package-path"]},
+  "pod": {"subs":{"install":["Podfile.lock","Pods"],"update":["Podfile.lock","Pods"],"init":["Podfile"],"deintegrate":["Pods"]},"dirLong":["project-directory"]},
+  "carthage": {"subs":{"update":["Cartfile.resolved","Carthage"],"bootstrap":["Cartfile.resolved","Carthage"],"checkout":["Carthage"]}},
+  "tuist": {"subs":{"install":["Tuist/Dependencies.lock"],"fetch":["Tuist/Dependencies"]}},
+  ...packageTable({"subs":{"add":{"files":["pubspec.yaml","pubspec.lock",".dart_tool/package_config.json"],"min":1},"remove":{"files":["pubspec.yaml","pubspec.lock",".dart_tool/package_config.json"],"min":1},"upgrade":["pubspec.lock",".dart_tool/package_config.json"],"get":["pubspec.lock",".dart_tool/package_config.json"],"downgrade":["pubspec.lock",".dart_tool/package_config.json"]},"dirLong":["directory"],"dirShort":"C"}, ["dart pub", "flutter pub"]),
+  "dart": {"subs":{"create":{"files":["pubspec.yaml","analysis_options.yaml"],"min":1,"operandDir":0}}},
+  "flutter": {"subs":{"create":{"files":["pubspec.yaml","lib/main.dart"],"min":1,"operandDir":0}}},
+  "luarocks": {"subs":{"install":{"files":["."],"min":1,"optDirLong":["tree"],"requireDir":true},"make":{"files":["."],"optDirLong":["tree"],"requireDir":true},"remove":{"files":["."],"min":1,"optDirLong":["tree"],"requireDir":true},"init":[".luarocks","lua_modules"]}},
+  "cpanm": {"subs":{"":{"files":["."],"optDirLong":["local-lib"],"optDirShort":"L","requireDir":true}}},
+  "carton": {"subs":{"install":["cpanfile.snapshot","local"],"update":["cpanfile.snapshot","local"],"bundle":["vendor/cache"]}},
+  "opam": {"subs":{"install":{"files":["_opam"],"min":1,"optDirLong":["switch"],"optFiles":["."]},"remove":{"files":["_opam"],"min":1,"optDirLong":["switch"],"optFiles":["."]},"upgrade":{"files":["_opam"],"optDirLong":["switch"],"optFiles":["."]},"reinstall":{"files":["_opam"],"min":1,"optDirLong":["switch"],"optFiles":["."]},"pin":{"files":["opam.lock"],"min":2,"operandEquals":["add","remove"]}}},
+  "opam switch": {"subs":{"create":{"files":["."],"min":1,"operandDir":0}}},
+  "dune pkg": {"subs":{"lock":["dune.lock"]}},
+  "esy": {"subs":{"install":["esy.lock","_esy"],"add":{"files":["package.json","esy.lock"],"min":1},"remove":{"files":["package.json","esy.lock"],"min":1}}},
+  "nimble": {"subs":{"install":{"files":["."],"min":1,"optDirLong":["nimbleDir","nimble-dir"],"requireDir":true},"init":{"files":["{operand}.nimble"],"min":1,"operandFile":true},"setup":["nimble.paths"],"develop":[".nimble-link"]}},
+  "shards": {"subs":{"install":["shard.lock","lib"],"update":["shard.lock","lib"],"prune":["shard.lock","lib"],"init":["shard.yml"]}},
+  "gleam": {"subs":{"add":{"files":["gleam.toml","manifest.toml","build/packages"],"min":1},"remove":{"files":["gleam.toml","manifest.toml","build/packages"],"min":1},"update":["manifest.toml","build/packages"],"new":{"files":["gleam.toml","manifest.toml"],"min":1,"operandDir":0}}},
+  "elm": {"subs":{"install":{"files":["elm.json"],"min":1},"init":["elm.json"]}},
+  "spago": {"subs":{"install":["spago.yaml","spago.lock","packages"],"add":{"files":["spago.yaml","spago.lock","packages"],"min":1},"remove":{"files":["spago.yaml","spago.lock","packages"],"min":1},"update":["spago.lock","packages"],"init":["spago.yaml"]}},
+  "lein": {"subs":{"new":{"files":["project.clj"],"min":2,"operandDir":1}}},
+  ...packageTable({"subs":{"":{"files":[".cpcache"],"requireShort":"P"}}}, ["clojure", "clj"]),
+  "zig": {"subs":{"fetch":{"files":["build.zig.zon"],"min":1,"requireLong":["save","save-exact","save-dev"]},"init":["build.zig","build.zig.zon","src/main.zig"]}},
+  "dub": {"subs":{"add":{"files":["dub.json","dub.selections.json"],"min":1},"remove":{"files":["dub.json","dub.selections.json"],"min":1},"upgrade":["dub.selections.json"],"init":{"files":["dub.json","source/app.d"],"min":1,"operandDir":0}}},
+  "fpm": {"subs":{"new":{"files":["fpm.toml"],"min":1,"operandDir":0}}},
+  "alr": {"subs":{"with":{"files":["alire.toml","alire.lock"],"min":1}}},
+  "boss": {"subs":{"install":["boss.json","boss-lock.json","modules"],"update":["boss-lock.json","modules"],"init":["boss.json"]}},
+  "terraform": {"subs":{"init":[".terraform",".terraform.lock.hcl"]},"dirSingle":["chdir"]},
+  "tofu": {"subs":{"init":[".terraform",".terraform.lock.hcl"]},"dirSingle":["chdir"]},
+  "packer": {"subs":{"init":{"files":[".packer.lock.hcl"],"operandDir":0,"defaultDir":".","operandDirOptional":true}}},
+  "pulumi": {"subs":{"stack":{"files":["Pulumi.{operand}.yaml"],"min":2,"operandEquals":["init"],"operandFile":true,"operandFileAt":1}},"dirLong":["cwd"],"dirShort":"C"},
+  "helm": {"subs":{"pull":{"files":["."],"min":1,"optDirLong":["destination"],"optDirShort":"d","requireDir":true},"package":{"files":["."],"min":1,"optDirLong":["destination"],"optDirShort":"d","requireDir":true}}},
+  "helm dependency": {"subs":{"update":["charts","Chart.lock"],"build":["charts","Chart.lock"]}},
+  "kustomize edit": {"subs":{"add":{"files":["kustomization.yaml"],"min":2},"set":{"files":["kustomization.yaml"],"min":2},"fix":["kustomization.yaml"]}},
+  "skaffold": {"subs":{"init":["skaffold.yaml"]}},
+  "ddev": {"subs":{"config":[".ddev/config.yaml"]}},
+  "ansible-galaxy": {"subs":{"install":{"files":["."],"min":1,"optDirLong":["roles-path"],"optDirShort":"p","requireDir":true},"init":{"files":["."],"min":1,"operandDir":0}},"valueShorts":"r"},
+  "ansible-galaxy role": {"subs":{"install":{"files":["."],"min":1,"optDirLong":["roles-path"],"optDirShort":"p","requireDir":true},"init":{"files":["."],"min":1,"operandDir":0}},"valueShorts":"r"},
+  "ansible-galaxy collection": {"subs":{"install":{"files":["."],"min":1,"optDirLong":["collections-path"],"optDirShort":"p","requireDir":true}},"valueShorts":"r"},
+  "berks": {"subs":{"install":["Berksfile.lock"],"update":["Berksfile.lock"],"vendor":{"files":["."],"min":1,"operandDir":0}}},
+  "librarian-puppet": {"subs":{"install":["modules","Puppetfile.lock"],"update":["modules","Puppetfile.lock"]}},
+  "r10k puppetfile": {"subs":{"install":["modules"]}},
+  "pre-commit": {"subs":{"install":[".git/hooks/pre-commit"],"autoupdate":[".pre-commit-config.yaml"],"migrate-config":[".pre-commit-config.yaml"],"init-templatedir":{"files":["hooks/pre-commit"],"min":1,"operandDir":0}},"manifestShort":"c"},
+  "buf dep": {"subs":{"update":["buf.lock"]}},
+  "buf mod": {"subs":{"update":["buf.lock"]}},
+  "bazel mod": {"subs":{"tidy":["MODULE.bazel.lock"]}},
+  "git submodule": {"subs":{"add":{"files":["."],"min":1,"operandDir":1,"operandDirOptional":true,"extraFiles":[".gitmodules"]},"update":["."],"sync":[".git/config"],"absorbgitdirs":[".git/modules"]},"dirShort":"C","valueShorts":"b"},
+  "git lfs": {"subs":{"install":[".git/hooks"],"pull":["."],"fetch":["."],"track":{"files":[".gitattributes"],"min":1},"untrack":{"files":[".gitattributes"],"min":1}},"dirShort":"C"},
+  "wp plugin": {"subs":{"install":{"files":["wp-content/plugins"],"min":1},"update":["wp-content/plugins"]}},
+  "wp theme": {"subs":{"install":{"files":["wp-content/themes"],"min":1},"update":["wp-content/themes"]}},
+  "wp core": {"subs":{"download":{"files":["."],"optDirLong":["path"]},"update":["."]}},
+  ...packageTable({"subs":{"install":{"files":["serverless.yml","node_modules"],"min":1},"uninstall":{"files":["serverless.yml","node_modules"],"min":1}}}, ["serverless plugin", "sls plugin"]),
+  "conan": {"subs":{"install":{"files":["."],"min":1,"optDirLong":["output-folder"],"optDirSingle":["of"]},"lock":{"files":["conan.lock"],"min":2,"operandEquals":["create"]}}},
+  "vcpkg": {"subs":{"install":{"files":["vcpkg_installed"],"optDirLong":["x-install-root"],"optFiles":["."]},"remove":["vcpkg_installed"],"add":{"files":["vcpkg.json"],"min":2,"operandEquals":["port"]},"x-update-baseline":["vcpkg-configuration.json"]}},
+  "mise": {"subs":{"use":{"files":["mise.toml"],"min":1}},"dirLong":["cd"],"dirShort":"C","manifestLong":["path"],"globalSuppress":true},
+  "proto": {"subs":{"use":{"files":[".prototools"],"min":1},"pin":{"files":[".prototools"],"min":1}}},
+  "asdf": {"subs":{"local":{"files":[".tool-versions"],"min":2}}},
+  "devbox": {"subs":{"add":{"files":["devbox.json","devbox.lock"],"min":1},"remove":{"files":["devbox.json","devbox.lock"],"min":1},"update":["devbox.lock"],"init":["devbox.json"]},"dirLong":["config"],"dirShort":"c"},
+  "flox": {"subs":{"install":{"files":[".flox"],"min":1},"uninstall":{"files":[".flox"],"min":1},"upgrade":[".flox"],"init":[".flox"]},"dirLong":["dir"],"dirShort":"d"},
+  "nix flake": {"subs":{"update":["flake.lock"],"lock":["flake.lock"]}},
+  "puppeteer browsers": {"subs":{"install":{"files":["."],"min":1,"optDirLong":["path"],"requireDir":true}}},
+  "cookiecutter": {"subs":{"":{"files":["."],"min":1,"optDirLong":["output-dir"],"optDirShort":"o","requireDir":true}}},
+  "copier": {"subs":{"copy":{"files":["."],"min":2,"operandDir":1},"recopy":["."],"update":["."]}},
+  "cruft": {"subs":{"create":{"files":["."],"min":1,"optDirLong":["output-dir"],"optDirShort":"o","requireDir":true},"update":["."]}},
+  "yo": {"subs":{"":{"files":["."],"min":1}}},
+  "django-admin": {"subs":{"startproject":{"files":["manage.py"],"min":1,"operandDir":0},"startapp":{"files":["models.py","views.py"],"min":1,"operandDir":0}}},
+  "rails": {"subs":{"new":{"files":["Gemfile","config.ru"],"min":1,"operandDir":0}}},
+  "laravel": {"subs":{"new":{"files":["composer.json","artisan"],"min":1,"operandDir":0}}},
+  "symfony": {"subs":{"new":{"files":["composer.json"],"min":1,"operandDir":0}}},
+  "ember": {"subs":{"new":{"files":["package.json","ember-cli-build.js"],"min":1,"operandDir":0}}},
+  "nest": {"subs":{"new":{"files":["package.json","nest-cli.json"],"min":1,"operandDir":0}}},
+  "ng": {"subs":{"new":{"files":["package.json","angular.json"],"min":1,"operandDir":0}}},
+  "vue": {"subs":{"create":{"files":["package.json","vite.config.js"],"min":1,"operandDir":0}}},
+  "gatsby": {"subs":{"new":{"files":["package.json","gatsby-config.js"],"min":1,"operandDir":0}}},
+  "ionic": {"subs":{"start":{"files":["package.json","ionic.config.json"],"min":1,"operandDir":0}}},
+  "cordova": {"subs":{"create":{"files":["package.json","config.xml"],"min":1,"operandDir":0}}},
+  "cap": {"subs":{"init":["capacitor.config.ts"],"sync":["android","ios"],"add":{"files":["."],"min":1,"operandDir":0}}},
+  "tauri": {"subs":{"init":["src-tauri/tauri.conf.json","src-tauri/Cargo.toml"]}},
+  "wails": {"subs":{"init":{"files":["."],"optDirLong":["name"],"optDirShort":"n","requireDir":true}}},
+  "electron-forge": {"subs":{"init":{"files":["package.json","forge.config.js"],"min":1,"operandDir":0}}},
+  "spring": {"subs":{"init":{"files":["."],"min":1,"operandDir":0}}},
+  "mn": {"subs":{"create-app":{"files":["."],"min":1,"operandDir":0}}},
+  "grails": {"subs":{"create-app":{"files":["."],"min":1,"operandDir":0}}},
+  ...packageTable({"subs":{"":{"files":["."],"min":1,"operandDir":0}}}, ["create-react-app", "create-next-app", "create-vite", "create-vue", "create-nuxt", "create-svelte", "create-astro", "create-remix", "create-t3-app", "create-turbo", "create-electron-app", "create-react-router", "create-solid", "create-qwik", "create-preact", "create-lit", "create-parcel", "create-webpack-app"]),
+});
+
+const PACKAGE_VALUE_LONGS = new Set(["abi", "access", "arch", "build-constraint", "cache", "cafile", "cd", "cert", "certificate", "channel", "collections-path", "config", "config-file", "configuration", "constraint", "constraint-file", "cwd", "destination", "dir", "directory", "dist-tag", "editable", "env-file", "extra", "extra-index-url", "features", "feed", "file", "filter", "find-links", "format", "framework", "from", "gemfile", "global-dir", "globalconfig", "group", "host", "https-proxy", "implementation", "index", "index-strategy", "index-url", "install-dir", "installdir", "jobs", "key", "keyring-provider", "language", "local-bin-path", "loglevel", "lua-version", "manifest-path", "name", "nimble-dir", "nimbleDir", "no-binary", "only-binary", "os", "otp", "output", "output-dir", "output-folder", "override", "override-channels", "package", "package-path", "path", "platform", "prefix", "prerelease", "profile", "project", "project-directory", "proxy", "python", "python-version", "registry", "requirement", "resolution", "resolution-mode", "roles-path", "root", "runtime", "save-exact-prefix", "save-prefix", "scope", "sdk", "source", "src", "switch", "tag", "target", "template", "tool-path", "toolchain", "tree", "triplet", "userconfig", "verbosity", "version", "with", "working-dir", "workspace", "x-install-root"]);
+const PACKAGE_SINGLE_VALUES = ["chdir", "OutputDirectory", "outputDirectory", "of", "pr"];
+
+interface PackageScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function packageScan(args: string[], valueShorts: string): PackageScan {
+  const scan: PackageScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = scan.opts.get(name) ?? [];
+    list.push(value);
+    scan.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (PACKAGE_VALUE_LONGS.has(name) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    const body = word.slice(1);
+    const eq = body.indexOf("=");
+    if (eq !== -1) {
+      const name = body.slice(0, eq);
+      if (PACKAGE_SINGLE_VALUES.includes(name)) { put(name, body.slice(eq + 1)); continue; }
+      if (/^[DP].+/.test(name)) { put(name.slice(1), body.slice(eq + 1)); continue; }
+      if (PACKAGE_VALUE_LONGS.has(name)) { put(name, body.slice(eq + 1)); continue; }
+    }
+    const colon = body.indexOf(":");
+    if (colon !== -1 && /^[pP].+/.test(body)) { put(body.slice(1, colon), body.slice(colon + 1)); continue; }
+    if (PACKAGE_SINGLE_VALUES.includes(body)) {
+      if (args[i + 1] !== undefined) put(body, args[++i]!);
+      continue;
+    }
+    const single = PACKAGE_SINGLE_VALUES.find((name) => name.length > 1 && body.startsWith(name) && body.length > name.length);
+    if (single) { put(single, body.slice(single.length).replace(/^[:=]/, "")); continue; }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else scan.flags.add(letter);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const packageLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function packageFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(packageLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+const packageJoin = (prefix: string | undefined, file: string) =>
+  file.startsWith("/") ? file : !prefix || prefix === "." ? file : file === "." ? prefix : prefix.replace(/\/+$/, "") + "/" + file;
+
+function packageWrites(words: string[], dir: string): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? packageWrites(args.slice(at + 1), dir) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(PACKAGES, args[at]!) ? packageWrites(args.slice(at), dir) : [];
+  }
+  if (verb === "corepack" && args[0] && Object.hasOwn(PACKAGES, args[0]) && args[0] !== "corepack") return packageWrites(args, dir);
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = { pip: "pip", pip3: "pip3", poetry: "poetry", pdm: "pdm", pipenv: "pipenv", hatch: "hatch", conda: "conda" };
+    const module = modules[args[1]!];
+    return module ? packageWrites([module, ...args.slice(2)], dir) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && Object.hasOwn(PACKAGES, word));
+    return at === -1 ? [] : packageWrites(args.slice(at), dir);
+  }
+  const genericShorts = "CbeijoprtuwFLP";
+  const verbSpec = Object.hasOwn(PACKAGES, verb) ? PACKAGES[verb]! : undefined;
+  const first = packageScan(args, genericShorts + (verbSpec?.dirShort ?? "") + (verbSpec?.manifestShort ?? "") + (verbSpec?.valueShorts ?? ""));
+  if (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:create|init)$/.test(first.operands[0] ?? "") && first.operands.length >= 3) {
+    return packageFinish([first.operands[2]]);
+  }
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  if (twoWord && Object.hasOwn(PACKAGES, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(PACKAGES, key) ? PACKAGES[key]! : undefined;
+  if (!spec) return [];
+  const subName = first.operands[subAt] !== undefined && Object.hasOwn(spec.subs, first.operands[subAt]!) ? first.operands[subAt]! : Object.hasOwn(spec.subs, "") ? "" : first.operands[subAt] ?? "";
+  const rawSub = Object.hasOwn(spec.subs, subName) ? spec.subs[subName]! : Object.hasOwn(spec.subs, "") ? spec.subs[""]! : undefined;
+  if (!rawSub) return [];
+  const sub: PackageSub = Array.isArray(rawSub) ? { files: rawSub } : rawSub;
+  const valueShorts = genericShorts + (spec.dirShort ?? "") + (spec.manifestShort ?? "") + (spec.valueShorts ?? "") + (sub.optDirShort ?? "");
+  const scan = packageScan(args, valueShorts);
+  const operands = scan.operands.slice(subAt + (Object.hasOwn(spec.subs, "") && subName === "" ? 0 : 1));
+  if (scan.long.has("help") || scan.long.has("version") || scan.long.has("dry-run") || scan.long.has("dryrun")) return [];
+  if ((sub.suppressLong ?? []).some((name) => scan.long.has(name) || scan.opts.has(name))) return [];
+  if ([...(spec.suppressShort ?? "")].some((letter) => scan.flags.has(letter))) return [];
+  if (sub.min !== undefined && operands.length < sub.min) return [];
+  if (sub.operandEquals && !sub.operandEquals.includes(operands[0] ?? "")) return [];
+  if (sub.requireLong && !sub.requireLong.some((name) => scan.long.has(name) || scan.opts.has(name))) return [];
+  if (sub.requireShort && ![...sub.requireShort].some((letter) => scan.flags.has(letter) || scan.opts.has(letter))) return [];
+  const optValue = (names: string[] | undefined) => (names ?? []).flatMap((name) => scan.opts.get(name) ?? []).at(-1);
+  const dirOpt = optValue(spec.dirLong) ?? optValue(spec.dirSingle) ?? (spec.dirShort ? scan.opts.get(spec.dirShort)?.at(-1) : undefined);
+  const manifest = optValue(spec.manifestLong) ?? (spec.manifestShort ? scan.opts.get(spec.manifestShort)?.at(-1) : undefined);
+  const optDir = optValue(sub.optDirLong) ?? optValue(sub.optDirSingle) ?? (sub.optDirShort ? scan.opts.get(sub.optDirShort)?.at(-1) : undefined);
+  const global = scan.flags.has("g") || scan.long.has("global");
+  if (global && (spec.globalSuppress || spec.globalFiles)) {
+    const globalDir = optValue(spec.globalDirLong) ?? dirOpt;
+    if (!spec.globalFiles || !globalDir || !packageLiteral(globalDir)) return [];
+    return packageFinish(spec.globalFiles.map((file) => packageJoin(globalDir, file)));
+  }
+  for (const target of [dirOpt, manifest, optDir]) if (target !== undefined && !packageLiteral(target)) return [];
+  if (sub.requireDir && !optDir) return [];
+  let files = sub.files;
+  if (spec.flagFiles) {
+    for (const [flag, override] of Object.entries(spec.flagFiles)) {
+      if (scan.long.has(flag) || scan.opts.has(flag)) { files = override; break; }
+    }
+  }
+  let targets: string[];
+  if (optDir) {
+    targets = (sub.optFiles ?? files).map((file) => packageJoin(dirOpt, packageJoin(optDir, file)));
+  } else if (sub.optFileSingle || sub.optFileShort) {
+    const value = (sub.optFileSingle ? scan.opts.get(sub.optFileSingle)?.at(-1) : undefined) ?? (sub.optFileShort ? scan.opts.get(sub.optFileShort)?.at(-1) : undefined);
+    if (!packageLiteral(value)) return [];
+    targets = [value];
+  } else if (sub.operandFile) {
+    const value = operands[sub.operandFileAt ?? 0];
+    if (!packageLiteral(value)) return [];
+    targets = files.map((file) => file.replace("{operand}", value));
+  } else if (sub.operandDir !== undefined) {
+    const operand = operands[sub.operandDir] ?? sub.defaultDir;
+    if (operand === undefined) {
+      if (!sub.operandDirOptional) return [];
+      targets = [];
+    } else {
+      if (!packageLiteral(operand)) return [];
+      targets = files.map((file) => packageJoin(dirOpt, packageJoin(operand, file)));
+    }
+  } else if (manifest) {
+    const parent = manifest.includes("/") ? manifest.slice(0, manifest.lastIndexOf("/")) : ".";
+    targets = files.length === 1 && files[0] === "." ? [manifest] : [manifest, ...files.slice(1).map((file) => packageJoin(parent, file))];
+  } else {
+    targets = files.map((file) => packageJoin(dirOpt, file));
+  }
+  if (sub.extraFiles) targets = [...targets, ...sub.extraFiles.map((file) => packageJoin(dirOpt, file))];
+  return packageFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...packageWrites(words, dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
