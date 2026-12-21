@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites text editors and IDEs", () => {
+describe('shellWrites text editors and IDEs — spec/contributor/workflow.md, "Story: Ship useful work through the project\'s repository"', () => {
   it("counts the file a text editor or IDE writes and not a read-only or query run", () => {
     expect(shellWrites("vim src/a.ts", "/repo")).toEqual(["/repo/src/a.ts"]);
     expect(shellWrites("vi a.txt", "/repo")).toEqual(["/repo/a.txt"]);
@@ -186,6 +186,12 @@ describe("shellWrites text editors and IDEs", () => {
     expect(shellWrites("view a.txt", "/repo")).toEqual([]);
     expect(shellWrites("rview a.txt", "/repo")).toEqual([]);
     expect(shellWrites("vim -M a.txt", "/repo")).toEqual([]);
+    expect(shellWrites("vim -R -c 'wq! other.txt' file.txt", "/repo")).toEqual(["/repo/other.txt"]);
+    expect(shellWrites("vim -R -c 'w!' file.txt", "/repo")).toEqual(["/repo/file.txt"]);
+    expect(shellWrites("vim -M -c 'wq! other.txt' file.txt", "/repo")).toEqual(["/repo/other.txt"]);
+    expect(shellWrites("view -c 'wq! other.txt' file.txt", "/repo")).toEqual(["/repo/other.txt"]);
+    expect(shellWrites("kak --readonly -e 'write out.txt' in.txt", "/repo")).toEqual(["/repo/out.txt"]);
+    expect(shellWrites("vim -R -c 'q!' file.txt", "/repo")).toEqual([]);
     expect(shellWrites("vim --serverlist", "/repo")).toEqual([]);
     expect(shellWrites("nvim --api-info", "/repo")).toEqual([]);
     expect(shellWrites("vim", "/repo")).toEqual([]);
