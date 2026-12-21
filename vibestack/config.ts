@@ -901,24 +901,11 @@ export interface WorkspaceGlobs {
   readonly exclude: readonly string[];
 }
 
-// One anchor/tag property pattern for every site that skips them: the scanner
-// (before a quoted scalar or a flow collection), the scalar unquoter (before
 // a quoted or plain scalar), and the `packages:` header (before an
-// anchored/tagged flow sequence). YAML
-// allows one anchor and one tag together, in either order, so every site
-// consumes the complete property prefix, not just the first property.
 const yamlAnchorPattern = String.raw`&[^\s\[\]{},#]+`;
-// A tag is `!!str`, `!foo`, the bare non-specific `!`, or a verbatim `!<...>`.
 const yamlTagPattern = String.raw`!(?:<[^>]*>|![\w-]*|[\w-]+!|[\w-]+)?`;
 const yamlPropertyPattern = `(?:${yamlAnchorPattern}\\s+${yamlTagPattern}|${yamlTagPattern}\\s+${yamlAnchorPattern}|${yamlAnchorPattern}|${yamlTagPattern})`;
-// Sticky, for the scanner: skip a complete property prefix before any node
-// (quoted, plain, or flow), so e.g. the comma inside a verbatim tag in a
-// flow sequence is not read as an item separator.
 const yamlPropertyBeforeValue = new RegExp(`(${yamlPropertyPattern})\\s+(?=\\S)`, "uy");
-// Sticky, for the scanner: a property prefix that ends the line, with its
-// value on the next line (`&member` alone before `'modules/a # b/*'`). The
-// scalar-start state must survive that line break or the quoted scalar is
-// cut at its spaced `#`.
 const yamlPropertyOnly = new RegExp(`(${yamlPropertyPattern})\\s*$`, "uy");
 const yamlPropertyPrefix = new RegExp(`^${yamlPropertyPattern}\\s+`, "u");
 const yamlPropertyBeforeFlow = new RegExp(`^${yamlPropertyPattern}\\s+(?=\\[)`, "u");
@@ -956,10 +943,6 @@ function scanYamlUnquoted(
     }
     if (onChar(ch, i, brackets.length) === true) return { quote, scalarStart };
     if (ch === "[" || ch === "{") {
-      // A glob character class does not nest: inside a literal "[...]" a
-      // further "[" (or "{") is a class member, not a new bracket, so
-      // "[[a]" and "[a[b]" close at their single "]" instead of leaving
-      // the class open and swallowing the rest of the flow sequence.
       const innermost = brackets[brackets.length - 1];
       if (!(innermost?.literal && innermost.close === "]")) {
         brackets.push({ close: ch === "[" ? "]" : "}", literal: !scalarStart, index: i });
@@ -973,8 +956,6 @@ function scanYamlUnquoted(
     } else if (
       (ch === "]" || ch === "}") &&
       brackets.length > seedDepth &&
-      // A "]" in first position in a glob class ("[]a]", "[!]a]") is a
-      // member, not the class close.
       !(
         ch === "]" &&
         brackets[brackets.length - 1]!.literal &&
@@ -1011,7 +992,6 @@ function scanYamlUnquoted(
     ) {
       scalarStart = true;
     } else if (scalarStart && (ch === "&" || ch === "!")) {
-      // Sticky match at i: no text.slice(i) copy per anchor/tag candidate.
       yamlPropertyBeforeValue.lastIndex = i;
       const property = yamlPropertyBeforeValue.exec(text);
       if (property) {
@@ -1019,9 +999,6 @@ function scanYamlUnquoted(
       } else {
         yamlPropertyOnly.lastIndex = i;
         const only = yamlPropertyOnly.exec(text);
-        // Property alone at end of line: keep scalarStart for the value on
-        // the next line; anything else (e.g. the `!apps/old` negation) is a
-        // plain scalar.
         if (only) i += only[1]!.length - 1;
         else scalarStart = false;
       }
@@ -1058,9 +1035,6 @@ function stripYamlComment(
 }
 
 function unquoteYamlScalar(raw: string): string {
-  // Strip the complete anchor/tag prefix whatever scalar follows it, quoted
-  // or plain: the prefix is node metadata, not part of the glob. Requiring
-  // whitespace after it keeps the plain negation `!apps/old` intact.
   const trimmed = raw.trim().replace(yamlPropertyPrefix, "");
   if (trimmed.length >= 2) {
     if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
@@ -1103,10 +1077,6 @@ function splitYamlFlowItems(flowBody: string): string[] {
   return items;
 }
 
-// Reads only the `packages:` sequence (block items or a flow sequence, each
-// optionally anchored/tagged). A block scalar (`|`, `>`) is not a valid
-// `packages:` value and is explicitly unsupported: its content is not scanned
-// as workspace globs.
 export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefined {
   const lines = yamlText.replace(/^\uFEFF/, "").split(/\r?\n/);
   const patterns: string[] = [];

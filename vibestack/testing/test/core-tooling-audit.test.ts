@@ -285,9 +285,6 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("packages:\n  - it's/* # comment\n  - apps/*\n")).toEqual(["it's/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [it's/*, \"a # b/*\", 'c,d/*']\n")).toEqual(["it's/*", "a # b/*", "c,d/*"]);
     expect(parsePnpmWorkspacePackages("packages: [&a 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
-    // An anchor/tag that ends a flow line still owns the quoted scalar on the
-    // next line: scalar-start state must survive the line break, or the
-    // scanner cuts the glob at its spaced # and drops later members too.
     expect(
       parsePnpmWorkspacePackages("packages: [\n  &member\n  'modules/a # b/*', modules/common/*\n]\n"),
     ).toEqual(["modules/a # b/*", "modules/common/*"]);
@@ -317,9 +314,6 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("packages: [a{b,'c}/*, apps/*]\n")).toEqual(["a{b,'c}/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [a[b,'c]/*, apps/*]\n")).toEqual(["a[b,'c]/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [a[b, 'c']/*, apps/*]\n")).toEqual(["a[b, 'c']/*", "apps/*"]);
-    // A glob character class does not nest: "[" inside a class is a member
-    // and a first-position "]" is a member too, so these close at their
-    // single class "]" instead of swallowing the rest of the flow sequence.
     expect(parsePnpmWorkspacePackages("packages: [src/[[a]/*.ts, apps/*]\n")).toEqual(["src/[[a]/*.ts", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [src/[a[b]/*.ts, apps/*]\n")).toEqual(["src/[a[b]/*.ts", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [src/[]a]/*.ts, apps/*]\n")).toEqual(["src/[]a]/*.ts", "apps/*"]);
