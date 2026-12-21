@@ -67,6 +67,12 @@ export const anUnfundedProjectsOwnTextLosesEachSentenceThatStatesAnAmount = vect
     [["Pay €.50 now. Keep this.", undefined], "Keep this."],
     [["Pay $.50 now. Keep this.", undefined], "Keep this."],
     [["Earn EPYH .50. Keep this.", "EPYH"], "Keep this."],
+    [["USD 500 bounty for each merged fix. Keep this.", undefined], "Keep this."],
+    [["USD 500 reward. Keep this.", undefined], "Keep this."],
+    [["EPYH 500 bounty for each merged fix. Keep this.", "EPYH"], "Keep this."],
+    [["USD 500 prize. Keep this.", undefined], "Keep this."],
+    [["Dollars 500 payout. Keep this.", undefined], "Keep this."],
+    [["USD 500 roadmap. Keep this.", undefined], "USD 500 roadmap. Keep this."],
   ],
   ([text, symbol]) => withoutAmounts(text, symbol),
 );
