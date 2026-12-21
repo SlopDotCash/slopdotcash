@@ -120,7 +120,7 @@ effect function body(requestKey: string, rule: "split" | "picks" = "split") {
     statedAmount: "500000000",
     windowStart: start,
     windowEnd: start + 30 * DAY,
-    payoutDays: 14,
+    payoutDays: 21,
     excludedLogins: [],
     requestKey,
   } satisfies PrizeDraftBody
