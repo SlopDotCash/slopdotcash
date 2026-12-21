@@ -27,8 +27,12 @@ export function errorText(caught: unknown): ReadonlyArray<string> {
 
 /** @throws {never} */
 export function contractError(caught: unknown, error: ContractError): boolean {
-  const selector = error.selector.toLowerCase();
-  return errorText(caught).some((part) => part.toLowerCase().includes(selector) || part.includes(error.name));
+  const selector = error.selector.trim().toLowerCase();
+  const name = error.name.trim().toLowerCase();
+  return errorText(caught).some((part) => {
+    const text = part.toLowerCase();
+    return (selector !== "" && text.includes(selector)) || (name !== "" && text.includes(name));
+  });
 }
 
 const pledgedFunds: ContractError = { name: PLEDGED_FUNDS_ERROR, selector: PLEDGED_FUNDS_SELECTOR };
