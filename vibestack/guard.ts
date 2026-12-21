@@ -273,11 +273,252 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface CodegenSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+}
+
+interface CodegenSpec {
+  subs: Record<string, CodegenSub>;
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const codegenTable = (spec: CodegenSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const CODEGEN: Record<string, CodegenSpec> = Object.assign(Object.create(null), {
+  "protoc": {"subs":{"":{"outLong":["cpp_out","csharp_out","java_out","kotlin_out","js_out","objc_out","php_out","python_out","pyi_out","ruby_out","rust_out","go_out","grpc_out","descriptor_set_out","dependency_out"]}},"valueShorts":"I"},
+  "buf": {"subs":{"generate":{"outLong":["output"],"outShort":"o"},"build":{"outLong":["output"],"outShort":"o"},"export":{"outLong":["output"],"outShort":"o"}}},
+  "thrift": {"subs":{"":{"outLong":["out"],"outShort":"o"}},"valueShorts":"I"},
+  "thriftgo": {"subs":{"":{"outLong":["output-path"],"outShort":"o"}},"valueShorts":"g"},
+  "flatc": {"subs":{"":{"outLong":["output-path"],"outShort":"o"}},"valueShorts":"I"},
+  "capnp": {"subs":{"compile":{"colonShort":"o"}},"valueShorts":"I"},
+  "avro-tools": {"subs":{"compile":{"operandDir":2},"idl2schemata":{"operandDir":1}}},
+  ...codegenTable({"subs":{"generate":{"outLong":["output"],"outShort":"o"}},"valueShorts":"gitcpa"}, ["openapi-generator", "openapi-generator-cli"]),
+  "swagger-codegen": {"subs":{"generate":{"outLong":["output"],"outShort":"o"}},"valueShorts":"lic"},
+  "oapi-codegen": {"subs":{"":{"outShort":"o"}},"multiValues":["config","package","generate","exclude-tags","exclude-schemas","include-tags"],"knownFlags":["-old-config-style","-version"]},
+  "openapi-typescript": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "openapi-ts": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"ic"},
+  "kiota": {"subs":{"generate":{"outLong":["output"],"outShort":"o"}},"valueShorts":"ldnc"},
+  "autorest": {"subs":{"":{"outLong":["output-folder"]}}},
+  "redocly": {"subs":{"bundle":{"outLong":["output"],"outShort":"o"}}},
+  "swagger-cli": {"subs":{"bundle":{"outLong":["outfile"],"outShort":"o"}},"valueShorts":"t"},
+  "asyncapi generate": {"subs":{"fromTemplate":{"outLong":["output"],"outShort":"o"},"models":{"outLong":["output"],"outShort":"o"}}},
+  "refitter": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "openapi-zod-client": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "relay-compiler": {"subs":{"":{"outLong":["artifactDirectory"]}}},
+  "gqlgen": {"subs":{"init":{"files":["gqlgen.yml"]}}},
+  "ent": {"subs":{"generate":{"files":["ent"],"outLong":["target"],"overrideWith":["target"]}}},
+  "sqlc": {"subs":{"init":{"files":["sqlc.yaml"]}}},
+  "mockgen": {"subs":{"":{"multiOut":["destination"]}},"multiValues":["source","package","imports","build_flags","self_package","copyright_file","aux_files"],"knownFlags":["-write_package_comment","-prog_only"]},
+  "mockery": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "moq": {"subs":{"":{"multiOut":["out"]}},"multiValues":["pkg","formatter","dot-import"],"knownFlags":["-skip-ensure","-rm","-stub"]},
+  "counterfeiter": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "stringer": {"subs":{"":{"multiOut":["output"]}},"multiValues":["type","trimprefix","tags"],"knownFlags":["-linecomment"]},
+  "enumer": {"subs":{"":{"multiOut":["output"]}},"multiValues":["type","transform","trimprefix"],"knownFlags":["-json","-text","-yaml","-sql","-gqlgen","-values","-nocase","-force-lower"]},
+  "go-bindata": {"subs":{"":{"outShort":"o"}},"multiValues":["pkg","prefix","tags","ignore","modtime","mode"],"knownFlags":["-nomemcopy","-nocompress","-debug","-dev","-memcopy"]},
+  "statik": {"subs":{"":{"multiOut":["dest"]}},"multiValues":["src","p","ns","include","exclude","tags"],"knownFlags":["-f"]},
+  ...codegenTable({"subs":{"":{"outLong":["output-base","output-dir"]}}}, ["deepcopy-gen", "client-gen", "lister-gen", "informer-gen"]),
+  ...codegenTable({"subs":{"":{"outShort":"o"}},"valueShorts":"D","multiValues":["package","lib","encoding","message-format"],"knownFlags":["-visitor","-no-visitor","-listener","-no-listener","-atn","-long-messages","-depend"]}, ["antlr", "antlr4"]),
+  "bison": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"bpLW"},
+  "byacc": {"subs":{"":{"outShort":"o"}},"valueShorts":"bp"},
+  "goyacc": {"subs":{"":{"outShort":"o"}},"valueShorts":"p"},
+  "flex": {"subs":{"":{"outLong":["outfile"],"outShort":"o"}}},
+  "re2c": {"subs":{"":{"outLong":["output","type-header"],"outShort":"ot"}}},
+  "ragel": {"subs":{"":{"outShort":"o"}},"valueShorts":"IM"},
+  "peggy": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "nearleyc": {"subs":{"":{"outShort":"o"}}},
+  "jison": {"subs":{"":{"outShort":"o"}},"valueShorts":"m"},
+  ...codegenTable({"subs":{"":{"multiOut":["OUTPUT_DIRECTORY"]}},"multiValues":["JDK_VERSION","GRAMMAR_ENCODING","STATIC","DEBUG_PARSER","DEBUG_LOOKAHEAD","DEBUG_TOKEN_MANAGER"]}, ["javacc", "jjtree"]),
+  "tree-sitter": {"subs":{"generate":{"files":["src"],"outLong":["output"],"outShort":"o","overrideWith":["output","o"]},"build":{"outLong":["output"],"outShort":"o"}}},
+  "pbjs": {"subs":{"":{"outLong":["out"],"outShort":"o"}},"valueShorts":"twp"},
+  "pbts": {"subs":{"":{"outLong":["out"],"outShort":"o"}}},
+  "quicktype": {"subs":{"":{"outLong":["out"],"outShort":"o"}}},
+  "json2ts": {"subs":{"":{"operandDir":1}}},
+  "datamodel-codegen": {"subs":{"":{"outLong":["output"]}}},
+  "jsonschema2pojo": {"subs":{"":{"outLong":["target"],"outShort":"t"}},"valueShorts":"sp"},
+  "go-jsonschema": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"p"},
+  "ts-json-schema-generator": {"subs":{"":{"outLong":["out"]}}},
+  "typescript-json-schema": {"subs":{"":{"outLong":["out"],"outShort":"o"}}},
+  "ts-to-zod": {"subs":{"":{"operandDir":1}}},
+  "bindgen": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "cbindgen": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"cl"},
+  "uniffi-bindgen": {"subs":{"generate":{"outLong":["out-dir"]}}},
+  "stubgen": {"subs":{"":{"outLong":["output-dir"],"outShort":"o"}},"valueShorts":"mp"},
+  "swig": {"subs":{"":{"outShort":"o","multiOut":["outdir"]}},"valueShorts":"ID","multiValues":["module","package"],"knownFlags":["-python","-go","-javascript","-ruby","-java","-csharp","-lua","-perl","-php","-tcl","-ocaml","-r","-d","-xml","-c++","-c"]},
+  "wasm-bindgen": {"subs":{"":{"outLong":["out-dir"]}}},
+  "wit-bindgen": {"subs":{"":{"outLong":["out-dir"]}}},
+  "rcc": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"n"},
+  "uic": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "moc": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"IDf"},
+  "glib-compile-resources": {"subs":{"":{"outLong":["target","dependency-file"]}}},
+  "glib-compile-schemas": {"subs":{"":{"operandDir":0}}},
+  "windres": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"iO"},
+  "pkl": {"subs":{"eval":{"outLong":["output-path","multiple-output-dir"],"outShort":"om"}},"valueShorts":"f"},
+  "jsonnet": {"subs":{"":{"outLong":["output-file","multi"],"outShort":"om"}},"valueShorts":"VAJ"},
+  "nickel": {"subs":{"export":{"outLong":["output"],"outShort":"o"}}},
+  "ytt": {"subs":{"":{"outLong":["output-files"]}},"valueShorts":"f"},
+  "gomplate": {"subs":{"":{"outLong":["out","output-dir"],"outShort":"o"}},"valueShorts":"f"},
+  "jinja2": {"subs":{"":{"outLong":["outfile"],"outShort":"o"}}},
+  "handlebars": {"subs":{"":{"outLong":["output"],"outShort":"f"}},"valueShorts":"k"},
+  "nunjucks-precompile": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"n"},
+});
+
+const CODEGEN_VALUE_LONGS = new Set(["abi", "acronym-style", "additional-namespace", "allowed-start-rules", "allowlist-function", "allowlist-type", "annotation-style", "api-client-name", "api-package", "artifact-id", "artifactDirectory", "async", "base-class", "blocklist-type", "c-name", "case", "class-name", "client", "compiler-flavor", "compress", "config", "connections", "context", "cpp_out", "crate", "csharp_out", "ctypes-prefix", "data-value", "data-value-file", "datasource", "default-enum-style", "define", "dependency", "dependency-file", "dependency_out", "description", "descriptor_set_out", "dir", "encoding", "expose", "expression", "ext", "ext-code", "ext-var", "extensions", "feature", "field", "file-prefix", "filename", "filename-ext", "filename-suffix", "format", "format-version", "gen", "generate", "generator-name", "global-property", "go-header-file", "go_out", "group-id", "group-strategy", "group-version", "grpc_out", "header-file", "id", "identifier", "import-path", "include", "include-dir", "input", "input-base", "input-dir", "input-dirs", "input-file", "input-file-type", "invoker-package", "java_out", "jpath", "js_out", "known", "kotlin_out", "lang", "language", "left-delim", "libdir", "library", "max-stack", "model-package", "module", "module-path", "module-type", "multi", "multiple-output-dir", "name", "name-prefix", "namespace", "o", "objc_out", "out", "out-dir", "out-name", "outfile", "outpkg", "output", "output-base", "output-dir", "output-file", "output-files", "output-folder", "output-format", "output-model-type", "output-package", "output-path", "output-pkg", "ownership", "package", "param", "pass", "path", "php_out", "plugin", "preprocessor", "project-dir", "proto_path", "pyi_out", "python_out", "raw-line", "renderer-options", "report", "report-states-for-rule", "resolve-extension", "right-delim", "root", "ruby_out", "rust-target", "rust_out", "schema", "search-path", "source", "source-type", "sourcedir", "src", "src-lang", "src-prefix", "storage", "structured-mime-types", "style", "tags", "target", "template", "threshold", "tla-code", "tla-var", "top-level", "translate-function", "tsconfig", "type", "type-header", "undefined", "version", "warnings", "wrap"]);
+const CODEGEN_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only"]);
+
+interface CodegenScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function codegenScan(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): CodegenScan {
+  const scan: CodegenScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = scan.opts.get(name) ?? [];
+    list.push(value);
+    scan.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (CODEGEN_VALUE_LONGS.has(name) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].find((name) => body === name || body.startsWith(name + "=") || body.startsWith(name + ":"));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else scan.flags.add(letter);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const codegenLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function codegenFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(codegenLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function codegenWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? codegenWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(CODEGEN, args[at]!) ? codegenWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(CODEGEN, word) || (args[i + 1] !== undefined && Object.hasOwn(CODEGEN, word + " " + args[i + 1]))));
+    return at === -1 ? [] : codegenWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(CODEGEN, args[1]) ? codegenWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = { "grpc_tools.protoc": "protoc", datamodel_code_generator: "datamodel-codegen" };
+    const module = modules[args[1]!];
+    return module ? codegenWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(CODEGEN, word) || (args[i + 1] !== undefined && Object.hasOwn(CODEGEN, word + " " + args[i + 1]))));
+    return at === -1 ? [] : codegenWrites(args.slice(at));
+  }
+  const verbSpec = Object.hasOwn(CODEGEN, verb) ? CODEGEN[verb]! : undefined;
+  const shortsOf = (spec: CodegenSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "")).join("");
+  const multiOf = (spec: CodegenSpec | undefined) => Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? []);
+  const first = codegenScan(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(CODEGEN, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(CODEGEN, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(CODEGEN, key) ? CODEGEN[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const scan = codegenScan(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = scan.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...scan.long].some((name) => CODEGEN_SUPPRESS.has(name))) return [];
+  const values = (name: string) => scan.opts.get(name) ?? [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, values(letter));
+  for (const name of sub.multiOut ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = [...explicit];
+  if (sub.files && !overridden) targets.push(...sub.files);
+  if (sub.operandDir !== undefined) {
+    const operand = operands[sub.operandDir];
+    if (!codegenLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  return codegenFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...codegenWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
