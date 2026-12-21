@@ -100,8 +100,12 @@ describe("project CLI", () => {
     expect(trailingMarker.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
 
     const passthroughTrailingMarker = createRecorder();
-    expect(await runCli({ argv: ["help", "--", "status", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: passthroughTrailingMarker.io })).toBe(0);
-    expect(passthroughTrailingMarker.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
+    expect(await runCli({ argv: ["help", "--", "status", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: passthroughTrailingMarker.io })).toBe(2);
+    expect(passthroughTrailingMarker.err()).toContain('Unexpected "--" after the passthrough marker');
+
+    const namedTrailingMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: namedTrailingMarker.io })).toBe(2);
+    expect(namedTrailingMarker.err()).toContain('Unexpected "--" after the passthrough marker');
 
     const extraBeforeMarker = createRecorder();
     expect(await runCli({ argv: ["help", "status", "extra", "--", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: extraBeforeMarker.io })).toBe(2);
