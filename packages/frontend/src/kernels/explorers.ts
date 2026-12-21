@@ -33,7 +33,8 @@ const CLUSTER_SUFFIX: Readonly<Record<string, string>> = Object.freeze({
 
 /** @throws {never} */
 export function evmExplorerOrigin(network: string): string {
-  return network === "base" || network === "robinhood" ? EVM_EXPLORER_ORIGIN[network] : EVM_EXPLORER_ORIGIN.ethereum;
+  const named = network.trim().toLowerCase();
+  return named === "base" || named === "robinhood" ? EVM_EXPLORER_ORIGIN[named] : EVM_EXPLORER_ORIGIN.ethereum;
 }
 
 /** @throws {never} */
@@ -46,9 +47,11 @@ export function transactionUrl(network: string, id: string | null | undefined): 
 
 /** @throws {never} */
 export function assetUrl({ kind, network, address }: ExplorerAsset): string {
-  if (network === "solana") {
+  const named = network.trim().toLowerCase();
+  const recorded = address.trim();
+  if (named === "solana") {
     if (kind === "native") return "https://solscan.io/";
-    return address.endsWith("pump") ? `https://pump.fun/coin/${encodeURIComponent(address)}` : `https://solscan.io/token/${encodeURIComponent(address)}`;
+    return recorded.endsWith("pump") ? `https://pump.fun/coin/${encodeURIComponent(recorded)}` : `https://solscan.io/token/${encodeURIComponent(recorded)}`;
   }
-  return kind === "native" ? `${evmExplorerOrigin(network)}/` : `${evmExplorerOrigin(network)}/token/${encodeURIComponent(address)}`;
+  return kind === "native" ? `${evmExplorerOrigin(named)}/` : `${evmExplorerOrigin(named)}/token/${encodeURIComponent(recorded)}`;
 }
