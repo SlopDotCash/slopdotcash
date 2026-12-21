@@ -50,6 +50,12 @@ describe("foundry dotted default src (spec/governance.md, \"Story: Complete the 
       expect(auditExternalServices(root).scannedFiles).toBe(1);
       fs.writeFileSync(toml, 'profile = { ci = { src = "src" }, default = { optimizer = true, src = "contracts" } }\n');
       expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(toml, 'profile = { ci-default = { src = "contracts" }, default = { optimizer = true } }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(toml, 'profile = { ci-default.src = "contracts", default.optimizer = true }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(toml, 'profile = { default = { x-src = "contracts" } }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
