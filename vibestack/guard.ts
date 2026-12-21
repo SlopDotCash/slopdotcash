@@ -529,7 +529,11 @@ const imgInkscape = (args: string[]): string[] => {
     "export-area": 1, "export-width": 1, "export-height": 1, "export-dpi": 1,
     "export-background": 1, "export-background-opacity": 1, actions: 1, verb: 1,
     select: 1, "export-id": 1, "export-plain-svg": 0, "export-area-page": 0,
-    "export-area-drawing": 0, "export-area-snap": 0, pipe: 0, shell: 0 });
+    "export-area-drawing": 0, "export-area-snap": 0, pipe: 0, shell: 0,
+    "query-id": 1, I: 1, "query-x": 0, "query-y": 0, "query-width": 0,
+    "query-height": 0, "query-all": 0, X: 0, Y: 0, W: 0, H: 0, S: 0,
+    w: 1, b: 1, y: 1, i: 1, j: 0, l: 0, T: 0, t: 0, "vacuum-defs": 0,
+    "with-gui": 0, g: 0, "batch-process": 0 });
   if (imgAsking(scan)) return [];
   const named = imgNamed(scan, "o", "export-filename").filter(Boolean).at(-1);
   if (named !== undefined) return imgTargets([named]);
@@ -543,6 +547,13 @@ const imgInkscape = (args: string[]): string[] => {
       return imgTargets([imgSwapExt(input, `.${kind}`)]);
     }
   }
+  const querying = ["query-x", "query-y", "query-width", "query-height", "query-all",
+    "X", "Y", "W", "H", "S"].some((name) => imgFlag(scan, name));
+  const editing = [...scan.flags, ...scan.options.keys()].some((name) =>
+    name.startsWith("export-") || ["o", "w", "b", "y", "i", "j", "l", "T", "t",
+      "actions", "verb", "select", "vacuum-defs", "with-gui", "g",
+      "batch-process"].includes(name));
+  if (querying && !editing) return [];
   if (imgFlag(scan, "pipe") || imgFlag(scan, "shell")) return [];
   return imgTargets([input ?? "."]);
 };
