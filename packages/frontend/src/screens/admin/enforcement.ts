@@ -27,6 +27,8 @@ const appealLabels: Readonly<Record<string, string>> = {
   denied: "Last appeal denied",
 };
 
+const keyOf = (value: string): string => value.trim().toLowerCase();
+
 /** @throws {never} */
 export function isEnforcementAction(value: string): value is EnforcementAction {
   return Object.hasOwn(actionLabels, value);
@@ -34,28 +36,33 @@ export function isEnforcementAction(value: string): value is EnforcementAction {
 
 /** @throws {never} */
 export function actionLabel(action: string, decision: boolean): string {
-  if (!isEnforcementAction(action)) return action;
-  return action === "ban" && decision ? "Ban project and maintainer" : actionLabels[action];
+  const key = keyOf(action);
+  if (!isEnforcementAction(key)) return action;
+  return key === "ban" && decision ? "Ban project and maintainer" : actionLabels[key];
 }
 
 /** @throws {never} */
 export function resultLabel(result: string): string {
-  return Object.hasOwn(resultLabels, result) ? resultLabels[result] : result;
+  const key = keyOf(result);
+  return Object.hasOwn(resultLabels, key) ? resultLabels[key] : result;
 }
 
 /** @throws {never} */
 export function appealLabel(appeal: string): string {
-  return Object.hasOwn(appealLabels, appeal) ? appealLabels[appeal] : appeal;
+  const key = keyOf(appeal);
+  return Object.hasOwn(appealLabels, key) ? appealLabels[key] : appeal;
 }
 
 /** @throws {never} */
 export function stateLabel(state: string): string {
-  return state === "clear" ? "No restriction" : state === "quarantined" ? "Quarantined" : state === "banned" ? "Banned" : state;
+  const key = keyOf(state);
+  return key === "clear" ? "No restriction" : key === "quarantined" ? "Quarantined" : key === "banned" ? "Banned" : state;
 }
 
 /** @throws {never} */
 export function restrictionPresentation(state: string): Presentation {
-  return state === "clear" ? { tone: "Positive", icon: "Check", label: stateLabel(state) } : { tone: state === "banned" ? "Negative" : "Caution", icon: state === "banned" ? "Ban" : "Alert", label: stateLabel(state) };
+  const key = keyOf(state);
+  return key === "clear" ? { tone: "Positive", icon: "Check", label: stateLabel(state) } : { tone: key === "banned" ? "Negative" : "Caution", icon: key === "banned" ? "Ban" : "Alert", label: stateLabel(state) };
 }
 
 /** @throws {never} */
