@@ -141,6 +141,7 @@ export interface Parsed {
   readonly fee: SubmissionFeeJob | undefined
   readonly job: Job | undefined
   readonly push: PushSummary | undefined
+  readonly merged: boolean
   readonly reopen: string | undefined
   readonly strictSource: boolean
   readonly installation: InstallationChange | undefined
@@ -236,14 +237,15 @@ function stillOpen(event: string, shape: Shape) {
   return shape.action !== "reopened" && subject?.state === "open"
 }
 
+function mergedPull(event: string, shape: Shape) {
+  if (event !== "issue_comment") return shape.pull?.merged === true || typeof shape.pull?.merged_at === "string"
+  const pullPart = shape.issue?.pull_request
+  return typeof pullPart === "object" && pullPart !== null && typeof (pullPart as Record<string, unknown>).merged_at === "string"
+}
+
 function closedUnpaid(event: string, shape: Shape) {
   const subject = event === "issue_comment" ? shape.issue : shape.pull
-  if (subject?.state !== "closed") return false
-  const pullPart = event === "issue_comment" ? subject.pull_request : undefined
-  const merged = event === "issue_comment"
-    ? typeof pullPart === "object" && pullPart !== null && typeof (pullPart as Record<string, unknown>).merged_at === "string"
-    : subject.merged === true
-  if (merged) return false
+  if (subject?.state !== "closed" || mergedPull(event, shape)) return false
   const names = Array.isArray(subject.labels)
     ? subject.labels.map((label) => typeof label === "object" && label !== null ? (label as Record<string, unknown>).name : undefined)
     : []
@@ -399,5 +401,5 @@ export effect function parse(event: string, deliveryId: string, payload: Readonl
     qualityReceipt,
     change: installed?.change ?? noChange,
   }
-  return { body, ready: readyOf(event, deliveryId, shape, appUserId), fee: feeOf(event, deliveryId, shape), job, push, reopen: reopen?.serialized, strictSource: reopen?.serialized !== undefined, installation: installed?.installation } satisfies Parsed
+  return { body, ready: readyOf(event, deliveryId, shape, appUserId), fee: feeOf(event, deliveryId, shape), job, push, merged: mergedPull(event, shape), reopen: reopen?.serialized, strictSource: reopen?.serialized !== undefined, installation: installed?.installation } satisfies Parsed
 }
