@@ -26283,7 +26283,7 @@
     },
     {
       "path": "spec/points/reviews.md",
-      "sha256": "c5a9a28752b186a34de3000562369abd134e4f13d2b5b3ed00bb0b99fa4df0de",
+      "sha256": "5ddf1bc2874d5a62e8b7ddafaa5199ccb7e7aefb89abdd3a89e0e62346cd2528",
       "module": "points__reviews",
       "stories": [
         {
@@ -26405,8 +26405,20 @@
           ]
         },
         {
-          "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
+          "heading": "Story: Credit the first five distinct useful reviewers / At most five reviews of one author earn credit per reviewer, project and month",
           "line": 279,
+          "definitions": [
+            "authorReviewLimit",
+            "authorReviewLimitFrom",
+            "authorReviewLimited",
+            "authorReviewCounts",
+            "lawEarlierReviewsHaveNoAuthorLimit",
+            "lawSixthReviewOfAnAuthorEarnsNothing"
+          ]
+        },
+        {
+          "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
+          "line": 311,
           "definitions": [
             "review1",
             "evidenceValues",
