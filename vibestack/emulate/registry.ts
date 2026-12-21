@@ -1136,20 +1136,49 @@ function parseHardhatSourcesDir(root: string): string | undefined {
       else if (masked[i] === "}" && --depth === 0) { searchTo = i + 1; break; }
     }
   }
-  const pathsMatch = /(?:\bpaths|["'`]paths["'`])\s*:\s*\{/.exec(masked.slice(searchFrom, searchTo));
-  if (pathsMatch) {
-    const start = searchFrom + pathsMatch.index + pathsMatch[0].length;
-    let depth = 1;
+  // Brace-depth aware key search: only a key at the top level of the object
+  // spanning [objStart, objEnd) counts (a nested `paths`/`sources` inside
+  // another value is not the config's), and with duplicate keys the last
+  // occurrence wins, matching JS object semantics. String/template/regex
+  // contents are already masked, so braces in them cannot skew the depth.
+  const topLevelKey = (objStart: number, objEnd: number, key: string): { valueAt: number } | undefined => {
+    const keyRe = new RegExp(`(?:\\b${key}|["'\`]${key}["'\`])\\s*:`, "y");
+    let depth = 0;
+    let found: { valueAt: number } | undefined;
+    for (let i = objStart; i < objEnd; i++) {
+      const ch = masked[i]!;
+      if (ch === "{") { depth++; continue; }
+      if (ch === "}") { depth--; continue; }
+      if (depth !== 1) continue;
+      keyRe.lastIndex = i;
+      const m = keyRe.exec(masked);
+      if (!m) continue;
+      // A real object key follows the opening brace or a comma; this keeps
+      // a ternary/label colon (`cond ? paths : {...}`) from matching.
+      let prev = i - 1;
+      while (prev >= objStart && /\s/.test(masked[prev]!)) prev--;
+      if (masked[prev] !== "{" && masked[prev] !== ",") continue;
+      let valueAt = i + m[0].length;
+      while (valueAt < objEnd && /\s/.test(masked[valueAt]!)) valueAt++;
+      found = { valueAt };
+      i = valueAt - 1;
+    }
+    return found;
+  };
+  const pathsKey = topLevelKey(searchFrom, searchTo, "paths");
+  if (pathsKey && masked[pathsKey.valueAt] === "{") {
+    const start = pathsKey.valueAt;
+    let depth = 0;
     let end = start;
-    for (; end < masked.length && depth > 0; end++) {
+    for (; end < masked.length; end++) {
       const ch = masked[end]!;
       if (ch === "{") depth++;
-      else if (ch === "}") depth--;
+      else if (ch === "}" && --depth === 0) { end++; break; }
     }
-    const pathsBody = masked.slice(start, depth === 0 ? end - 1 : end);
-    const sourcesMatch = /(?:\bsources|["'`]sources["'`])\s*:\s*(["'`])/.exec(pathsBody);
-    if (sourcesMatch) {
-      const quoteAt = start + sourcesMatch.index + sourcesMatch[0].length - 1;
+    const sourcesKey = topLevelKey(start, end, "sources");
+    if (sourcesKey) {
+      const quoteAt = sourcesKey.valueAt;
+      if (!["\"", "'", "`"].includes(masked[quoteAt] ?? "")) return undefined;
       const quote = text[quoteAt]!;
       let valueEnd = quoteAt + 1;
       while (valueEnd < text.length && text[valueEnd] !== quote) {
@@ -1162,7 +1191,6 @@ function parseHardhatSourcesDir(root: string): string | undefined {
       if (!rel || rel === "." || rel.split("/").includes("..")) return undefined;
       return rel;
     }
-    if (/(?:\bsources|["'`]sources["'`])\s*:/.test(pathsBody)) return undefined;
   }
   return "contracts";
 }
