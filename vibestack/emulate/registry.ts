@@ -1074,6 +1074,15 @@ function unquoteYamlScalar(val: string): string {
   return trimmed;
 }
 
+function yamlFlowDepth(text: string): number {
+  let depth = 0;
+  scanYamlUnquoted(text, 0, (ch) => {
+    if (ch === "[" || ch === "{") depth++;
+    else if (ch === "]" || ch === "}") depth--;
+  });
+  return depth;
+}
+
 function parseMoonProjectDirs(root: string): string[] {
   const wsPath = path.join(root, ".moon", "workspace.yml");
   if (!fs.existsSync(wsPath)) return [];
@@ -1114,7 +1123,7 @@ function parseMoonProjectDirs(root: string): string[] {
     if (!line.trim()) continue;
     if (flowBuffer) {
       flowBuffer += ` ${line.trim()}`;
-      if (/[\]}]\s*$/.test(flowBuffer)) {
+      if (yamlFlowDepth(flowBuffer) <= 0) {
         if (flowBuffer.startsWith("{")) pushFlowMap(flowBuffer);
         else pushFlowList(flowBuffer);
         flowBuffer = "";
@@ -1126,13 +1135,13 @@ function parseMoonProjectDirs(root: string): string[] {
       const flow = headerMatch[1]!;
       if (!flow) {
         inProjects = true;
-      } else if (flow.startsWith("[") && flow.endsWith("]")) {
-        pushFlowList(flow);
-        inProjects = false;
-      } else if ((flow.startsWith("[") && !flow.endsWith("]")) || (flow.startsWith("{") && !flow.endsWith("}"))) {
+      } else if ((flow.startsWith("[") || flow.startsWith("{")) && yamlFlowDepth(flow) > 0) {
         flowBuffer = flow;
         inProjects = false;
-      } else if (flow.startsWith("{") && flow.endsWith("}")) {
+      } else if (flow.startsWith("[")) {
+        pushFlowList(flow);
+        inProjects = false;
+      } else if (flow.startsWith("{")) {
         pushFlowMap(flow);
         inProjects = false;
       }
