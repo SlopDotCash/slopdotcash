@@ -273,14 +273,12 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** One formatter tool's arguments read as the tool reads them. */
 interface FmScan {
   operands: string[];
   options: Map<string, string[]>;
   flags: Set<string>;
 }
 
-/** Scan arguments past settings' values; `--out=gen/x`, `--out gen/x`, `-ogen/x`, `-out gen/x` and `--target:cs` read alike, and `--` ends the options. */
 function fmScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): FmScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -343,7 +341,6 @@ function fmScan(args: string[], takes: Record<string, number> = {}, optional: Se
   return { operands, options, flags };
 }
 
-/** A segment's command with a delegating runner taken off its front; a package script is not a formatter tool. */
 function fmCommand(words: string[]): { words: string[]; extra: string[] } {
   const extra: string[] = [];
   let at = 0;
@@ -408,10 +405,8 @@ function fmCommand(words: string[]): { words: string[]; extra: string[] } {
   return { words: rest, extra };
 }
 
-/** Every value an option was given, under any of its spellings. */
 const fmNamed = ({ options }: FmScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
 
-/** A file a formatter tool can be said to write: not stdout, a device, a URL, or a name only the shell can resolve. */
 function fmLocal(target: string | undefined): string | undefined {
   if (target === undefined || target === "" || target === "-" || target === "/dev/null"
     || target.startsWith("/dev/") || /^(?:stdout|stderr|null:)$/i.test(target) || target === "NULL"
@@ -420,82 +415,53 @@ function fmLocal(target: string | undefined): string | undefined {
   return target;
 }
 
-/** The usable targets among these, in order, each once. */
 const fmTargets = (targets: (string | undefined)[]) =>
   [...new Set(targets.map(fmLocal).filter((target): target is string => target !== undefined))];
 
-/** Whether a scan only asks for help or a version, or is a dry run; read from the scan, so a value spelling `--help` never suppresses a write. */
 const fmAsking = (scan: FmScan) =>
   ["help", "version", "dry-run", "dryrun"].some((name) => scan.flags.has(name));
 
-/** Whether the first word alone asks for help or a version. */
 const fmAskingFirst = (args: string[]) =>
   /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "");
 
-/** A file's base name. */
 const fmBase = (file: string) => file.split("/").at(-1) ?? file;
 
-/** Place `name` in `dir` unless it already carries a path there. */
 const fmPlace = (dir: string | undefined, name: string) =>
   dir === undefined || name.startsWith("/") ? name
     : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
 
-/** A formatter that names no file this guard can count: it only prints, or writes where only it knows. */
 const FM_SILENT = (): string[] => [];
 
-/** How one formatter or auto-fixer names the files it rewrites. */
 interface FmSpec {
-  /** Settings that take a value (1), or are flags whose `=false` form must not set them (0). */
   takes?: Record<string, number>;
-  /** Rewrite flags: without one of these the tool only prints, checks or lists. */
   require?: string[];
-  /** An option value that switches rewriting on, as ormolu's `--mode inplace`. */
   requireValues?: Record<string, string[]>;
-  /** Check, diff, dry-run and stdout flags: with one of these nothing is written. */
   silent?: string[];
-  /** An option value that only checks or prints, as rustfmt's `--emit stdout`. */
   silentValues?: Record<string, string[]>;
-  /** Subcommands that rewrite, each with its own spec merged over this one; others write nothing here. */
   sub?: Record<string, FmSpec>;
-  /** A two-word subcommand, as crystal's `tool format`. */
   subSeq?: string[];
-  /** The same tool without its subcommand word, as swift-format's bare form. */
   allowNoSub?: boolean;
-  /** Options naming an output file or directory beside the rewritten operands. */
   out?: string[];
-  /** Options naming an input the rewrite flag turns into a rewritten file, as detekt's `--input`. */
   inputNames?: string[];
-  /** With no operand the tool rewrites here, or the directory a setting names. */
   dir?: boolean;
-  /** The file rewritten when no operand is named, as sort-package-json's package.json. */
   defaultFile?: string;
-  /** Operands are inputs only: count the named output, never them. */
   operands?: boolean;
-  /** An output option replaces the operand as the file written, as nimpretty's `--outFile`. */
   operandsUnlessOut?: boolean;
-  /** A flag that writes a fixed file, as rubocop's `--auto-gen-config`. */
   flagFiles?: Record<string, string>;
-  /** A backup suffix a flag leaves beside each operand, as rustfmt's `--backup`. */
   backup?: { flag: string; suffix: string };
-  /** A setting naming the directory the tool runs in, as terraform's `-chdir`. */
   chdirNames?: string[];
-  /** Words after `--` belong to another tool, as clang-tidy's compiler arguments. */
   stopAtDashDash?: boolean;
-  /** A word after `--` that turns the run into a check, as cargo fmt's `-- --check`. */
   afterDashDashSilent?: string[];
 }
 
-/** Whether a flag is set, by its bare form or a value that is not false. */
 const fmFlag = (scan: FmScan, name: string) =>
   scan.flags.has(name)
   || (scan.options.get(name) ?? []).some((value) => value !== "" && !/^(?:false|0|no|off|none)$/i.test(value));
 
-/** Whether an option was given one of these values. */
 const fmValue = (scan: FmScan, values: Record<string, string[]> | undefined) =>
   Object.entries(values ?? {}).some(([name, wanted]) =>
     (scan.options.get(name) ?? []).some((value) => wanted.includes(value)));
 
-/** One formatter read as it reads itself: its settings' values skipped, its rewrite mode, and the operands it rewrites. */
 const fmTool = (spec: FmSpec) => (args: string[]): string[] => {
   if (fmAskingFirst(args)) return [];
   const dashDash = args.indexOf("--");
@@ -533,7 +499,6 @@ const fmTool = (spec: FmSpec) => (args: string[]): string[] => {
   return fmTargets([...out, ...flagFiles, ...files]);
 };
 
-/** buildifier rewrites by default; only `-mode=check` or `-mode=diff` holds it back, and `-r` with no path walks here. */
 const fmBuildifier = (args: string[]): string[] => {
   if (fmAskingFirst(args)) return [];
   const scan = fmScan(args, { mode: 1, lint: 1, tables: 1, type: 1, "buildifier-version": 0 });
@@ -542,7 +507,6 @@ const fmBuildifier = (args: string[]): string[] => {
   return fmTargets(files);
 };
 
-/** go fmt rewrites the packages it names: a directory pattern names its directory, a standard package names nothing here, and `-n` only prints the commands. */
 const fmGo = (args: string[]): string[] => {
   if (fmAskingFirst(args)) return [];
   const scan = fmScan(args, { C: 1, tags: 1, mod: 1, overlay: 1 });
@@ -554,7 +518,6 @@ const fmGo = (args: string[]): string[] => {
   return fmTargets(dirs.length ? dirs : scan.operands.length > 1 ? [] : ["."]);
 };
 
-/** cargo fmt, clippy --fix and fix rewrite the crate: the manifest's directory, or here; `-- --check` only checks. */
 const fmCargo = (args: string[]): string[] => {
   if (fmAskingFirst(args)) return [];
   const dashDash = args.indexOf("--");
@@ -572,7 +535,6 @@ const fmCargo = (args: string[]): string[] => {
   return fmTargets([dir]);
 };
 
-/** kustomize edit rewrites the kustomization.yaml here, whatever it is told to set. */
 const fmKustomize = (args: string[]): string[] => {
   if (fmAskingFirst(args)) return [];
   const scan = fmScan(args, {});
@@ -580,7 +542,6 @@ const fmKustomize = (args: string[]): string[] => {
   return fmTargets(["kustomization.yaml"]);
 };
 
-/** perltidy writes a .tdy beside each file by default, the file itself under `-b`, and a named output under `-o`; `-st` prints. */
 const fmPerltidy = (args: string[]): string[] => {
   if (fmAskingFirst(args)) return [];
   const scan = fmScan(args, { st: 0, stdout: 0, b: 0, o: 1, outfile: 1, p: 1, profile: 1, i: 1, "indent-columns": 1,
@@ -593,7 +554,6 @@ const fmPerltidy = (args: string[]): string[] => {
   return fmTargets(scan.operands.map((file) => inPlace ? file : file + ".tdy"));
 };
 
-/** remark writes only where `-o`/`--output` names, or over its input when that flag names nothing. */
 const fmRemark = (args: string[]): string[] => {
   if (fmAskingFirst(args)) return [];
   const scan = fmScan(args, { o: 1, output: 1, u: 1, use: 1, s: 1, setting: 1, r: 1, rc: 1,
@@ -605,13 +565,7 @@ const fmRemark = (args: string[]): string[] => {
   return [];
 };
 
-/**
- * The formatter and auto-fixer family: each tool's settings that take a value, the flag or subcommand that turns
- * printing into rewriting, and the check, diff and dry-run forms that write nothing. A format word, a config, a
- * rule list or a report file is a setting's value, never the file rewritten.
- */
 const FM_TOOLS: Record<string, (args: string[]) => string[]> = {
-  // JavaScript, TypeScript and the web.
   prettier: fmTool({ takes: { write: 0, w: 0, check: 0, c: 0, "list-different": 0, l: 0, "debug-check": 0,
       config: 1, "ignore-path": 1, parser: 1, plugin: 1, "stdin-filepath": 1, "log-level": 1,
       "tab-width": 1, "print-width": 1, "trailing-comma": 1, "arrow-parens": 1, "end-of-line": 1,
@@ -698,7 +652,6 @@ const FM_TOOLS: Record<string, (args: string[]) => string[]> = {
   mdformat: fmTool({ takes: { check: 0, wrap: 1, number: 0, "end-of-line": 1, extensions: 1 },
     silent: ["check"] }),
   remark: fmRemark,
-  // Python.
   black: fmTool({ takes: { check: 0, diff: 0, code: 1, c: 1, "line-length": 1, l: 1, "target-version": 1,
       t: 1, config: 1, exclude: 1, extend: 1, "force-exclude": 1, "stdin-filename": 1,
       "skip-string-normalization": 0, S: 0, "skip-magic-trailing-comma": 0, C: 0, pyi: 0, ipynb: 0,
@@ -767,7 +720,6 @@ const FM_TOOLS: Record<string, (args: string[]) => string[]> = {
       tc: 0, "aggressive": 0, a: 0, "line-length": 1, l: 1, verbose: 0, v: 0, quiet: 0, q: 0,
       "exclude": 1, "no-multiline": 0 },
     silent: ["dry-run", "d", "check"] }),
-  // Go, Rust and C.
   gofmt: fmTool({ takes: { w: 0, l: 0, d: 0, e: 0, s: 0, r: 1, cpuprofile: 1 },
     require: ["w"] }),
   goimports: fmTool({ takes: { w: 0, l: 0, d: 0, e: 0, local: 1, "format-only": 0, srcdir: 1,
@@ -818,7 +770,6 @@ const FM_TOOLS: Record<string, (args: string[]) => string[]> = {
     silent: ["dry-run"] }),
   indent: fmTool({ takes: { o: 1, "output-file": 1, "indent-level": 1, "tab-size": 1, "line-length": 1, "comment-line-length": 1, "declaration-comment-column": 1, "case-indentation": 1, "case-brace-indentation": 1, "braces-on-if-line": 0, "braces-on-struct-decl-line": 0, "braces-on-func-def-line": 0, "blank-lines-after-declarations": 0, "blank-lines-before-block-comments": 0, "blank-lines-after-procedures": 0, "blank-lines-around-conditional-compilation": 0, "no-blank-lines-after-declarations": 0, "procnames-start-lines": 0, "dont-break-procedure-type": 0, "break-before-boolean-operator": 0, "honour-newlines": 0, "ignore-newlines": 0, "indent-labels": 1, "continuation-indentation": 1, "declaration-indentation": 1, "else-endif-column": 1, "comment-indentation": 1, "line-comments-indentation": 1, "struct-brace-indentation": 1, "brace-indent": 1, "cuddle-else": 0, "cuddle-do-while": 0, "space-after-for": 0, "space-after-if": 0, "space-after-while": 0, "no-space-after-for": 0, "no-space-after-if": 0, "no-space-after-while": 0, "space-after-cast": 0, "no-space-after-cast": 0, "space-after-comma": 0, "no-space-after-comma": 0, "pointer-align-right": 0, "pointer-align-left": 0, "use-tabs": 0, "no-tabs": 0, verbose: 0, v: 0 },
     out: ["o", "output-file"], operandsUnlessOut: true }),
-  // Shell, configuration and data.
   shfmt: fmTool({ takes: { w: 0, write: 0, l: 0, list: 0, d: 0, diff: 0, i: 1, indent: 1,
       bn: 0, "binary-next-line": 0, ci: 0, "case-indent": 0, sr: 0, "space-redirects": 0,
       kp: 0, "keep-padding": 0, fn: 0, "func-next-line": 0, mn: 0, "minify": 0, "apply-ignore": 0,
@@ -941,7 +892,6 @@ const FM_TOOLS: Record<string, (args: string[]) => string[]> = {
   "dotenv-linter": fmTool({ takes: { "skip-checks": 1, s: 1, exclude: 1, e: 1, recursive: 0, r: 0,
       quiet: 0, q: 0, color: 1, "no-backup": 0, "show-checks": 0 },
     sub: { fix: { dir: true } } }),
-  // JVM, Kotlin and Scala.
   "google-java-format": fmTool({ takes: { i: 0, replace: 0, "dry-run": 0, n: 0, "set-exit-if-changed": 0,
       aosp: 0, a: 0, "skip-javadoc-formatting": 0, "skip-reflowing-long-strings": 0,
       "skip-sorting-imports": 0, "skip-removing-unused-imports": 0, "fix-imports-only": 0,
@@ -974,7 +924,6 @@ const FM_TOOLS: Record<string, (args: string[]) => string[]> = {
       "quiet": 0, q: 0, "verbose": 0, v: 0, "error": 0, "warn": 0, "info": 0 },
     silent: ["stdout", "test", "check"],
     silentValues: { mode: ["check", "test"] }, dir: true }),
-  // Ruby and PHP.
   rubocop: fmTool({ takes: { a: 0, A: 0, autocorrect: 0, "autocorrect-all": 0, "fix-layout": 0, "auto-gen-config": 0, "regenerate-todo": 0, only: 1, except: 1, "force-exclusion": 0, format: 1, f: 1, out: 1, o: 1, config: 1, c: 1, parallel: 0, P: 0, "display-cop-names": 0, D: 0, "extra-details": 0, E: 0, "fail-level": 1, require: 1, r: 1, stdin: 1, cache: 1, "cache-root": 1, "ignore-parent-exclusion": 0, "ignore-unrecognized-cops": 0, "list-target-files": 0, "show-cops": 0, "show-docs-url": 0, server: 0, "start-server": 0, "stop-server": 0, "restart-server": 0, "no-server": 0, lint: 0, l: 0, rails: 0, R: 0, safe: 0, "safe-auto-correct": 0, "auto-correct": 0, "auto-correct-all": 0, "disable-uncorrectable": 0, "enable-pending-cops": 0, "disable-pending-cops": 0, "only-guide-cops": 0, "display-only-fail-level-offenses": 0, "display-only-correctable": 0, "display-only-safe-correctable": 0, "display-time": 0, stderr: 0, "fail-fast": 0, debug: 0, d: 0 },
     require: ["a", "A", "autocorrect", "autocorrect-all", "fix-layout", "auto-correct", "auto-correct-all", "safe-auto-correct"],
     silent: ["list-target-files", "show-cops"],
@@ -1007,7 +956,6 @@ const FM_TOOLS: Record<string, (args: string[]) => string[]> = {
   ecs: fmTool({ takes: { fix: 0, config: 1, c: 1, "clear-cache": 0, "output-format": 1, parallel: 0,
       "ansi": 0, "no-ansi": 0, "no-interaction": 0, n: 0, verbose: 0, v: 0, quiet: 0, q: 0 },
     sub: { check: { require: ["fix"], dir: true } } }),
-  // Haskell, OCaml, Erlang, Elixir and friends.
   ormolu: fmTool({ takes: { i: 0, mode: 1, config: 1, "check-idempotence": 0, "color": 1,
       "start-line": 1, "end-line": 1, "unsafe": 0, "debug": 0, "ghc-opt": 1, "fixity": 1,
       "package": 1, "cabal-default-extensions": 0, "no-cabal": 0 },
@@ -1066,23 +1014,22 @@ const FM_TOOLS: Record<string, (args: string[]) => string[]> = {
     require: ["w", "write"], silent: ["check", "diff", "list"] }),
   kibit: fmTool({ takes: { replace: 0, reporter: 1, interactive: 0, "config": 1, "rules": 1 },
     require: ["replace"] }),
-  // Swift, Dart, Lua and the rest.
   "swift-format": fmTool({ takes: { i: 0, "in-place": 0, configuration: 1, "assume-filename": 1,
       mode: 1, recursive: 0, r: 0, parallel: 0, p: 0, "ignore-unparsable-files": 0,
       "color-diagnostics": 0, "enable-experimental-feature": 1, "disable-experimental-feature": 1,
       "debug": 0, "verbose": 0, v: 0, "quiet": 0, q: 0 },
     require: ["i", "in-place"], allowNoSub: true,
     sub: { format: { require: ["i", "in-place"] }, lint: { silent: ["i", "in-place"] } } }),
-  swiftformat: fmTool({ takes: { lint: 0, dryrun: 0, "dry-run": 0, config: 1, swiftversion: 1, indent: 1, tabwidth: 1, allman: 0, stripunusedargs: 1, fragment: 0, stdinpath: 1, output: 1, exclude: 1, rules: 1, disable: 1, enable: 1, verbose: 0, quiet: 0, lenient: 0, cache: 1, linebreaks: 1, semicolons: 1, trimwhitespace: 1, wrapcollections: 1, "wrap-arguments": 1, "wrap-parameters": 1, "wrap-return-type": 1, "wrap-conditions": 1, "wrap-switch-cases": 1, "wrap-enum-cases": 1, "wrap-string-interpolation": 1, "wrap-ternary": 1, "self-required": 1, "self-insert": 1, "self-remove": 1, "import-grouping": 1, "trailing-commas": 1, "commas": 1, "ranges": 1, "linebreaks": 1, "decimal-grouping": 1, "hex-grouping": 1, "octal-grouping": 1, "binary-grouping": 1, "fraction-grouping": 1, "exponent-grouping": 1 },
+  swiftformat: fmTool({ takes: { lint: 0, dryrun: 0, "dry-run": 0, config: 1, swiftversion: 1, indent: 1, tabwidth: 1, allman: 0, stripunusedargs: 1, fragment: 0, stdinpath: 1, output: 1, exclude: 1, rules: 1, disable: 1, enable: 1, verbose: 0, quiet: 0, lenient: 0, cache: 1, linebreaks: 1, semicolons: 1, trimwhitespace: 1, wrapcollections: 1, "wrap-arguments": 1, "wrap-parameters": 1, "wrap-return-type": 1, "wrap-conditions": 1, "wrap-switch-cases": 1, "wrap-enum-cases": 1, "wrap-string-interpolation": 1, "wrap-ternary": 1, "self-required": 1, "self-insert": 1, "self-remove": 1, "import-grouping": 1, "trailing-commas": 1, "commas": 1, "ranges": 1, "decimal-grouping": 1, "hex-grouping": 1, "octal-grouping": 1, "binary-grouping": 1, "fraction-grouping": 1, "exponent-grouping": 1 },
     silent: ["lint", "dryrun", "dry-run"], out: ["output"], operandsUnlessOut: true }),
   dart: fmTool({ takes: { output: 1, o: 1, "line-length": 1, l: 1, indent: 1, "page-width": 1,
       "set-exit-if-changed": 0, show: 1, apply: 0, code: 1, "dry-run": 0, n: 0, verbose: 0, v: 0,
       "fatal-infos": 0, "fatal-warnings": 0, "enable-experiment": 1 },
-    sub: { format: { silent: ["set-exit-if-changed"], silentValues: { output: ["none"], o: ["none"] }, dir: true },
+    sub: { format: { silentValues: { output: ["none", "show", "json"], o: ["none", "show", "json"] }, dir: true },
       fix: { require: ["apply"], silent: ["dry-run", "n"], dir: true } } }),
   flutter: fmTool({ takes: { output: 1, o: 1, "line-length": 1, l: 1, indent: 1, "page-width": 1,
       "set-exit-if-changed": 0, show: 1 },
-    sub: { format: { silent: ["set-exit-if-changed"], silentValues: { output: ["none"], o: ["none"] }, dir: true } } }),
+    sub: { format: { silentValues: { output: ["none", "show", "json"], o: ["none", "show", "json"] }, dir: true } } }),
   stylua: fmTool({ takes: { check: 0, c: 0, "config-path": 1, "search-parent-directories": 0, s: 0,
       "stdin-filepath": 1, "range-start": 1, "range-end": 1, verify: 0, "respect-ignores": 0,
       "no-ignore-vcs": 0, "glob": 1, "threads": 1, "num-threads": 1, verbose: 0, v: 0, quiet: 0, q: 0 },
@@ -1117,7 +1064,6 @@ const FM_TOOLS: Record<string, (args: string[]) => string[]> = {
       "ignore-path": 1, quiet: 0, q: 0, init: 0, "noPoster": 0 },
     require: ["fix"], flagFiles: { init: ".solhint.json" } }),
   perltidy: fmPerltidy,
-  // Print-only neighbours: a format word, a report or a diff is never a rewritten file.
   jq: FM_SILENT,
   shellcheck: FM_SILENT,
   hadolint: FM_SILENT,
@@ -1126,7 +1072,6 @@ const FM_TOOLS: Record<string, (args: string[]) => string[]> = {
   phpcs: FM_SILENT,
 };
 
-/** A Python module run as a formatter: `python3 -m black …` is black. */
 const FM_MODULES: Record<string, string> = {
   black: "black", ruff: "ruff", isort: "isort", autopep8: "autopep8", yapf: "yapf",
   autoflake: "autoflake", pyupgrade: "pyupgrade", docformatter: "docformatter",
@@ -1134,7 +1079,6 @@ const FM_MODULES: Record<string, string> = {
   darker: "darker", flynt: "flynt", usort: "usort",
 };
 
-/** The files a formatter or auto-fixer in this segment rewrites, runner and all. */
 function formatterWrites(words: string[]): string[] {
   const { words: command, extra } = fmCommand(words);
   if (/^python[0-9.]*$/.test(command[0] ?? "") && command[1] === "-m"
@@ -1157,7 +1101,6 @@ function formatterWrites(words: string[]): string[] {
   return fmTargets([...extra, ...(tool ? tool(command.slice(1)) : [])]);
 }
 
-/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a formatter or auto-fixer rewrites, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words, dir, writes }) => {
     const [verb, ...rest] = words;

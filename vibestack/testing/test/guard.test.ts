@@ -52,19 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-// Option spellings follow the tools' own documentation: prettier's --write
-// rewriting files in place while --check only reports (https://prettier.io/docs/cli.html),
-// gofmt's -w writing the result to the source file instead of stdout
-// (https://pkg.go.dev/cmd/gofmt), black reformatting files in place while
-// --check and --diff do not write them back
-// (https://black.readthedocs.io/en/stable/usage_and_configuration/the_basics.html),
-// ruff format formatting in place while --check avoids writing
-// (https://docs.astral.sh/ruff/formatter/), biome's format --write applying
-// the new formatting (https://v1.biomejs.dev/formatter/), clang-format's -i
-// editing files in place (https://clang.llvm.org/docs/ClangFormat.html), and
-// shfmt's -w writing the result to the file instead of stdout
-// (https://manpages.debian.org/testing/shfmt/shfmt.1.en.html).
-describe("shellWrites formatter and auto-fixer tools", () => {
+describe("shellWrites formatter and auto-fixer tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the files a formatter or auto-fixer rewrites", () => {
     const cases: [string, string[]][] = [
     ["prettier --write gen/app.ts gen/style.css", ["/repo/gen/app.ts", "/repo/gen/style.css"]],
@@ -373,10 +361,17 @@ describe("shellWrites formatter and auto-fixer tools", () => {
     ["swiftformat --lint gen/App.swift", []],
     ["dart format gen/app.dart", ["/repo/gen/app.dart"]],
     ["dart format --output=none gen/app.dart", []],
-    ["dart format --set-exit-if-changed gen/app.dart", []],
+    ["dart format --output=show gen/app.dart", []],
+    ["dart format --output=json gen/app.dart", []],
+    ["dart format --set-exit-if-changed gen/app.dart", ["/repo/gen/app.dart"]],
+    ["dart format --output=none --set-exit-if-changed gen/app.dart", []],
     ["dart fix --apply gen/app.dart", ["/repo/gen/app.dart"]],
     ["dart fix --dry-run gen/app.dart", []],
     ["flutter format gen/app.dart", ["/repo/gen/app.dart"]],
+    ["flutter format --output=none gen/app.dart", []],
+    ["flutter format --output=show gen/app.dart", []],
+    ["flutter format --output=json gen/app.dart", []],
+    ["flutter format --set-exit-if-changed gen/app.dart", ["/repo/gen/app.dart"]],
     ["stylua gen/app.lua", ["/repo/gen/app.lua"]],
     ["stylua --check gen/app.lua", []],
     ["lua-format -i gen/app.lua", ["/repo/gen/app.lua"]],
