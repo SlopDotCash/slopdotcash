@@ -29,10 +29,10 @@ const openings = new Map<string, Opening>();
 export function editStore(initial: string | null, saver: DraftSaver): EditStore {
   let view: EditView = { edit: restoredEdit(initial), saving: false, saveFailed: false };
   let saved = editPayload(view.edit);
-  const listeners = new Set<() => void>();
+  const listeners = new Map<() => void, number>();
   const publish = (next: EditView) => {
     view = next;
-    for (const listener of listeners) listener();
+    for (const listener of listeners.keys()) listener();
   };
   const save = (payload: string | null) => {
     saved = payload;
@@ -42,8 +42,12 @@ export function editStore(initial: string | null, saver: DraftSaver): EditStore 
   return {
     get: () => view,
     subscribe: (notify) => {
-      listeners.add(notify);
-      return () => listeners.delete(notify);
+      listeners.set(notify, (listeners.get(notify) ?? 0) + 1);
+      return () => {
+        const held = (listeners.get(notify) ?? 1) - 1;
+        if (held > 0) listeners.set(notify, held);
+        else listeners.delete(notify);
+      };
     },
     update: (change) => {
       const edit = change(view.edit);
@@ -60,11 +64,11 @@ function openingOf(runtime: PageRuntime, projectId: string): Opening {
   if (known) return known;
   let store: EditStore | undefined;
   let started = false;
-  const listeners = new Set<() => void>();
+  const listeners = new Map<() => void, number>();
   const opening: Opening = {
     get: () => store,
     subscribe: (notify) => {
-      listeners.add(notify);
+      listeners.set(notify, (listeners.get(notify) ?? 0) + 1);
       if (!started) {
         started = true;
         void runtime
@@ -72,13 +76,17 @@ function openingOf(runtime: PageRuntime, projectId: string): Opening {
           .then(async (saver) => {
             const { payload } = await Effect.runPromise(saver.view());
             store = editStore(payload, saver);
-            for (const listener of listeners) listener();
+            for (const listener of listeners.keys()) listener();
           })
           .catch(() => {
             started = false;
           });
       }
-      return () => listeners.delete(notify);
+      return () => {
+        const held = (listeners.get(notify) ?? 1) - 1;
+        if (held > 0) listeners.set(notify, held);
+        else listeners.delete(notify);
+      };
     },
   };
   openings.set(projectId, opening);
