@@ -39,7 +39,7 @@ export function lowS(s: bigint): boolean {
 
 /** @throws {never} */
 export function contractSignature(signature: string): Hex | undefined {
-  const lower = signature.toLowerCase();
+  const lower = signature.trim().toLowerCase();
   return CONTRACT_SIGNATURE.test(lower) && lowS(BigInt(`0x${lower.slice(66, 130)}`)) ? (lower as Hex) : undefined;
 }
 
