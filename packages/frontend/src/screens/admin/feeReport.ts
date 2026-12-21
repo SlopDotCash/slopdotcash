@@ -35,8 +35,16 @@ function totalHolds(total: FeeConversionTotal): boolean {
 }
 
 /** @throws {never} */
+function sameTarget(network: string, routeTarget: string, totalTarget: string): boolean {
+  return network === "solana" ? routeTarget === totalTarget : routeTarget.toLowerCase() === totalTarget.toLowerCase();
+}
+
 export function wellFormedReport(report: FeeReport): boolean {
-  return report.routes.every(routeHolds) && report.totals.every(totalHolds);
+  return (
+    report.routes.every(routeHolds)
+    && report.totals.every((total) => totalHolds(total)
+      && report.routes.some((route) => route.network === total.network && route.status === "usdc" && route.targetToken !== null && sameTarget(total.network, route.targetToken, total.targetToken)))
+  );
 }
 
 /** @throws {never} */
