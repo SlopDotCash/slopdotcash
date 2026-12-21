@@ -375,8 +375,7 @@ journey test covers mixed-case logins. The remaining contributors keep their
 Points and are ranked among themselves, with equal totals at equal ranks, so
 an owner never moves anyone's rank. Where only owners have Points, a season
 table or a project's month page says "No ranked contributors", never that no
-work or Points were recorded. The public rankings are Home's top
-contributors, a project's monthly contributor standings
+work or Points were recorded. The public rankings are a project's monthly contributor standings
 (`packages/frontend/src/screens/points/standings.ts` `standingRows`), the
 [project leaderboard of a month with no archived record](#a-month-with-no-archived-record-ranks-everyone-but-the-owner-accounts-and-says-when-a-share-is-not-listed)
 and each [season table](../points/seasons.md) on `/seasons`. The contributor
@@ -556,6 +555,50 @@ pure def lawUnfundedMonthShowsNoAmount(pool: PoolFacts): bool =
   poolDisplay(pool) != PoolFunded implies displayedAmount(pool) == M::zero
 pure def lawUnverifiedFundingShowsNoAmount(pool: PoolFacts): bool =
   fundingUnverified(pool) implies displayedAmount(pool) == M::zero
+```
+
+### A project's month shows shares while funded and merged pull requests otherwise
+
+Operator decision, 21 December 2026: a project page never prints a raw Points
+total in its monthly standings. Points decide one thing, each person's part of
+a funded month's pool, so the page shows that part and nothing that reads as
+a balance. While the month is Funded (`poolDisplay`), each row shows the
+person's share of the month's accepted work so far, in tenths of a percent:
+their Points for the month over the month's Points of everyone on the project
+(`shareBasisPoints`). The owner accounts are still
+[left out of the rows](#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves),
+and their Points stay in the total, because the pool is split among every
+scored account; the shown shares can therefore add up to less than the whole.
+The section says the shares are of the work so far, that a funded month's
+pool is split by them when the month closes, and that they change as work is
+merged and sized and the final split can differ. It names no amount of money
+for any person. A share under a tenth of a percent shows as "<0.1%".
+
+While the month is not Funded (points only or withdrawn, or the funding read
+is not current), the section shows no Points and no share: it lists the
+people with a pull request merged that month, ranked by how many, with equal
+counts at equal ranks. A person whose only work that month is review is not
+listed there. A merged pull request counts once for its author, and a joint
+work unit counts once. Cycle pages, a person's own profile, the journal and
+every allocation are unchanged.
+
+```quint
+type MonthMeasure = ShareOfWork | MergedPullRequests
+pure def monthMeasure(shownPool: PoolDisplay): MonthMeasure =
+  if (shownPool == PoolFunded) ShareOfWork else MergedPullRequests
+pure def shareBasisPoints(earned: int, monthTotal: int): int =
+  if (earned <= 0 or monthTotal <= 0) 0
+  else if (earned >= monthTotal) 10000
+  else earned * 10000 / monthTotal
+pure def lawOnlyAFundedMonthShowsShares(shownPool: PoolDisplay): bool =
+  (monthMeasure(shownPool) == ShareOfWork) iff (shownPool == PoolFunded)
+pure def lawAShareStaysWithinTheWhole(earned: int, monthTotal: int): bool =
+  shareBasisPoints(earned, monthTotal) >= 0 and shareBasisPoints(earned, monthTotal) <= 10000
+pure def lawNoWorkHasNoShare(earned: int, monthTotal: int): bool =
+  earned <= 0 implies shareBasisPoints(earned, monthTotal) == 0
+pure val shownPoolValues = Set(PoolFunded, PoolWithdrawn, PointsOnly)
+pure val earnedValues = Set(-10, 0, 1, 30, 70, 100)
+pure val monthTotalValues = Set(0, 30, 100, 100000)
 ```
 
 ### A month that is not Funded says it is unfunded, and an owner's own text adds no amount
