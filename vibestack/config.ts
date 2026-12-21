@@ -1106,7 +1106,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     const rawIndent = /^\s*/u.exec(rawLine)![0].length;
     const isContinuation =
       !inFlow && inPackages && blockItem !== undefined && rawLine.trim() !== "" && rawIndent > blockIndent;
-    const stripped = isContinuation
+    const stripped: ReturnType<typeof stripYamlComment> = isContinuation
       ? stripYamlComment(rawLine, false, blockQuote, blockScalarStart)
       : stripYamlComment(rawLine, inFlow, flowQuote, flowScalarStart);
     const line = stripped.line;
