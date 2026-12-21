@@ -293,7 +293,11 @@ function assertFundingAddresses(value: unknown, field: string, historical: boole
         if (candidate.network !== route.network || candidate.asset !== route.asset) return false;
         if (typeof candidate.effectiveAt !== "string" || Date.parse(candidate.effectiveAt) !== Date.parse(String(from.replacedAt))) return false;
         if (!isFundingAddress(candidate.network, candidate.address)) return false;
-        if (candidate.replacedAt === null) return true;
+        // The chain must reach a route that is live now, not merely one
+        // scheduled to take over in the future: a sentinel whose rotation
+        // has not yet taken effect is still the live funding address.
+        const now = Date.now();
+        if (Date.parse(candidate.effectiveAt) <= now && (candidate.replacedAt === null || (typeof candidate.replacedAt === "string" && Date.parse(candidate.replacedAt) > now))) return true;
         return (
           typeof candidate.replacedAt === "string" &&
           Date.parse(candidate.replacedAt) > Date.parse(candidate.effectiveAt) &&

@@ -158,6 +158,21 @@ it('allows a saved EVM router sentinel funding route to rotate to a valid succes
   expect(definitionProblem(next, {})).toBeUndefined();
   const closedOnly = { ...project, funding: { ...project.funding, addresses: [{ ...priorRoute, replacedAt: rotationAt }] } };
   expect(definitionProblem(closedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  // A rotation scheduled far in the future does not grandfather the
+  // sentinel: it is still the live funding address until the successor
+  // actually takes effect.
+  const futureRotationAt = "2099-01-01T00:00:00.000Z";
+  const futureRotation = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: futureRotationAt },
+        { ...priorRoute, address: "0x1111111111111111111111111111111111111111", effectiveAt: futureRotationAt },
+      ],
+    },
+  };
+  expect(definitionProblem(futureRotation, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
   expect(historicalDefinitionProblem(previous, {})).toBeUndefined();
   expect(definitionProblem(previous, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
 });
@@ -208,6 +223,21 @@ it('allows a saved Solana sentinel funding route to rotate to a valid successor 
   expect(definitionProblem(successorClosedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
   const closedOnly = { ...project, funding: { ...project.funding, addresses: [{ ...priorRoute, replacedAt: rotationAt }] } };
   expect(definitionProblem(closedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  // A rotation scheduled far in the future does not grandfather the
+  // sentinel: it is still the live funding address until the successor
+  // actually takes effect.
+  const futureRotationAt = "2099-01-01T00:00:00.000Z";
+  const futureRotation = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: futureRotationAt },
+        { ...priorRoute, address: "1".repeat(31) + "2", effectiveAt: futureRotationAt },
+      ],
+    },
+  };
+  expect(definitionProblem(futureRotation, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
   // A successor effective at the same instant in another serialisation
   // still closes the sentinel; the successor's own non-canonical
   // timestamp is then refused on its own field, not as a bad address.
