@@ -905,9 +905,7 @@ const pkFastlane = (args: string[]): string[] => {
     verbose: 0, quiet: 0, debug: 0, trace: 0, profile: 0, benchmark: 0, test: 0, check: 0, list: 0, info: 0,
     extension: 1, output: 1, format: 1, destination: 1, destinations: 1, testplan: 1,
     code_coverage: 0, include_simulator_logs: 0, result_bundle: 0, build_for_testing: 0,
-    test_without_building: 0, derived_data_path: 1, buildlog_path: 1, output_directory: 1,
-    output_types: 1, output_files: 1, result_bundle_path: 1, xcargs: 1, scheme: 1,
-    workspace: 1, project: 1, device: 1, devices: 1, only_testing: 1, skip_testing: 1 });
+    test_without_building: 0 });
   if (pkAsking(scan)) return [];
   const action = scan.operands[0]?.replace(/^ios\s+/, "");
   const named = (...names: string[]) => pkNamed(scan, ...names).filter(Boolean);
@@ -938,7 +936,7 @@ const pkCargo = (args: string[]): string[] => {
     examples: 0, tests: 0, benches: 0, "all-targets": 0, jobs: 1, j: 1, keep: 0, future: 0,
     "future-incompat-report": 0, timings: 1, "message-format": 1, build: 0, doc: 0,
     open: 0, "no-deps": 0, document: 0, private: 0, index: 1, registry: 1, token: 1,
-    name: 1, vcs: 1, edition: 1, lib: 0, bin: 1, registry: 1, index: 1, token: 1 });
+    name: 1, vcs: 1, edition: 1 });
   if (pkAsking(scan)) return [];
   const sub = scan.operands[0];
   const rest = args.slice(args.indexOf(sub ?? "") + 1);
@@ -993,7 +991,7 @@ const pkMaturin = (args: string[]): string[] => {
     compatibility: 1, zig: 0, "cargo-extra-args": 1, "manifest-path": 1, offline: 0,
     frozen: 0, locked: 0, help: 0, version: 0, verbose: 0, quiet: 0, debug: 0, trace: 0,
     profile: 0, benchmark: 0, test: 0, check: 0, list: 0, info: 0, bindings: 1, mixed: 0,
-    "strip": 0, "auditwheel": 1, "skip-auditwheel": 0, "zig": 0, "sdist": 0, "release": 0 });
+    "auditwheel": 1, "skip-auditwheel": 0 });
   if (pkAsking(scan)) return [];
   const sub = scan.operands[0];
   const second = scan.operands[1];
@@ -1016,9 +1014,9 @@ const pkDotnet = (args: string[]): string[] => {
     "no-build": 0, "no-restore": 0, interactive: 0, verbosity: 1, help: 0, version: 0,
     name: 1, n: 1, language: 1, framework: 1, force: 0, "dry-run": 0, verbose: 0, quiet: 0,
     debug: 0, trace: 0, profile: 0, benchmark: 0, test: 0, check: 0, list: 0, info: 0,
-    project: 1, solution: 1, sln: 1, add: 0, remove: 0, list: 0, migrate: 0, update: 0,
-    tool: 0, nuget: 0, workload: 0, format: 0, publish: 0, build: 0, run: 0, test: 0,
-    restore: 0, clean: 0, pack: 0, new: 0, sln: 0, add: 0, remove: 0, list: 0 });
+    project: 1, solution: 1, add: 0, remove: 0, migrate: 0, update: 0,
+    tool: 0, nuget: 0, workload: 0, format: 0, publish: 0, build: 0, run: 0,
+    restore: 0, clean: 0, pack: 0, new: 0, sln: 0 });
   if (pkAsking(scan)) return [];
   const sub = scan.operands[0];
   if (sub === "pack") {

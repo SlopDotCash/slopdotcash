@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites installer and package-format tools", () => {
+describe("shellWrites installer and package-format tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file an installer or package-format builder writes", () => {
     const cases: [string, string[]][] = [
     ["makensis gen/setup.nsi", ["/repo"]],
