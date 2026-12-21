@@ -108,4 +108,18 @@ describe("foundry inline profile src (spec/governance.md, \"Story: Complete the 
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("does not scan a src directory symlinked outside the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-foundry-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-foundry-outside-"));
+    try {
+      fs.writeFileSync(path.join(outside, "A.sol"), "contract A {}\n");
+      fs.symlinkSync(outside, path.join(root, "contracts"), "dir");
+      fs.writeFileSync(path.join(root, "foundry.toml"), 'profile = { default = { src = "contracts" } }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
