@@ -53,4 +53,23 @@ describe("gradle commented include (spec/governance.md, \"Story: Complete the ap
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("a Groovy /*/ opener does not end the comment, and include/projectDir spelled inside strings register nothing", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-gradle-string-"));
+    try {
+      for (const mod of ["ghost", "app", "modules/app"]) {
+        fs.mkdirSync(path.join(root, mod, "src", "main"), { recursive: true });
+        fs.writeFileSync(path.join(root, mod, "src", "main", "Main.kt"), "class Main\n");
+      }
+      fs.writeFileSync(path.join(root, "modules", "app", "src", "main", "Extra.kt"), "class Extra\n");
+      fs.writeFileSync(path.join(root, "settings.gradle"), '/*/ include(":ghost") */\ninclude(":app")\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "settings.gradle"), 'def note = "include(\':ghost\')"\ndef other = \'\'\'\ninclude(":ghost")\n\'\'\'\ninclude(":app")\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "settings.gradle"), 'def note = "project(\':app\').projectDir = file(\'modules/app\')"\ninclude(":app")\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
