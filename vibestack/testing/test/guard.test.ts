@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites radio and SDR tools", () => {
+describe(`shellWrites radio and SDR tools (spec/contributor/workflow.md, "Story: Ship useful work through the project's repository")`, () => {
   it("counts the file a radio, SDR or satellite-reception tool writes", () => {
     const cases: [string, string[]][] = [
     ["rtl_sdr -f 433920000 -s 1024000 -g 20 -n 5000000 gen/capture.iq", ["/repo/gen/capture.iq"]],
