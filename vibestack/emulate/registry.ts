@@ -971,13 +971,23 @@ function hasDirectPythonFiles(dirPath: string): boolean {
   return false;
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
 function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
   const dirs = new Set<string>();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && insideRootReal(root, norm)) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
@@ -999,13 +1009,48 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
     if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
       try {
-        const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
+        const pyRaw = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
+        const pyText = pyRaw.replace(/\"\"\"[\s\S]*?\"\"\"|'''[\s\S]*?'''/g, (m) => m.replace(/[^\n]/g, " "));
+        const poetrySection = /^[ \t]*\[[ \t]*(?:tool|"tool"|'tool')[ \t]*\.[ \t]*(?:poetry|"poetry"|'poetry')[ \t]*\][ \t]*(?:#.*)?$([\s\S]*?)(?=^[ \t]*\[|(?![\s\S]))/m.exec(pyText)?.[1] ?? "";
+        const poetryBody = poetrySection.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join("\n");
+        const poetryArrayStart = /^\s*packages\s*=\s*\[/m.exec(poetryBody);
+        let poetryPackages = "";
+        if (poetryArrayStart) {
+          let depth = 0;
+          let quote = "";
+          const from = poetryArrayStart.index + poetryArrayStart[0].length - 1;
+          const cleaned = poetryBody.split("");
+          for (let i = from; i < poetryBody.length; i++) {
+            const ch = poetryBody[i]!;
+            if (quote) {
+              if (quote === '"' && ch === "\\") i++;
+              else if (ch === quote) quote = "";
+            } else if (ch === '"' || ch === "'") quote = ch;
+            else if (ch === "#") {
+              while (i < poetryBody.length && poetryBody[i] !== "\n") { cleaned[i] = " "; i++; }
+              i--;
+            } else if (ch === "[") depth++;
+            else if (ch === "]" && --depth === 0) { poetryPackages = cleaned.join("").slice(from + 1, i); break; }
+          }
+        }
+        const poetryDirs: string[] = [];
+        for (const entry of poetryPackages.matchAll(/\{([^{}]*)\}/g)) {
+          const includeMatch = /\binclude\s*=\s*(?:"([^"]+)"|'([^']+)')/.exec(entry[1]!);
+          const include = (includeMatch?.[1] ?? includeMatch?.[2])?.trim();
+          if (!include) continue;
+          const fromMatch = /\bfrom\s*=\s*(?:"([^"]+)"|'([^']+)')/.exec(entry[1]!);
+          const from = (fromMatch?.[1] ?? fromMatch?.[2])?.trim();
+          poetryDirs.push(from ? `${from}/${include}` : include);
+        }
         for (const pkg of [
+          ...poetryDirs,
           ...parseTomlStringArray(pyText, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
         ]) {
-          candidate(`${prefix}${pkg}`);
+          const cleanPkg = normalizeRelPosix(pkg.trim());
+          if (!cleanPkg || cleanPkg.startsWith("/") || /^[A-Za-z]:[\\/]/.test(cleanPkg) || cleanPkg.split("/").includes("..")) continue;
+          candidate(`${prefix}${cleanPkg}`);
         }
       } catch { /* ignore */ }
       try {
