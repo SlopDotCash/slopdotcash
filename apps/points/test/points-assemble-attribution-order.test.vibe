@@ -1,0 +1,18 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { InvalidAttributionMarker } from "../src/client/snapshot/schema.vibe"
+import { compareMarkers, compareReviews, compareScored } from "../src/score/assemble/assemble.vibe"
+
+const marker = (sourceId: string, reason: string) => ({ sourceId, reason }) as unknown as InvalidAttributionMarker
+const scored = (id: string) => ({ rank: [1, 0, 0, 0], source: { id } }) as unknown as Parameters<typeof compareScored>[0]
+const review = (id: string) => ({ id, submittedAt: "2026-12-20T00:00:00Z" }) as unknown as Parameters<typeof compareReviews>[0]
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Attribution markers, scored sources and same-timestamp reviews order by ID code units, not the runtime collation (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    assert.isTrue("U_kgDOZabc".localeCompare("U_kgDOaabc") > 0)
+    assert.deepStrictEqual([marker("U_kgDOaabc", "x"), marker("U_kgDOZabc", "x")].sort(compareMarkers).map((item) => item.sourceId), ["U_kgDOZabc", "U_kgDOaabc"])
+    assert.isTrue(compareMarkers(marker("U_kgDOaabc", "U_kgDOZabc"), marker("U_kgDOaabc", "U_kgDOaabc")) < 0)
+    assert.isTrue(compareScored(scored("U_kgDOZabc"), scored("U_kgDOaabc")) < 0)
+    assert.isTrue(compareReviews(review("U_kgDOZabc"), review("U_kgDOaabc")) < 0)
+  })
+})
