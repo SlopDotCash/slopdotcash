@@ -130,6 +130,38 @@ it('rejects the Solana native sentinel as a direct funding address (spec/backend
   expect(definitionProblem(withRoute("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), {})).toBeUndefined();
 });
 
+it('rejects the EVM router native sentinel as a direct funding address (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  const base = projectWithAlias(undefined);
+  const route = (network: string, address: string) => ({ address, asset: "USDC", effectiveAt: "2026-11-01T00:00:00.000Z", network, replacedAt: null });
+  const withRoute = (network: string, address: string) => ({ ...base, funding: { ...base.funding, addresses: [route(network, address)] } });
+  expect(definitionProblem(withRoute("base", "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(withRoute("ethereum", "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(withRoute("base", "0x1111111111111111111111111111111111111111"), {})).toBeUndefined();
+});
+
+it('allows a saved EVM router sentinel funding route to rotate to a valid successor (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const project = projectWithAlias(undefined);
+  const rotationAt = "2026-12-01T00:00:00.000Z";
+  const priorRoute = { address: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", asset: "USDC", network: "base", effectiveAt: "2026-11-01T00:00:00.000Z", replacedAt: null };
+  const previous = { ...project, funding: { ...project.funding, addresses: [priorRoute] } };
+  const next = {
+    ...project,
+    funding: {
+      ...project.funding,
+      addresses: [
+        { ...priorRoute, replacedAt: rotationAt },
+        { ...priorRoute, address: "0x1111111111111111111111111111111111111111", effectiveAt: rotationAt },
+      ],
+    },
+  };
+  expect(transitionProblem(previous, next, rotationAt, {})).toBeUndefined();
+  expect(definitionProblem(next, {})).toBeUndefined();
+  const closedOnly = { ...project, funding: { ...project.funding, addresses: [{ ...priorRoute, replacedAt: rotationAt }] } };
+  expect(definitionProblem(closedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(historicalDefinitionProblem(previous, {})).toBeUndefined();
+  expect(definitionProblem(previous, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+});
+
 it('allows a saved Solana sentinel funding route to rotate to a valid successor (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
   const project = projectWithAlias(undefined);
   const rotationAt = "2026-12-01T00:00:00.000Z";

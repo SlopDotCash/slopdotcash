@@ -215,7 +215,7 @@ function base58Length(value: unknown, minimum: number, maximum: number): number 
 }
 
 function isEvmAccount(value: unknown): boolean {
-  return typeof value === "string" && /^0x[0-9a-f]{40}$/u.test(value) && value !== evmNativeAsset;
+  return typeof value === "string" && /^0x[0-9a-f]{40}$/u.test(value) && value !== evmNativeAsset && value !== evmRouterNativeAsset;
 }
 
 function bech32Polymod(values: ReadonlyArray<number>): number {
@@ -282,7 +282,9 @@ function assertFundingAddresses(value: unknown, field: string, historical: boole
     if (route.network === "robinhood") fail("Robinhood Chain projects settle through the project escrow; a direct funding address is not supported");
     const asset = fundingAssetForNetwork(route.network);
     if (asset === undefined || route.asset !== asset) fail(`${routeField} network or asset is unsupported`);
-    const storedSentinel = route.network === "solana" && route.address === solanaNativeAsset;
+    const storedSentinel =
+      (route.network === "solana" && route.address === solanaNativeAsset) ||
+      ((route.network === "base" || route.network === "ethereum") && route.address === evmRouterNativeAsset);
     const sentinelReplacedAt = typeof route.replacedAt === "string" ? route.replacedAt : null;
     const closedBySuccessor =
       storedSentinel &&
