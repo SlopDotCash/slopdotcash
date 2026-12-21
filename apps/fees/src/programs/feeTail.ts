@@ -153,7 +153,9 @@ function countOf(value: unknown) {
 
 /** @throws {never} */
 export function tailNetwork(value: unknown): TailNetwork | undefined {
-  return typeof value === "string" && isOneOf(tailNetworks, value.toLowerCase()) && /^[a-zA-Z][a-z]+$/u.test(value) ? (value.toLowerCase() as TailNetwork) : undefined;
+  if (typeof value !== "string") return undefined;
+  const recorded = value.trim().toLowerCase();
+  return isOneOf(tailNetworks, recorded) ? recorded : undefined;
 }
 
 /** @throws {never} */
