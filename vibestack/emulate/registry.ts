@@ -999,8 +999,31 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
     if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
       try {
-        const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
+        const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8").replace(/^([ \t]*)(?:"(members|exclude)"|'(members|exclude)')([ \t]*=)/gm, "$1$2$3$4");
+        const uvExcluded = new Set<string>();
+        const uvDottedKey = (name: string): string => `(?:workspace|"workspace"|'workspace')\\s*\\.\\s*(?:${name}|"${name}"|'${name}')`;
+        const uvHeader = /^\[\s*(?:tool|\"tool\"|'tool')\s*\.\s*(?:uv|\"uv\"|'uv')\s*\.\s*(?:workspace|\"workspace\"|'workspace')\s*\]$/;
+        const uvToolHeader = /^\[\s*(?:tool|\"tool\"|'tool')\s*\.\s*(?:uv|\"uv\"|'uv')\s*\]$/;
+        for (const pat of [...parseTomlStringArray(pyText, uvHeader, "exclude"), ...parseTomlStringArray(pyText, uvToolHeader, uvDottedKey("exclude"))]) {
+          for (const expanded of expandWorkspacePattern(absBase, pat)) uvExcluded.add(expanded);
+        }
+        const uvDirs: string[] = [];
+        const uvSeen = new Set<string>();
+        let canonicalBase = absBase;
+        try { canonicalBase = fs.realpathSync(absBase); } catch { }
+        for (const pat of [...parseTomlStringArray(pyText, uvHeader, "members"), ...parseTomlStringArray(pyText, uvToolHeader, uvDottedKey("members"))]) {
+          for (const memberDir of expandWorkspacePattern(absBase, pat)) {
+            if (memberDir === "." || uvSeen.has(memberDir) || uvExcluded.has(memberDir) || [...uvExcluded].some((ex) => memberDir.startsWith(`${ex}/`))) continue;
+            if (!fs.existsSync(path.join(absBase, memberDir, "pyproject.toml"))) continue;
+            let realMember: string;
+            try { realMember = fs.realpathSync(path.join(absBase, memberDir)); } catch { continue; }
+            if (realMember !== canonicalBase && !realMember.startsWith(`${canonicalBase}${path.sep}`)) continue;
+            uvSeen.add(memberDir);
+            uvDirs.push(memberDir);
+          }
+        }
         for (const pkg of [
+          ...uvDirs,
           ...parseTomlStringArray(pyText, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
