@@ -1,0 +1,124 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("pants source roots discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers Pants source roots from root_patterns in pants.toml", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pants-"));
+    try {
+      for (const mod of ["one", "two"]) {
+        fs.mkdirSync(path.join(root, "libs", mod), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", mod, "client.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "pants.toml"), "[GLOBAL]\npants_version = \"2.20.0\"\n\n[source]\nroot_patterns = [\n  \"/libs/one\",\n  \"/libs/two\",\n]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pants.toml"), "[ source ]\nroot_patterns = [\"/libs/one\", \"/libs/two\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pants.toml"), "[source]\nroot_patterns = [\"/libs/*\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pants.toml"), "[SOURCE]\nroot_patterns = [\"/libs/one\", \"/libs/two\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "pants.toml"), "[source]\nroot_patterns = [\"//libs/one\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, "pants.toml"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("expands root and mid-pattern globs, honours negations, and reads a quoted source table", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pants-glob-"));
+    try {
+      for (const dir of ["alpha", "beta"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "client.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "pants.toml"), "[source] # roots\nroot_patterns = [\"/*\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      for (const dir of ["crates/one/python", "crates/two/python", "crates/legacy/python"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "client.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "pants.toml"), "[\"source\"]\nroot_patterns = [\"/crates/*/python\", \"-crates/legacy/python\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pants.toml"), "[source]\nroot_patterns = [\"/crates/**/python\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(root, "pants.toml"), "[source.sub]\nroot_patterns = [\"/alpha\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, "pants.toml"), "[source]\nroot_patterns = [\"/crates/py*\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("honours a negation nested under a broader include", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pants-nested-neg-"));
+    try {
+      for (const dir of ["libs/one", "libs/legacy"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "client.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "libs", "top.py"), "x = 1\n");
+      fs.writeFileSync(path.join(root, "pants.toml"), "[source]\nroot_patterns = [\"/libs\", \"-libs/legacy\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("honours an exact re-inclusion after a negation and a symlinked root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pants-reinclude-"));
+    try {
+      for (const dir of ["libs/keep", "libs/legacy", "real/one"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "client.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "pants.toml"), '[source]\nroot_patterns = ["/libs", "-libs/legacy", "/libs/legacy"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pants.toml"), '[source]\nroot_patterns = ["/libs", "-libs/legacy"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.symlinkSync(path.join(root, "real"), path.join(root, "linked"));
+      fs.writeFileSync(path.join(root, "pants.toml"), '[source]\nroot_patterns = ["/linked/*"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("a later include under a broader negation wins for its subtree only", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pants-broad-neg-"));
+    try {
+      for (const dir of ["libs/a", "libs/b", "libs/group/c", "libs/group/d"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "client.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "pants.toml"), '[source]\nroot_patterns = ["/libs", "-libs", "/libs/a"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pants.toml"), '[source]\nroot_patterns = ["-libs", "/libs/group/c"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pants.toml"), '[source]\nroot_patterns = ["/libs/a", "-libs"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("refuses a literal symlink segment that resolves outside the root", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pants-literal-link-"));
+    const root = path.join(base, "root");
+    try {
+      fs.mkdirSync(path.join(base, "outside", "pkg"), { recursive: true });
+      fs.writeFileSync(path.join(base, "outside", "pkg", "client.py"), "x = 1\n");
+      fs.mkdirSync(path.join(root, "libs", "real"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "real", "client.py"), "x = 1\n");
+      fs.symlinkSync(path.join(base, "outside"), path.join(root, "linked"), "dir");
+      fs.writeFileSync(path.join(root, "pants.toml"), '[source]\nroot_patterns = ["/linked/*", "/libs/real"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pants.toml"), '[source]\nroot_patterns = ["/linked", "/libs/real"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pants.toml"), '[source]\nroot_patterns = ["/linked/**", "/libs/real"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
