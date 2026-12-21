@@ -1074,8 +1074,6 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[], pruneDirs:
         for (const pat of [...parseTomlStringArray(pyText, uvHeader, "exclude"), ...parseTomlStringArray(pyText, uvToolHeader, uvDottedKey("exclude")), ...parseTomlStringArray(pyText, uvToolOnlyHeader, uvFullDottedKey("exclude")), ...parseTomlStringArray(uvRootText, uvHeader, uvRootDottedKey("exclude")), ...uvInline("exclude")]) {
           for (const expanded of expandWorkspacePattern(absBase, pat)) {
             uvExcluded.add(expanded);
-            // An excluded member nested inside an included one is pruned
-            // from the walk too, not only from the scan roots.
             const pruneRel = normalizeRelPosix(`${prefix}${expanded}`);
             if (pruneRel) pruneDirs.push(pruneRel);
           }
