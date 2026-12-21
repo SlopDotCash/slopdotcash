@@ -78,12 +78,12 @@ function identityMatches(manifest: Json, facts: RepositoryIdentity): boolean {
   )
 }
 
-effect function controlMismatch(manifest: Json, identity: RepositoryIdentity) {
+effect function controlMismatch(manifest: Json, identity: RepositoryIdentity, application = false) {
   const listed = entries(manifest)
   const first = typeof listed[0]?.id === "string" ? listed[0].id : ""
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(first)) return "Repository must be owner/name"
   const names = listed.flatMap((entry) => [String(entry.id ?? ""), ...(Array.isArray(entry.aliases) ? entry.aliases.map(String) : [])])
-  if (names.length > maxGithubNames) return `An application may name at most ${maxGithubNames} repositories and aliases`
+  if (application && names.length > maxGithubNames) return `An application may name at most ${maxGithubNames} repositories and aliases`
   if (!identityMatches(manifest, identity)) return "Repository or steward facts do not match GitHub"
   for (const [index, entry] of listed.entries()) {
     const id = String(entry.id ?? "")
@@ -109,17 +109,17 @@ export interface Current {
   readonly mismatch?: string
 }
 
-export effect function currentAuthority(manifest: Json, actor: AccessActor) {
+export effect function currentAuthority(manifest: Json, actor: AccessActor, application = false) {
   const checked = try primaryAuthority(manifest, actor)
   const access = checked.access
   const identity = access.state === "read" && access.access.installation === "installed" ? access.access.repository : undefined
-  const mismatch = checked.authority.state !== "verified" ? undefined : identity === undefined ? null : controlMismatch(manifest, identity) catch () => null
+  const mismatch = checked.authority.state !== "verified" ? undefined : identity === undefined ? null : controlMismatch(manifest, identity, application) catch () => null
   const current: Current = checked.authority.state !== "verified" ? { checked } : mismatch === null ? { checked: retried(githubRetry) } : mismatch === undefined ? { checked } : { checked, mismatch }
   return current
 }
 
-effect function authorized(manifest: Json, actor: AccessActor) {
-  const current = try currentAuthority(manifest, actor)
+effect function authorized(manifest: Json, actor: AccessActor, application = false) {
+  const current = try currentAuthority(manifest, actor, application)
   if (current.mismatch !== undefined) throw refusal(getProjectSetupById.invalidManifestV3, current.mismatch)
   const refused = requireAuthority(current.checked)
   if (refused !== undefined) throw refused
@@ -289,7 +289,7 @@ effect function create(actor: Actor) {
   const referrer = try resolveReferrer(request.referrer, manifest, actor)
   try notAlreadyListed(manifest)
   try registryFits(manifest, false)
-  const checked = try authorized(manifest, accessActor(actor))
+  const checked = try authorized(manifest, accessActor(actor), true)
   const by = idOf(actor.githubId)
   const creation = try creationOf(manifest, checked, by, referrer === undefined ? 0 : idOf(referrer.githubId), referrer !== undefined)
   const conflict = refusal(postProjects.registryConflictTheProjectIdRepository)
@@ -619,7 +619,7 @@ effect function publishStored(application: StoredApplication, actor: Actor) {
   const refused = try newProjectRefusal(manifest, { githubId: actor.githubId, githubLogin: actor.login }, true, try isoNow())
   if (refused !== undefined) throw refused
   try registryFits(manifest, false)
-  const checked = try authorized(manifest, accessActor(actor))
+  const checked = try authorized(manifest, accessActor(actor), true)
   const by = idOf(actor.githubId)
   const creation = try creationOf(manifest, checked, by, idOf(application.referrer_github_id ?? ""), false)
   const conflict = refusal(postProjectApplicationsByIdPublish.registryConflictTheProjectIdRepositoryOrRestrictionsChanged)

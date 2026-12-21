@@ -111,6 +111,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: fundedId, nodeId: `R_${fundedId}`, owner: `member-${stewardId}`, name: "funded", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: mintedId, nodeId: `R_${mintedId}`, owner: `member-${stewardId}`, name: "minted", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: websiteId, nodeId: `R_${websiteId}`, owner: `member-${stewardId}`, name: "site", defaultBranch: "main", license: { spdx: "MIT" } })
+    for (const [index, name] of ["many-a", "many-b", "many-c", "many-d", "many-e", "many-f"].entries()) github.world.addRepo({ id: 9011 + index, nodeId: `R_${9011 + index}`, owner: `member-${stewardId}`, name, defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -513,5 +514,18 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       publish: [409, "already_decided"],
       mine: [[application, "cancelled"]],
     })
+  })
+
+  it.effect('An owner revises a project listing six repositories (spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month")', () => effect {
+    const steward = try member(stewardId)
+    const base = manifest(try listed("many-repos", "many-a", 9011))
+    const appended = ["many-b", "many-c", "many-d", "many-e", "many-f"].map((name, index) => {
+      const repository = `member-${stewardId}/${name}`
+      return { id: repository, displayName: repository, githubUrl: `https://github.com/${repository}`, description: "Additional research tooling.", integrationBranch: "main", githubId: String(9012 + index), nodeId: `R_${9012 + index}`, countsFrom: "2026-12-01T00:00:00.000Z" }
+    })
+    const seeded = { ...base, repositories: [...base.repositories, ...appended] }
+    try seedProject("many-repos", JSON.stringify(seeded), `member-${stewardId}/many-a`)
+    const revised = try revise(steward, "many-repos", { manifest: { ...seeded, headline: "Six repositories, one project." }, expectedRevision: 1 })
+    try same([revised.status, ...project(revised)], [200, 2, "paused", "community"])
   })
 })
