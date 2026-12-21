@@ -273,11 +273,574 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface ImgScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  flags: Set<string>;
+}
+
+function imgScan(args: string[], takes: Record<string, number> = {}): ImgScan {
+  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  const countOf = (name: string) => (Object.hasOwn(takes, name) ? takes[name] : undefined);
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-")
+      || (/^-\d/.test(word) && countOf(word[1]!) === undefined)) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("--")) {
+      const body = word.slice(2), eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const count = countOf(name);
+      if (count === 0 && eq !== -1 && /^(?:false|0|no|off|none)$/i.test(body.slice(eq + 1))) record(name, body.slice(eq + 1));
+      else if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (count !== undefined) {
+        if (args[at + 1] === undefined) record(name, "");
+        for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(name, args[++at]!);
+      } else flags.add(name);
+      continue;
+    }
+    if (/^-[a-z][a-z0-9_-]{2,}(?:=|$)/.test(word) && countOf(word.slice(1).split("=")[0]!) !== undefined) {
+      const body = word.slice(1), eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const count = countOf(name);
+      if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else {
+        if (args[at + 1] === undefined) record(name, "");
+        for (let n = 0; n < count! && args[at + 1] !== undefined; n++) record(name, args[++at]!);
+      }
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      const count = countOf(letter);
+      if (count === undefined || count === 0) { flags.add(letter); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else {
+        if (args[at + 1] === undefined) record(letter, "");
+        for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(letter, args[++at]!);
+      }
+      break;
+    }
+  }
+  return { operands, options, flags };
+}
+
+function imgCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      let next = at + 1;
+      const values = new Set(["--filter", "-F", "--filter-prod", "-C", "--dir", "--prefix", "--workspace", "--cwd", "--package", "-p", "--call", "-c", "--registry", "--userconfig", "--node-options"]);
+      for (; words[next]?.startsWith("-"); next++) if (values.has(words[next]!.split("=")[0]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
+      break;
+    }
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (verb === "deno" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch|pdm)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if ((verb === "uv" && words[at + 1] === "tool" && words[at + 2] === "run")
+      || (verb === "pipx" && words[at + 1] === "run")) {
+      at += verb === "uv" ? 3 : 2;
+      const values = new Set(["--with", "--python", "--package", "--from", "--spec", "--index-url", "--pip-args"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package", "--index-url"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (/^(?:conda|micromamba|mamba)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["-n", "--name", "-p", "--prefix", "--cwd"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (verb === "timeout") {
+      at++;
+      const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && values.has(word)) at++;
+      }
+      if (/^[\d.]+[smhd]?$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/") && !rest[0].startsWith("@")) rest[0] = path.basename(rest[0]);
+  if (/^(?:busybox|toybox|coreutils)$/.test(rest[0] ?? "") && rest[1] !== undefined && !rest[1].startsWith("-")) {
+    return [path.basename(rest[1]), ...rest.slice(2)];
+  }
+  return rest;
+}
+
+const imgNamed = ({ options }: ImgScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
+
+function imgLocal(target: string | undefined): string | undefined {
+  if (target === undefined || target === "" || target === "-" || target === "/dev/null"
+    || target.startsWith("/dev/") || /^(?:stdout|stderr|null:)$/i.test(target) || target === "NULL"
+    || /[$`]/.test(target)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return undefined;
+  return target;
+}
+
+const imgTargets = (targets: (string | undefined)[]) =>
+  [...new Set(targets.map(imgLocal).filter((target): target is string => target !== undefined))];
+
+const imgAsking = (scan: ImgScan) =>
+  ["help", "version", "dry-run", "dryrun", "h", "V"].some((name) => scan.flags.has(name));
+
+const imgAskingFirst = (args: string[]) =>
+  /^(?:--help|-help|help|--version|-version|version|-\?|\/\?)$/.test(args[0] ?? "");
+
+const imgFlag = (scan: ImgScan, name: string) =>
+  scan.flags.has(name)
+  || (scan.options.get(name) ?? []).some((value) => value !== "" && !/^(?:false|0|no|off|none)$/i.test(value));
+
+const imgSwapExt = (file: string, ext: string) =>
+  /\.[^/.]+$/.test(file) ? file.replace(/\.[^/.]+$/, ext) : file + ext;
+
+interface ImgSpec {
+  takes?: Record<string, number>;
+  sub?: Record<string, ImgSpec>;
+  allowNoSub?: boolean;
+  silent?: string[];
+  require?: string[];
+  out?: string[];
+  outDefault?: string;
+  operandOut?: "first" | "second" | "last" | "all";
+  operandUnlessOut?: boolean;
+  operandSuffix?: string;
+  operandExt?: string;
+  requireOperand?: boolean;
+  minOperands?: number;
+  silentSubs?: string[];
+}
+
+const IMG_COMMON: Record<string, number> = { help: 0, version: 0, verbose: 0, quiet: 0, debug: 0 };
+
+const imgTool = (spec: ImgSpec) => (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, ...(spec.takes ?? {}) });
+  if (imgAsking(scan)) return [];
+  let operands = scan.operands;
+  let active = spec;
+  if (spec.sub) {
+    if (operands[0] !== undefined && (spec.silentSubs ?? []).includes(operands[0])) return [];
+    const sub = operands[0] !== undefined && Object.hasOwn(spec.sub, operands[0]) ? spec.sub[operands[0]] : undefined;
+    if (sub) { active = { ...spec, ...sub, sub: undefined }; operands = operands.slice(1); }
+    else if (!spec.allowNoSub) return [];
+  }
+  if ((active.silent ?? []).some((name) => imgFlag(scan, name))) return [];
+  if (active.require !== undefined
+    && !active.require.some((name) => imgFlag(scan, name) || imgNamed(scan, name).some(Boolean))) return [];
+  if (active.requireOperand && operands.length === 0) return [];
+  if (active.minOperands !== undefined && operands.length < active.minOperands) return [];
+  const out = imgNamed(scan, ...(active.out ?? [])).filter(Boolean);
+  let operandFiles: string[] = [];
+  if (!(active.operandUnlessOut && out.length)) {
+    const picked = active.operandOut === "first" ? operands.slice(0, 1)
+      : active.operandOut === "second" ? operands.slice(1, 2)
+      : active.operandOut === "last" ? operands.slice(-1)
+      : active.operandOut === "all" ? operands : [];
+    operandFiles = picked.map((file) => {
+      let name = file;
+      if (active.operandExt) name = imgSwapExt(name, active.operandExt);
+      if (active.operandSuffix && !name.endsWith(active.operandSuffix)) name += active.operandSuffix;
+      return name;
+    });
+  }
+  const files = [...out, ...operandFiles];
+  const resolved = imgTargets(files);
+  if (!resolved.length && !files.length && active.outDefault !== undefined) return imgTargets([active.outDefault]);
+  return resolved;
+};
+
+const imgEditor = (takes: Record<string, number> = {}) =>
+  imgTool({ takes, outDefault: ".", operandOut: "first" });
+
+const imgHere = (takes: Record<string, number> = {}) =>
+  imgTool({ takes, outDefault: "." });
+
+const imgSilent = (takes: Record<string, number> = {}) => imgTool({ takes });
+
+const imgConvert = (takes: Record<string, number> = {}) =>
+  imgTool({ takes, operandOut: "second" });
+
+const IMG_MAGICK_VALUES: Record<string, number> = { resize: 1, quality: 1, format: 1,
+  path: 1, define: 1, set: 1, label: 1, font: 1, pointsize: 1, gravity: 1, background: 1,
+  fill: 1, stroke: 1, strokewidth: 1, draw: 1, crop: 1, geometry: 1, density: 1, depth: 1,
+  colors: 1, type: 1, compress: 1, alpha: 1, channel: 1, write: 1, extent: 1, thumbnail: 1,
+  rotate: 1, scale: 1, sample: 1, blur: 1, sharpen: 1, level: 1, gamma: 1, modulate: 1,
+  annotate: 1, caption: 1, comment: 1, delay: 1, dispose: 1, page: 1, units: 1, limit: 1,
+  metric: 1, fuzz: 1, highlight: 1, lowlight: 1, subimage: 1, window: 1, screen: 0,
+  "interlace": 1, "sampling-factor": 1, "colorspace": 1, "profile": 1, "bordercolor": 1,
+  "mattecolor": 1, "undercolor": 1, "box": 1, "kerning": 1, "interline-spacing": 1 };
+
+const imgMagick = (args: string[], bare?: string): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, ...IMG_MAGICK_VALUES });
+  if (imgAsking(scan)) return [];
+  const subs = ["convert", "composite", "montage", "compare", "mogrify", "identify",
+    "import", "display", "animate", "conjure", "stream", "help", "version"];
+  let operands = scan.operands;
+  let sub = bare;
+  if (sub === undefined && operands[0] !== undefined && subs.includes(operands[0])) {
+    sub = operands[0];
+    operands = operands.slice(1);
+  }
+  if (sub === "identify" || sub === "help" || sub === "version" || sub === "stream") return [];
+  if (sub === "display" || sub === "animate") return imgTargets(["."]);
+  const written = imgNamed(scan, "write").filter(Boolean);
+  if (sub === "mogrify") {
+    const dir = imgNamed(scan, "path").filter(Boolean).at(-1);
+    const format = imgNamed(scan, "format").filter(Boolean).at(-1);
+    const named = format === undefined ? operands
+      : operands.map((file) => imgSwapExt(file, `.${format}`));
+    const files = dir === undefined ? named
+      : named.map((file) => `${dir.replace(/\/$/, "")}/${file.split("/").at(-1)}`);
+    return imgTargets([...written, ...files]);
+  }
+  if (sub === "import") return imgTargets([...written, operands.at(-1)]);
+  if (operands.length < 2) return imgTargets(written);
+  return imgTargets([...written, operands.at(-1)]);
+};
+
+const imgInkscape = (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, o: 1, "export-filename": 1, "export-type": 1,
+    "export-area": 1, "export-width": 1, "export-height": 1, "export-dpi": 1,
+    "export-background": 1, "export-background-opacity": 1, actions: 1, verb: 1,
+    select: 1, "export-id": 1, "export-plain-svg": 0, "export-area-page": 0,
+    "export-area-drawing": 0, "export-area-snap": 0, pipe: 0, shell: 0 });
+  if (imgAsking(scan)) return [];
+  const named = imgNamed(scan, "o", "export-filename").filter(Boolean).at(-1);
+  if (named !== undefined) return imgTargets([named]);
+  const input = scan.operands[0];
+  const type = imgNamed(scan, "export-type").filter(Boolean).at(-1);
+  if (type !== undefined && input !== undefined) return imgTargets([imgSwapExt(input, `.${type}`)]);
+  for (const kind of ["png", "pdf", "eps", "ps", "svg"]) {
+    const values = imgNamed(scan, `export-${kind}`).filter(Boolean);
+    if (values.length) return imgTargets([values.at(-1)]);
+    if (scan.flags.has(`export-${kind}`) && input !== undefined) {
+      return imgTargets([imgSwapExt(input, `.${kind}`)]);
+    }
+  }
+  if (imgFlag(scan, "pipe") || imgFlag(scan, "shell")) return [];
+  return imgTargets([input ?? "."]);
+};
+
+const imgExiftool = (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, o: 1, "tagsfromfile": 1, geotag: 1,
+    config: 1, "api": 1, overwrite_original: 0, delete_original: 0, "d": 1, "p": 1, "w": 1, "W": 1, "ext": 1, "fileorder": 1 });
+  if (imgAsking(scan)) return [];
+  const out = imgNamed(scan, "o").filter(Boolean).at(-1);
+  if (out !== undefined) return imgTargets([out]);
+  const writes = args.some((arg) => /^-[A-Za-z0-9:]+[-+<]?=/.test(arg)
+    || /^-(?:overwrite_original|delete_original|tagsfromfile|geotag)(?:=|$)/i.test(arg));
+  if (!writes) return [];
+  const overwrite = args.some((arg) => /^-overwrite_original(?:=|$)/i.test(arg));
+  const files = scan.operands.flatMap((file) => overwrite ? [file] : [file, `${file}_original`]);
+  return imgTargets(files);
+};
+
+const imgExiv2 = (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, M: 1, m: 1, l: 1, e: 1, i: 1, d: 1, a: 1, g: 1, K: 1 });
+  if (imgAsking(scan)) return [];
+  const modifies = imgNamed(scan, "M", "m").some(Boolean)
+    || scan.flags.has("r") || scan.flags.has("R") || scan.flags.has("e");
+  return modifies ? imgTargets(scan.operands) : [];
+};
+
+const imgPngquant = (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, o: 1, output: 1, ext: 1, quality: 1,
+    speed: 1, colors: 0, posterize: 1, "nofs": 0, force: 0, skip: 0, "skip-if-larger": 0 });
+  if (imgAsking(scan)) return [];
+  const out = imgNamed(scan, "o", "output").filter(Boolean).at(-1);
+  if (out !== undefined) return imgTargets([out]);
+  const ext = imgNamed(scan, "ext").filter(Boolean).at(-1);
+  return imgTargets(scan.operands.map((file) => ext === undefined
+    ? file.replace(/(\.[^/.]+)$/, "-fs8$1") + (/\.[^/.]+$/.test(file) ? "" : "-fs8.png")
+    : ext.startsWith(".") ? imgSwapExt(file, ext) : file + ext));
+};
+
+const imgInPlaceUnless = (spec: { takes: Record<string, number>; out?: string[];
+  dir?: string[]; silent?: string[] }) => (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, ...spec.takes });
+  if (imgAsking(scan)) return [];
+  if ((spec.silent ?? []).some((name) => imgFlag(scan, name))) return [];
+  const out = imgNamed(scan, ...(spec.out ?? [])).filter(Boolean).at(-1);
+  if (out !== undefined) return imgTargets([out]);
+  const dir = imgNamed(scan, ...(spec.dir ?? [])).filter(Boolean).at(-1);
+  if (dir !== undefined) return imgTargets([dir]);
+  return imgTargets(scan.operands);
+};
+
+const imgOutOnly = (takes: Record<string, number>, out: string[]) => (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, ...takes });
+  if (imgAsking(scan)) return [];
+  const named = imgNamed(scan, ...out).filter(Boolean).at(-1);
+  return named === undefined ? [] : imgTargets([named]);
+};
+
+const imgSvgo = (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, i: 1, input: 1, o: 1, output: 1, f: 1,
+    folder: 1, config: 1, "datauri": 1, precision: 1, plugins: 1, exclude: 1 });
+  if (imgAsking(scan)) return [];
+  const out = imgNamed(scan, "o", "output").filter(Boolean).at(-1);
+  if (out !== undefined) return imgTargets([out]);
+  const folder = imgNamed(scan, "f", "folder").filter(Boolean).at(-1);
+  if (folder !== undefined) return imgTargets([folder]);
+  const inputs = imgNamed(scan, "i", "input").filter(Boolean);
+  return imgTargets(inputs.length ? inputs : scan.operands);
+};
+
+const imgDcraw = (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, O: 1, o: 1, q: 1, s: 1, b: 1, g: 2,
+    r: 4, A: 4, C: 2, H: 1, t: 1, c: 0, T: 0, i: 0, v: 0, e: 0 });
+  if (imgAsking(scan)) return [];
+  if (imgFlag(scan, "c") || imgFlag(scan, "i")) return [];
+  const out = imgNamed(scan, "O").filter(Boolean).at(-1);
+  if (out !== undefined) return imgTargets([out]);
+  const ext = imgFlag(scan, "T") ? ".tiff" : ".ppm";
+  return imgTargets(scan.operands.map((file) => imgSwapExt(file, ext)));
+};
+
+const imgTesseract = (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, l: 1, psm: 1, oem: 1, c: 1, dpi: 1,
+    "tessdata-dir": 1, "user-words": 1, "user-patterns": 1 });
+  if (imgAsking(scan)) return [];
+  const base = scan.operands[1];
+  if (base === undefined || base === "stdout") return [];
+  const pdf = imgNamed(scan, "c").some((value) => /create_pdf\s*=\s*1/.test(value));
+  return imgTargets([/\.[^/.]+$/.test(base) ? base : base + (pdf ? ".pdf" : ".txt")]);
+};
+
+const imgVips = (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON });
+  if (imgAsking(scan)) return [];
+  const silent = ["list", "help", "avg", "getpoint", "header", "hist_find", "min", "max",
+    "stats", "profile", "find_trim"];
+  const sub = scan.operands[0];
+  if (sub === undefined || silent.includes(sub)) return [];
+  if (scan.operands.length < 3) return [];
+  const two = ["join", "composite", "insert", "boolean", "bandjoin", "arrayjoin", "match", "mosaic", "merge"];
+  return imgTargets([two.includes(sub) ? scan.operands[3] : scan.operands[2]]);
+};
+
+const imgFlameshot = (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, p: 1, path: 1, d: 1, delay: 1, r: 0, raw: 0, c: 0, clipboard: 0 });
+  if (imgAsking(scan)) return [];
+  if (imgFlag(scan, "raw") || imgFlag(scan, "r")) return [];
+  const named = imgNamed(scan, "p", "path").filter(Boolean).at(-1);
+  if (named !== undefined) return imgTargets([named]);
+  return scan.operands[0] === "gui" ? imgTargets(["."]) : [];
+};
+
+const imgSquoosh = (args: string[]): string[] => {
+  if (imgAskingFirst(args)) return [];
+  const scan = imgScan(args, { ...IMG_COMMON, "output-dir": 1, suffix: 1, resize: 1,
+    mozjpeg: 1, webp: 1, avif: 1, jxl: 1, wp2: 1, oxipng: 1 });
+  if (imgAsking(scan)) return [];
+  if (!scan.operands.length) return [];
+  const dir = imgNamed(scan, "output-dir").filter(Boolean).at(-1);
+  return imgTargets([dir ?? "."]);
+};
+
+const imgLast = (takes: Record<string, number> = {}) =>
+  imgTool({ takes, operandOut: "last", minOperands: 2 });
+
+const imgSecond = (takes: Record<string, number> = {}) =>
+  imgTool({ takes, operandOut: "second", minOperands: 2 });
+
+const IMG_TOOLS: Record<string, (args: string[]) => string[]> = {
+  magick: (args) => imgMagick(args),
+  convert: (args) => imgMagick(args, "convert"),
+  composite: (args) => imgMagick(args, "composite"),
+  montage: (args) => imgMagick(args, "montage"),
+  compare: (args) => imgMagick(args, "compare"),
+  mogrify: (args) => imgMagick(args, "mogrify"),
+  identify: (args) => imgMagick(args, "identify"),
+  import: (args) => imgMagick(args, "import"),
+  gm: (args) => imgMagick(args),
+  inkscape: imgInkscape,
+  exiftool: imgExiftool,
+  exiv2: imgExiv2,
+  pngquant: imgPngquant,
+  svgo: imgSvgo,
+  dcraw: imgDcraw,
+  tesseract: imgTesseract,
+  vips: imgVips,
+  flameshot: imgFlameshot,
+  squoosh: imgSquoosh,
+  "squoosh-cli": imgSquoosh,
+  optipng: imgInPlaceUnless({ takes: { o: 1, f: 1, i: 1, out: 1, dir: 1, simulate: 0, fix: 0, preserve: 0 },
+    out: ["out"], dir: ["dir"], silent: ["simulate"] }),
+  oxipng: imgInPlaceUnless({ takes: { o: 1, out: 1, dir: 1, stdout: 0, pretend: 0, backup: 0, strip: 1, filter: 1 },
+    out: ["out"], dir: ["dir"], silent: ["stdout", "pretend"] }),
+  jpegoptim: imgInPlaceUnless({ takes: { d: 1, dest: 1, m: 1, max: 1, S: 1, size: 1, T: 1, threshold: 1, stdout: 0, n: 0, noaction: 0 },
+    dir: ["d", "dest"], silent: ["stdout", "n", "noaction"] }),
+  gifsicle: (args) => {
+    if (imgAskingFirst(args)) return [];
+    const scan = imgScan(args, { ...IMG_COMMON, o: 1, output: 1, b: 0, batch: 0,
+      colors: 1, resize: 1, scale: 1, delay: 1, "loopcount": 1, crop: 1, optimize: 1 });
+    if (imgAsking(scan)) return [];
+    const out = imgNamed(scan, "o", "output").filter(Boolean).at(-1);
+    if (out !== undefined) return imgTargets([out]);
+    return imgFlag(scan, "b") || imgFlag(scan, "batch") ? imgTargets(scan.operands) : [];
+  },
+  pngcrush: (args) => {
+    if (imgAskingFirst(args)) return [];
+    const scan = imgScan(args, { ...IMG_COMMON, d: 1, e: 1, o: 0, ow: 0, n: 0 });
+    if (imgAsking(scan)) return [];
+    if (imgFlag(scan, "n")) return [];
+    const dir = imgNamed(scan, "d").filter(Boolean).at(-1);
+    if (dir !== undefined) return imgTargets([dir]);
+    if (scan.operands.length >= 2) return imgTargets([scan.operands[1]]);
+    return imgTargets(scan.operands);
+  },
+  resvg: imgSecond({ w: 1, width: 1, h: 1, height: 1, zoom: 1, dpi: 1, "background": 1, "font-family": 1 }),
+  svgexport: imgSecond({}),
+  avifenc: imgLast({ o: 0, q: 1, speed: 1, jobs: 1, depth: 1, yuv: 1, min: 1, max: 1 }),
+  avifdec: imgLast({ j: 1, jobs: 1, depth: 1 }),
+  "heif-convert": imgLast({ q: 1, quality: 1 }),
+  "heif-enc": imgOutOnly({ o: 1, q: 1, quality: 1, p: 1 }, ["o"]),
+  cjxl: imgLast({ q: 1, quality: 1, d: 1, distance: 1, e: 1, effort: 1, j: 1, num_threads: 1 }),
+  djxl: imgLast({ j: 1, num_threads: 1 }),
+  guetzli: imgLast({ quality: 1, memlimit: 1 }),
+  zopflipng: imgLast({ iterations: 1, filters: 1 }),
+  "jpeg-recompress": imgLast({ quality: 1, method: 1, min: 1, max: 1, target: 1 }),
+  "darktable-cli": imgLast({ width: 1, height: 1, hq: 1, upscaling: 1 }),
+  cwebp: imgOutOnly({ o: 1, q: 1, quality: 1, m: 1, z: 1, preset: 1, resize: 2, crop: 4 }, ["o"]),
+  dwebp: imgOutOnly({ o: 1, ppm: 0, bmp: 0, tiff: 0 }, ["o"]),
+  gif2webp: imgOutOnly({ o: 1, q: 1, m: 1 }, ["o"]),
+  img2webp: imgOutOnly({ o: 1, d: 1, loop: 1, q: 1 }, ["o"]),
+  webpmux: imgOutOnly({ o: 1, set: 2, get: 1, frame: 2, strip: 1 }, ["o"]),
+  jpegtran: imgOutOnly({ outfile: 1, copy: 1, rotate: 1, crop: 1, scale: 1 }, ["outfile"]),
+  cjpeg: imgOutOnly({ outfile: 1, quality: 1, sample: 1, restart: 1 }, ["outfile"]),
+  djpeg: imgOutOnly({ outfile: 1, scale: 1 }, ["outfile"]),
+  qrencode: imgOutOnly({ o: 1, s: 1, size: 1, l: 1, level: 1, t: 1, type: 1, m: 1, margin: 1 }, ["o"]),
+  potrace: imgOutOnly({ o: 1, output: 1, b: 1, backend: 1, W: 1, width: 1, H: 1, height: 1, r: 1, resolution: 1 }, ["o", "output"]),
+  autotrace: imgOutOnly({ "output-file": 1, "input-format": 1, "output-format": 1 }, ["output-file"]),
+  "rsvg-convert": imgOutOnly({ o: 1, output: 1, f: 1, format: 1, w: 1, width: 1, h: 1, height: 1, d: 1, dpi: 1, zoom: 1, background: 1 }, ["o", "output"]),
+  cairosvg: imgOutOnly({ o: 1, output: 1, f: 1, format: 1, W: 1, output_width: 1, H: 1, output_height: 1, scale: 1, dpi: 1, background: 1 }, ["o", "output"]),
+  sharp: imgOutOnly({ i: 1, input: 1, o: 1, output: 1, f: 1, format: 1, q: 1, quality: 1, resize: 1 }, ["o", "output"]),
+  "rawtherapee-cli": imgOutOnly({ o: 1, c: 1, p: 1, s: 0, Y: 0, b: 1, f: 0, t: 0, j: 1, n: 0 }, ["o"]),
+  spectacle: imgOutOnly({ o: 1, output: 1, d: 1, delay: 1, m: 0, fullscreen: 0, a: 0, activewindow: 0, r: 0, region: 0 }, ["o", "output"]),
+  "gnome-screenshot": imgOutOnly({ f: 1, file: 1, d: 1, delay: 1, w: 0, window: 0, a: 0, area: 0 }, ["f", "file"]),
+  xwd: imgOutOnly({ out: 1, id: 1, name: 1, display: 1 }, ["out"]),
+  scrot: imgTool({ takes: { e: 1, exec: 1, t: 1, thumb: 1, d: 1, delay: 1, q: 1, quality: 1, F: 1, file: 1 },
+    out: ["F", "file"], operandOut: "first", operandUnlessOut: true, outDefault: "." }),
+  grim: imgTool({ takes: { g: 1, geometry: 1, o: 1, output: 1, t: 1, type: 1, q: 1, quality: 1, s: 1, scale: 1 },
+    operandOut: "first", requireOperand: true }),
+  maim: imgTool({ takes: { g: 1, geometry: 1, d: 1, delay: 1, m: 1, quality: 1, format: 1, x: 1, y: 1 },
+    operandOut: "first", requireOperand: true }),
+  screencapture: imgTool({ takes: { t: 1, T: 1, R: 1, W: 1, D: 1 }, operandOut: "all", requireOperand: true }),
+  gimp: imgEditor({ b: 1, batch: 1, "batch-interpreter": 1 }),
+  krita: imgEditor({}),
+  mypaint: imgEditor({}),
+  pinta: imgEditor({}),
+  kolourpaint: imgEditor({}),
+  drawing: imgEditor({}),
+  xfig: imgEditor({}),
+  dia: (args) => {
+    if (imgAskingFirst(args)) return [];
+    const scan = imgScan(args, { ...IMG_COMMON, e: 1, export: 1, t: 1, filter: 1, s: 1, size: 1 });
+    if (imgAsking(scan)) return [];
+    const out = imgNamed(scan, "e", "export").filter(Boolean).at(-1);
+    if (out !== undefined) return imgTargets([out]);
+    return imgTargets([scan.operands[0] ?? "."]);
+  },
+  darktable: imgEditor({}),
+  rawtherapee: imgEditor({}),
+  digikam: imgEditor({}),
+  shotwell: imgEditor({}),
+  xnview: imgEditor({}),
+  eog: imgHere({}),
+  loupe: imgHere({}),
+  gwenview: imgHere({}),
+  ristretto: imgHere({}),
+  mirage: imgHere({}),
+  qimgv: imgHere({}),
+  imv: imgHere({}),
+  feh: imgHere({ "output-dir": 1, geometry: 1, scale: 1 }),
+  sxiv: imgHere({}),
+  nsxiv: imgHere({}),
+  eom: imgHere({}),
+  gpicview: imgHere({}),
+  pqiv: imgHere({}),
+  swayimg: imgHere({}),
+  oculante: imgHere({}),
+  viu: imgSilent({ w: 1, width: 1, h: 1, height: 1 }),
+  chafa: imgSilent({ s: 1, size: 1, f: 1, format: 1, colors: 1 }),
+  jp2a: imgSilent({ width: 1, height: 1, size: 1 }),
+  img2txt: imgSilent({ W: 1, width: 1, H: 1, height: 1 }),
+  timg: imgSilent({ g: 1, geometry: 1 }),
+  catimg: imgSilent({ w: 1, width: 1 }),
+  pngcheck: imgSilent({}),
+  webpinfo: imgSilent({}),
+  jxlinfo: imgSilent({}),
+  exif: imgOutOnly({ o: 1, output: 1 }, ["o", "output"]),
+  vipsheader: imgSilent({ f: 1, field: 1 }),
+};
+
+function imgName(verb: string): string {
+  const base = (verb.split("/").at(-1) ?? verb).replace(/@[^/]+$/, "");
+  if (/squoosh/.test(verb)) return "squoosh";
+  if (/svgo/.test(verb)) return "svgo";
+  if (/sharp/.test(verb)) return "sharp";
+  return base;
+}
+
+function imgWrites(words: string[]): string[] {
+  const command = imgCommand(words);
+  if (command[0] === "go" && command[1] === "run") {
+    const at = command.findIndex((word, i) => i > 1 && !word.startsWith("-"));
+    if (at !== -1) {
+      const name = imgName(command[at]!);
+      const tool = Object.hasOwn(IMG_TOOLS, name) ? IMG_TOOLS[name] : undefined;
+      if (tool) return imgTargets(tool(command.slice(at + 1)));
+    }
+    return [];
+  }
+  const name = imgName(command[0] ?? "");
+  const tool = Object.hasOwn(IMG_TOOLS, name) ? IMG_TOOLS[name] : undefined;
+  return imgTargets(tool ? tool(command.slice(1)) : []);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...imgWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
