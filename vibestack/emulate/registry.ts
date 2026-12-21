@@ -969,17 +969,18 @@ function parseLernaPackageDirs(root: string): string[] {
   try {
     parsed = JSON.parse(fs.readFileSync(lernaPath, "utf8"));
   } catch {
-    parsed = {};
+    return [];
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) parsed = {};
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
   const record = parsed as Record<string, unknown>;
   if (record.useWorkspaces === true) return [];
-  const listed = Array.isArray(record.packages)
-    ? record.packages.filter((value): value is string => typeof value === "string" && value.trim().length > 0)
-    : typeof record.packages === "string" && record.packages.trim().length > 0
-      ? [record.packages]
-      : [];
-  const rawPackages = listed.length > 0 ? listed : ["packages/*"];
+  const rawPackages = !("packages" in record)
+    ? ["packages/*"]
+    : Array.isArray(record.packages)
+      ? record.packages.filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+      : typeof record.packages === "string" && record.packages.trim().length > 0
+        ? [record.packages]
+        : [];
   const canonicalRoot = ((): string => {
     try { return fs.realpathSync(root); } catch { return path.resolve(root); }
   })();
