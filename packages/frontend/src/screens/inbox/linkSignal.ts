@@ -19,7 +19,7 @@ export function nextAddressChange(signal: AbortSignal): Promise<void> {
     }
     window.addEventListener("hashchange", settle);
     window.addEventListener("popstate", settle);
-    signal.addEventListener("abort", stop, { once: true });
+    signal.addEventListener("abort", settle, { once: true });
   });
 }
 
