@@ -273,11 +273,293 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface DatabaseSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+  unlessLong?: string[];
+  operandParent?: number;
+  operandFallback?: number[];
+  stripFileUrl?: boolean;
+}
+
+interface DatabaseSpec {
+  subs: Record<string, DatabaseSub>;
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const databaseTable = (spec: DatabaseSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const DATABASE: Record<string, DatabaseSpec> = Object.assign(Object.create(null), {
+  "prisma": {"subs":{"init":{"files":["prisma/schema.prisma"]},"format":{"files":["prisma/schema.prisma"],"outLong":["schema"],"overrideWith":["schema"]}}},
+  "prisma db": {"subs":{"pull":{"files":["prisma/schema.prisma"],"outLong":["schema"],"overrideWith":["schema"]}}},
+  "prisma migrate": {"subs":{"dev":{"files":["prisma/migrations"],"unlessLong":["schema"]},"reset":{"files":["prisma/migrations"],"unlessLong":["schema"]}}},
+  "drizzle-kit": {"subs":{"generate":{"outLong":["out"]},"pull":{"outLong":["out"]},"introspect":{"outLong":["out"]}}},
+  ...databaseTable({"subs":{"migration:create":{"operandParent":0},"migration:generate":{"operandParent":0},"entity:create":{"operandParent":0},"subscriber:create":{"operandParent":0},"init":{"outLong":["name"]}},"valueShorts":"d"}, ["typeorm", "typeorm-ts-node-commonjs", "typeorm-ts-node-esm"]),
+  ...databaseTable({"subs":{"init":{"files":["config/config.json","models/index.js","migrations","seeders"]},"init:config":{"files":["config/config.json"]},"init:models":{"files":["models/index.js"]},"init:migrations":{"files":["migrations"]},"init:seeders":{"files":["seeders"]},"migration:generate":{"files":["migrations"],"outLong":["migrations-path"],"overrideWith":["migrations-path"]},"migration:create":{"files":["migrations"],"outLong":["migrations-path"],"overrideWith":["migrations-path"]},"seed:generate":{"files":["seeders"],"outLong":["seeders-path"],"overrideWith":["seeders-path"]},"seed:create":{"files":["seeders"],"outLong":["seeders-path"],"overrideWith":["seeders-path"]},"model:generate":{"files":["models","migrations"]},"model:create":{"files":["models","migrations"]}}}, ["sequelize", "sequelize-cli"]),
+  "alembic": {"subs":{"init":{"operandDir":0}}},
+  ...databaseTable({"subs":{"startapp":{"operandFallback":[1,0]},"startproject":{"operandFallback":[1,0]},"dumpdata":{"outLong":["output"],"outShort":"o"},"inspectdb":{"outLong":["output"],"outShort":"o"}}}, ["manage.py", "django-admin"]),
+  "rails generate migration": {"subs":{"":{"files":["db/migrate"]}}},
+  "rails generate model": {"subs":{"":{"files":["app/models","db/migrate"]}}},
+  "rails generate controller": {"subs":{"":{"files":["app/controllers"]}}},
+  "rails generate mailer": {"subs":{"":{"files":["app/mailers"]}}},
+  "rails generate job": {"subs":{"":{"files":["app/jobs"]}}},
+  "rails generate channel": {"subs":{"":{"files":["app/channels"]}}},
+  "rails generate helper": {"subs":{"":{"files":["app/helpers"]}}},
+  "rails generate resource": {"subs":{"":{"files":["app/models","db/migrate","app/controllers"]}}},
+  "rails g migration": {"subs":{"":{"files":["db/migrate"]}}},
+  "rails g model": {"subs":{"":{"files":["app/models","db/migrate"]}}},
+  "rails g controller": {"subs":{"":{"files":["app/controllers"]}}},
+  "rails g mailer": {"subs":{"":{"files":["app/mailers"]}}},
+  "rails g job": {"subs":{"":{"files":["app/jobs"]}}},
+  "rails g channel": {"subs":{"":{"files":["app/channels"]}}},
+  "rails g helper": {"subs":{"":{"files":["app/helpers"]}}},
+  "rails g resource": {"subs":{"":{"files":["app/models","db/migrate","app/controllers"]}}},
+  "rails": {"subs":{"new":{"operandDir":0},"db:schema:dump":{"files":["db/schema.rb"]},"db:structure:dump":{"files":["db/structure.sql"]},"db:schema:cache:dump":{"files":["db/schema_cache.yml"]}}},
+  "rake": {"subs":{"db:schema:dump":{"files":["db/schema.rb"]},"db:structure:dump":{"files":["db/structure.sql"]},"db:schema:cache:dump":{"files":["db/schema_cache.yml"]}}},
+  "artisan": {"subs":{"make:migration":{"files":["database/migrations"]},"make:model":{"files":["app/Models"]},"make:seeder":{"files":["database/seeders"]},"make:factory":{"files":["database/factories"]},"schema:dump":{"files":["database/schema"],"outLong":["path"],"overrideWith":["path"]}}},
+  "console": {"subs":{"make:migration":{"files":["migrations"]},"make:entity":{"files":["src/Entity"]},"doctrine:migrations:generate":{"files":["migrations"]}}},
+  "phinx": {"subs":{"init":{"files":["phinx.php"]}}},
+  "diesel": {"subs":{"setup":{"files":["diesel.toml","migrations"]}}},
+  "diesel migration generate": {"subs":{"":{"files":["migrations"],"unlessLong":["migration-dir"]}}},
+  "sqlx": {"subs":{"prepare":{"files":[".sqlx"]}}},
+  "sqlx migrate": {"subs":{"build-script":{"files":["build.rs"]}}},
+  "sqlx migrate add": {"subs":{"":{"files":["migrations"],"outLong":["source"],"overrideWith":["source"]}}},
+  "sea-orm-cli migrate": {"subs":{"init":{"files":["migration"]}}},
+  "sea-orm-cli generate entity": {"subs":{"":{"outLong":["output-dir"],"outShort":"o"}},"valueShorts":"us"},
+  "goose": {"subs":{"create":{"outLong":["dir"],"multiOut":["dir"]},"fix":{"outLong":["dir"],"multiOut":["dir"]}},"multiValues":["table","env"]},
+  "migrate": {"subs":{"create":{"outLong":["dir"],"multiOut":["dir"]}},"multiValues":["ext","format"],"knownFlags":["-seq"]},
+  "dbmate": {"subs":{"new":{"files":["db/migrations"],"outLong":["migrations-dir"],"outShort":"d","overrideWith":["migrations-dir","d"]},"dump":{"files":["db/schema.sql"],"outLong":["schema-file"],"overrideWith":["schema-file"]}}},
+  "tern": {"subs":{"init":{"operandDir":0}}},
+  "sqitch": {"subs":{"init":{"files":["sqitch.plan","deploy","revert","verify"],"outLong":["top-dir"],"overrideWith":["top-dir"]},"add":{"files":["sqitch.plan","deploy","revert","verify"],"outLong":["top-dir"],"overrideWith":["top-dir"]}}},
+  "atlas migrate": {"subs":{"diff":{"outLong":["dir"],"stripFileUrl":true},"new":{"outLong":["dir"],"stripFileUrl":true},"hash":{"outLong":["dir"],"stripFileUrl":true},"checkpoint":{"outLong":["dir"],"stripFileUrl":true}}},
+  "liquibase": {"subs":{"generate-changelog":{"outLong":["changelog-file","changeLogFile","output-file","outputFile"]},"diff-changelog":{"outLong":["changelog-file","changeLogFile","output-file","outputFile"]},"snapshot":{"outLong":["changelog-file","changeLogFile","output-file","outputFile"]},"update-sql":{"outLong":["changelog-file","changeLogFile","output-file","outputFile"]},"rollback-sql":{"outLong":["changelog-file","changeLogFile","output-file","outputFile"]},"future-rollback-sql":{"outLong":["changelog-file","changeLogFile","output-file","outputFile"]}}},
+  "hasura": {"subs":{"init":{"files":["config.yaml"],"operandDir":0}}},
+  "hasura migrate": {"subs":{"create":{"files":["migrations"],"outLong":["migrations-dir"],"overrideWith":["migrations-dir"]}}},
+  "hasura metadata": {"subs":{"export":{"files":["metadata"],"outLong":["metadata-dir"],"overrideWith":["metadata-dir"]}}},
+  "hasura seed": {"subs":{"create":{"files":["seeds"]}}},
+  "supabase": {"subs":{"init":{"files":["supabase/config.toml"]}}},
+  "supabase migration": {"subs":{"new":{"files":["supabase/migrations"]}}},
+  "supabase db": {"subs":{"dump":{"outLong":["file"],"outShort":"f"},"pull":{"files":["supabase/migrations"]}}},
+  "supabase functions": {"subs":{"new":{"files":["supabase/functions"]}}},
+  "graphile-migrate": {"subs":{"init":{"files":[".gmrc","migrations"]},"commit":{"files":["migrations/committed"]}}},
+  ...databaseTable({"subs":{"":{"outLong":["file"],"outShort":"f"}},"valueShorts":"dhpUtFnNTjZE"}, ["pg_dump", "ysql_dump"]),
+  "pg_dumpall": {"subs":{"":{"outLong":["file"],"outShort":"f"}},"valueShorts":"hpUl"},
+  "pg_basebackup": {"subs":{"":{"outLong":["pgdata"],"outShort":"D"}},"valueShorts":"hpUFXcTl"},
+  "pg_restore": {"subs":{"":{"outLong":["file"],"outShort":"f"}},"valueShorts":"dhpUjnNTL"},
+  "psql": {"subs":{"":{"outLong":["output","log-file"],"outShort":"oL"}},"valueShorts":"dhpUvfc"},
+  "usql": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"fc"},
+  "mysql": {"subs":{"":{"outLong":["tee"]}},"valueShorts":"hPuDe"},
+  ...databaseTable({"subs":{"":{"outLong":["result-file"],"outShort":"r"}},"valueShorts":"hPu"}, ["mysqldump", "mariadb-dump"]),
+  "mysqlpump": {"subs":{"":{"outLong":["result-file"]}},"valueShorts":"hPu"},
+  "mongodump": {"subs":{"":{"files":["dump"],"outLong":["out","archive"],"overrideWith":["out","archive"]}}},
+  "mongoexport": {"subs":{"":{"outLong":["out"],"outShort":"o"}},"valueShorts":"dchupqf"},
+  "redis-cli": {"subs":{"":{"outLong":["rdb"]}},"valueShorts":"hpanri"},
+  "etcdctl": {"subs":{"backup":{"outLong":["backup-dir"]}}},
+  "etcdctl snapshot": {"subs":{"save":{"operandDir":0}}},
+  "etcdutl snapshot": {"subs":{"save":{"operandDir":0}}},
+  "consul snapshot": {"subs":{"save":{"operandDir":0}}},
+  "neo4j-admin": {"subs":{"dump":{"outLong":["to"]}}},
+  "neo4j-admin database": {"subs":{"dump":{"outLong":["to-path"]}}},
+  "influx": {"subs":{"backup":{"operandDir":0}}},
+  "influxd": {"subs":{"backup":{"operandDir":0}},"multiValues":["host","port"]},
+  "arangodump": {"subs":{"":{"outLong":["output-directory"]}}},
+  "schemaspy": {"subs":{"":{"outShort":"o"}},"multiValues":["t","db","host","port","u","p","s","dp","cat","sch"]},
+  "eralchemy": {"subs":{"":{"outShort":"o"}},"valueShorts":"i"},
+  "sqlacodegen": {"subs":{"":{"outLong":["outfile"]}}},
+  "skeema": {"subs":{"init":{"operandDir":0},"pull":{"files":["."],"operandDir":0},"format":{"files":["."],"operandDir":0}},"valueShorts":"hPupd"},
+  "ora2pg": {"subs":{"":{"outShort":"o"}},"valueShorts":"tcb"},
+  "meltano": {"subs":{"init":{"operandDir":0}}},
+  "dbt": {"subs":{"init":{"operandDir":0},"compile":{"files":["target"],"outLong":["target-path"],"overrideWith":["target-path"]},"run":{"files":["target"],"outLong":["target-path"],"overrideWith":["target-path"]},"build":{"files":["target"],"outLong":["target-path"],"overrideWith":["target-path"]},"test":{"files":["target"],"outLong":["target-path"],"overrideWith":["target-path"]},"seed":{"files":["target"],"outLong":["target-path"],"overrideWith":["target-path"]},"snapshot":{"files":["target"],"outLong":["target-path"],"overrideWith":["target-path"]},"parse":{"files":["target"],"outLong":["target-path"],"overrideWith":["target-path"]}},"valueShorts":"ms"},
+  "dbt docs": {"subs":{"generate":{"files":["target"],"outLong":["target-path"],"overrideWith":["target-path"]}}},
+  "dbt source": {"subs":{"freshness":{"files":["target"],"outLong":["target-path"],"overrideWith":["target-path"]}}},
+  "superset": {"subs":{"export-dashboards":{"outShort":"f"},"export-datasources":{"outShort":"f"},"export-charts":{"outShort":"f"}}},
+  "airflow connections": {"subs":{"export":{"operandDir":0}}},
+  "airflow variables": {"subs":{"export":{"operandDir":0}}},
+  "airflow pools": {"subs":{"export":{"operandDir":0}}},
+  "prefect": {"subs":{"init":{"files":["prefect.yaml"]},"deploy":{"files":["prefect.yaml"]}}},
+  ...databaseTable({"subs":{"":{"outLong":["logfile"]}},"valueShorts":"hPud"}, ["pgcli", "mycli", "litecli"]),
+  "impala-shell": {"subs":{"":{"outShort":"o"}},"valueShorts":"qidhpu"},
+});
+
+const DATABASE_VALUE_LONGS = new Set(["account", "add-drop-database", "add-drop-table", "add-drop-trigger", "analyze", "application-name", "archive", "attributes", "backup-dir", "binary-upgrade", "bucket", "cascade", "catalog", "changeLogFile", "changelog-file", "classpath", "clean", "client", "collection", "collection-name", "column-inserts", "complete-insert", "compress", "compute", "concurrently", "config", "connection", "connection-string", "create", "cwd", "d", "data-only", "database", "database-name", "datasource-provider", "db", "defaults-file", "dev-url", "dialect", "dir", "do-nothing", "dotenv", "driver", "enable-row-security", "encoding", "endpoint", "endpoints", "env", "env-file", "events", "exclude", "exclude-schema", "exclude-table-data", "exclude-tables", "extended-insert", "extension", "fetch-first", "fields", "file", "flush-logs", "for-update", "force", "force-quote", "format", "format-version", "from", "function-name", "generator", "grant-option", "grantee", "group-by", "having", "hex-blob", "host", "idle-in-transaction-session-timeout", "if-exists", "if-not-exists", "ignore-errors", "ignore-table", "include-schema", "include-tables", "index-name", "inserts", "jobs", "join", "kind", "language", "limit", "limit-offset", "lock-tables", "lock-timeout", "log-file", "logfile", "master-data", "metadata-dir", "migration-dir", "migrations-dir", "migrations-path", "migrations-table-name", "mode", "models-path", "module", "name", "namespace", "no-create-db", "no-create-info", "no-data", "no-owner", "no-privileges", "nowait", "on", "on-conflict", "only-tables", "order-by", "org", "out", "outfile", "output", "output-dir", "output-directory", "output-file", "outputFile", "owner", "package", "password", "path", "pgdata", "plan-file", "pool", "port", "privilege", "profile", "profiles-dir", "project", "project-dir", "provider", "query", "quick", "quiet", "quote-all-identifiers", "rdb", "reference-url", "region", "replace", "restrict", "result-file", "role", "routines", "rows-per-insert", "schema", "schema-file", "schema-name", "schema-only", "schemas", "search-path", "section", "seeders-path", "seeders-table-name", "select", "sequence-name", "server.database", "server.endpoint", "server.password", "server.username", "share", "single-transaction", "skip", "skip-add-drop-table", "skip-add-locks", "skip-comments", "skip-disable-keys", "skip-dump-date", "skip-extended-insert", "skip-lock-tables", "skip-locked", "skip-opt", "skip-set-charset", "skip-triggers", "snapshot-format", "sort", "source", "source-data", "sslmode", "state", "statement-timeout", "stub", "table", "table-name", "tablespace", "target", "target-path", "tee", "template", "to", "to-path", "token", "top-dir", "trigger-name", "triggers", "type", "tz-utc", "uri", "url", "user", "username", "using", "vars", "verbose", "version", "view-name", "warehouse", "where", "workdir"]);
+const DATABASE_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only", "readonly", "read-only", "no-write", "stdout"]);
+
+interface DatabaseScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function databaseScan(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): DatabaseScan {
+  const scan: DatabaseScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = scan.opts.get(name) ?? [];
+    list.push(value);
+    scan.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (DATABASE_VALUE_LONGS.has(name) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].find((name) => body === name || body.startsWith(name + "=") || body.startsWith(name + ":"));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else scan.flags.add(letter);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const databaseLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|:memory:|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function databaseFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(databaseLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function databaseWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? databaseWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(DATABASE, args[at]!) ? databaseWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(DATABASE, word) || (args[i + 1] !== undefined && Object.hasOwn(DATABASE, word + " " + args[i + 1]))));
+    return at === -1 ? [] : databaseWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(DATABASE, args[1]) ? databaseWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = { django: "django-admin", alembic: "alembic" };
+    const module = modules[args[1]!];
+    return module ? databaseWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(DATABASE, word) || (args[i + 1] !== undefined && Object.hasOwn(DATABASE, word + " " + args[i + 1]))));
+    return at === -1 ? [] : databaseWrites(args.slice(at));
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] && /(?:^|\/)manage\.py$/.test(args[0])) {
+    return databaseWrites(["manage.py", ...args.slice(1)]);
+  }
+  if (verb === "php" && args[0] && /(?:^|\/)(?:artisan|console|phinx)$/.test(args[0])) {
+    return databaseWrites([args[0].split("/").at(-1)!, ...args.slice(1)]);
+  }
+  const verbSpec = Object.hasOwn(DATABASE, verb) ? DATABASE[verb]! : undefined;
+  const shortsOf = (spec: DatabaseSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "")).join("");
+  const multiOf = (spec: DatabaseSpec | undefined) => Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? []);
+  const first = databaseScan(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(DATABASE, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(DATABASE, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(DATABASE, key) ? DATABASE[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const scan = databaseScan(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = scan.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...scan.long].some((name) => DATABASE_SUPPRESS.has(name))) return [];
+  const values = (name: string) => scan.opts.get(name) ?? [];
+  if ((sub.unlessLong ?? []).some((name) => scan.long.has(name) || values(name).length)) return [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, values(letter));
+  for (const name of sub.multiOut ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = explicit.map((target) => sub.stripFileUrl ? target.replace(/^file:\/\//, "") : target);
+  if (sub.files && !overridden) targets.push(...sub.files);
+  if (sub.operandFallback) {
+    const operand = sub.operandFallback.map((at) => operands[at]).find((value) => value !== undefined);
+    if (!databaseLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandParent !== undefined) {
+    const operand = operands[sub.operandParent];
+    if (!databaseLiteral(operand)) return [];
+    const slash = operand.replace(/\/+$/, "").lastIndexOf("/");
+    targets.push(slash === -1 ? "." : operand.slice(0, slash) || "/");
+  }
+  if (sub.operandDir !== undefined) {
+    const operand = operands[sub.operandDir];
+    if (operand === undefined && sub.files) {
+      return databaseFinish(targets);
+    }
+    if (!databaseLiteral(operand)) return [];
+    const at = targets.indexOf(sub.files?.[0] ?? "");
+    if (at !== -1 && sub.files?.length === 1) targets.splice(at, 1);
+    targets.push(operand);
+  }
+  return databaseFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...databaseWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
