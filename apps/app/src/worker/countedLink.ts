@@ -2,7 +2,7 @@
 
 const home = "https://slop.cash/";
 const name = "[A-Za-z0-9._-]{1,100}";
-const source = "[a-z0-9-]{1,32}";
+const source = "[a-z0-9][a-z0-9-]{0,31}";
 const listed = new RegExp(`^/list/(${name})/(${name})/?$`, "u");
 const bet = new RegExp(`^/bet/(${source})/(${name})/(${name})/?$`, "u");
 const go = new RegExp(`^/go/(${source})(/.*)?$`, "u");
