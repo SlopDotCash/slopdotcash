@@ -77,14 +77,14 @@ effect function answeredOnce(origin: string, path: string, key: string | undefin
   return try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown, catch: () => new RegistryRefused({ message: `${path} is not JSON` }) })
 }
 
-effect function answered(origin: string, path: string, key: string | undefined, absentIsEmpty: boolean) {
+effect function answered(origin: string, path: string, key: string | undefined, absentIsEmpty: boolean, waits: ReadonlyArray<number>) {
   for (let attempt = 0; ; attempt += 1) {
     const read = Effect.map(answeredOnce(origin, path, key, absentIsEmpty), (value) => ({ value })) catch effect (error) => match (error) {
       when RegistryUnread: { unread: error.message };
       default: throw error;
     }
     if ("value" in read) return read.value
-    const seconds = retryWaitSeconds[attempt]
+    const seconds = waits[attempt]
     if (seconds === undefined) throw new RegistryRefused({ message: read.unread })
     try Console.error(`${read.unread}; reading it again in ${seconds}s`)
     try sleep(Duration.seconds(seconds))
@@ -97,8 +97,8 @@ effect function decoded<S extends Schema.ConstraintDecoder<unknown>>(value: unkn
   }
 }
 
-effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: string, path: string, key: string | undefined, schema: S) {
-  return try decoded(try answered(origin, path, key, false), schema, "error")
+effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: string, path: string, key: string | undefined, schema: S, waits: ReadonlyArray<number>) {
+  return try decoded(try answered(origin, path, key, false, waits), schema, "error")
 }
 
 function restricted(project: Manifest): Manifest {
@@ -127,9 +127,9 @@ effect function boundRevisions(revisions: ReadonlyArray<Revision>, projects: Rea
   if (latest.size !== projects.length) throw new SnapshotChanged()
 }
 
-effect function pair(origin: string, key: string | undefined) {
-  const registry = try fetched(origin, "/api/v1/projects", key, ProjectList)
-  const history = try fetched(origin, "/api/v1/project-revisions", key, RevisionList)
+effect function pair(origin: string, key: string | undefined, waits: ReadonlyArray<number>) {
+  const registry = try fetched(origin, "/api/v1/projects", key, ProjectList, waits)
+  const history = try fetched(origin, "/api/v1/project-revisions", key, RevisionList, waits)
   const withheld: string[] = []
   for (const restriction of registry.restrictions) {
     const project = registry.projects.find((entry) => entry.id === restriction.projectId)
@@ -140,10 +140,10 @@ effect function pair(origin: string, key: string | undefined) {
   return { projects, revisions: history.revisions, withheld }
 }
 
-export effect function consistentRegistry(origin: string, options: { readonly fresh?: boolean } = {}) {
+export effect function consistentRegistry(origin: string, options: { readonly fresh?: boolean; readonly retryWaitSeconds?: ReadonlyArray<number> } = {}) {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const key = attempt === 0 && options.fresh !== true ? undefined : try randomId()
-    const snapshot = try pair(origin, key)
+    const snapshot = try pair(origin, key, options.retryWaitSeconds ?? [])
     const bound = boundRevisions(snapshot.revisions, snapshot.projects) catch effect (error) => match (error) {
       when SnapshotChanged: false;
       default: throw error;
@@ -154,8 +154,8 @@ export effect function consistentRegistry(origin: string, options: { readonly fr
 }
 
 export effect function releaseRegistry(origin: string) {
-  const registry = try consistentRegistry(origin)
-  const listedValue = try answered(origin, "/api/v1/prizes?all=1", undefined, true)
+  const registry = try consistentRegistry(origin, { retryWaitSeconds })
+  const listedValue = try answered(origin, "/api/v1/prizes?all=1", undefined, true, retryWaitSeconds)
   const listed = listedValue === undefined ? { pots: [] } : try decoded(listedValue, PrizeList, "ignore")
   const prizes = listed.pots.flatMap((pot) => pot.deployment === undefined ? [] : [{ id: pot.id, deployment: pot.deployment }])
   return { ...registry, prizes } satisfies Snapshot

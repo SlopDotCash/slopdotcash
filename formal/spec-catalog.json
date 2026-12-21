@@ -20900,7 +20900,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "7cb3c44700fbb2732d16cc27d7612d346427a439860d7c320496806a80a8fefd",
+      "sha256": "1fc62f1c1b5a21569c421882117bc9a4e3b72e2d5ddd9cd2b03a4142f5ef9589",
       "module": "operations__release",
       "stories": [
         {
