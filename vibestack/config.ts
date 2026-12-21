@@ -1084,10 +1084,6 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   let flowBuffer = "";
   let flowQuote: "'" | '"' | undefined;
   let flowScalarStart = true;
-  // A block item whose scalar continues on indented lines below it (a lone
-  // anchor/tag, or a multiline quoted/plain scalar) accumulates those lines
-  // before unquoting, carrying the scanner's quote/scalar-start state so a
-  // `#` inside the continued scalar is not read as a comment.
   let blockItem: string | undefined;
   let blockIndent = 0;
   let blockQuote: "'" | '"' | undefined;
@@ -1096,7 +1092,6 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     if (blockItem === undefined) return;
     const raw = blockItem;
     blockItem = undefined;
-    // A lone anchor or `!!tag` with no scalar after it is not a pattern.
     if (/^(?:&[^\s\[\]{},#]+|!![^\s\[\]{},!]*)$/u.test(raw.trim())) return;
     const scalar = unquoteYamlScalar(raw);
     if (scalar) patterns.push(scalar);
@@ -1110,6 +1105,8 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       ? stripYamlComment(rawLine, false, blockQuote, blockScalarStart)
       : stripYamlComment(rawLine, inFlow, flowQuote, flowScalarStart);
     const line = stripped.line;
+    const prevFlowQuote = flowQuote;
+    const prevBlockQuote = blockQuote;
     if (inFlow) {
       flowQuote = stripped.quote;
       flowScalarStart = stripped.scalarStart;
@@ -1134,7 +1131,9 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     }
 
     if (inFlow) {
-      flowBuffer += ` ${line.trim()}`;
+      flowBuffer = prevFlowQuote === '"' && /(?:^|[^\\])(?:\\\\)*\\$/u.test(flowBuffer.trimEnd())
+        ? `${flowBuffer.trimEnd().slice(0, -1)}${line.trim()}`
+        : `${flowBuffer} ${line.trim()}`;
       const endIdx = findFlowClose(flowBuffer);
       if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
       continue;
@@ -1143,7 +1142,11 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     if (!line.trim()) continue;
     if (isContinuation) {
       const piece = line.trim();
-      blockItem = blockItem ? `${blockItem} ${piece}` : piece;
+      blockItem = !blockItem
+        ? piece
+        : prevBlockQuote === '"' && /(?:^|[^\\])(?:\\\\)*\\$/u.test(blockItem)
+          ? `${blockItem.slice(0, -1)}${piece}`
+          : `${blockItem} ${piece}`;
       continue;
     }
     if (/^(?!-(?:\s|$))\S/.test(line)) {
