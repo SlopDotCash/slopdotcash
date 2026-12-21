@@ -273,31 +273,12 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** One reverse-engineering tool's arguments read as the tool reads them: operands, each option's values, and its flags. */
 interface ReScan {
   operands: string[];
   options: Map<string, string[]>;
   flags: Set<string>;
 }
 
-/**
- * Scan a decompiler's or binary tool's arguments past its settings' values, so
- * `jadx -d gen/out app.apk`, `apktool d -o gen/out app.apk`
- * and `foremost -i disk.img -o gen/carved` write only what they name:
- * `--outputdir=gen/out`, `--outputdir gen/out`, `-ogen/out` and a
- * single-dash long option all name the same setting, an option that takes
- * several values takes them all (a count of -1 takes every word up to the
- * next option), an option whose value is optional and attached-only
- * records an empty value and never swallows the operand, and `--` ends the options. A letter's meaning is the
- * tool's: apktool's `-o` names the output where tsk_recover's `-o` is a
- * sector offset, jadx's `-d` names the output directory where binwalk's
- * `-d` caps recursion depth, and foremost's `-i` names the input image
- * where ilspycmd's `-i` is only a flag. Option tables
- * are read with `Object.hasOwn`, so `--constructor` is an unknown flag,
- * never a setting, and a known setting's value is consumed even when it
- * spells `--help` or `--dry-run`, so neither suppresses the write it
- * merely names.
- */
 function reScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): ReScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -356,16 +337,6 @@ function reScan(args: string[], takes: Record<string, number> = {}, optional: Se
   return { operands, options, flags };
 }
 
-/**
- * A segment's command with a delegating runner taken off its front, and a
- * tool fetched or run by name read as the tool itself: `uv run jadx
- * -d gen/out app.apk`, `python3 -m binwalk -e firmware.bin`,
- * `java -jar cfr-0.152.jar app.jar --outputdir gen/out` (the jar's name
- * says which decompiler it is), `xvfb-run -a -e gen/xvfb.err jadx -d
- * gen/out app.apk` (whose own `-e` error file is a write too) and
- * `timeout 60 foremost -i disk.img -o gen/carved`. A package script
- * (`pnpm run decompile`) is not a decompiler.
- */
 function reCommand(words: string[]): { words: string[]; extra: string[] } {
   const extra: string[] = [];
   let at = 0;
@@ -485,13 +456,8 @@ function reCommand(words: string[]): { words: string[]; extra: string[] } {
   return { words: rest, extra };
 }
 
-/** Every value an option was given, under any of its spellings. */
 const reNamed = ({ options }: ReScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
 
-/**
- * A file a decompiler or binary tool can be said to write: not stdout, a device such as /dev/sda, a URL, or
- * a name only the shell can resolve.
- */
 function reLocal(target: string | undefined): string | undefined {
   if (target === undefined || target === "" || target === "-" || target === "/dev/null"
     || target.startsWith("/dev/") || target.toLowerCase() === "stdout" || target === "NULL"
@@ -500,11 +466,9 @@ function reLocal(target: string | undefined): string | undefined {
   return target;
 }
 
-/** The usable targets among these, in order, each once. */
 const reTargets = (targets: (string | undefined)[]) =>
   [...new Set(targets.map(reLocal).filter((target): target is string => target !== undefined))];
 
-/** The subcommand after a tool's global options, and the arguments after it: a subcommand form runs. */
 function reSub(args: string[], takes: Record<string, number> = {}): [string, string[]] {
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
@@ -522,43 +486,22 @@ function reSub(args: string[], takes: Record<string, number> = {}): [string, str
   return ["", []];
 }
 
-/**
- * Whether a scan only asks for help or a version, or is a dry run, so it
- * writes nothing. Read from the scan, not the raw words: `--help` or
- * `--dry-run` consumed as a known setting's value (`jadx --single-class --help -d gen/out app.apk`,
- * `foremost -t --dry-run -o gen/carved`) is a value,
- * never a request, and does not suppress the write.
- */
 const reAsking = (scan: ReScan) =>
   ["help", "version", "dry-run", "dryrun"].some((name) => scan.flags.has(name));
 
-/** Whether the first word alone asks for help or a version (`jadx --help`, `apktool help`). */
 const reAskingFirst = (args: string[]) =>
   /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "");
 
-/** A file's stem: `gen/app.apk` is `gen/app`, and a name with no extension is itself. */
 const reStem = (file: string) => file.replace(/\.[^/.]+$/, "");
 
-/** A file's base name: `gen/app.apk` is `app.apk`. */
 const reBase = (file: string) => file.split("/").at(-1) ?? file;
 
-/** Place `name` in `dir` unless it already carries a path there. */
 const rePlace = (dir: string | undefined, name: string) =>
   dir === undefined || name.startsWith("/") ? name
     : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
 
-/** A reverse-engineering tool that names no file this guard can count: it only prints, lists, or opens a GUI. */
 const RE_SILENT = (): string[] => [];
 
-/**
- * The file a decompiler or binary tool writes when an option names it, past
- * its other settings' values: `jadx -d gen/out app.apk`,
- * `cfr app.jar --outputdir gen/out` and `foremost -i disk.img -o
- * gen/carved`, where `-i` is the input image. A fixed default name counts
- * when no option does (`baksmali disassemble classes.dex` writes `out/`),
- * and a default derived from the input counts too (`dex2jar app.apk`
- * writes `app-dex2jar.jar` beside it in the working directory).
- */
 const reOption = (takes: Record<string, number>, outNames: string[], options: {
   optional?: string[]; silentFlags?: string[];
   defaultFile?: string | ((operands: string[]) => string | undefined);
@@ -577,13 +520,6 @@ const reOption = (takes: Record<string, number>, outNames: string[], options: {
   return reTargets([fallback, ...extra]);
 };
 
-/**
- * The destination operand a tool writes after its input operand:
- * `vineflower app.jar gen/out`, `yarac rules.yar gen/rules.yarc`,
- * `tsk_recover disk.img gen/recovered` (whose `-o` is a sector offset,
- * never the output) and `zipalign 4 in.apk gen/out.apk`. One operand
- * alone is only the input, and a check flag writes none.
- */
 const reLastOperand = (takes: Record<string, number>, options: { silentFlags?: string[] } = {}) =>
   (args: string[]): string[] => {
     if (reAskingFirst(args)) return [];
@@ -593,13 +529,6 @@ const reLastOperand = (takes: Record<string, number>, options: { silentFlags?: s
     return scan.operands.length >= 2 ? reTargets(scan.operands.slice(-1)) : [];
   };
 
-/**
- * A binary editor that rewrites its operand in place unless an option
- * names a separate output: `strip gen/app`, `upx gen/app` and
- * `patchelf --set-rpath /opt/lib gen/app` rewrite the operand, while
- * `strip -o gen/app.stripped gen/app` and `upx -o gen/app.packed gen/app`
- * write the named file instead. A test, list or print-only run writes none.
- */
 const reInPlace = (takes: Record<string, number>, outNames: string[], options: {
   silentFlags?: string[]; allOperands?: boolean; needsChange?: string[]; alsoOperands?: boolean;
 } = {}) => (args: string[]): string[] => {
@@ -614,7 +543,6 @@ const reInPlace = (takes: Record<string, number>, outNames: string[], options: {
   return reTargets(options.allOperands ? scan.operands : scan.operands.slice(0, 1));
 };
 
-/** jadx: `-d` names the output directory (`-ds`/`-dr` its source and resource halves); with none, `sources/` and `resources/` land in the working directory, and `plugins` writes none here. */
 const reJadx = (args: string[]): string[] => {
   if (reAskingFirst(args)) return [];
   const scan = reScan(args, {
@@ -634,7 +562,6 @@ const reJadx = (args: string[]): string[] => {
   return out;
 };
 
-/** apktool: `d` decodes to `-o` or a directory named for the apk, `b` rebuilds to `-o`; installing a framework writes none here. */
 const reApktool = (args: string[]): string[] => {
   const [sub, rest] = reSub(args, { p: 1, "frame-path": 1 });
   if (!/^(?:d|decode|b|build)$/.test(sub)) return [];
@@ -650,7 +577,6 @@ const reApktool = (args: string[]): string[] => {
     ? reTargets([reBase(reStem(scan.operands[0]))]) : [];
 };
 
-/** baksmali: `disassemble` writes smali to `-o` or `out/`; `list` only prints. A bare dex operand is the old spelling of the same. */
 const reBaksmali = (args: string[]): string[] => {
   const [sub, rest] = reSub(args);
   const disassembling = /^(?:d|disassemble|deodex)$/.test(sub);
@@ -664,7 +590,6 @@ const reBaksmali = (args: string[]): string[] => {
   return named.length ? named : ["out"];
 };
 
-/** smali: `assemble` writes the dex to `-o` or `out.dex`; a bare smali directory is the old spelling of the same. */
 const reSmali = (args: string[]): string[] => {
   const [sub, rest] = reSub(args);
   const assembling = /^(?:a|assemble)$/.test(sub);
@@ -675,7 +600,6 @@ const reSmali = (args: string[]): string[] => {
   return named.length ? named : ["out.dex"];
 };
 
-/** binwalk: a signature scan only prints; `-e` extracts into `_<file>.extracted`, under `-C` when named, and `-f` names a log file either way. Its `-o` is a scan offset, never the output. */
 const reBinwalk = (args: string[]): string[] => {
   if (reAskingFirst(args)) return [];
   const scan = reScan(args, {
@@ -700,7 +624,6 @@ const reBinwalk = (args: string[]): string[] => {
   return reTargets(out);
 };
 
-/** analyzeHeadless: the first operand is the Ghidra project directory it creates, and `-log`/`-scriptlog` name its log files; `-import` names the binary it reads. */
 const reAnalyzeHeadless = (args: string[]): string[] => {
   if (reAskingFirst(args)) return [];
   const scan = reScan(args, {
@@ -713,7 +636,6 @@ const reAnalyzeHeadless = (args: string[]): string[] => {
   return reTargets([scan.operands[0], ...reNamed(scan, "log", "scriptlog")]);
 };
 
-/** radare2 and rizin: analysis only prints; `-w` opens the operand binary for writing and rewrites it. */
 const reRadare = (args: string[]): string[] => {
   if (reAskingFirst(args)) return [];
   const scan = reScan(args, {
@@ -726,7 +648,6 @@ const reRadare = (args: string[]): string[] => {
     ? reTargets(scan.operands.slice(0, 1)) : [];
 };
 
-/** objcopy: the last operand is the output, one operand alone is rewritten in place, and each `--dump-section name=file` writes its file beside it. */
 const reObjcopy = (args: string[]): string[] => {
   if (reAskingFirst(args)) return [];
   const scan = reScan(args, {
@@ -746,7 +667,6 @@ const reObjcopy = (args: string[]): string[] => {
   return reTargets([...dumped, scan.operands.at(-1)]);
 };
 
-/** aapt and aapt2: only the packaging subcommands write, to `-o`/`-F` (and `-J` for generated sources); `dump` only prints. */
 const reAapt = (args: string[]): string[] => {
   const [sub, rest] = reSub(args);
   if (!/^(?:compile|link|package)$/.test(sub)) return [];
@@ -758,7 +678,6 @@ const reAapt = (args: string[]): string[] => {
   return reAsking(scan) ? [] : reTargets(reNamed(scan, "o", "F", "J"));
 };
 
-/** apksigner: `sign` rewrites the apk operand unless `--out` names a separate file; `verify` only prints. */
 const reApksigner = (args: string[]): string[] => {
   const [sub, rest] = reSub(args);
   if (sub !== "sign") return [];
@@ -772,7 +691,6 @@ const reApksigner = (args: string[]): string[] => {
   return named.length ? named : reTargets(scan.operands.slice(0, 1));
 };
 
-/** bundletool: the building subcommands write `--output`/`--output-dir`; the sizing and listing ones only print. */
 const reBundletool = (args: string[]): string[] => {
   const [sub, rest] = reSub(args);
   if (!/^(?:build-apks|build-bundle|extract-apks)$/.test(sub)) return [];
@@ -783,7 +701,6 @@ const reBundletool = (args: string[]): string[] => {
   return reAsking(scan) ? [] : reTargets(reNamed(scan, "output", "output-dir"));
 };
 
-/** A slash-option tool: dumpbin and ikdasm write only the file `/out:` names, and print otherwise. */
 const reSlashOut = (args: string[]): string[] => {
   if (reAskingFirst(args)) return [];
   const out: string[] = [];
@@ -794,31 +711,13 @@ const reSlashOut = (args: string[]): string[] => {
   return reTargets(out);
 };
 
-/** photorec: interactive recovery names no file here; `/d` names the directory recovered files land in. */
 const rePhotorec = (args: string[]): string[] => {
   if (reAskingFirst(args)) return [];
   const at = args.findIndex((word) => /^\/d$/i.test(word));
   return at === -1 ? [] : reTargets([args[at + 1]]);
 };
 
-/**
- * Every decompiler, disassembler and binary-extraction tool this guard
- * knows, by the file its command line names. The defect they share is
- * one: `shellWrites` counted only redirects, `tee` and in-place edits, so
- * `jadx -d gen/out app.apk`, `apktool d -o gen/out app.apk`,
- * `java -jar cfr.jar app.jar --outputdir gen/out`, `binwalk -e
- * firmware.bin` and `foremost -i disk.img -o gen/carved` wrote into a
- * generated tree, an evidence directory or a new document's home without
- * the guard ever seeing a write. A tool that only prints its analysis
- * (`objdump -d`, `readelf -a`, `strings`, `yara rules.yar file`, a CFR or
- * Procyon run with no output directory) names no file here and stays
- * silent; a fixed default name (`baksmali`'s `out/`, `smali`'s `out.dex`,
- * foremost's `output/`, binwalk's `_<file>.extracted`) is counted, and so
- * is an operand a binary editor rewrites in place (`strip`, `upx`,
- * `patchelf`, radare2's `-w`).
- */
 const RE_TOOLS: Record<string, (args: string[]) => string[]> = {
-  // Decompilers and disassemblers: an option, a destination operand, or a default directory.
   jadx: reJadx,
   apktool: reApktool,
   baksmali: reBaksmali,
@@ -870,7 +769,6 @@ const RE_TOOLS: Record<string, (args: string[]) => string[]> = {
   rizin: reRadare,
   rasm2: reOption({ o: 1, output: 1, a: 1, arch: 1, b: 1, bits: 1 }, ["o", "output"]),
   "rz-asm": reOption({ o: 1, output: 1, a: 1, arch: 1, b: 1, bits: 1 }, ["o", "output"]),
-  // Binary editors: a named output, or the operand rewritten in place.
   objcopy: reObjcopy,
   "llvm-objcopy": reObjcopy,
   "eu-objcopy": reObjcopy,
@@ -908,7 +806,6 @@ const RE_TOOLS: Record<string, (args: string[]) => string[]> = {
     { o: 1, output: 1, "1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0, best: 0, brute: 0, d: 0, decompress: 0, f: 0, force: 0, k: 0, "keep-backup": 0, q: 0, quiet: 0, v: 0, verbose: 0 },
     ["o", "output"], { silentFlags: ["t", "test", "l", "list"] },
   ),
-  // Carving and recovery: an output directory, named or defaulted.
   binwalk: reBinwalk,
   foremost: reOption(
     { i: 1, input: 1, o: 1, output: 1, t: 1, type: 1, c: 1, config: 1, b: 1, blocksize: 1, s: 1, skip: 1, v: 0, verbose: 0, q: 0, quiet: 0, Q: 0, T: 0, w: 0, d: 0 },
@@ -938,13 +835,11 @@ const RE_TOOLS: Record<string, (args: string[]) => string[]> = {
     ["o", "output-dir", "output-file", "dump-dir"],
   ),
   yarac: reLastOperand({ d: 1, w: 0 }),
-  // Android packaging: the apk or bundle a packaging subcommand writes.
   aapt: reAapt,
   aapt2: reAapt,
   apksigner: reApksigner,
   zipalign: reLastOperand({ c: 0, f: 0, p: 0, v: 0, z: 0 }, { silentFlags: ["c"] }),
   bundletool: reBundletool,
-  // Print, list or GUI only: no file this guard can count.
   pycdc: RE_SILENT,
   pycdas: RE_SILENT,
   ghidraRun: RE_SILENT,
@@ -978,14 +873,12 @@ const RE_TOOLS: Record<string, (args: string[]) => string[]> = {
   floss: RE_SILENT,
 };
 
-/** The files a decompiler, disassembler or binary-extraction tool in this segment writes, runner and all. */
 function reWrites(words: string[]): string[] {
   const { words: command, extra } = reCommand(words);
   const tool = Object.hasOwn(RE_TOOLS, command[0] ?? "") ? RE_TOOLS[command[0]!]! : undefined;
   return reTargets([...extra, ...(tool ? tool(command.slice(1)) : [])]);
 }
 
-/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a decompiler, disassembler or binary-extraction tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words, dir, writes }) => {
     const [verb, ...rest] = words;
