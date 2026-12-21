@@ -273,11 +273,298 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+type DatabaseMode = "file" | "etcd" | "snapshotSave" | "restic" | "borg" | "duplicity" | "dar" | "kopia" | "bup" | "xfsdump" | "xfsrestore" | "sqlite" | "duckdb" | "liquibase" | "neo4j" | "cockroach" | "influx";
+
+interface DatabaseSpec {
+  mode: DatabaseMode;
+  fileShort?: string;
+  fileLong?: string[];
+  dirShort?: string;
+  dirLong?: string[];
+  shortValues?: string;
+  longValues?: string[];
+  defaultDir?: string;
+  suppressDefaultLong?: string[];
+  requireLong?: string[];
+  suppressLong?: string[];
+  helpShort?: boolean;
+  passwordShort?: boolean;
+  valueWords?: string[];
+}
+
+const databaseTable = (spec: DatabaseSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const DATABASE: Record<string, DatabaseSpec> = Object.assign(Object.create(null), {
+  ...databaseTable({ mode: "file", fileShort: "f", fileLong: ["file"], shortValues: "hpUdtTnNEFjSZ", longValues: ["host", "port", "username", "dbname", "table", "exclude-table", "schema", "exclude-schema", "encoding", "format", "jobs", "superuser", "compress", "section", "exclude-table-data", "role", "lock-wait-timeout", "snapshot", "filter", "restrict-key"] }, ["pg_dump"]),
+  ...databaseTable({ mode: "file", fileShort: "f", fileLong: ["file"], shortValues: "hpUl", longValues: ["host", "port", "username", "database", "encoding", "role", "lock-wait-timeout", "restrict-key", "exclude-database"] }, ["pg_dumpall"]),
+  ...databaseTable({ mode: "file", fileShort: "f", fileLong: ["file"], shortValues: "hpUdjtnNPITLF", longValues: ["host", "port", "username", "dbname", "jobs", "table", "schema", "exclude-schema", "function", "index", "trigger", "use-list", "format", "role", "section", "filter"] }, ["pg_restore"]),
+  ...databaseTable({ mode: "file", dirShort: "D", dirLong: ["pgdata", "waldir"], shortValues: "hpUdcFSTtXZ", longValues: ["host", "port", "username", "dbname", "checkpoint", "format", "slot", "tablespace-mapping", "target", "wal-method", "compress", "max-rate", "manifest-checksums"] }, ["pg_basebackup"]),
+  ...databaseTable({ mode: "file", passwordShort: true, fileShort: "r", fileLong: ["result-file"], dirLong: ["tab"], shortValues: "hPuS", longValues: ["host", "port", "user", "socket", "where", "ignore-table", "default-character-set", "max-allowed-packet", "protocol", "connect-timeout"] }, ["mysqldump", "mariadb-dump"]),
+  ...databaseTable({ mode: "file", passwordShort: true, fileLong: ["result-file"], shortValues: "hPuS", longValues: ["host", "port", "user", "socket", "exclude-databases", "include-databases", "exclude-tables", "include-tables", "default-parallelism", "default-character-set"] }, ["mysqlpump"]),
+  ...databaseTable({ mode: "file", dirShort: "o", dirLong: ["out"], fileLong: ["archive"], defaultDir: "dump", suppressDefaultLong: ["archive"], shortValues: "hupdc", longValues: ["host", "port", "username", "password", "authenticationDatabase", "db", "collection", "query", "uri", "config", "readPreference", "excludeCollection", "excludeCollectionsWithPrefix"] }, ["mongodump"]),
+  ...databaseTable({ mode: "file", fileLong: ["outFile"], longValues: ["type", "dbPath"], helpShort: true }, ["bsondump"]),
+  ...databaseTable({ mode: "file", dirLong: ["output-directory"], defaultDir: "dump", longValues: ["server.endpoint", "server.username", "server.password", "server.database", "collection", "exclude-collection", "threads", "config", "log.level"] }, ["arangodump"]),
+  ...databaseTable({ mode: "file", fileShort: "f", fileLong: ["file"], dirShort: "d", dirLong: ["directory"], shortValues: "c", longValues: ["connect", "auth", "password", "tls-cert", "tls-key", "tls-ca"], requireLong: ["dump", "export"] }, ["rethinkdb"]),
+  ...databaseTable({ mode: "file", fileLong: ["rdb", "functions-rdb"], shortValues: "hpanri", longValues: ["host", "port", "user", "pass", "cluster", "interval", "repeat", "tls-cacert", "tls-cert", "tls-key", "sni"] }, ["redis-cli"]),
+  ...databaseTable({ mode: "etcd", dirLong: ["data-dir"], longValues: ["endpoints", "user", "password", "cacert", "cert", "key", "dial-timeout", "command-timeout", "name", "initial-cluster", "initial-cluster-token", "initial-advertise-peer-urls", "skip-hash-check", "bump-revision", "mark-compacted", "data-dir"] }, ["etcdctl", "etcdutl"]),
+  ...databaseTable({ mode: "snapshotSave", valueWords: ["-http-addr", "-token", "-ca-file", "-ca-path", "-client-cert", "-client-key", "-tls-server-name", "--http-addr", "--token"] }, ["consul"]),
+  ...databaseTable({ mode: "snapshotSave", valueWords: ["-address", "-token", "-ca-cert", "-ca-path", "-client-cert", "-client-key", "-tls-skip-verify", "-namespace", "-format", "-mount", "-output-curl-string", "-output-policy", "-field", "-policy"] }, ["vault"]),
+  ...databaseTable({ mode: "snapshotSave", valueWords: ["-address", "-token", "-region", "-namespace", "-ca-cert", "-ca-path", "-client-cert", "-client-key", "-tls-server-name", "-stale", "-wait", "-verbose"] }, ["nomad"]),
+  ...databaseTable({ mode: "cockroach", longValues: ["concurrency", "certs-dir", "host", "port", "user", "database", "execute", "url", "out", "format", "redact", "include-range-info", "validate"] }, ["cockroach"]),
+  ...databaseTable({ mode: "neo4j", longValues: ["to-path", "to", "database", "from-path", "additional-config", "expand-commands", "verbose"] }, ["neo4j-admin"]),
+  ...databaseTable({ mode: "influx", valueWords: ["-host", "-database", "-retention", "-start", "-end", "-since", "-cert", "-key", "-cacert", "-rpc", "--host", "--bucket", "--org", "--token", "--org-id", "--bucket-id", "--retention-policy", "--configs-path", "--active-config"] }, ["influx", "influxd"]),
+  ...databaseTable({ mode: "file", dirLong: ["target-dir"], longValues: ["stream", "user", "password", "host", "port", "socket", "datadir", "defaults-file", "incremental-basedir", "incremental-dir", "extra-lsndir", "parallel", "compress", "compress-threads", "encrypt", "encrypt-key", "history", "use-memory", "throttle", "rsync", "slave-info", "galera-info"], requireLong: ["backup", "prepare", "copy-back", "move-back", "incremental", "decrypt", "decompress"], suppressLong: ["stream"] }, ["xtrabackup", "mariabackup", "mariadb-backup"]),
+  ...databaseTable({ mode: "file", dirShort: "o", dirLong: ["outputdir"], shortValues: "hPupBT", longValues: ["host", "port", "user", "password", "database", "tables-list", "socket", "threads", "chunk-filesize", "where", "defaults-file", "compress", "logfile"] }, ["mydumper"]),
+  ...databaseTable({ mode: "restic", shortValues: "ro", longValues: ["repo", "repository-file", "password-file", "password-command", "cache-dir", "limit-upload", "limit-download", "compression", "option", "target", "exclude", "iexclude", "exclude-file", "files-from", "files-from-raw", "files-from-verbatim", "tag", "host", "path", "keep-last", "keep-daily", "keep-weekly", "keep-monthly", "keep-yearly", "keep-within", "group-by", "snapshot", "verify", "read-data-subset", "pack-size", "parent", "time", "with-atime"] }, ["restic"]),
+  ...databaseTable({ mode: "borg", shortValues: "Ce", longValues: ["repo", "repository", "encryption", "compression", "exclude", "pattern", "files-cache", "checkpoint-interval", "chunker-params", "comment", "timestamp", "strip-components", "remote-path", "umask", "lock-wait", "keep-last", "keep-daily", "keep-weekly", "keep-monthly", "keep-yearly", "keep-within", "prefix", "glob-archives", "sort-by", "format", "progress", "stats", "list", "filter", "exclude-from", "patterns-from", "paths-from-command", "paths-from-stdin", "stdin-name", "stdin-user", "stdin-group", "stdin-mode", "atime", "ctime", "mtime", "birthtime", "numeric-owner", "same-owner", "noacls", "noxattrs", "noflags", "one-file-system", "read-special", "files-cache", "upload-buffer", "upload-ratelimit", "remote-ratelimit"] }, ["borg", "attic"]),
+  ...databaseTable({ mode: "duplicity", longValues: ["encrypt-key", "sign-key", "archive-dir", "log-file", "tempdir", "exclude", "include", "exclude-filelist", "include-filelist", "file-to-restore", "time", "volsize", "num-retries", "gpg-options", "ssh-options", "s3-endpoint-url", "s3-region-name", "azure-container-name", "b2-account-id", "b2-application-key", "cf-backend", "ftp-password", "imap-full-address", "rsync-options", "scp-command", "sftp-command", "ssl-cacert-file", "ssl-no-check-certificate", "timeout", "name", "verbosity", "concurrency", "max-blocksize", "min-blocksize", "file-prefix", "file-prefix-archive", "file-prefix-manifest", "file-prefix-signature"] }, ["duplicity"]),
+  ...databaseTable({ mode: "dar", shortValues: "cxltdCARsmKJBXIPg" }, ["dar"]),
+  ...databaseTable({ mode: "kopia", longValues: ["config-file", "log-dir", "path", "bucket", "endpoint", "region", "prefix", "storage-class", "override-username", "override-hostname", "description", "password", "connect", "policy", "parallel", "shallow", "snapshot-time", "mode"] }, ["kopia"]),
+  ...databaseTable({ mode: "bup", shortValues: "dnC", longValues: ["dir", "name", "file", "strip", "exclude", "exclude-rx", "bwlimit", "commit-hash", "max-pack-objects", "max-pack-size"] }, ["bup"]),
+  ...databaseTable({ mode: "xfsdump", fileShort: "f", shortValues: "LMls", longValues: ["file", "label", "media-label", "level", "subdir", "inventory", "minrmt", "maxrmt"] }, ["xfsdump"]),
+  ...databaseTable({ mode: "xfsrestore", shortValues: "fLMs", longValues: ["file", "label", "media-label", "subdir"] }, ["xfsrestore"]),
+  ...databaseTable({ mode: "sqlite", shortValues: "", longValues: ["cmd", "init", "separator", "nullvalue", "vfs"] }, ["sqlite3"]),
+  ...databaseTable({ mode: "file", fileShort: "oL", fileLong: ["output", "log-file"], shortValues: "hpUdcfFPTRv", longValues: ["host", "port", "username", "dbname", "command", "file", "variable", "field-separator", "record-separator", "pset", "table-attr", "set", "single-transaction", "echo", "quiet", "tuples-only", "no-align", "html", "expanded", "list", "csv", "json"] }, ["psql"]),
+  ...databaseTable({ mode: "file", passwordShort: true, fileLong: ["tee"], shortValues: "hPuSDe", longValues: ["host", "port", "user", "socket", "database", "execute", "default-character-set", "protocol", "connect-timeout", "init-command", "prompt", "delimiter", "character-sets-dir", "default-auth", "plugin-dir", "ssl-ca", "ssl-cert", "ssl-key", "ssl-mode", "tls-version"] }, ["mysql", "mariadb"]),
+  ...databaseTable({ mode: "duckdb", longValues: ["cmd", "init", "separator", "nullvalue", "format", "batch", "list", "csv", "json", "box", "column", "line", "markdown", "table", "tabs", "ascii", "duckbox", "readonly", "no-stdin", "unsigned", "ui"] }, ["duckdb"]),
+  ...databaseTable({ mode: "liquibase", longValues: ["changelog-file", "output-file", "url", "username", "password", "driver", "classpath", "contexts", "labels", "default-schema-name", "liquibase-schema-name", "change-exec-listener-class", "change-exec-listener-properties-file", "database-class", "property-provider-class", "search-path", "snapshot-format", "diff-types", "exclude-objects", "include-objects", "schemas", "reference-url", "reference-username", "reference-password", "reference-driver", "reference-default-schema-name", "reference-schemas"] }, ["liquibase"]),
+});
+
+interface DatabaseScan {
+  operands: string[];
+  flags: Set<string>;
+  long: Set<string>;
+  opts: Map<string, string[]>;
+}
+
+function databaseScan(args: string[], shortValues: string, longValues: Set<string>, passwordShort = false): DatabaseScan {
+  const scan: DatabaseScan = { operands: [], flags: new Set(), long: new Set(), opts: new Map() };
+  const put = (key: string, value: string) => scan.opts.set(key, [...(scan.opts.get(key) ?? []), value]);
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest || word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (longValues.has(name) && args[i + 1] !== undefined) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    const cluster = word.slice(1);
+    if (passwordShort && cluster.length > 1 && cluster[0] === "p") { scan.flags.add("p"); continue; }
+    for (let j = 0; j < cluster.length; j++) {
+      const letter = cluster[j]!;
+      if (shortValues.includes(letter)) {
+        const attached = cluster.slice(j + 1).replace(/^=/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const databaseLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/[$`*?[\]]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target);
+const databaseLast = (scan: DatabaseScan, ...keys: string[]) => {
+  for (const key of keys) {
+    const values = scan.opts.get(key);
+    if (values?.length) return values[values.length - 1];
+  }
+  return undefined;
+};
+const databaseLocal = (target: string | undefined) => {
+  if (!target) return undefined;
+  if (/^file:\/\//i.test(target)) return target.replace(/^file:\/\//i, "") || undefined;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(target) || /^[^/\s]+@[^:\s]+:/.test(target)) return undefined;
+  return target;
+};
+
+function databaseWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? databaseWrites(args.slice(at + 1)) : [];
+  }
+  if ((verb === "busybox" || verb === "toybox") && args[0]) return databaseWrites(args);
+  const spec = verb && Object.hasOwn(DATABASE, verb) ? DATABASE[verb]! : undefined;
+  if (!spec) return [];
+  const finish = (targets: (string | undefined)[]) => [...new Set(targets.filter(databaseLiteral))];
+  const shortValues = (spec.shortValues ?? "") + (spec.fileShort ?? "") + (spec.dirShort ?? "");
+  const longValues = new Set([...(spec.longValues ?? []), ...(spec.fileLong ?? []), ...(spec.dirLong ?? [])]);
+  const scan = databaseScan(args, shortValues, longValues, spec.passwordShort);
+  if (scan.long.has("help") || scan.long.has("version") || (spec.helpShort && scan.flags.has("h")) || scan.operands[0] === "help" || scan.operands[0] === "version") return [];
+  switch (spec.mode) {
+    case "file": {
+      if (spec.requireLong && !spec.requireLong.some((name) => scan.long.has(name) || scan.opts.has(name) || scan.operands.includes(name))) return [];
+      if (spec.suppressLong?.some((name) => scan.long.has(name) || scan.opts.has(name))) return [];
+      if (verb === "xfsdump" && scan.flags.has("I")) return [];
+      const targets = [
+        ...(spec.fileShort ? [...spec.fileShort].map((letter) => databaseLast(scan, letter)) : []),
+        ...(spec.fileLong ?? []).map((name) => databaseLast(scan, name)),
+        ...(spec.dirShort ? [...spec.dirShort].map((letter) => databaseLast(scan, letter)) : []),
+        ...(spec.dirLong ?? []).map((name) => databaseLast(scan, name)),
+      ];
+      const found = finish(targets);
+      if (found.length || targets.some((target) => target !== undefined)) return found;
+      if (spec.defaultDir && !spec.suppressDefaultLong?.some((name) => scan.long.has(name))) return [spec.defaultDir];
+      return [];
+    }
+    case "etcd": {
+      if (scan.operands[0] === "snapshot" && scan.operands[1] === "save") return finish([scan.operands[2]]);
+      if (scan.operands[0] === "snapshot" && scan.operands[1] === "restore") return finish([databaseLast(scan, "data-dir")]);
+      if (scan.operands[0] === "defrag") return finish([databaseLast(scan, "data-dir")]);
+      return [];
+    }
+    case "snapshotSave": {
+      const operands: string[] = [];
+      for (let i = 0; i < args.length; i++) {
+        const word = args[i]!;
+        const name = word.split("=")[0]!;
+        if (word.startsWith("-")) {
+          if (!word.includes("=") && spec.valueWords?.includes(name)) i++;
+          continue;
+        }
+        operands.push(word);
+      }
+      const at = operands.indexOf("snapshot");
+      if (at !== -1 && operands[at + 1] === "save") return finish([operands[at + 2]]);
+      return [];
+    }
+    case "restic": {
+      const sub = scan.operands[0];
+      if (!sub) return [];
+      const repo = databaseLocal(databaseLast(scan, "r", "repo"));
+      if (sub === "restore") return finish([databaseLast(scan, "target")]);
+      if (["backup", "init", "prune", "forget", "migrate", "rebuild-index"].includes(sub)) return finish([repo]);
+      return [];
+    }
+    case "borg": {
+      const sub = scan.operands[0];
+      if (!sub) return [];
+      const repoOf = (value: string | undefined) => databaseLocal(value?.split("::")[0]);
+      const repo = repoOf(databaseLast(scan, "repo", "repository")) ?? repoOf(scan.operands[1]);
+      if (sub === "extract") {
+        const members = scan.operands.slice(2);
+        return finish(members.length && members.every(databaseLiteral) ? members : ["."]);
+      }
+      if (sub === "export-tar") return finish([scan.operands[2]]);
+      if (["create", "init", "prune", "compact", "delete", "rename"].includes(sub)) return finish([repo]);
+      return [];
+    }
+    case "duplicity": {
+      const known = ["backup", "restore", "verify", "collection-status", "cleanup", "remove-older-than", "remove-all-but-n-full", "remove-all-inc-of-but-n-full", "full", "incr", "list-current-files"];
+      const sub = known.includes(scan.operands[0] ?? "") ? scan.operands[0] : undefined;
+      const rest = sub ? scan.operands.slice(1) : scan.operands;
+      if (sub === "verify" || sub === "collection-status" || sub === "list-current-files") return [];
+      if (rest.length < 2 && !sub?.startsWith("remove") && sub !== "cleanup") return [];
+      const target = rest[rest.length - 1];
+      return finish([sub === "restore" ? target : databaseLocal(target)]);
+    }
+    case "dar": {
+      if (scan.opts.has("l") || scan.opts.has("t") || scan.opts.has("d")) return [];
+      const created = databaseLast(scan, "c", "C");
+      if (created) return finish([created === "-" ? undefined : `${created}.1.dar`]);
+      if (scan.opts.has("x")) {
+        const dest = databaseLast(scan, "R") ?? ".";
+        const members = scan.opts.get("g") ?? [];
+        return finish(members.length ? members.map((member) => path.join(dest, member)) : [dest]);
+      }
+      return [];
+    }
+    case "kopia": {
+      if (scan.operands[0] === "snapshot" && scan.operands[1] === "restore") return finish([scan.operands[3]]);
+      if (scan.operands[0] === "repository" && scan.operands[1] === "create" && scan.operands[2] === "filesystem") return finish([databaseLast(scan, "path")]);
+      return [];
+    }
+    case "bup": {
+      const sub = scan.operands[0];
+      if (sub === "init" || sub === "save") return finish([databaseLast(scan, "d", "dir")]);
+      if (sub === "restore") return finish([databaseLast(scan, "C") ?? "."]);
+      return [];
+    }
+    case "xfsdump": {
+      if (scan.flags.has("I")) return [];
+      return finish([databaseLast(scan, "f", "file")]);
+    }
+    case "xfsrestore": {
+      if (scan.flags.has("t")) return [];
+      return finish([scan.operands[scan.operands.length - 1]]);
+    }
+    case "sqlite":
+    case "duckdb": {
+      const targets: (string | undefined)[] = [];
+      let database: string | undefined;
+      for (let i = 0; i < args.length; i++) {
+        const word = args[i]!;
+        if ((spec.mode === "duckdb" && word === "-c") || /^-(?:cmd|init|separator|nullvalue|vfs)$/.test(word) || /^--(?:cmd|init|separator|nullvalue|format)$/.test(word)) {
+          const value = args[++i] ?? "";
+          if (word === "-c" || /(?:cmd)$/.test(word)) targets.push(...databaseDotWrites(value, spec.mode, database));
+          continue;
+        }
+        if (word.startsWith("-")) continue;
+        if (word.trimStart().startsWith(".")) { targets.push(...databaseDotWrites(word, spec.mode, database)); continue; }
+        if (database === undefined) database = word;
+      }
+      return finish(targets);
+    }
+    case "liquibase": {
+      const sub = scan.operands.find((word) => ["generate-changelog", "generateChangeLog", "snapshot", "diff-changelog", "diffChangeLog"].includes(word));
+      if (!sub) return [];
+      return finish([databaseLast(scan, "changelog-file", "output-file")]);
+    }
+    case "neo4j": {
+      if (!scan.operands.includes("dump")) return [];
+      return finish([databaseLast(scan, "to-path", "to")]);
+    }
+    case "cockroach": {
+      if (scan.operands[0] === "debug" && scan.operands[1] === "zip") return finish([scan.operands[2]]);
+      if (scan.operands[0] === "gen" && scan.operands[1] === "haproxy") return finish([databaseLast(scan, "out")]);
+      return [];
+    }
+    case "influx": {
+      const operands: string[] = [];
+      for (let i = 0; i < args.length; i++) {
+        const word = args[i]!;
+        const name = word.split("=")[0]!;
+        if (word.startsWith("-")) {
+          if (!word.includes("=") && spec.valueWords?.includes(name)) i++;
+          continue;
+        }
+        operands.push(word);
+      }
+      if (operands[0] === "backup") return finish([operands[operands.length - 1] === "backup" ? undefined : operands[operands.length - 1]]);
+      return [];
+    }
+    default:
+      return [];
+  }
+}
+
+function databaseDotWrites(word: string, mode: DatabaseMode, database: string | undefined): (string | undefined)[] {
+  const parts = word.trim().split(/\s+/).map((part) => part.replace(/^['"]|['"];?$/g, ""));
+  const command = parts[0]?.toLowerCase();
+  if (command === ".output" || command === ".once") return parts[1] ? [parts[1]] : [];
+  if (mode !== "sqlite") return [];
+  if (command === ".backup") return [parts[parts.length - 1] === ".backup" ? undefined : parts[parts.length - 1]];
+  if (command === ".save" || command === ".clone") return [parts[1]];
+  if (command === ".import" || command === ".restore") return [database === ":memory:" ? undefined : database];
+  return [];
+}
+
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...databaseWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
