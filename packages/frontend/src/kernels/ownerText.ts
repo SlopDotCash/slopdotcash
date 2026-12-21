@@ -8,9 +8,8 @@ const AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\d+
 const CURRENCY_AMOUNT = new RegExp(
   String.raw`[$€£¥]\s*\d` +
     String.raw`|\d[\d,.]*\s*[kmb]?\s*(?:usd[tcg]?|dollars?|bucks)\b` +
-    String.raw`|(?<![-\d])(?:${AMOUNT}|\d{2,})\s*[$€£¥]` +
-    String.raw`|(?<!\b(?:version|range)\s)(?<![-\d])\d\s*[$€£¥]` +
-    String.raw`|\busd[tcg]?(?![a-z])\s*\$?\s*(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)\d+)` +
+    String.raw`|(?<!\b(?:version|range)\s)(?<![-\d])(?:${AMOUNT}|\d+)\s*[$€£¥]` +
+    String.raw`|\busd[tcg]?(?![a-z])\s*\$?\s*(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)(?:\d{2,}|\d(?!\s+ways\b)))` +
     String.raw`|\b(?:dollars?|bucks)\s*\$?\s*(?:${AMOUNT}|(?!\d{4}\s+roadmap\b)(?:\d{2,}|\d(?!\s+ways\b)))`,
   "iu",
 );
