@@ -33749,7 +33749,7 @@
     },
     {
       "path": "spec/settlement/maintainerShare.md",
-      "sha256": "d383e60e22c53dcc52c7452e9aed76dc3e993f3e34b77294d02f2de584b2c7af",
+      "sha256": "ab74e91fdb3195971bf142340417763828516287fc71a78ef6bed6c17dfb9623",
       "module": "settlement__maintainerShare",
       "stories": [
         {
@@ -33777,7 +33777,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / The share is a floor of the monthly amount and is split by decisions with ties to the lower account",
-          "line": 85,
+          "line": 88,
           "definitions": [
             "maxShareBasisPoints",
             "basisPointsDivisor",
@@ -33792,7 +33792,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / A change starts with the next UTC month, and a month is proposed only from a complete read",
-          "line": 118,
+          "line": 121,
           "definitions": [
             "SharePhase",
             "DecisionRead",
@@ -33820,7 +33820,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / Rules",
-          "line": 174,
+          "line": 177,
           "definitions": [
             "alwaysShareWithinLimits",
             "stepShareStartsNextMonth",
@@ -33842,7 +33842,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / Simulation samples",
-          "line": 216,
+          "line": 219,
           "definitions": [
             "decided",
             "recordValues",
@@ -33879,11 +33879,11 @@
         },
         {
           "target": "./allocation.md",
-          "line": 91
+          "line": 94
         },
         {
           "target": "./allocation.md",
-          "line": 94
+          "line": 97
         }
       ]
     },
