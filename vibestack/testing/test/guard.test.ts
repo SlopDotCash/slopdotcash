@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites archive and compression tools", () => {
+describe("shellWrites archive and compression tools (spec/contributor/workflow.md: Story: Ship useful work through the project's repository)", () => {
   it("counts the file an archive or compression tool writes, and nothing for a list, test or stdout run", () => {
     expect(shellWrites("tar -cf out.tar src", "/repo")).toEqual(["/repo/out.tar"]);
     expect(shellWrites("tar czf out.tar.gz src", "/repo")).toEqual(["/repo/out.tar.gz"]);
@@ -75,6 +75,9 @@ describe("shellWrites archive and compression tools", () => {
     expect(shellWrites("tar -c src", "/repo")).toEqual([]);
     expect(shellWrites("tar --help", "/repo")).toEqual([]);
     expect(shellWrites("tar --version", "/repo")).toEqual([]);
+    expect(shellWrites("tar --usage", "/repo")).toEqual([]);
+    expect(shellWrites("tar --version -cf out.tar src", "/repo")).toEqual([]);
+    expect(shellWrites("tar --usage -cf out.tar src", "/repo")).toEqual([]);
     expect(shellWrites("bsdtar -cf out.tar src", "/repo")).toEqual(["/repo/out.tar"]);
     expect(shellWrites("bsdtar -xf in.zip -C dest", "/repo")).toEqual(["/repo/dest"]);
     expect(shellWrites("gtar -czf out.tar.gz src", "/repo")).toEqual(["/repo/out.tar.gz"]);
@@ -237,6 +240,9 @@ describe("shellWrites archive and compression tools", () => {
     expect(shellWrites("dar -c backup -R src", "/repo")).toEqual(["/repo/backup.1.dar"]);
     expect(shellWrites("dar -x backup -R dest", "/repo")).toEqual(["/repo/dest"]);
     expect(shellWrites("dar -l backup", "/repo")).toEqual([]);
+    expect(shellWrites("dar --version -c backup -R src", "/repo")).toEqual([]);
+    expect(shellWrites("dar -V -c backup -R src", "/repo")).toEqual([]);
+    expect(shellWrites("dar -h -c backup -R src", "/repo")).toEqual([]);
     expect(shellWrites("pax -w -f out.tar src", "/repo")).toEqual(["/repo/out.tar"]);
     expect(shellWrites("pax -r -f in.tar", "/repo")).toEqual(["/repo"]);
     expect(shellWrites("pax -f in.tar", "/repo")).toEqual([]);

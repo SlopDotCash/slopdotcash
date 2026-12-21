@@ -551,7 +551,7 @@ function archiveWrites(words: string[], dir: string): string[] {
   if (queried && spec.mode !== "tar" && spec.mode !== "dar") return [];
   switch (spec.mode) {
     case "tar": {
-      if (flags.has("help") || flags.has() || flags.has("usage")) return [];
+      if (queried) return [];
       let archive = option("f", "file");
       const rest = [...operands];
       if (archive === undefined && oldStyle.includes("f")) archive = rest.shift();
@@ -653,7 +653,7 @@ function archiveWrites(words: string[], dir: string): string[] {
       return [];
     }
     case "dar": {
-      if (flags.has("help") || flags.has()) return [];
+      if (queried) return [];
       const created = option("c", "create");
       if (created !== undefined) return finish([/\.\d+\.dar$/.test(created) ? created : `${created}.1.dar`]);
       if (option("x", "extract") !== undefined) return finish([dirs.at(-1) ?? "."]);
