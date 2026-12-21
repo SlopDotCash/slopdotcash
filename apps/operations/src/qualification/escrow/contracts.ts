@@ -52,10 +52,12 @@ export function units(value: number): bigint {
 
 /** @throws {never} */
 export function wordValue(hex: string): bigint {
-  return /^0x[0-9a-f]{1,64}$/u.test(hex) ? BigInt(hex) : -1n;
+  const text = hex.trim();
+  return /^0x[0-9a-f]{1,64}$/u.test(text) ? BigInt(text) : -1n;
 }
 
 /** @throws {never} */
 export function chainIdOf(identity: string): bigint {
-  return /^[1-9][0-9]{0,18}$/u.test(identity) ? BigInt(identity) : 0n;
+  const text = identity.trim();
+  return /^[1-9][0-9]{0,18}$/u.test(text) ? BigInt(text) : 0n;
 }
