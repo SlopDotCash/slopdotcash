@@ -971,7 +971,7 @@ function hasDirectPythonFiles(dirPath: string): boolean {
   return false;
 }
 
-function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
+function discoverSrcDirs(root: string, ignoreDirs: readonly string[], excludedDirs: string[] = []): string[] {
   const dirs = new Set<string>();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
@@ -999,8 +999,126 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
     if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
       try {
-        const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
+        const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8").replace(/^([ \t]*)(?:"(members|exclude)"|'(members|exclude)')([ \t]*=)/gm, "$1$2$3$4");
+        const uvExcluded = new Set<string>();
+        const uvDottedKey = (name: string): string => `(?:workspace|"workspace"|'workspace')\\s*\\.\\s*(?:${name}|"${name}"|'${name}')`;
+        const uvHeader = /^\[\s*(?:tool|\"tool\"|'tool')\s*\.\s*(?:uv|\"uv\"|'uv')\s*\.\s*(?:workspace|\"workspace\"|'workspace')\s*\]$/;
+        const uvToolHeader = /^\[\s*(?:tool|\"tool\"|'tool')\s*\.\s*(?:uv|\"uv\"|'uv')\s*\]$/;
+        const uvToolOnlyHeader = /^\[\s*(?:tool|"tool"|'tool')\s*\]$/;
+        const uvInline = (name: string): string[] => {
+          const out: string[] = [];
+          const tableBody = (text: string, brace: number): string | undefined => {
+            let depth = 0;
+            let quote = "";
+            for (let i = brace; i < text.length; i++) {
+              const ch = text[i]!;
+              if (quote) {
+                if (quote === '"' && ch === "\\") i++;
+                else if (ch === quote) quote = "";
+              } else if (ch === '"' || ch === "'") quote = ch;
+              else if (ch === "{") depth++;
+              else if (ch === "}" && --depth === 0) return text.slice(brace + 1, i);
+            }
+            return undefined;
+          };
+          const masked = (body: string): string => {
+            let result = "";
+            let depth = 0;
+            let quote = "";
+            let blank = false;
+            for (let i = 0; i < body.length; i++) {
+              const ch = body[i]!;
+              if (quote) {
+                if (quote === '"' && ch === "\\" && i + 1 < body.length) { result += depth > 0 || blank ? "  " : body.slice(i, i + 2); i++; }
+                else { const closing = ch === quote; if (closing) quote = ""; result += depth > 0 || (blank && !closing) ? " " : ch; }
+              } else if (ch === '"' || ch === "'") {
+                quote = ch;
+                let content = "";
+                for (let j = i + 1; j < body.length && body[j] !== ch; j++) { if (ch === '"' && body[j] === "\\") j++; else content += body[j]; }
+                blank = !["members", "exclude", "workspace", "uv", "tool"].includes(content);
+                result += depth > 0 ? " " : ch;
+              }
+              else if (ch === "{") { depth++; result += ch; }
+              else if (ch === "}") { depth--; result += ch; }
+              else result += depth > 0 ? (ch === "\n" ? ch : " ") : ch;
+            }
+            return result;
+          };
+          const childTable = (body: string, key: string): string | undefined => {
+            const start = new RegExp(`(?:^|,)\\s*(?:${key}|"${key}"|'${key}')\\s*=\\s*\\{`).exec(masked(body));
+            return start ? tableBody(body, start.index + start[0].length - 1) : undefined;
+          };
+          const arrayValues = (body: string): void => {
+            const start = new RegExp(`(?:^|,)\\s*(?:${name}|"${name}"|'${name}')\\s*=\\s*\\[`).exec(masked(body));
+            if (!start) return;
+            let depth = 0;
+            let quote = "";
+            const from = start.index + start[0].length - 1;
+            for (let i = from; i < body.length; i++) {
+              const ch = body[i]!;
+              if (quote) {
+                if (quote === '"' && ch === "\\") i++;
+                else if (ch === quote) quote = "";
+              } else if (ch === '"' || ch === "'") quote = ch;
+              else if (ch === "[") depth++;
+              else if (ch === "]" && --depth === 0) {
+                for (const m of body.slice(from + 1, i).matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'/g)) out.push(m[1] ?? m[2]!);
+                return;
+              }
+            }
+          };
+          let section: string | null = null;
+          for (const line of pyText.split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (trimmed.startsWith("[")) {
+              const header = trimmed.replace(/\s*#.*$/, "");
+              section = uvToolHeader.test(header) ? "tool.uv" : uvToolOnlyHeader.test(header) ? "tool" : "other";
+              continue;
+            }
+            const start = section === null
+              ? /^(?:tool|"tool"|'tool')\s*=\s*\{/.exec(trimmed)
+              : section === "tool" ? /^(?:uv|"uv"|'uv')\s*=\s*\{/.exec(trimmed)
+              : section === "tool.uv" ? /^(?:workspace|"workspace"|'workspace')\s*=\s*\{/.exec(trimmed)
+              : null;
+            if (!start) continue;
+            let body = tableBody(trimmed, start[0].length - 1);
+            if (body === undefined) continue;
+            if (section === null) body = childTable(body, "uv");
+            if (body !== undefined && section !== "tool.uv") body = childTable(body, "workspace");
+            if (body !== undefined) arrayValues(body);
+          }
+          return out;
+        };
+        const uvRootText = "[tool.uv.workspace]\n" + pyText.split(/^[ \t]*\[/m)[0]!;
+        const uvFullDottedKey = (name: string): string => `(?:uv|"uv"|'uv')\\s*\\.\\s*${uvDottedKey(name)}`;
+        const uvRootDottedKey = (name: string): string => `(?:tool|"tool"|'tool')\\s*\\.\\s*${uvFullDottedKey(name)}`;
+        for (const pat of [...parseTomlStringArray(pyText, uvHeader, "exclude"), ...parseTomlStringArray(pyText, uvToolHeader, uvDottedKey("exclude")), ...parseTomlStringArray(pyText, uvToolOnlyHeader, uvFullDottedKey("exclude")), ...parseTomlStringArray(uvRootText, uvHeader, uvRootDottedKey("exclude")), ...uvInline("exclude")]) {
+          const cleanPat = pat.trim();
+          if (!cleanPat || cleanPat.startsWith("/") || cleanPat.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(cleanPat) || cleanPat.split("/").includes("..")) continue;
+          for (const expanded of expandWorkspacePattern(absBase, cleanPat)) {
+            if (expanded === "." || (!expanded.startsWith("/") && !expanded.split("/").includes(".."))) uvExcluded.add(expanded);
+          }
+        }
+        for (const ex of uvExcluded) {
+          if (ex !== ".") excludedDirs.push(`${prefix}${ex}`);
+        }
+        const uvDirs: string[] = [];
+        const uvSeen = new Set<string>();
+        let canonicalBase = absBase;
+        try { canonicalBase = fs.realpathSync(absBase); } catch { }
+        for (const pat of [...parseTomlStringArray(pyText, uvHeader, "members"), ...parseTomlStringArray(pyText, uvToolHeader, uvDottedKey("members")), ...parseTomlStringArray(pyText, uvToolOnlyHeader, uvFullDottedKey("members")), ...parseTomlStringArray(uvRootText, uvHeader, uvRootDottedKey("members")), ...uvInline("members")]) {
+          for (const memberDir of expandWorkspacePattern(absBase, pat)) {
+            if (memberDir === "." || uvSeen.has(memberDir) || uvExcluded.has(memberDir) || [...uvExcluded].some((ex) => memberDir.startsWith(`${ex}/`))) continue;
+            if (!fs.existsSync(path.join(absBase, memberDir, "pyproject.toml"))) continue;
+            let realMember: string;
+            try { realMember = fs.realpathSync(path.join(absBase, memberDir)); } catch { continue; }
+            if (realMember !== canonicalBase && !realMember.startsWith(`${canonicalBase}${path.sep}`)) continue;
+            uvSeen.add(memberDir);
+            uvDirs.push(memberDir);
+          }
+        }
         for (const pkg of [
+          ...uvDirs,
           ...parseTomlStringArray(pyText, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
@@ -1603,9 +1721,13 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
     ...(options?.ignoreDirs ?? []).map((d) => normalizeRelPosix(d.trim())).filter(Boolean),
   ];
 
-  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs);
+  const excludedDirs: string[] = [];
+  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs, excludedDirs);
   const rawFiles: string[] = [];
-  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, ignoreDirs, rawFiles);
+  for (const dir of scanDirs) {
+    const normDir = normalizeRelPosix(dir);
+    walkSourceFiles(resolvedRoot, dir, [...ignoreDirs, ...excludedDirs.filter((ex) => normalizeRelPosix(ex) !== normDir)], rawFiles);
+  }
   const files = [...new Set(rawFiles)].sort();
 
   const byService = new Map<string, ExternalServiceReference[]>();
