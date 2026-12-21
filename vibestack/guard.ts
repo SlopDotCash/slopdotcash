@@ -273,11 +273,339 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+type ArchiveMode = "tar" | "zip" | "unzip" | "seven" | "rar" | "compress" | "jar" | "ar" | "cpio" | "extractDir" | "dpkg" | "mksquashfs" | "unsquashfs" | "iso" | "ditto" | "zipnote" | "ranlib";
+
+interface ArchiveSpec {
+  mode: ArchiveMode;
+  ext?: string;
+  strip?: [RegExp, string][];
+  decompress?: boolean;
+}
+
+const archiveTable = (spec: ArchiveSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const ARCHIVE: Record<string, ArchiveSpec> = {
+  ...archiveTable({ mode: "tar" }, ["tar", "gtar", "bsdtar"]),
+  ...archiveTable({ mode: "zip" }, ["zip"]),
+  ...archiveTable({ mode: "unzip" }, ["unzip"]),
+  ...archiveTable({ mode: "seven" }, ["7z", "7za", "7zr", "7zz"]),
+  ...archiveTable({ mode: "rar" }, ["rar", "unrar"]),
+  ...archiveTable({ mode: "compress", ext: ".gz", strip: [[/\.tgz$/i, ".tar"], [/\.(?:gz|z)$/i, ""], [/-gz$/i, ""]] }, ["gzip", "pigz", "zopfli"]),
+  ...archiveTable({ mode: "compress", ext: ".gz", decompress: true, strip: [[/\.tgz$/i, ".tar"], [/\.(?:gz|z)$/i, ""], [/-gz$/i, ""]] }, ["gunzip", "ungzip", "unpigz"]),
+  ...archiveTable({ mode: "compress", ext: ".bz2", strip: [[/\.tbz2?$/i, ".tar"], [/\.bz2?$/i, ""]] }, ["bzip2", "pbzip2", "lbzip2"]),
+  ...archiveTable({ mode: "compress", ext: ".bz2", decompress: true, strip: [[/\.tbz2?$/i, ".tar"], [/\.bz2?$/i, ""]] }, ["bunzip2", "unbzip2"]),
+  ...archiveTable({ mode: "compress", ext: ".xz", strip: [[/\.txz$/i, ".tar"], [/\.xz$/i, ""]] }, ["xz", "pixz"]),
+  ...archiveTable({ mode: "compress", ext: ".xz", decompress: true, strip: [[/\.txz$/i, ".tar"], [/\.xz$/i, ""]] }, ["unxz"]),
+  ...archiveTable({ mode: "compress", ext: ".zst", strip: [[/\.zst$/i, ""]] }, ["zstd"]),
+  ...archiveTable({ mode: "compress", ext: ".zst", decompress: true, strip: [[/\.zst$/i, ""]] }, ["unzstd"]),
+  ...archiveTable({ mode: "compress", ext: ".lz4", strip: [[/\.lz4$/i, ""]] }, ["lz4"]),
+  ...archiveTable({ mode: "compress", ext: ".lz4", decompress: true, strip: [[/\.lz4$/i, ""]] }, ["unlz4"]),
+  ...archiveTable({ mode: "compress", ext: ".lzma", strip: [[/\.tlz$/i, ".tar"], [/\.lzma$/i, ""]] }, ["lzma"]),
+  ...archiveTable({ mode: "compress", ext: ".lzma", decompress: true, strip: [[/\.tlz$/i, ".tar"], [/\.lzma$/i, ""]] }, ["unlzma"]),
+  ...archiveTable({ mode: "compress", ext: ".Z", strip: [[/\.Z$/, ""]] }, ["compress"]),
+  ...archiveTable({ mode: "compress", ext: ".Z", decompress: true, strip: [[/\.Z$/, ""]] }, ["uncompress"]),
+  ...archiveTable({ mode: "compress", ext: ".br", strip: [[/\.br$/i, ""]] }, ["brotli"]),
+  ...archiveTable({ mode: "compress", ext: ".lz", strip: [[/\.lz$/i, ""]] }, ["lzip", "plzip"]),
+  ...archiveTable({ mode: "compress", ext: ".lz", decompress: true, strip: [[/\.lz$/i, ""]] }, ["unlzip"]),
+  ...archiveTable({ mode: "compress", ext: ".lzo", strip: [[/\.lzo$/i, ""]] }, ["lzop"]),
+  ...archiveTable({ mode: "compress", ext: ".rz", strip: [[/\.rz$/i, ""]] }, ["rzip"]),
+  ...archiveTable({ mode: "compress", ext: ".lrz", strip: [[/\.lrz$/i, ""]] }, ["lrzip"]),
+  ...archiveTable({ mode: "jar" }, ["jar"]),
+  ...archiveTable({ mode: "ar" }, ["ar"]),
+  ...archiveTable({ mode: "ranlib" }, ["ranlib"]),
+  ...archiveTable({ mode: "cpio" }, ["cpio"]),
+  ...archiveTable({ mode: "extractDir" }, ["cabextract", "unar"]),
+  ...archiveTable({ mode: "dpkg" }, ["dpkg-deb"]),
+  ...archiveTable({ mode: "mksquashfs" }, ["mksquashfs"]),
+  ...archiveTable({ mode: "unsquashfs" }, ["unsquashfs"]),
+  ...archiveTable({ mode: "iso" }, ["mkisofs", "genisoimage", "xorrisofs"]),
+  ...archiveTable({ mode: "ditto" }, ["ditto"]),
+  ...archiveTable({ mode: "zipnote" }, ["zipnote"]),
+};
+
+interface ArchiveScan {
+  operands: string[];
+  flags: Set<string>;
+  long: Set<string>;
+  opts: Map<string, string[]>;
+  at: Map<string, number>;
+}
+
+function archiveScan(args: string[], shortValues: string, longValues: Set<string>, multiValues = ""): ArchiveScan {
+  const scan: ArchiveScan = { operands: [], flags: new Set(), long: new Set(), opts: new Map(), at: new Map() };
+  const put = (key: string, value: string, index: number) => {
+    scan.opts.set(key, [...(scan.opts.get(key) ?? []), value]);
+    if (!scan.at.has(key)) scan.at.set(key, index);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest || word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1), i);
+      else if (longValues.has(name) && args[i + 1] !== undefined) put(name, args[++i]!, i - 1);
+      else scan.long.add(name);
+      continue;
+    }
+    const cluster = word.slice(1);
+    for (let j = 0; j < cluster.length; j++) {
+      const letter = cluster[j]!;
+      if (multiValues.includes(letter)) {
+        const attached = cluster.slice(j + 1);
+        if (attached) put(letter, attached, i);
+        while (args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) put(letter, args[++i]!, i);
+        break;
+      }
+      if (shortValues.includes(letter)) {
+        const attached = cluster.slice(j + 1).replace(/^=/, "");
+        if (attached) put(letter, attached, i);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!, i - 1);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const archiveLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/[$`*?[\]]/.test(target);
+const archiveLast = (scan: ArchiveScan, ...keys: string[]) => {
+  for (const key of keys) {
+    const values = scan.opts.get(key);
+    if (values?.length) return values[values.length - 1];
+  }
+  return undefined;
+};
+const archiveUnder = (dest: string | undefined, members: string[]) => {
+  const literal = members.filter(archiveLiteral);
+  if (literal.length && literal.length === members.length) return literal.map((member) => (dest ? path.join(dest, member) : member));
+  return [dest ?? "."];
+};
+const archiveWithExt = (name: string, ext: string) => (path.basename(name).includes(".") ? name : name + ext);
+
+function archiveWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? archiveWrites(args.slice(at + 1)) : [];
+  }
+  if ((verb === "busybox" || verb === "toybox") && args[0]) return archiveWrites(args);
+  const spec = verb ? ARCHIVE[verb] : undefined;
+  if (!spec) return [];
+  const finish = (targets: (string | undefined)[]) => [...new Set(targets.filter(archiveLiteral))];
+  switch (spec.mode) {
+    case "tar": {
+      let scanArgs = args;
+      const old = args[0] && /^[a-zA-Z]+$/.test(args[0]) && /[cxtrudA]/.test(args[0]) ? args[0] : undefined;
+      if (old) {
+        const valued = [...old].filter((letter) => "fbLVTCI".includes(letter));
+        scanArgs = [...[...old].filter((letter) => !"fbLVTCI".includes(letter)).map((letter) => `-${letter}`)];
+        let at = 1;
+        for (const letter of valued) scanArgs.push(`-${letter}`, args[at++] ?? "");
+        scanArgs.push(...args.slice(at));
+      }
+      const scan = archiveScan(scanArgs, "fbLVTCI", new Set(["file", "directory", "files-from", "exclude", "transform", "use-compress-program", "format", "owner", "group", "mode", "blocking-factor", "tape-length", "label", "strip-components", "checkpoint-action", "warning", "sort", "mtime", "owner-map", "group-map", "pax-option", "acls", "selinux", "xattrs"]));
+      if (scan.long.has("help") || scan.long.has("version") || scan.long.has("list") || scan.long.has("diff") || scan.long.has("compare") || scan.flags.has("t") || scan.flags.has("d")) return [];
+      const archive = archiveLast(scan, "f", "file");
+      const dest = archiveLast(scan, "C", "directory");
+      if (scan.flags.has("x") || scan.long.has("extract") || scan.long.has("get")) {
+        if (scan.flags.has("O") || scan.long.has("to-stdout")) return [];
+        const oneTop = scan.opts.has("one-top-level") ? archiveLast(scan, "one-top-level") : scan.long.has("one-top-level") && archive ? path.basename(archive).replace(/\.tar(?:\..*)?$/i, "").replace(/\.(?:tgz|tbz2?|txz|tlz)$/i, "") : undefined;
+        return finish(archiveUnder(oneTop ? (dest ? path.join(dest, oneTop) : oneTop) : dest, scan.operands));
+      }
+      if (!(scan.flags.has("c") || scan.flags.has("r") || scan.flags.has("u") || scan.flags.has("A") || scan.long.has("create") || scan.long.has("append") || scan.long.has("update") || scan.long.has("concatenate") || scan.long.has("delete"))) return [];
+      if (!archive || /^[^\s/:]+:/.test(archive)) return [];
+      const chdirFirst = dest && (scan.at.get("C") ?? scan.at.get("directory") ?? Infinity) < (scan.at.get("f") ?? scan.at.get("file") ?? Infinity);
+      return finish([chdirFirst && !path.isAbsolute(archive) ? path.join(dest, archive) : archive]);
+    }
+    case "zip": {
+      const scan = archiveScan(args, "bOPns", new Set(["out", "password", "suffixes", "split-size", "temp-path", "logfile-path"]), "xit");
+      if (scan.long.has("help") || scan.long.has("version") || scan.flags.has("T")) return [];
+      const archive = scan.operands[0];
+      if (!archive) return [];
+      return finish([archiveWithExt(archive, ".zip"), archiveLast(scan, "O", "out")]);
+    }
+    case "unzip": {
+      const scan = archiveScan(args, "dPOI", new Set(["password"]), "x");
+      if (scan.long.has("help") || scan.long.has("version") || [..."lvtpcZ"].some((letter) => scan.flags.has(letter))) return [];
+      if (!scan.operands[0]) return [];
+      return finish(archiveUnder(archiveLast(scan, "d"), scan.operands.slice(1)));
+    }
+    case "seven": {
+      const command = args.find((word) => !word.startsWith("-"));
+      if (!command || !"audxern".includes(command)) return [];
+      let dest: string | undefined;
+      const operands: string[] = [];
+      for (const word of args) {
+        if (word === command && !operands.length) continue;
+        if (word.startsWith("-")) {
+          if (word.startsWith("-o") && word.length > 2) dest = word.slice(2);
+          if (word === "-so") return [];
+          continue;
+        }
+        operands.push(word);
+      }
+      const archive = operands[0];
+      if (!archive) return [];
+      if (command === "x" || command === "e") return finish(archiveUnder(dest, operands.slice(1)));
+      return finish([command === "a" || command === "u" ? archiveWithExt(archive, ".7z") : archive]);
+    }
+    case "rar": {
+      const command = args.find((word) => !word.startsWith("-"));
+      if (!command || !["a", "u", "f", "m", "d", "rn", "x", "e"].includes(command)) return [];
+      let dest: string | undefined;
+      let appendName = false;
+      const operands: string[] = [];
+      for (const word of args) {
+        if (word === command && !operands.length) continue;
+        if (word.startsWith("-")) {
+          if (word.startsWith("-op") && word.length > 3) dest = word.slice(3);
+          if (word === "-ad") appendName = true;
+          continue;
+        }
+        operands.push(word);
+      }
+      const archive = operands[0];
+      if (!archive) return [];
+      if (command === "x" || command === "e") {
+        const rest = operands.slice(1);
+        const trailing = rest.length && rest[rest.length - 1]!.endsWith("/") ? rest.pop() : undefined;
+        const base = dest ?? trailing;
+        const named = appendName ? path.basename(archive).replace(/\.[^.]*$/, "") : undefined;
+        return finish(archiveUnder(base && named ? path.join(base, named) : base ?? named, rest));
+      }
+      return finish([["a", "u", "f", "m"].includes(command) ? archiveWithExt(archive, ".rar") : archive]);
+    }
+    case "compress": {
+      const scan = archiveScan(args, "SoTpB", new Set(["suffix", "output", "output-dir-flat", "format", "threads", "processes", "block-size", "dictionary"]));
+      if (scan.flags.has("c") || scan.flags.has("t") || scan.flags.has("l") || scan.flags.has("h") || scan.flags.has("V") || scan.long.has("stdout") || scan.long.has("test") || scan.long.has("list") || scan.long.has("help") || scan.long.has("version")) return [];
+      const output = archiveLast(scan, "o", "output");
+      if (output) return finish([output]);
+      const decompress = spec.decompress || scan.flags.has("d") || scan.long.has("decompress") || scan.long.has("uncompress");
+      const suffix = archiveLast(scan, "S", "suffix");
+      const flat = archiveLast(scan, "output-dir-flat");
+      const targets = scan.operands.filter((file) => file !== "-").map((file) => {
+        let target: string | undefined;
+        if (decompress) {
+          if (suffix && file.endsWith(suffix)) target = file.slice(0, -suffix.length);
+          else for (const [pattern, replacement] of spec.strip ?? []) if (pattern.test(file)) { target = file.replace(pattern, replacement); break; }
+        } else target = file + (suffix ?? spec.ext ?? "");
+        return target && flat ? path.join(flat, path.basename(target)) : target;
+      });
+      return finish(targets);
+    }
+    case "jar": {
+      let mode = "";
+      let archive: string | undefined;
+      const members: string[] = [];
+      for (let i = 0; i < args.length; i++) {
+        const word = args[i]!;
+        if (word.startsWith("--")) {
+          const [name, value] = word.slice(2).split("=", 2) as [string, string | undefined];
+          if (["create", "extract", "update", "list"].includes(name)) mode = name[0]!;
+          else if (name === "file") archive = value ?? args[++i];
+          else if (["main-class", "manifest", "module-version", "release"].includes(name) && value === undefined) i++;
+          continue;
+        }
+        if (word.startsWith("-") || (i === 0 && /^[a-zA-Z0]+$/.test(word))) {
+          const cluster = word.replace(/^-/, "");
+          for (let j = 0; j < cluster.length; j++) {
+            const letter = cluster[j]!;
+            if ("cxut".includes(letter)) mode = letter;
+            else if (letter === "f") archive = cluster.slice(j + 1) || args[++i];
+            else if ("emC".includes(letter)) { if (!cluster.slice(j + 1)) i++; break; }
+          }
+          continue;
+        }
+        members.push(word);
+      }
+      if (mode === "t" || !mode) return [];
+      if (mode === "x") return finish(archiveUnder(undefined, members));
+      return finish([archive]);
+    }
+    case "ar": {
+      const bundle = args[0]?.replace(/^-/, "") ?? "";
+      if (!/^[a-zA-Z]+$/.test(bundle) || bundle.includes("t") || bundle.includes("p")) return [];
+      const rest = args.slice(1).filter((word) => !word.startsWith("-"));
+      if (!rest[0]) return [];
+      if (bundle.includes("x")) return finish(archiveUnder(undefined, rest.slice(1)));
+      return /[rqdm]/.test(bundle) ? finish([rest[0]]) : [];
+    }
+    case "ranlib": {
+      const scan = archiveScan(args, "", new Set());
+      if (scan.flags.has("h") || scan.flags.has("V") || scan.long.has("help") || scan.long.has("version")) return [];
+      return finish(scan.operands);
+    }
+    case "cpio": {
+      const scan = archiveScan(args, "OIFHD", new Set(["file", "format", "directory", "owner", "rsh-command"]));
+      if (scan.long.has("help") || scan.long.has("version") || scan.long.has("to-stdout")) return [];
+      if (scan.flags.has("o") || scan.long.has("create")) return finish([archiveLast(scan, "O", "F", "file")]);
+      if (scan.flags.has("p") || scan.long.has("pass-through")) return finish([scan.operands[scan.operands.length - 1]]);
+      if (scan.flags.has("i") || scan.long.has("extract")) {
+        if (scan.flags.has("t") || scan.long.has("list")) return [];
+        return finish(archiveUnder(archiveLast(scan, "D", "directory"), scan.operands));
+      }
+      return [];
+    }
+    case "extractDir": {
+      const scan = archiveScan(args, "dFo", new Set(["output-directory", "filter", "encoding"]));
+      if (scan.flags.has("l") || scan.flags.has("t") || scan.long.has("list") || scan.long.has("help") || scan.long.has("version")) return [];
+      if (!scan.operands[0]) return [];
+      return finish([archiveLast(scan, "d", "o", "output-directory") ?? "."]);
+    }
+    case "dpkg": {
+      const scan = archiveScan(args, "", new Set());
+      if (scan.flags.has("x") || scan.flags.has("X") || scan.long.has("extract") || scan.long.has("vextract")) return finish([scan.operands[1]]);
+      if (scan.flags.has("b") || scan.long.has("build")) return finish([scan.operands[1] ?? (scan.operands[0] ? `${scan.operands[0]}.deb` : undefined)]);
+      return [];
+    }
+    case "mksquashfs": {
+      const valued = new Set(["-comp", "-b", "-processors", "-p", "-ef", "-root-becomes", "-sort", "-exclude-file", "-action"]);
+      const operands: string[] = [];
+      for (let i = 0; i < args.length; i++) {
+        if (valued.has(args[i]!)) i++;
+        else if (!args[i]!.startsWith("-")) operands.push(args[i]!);
+      }
+      if (args.includes("-version") || operands.length < 2) return [];
+      return finish([operands[operands.length - 1]]);
+    }
+    case "unsquashfs": {
+      const scan = archiveScan(args, "d", new Set(["dest"]));
+      if (scan.flags.has("s") || scan.flags.has("l") || scan.long.has("stat") || scan.long.has("help") || scan.long.has("version") || args.includes("-ll") || args.includes("-stat")) return [];
+      if (!scan.operands[0]) return [];
+      return finish([archiveLast(scan, "d", "dest") ?? "squashfs-root"]);
+    }
+    case "iso": {
+      const scan = archiveScan(args, "o", new Set(["output", "volid", "appid", "publisher", "preparer", "sysid", "abstract", "biblio", "copyright", "exclude-list", "path-list", "graft-points"]));
+      if (scan.long.has("help") || scan.long.has("version")) return [];
+      return finish([archiveLast(scan, "o", "output")]);
+    }
+    case "ditto": {
+      const scan = archiveScan(args, "", new Set(["arch", "rsrc"]));
+      if (!(scan.flags.has("c") || scan.flags.has("x"))) return [];
+      return finish([scan.operands[1]]);
+    }
+    case "zipnote": {
+      const scan = archiveScan(args, "", new Set());
+      return scan.flags.has("w") ? finish([scan.operands[0]]) : [];
+    }
+    default:
+      return [];
+  }
+}
+
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file an archive or compression tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...archiveWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
