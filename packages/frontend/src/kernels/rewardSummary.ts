@@ -70,12 +70,13 @@ export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "
 /** @throws {never} */
 export function cardPolicy(project: CardProject, monthlyCapMinor: bigint = project.reward.monthlyCapMinor): CardPolicy {
   const { status, reward, securityBounty } = project;
+  const bountyMode = securityBounty ? bountyModes[securityBounty.rewardMode.trim().toLowerCase() as SecurityBounty["rewardMode"]] : undefined;
   return {
-    reward: reward.kind === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
+    reward: reward.kind.trim().toLowerCase() === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
     monthlyCapPositive: monthlyCapMinor > 0n,
-    bounty: securityBounty ? bountyModes[securityBounty.rewardMode] : "NoBounty",
-    bountyOpen: securityBounty !== undefined && securityBountyStatusAt(securityBounty) === "open",
-    active: status === "active",
+    bounty: bountyMode ?? "NoBounty",
+    bountyOpen: securityBounty !== undefined && bountyMode !== undefined && securityBountyStatusAt({ ...securityBounty, status: securityBounty.status.trim().toLowerCase() as SecurityProgramStatus }) === "open",
+    active: status.trim().toLowerCase() === "active",
   };
 }
 
