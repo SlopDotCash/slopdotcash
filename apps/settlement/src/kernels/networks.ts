@@ -90,7 +90,8 @@ export function isNetworkKey(value: string): value is NetworkKey {
 
 /** @throws {never} */
 export function networkKeyOf(service: ServiceNetwork): NetworkKey | undefined {
-  return keys.find((key) => NETWORKS[key].service === service);
+  const wanted = service.trim().toLowerCase();
+  return wanted === "" ? undefined : keys.find((key) => NETWORKS[key].service.toLowerCase() === wanted);
 }
 
 export const CHAINS: readonly Chain[] = [...new Set(keys.map((key) => NETWORKS[key].chain))];
