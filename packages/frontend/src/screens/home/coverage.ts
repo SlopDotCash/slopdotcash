@@ -12,7 +12,11 @@ export function projectCoverage({ pool, deployments, vaults, networkPays }: {
   vaults: ReadonlyArray<FundingVault>;
   networkPays: (network: string) => boolean;
 }): Coverage {
-  const free = new Map(vaults.map((vault) => [vaultKey(vault.network, vault.vault), vault.freeBalance] as const));
+  const free = new Map<string, bigint | null>();
+  for (const vault of vaults) {
+    const key = vaultKey(vault.network, vault.vault);
+    if ((free.get(key) ?? null) === null) free.set(key, vault.freeBalance);
+  }
   const recorded = new Set(deployments.filter((deployment) => networkPays(deployment.network)).map((deployment) => vaultKey(deployment.network, deployment.vault)));
   return monthsCovered(pool.monthlyPool, pool.amount, [...recorded].map((key) => {
     const balance = free.get(key) ?? null;
