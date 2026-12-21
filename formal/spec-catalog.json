@@ -22120,7 +22120,7 @@
     },
     {
       "path": "spec/points/authorship.md",
-      "sha256": "2077573e21d3234585086ded952be4c056eee9c7799b5d4398697790ccb14a08",
+      "sha256": "b18fff2f7131401a87402e3e0839d8607cf4a216a7a94403dfe387b30f02a5b4",
       "module": "points__authorship",
       "stories": [
         {
@@ -22129,7 +22129,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove",
-          "line": 390
+          "line": 399
         }
       ],
       "rules": [
@@ -22192,7 +22192,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A branch its merger rewrote keeps the pull request author's credit",
-          "line": 142,
+          "line": 151,
           "definitions": [
             "rewrittenBy",
             "creditedCommitAuthor",
@@ -22204,7 +22204,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Only accepted unique commits contribute line weight, a merge only through its one merge resolution",
-          "line": 170,
+          "line": 179,
           "definitions": [
             "creditedElsewhere",
             "canObserveAcceptance",
@@ -22220,7 +22220,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A late author link repairs a credited fallback by an appended correction",
-          "line": 202,
+          "line": 211,
           "definitions": [
             "canRepair",
             "repair",
@@ -22244,7 +22244,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A fresh complete re-read resolves a held conflict",
-          "line": 238,
+          "line": 247,
           "definitions": [
             "canReread",
             "reread"
@@ -22252,7 +22252,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Recipient line weights sum additions plus deletions over claimed commit paths",
-          "line": 252,
+          "line": 261,
           "definitions": [
             "PathClaim",
             "LineTally",
@@ -22277,7 +22277,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A joint assessment credits a retained copy to its original author, a verified repair to its accepted author, and holds an unverified repair",
-          "line": 310,
+          "line": 319,
           "definitions": [
             "RetainedCopy",
             "CopyCredit",
@@ -22298,7 +22298,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Simulation samples exercise linked, unlinked, conflicting and ineligible evidence",
-          "line": 364,
+          "line": 373,
           "definitions": [
             "actorValues",
             "kindValues",
@@ -22315,7 +22315,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census",
-          "line": 397,
+          "line": 406,
           "definitions": [
             "CreditSelection",
             "requiresNativeTextProof",
@@ -22332,7 +22332,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review",
-          "line": 475,
+          "line": 484,
           "definitions": [
             "ownsAcceptedOrdinaryCommit",
             "usesEarlierOwners",
@@ -22389,7 +22389,7 @@
         },
         {
           "target": "./allocation.md",
-          "line": 327
+          "line": 336
         }
       ]
     },
@@ -27012,7 +27012,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "0a25f8032495d435e7bf6bb8dd25a44c2d59491b69d320957edc2183cae4b6e0",
+      "sha256": "c92aeeeb7a639ec5ac1da602656235abe6871c0151485161958bf794cdd4e66e",
       "module": "points__window",
       "stories": [
         {
@@ -27021,7 +27021,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on",
-          "line": 327
+          "line": 329
         }
       ],
       "rules": [
@@ -27117,7 +27117,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch",
-          "line": 237,
+          "line": 239,
           "definitions": [
             "assemblyHoldInMonth",
             "lawUnheldNeverReported",
@@ -27130,7 +27130,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / The snapshot lists every item a full or delta collection left out, with each month it could count in",
-          "line": 273,
+          "line": 275,
           "definitions": [
             "monthlyReadHeld",
             "lawASettledReadHoldsNothing",
@@ -27139,7 +27139,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 310,
+          "line": 312,
           "definitions": [
             "base",
             "eValues",
@@ -27152,7 +27152,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on / An external prize's event standing is stored once, after its deadline and on complete data, and never changes",
-          "line": 333,
+          "line": 335,
           "definitions": [
             "StandingStep",
             "standingRatingWait",
@@ -27185,12 +27185,16 @@
           "line": 79
         },
         {
+          "target": "./authorship.md",
+          "line": 192
+        },
+        {
           "target": "../backend/projects.md",
-          "line": 337
+          "line": 339
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 339
+          "line": 341
         }
       ]
     },
@@ -34142,7 +34146,7 @@
     },
     {
       "path": "spec/settlement/monthPledges.md",
-      "sha256": "da6329c4677abdeb15bd9105bb24977a575320ac340c039632e2306f563ad271",
+      "sha256": "04680f02eeade99c2cf18538a17744d14c2497fc29790466fd5a55e1c9ed67c3",
       "module": "settlement__monthPledges",
       "stories": [
         {
@@ -34155,7 +34159,7 @@
         },
         {
           "heading": "Story: The owner locks months and anyone releases a lapsed lock",
-          "line": 203
+          "line": 206
         }
       ],
       "rules": [
@@ -34236,7 +34240,7 @@
         },
         {
           "heading": "Story: The owner locks months and anyone releases a lapsed lock / A lock covers 1, 3, 6 or 12 months from the current UTC month at one positive amount",
-          "line": 205,
+          "line": 208,
           "definitions": [
             "lockMonthCounts",
             "validLockRequest",
@@ -34245,7 +34249,7 @@
         },
         {
           "heading": "Story: The owner locks months and anyone releases a lapsed lock / A lock plan refuses a vault that is not ordinary or not migrated and a month it would lower, and plans the months not open or below the amount",
-          "line": 221,
+          "line": 224,
           "definitions": [
             "LockRefusal",
             "readRefusal",
@@ -34260,7 +34264,7 @@
         },
         {
           "heading": "Story: The owner locks months and anyone releases a lapsed lock / A release needs an open pledge, and closing a pledge account needs a closed one",
-          "line": 256,
+          "line": 259,
           "definitions": [
             "canPlanRelease",
             "canPlanClosePledge"
@@ -34268,7 +34272,7 @@
         },
         {
           "heading": "Story: The owner locks months and anyone releases a lapsed lock / A withdrawal review refuses to take funds the open pledges hold",
-          "line": 273,
+          "line": 276,
           "definitions": [
             "withdrawTakesPledgedFunds"
           ]
@@ -34309,7 +34313,7 @@
         },
         {
           "target": "../contracts/ledger.md",
-          "line": 260
+          "line": 263
         }
       ]
     },
@@ -45550,7 +45554,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "9ec94c5f14db6f85e9e1e2c7953e75440310ac74476ccf52de1941fee4083288",
+      "sha256": "4f0bb3f853563bf546679d3b015843b831612f05ca2c384c28fbdb32db1ff17a",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -45559,15 +45563,15 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 329
+          "line": 365
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 598
+          "line": 634
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 799
+          "line": 835
         }
       ],
       "rules": [
@@ -45614,7 +45618,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A request claimed three times without an outcome ends as exhausted attempts",
-          "line": 159,
+          "line": 160,
           "definitions": [
             "claimLimit",
             "unfinished",
@@ -45625,7 +45629,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
-          "line": 188,
+          "line": 189,
           "definitions": [
             "Pick",
             "freshFirst",
@@ -45637,8 +45641,20 @@
           ]
         },
         {
+          "heading": "Story: Claim each due request alone for its pull request / Merged pull requests are the first never-started requests of a run",
+          "line": 231,
+          "definitions": [
+            "listsMerged",
+            "freshBefore",
+            "lawMergedGoesBeforeUnmerged",
+            "lawArrivalDecidesAmongEquals",
+            "lawStartedPullIsNeverListed",
+            "lawEveryOtherClaimIgnoresMerge"
+          ]
+        },
+        {
           "heading": "Story: Claim each due request alone for its pull request / A run claims for an installation only within its remaining GitHub allowance",
-          "line": 229,
+          "line": 265,
           "definitions": [
             "allowanceReserve",
             "claimCost",
@@ -45655,7 +45671,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged",
-          "line": 280,
+          "line": 316,
           "definitions": [
             "storedLimitBytes",
             "keptDays",
@@ -45671,7 +45687,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 331,
+          "line": 367,
           "definitions": [
             "PullRead",
             "Admission",
@@ -45691,7 +45707,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked and transient outcomes back off per pull request, final ones stop",
-          "line": 420,
+          "line": 456,
           "definitions": [
             "weekSeconds",
             "daySeconds",
@@ -45720,7 +45736,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 522,
+          "line": 558,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -45729,7 +45745,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 557,
+          "line": 593,
           "definitions": [
             "targetOf",
             "parked",
@@ -45746,7 +45762,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 600,
+          "line": 636,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -45780,7 +45796,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 681,
+          "line": 717,
           "definitions": [
             "keyA",
             "keyValues",
@@ -45815,7 +45831,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 805,
+          "line": 841,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
@@ -45850,21 +45866,21 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 347
+          "line": 383
         },
         {
           "target": "./valueInference.md",
-          "line": 352
+          "line": 388
         },
         {
           "target": "./valueInference.md",
-          "line": 362
+          "line": 398
         }
       ]
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "c13099d54895136c8fe395c43a1a928aa03be8d8448fbec079acd6505f5e6c3c",
+      "sha256": "79569b069b8d5c4d7ab088100c7dd3e2e166bc5e47a268d24f5f0d647ccd4bf1",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -45877,11 +45893,11 @@
         },
         {
           "heading": "Story: Redeliver the deliveries Slopbot failed to accept",
-          "line": 248
+          "line": 251
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority",
-          "line": 337
+          "line": 340
         }
       ],
       "rules": [
@@ -45950,7 +45966,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on",
-          "line": 221,
+          "line": 224,
           "definitions": [
             "receiptDelaySeconds",
             "queueDelaySeconds",
@@ -45960,7 +45976,7 @@
         },
         {
           "heading": "Story: Redeliver the deliveries Slopbot failed to accept / A failed delivery is redelivered at most three times, never once accepted, and at most 100 a run",
-          "line": 257,
+          "line": 260,
           "definitions": [
             "Redelivery",
             "noRedelivery",
@@ -45990,7 +46006,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 339,
+          "line": 342,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -46006,7 +46022,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 389,
+          "line": 392,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -46069,8 +46085,12 @@
           "line": 121
         },
         {
+          "target": "./valueRequests.md#merged-pull-requests-are-the-first-never-started-requests-of-a-run",
+          "line": 180
+        },
+        {
           "target": "./jobQueue.md",
-          "line": 500
+          "line": 503
         }
       ]
     },
