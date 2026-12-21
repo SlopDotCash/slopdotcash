@@ -56,10 +56,11 @@ function wholeOf(text: string): number {
 /** @throws {never} */
 export function pointsOfThirdsText(text: string): number | null {
   //@ ensures \result === null || (0 <= \result && \result <= MAX_POINTS)
-  const length = text.length;
-  const fractional = length >= 3 && text.charCodeAt(length - 2) === 46;
-  const tenth = fractional ? digitOf(text.charCodeAt(length - 1)) : 0;
-  const whole = wholeOf(fractional ? text.slice(0, length - 2) : text);
+  const trimmed = text.trim();
+  const length = trimmed.length;
+  const fractional = length >= 3 && trimmed.charCodeAt(length - 2) === 46;
+  const tenth = fractional ? digitOf(trimmed.charCodeAt(length - 1)) : 0;
+  const whole = wholeOf(fractional ? trimmed.slice(0, length - 2) : trimmed);
   if (whole < 0 || tenth < 0 || (fractional && tenth === 0)) return null;
   const points = whole * POINTS_PER_THIRD + tenth;
   return points <= MAX_POINTS ? points : null;
