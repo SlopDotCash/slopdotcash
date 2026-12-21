@@ -46,7 +46,10 @@ const presentations: Readonly<Record<NotificationKind, (n: Notice) => NoticePres
   award_reserved: (n) => present(n.subject, n.eventKey.startsWith("award-unclaimed:") ? "Award waiting for you" : "Award reserved", "Open payouts"),
   payment_paid: project("Payment paid", "Open payouts"),
   payout_held: project("Payout held", "Open payouts"),
-  wallet_changed: (n) => present("Wallets", `${n.subject} wallet added`, "Review wallets"),
+  wallet_changed: (n) => {
+    const subject = n.subject.trim();
+    return present("Wallets", subject === "" ? "Wallet added" : `${subject} wallet added`, "Review wallets");
+  },
   project_quarantined: restricted("Quarantined"),
   project_banned: restricted("Banned"),
   reinstatement_requested: project("Reinstatement in review"),
