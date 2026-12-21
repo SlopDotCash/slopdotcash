@@ -324,7 +324,7 @@ function rebuiltLeaders(legacyLeaders: ReadonlyArray<unknown>, ledger: ReadonlyA
       pointThirds,
       acceptedOutcomes,
       rawActivity: legacy.rawActivity,
-      reportedModels: [...(models.get(id) ?? [])].sort((left, right) => left.localeCompare(right)),
+      reportedModels: [...(models.get(id) ?? [])].sort(compareCodeUnits),
     })
   }
   return rankedLeaders(leaders)
@@ -338,7 +338,7 @@ function migratedSchemaFive(candidate: Json, registry: RepositoryRegistry): Json
     if (isRefusal(event)) return event
     if (event !== null) ledger.push(event)
   }
-  ledger.sort((left, right) => Number(right.points) - Number(left.points) || Number(at(left, "source", "number")) - Number(at(right, "source", "number")) || String(left.id).localeCompare(String(right.id)))
+  ledger.sort((left, right) => Number(right.points) - Number(left.points) || Number(at(left, "source", "number")) - Number(at(right, "source", "number")) || compareCodeUnits(String(left.id), String(right.id)))
   if (!Array.isArray(candidate.attributions)) return { refused: "snapshot.attributions must be an array" }
   const attributions = causalAttributions(candidate.attributions, ledger)
   if (isRefusal(attributions)) return attributions
