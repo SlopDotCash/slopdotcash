@@ -1,0 +1,91 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("deno workspace discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers deno.json workspace members", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-deno-ws-"));
+    try {
+      for (const member of ["libs/one", "libs/two"]) {
+        fs.mkdirSync(path.join(root, member), { recursive: true });
+        fs.writeFileSync(path.join(root, member, "mod.ts"), "export {};\n");
+        fs.writeFileSync(path.join(root, member, "deno.json"), JSON.stringify({ name: member }));
+      }
+      fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ workspace: ["./libs/one", "./libs/two"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ workspace: ["./libs/one", "./libs/../libs/two", path.join(root, "libs", "two")] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ name: "root" }));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers deno.jsonc workspace members with comments and trailing commas", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-deno-jsonc-"));
+    try {
+      for (const member of ["libs/one", "libs/two"]) {
+        fs.mkdirSync(path.join(root, member), { recursive: true });
+        fs.writeFileSync(path.join(root, member, "mod.ts"), "export {};\n");
+        fs.writeFileSync(path.join(root, member, "deno.json"), JSON.stringify({ name: member }));
+      }
+      fs.writeFileSync(path.join(root, "deno.jsonc"), '{\n  // the workspace members\n  "name": "root,]",\n  "workspace": [\n    "./libs/one", /* first */\n    "./libs/two", // last\n  ],\n}\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "deno.jsonc"), '{\n  "name": "root",\n}\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("expands glob workspace members without inventing ! exclusions", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-deno-ws-glob-"));
+    try {
+      for (const member of ["packages/one", "packages/two", "packages/skip", "packages/group/three"]) {
+        fs.mkdirSync(path.join(root, member), { recursive: true });
+        fs.writeFileSync(path.join(root, member, "mod.ts"), "export {};\n");
+        fs.writeFileSync(path.join(root, member, "deno.json"), JSON.stringify({ name: member }));
+      }
+      fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ workspace: ["./packages/*"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ workspace: ["./packages/**"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(4);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("does not let a workspace-less deno.json shadow deno.jsonc and keeps a literal ! member", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-deno-shadow-"));
+    try {
+      for (const member of ["libs/one", "!odd"]) {
+        fs.mkdirSync(path.join(root, member), { recursive: true });
+        fs.writeFileSync(path.join(root, member, "mod.ts"), "export {};\n");
+        fs.writeFileSync(path.join(root, member, "deno.json"), JSON.stringify({ name: member }));
+      }
+      fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ name: "root" }));
+      fs.writeFileSync(path.join(root, "deno.jsonc"), '{ "workspace": ["./libs/one", "./!odd"] }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "deno.json"), "{not json");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("does not scan a workspace member symlinked outside the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-deno-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-deno-outside-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "mod.ts"), "export {};\n");
+      fs.writeFileSync(path.join(outside, "mod.ts"), "export {};\n");
+      fs.symlinkSync(outside, path.join(root, "libs", "linked"), "dir");
+      fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ workspace: ["./libs/one", "./libs/linked"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
