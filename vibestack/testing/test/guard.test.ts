@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites transfer tools", () => {
+describe('shellWrites transfer tools (spec/contributor/workflow.md, "Story: Ship useful work through the project\'s repository")', () => {
   it("counts the file a copy, move, download or transfer tool writes, and nothing for a query, dry-run or remote destination", () => {
     expect(shellWrites("cp in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cp -av in.txt gen/", "/repo")).toEqual(["/repo/gen/in.txt"]);
