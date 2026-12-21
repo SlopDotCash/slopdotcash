@@ -1,11 +1,22 @@
 // spec/frontend/projections.md, "A month that is not Funded says it is unfunded, and an owner's own text adds no amount"
-const CURRENCY_AMOUNT = /[$€£¥]\s*\d|\d[\d,.]*\s*[kmb]?\s*(?:usd[a-z]?|dollars?|bucks)\b/iu;
+const AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\d+\.\d+|\.\d+)`;
+const CURRENCY_AMOUNT = new RegExp(
+  String.raw`[$€£¥]\s*(?:\d|\.\d)` +
+    String.raw`|\d[\d,.]*\s*[kmb]?\s*(?:usd[a-z]?|dollars?|bucks)\b` +
+    String.raw`|(?<!\b(?:version|range)\s*[:#-]?\s*(?:\d+\s*[-–—]\s*)?)(?<!\d)(?:${AMOUNT}|\d+)\s*[$€£¥]` +
+    String.raw`|\busd[tcgespd]?(?![a-z])\s*\$?\s*(?:${AMOUNT}|(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded)\b[^.!?]*)\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:a|per)\s+\w)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:monthly|weekly|daily)\b)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:bounty|bounties|reward|rewards|prize|prizes|payout|payouts|bonus|bonuses)\b))` +
+    String.raw`|\b(?:dollars?|bucks)\s*\$?\s*(?:${AMOUNT}|(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded)\b[^.!?]*)\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:a|per)\s+\w)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:monthly|weekly|daily)\b)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:bounty|bounties|reward|rewards|prize|prizes|payout|payouts|bonus|bonuses)\b))`,
+  "iu",
+);
 
 /** @throws {never} */
 function statesAmount(sentence: string, symbol: string | undefined): boolean {
   if (CURRENCY_AMOUNT.test(sentence)) return true;
   if (symbol === undefined || !/^[a-z0-9]+$/iu.test(symbol)) return false;
-  return new RegExp(String.raw`\d[\d,.]*\s*[kmb]?\s*\$?${symbol}\b`, "iu").test(sentence);
+  return new RegExp(
+    String.raw`\d[\d,.]*\s*[kmb]?\s*\$?${symbol}\b|(?<![\w$])\$?${symbol}\s+(?:${AMOUNT}|(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded)\b[^.!?]*)\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:a|per)\s+\w)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:monthly|weekly|daily)\b)|\d+(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s+(?:bounty|bounties|reward|rewards|prize|prizes|payout|payouts|bonus|bonuses)\b))\b`,
+    "iu",
+  ).test(sentence);
 }
 
 /** @throws {never} */
