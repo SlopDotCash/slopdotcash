@@ -27,6 +27,6 @@ export function nextRevalidation(signal: AbortSignal): Promise<void> {
     window.addEventListener("focus", settle);
     document.addEventListener("visibilitychange", visible);
     window.addEventListener("pageshow", restored);
-    signal.addEventListener("abort", stop, { once: true });
+    signal.addEventListener("abort", settle, { once: true });
   });
 }
