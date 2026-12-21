@@ -77,7 +77,8 @@ export function noticeText(notice: string): string | undefined {
 
 /** @throws {never} */
 export function usdc(minor: string): string {
-  return /^[0-9]{1,30}$/u.test(minor) ? `${formatBaseUnits({ value: BigInt(minor), decimals: 6 })} USDC` : minor;
+  const named = minor.trim();
+  return /^[0-9]{1,30}$/u.test(named) ? `${formatBaseUnits({ value: BigInt(named), decimals: 6 })} USDC` : named;
 }
 
 /** @throws {never} */
