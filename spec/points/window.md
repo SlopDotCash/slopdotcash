@@ -188,7 +188,9 @@ while the cause is fixed.
 A `full` or `delta` collection that cannot read one pull request's commit
 attribution or value decision from otherwise working sources holds that pull
 request in the same way, and the snapshot lists it like any other; a `strict`
-collection stops. A failure of GitHub, the registry, a feed or the collection's
+collection stops. A pull request that keeps ordinary credit because its evidence is
+too large and its originals are its own author's ([authorship](./authorship.md)) is
+not held, but it counts toward the same limit. A failure of GitHub, the registry, a feed or the collection's
 budget is never about one pull request and stops every mode. A held open pull
 request earns nothing in any case: it is left out of this run's work queue,
 opportunity hints and open counts, and in `full` and `delta` modes so is an
