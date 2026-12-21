@@ -90,7 +90,7 @@ const uint128Max = (1n << 128n) - 1n;
 
 /** @throws {never} */
 export function isSolanaFeeNetwork(network: string): boolean {
-  return network.startsWith("solana-");
+  return network.trim().toLowerCase().startsWith("solana-");
 }
 
 /** @throws {never} */
