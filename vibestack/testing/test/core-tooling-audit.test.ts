@@ -15,6 +15,7 @@ import {
 } from "../../alchemy.ts";
 import { chromiumVerificationFiles } from "../../chromium.ts";
 import { loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
+import { readPnpmWorkspaceDirs } from "../../emulate/registry.ts";
 import { shelled } from "../../conform.ts";
 import { canonical } from "../../conformance.ts";
 import { appDirAt, APP_DIR_PATH } from "../../device.ts";
@@ -377,6 +378,18 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("packages: []a/*, apps/*]\n")).toEqual([]);
     expect(workspaceGlobs(root).include).toEqual(["packages/[a-z]*"]);
     expect(workspaceMemberDirs(root)).toEqual(["packages/alpha"]);
+  });
+
+  it("reads a flow workspace list in both workspace discovery paths", () => {
+    const root = makeTempDir("vibestack-workspace-flow-");
+    writeTree(root, {
+      "pnpm-workspace.yaml": "packages: [it's/*, apps/*, '!apps/old']\n",
+      "it's/example/package.json": "{}",
+      "apps/example/package.json": "{}",
+      "apps/old/package.json": "{}",
+    });
+    expect(workspaceMemberDirs(root)).toEqual(["apps/example", "it's/example"]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["apps/example", "it's/example"]);
   });
 });
 
