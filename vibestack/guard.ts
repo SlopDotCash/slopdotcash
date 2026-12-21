@@ -273,34 +273,12 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** One database tool's arguments read as the tool reads them: operands, each option's values, and its flags. */
 interface DbScan {
   operands: string[];
   options: Map<string, string[]>;
   flags: Set<string>;
 }
 
-/**
- * Scan a database tool's arguments past its settings' values, so
- * `pg_dump -f gen/app.sql appdb`, `mongodump --out gen/dump` and
- * `redis-cli --rdb gen/dump.rdb` write only what they name:
- * `--file=gen/app.sql`, `--file gen/app.sql`, `-fgen/app.sql` and a
- * single-dash long option (`mysqld -datadir=gen/data`) all name the
- * same setting, an option that takes several values takes them all
- * (a count of -1 takes every word up to the next option), an option
- * whose value is optional and attached-only records an empty value
- * and never swallows the operand (`mongodump --archive` streams to
- * stdout where `--archive=gen/dump.archive` names the file), and
- * `--` ends the options. A letter's meaning is the tool's: psql's
- * `-f` names a script it reads where pg_dump's `-f` names the dump
- * it writes, mysql's `--tee` names its output file where its `-e`
- * names a query, and sqlite3's database operand is a file it opens
- * or creates where psql's operand is only a database name on a
- * server. Option tables are read with `Object.hasOwn`, so
- * `--constructor` is an unknown flag, never a setting, and a known
- * setting's value is consumed even when it spells `--help` or
- * `--dry-run`, so neither suppresses the write it merely names.
- */
 function dbScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): DbScan {
   const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
   const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
@@ -359,17 +337,6 @@ function dbScan(args: string[], takes: Record<string, number> = {}, optional: Se
   return { operands, options, flags };
 }
 
-/**
- * A segment's command with a delegating runner taken off its front, and a
- * tool fetched or run by name read as the tool itself: `npx supabase db
- * dump -f gen/schema.sql`, `uv run dbt docs generate`,
- * `python3 -m sqlite3 gen/app.db ".backup gen/backup.db"`,
- * `java -jar liquibase.jar generate-changelog
- * --changelog-file=gen/changelog.xml`,
- * `xvfb-run -a -e gen/xvfb.err pg_dump -f gen/app.sql appdb` (whose own
- * `-e` error file is a write too) and `timeout 60 mongodump --out
- * gen/dump`. A package script (`pnpm run dump`) is not a database tool.
- */
 function dbCommand(words: string[]): { words: string[]; extra: string[] } {
   const extra: string[] = [];
   let at = 0;
@@ -478,13 +445,8 @@ function dbCommand(words: string[]): { words: string[]; extra: string[] } {
   return { words: rest, extra };
 }
 
-/** Every value an option was given, under any of its spellings. */
 const dbNamed = ({ options }: DbScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
 
-/**
- * A file a database tool can be said to write: not stdout, a device such as /dev/null, a URL, or
- * a name only the shell can resolve.
- */
 function dbLocal(target: string | undefined): string | undefined {
   if (target === undefined || target === "" || target === "-" || target === "/dev/null"
     || target.startsWith("/dev/") || /^(?:stdout|stderr)$/i.test(target) || target === "NULL"
@@ -493,11 +455,9 @@ function dbLocal(target: string | undefined): string | undefined {
   return target;
 }
 
-/** The usable targets among these, in order, each once. */
 const dbTargets = (targets: (string | undefined)[]) =>
   [...new Set(targets.map(dbLocal).filter((target): target is string => target !== undefined))];
 
-/** The subcommand after a tool's global options, and the arguments after it: a subcommand form runs. */
 function dbSubcommand(args: string[], takes: Record<string, number> = {}): [string, string[]] {
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
@@ -521,43 +481,22 @@ function dbSubcommand(args: string[], takes: Record<string, number> = {}): [stri
   return ["", []];
 }
 
-/**
- * Whether a scan only asks for help or a version, or is a dry run, so it
- * writes nothing. Read from the scan, not the raw words: `--help` or
- * `--dry-run` consumed as a known setting's value (`pg_dump --exclude-table --help -f gen/app.sql appdb`,
- * `supabase db dump --schema --dry-run -f gen/schema.sql`) is a value,
- * never a request, and does not suppress the write.
- */
 const dbAsking = (scan: DbScan) =>
   ["help", "version", "dry-run", "dryrun"].some((name) => scan.flags.has(name));
 
-/** Whether the first word alone asks for help or a version (`pg_dump --help`, `supabase help`). */
 const dbAskingFirst = (args: string[]) =>
   /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "");
 
-/** A file's stem: `gen/app.sql` is `gen/app`, and a name with no extension is itself. */
 const dbStem = (file: string) => file.replace(/\.[^/.]+$/, "");
 
-/** A file's base name: `gen/app.sql` is `app.sql`. */
 const dbBase = (file: string) => file.split("/").at(-1) ?? file;
 
-/** Place `name` in `dir` unless it already carries a path there. */
 const dbPlace = (dir: string | undefined, name: string) =>
   dir === undefined || name.startsWith("/") ? name
     : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
 
-/** A database tool that names no file this guard can count: it only prints, talks to a server, or writes under the home directory. */
 const DB_SILENT = (): string[] => [];
 
-/**
- * The file a database tool writes when an option names it, past its
- * other settings' values: `pg_dump -f gen/app.sql appdb`,
- * `mongodump --out gen/dump` and `redis-cli --rdb gen/dump.rdb`. A
- * fixed default name counts when no option does (`mongodump` writes
- * `dump/`), and a default derived from the operands counts too
- * (`neo4j-admin database dump neo4j --to-path=gen/dumps` writes
- * `gen/dumps/neo4j.dump`).
- */
 const dbOption = (takes: Record<string, number>, outNames: string[], options: {
   optional?: string[]; silentFlags?: string[];
   defaultFile?: string | ((operands: string[]) => string | undefined);
@@ -576,7 +515,6 @@ const dbOption = (takes: Record<string, number>, outNames: string[], options: {
   return dbTargets([fallback, ...extra]);
 };
 
-/** The destination operand a tool writes after its inputs: `etcdctl snapshot save gen/snap.db`, `consul snapshot save gen/snap`. */
 const dbOperand = (index: number, takes: Record<string, number> = {}, options: { silentFlags?: string[] } = {}) =>
   (args: string[]): string[] => {
     if (dbAskingFirst(args)) return [];
@@ -586,19 +524,9 @@ const dbOperand = (index: number, takes: Record<string, number> = {}, options: {
     return dbTargets([scan.operands[index]]);
   };
 
-/** A tool whose output lands in a fixed directory: `supabase db dump` writes `supabase/schema.sql`. */
 const dbFixed = (file: string, takes: Record<string, number> = {}, silentFlags: string[] = []) =>
   dbOption(takes, [], { defaultFile: file, silentFlags });
 
-/**
- * A subcommand tool: the first operand names the subcommand (a two-word
- * name such as `db dump` or `snapshot save` wins over its first word),
- * and only the subcommands in the table write a file this guard can
- * name. Global options before the subcommand are scanned past, so
- * `supabase --workdir gen/app db dump -f gen/schema.sql` and
- * `etcdctl --endpoints=localhost:2379 snapshot save gen/snap.db` read
- * as they run.
- */
 const dbSub = (subs: Record<string, (args: string[]) => string[]>, globalTakes: Record<string, number> = {}) =>
   (args: string[]): string[] => {
     if (dbAskingFirst(args)) return [];
@@ -609,10 +537,8 @@ const dbSub = (subs: Record<string, (args: string[]) => string[]>, globalTakes: 
     return Object.hasOwn(subs, sub) ? subs[sub]!(rest) : [];
   };
 
-/** Connection settings shared by the PostgreSQL tools: host, port, user and database name a server, never a file. */
 const PG_CONN = { h: 1, host: 1, p: 1, port: 1, U: 1, username: 1, d: 1, dbname: 1, W: 0, "no-password": 0, w: 0 };
 
-/** pg_dump and kin: `-f` names the dump, and no `-f` prints it. */
 const dbPgDump = dbOption(
   { ...PG_CONN, f: 1, file: 1, F: 1, format: 1, j: 1, jobs: 1, E: 1, encoding: 1, t: 1, table: 1, n: 1, schema: 1,
     T: 1, "exclude-table": 1, N: 1, "exclude-schema": 1, "exclude-table-data": 1, "exclude-extension": 1,
@@ -625,7 +551,6 @@ const dbPgDump = dbOption(
   ["f", "file"],
 );
 
-/** pg_restore: `-f` names the SQL it writes, `-d` names a server database it restores into, and the operand is the archive it reads. */
 const dbPgRestore = dbOption(
   { ...PG_CONN, f: 1, file: 1, j: 1, jobs: 1, n: 1, schema: 1, t: 1, table: 1, I: 1, index: 1, T: 1, trigger: 1,
     P: 1, function: 1, L: 1, "use-list": 1, "role": 1, "snapshot": 1, "filter": 1, list: 0, l: 0,
@@ -635,7 +560,6 @@ const dbPgRestore = dbOption(
   ["f", "file"],
 );
 
-/** The file a psql command string writes: `\copy … to`, `\o`, `\g` and a server-side `COPY … TO`. */
 function dbPsqlCommand(command: string): string[] {
   const out: string[] = [];
   for (const match of command.matchAll(/\\copy\b[^;]*?\bto\s+(?:'([^']+)'|"([^"]+)"|(\S+))/gi)) out.push(match[1] ?? match[2] ?? match[3]!);
@@ -645,7 +569,6 @@ function dbPsqlCommand(command: string): string[] {
   return out;
 }
 
-/** psql: `-o` and `-L` name its output and log, `-f` names a script it reads, and its operand is only a database name. */
 const dbPsql = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { ...PG_CONN, o: 1, output: 1, L: 1, "log-file": 1, f: 1, file: 1, c: 1, command: 1,
@@ -659,7 +582,6 @@ const dbPsql = (args: string[]): string[] => {
     ...dbNamed(scan, "c", "command").flatMap(dbPsqlCommand)]);
 };
 
-/** pg_ctl: init, start and restart write the data directory and the log `-l` names; stop and status write neither. */
 const dbPgCtl = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { D: 1, pgdata: 1, l: 1, log: 1, o: 1, options: 1, m: 1, mode: 1, t: 1, timeout: 1,
@@ -670,7 +592,6 @@ const dbPgCtl = (args: string[]): string[] => {
   return dbTargets([...dbNamed(scan, "D", "pgdata"), ...(sub === "promote" ? [] : dbNamed(scan, "l", "log"))]);
 };
 
-/** A PostgreSQL server or offline tool writing the data directory `-D` names (initdb and pg_resetwal also take it as an operand). */
 const dbPgData = (operandToo = false, extraTakes: Record<string, number> = {}, silentFlags: string[] = []) =>
   (args: string[]): string[] => {
     if (dbAskingFirst(args)) return [];
@@ -680,7 +601,6 @@ const dbPgData = (operandToo = false, extraTakes: Record<string, number> = {}, s
     return dbTargets(named.length ? named : operandToo ? [scan.operands[0]] : []);
   };
 
-/** pgbench: only its log writes a file, named by `--log-prefix` or the `pgbench_log` prefix `-l` uses. */
 const dbPgbench = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { ...PG_CONN, d: 0, debug: 0, c: 1, client: 1, j: 1, jobs: 1, T: 1, time: 1, t: 1, transactions: 1,
@@ -695,11 +615,9 @@ const dbPgbench = (args: string[]): string[] => {
   return scan.flags.has("l") || scan.flags.has("log") ? ["pgbench_log"] : [];
 };
 
-/** Connection settings shared by the MySQL and MariaDB tools. */
 const MY_CONN = { h: 1, host: 1, P: 1, port: 1, u: 1, user: 1, S: 1, socket: 1, "default-character-set": 1,
   "defaults-file": 1, "defaults-extra-file": 1, "login-path": 1, protocol: 1, "ssl-ca": 1, "ssl-cert": 1, "ssl-key": 1 };
 
-/** mysqldump and kin: `--result-file` names the dump and `--tab` the directory of table files; no result file prints. */
 const dbMysqlDump = dbOption(
   { ...MY_CONN, "result-file": 1, r: 1, tab: 1, T: 1, where: 1, w: 1, "ignore-table": 1, databases: 0, B: 0,
     tables: 0, "all-databases": 0, A: 0, "single-transaction": 0, routines: 0, R: 0, events: 0, E: 0,
@@ -714,11 +632,9 @@ const dbMysqlDump = dbOption(
   { optional: ["password", "p"] },
 );
 
-/** The file a MySQL query string writes: `INTO OUTFILE` and `INTO DUMPFILE`. */
 const dbMysqlQuery = (query: string) =>
   [...query.matchAll(/\binto\s+(?:outfile|dumpfile)\s+'([^']+)'/gi)].map((match) => match[1]!);
 
-/** The mysql client: `--tee` names its output file, `-e` a query, and its operand only a database name. */
 const dbMysqlClient = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { ...MY_CONN, tee: 1, e: 1, execute: 1, D: 1, database: 1, "init-command": 1,
@@ -732,7 +648,6 @@ const dbMysqlClient = (args: string[]): string[] => {
   return dbTargets([...dbNamed(scan, "tee"), ...dbNamed(scan, "e", "execute").flatMap(dbMysqlQuery)]);
 };
 
-/** A MySQL or MariaDB server: the data directory, error log, pid file, socket and temp directory it is told to use. */
 const dbMysqlServer = dbOption(
   { datadir: 1, "log-error": 1, "pid-file": 1, socket: 1, tmpdir: 1, port: 1, "bind-address": 1, user: 1,
     basedir: 1, "defaults-file": 1, "defaults-extra-file": 1, "server-id": 1, "gtid-mode": 1,
@@ -741,7 +656,6 @@ const dbMysqlServer = dbOption(
   ["datadir", "log-error", "pid-file", "socket", "tmpdir", "log-bin", "relay-log", "slow-query-log-file", "general-log-file"],
 );
 
-/** myisamchk and aria_chk: checking prints, repairing or backing up rewrites the table operands. */
 const dbTableRepair = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { "tmpdir": 1, "key-buffer-size": 1, "sort-buffer-size": 1, "read-buffer-size": 1,
@@ -756,7 +670,6 @@ const dbTableRepair = (args: string[]): string[] => {
   return writing ? dbTargets(scan.operands) : [];
 };
 
-/** myisampack and aria_pack: packing rewrites the table operands; `-t` only tests them. */
 const dbPack = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { tmpdir: 1, b: 0, backup: 0, f: 0, force: 0, t: 0, test: 0, v: 0,
@@ -765,7 +678,6 @@ const dbPack = (args: string[]): string[] => {
   return dbTargets(scan.operands);
 };
 
-/** xtrabackup and mariabackup: `--target-dir` names the backup, and copy-back writes into the server's data directory instead. */
 const dbXtrabackup = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { "target-dir": 1, "extra-lsndir": 1, datadir: 1, user: 1, password: 1, host: 1,
@@ -778,7 +690,6 @@ const dbXtrabackup = (args: string[]): string[] => {
   return dbTargets(dbNamed(scan, "target-dir", "extra-lsndir"));
 };
 
-/** innobackupex: the operand names the backup directory, and copy-back or a stream writes no such directory. */
 const dbInnbackupex = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { user: 1, password: 1, host: 1, port: 1, socket: 1, "defaults-file": 1,
@@ -790,12 +701,10 @@ const dbInnbackupex = (args: string[]): string[] => {
   return dbTargets([scan.operands[0]]);
 };
 
-/** Connection settings shared by the MongoDB tools. */
 const MONGO_CONN = { uri: 1, host: 1, port: 1, username: 1, u: 1, password: 1, p: 1, authenticationDatabase: 1,
   authenticationMechanism: 1, sslCAFile: 1, sslPEMKeyFile: 1, tlsCAFile: 1, tlsCertificateKeyFile: 1,
   config: 1, verbose: 0, v: 0, quiet: 0, ssl: 0, tls: 0, tlsInsecure: 0, ipv6: 0 };
 
-/** mongodump: `--out` names the dump directory (`dump/` by default), `--archive=file` the archive, and a bare `--archive` streams. */
 const dbMongodump = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { ...MONGO_CONN, out: 1, o: 1, archive: 1, db: 1, d: 1, collection: 1, c: 1,
@@ -809,7 +718,6 @@ const dbMongodump = (args: string[]): string[] => {
   return dbTargets(out.length ? out : ["dump"]);
 };
 
-/** mongofiles: `get` writes the file `--local` names, or the stored name itself; `put` reads a local file into the server. */
 const dbMongofiles = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const [sub, rest] = dbSubcommand(args, { ...MONGO_CONN, db: 1, d: 1, local: 1, prefix: 1, replace: 0 });
@@ -820,7 +728,6 @@ const dbMongofiles = (args: string[]): string[] => {
   return dbTargets(local.length ? local : [scan.operands[0]]);
 };
 
-/** A Redis-family server: `--dir` plus `--dbfilename` names the snapshot, and the log and pid files name themselves. */
 const dbRedisServer = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { dir: 1, dbfilename: 1, logfile: 1, pidfile: 1, appendfilename: 1,
@@ -838,7 +745,6 @@ const dbRedisServer = (args: string[]): string[] => {
     ...dbNamed(scan, "logfile", "pidfile", "cluster-config-file", "log_dir")]);
 };
 
-/** The file a SQLite or DuckDB SQL string writes: ATTACH and VACUUM INTO, plus DuckDB's COPY TO and EXPORT DATABASE. */
 function dbSqlFile(command: string): string[] {
   const out: string[] = [];
   for (const match of command.matchAll(/\battach\s+(?:database\s+)?'([^']+)'([^;]*)/gi)) {
@@ -850,12 +756,10 @@ function dbSqlFile(command: string): string[] {
   return out;
 }
 
-/** Whether a first operand is SQL or a dot-command rather than a database file. */
 const dbIsSql = (word: string | undefined) =>
   word === undefined || word.startsWith(".") || /\s/.test(word)
   || /^(?:select|insert|update|delete|create|attach|vacuum|pragma|with|copy|export|import|install|load|call|set|begin|commit|rollback|alter|drop|replace|explain|analyze|reindex|checkpoint|detach|values|table|show|describe|use)$/i.test(word);
 
-/** The file a sqlite3 dot-command writes: .backup, .save, .clone, .output and .once name it; .dump prints. */
 function dbSqliteDot(command: string): string[] {
   const out: string[] = [];
   for (const part of command.split(/[;\n]/)) {
@@ -869,11 +773,6 @@ function dbSqliteDot(command: string): string[] {
   return out;
 }
 
-/**
- * sqlite3: the database operand is a file it opens or creates (not
- * `:memory:`, a `mode=ro` URI or `-readonly`), and a SQL or
- * dot-command operand can name a backup, output or attached file.
- */
 const dbSqlite = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { init: 1, cmd: 1, separator: 1, nullvalue: 1, mode: 1, width: 1,
@@ -890,11 +789,6 @@ const dbSqlite = (args: string[]): string[] => {
   return dbTargets([db, ...sql.flatMap((command) => [...dbSqliteDot(command), ...dbSqlFile(command)])]);
 };
 
-/**
- * duckdb: the database operand is a file it opens or creates (not
- * `:memory:` or `-readonly`), and a `-c` COPY, EXPORT DATABASE or
- * ATTACH names the file it writes.
- */
 const dbDuckdb = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { c: 1, init: 1, separator: 1, nullvalue: 1, mode: 1, width: 1, cmd: 1,
@@ -909,7 +803,6 @@ const dbDuckdb = (args: string[]): string[] => {
   return dbTargets([db, ...sql.flatMap((command) => [...dbSqliteDot(command), ...dbSqlFile(command)])]);
 };
 
-/** litecli: like sqlite3, its database operand is a file, and `--logfile` names its log. */
 const dbLitecli = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { logfile: 1, e: 1, execute: 1, init: 1, separator: 1, table: 0, csv: 0,
@@ -920,7 +813,6 @@ const dbLitecli = (args: string[]): string[] => {
   return dbTargets([db, ...dbNamed(scan, "logfile")]);
 };
 
-/** sqlite-utils: the writing subcommands rewrite the database operand; query, dump and schema only print. */
 const dbSqliteUtils = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const [sub, rest] = dbSubcommand(args);
@@ -937,7 +829,6 @@ const dbSqliteUtils = (args: string[]): string[] => {
   return dbTargets([db, ...dbNamed(scan, "attach").flatMap((value) => dbSqlFile(`attach '${value}'`))]);
 };
 
-/** litestream: `restore -o` names the database it writes, and a file replica destination is written by `replicate`. */
 const dbLitestream = dbSub({
   restore: dbOption({ o: 1, output: 1, config: 1, replica: 1, timestamp: 1, generation: 1, index: 1,
     "if-replica-exists": 0, "if-db-not-exists": 0, force: 0 }, ["o", "output"]),
@@ -949,7 +840,6 @@ const dbLitestream = dbSub({
   },
 }, { config: 1 });
 
-/** The file a ClickHouse query writes: `INTO OUTFILE`. */
 const dbClickhouse = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { query: 1, q: 1, host: 1, port: 1, user: 1, password: 1, database: 1,
@@ -960,7 +850,6 @@ const dbClickhouse = (args: string[]): string[] => {
     [...query.matchAll(/\binto\s+outfile\s+'([^']+)'/gi)].map((match) => match[1]!)));
 };
 
-/** supabase: `db dump` writes `supabase/schema.sql` unless `-f` names it; migration and pull write the migrations directory. */
 const dbSupabase = dbSub({
   "db dump": dbOption({ f: 1, file: 1, schema: 1, s: 1, exclude: 1, x: 1, password: 1, p: 1,
     "db-url": 1, "project-ref": 1, remote: 1, workdir: 1, profile: 1, output: 1, o: 1,
@@ -972,7 +861,6 @@ const dbSupabase = dbSub({
   link: dbFixed("supabase/.temp", { "project-ref": 1, password: 1, p: 1 }),
 }, { workdir: 1, profile: 1, output: 1, o: 1, debug: 0, "dns-resolver": 1 });
 
-/** wrangler: `d1 export --output` names the dump, `types` writes the worker types, and `dev` writes its state directory. */
 const dbWrangler = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { config: 1, c: 1, env: 1, e: 1, output: 1, o: 1, table: 1, file: 1, "persist-to": 1,
@@ -987,14 +875,12 @@ const dbWrangler = (args: string[]): string[] => {
   return [];
 };
 
-/** convex: `export --path` names the archive, and `dev` or `codegen` writes the generated directory. */
 const dbConvex = dbSub({
   export: dbOption({ path: 1, p: 1, "include-file-storage": 0 }, ["path", "p"]),
   dev: dbFixed("convex/_generated", { "once": 0, "until-success": 0, "typecheck": 1, "tail-logs": 1 }),
   codegen: dbFixed("convex/_generated", { "typecheck": 1, "init": 0, "dry-run": 0 }),
 });
 
-/** dbt: compile, run, build, test, seed, snapshot and docs generate write the target directory; `deps` writes dbt_packages. */
 const dbDbt = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { "target-path": 1, "project-dir": 1, "profiles-dir": 1, profile: 1,
@@ -1013,7 +899,6 @@ const dbDbt = (args: string[]): string[] => {
   return dbTargets([dbNamed(scan, "target-path").at(-1) ?? "target", ...dbNamed(scan, "log-path")]);
 };
 
-/** liquibase: only an output or changelog file it is told to write counts; `--changeLogFile` is the changelog it reads. */
 const dbLiquibase = dbOption(
   { "output-file": 1, "changelog-file": 1, url: 1, username: 1, password: 1, changeLogFile: 1,
     driver: 1, classpath: 1, "default-schema-name": 1, "liquibase-schema-name": 1,
@@ -1022,7 +907,6 @@ const dbLiquibase = dbOption(
   ["output-file", "changelog-file", "log-file"],
 );
 
-/** dbmate: `dump` writes the schema file, `new` the migrations directory, and up or down only talk to the server. */
 const dbDbmate = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { d: 1, "migrations-dir": 1, s: 1, "schema-file": 1, e: 1, "env-file": 1,
@@ -1034,7 +918,6 @@ const dbDbmate = (args: string[]): string[] => {
   return [];
 };
 
-/** alembic: `revision` writes the versions directory and `init` the directory it is given; upgrade only talks to the server. */
 const dbAlembic = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { c: 1, config: 1, n: 1, name: 1, m: 1, message: 1, "version-path": 1,
@@ -1047,7 +930,6 @@ const dbAlembic = (args: string[]): string[] => {
   return [];
 };
 
-/** goose: `create` and `fix` write the migrations directory `-dir` names; up and down only talk to the server. */
 const dbGoose = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { dir: 1, table: 1, "allow-missing": 0, "no-versioning": 0, verbose: 0, v: 0,
@@ -1058,7 +940,6 @@ const dbGoose = (args: string[]): string[] => {
   return dbTargets([dbNamed(scan, "dir").at(-1) ?? "migrations"]);
 };
 
-/** sqlx: `migrate add` writes the migrations directory and `prepare` the .sqlx directory; the rest talk to the server. */
 const dbSqlx = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { source: 1, database_url: 1, "database-url": 1, merged: 0, check: 0,
@@ -1070,7 +951,6 @@ const dbSqlx = (args: string[]): string[] => {
   return [];
 };
 
-/** diesel: `migration generate` writes the migrations directory and `setup` diesel.toml; run only talks to the server. */
 const dbDiesel = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { "migration-dir": 1, "database-url": 1, "config-file": 1, "locked-schema": 0,
@@ -1082,7 +962,6 @@ const dbDiesel = (args: string[]): string[] => {
   return [];
 };
 
-/** sqitch: `add` writes the deploy, revert and verify scripts and the plan; `init` writes the config and plan. */
 const dbSqitch = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { "top-dir": 1, "plan-file": 1, "target": 1, t: 1, "requires": 1, r: 1,
@@ -1100,7 +979,6 @@ const dbSqitch = (args: string[]): string[] => {
   return [];
 };
 
-/** H2 tools run from the jar: Script and ConvertTraceFile name their output script, Backup its archive. */
 const dbH2 = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const [sub, rest] = dbSubcommand(args);
@@ -1117,7 +995,6 @@ const dbH2 = (args: string[]): string[] => {
   return [];
 };
 
-/** bcp: `out`, `queryout` and `format` write the data file operand; `in` reads it. `-o` names the log either way. */
 const dbBcp = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { S: 1, d: 1, U: 1, P: 1, o: 1, e: 1, f: 1, F: 1, L: 1, b: 1, c: 0, n: 0,
@@ -1129,7 +1006,6 @@ const dbBcp = (args: string[]): string[] => {
   return dbTargets([data, ...dbNamed(scan, "o", "e")]);
 };
 
-/** sqlpackage: Export and Extract write the target file, Script and DeployReport the output path; Publish reads its source. */
 const dbSqlpackage = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const settings = new Map<string, string>();
@@ -1143,7 +1019,6 @@ const dbSqlpackage = (args: string[]): string[] => {
   return [];
 };
 
-/** Oracle exp: `file=` names the dump and `log=` its log; the userid operand names only the server account. */
 const dbOracleExp = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const out: string[] = [];
@@ -1154,7 +1029,6 @@ const dbOracleExp = (args: string[]): string[] => {
   return dbTargets(out);
 };
 
-/** DB2's own command line: EXPORT TO and BACKUP DATABASE … TO name their file; `-f` names a script it reads. */
 const dbDb2 = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { f: 1, t: 0, v: 0, s: 0, c: 0, o: 0, w: 0, a: 0, r: 1, z: 1 });
@@ -1168,14 +1042,13 @@ const dbDb2 = (args: string[]): string[] => {
   return dbTargets(out);
 };
 
-/** gbak: backup and restore both write their last operand, unless it is stdout. */
 const dbGbak = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { user: 1, password: 1, service: 1, se: 1, factor: 1, buffers: 1,
     page_size: 1, b: 0, backup_database: 0, r: 0, restore_database: 0, c: 0, create_database: 0,
     rep: 0, replace_database: 0, g: 0, garbage_collect: 0, m: 0, metadata: 0, meta_data: 0,
     nt: 0, transportable: 0, t: 0, v: 0, verbose: 0, y: 1, ye: 1, z: 0, statistics: 1, st: 1,
-    keyname: 1, keyholder: 1, crypt: 1, ignore: 0, limbo: 0, one_at_a_time: 0, o: 0, "one_at_a_time": 0 });
+    keyname: 1, keyholder: 1, crypt: 1, ignore: 0, limbo: 0, one_at_a_time: 0, o: 0 });
   if (dbAsking(scan)) return [];
   const writing = ["b", "backup_database", "r", "restore_database", "c", "create_database", "rep", "replace_database"]
     .some((name) => scan.flags.has(name));
@@ -1184,7 +1057,6 @@ const dbGbak = (args: string[]): string[] => {
   return last !== undefined && last.toLowerCase() !== "stdout" ? dbTargets([last, ...dbNamed(scan, "y", "ye")]) : dbTargets(dbNamed(scan, "y", "ye"));
 };
 
-/** nbackup: `-B` writes the backup file operand, `-R` rewrites the database operand. */
 const dbNbackup = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { u: 1, user: 1, p: 1, password: 1, B: 0, R: 0, F: 0, L: 0, N: 0, D: 1, d: 1 });
@@ -1194,7 +1066,6 @@ const dbNbackup = (args: string[]): string[] => {
   return [];
 };
 
-/** snowsql: `-o output_file=` names its output; `-f` names a script it reads and `-q` a query it prints. */
 const dbSnowsql = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { o: 1, option: 1, f: 1, filename: 1, q: 1, query: 1, a: 1, accountname: 1,
@@ -1205,7 +1076,6 @@ const dbSnowsql = (args: string[]): string[] => {
     .flatMap((value) => /^output_file=(.+)$/.exec(value)?.[1] ?? []));
 };
 
-/** etcd: `--data-dir` names its store, and a bare server writes `<name>.etcd`. */
 const dbEtcd = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { "data-dir": 1, "wal-dir": 1, "log-outputs": 1, name: 1,
@@ -1220,13 +1090,11 @@ const dbEtcd = (args: string[]): string[] => {
   return dbTargets([`${dbNamed(scan, "name").at(-1) ?? "default"}.etcd`]);
 };
 
-/** A local file or directory named by a `file://` or `local://` storage URL, undefined for a remote one. */
 const dbStoragePath = (value: string | undefined) => {
   const match = /^(?:file|local):\/\/(\/.*)$/.exec(value ?? "");
   return match ? match[1] : undefined;
 };
 
-/** cockroach: start writes its store, `debug zip` its archive, and `gen` its key or haproxy file. */
 const dbCockroach = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { store: 1, "log-dir": 1, "certs-dir": 1, "listen-addr": 1, "http-addr": 1,
@@ -1245,7 +1113,6 @@ const dbCockroach = (args: string[]): string[] => {
   return [];
 };
 
-/** surreal: `start` writes the file store it is given, `export` its operand, and `import` reads one. */
 const dbSurreal = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const [sub, rest] = dbSubcommand(args, { log: 1, "log-level": 1 });
@@ -1259,7 +1126,6 @@ const dbSurreal = (args: string[]): string[] => {
   return match && !/^(?:memory|mem)$/.test(match[1]!) ? dbTargets([match[1]]) : [];
 };
 
-/** neo4j-admin: dump and backup write `<database>.dump` under `--to-path`; load reads from `--from-path`. */
 const dbNeo4jAdmin = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { "to-path": 1, to: 1, "from-path": 1, from: 1, database: 1, "backup-dir": 1,
@@ -1278,7 +1144,6 @@ const dbNeo4jAdmin = (args: string[]): string[] => {
   return [];
 };
 
-/** arangodump and arangoexport: `--output-directory` or a positional names it, with `dump` or `export` by default. */
 const dbArangoDump = (fallback: string) => (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { "output-directory": 1, "server.endpoint": 1, "server.username": 1,
@@ -1292,7 +1157,6 @@ const dbArangoDump = (fallback: string) => (args: string[]): string[] => {
   return dbTargets(named.length ? named : [positional ?? fallback]);
 };
 
-/** rethinkdb: dump and export name their file or directory, create and serve their data directory. */
 const dbRethink = dbSub({
   dump: dbOption({ f: 1, file: 1, c: 1, connect: 1, e: 1, export: 1, "password-file": 1, tls: 0 }, ["f", "file"]),
   export: dbOption({ d: 1, directory: 1, c: 1, connect: 1, e: 1, "password-file": 1 }, ["d", "directory"]),
@@ -1302,7 +1166,6 @@ const dbRethink = dbSub({
     ["d", "directory"], { defaultFile: "rethinkdb_data", extraNames: ["log-file"] }),
 });
 
-/** dgraph: alpha writes its postings, wal and export directories, bulk its output, and zero its wal. */
 const dbDgraph = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const [sub, rest] = dbSubcommand(args);
@@ -1316,7 +1179,6 @@ const dbDgraph = (args: string[]): string[] => {
   return [];
 };
 
-/** Elasticsearch and OpenSearch: `-Epath.data=` and `-Epath.logs=` name their directories, `-p` the pid file. */
 const dbElasticsearch = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { E: 1, p: 1, pidfile: 1, d: 0, daemonize: 0, quiet: 0, s: 0, silent: 0,
@@ -1329,7 +1191,6 @@ const dbElasticsearch = (args: string[]): string[] => {
   return dbTargets([...settings, ...dbNamed(scan, "path.data", "path.logs", "p", "pidfile")]);
 };
 
-/** solr: `create` writes the core directory, and `start -s` the Solr home it is given. */
 const dbSolr = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const [sub, rest] = dbSubcommand(args);
@@ -1347,7 +1208,6 @@ const dbSolr = (args: string[]): string[] => {
   return [];
 };
 
-/** meilisearch: `--db-path` names its store (`data.ms` by default), and dump or snapshot directories name themselves. */
 const dbMeilisearch = dbOption(
   { "db-path": 1, "dump-dir": 1, "snapshot-dir": 1, "import-dump": 1, "import-snapshot": 1,
     env: 1, "http-addr": 1, "master-key": 1, "log-level": 1, "max-index-size": 1, "max-indexing-memory": 1,
@@ -1358,7 +1218,6 @@ const dbMeilisearch = dbOption(
   { defaultFile: "data.ms" },
 );
 
-/** pocketbase: serve, migrate and superuser write the data directory `--dir` names, `pb_data` by default. */
 const dbPocketbase = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { dir: 1, http: 1, https: 1, "encryption-env": 1, "query-timeout": 1,
@@ -1369,7 +1228,6 @@ const dbPocketbase = (args: string[]): string[] => {
   return dbTargets([dbNamed(scan, "dir").at(-1) ?? "pb_data"]);
 };
 
-/** tigerbeetle: format and start write the data file operand; benchmark only prints. */
 const dbTigerbeetle = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const [sub, rest] = dbSubcommand(args);
@@ -1380,13 +1238,11 @@ const dbTigerbeetle = (args: string[]): string[] => {
   return dbTargets([scan.operands.at(-1)]);
 };
 
-/** questdb: start and install write the root directory `-d` names; a bare start writes under the home directory. */
 const dbQuestdb = dbSub({
   start: dbOption({ d: 1, root: 1, t: 1, tag: 1, "server-main": 1 }, ["d", "root"]),
   install: dbOption({ d: 1, root: 1, t: 1, tag: 1 }, ["d", "root"]),
 });
 
-/** br: a backup to a `local://` storage URL writes that directory; a restore reads it. */
 const dbBr = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { storage: 1, s: 1, pd: 1, "send-credentials-to-tikv": 0, "log-file": 1,
@@ -1398,7 +1254,6 @@ const dbBr = (args: string[]): string[] => {
   return dbTargets([dbStoragePath(dbNamed(scan, "storage", "s").at(-1)), ...dbNamed(scan, "log-file")]);
 };
 
-/** fdbbackup: `start -d file://…` writes the backup directory; restore reads it into the cluster. */
 const dbFdbbackup = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { d: 1, dest: 1, C: 1, cluster_file: 1, t: 1, tag: 1, w: 0, wait: 0,
@@ -1408,7 +1263,6 @@ const dbFdbbackup = (args: string[]): string[] => {
   return dbTargets([dbStoragePath(dbNamed(scan, "d", "dest").at(-1))]);
 };
 
-/** wal-g: backup-fetch writes its operand directory and wal-fetch its file operand; pushes write to configured storage. */
 const dbWalG = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { config: 1, "target-user-data": 1, "target-time": 1, "target-timeline": 1,
@@ -1420,7 +1274,6 @@ const dbWalG = (args: string[]): string[] => {
   return [];
 };
 
-/** barman: `recover` writes the target directory operand; backup writes to barman's configured home. */
 const dbBarman = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { config: 1, c: 1, "remote-ssh-command": 1, "target-time": 1,
@@ -1430,7 +1283,6 @@ const dbBarman = (args: string[]): string[] => {
   return scan.operands[0] === "recover" ? dbTargets([scan.operands[3]]) : [];
 };
 
-/** pgbackrest: `restore --pg1-path` names the data directory it writes; backup writes to the configured repository. */
 const dbPgbackrest = (args: string[]): string[] => {
   if (dbAskingFirst(args)) return [];
   const scan = dbScan(args, { stanza: 1, config: 1, "pg1-path": 1, "pg1-host": 1, "repo1-path": 1,
@@ -1440,14 +1292,7 @@ const dbPgbackrest = (args: string[]): string[] => {
   return scan.operands.includes("restore") ? dbTargets(dbNamed(scan, "pg1-path")) : [];
 };
 
-/**
- * The database tools, one table: each name's settings that take a value
- * and where its output goes, so a database name, connection string,
- * script or archive a tool reads is never mistaken for the file it
- * writes. Print, server-talk and home-directory tools are silent.
- */
 const DATABASE_TOOLS: Record<string, (args: string[]) => string[]> = {
-  // Embedded file databases and their shells.
   sqlite3: dbSqlite,
   duckdb: dbDuckdb,
   litecli: dbLitecli,
@@ -1457,7 +1302,6 @@ const DATABASE_TOOLS: Record<string, (args: string[]) => string[]> = {
   }),
   litestream: dbLitestream,
   "sqlite3_rsync": dbOperand(1, { z: 0, compress: 0, "compress-level": 1, v: 0, verbose: 0, "dry-run": 0, n: 0 }),
-  // PostgreSQL and its backup tools.
   pg_dump: dbPgDump,
   pg_dumpall: dbPgDump,
   ysql_dump: dbPgDump,
@@ -1522,7 +1366,6 @@ const DATABASE_TOOLS: Record<string, (args: string[]) => string[]> = {
   vacuumdb: DB_SILENT,
   reindexdb: DB_SILENT,
   clusterdb: DB_SILENT,
-  // MySQL and MariaDB.
   mysqldump: dbMysqlDump,
   "mariadb-dump": dbMysqlDump,
   mysqlpump: dbMysqlDump,
@@ -1566,7 +1409,6 @@ const DATABASE_TOOLS: Record<string, (args: string[]) => string[]> = {
   mysql_config_editor: DB_SILENT,
   mysql_secure_installation: DB_SILENT,
   myloader: DB_SILENT,
-  // MongoDB.
   mongodump: dbMongodump,
   mongoexport: dbOption(
     { ...MONGO_CONN, out: 1, o: 1, db: 1, d: 1, collection: 1, c: 1, query: 1, q: 1, queryFile: 1,
@@ -1593,7 +1435,6 @@ const DATABASE_TOOLS: Record<string, (args: string[]) => string[]> = {
   mongo: DB_SILENT,
   mongostat: DB_SILENT,
   mongotop: DB_SILENT,
-  // Redis, Valkey and kin.
   "redis-cli": dbOption({ rdb: 1, h: 1, host: 1, p: 1, port: 1, a: 1, auth: 1, user: 1, pass: 1, n: 1,
     tls: 0, cacert: 1, cert: 1, key: 1, cacertdir: 1, sni: 1, u: 1, uri: 1, raw: 0, "no-raw": 0,
     csv: 0, json: 0, quoted_json: 0, scan: 0, pattern: 1, type: 1, bigkeys: 0, memkeys: 0, hotkeys: 0,
@@ -1612,7 +1453,6 @@ const DATABASE_TOOLS: Record<string, (args: string[]) => string[]> = {
   "redis-check-rdb": DB_SILENT,
   "redis-check-aof": DB_SILENT,
   iredis: DB_SILENT,
-  // Cassandra, Scylla, search and document stores.
   cassandra: DB_SILENT,
   cqlsh: DB_SILENT,
   nodetool: DB_SILENT,
@@ -1648,7 +1488,6 @@ const DATABASE_TOOLS: Record<string, (args: string[]) => string[]> = {
   arangobench: DB_SILENT,
   rethinkdb: dbRethink,
   dgraph: dbDgraph,
-  // Distributed stores, snapshots and embedded key-value tools.
   etcd: dbEtcd,
   etcdctl: dbSub({
     "snapshot save": dbOperand(0, {}),
@@ -1709,7 +1548,6 @@ const DATABASE_TOOLS: Record<string, (args: string[]) => string[]> = {
     if (dbAsking(scan)) return [];
     return dbTargets([sub === "copy" ? scan.operands[1] : scan.operands[0]]);
   },
-  // Analytics, warehouse and other SQL engines.
   "clickhouse-client": dbClickhouse,
   clickhouse: dbSub({
     client: dbClickhouse,
@@ -1763,7 +1601,6 @@ const DATABASE_TOOLS: Record<string, (args: string[]) => string[]> = {
     "field-separator": 1, "null": 1, "escape": 0, "readonly": 0 }, ["o"]),
   snowsql: dbSnowsql,
   bq: DB_SILENT,
-  // Commercial and legacy engines.
   sqlcmd: dbOption({ o: 1, i: 1, Q: 1, q: 1, S: 1, d: 1, U: 1, P: 1, h: 1, s: 1, W: 0, w: 1, y: 1,
     Y: 1, k: 1, K: 1, l: 1, t: 1, z: 1, Z: 1, b: 0, c: 1, e: 0, E: 0, G: 0, j: 0, m: 1, r: 1,
     u: 0, v: 1, x: 0, X: 1, C: 0, N: 0 }, ["o"]),
@@ -1793,7 +1630,6 @@ const DATABASE_TOOLS: Record<string, (args: string[]) => string[]> = {
     quiet: 0, role: 1, s: 1, sql_dialect: 1, t: 0, terminator: 1, z: 0 }, ["o", "output"]),
   nbackup: dbNbackup,
   h2: dbH2,
-  // Hosted-database CLIs and schema tools.
   supabase: dbSupabase,
   wrangler: dbWrangler,
   convex: dbConvex,
@@ -1807,14 +1643,12 @@ const DATABASE_TOOLS: Record<string, (args: string[]) => string[]> = {
   sqitch: dbSqitch,
 };
 
-/** The files a database tool in this segment writes, runner and all. */
 function databaseWrites(words: string[]): string[] {
   const { words: command, extra } = dbCommand(words);
   const tool = Object.hasOwn(DATABASE_TOOLS, command[0] ?? "") ? DATABASE_TOOLS[command[0]!]! : undefined;
   return dbTargets([...extra, ...(tool ? tool(command.slice(1)) : [])]);
 }
 
-/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a database tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words, dir, writes }) => {
     const [verb, ...rest] = words;
