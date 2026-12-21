@@ -11,4 +11,12 @@ describe("spec/backend/blog.md, \"An upload is reserved for its size, sent in nu
     expect(parsedRange("items=0-9", 100)).toBeUndefined();
     expect(parsedRange("byteſ=0-9", 100)).toBeUndefined();
   });
+
+  it("serves the whole medium for a multi-range or internally spaced header, and trims outer whitespace", () => {
+    expect(parsedRange("bytes=0-9,20-29", 100)).toBeUndefined();
+    expect(parsedRange("bytes =0-9", 100)).toBeUndefined();
+    expect(parsedRange("bytes= 0-9", 100)).toBeUndefined();
+    expect(parsedRange("bytes=0 -9", 100)).toBeUndefined();
+    expect(parsedRange(" bytes=0-9 ", 100)).toEqual({ offset: 0, length: 10 });
+  });
 });
