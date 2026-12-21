@@ -60,12 +60,14 @@ export const isSolanaSignature = Schema.is(SolanaSignature);
 
 /** @throws {never} */
 export function quantityOf(text: string): bigint | undefined {
-  return isQuantity(text) ? BigInt(text) : undefined;
+  const recorded = text.trim();
+  return isQuantity(recorded) ? BigInt(recorded) : undefined;
 }
 
 /** @throws {never} */
 export function nonceNumber(nonce: string): number | undefined {
-  return isNonce(nonce) ? Number(BigInt(nonce)) : undefined;
+  const recorded = nonce.trim();
+  return isNonce(recorded) ? Number(BigInt(recorded)) : undefined;
 }
 
 /** @throws {never} */
