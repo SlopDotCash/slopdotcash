@@ -962,6 +962,86 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseNxSourceDirs(root: string): string[] {
+  const dirs: string[] = [];
+  const pushDir = (raw: string): void => {
+    const clean = raw.trim();
+    if (!clean || clean.startsWith("/") || /^[A-Za-z]:[\\/]/.test(clean)) return;
+    const rel = normalizeRelPosix(clean);
+    if (rel.split("/").includes("..")) return;
+    if (!rel) {
+      if (/^\.(?:[\\/]+)?$/.test(clean)) dirs.push(".");
+      return;
+    }
+    dirs.push(rel);
+  };
+  const visitedDirs = new Set<string>();
+  const canonicalRoot = ((): string => {
+    try { return fs.realpathSync(root); } catch { return path.resolve(root); }
+  })();
+  const scanProjectJson = (relDir: string): void => {
+    const absDir = path.join(root, relDir);
+    let canonical: string;
+    try { canonical = fs.realpathSync(absDir); } catch { return; }
+    if (canonical !== canonicalRoot && !canonical.startsWith(`${canonicalRoot}${path.sep}`)) return;
+    if (visitedDirs.has(canonical)) return;
+    visitedDirs.add(canonical);
+    const projectJson = path.join(root, relDir, "project.json");
+    if (fs.existsSync(projectJson)) {
+      let raw = relDir ? `${relDir}/src` : "src";
+      try {
+        const parsedProject = JSON.parse(fs.readFileSync(projectJson, "utf8")) as Record<string, unknown>;
+        if (parsedProject && typeof parsedProject === "object") {
+          if (typeof parsedProject.sourceRoot === "string" && parsedProject.sourceRoot.trim()) raw = parsedProject.sourceRoot;
+          else if (typeof parsedProject.root === "string" && parsedProject.root.trim()) raw = `${parsedProject.root.trim()}/src`;
+        }
+      } catch { }
+      pushDir(raw);
+    }
+    let entries: fs.Dirent[] = [];
+    try {
+      entries = fs.readdirSync(absDir, { withFileTypes: true });
+    } catch { }
+    for (const entry of entries) {
+      if ((!entry.isDirectory() && !entry.isSymbolicLink()) || SKIP_DIR_NAMES.has(entry.name) || entry.name.startsWith(".")) continue;
+      scanProjectJson(relDir ? `${relDir}/${entry.name}` : entry.name);
+    }
+  };
+  scanProjectJson("");
+  const wsPath = path.join(root, "workspace.json");
+  if (!fs.existsSync(wsPath)) return [...new Set(dirs)];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(wsPath, "utf8"));
+  } catch {
+    return [...new Set(dirs)];
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [...new Set(dirs)];
+  const projects = (parsed as Record<string, unknown>).projects;
+  if (!projects || typeof projects !== "object" || Array.isArray(projects)) return [...new Set(dirs)];
+  for (const project of Object.values(projects as Record<string, unknown>)) {
+    let raw: string | undefined;
+    if (typeof project === "string") raw = `${project}/src`;
+    else if (project && typeof project === "object" && !Array.isArray(project)) {
+      const record = project as Record<string, unknown>;
+      if (typeof record.sourceRoot === "string" && record.sourceRoot.trim()) raw = record.sourceRoot;
+      else if (typeof record.root === "string" && record.root.trim()) raw = `${record.root.trim()}/src`;
+    }
+    if (raw) pushDir(raw);
+  }
+  return [...new Set(dirs)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -977,7 +1057,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && insideRootReal(root, norm)) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
@@ -1049,6 +1129,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const nxDir of parseNxSourceDirs(root)) {
+    candidate(nxDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
