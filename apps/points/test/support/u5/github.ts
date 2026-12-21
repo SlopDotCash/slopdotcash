@@ -18,6 +18,7 @@ export interface Seeded {
   readonly sharedCommitNodeId: string;
   readonly commitNodeIds: { readonly grace: string; readonly shared: string; readonly linus: string };
   readonly operations: string[];
+  extra?: { readonly repository: string; readonly nodeId: string };
 }
 
 const iso = (millis: number) => new Date(millis).toISOString();
@@ -71,6 +72,12 @@ function answered(response: Response, data: unknown, errors?: unknown): Response
   return new Response(JSON.stringify(errors === undefined ? { data } : { data, errors }), { status: response.status, headers: response.headers });
 }
 
+function repositoryOf(world: Seeded, node: Record<string, unknown>): string {
+  const { extra } = world;
+  const held = extra === undefined ? undefined : world.fake.world.findRepo(extra.repository)?.commits.values();
+  return extra !== undefined && [...held ?? []].some((commit) => commit.nodeId === node.id) ? extra.nodeId : world.repositoryNodeId;
+}
+
 /** @throws {never} */
 export function fetcherOf(world: Seeded): Fetcher {
   return {
@@ -82,7 +89,7 @@ export function fetcherOf(world: Seeded): Fetcher {
         const response = await forward(world.fake, request, { ...body, query: body.query.replace("repository { id }", "") });
         if (!response.ok) return response;
         const payload = (await response.json()) as { data: { nodes: Array<Record<string, unknown> | null>; rateLimit: unknown }; errors?: unknown };
-        return answered(response, { ...payload.data, nodes: payload.data.nodes.map((node) => (node === null ? null : { ...node, repository: { id: world.repositoryNodeId } })) }, payload.errors);
+        return answered(response, { ...payload.data, nodes: payload.data.nodes.map((node) => (node === null ? null : { ...node, repository: { id: repositoryOf(world, node) } })) }, payload.errors);
       }
       if (body.query.includes("LeaderboardReviewInlineComments")) {
         const response = await forward(world.fake, request, { query: rateLimitQuery });
