@@ -119,7 +119,7 @@ effect function body(requestKey: string, rule: "split" | "picks" = "split") {
     rule,
     statedAmount: "500000000",
     windowStart: start,
-    windowEnd: start + 30 * DAY,
+    windowEnd: start + 28 * DAY,
     payoutDays: 21,
     excludedLogins: [],
     requestKey,

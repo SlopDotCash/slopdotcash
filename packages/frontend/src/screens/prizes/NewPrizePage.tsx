@@ -1,7 +1,7 @@
 // spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts";
 import { prizeTokensOf } from "@repo/settlement/kernels/prizeTokens";
-import { MAX_SPLIT_WINDOW_DAYS, minPayoutDaysOf } from "@repo/settlement/prizes/record";
+import { minPayoutDaysOf, splitWindowDaysLimit } from "@repo/settlement/prizes/record";
 import { Alert, Button, Checkbox, Field, Input, Label, PageHeader, RadioGroup, Skeleton, Textarea } from "@repo/ui";
 import { useId, useState } from "react";
 import { formatDateTime } from "../../app/format.ts";
@@ -109,7 +109,7 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
     const minPayoutDays = minPayoutDaysOf(effectiveRule);
     const chosenStart = eventProject?.event.start ?? secondsOf(start);
     const chosenEnd = eventProject?.event.deadline ?? secondsOf(end);
-    const windowTooLong = eventProject === undefined && effectiveRule === "split" && Number.isFinite(chosenStart) && Number.isFinite(chosenEnd) && chosenEnd - chosenStart > MAX_SPLIT_WINDOW_DAYS * daySeconds;
+    const windowTooLong = eventProject === undefined && effectiveRule === "split" && Number.isFinite(chosenStart) && Number.isFinite(chosenEnd) && chosenEnd - chosenStart > splitWindowDaysLimit(chosenEnd) * daySeconds;
     const chooseRule = (value: string) => {
       const next = value === "picks" ? "picks" : "split";
       const lowest = minPayoutDaysOf(next);
@@ -159,7 +159,7 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
         {eventProject !== undefined ? null : boot.status === "done" ? <RepositoryPicker names={activeRepositories(boot.value)} picked={picked} onChange={setPicked} /> : <Skeleton shape="form" label="Loading listed repos" />}
         <RadioGroup legend="Network" value={network} onValueChange={(value) => { setNetwork(open.find((entry) => entry === value)); setTokenAddress(undefined); }} options={open.map((entry) => ({ value: entry, label: networkLabel(entry) }))} />
         {eventProject !== undefined ? null : <RadioGroup legend="How the prize pays" value={rule} onValueChange={chooseRule} options={[{ value: "split", label: "Split by merged work" }, { value: "picks", label: "Sponsor picks winners" }]} />}
-        {effectiveRule === "split" ? <p className="text-sm text-muted-foreground">The split is published after the first full data update following the last day, usually within a week.</p> : null}
+        {effectiveRule === "split" ? <p className="text-sm text-muted-foreground">The split is published after the next full data update following the last day: within about a week, or a few days after month end for a calendar month.</p> : null}
         {tokens.length > 1 ? <RadioGroup legend="Paid in" value={token.address} onValueChange={setTokenAddress} options={tokens.map((entry) => ({ value: entry.address, label: entry.stablecoin ? entry.symbol : `${entry.symbol} (project token)` }))} /> : null}
         <Field label={`Amount (${token.symbol})`} hint="At least 100.">
           <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
@@ -172,7 +172,7 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
             <Input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
           </Field>
         </div>}
-        {windowTooLong ? <Alert variant="destructive">A split prize runs for at most {MAX_SPLIT_WINDOW_DAYS} days.</Alert> : null}
+        {windowTooLong ? <Alert variant="destructive">A split prize runs for at most 28 days, or a calendar month when it ends on the 1st.</Alert> : null}
         <Field label="Payout days after the window" hint={`${minPayoutDays} to 90 days for awards before unused money can go back to you.`}>
           <Input type="number" min={minPayoutDays} max={90} value={payoutDays} onChange={(event) => setPayoutDays(event.target.value)} />
         </Field>
