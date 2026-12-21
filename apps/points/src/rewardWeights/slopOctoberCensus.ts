@@ -18,11 +18,13 @@ export function slopOctoberCensusText(repository: string, repositoryNodeId: stri
     official.some(({ acceptedSha }) => acceptedSha === null)) {
     throw new Error("The official Slop October census is incomplete.");
   }
+  const numbers = new Set(official.map(({ number }) => number));
   for (const source of archive?.sources ?? []) {
-    if (byId.has(source.id) || source.mergedAt < from || source.mergedAt >= through) {
+    if (byId.has(source.id) || numbers.has(source.number) || source.mergedAt < from || source.mergedAt >= through) {
       throw new Error("A verified archived source overlaps the live Slop October census.");
     }
     byId.set(source.id, source);
+    numbers.add(source.number);
   }
   const awards = new Map<string, readonly [string, string, string, string, number, string]>();
   for (const { id, award } of winning) {
