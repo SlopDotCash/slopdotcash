@@ -88,13 +88,15 @@ export function groupKey(projectId: string, month: string, network: string, asse
 
 export function amount(minorUnits: bigint | number | string, decimals: number): string {
   const scale = 10n ** BigInt(decimals);
-  const scaled = BigInt(minorUnits) * 100n;
+  const units = BigInt(minorUnits);
+  const scaled = (units < 0n ? -units : units) * 100n;
   let cents = scaled / scale;
   const rest = (scaled % scale) * 2n;
   if (rest > scale || (rest === scale && cents % 2n === 1n)) cents += 1n;
   const whole = (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
   const frac = (cents % 100n).toString().padStart(2, "0");
-  return frac === "00" ? whole : `${whole}.${frac}`;
+  const text = frac === "00" ? whole : `${whole}.${frac}`;
+  return units < 0n && cents !== 0n ? `-${text}` : text;
 }
 
 export function feeOn(net: bigint | number | string): bigint {
