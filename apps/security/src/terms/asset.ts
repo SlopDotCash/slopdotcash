@@ -13,7 +13,8 @@ export type SplitOutcome = { readonly kind: "split"; readonly shares: AwardShare
 const baseUnits = /^[0-9]+$/u;
 
 /** @throws {never} */
-export function limbsOf(base: string): number[] {
+export function limbsOf(raw: string): number[] {
+  const base = raw.trim();
   if (!baseUnits.test(base)) return [];
   const digits = base.replace(/^0+(?=.)/u, "");
   const parts: number[] = [];
