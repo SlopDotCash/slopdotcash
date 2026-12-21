@@ -14,6 +14,7 @@ export function burnTransfers(logs: readonly TransferLog[], token: string, walle
   let burned = 0n;
   for (const transfer of tokenTransfers(logs, token)) {
     if (lower(transfer.from) !== lower(wallet)) continue;
+    if (lower(transfer.to) === lower(wallet) && lower(dead) !== lower(wallet)) continue;
     left += transfer.value;
     if (lower(transfer.to) === lower(dead)) burned += transfer.value;
   }
