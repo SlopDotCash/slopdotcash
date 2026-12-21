@@ -64,8 +64,9 @@ type Manifest = typeof Manifest.Type;
 
 function pathOf(githubUrl: string): readonly [string, string] | undefined {
   const url = URL.parse(githubUrl);
-  const [owner, name] = url === null ? [] : url.pathname.split("/").filter((part) => part !== "");
-  return owner === undefined || name === undefined ? undefined : [owner, name];
+  const [owner, rawName] = url === null ? [] : url.pathname.split("/").filter((part) => part !== "");
+  const name = rawName?.replace(/\.git$/iu, "");
+  return owner === undefined || name === undefined || name === "" ? undefined : [owner, name];
 }
 
 function repositoriesOf(manifest: Manifest): ReadonlyArray<RegisteredRepository> | undefined {
