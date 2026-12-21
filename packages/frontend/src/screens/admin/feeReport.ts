@@ -64,8 +64,13 @@ function totalOf(total: FeeConversionTotal): ConversionTotal {
 
 /** @throws {never} */
 export function networkConversions(report: FeeReport): ReadonlyArray<NetworkConversions> {
-  return report.routes.map((route) => {
-    const totals = report.totals.filter((total) => total.network === route.network).map(totalOf);
-    return { network: route.network, name: networkName(route.network), target: route.status === "usdc" ? "USDC" : "Not converted", totals, none: totals.length === 0 && route.status === "usdc" };
+  const keyOf = (network: string): string => network.trim().toLowerCase();
+  const seen = new Set<string>();
+  return report.routes.flatMap((route) => {
+    const network = keyOf(route.network);
+    if (seen.has(network)) return [];
+    seen.add(network);
+    const totals = report.totals.filter((total) => keyOf(total.network) === network).map(totalOf);
+    return [{ network, name: networkName(network), target: route.status === "usdc" ? "USDC" : "Not converted", totals, none: totals.length === 0 && route.status === "usdc" } as NetworkConversions];
   });
 }
