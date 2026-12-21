@@ -302,7 +302,7 @@ export effect function webhook() {
   }
   const claimable = try stepped(authenticated, { type: "decode", requestId, decodedBytes: bytes, strictUtf8: decoded.strictUtf8, jsonObject: decoded.jsonObject, body: parsed?.body ?? { ...noBody, deliveryId } })
   if (settled(claimable) || parsed === undefined) return replied(claimable, decoded.refusal)
-  const context: Context = { deliveryId, eventName, reopen: parsed.reopen, installation: installationChange(deliveryId, parsed, []) }
+  const context: Context = { deliveryId, eventName, reopen: parsed.reopen, installation: installationChange(deliveryId, parsed, []), merged: parsed.merged }
   const claimed = try durable(context, claimable, { type: "claim", requestId })
   if (settled(claimed)) return replied(claimed)
   if (request(claimed, requestId).phase === "InstallPending") return replied(try finishedInstallation(context, claimed, parsed))
