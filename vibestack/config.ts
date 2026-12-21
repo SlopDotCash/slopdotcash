@@ -901,7 +901,6 @@ export interface WorkspaceGlobs {
   readonly exclude: readonly string[];
 }
 
-// a quoted or plain scalar), and the `packages:` header (before an
 const yamlAnchorPattern = String.raw`&[^\s\[\]{},#]+`;
 const yamlTagPattern = String.raw`!(?:<[^>]*>|![\w-]*|[\w-]+!|[\w-]+)?`;
 const yamlPropertyPattern = `(?:${yamlAnchorPattern}\\s+${yamlTagPattern}|${yamlTagPattern}\\s+${yamlAnchorPattern}|${yamlAnchorPattern}|${yamlTagPattern})`;
