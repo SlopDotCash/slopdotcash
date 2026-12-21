@@ -39,7 +39,13 @@ function bind(runtime: FeeRuntime, pay: FeePay): Bound {
 }
 
 export function usePay(runtime: FeeRuntime, pay: FeePay) {
-  const [bound] = useState(() => bind(runtime, pay));
+  const [binding, setBinding] = useState(() => ({ runtime, pay, bound: bind(runtime, pay) }));
+  let bound = binding.bound;
+  if (binding.runtime !== runtime || binding.pay !== pay) {
+    const next = { runtime, pay, bound: bind(runtime, pay) };
+    setBinding(next);
+    bound = next.bound;
+  }
   const { state } = useMachine(bound.machine);
   const shown = useView(runtime, bound.watch);
   useSyncExternalStore(bound.subscribe, pageHidden, () => false);
