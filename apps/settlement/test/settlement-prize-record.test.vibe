@@ -4,7 +4,7 @@ import { encodePacked, keccak256 } from "viem"
 import { evmAddress } from "../src/chain/evm/abi.ts"
 import { type PrizeDraft, minPayoutDaysOf, payoutDeadlineOf, pickSourceDigest, prizeDraftProblem, prizeIdOf } from "../src/prizes/record.ts"
 
-const now = 1_800_000_000
+const now = 1_800_057_600
 const DAY = 86_400
 
 const good: PrizeDraft = {
@@ -98,7 +98,7 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
   })
   it.effect("refuses a window that starts over a day ago, is empty or runs over 366 days", () => effect {
     try Effect.try(() => {
-    assert.strictEqual(problem({ windowStart: now - DAY - 1, windowEnd: now + DAY }), "window")
+    assert.strictEqual(problem({ windowStart: now - DAY - 3600, windowEnd: now + DAY }), "window")
     assert.strictEqual(problem({ windowStart: now - DAY, windowEnd: now + DAY }), null)
     assert.strictEqual(problem({ windowEnd: now }), "window")
     assert.strictEqual(problem({ rule: "picks", windowEnd: now + 366 * DAY }), null)
@@ -118,6 +118,12 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
     assert.strictEqual(later(window("2027-04-01", "2027-05-01"), at("2027-04-01") - DAY), null)
     assert.strictEqual(later({ ...window("2027-01-12", "2027-02-12"), rule: "picks" }, early), null)
     assert.strictEqual(later({ ...window("2027-01-12", "2027-02-12"), windowEnd: at("2027-02-12") + 1 }, early), "window")
+    assert.strictEqual(later(window("2026-12-31", "2027-02-01"), at("2026-12-31") - DAY), "window")
+    assert.strictEqual(later({ ...window("2027-02-01", "2027-03-01"), windowStart: at("2027-02-01") + 12 * 3600 }, at("2027-02-01") - DAY), "window")
+    assert.strictEqual(later({ windowStart: at("2027-02-01"), windowEnd: at("2027-02-08") + 12 * 3600, payoutDays: 21 }, at("2027-02-01") - DAY), "window")
+    assert.strictEqual(later({ windowStart: at("2027-02-01") + 12 * 3600, windowEnd: at("2027-02-08"), payoutDays: 21 }, at("2027-02-01") - DAY), "window")
+    assert.strictEqual(later({ rule: "picks", windowStart: at("2027-02-01") + 12 * 3600, windowEnd: at("2027-02-08") + 12 * 3600, payoutDays: 21 }, at("2027-02-01") - DAY), null)
+    assert.strictEqual(prizeDraftProblem({ ...good, windowStart: at("2027-02-01") + 12 * 3600, windowEnd: at("2027-02-08") + 12 * 3600, payoutDays: 21 }, at("2027-02-01") - DAY, true), null)
     assert.strictEqual(prizeDraftProblem({ ...good, ...window("2027-01-12", "2027-02-12") }, early, true), null)
     assert.strictEqual(prizeDraftProblem({ ...good, ...window("2027-01-12", "2027-03-30") }, early, true), null)
     assert.strictEqual(problem({ windowEnd: now + 28 * DAY, payoutDays: 21 }), null)
