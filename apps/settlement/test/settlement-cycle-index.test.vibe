@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { cycleIndex } from "../src/programs/cycleIndex.vibe"
+import { buildIndex, validIndex } from "../src/public/cycleIndex.vibe"
 
 const repositoryCycles = new URL("../../../cycles", import.meta.url).pathname
 const firstPublication = "2026-11-17T00:00:00.000Z"
@@ -81,6 +82,48 @@ it.effect('A cycle that cannot be validated fails the whole publication, and a r
       recovered: "published",
       afterRecovery: indexBytes(secondPublication),
       beside: ["cycles"],
+    })
+  }
+})
+
+const orderCycleFile = { sha256: "0".repeat(64), url: "https://slop.cash/data/cycles/beam/2026-10/source-snapshot.json" }
+
+const orderCycle = {
+  projectId: "beam",
+  cycleId: "2026-10",
+  kind: "monthly-pool",
+  state: "review",
+  generatedAt: "2026-11-01T00:00:00.000Z",
+  contributionWindow: { from: "2026-10-01T00:00:00.000Z", to: "2026-11-01T00:00:00.000Z" },
+  reviewEndsAt: null,
+  approvedAt: null,
+  settledAt: null,
+  reward: { currency: "USDC", capMinor: "0", suggestedMinor: "0", approvedMinor: "0", paidMinor: "0", feeMinor: "0", sharePartsPerMillion: null },
+  contributors: [],
+  files: { sourceSnapshot: orderCycleFile, proposal: orderCycleFile, allocation: null, executionPlan: null, settlement: null, windup: null },
+}
+
+effect function indexOutcome(value: unknown) {
+  const outcome = try exit(validIndex(value))
+  if (Exit.isSuccess(outcome)) return "accepted"
+  const failure = Cause.squash(outcome.cause) as { readonly _tag?: string; readonly message?: string }
+  return `${failure._tag}: ${failure.message}`
+}
+
+it.effect('The settlement cycle index orders same-cycle projects by code units, so a-b before a_b is accepted and the reverse is refused, and the built index passes the same check (spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized")', () => effect {
+  provide NodeServices.layer {
+    const codeUnitOrder = try indexOutcome({ schemaVersion: "1", generatedAt: firstPublication, cycles: [{ ...orderCycle, projectId: "a-b" }, { ...orderCycle, projectId: "a_b" }] })
+    const misordered = try indexOutcome({ schemaVersion: "1", generatedAt: firstPublication, cycles: [{ ...orderCycle, projectId: "a_b" }, { ...orderCycle, projectId: "a-b" }] })
+    // buildIndex validates through validIndex before publication and currently
+    // publishes no cycles, so writer and checker agreement is the built index
+    // passing validIndex alongside the ordering cases above.
+    const built = try buildIndex(firstPublication)
+    const builtOutcome = try indexOutcome(built)
+    try same({ codeUnitOrder, misordered, builtOutcome, builtCycles: built.cycles.length }, {
+      codeUnitOrder: "accepted",
+      misordered: "CycleIndexRefused: cycle index is not canonically ordered",
+      builtOutcome: "accepted",
+      builtCycles: 0,
     })
   }
 })
