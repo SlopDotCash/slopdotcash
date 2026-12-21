@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites finance and accounting tools", () => {
+describe("shellWrites finance and accounting tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a finance or accounting tool writes, as shellWrites is specified to count every file a shell command line writes", () => {
     const cases: [string, string[]][] = [
     ["ledger -f gen/books.ledger balance", []],
@@ -282,6 +282,18 @@ describe("shellWrites finance and accounting tools", () => {
     ["uvx bean-format -o gen/books.beancount gen/books.beancount", ["/repo/gen/books.beancount"]],
     ["busybox ledger -o gen/balance.txt balance", ["/repo/gen/balance.txt"]],
     ["go run ./cmd/hledger -f gen/books.journal add", ["/repo/gen/books.journal"]],
+    ["python -m fava gen/books.beancount", ["/repo"]],
+    ["python3 -u -m fava --port 5000 gen/books.beancount", ["/repo"]],
+    ["python -m fava --help", []],
+    ["python -m beancount.scripts.format -o gen/books.beancount gen/books.beancount", ["/repo/gen/books.beancount"]],
+    ["python -m beancount.scripts.check gen/books.beancount", []],
+    ["python -m beancount.scripts.file gen/import.py gen/downloads -o gen/documents", ["/repo/gen/documents"]],
+    ["python -m beanquery -o gen/balances.csv gen/books.beancount", ["/repo/gen/balances.csv"]],
+    ["python -m bean_format -o gen/books.beancount gen/books.beancount", ["/repo/gen/books.beancount"]],
+    ["python -m freqtrade backtesting -c gen/config.json --export trades --export-filename gen/backtest.json", ["/repo/gen/backtest.json"]],
+    ["python -m freqtrade list-exchanges", []],
+    ["python -m pip install fava", []],
+    ["python gen/import.py -m fava gen/books.beancount", []],
     ["ledger -o gen/balance.txt balance > gen/redirect.txt", ["/repo/gen/redirect.txt", "/repo/gen/balance.txt"]],
     ["hledger -f gen/books.journal balance --help=gen/not-a-file", []],
     ["unknown-finance-tool gen/books.ledger", []],
