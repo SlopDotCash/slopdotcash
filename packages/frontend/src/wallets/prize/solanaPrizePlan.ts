@@ -123,7 +123,9 @@ const stepRefusals: Readonly<Record<string, string>> = {
 
 /** @throws {never} */
 export function stepRefusedText(code: string, message: string): string {
-  return (Object.hasOwn(stepRefusals, code) ? stepRefusals[code] : undefined) ?? (message === "" ? "This prize step could not be prepared. Try again." : message);
+  const recorded = code.trim().toLowerCase();
+  const text = message.trim();
+  return (Object.hasOwn(stepRefusals, recorded) ? stepRefusals[recorded] : undefined) ?? (text === "" ? "This prize step could not be prepared. Try again." : text);
 }
 
 /** @throws {never} */
