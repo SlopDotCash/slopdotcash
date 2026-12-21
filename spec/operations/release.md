@@ -141,10 +141,10 @@ pure def sometimesUnanchoredRefused(r: Release): bool =
 
 The storage adapter supplies digests only after validating complete
 collection, source counts, immutable identities and source-specific
-timestamps. Operator decision, 21 December 2026: a registry read that meets a
-5xx, a 429, a lost connection or a timeout is made again in place at most four
-times, after 2, 10, 30 and 60 seconds, and any other refusal stops the release
-at once. An explicit manual release of either environment may instead
+timestamps. Operator decision, 21 December 2026: a release registry read that
+meets a 5xx, a 429, a lost connection or a timeout is made again in place at
+most four times, after 2, 10, 30 and 60 seconds, and any other refusal stops the
+release at once. An explicit manual release of either environment may instead
 retain the last verified snapshot its own environment published, with
 original history, timestamps and record counts (`use_published_data`). A snapshot from another environment or
 bootstrap data never qualifies. A manual production release with

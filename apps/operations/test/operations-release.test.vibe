@@ -92,7 +92,7 @@ module stagedGitHub {
     const at: number[] = []
     const headers = { "content-type": "application/json" }
     const fetchImpl: typeof globalThis.fetch = (input) => {
-      const path = (input instanceof Request ? input.url : String(input)).slice(origin.length)
+      const path = (input instanceof Request ? input.url : String(input)).slice(origin.length).replace(/\?snapshot=.*$/u, "")
       const body = path === "/api/v1/projects" ? { schemaVersion: "1", projects: [], restrictions: [] } : path === "/api/v1/project-revisions" ? { schemaVersion: "1", revisions: [] } : { pots: [] }
       const healthy = () => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers }))
       if (path !== failingPath) return healthy()
@@ -730,7 +730,7 @@ import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
 import { release } from "../src/programs/release.vibe"
 import { LockUnobserved } from "../src/publicationLock/group.vibe"
 import { BundleRefused } from "../src/release/manifest/inventory.vibe"
-import { canonicalSnapshot, githubDigest, publishedRegistryPath, registrySnapshotPath, releaseRegistry } from "../src/release/run/collect.vibe"
+import { canonicalSnapshot, githubDigest, publishedRegistryPath, registrySnapshotPath, consistentRegistry, releaseRegistry } from "../src/release/run/collect.vibe"
 import { StagingHistoryRefused } from "../src/release/run/history.vibe"
 import { readCollection, writeCollection } from "../src/release/manifest/release.vibe"
 import { DataOptionsRefused, releaseCoverage } from "../src/release/coverage/options.vibe"
@@ -869,16 +869,16 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     }))
   })
 
-  it.effect('a registry read that meets a 5xx, a 429, a lost connection or a timeout is made again in place after 2, 10, 30 and 60 seconds, and any other refusal stops at once (spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment")', () => effect {
+  it.effect('a registry read that meets a 5xx, a 429, a lost connection or a timeout is made again in place after 2, 10, 30 and 60 seconds, and any other refusal, and any refusal outside the release registry read, stops at once (spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment")', () => effect {
     const origin = "http://127.0.0.1:8789"
     const paths = ["/api/v1/projects", "/api/v1/project-revisions", "/api/v1/prizes?all=1"]
-    effect function read(failingPath: string, faults: ReadonlyArray<Fault>) {
+    effect function read(failingPath: string, faults: ReadonlyArray<Fault>, load: (from: string) => ReturnType<typeof releaseRegistry> | ReturnType<typeof consistentRegistry> = releaseRegistry) {
       const elapsed = { seconds: 0 }
       const registry = faultyRegistry(origin, failingPath, faults, elapsed)
       const done = { outcome: "" }
       provide TestClock.layer() {
         const reading = effect {
-          done.outcome = Effect.map(provideService(releaseRegistry(origin), FetchHttpClient.Fetch, registry.fetchImpl), () => "read") catch (error) => String((error as { readonly message?: unknown }).message)
+          done.outcome = Effect.map(provideService(load(origin), FetchHttpClient.Fetch, registry.fetchImpl), () => "read") catch (error) => String((error as { readonly message?: unknown }).message)
         }
         try Effect.forkChild(reading)
         for (let second = 0; second < 400 && done.outcome === ""; second += 1) {
@@ -905,6 +905,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     observed["absent"] = try read(paths[0] ?? "", five(404))
     observed["denied"] = try read(paths[0] ?? "", five(403))
     observed["shape"] = try read(paths[0] ?? "", five("shape"))
+    observed["feed"] = try read(paths[0] ?? "", [503], (from) => consistentRegistry(from, { fresh: true }))
     const once = { outcome: "read", at: [0, 2] }
     try Effect.try(() => assert.deepStrictEqual(observed, {
       "/api/v1/projects": once,
@@ -914,6 +915,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       lost: once,
       cut: once,
       hang: { outcome: "read", at: [0, 32] },
+      feed: { outcome: "/api/v1/projects returned HTTP 503", at: [0] },
       five503: { outcome: "/api/v1/projects returned HTTP 503", at: [0, 2, 12, 42, 102] },
       fiveLost: { outcome: "/api/v1/projects is unreachable", at: [0, 2, 12, 42, 102] },
       absent: { outcome: `${origin} does not serve the project registry API`, at: [0] },
