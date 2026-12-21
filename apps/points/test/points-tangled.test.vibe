@@ -9,9 +9,10 @@ import { externalSourceId } from "../src/client/snapshot/external.vibe"
 import { snapshotRegistry } from "../src/evaluations/offline.vibe"
 import { admitManifests } from "../src/evaluations/manifests.vibe"
 import { repositoriesOf } from "../src/journal/build.vibe"
+import type { TangledChange } from "../src/client/tangledChange.vibe"
 import { tangled } from "../src/programs/tangled.vibe"
 import { repositoryRegistry, SnapshotProject } from "../src/programs/registry.vibe"
-import { type TangledWorld, captureStamp, capturedHtml, charterProject, fetcherOf, linkOf, ownerDid, pullPage, recordUrl, slopProject } from "./support/tangled.ts"
+import { type TangledWorld, captureStamp, servedRecord, charterProject, fetcherOf, linkOf, ownerDid, pullPage, recordUrl, slopProject } from "./support/tangled.ts"
 import { userNodeId } from "./support/u10/actors.ts"
 
 const placeholder = "https://github.com/SlopDotCash/slopdotcash/pull/1"
@@ -87,7 +88,7 @@ effect function award(ticket: number, login: string, githubId: number, occurredA
       kind: "external",
       platform: "web",
       url,
-      evidence: { archiveUrl: `https://web.archive.org/web/${captureStamp}/${url}`, contentSha256: try sha256Hex(capturedHtml(url)), capturedAt: "2026-12-12T00:00:00.000Z" },
+      evidence: { archiveUrl: `https://web.archive.org/web/${captureStamp}/${url}`, contentSha256: try sha256Hex(servedRecord(url)), capturedAt: "2026-12-12T00:00:00.000Z" },
     },
     review: { decisionUrl: placeholder, reviewedAt: "2026-12-12T06:00:00.000Z", reviewer: "drew-dot-com" },
   }
@@ -105,7 +106,7 @@ function withoutProse(value: unknown) {
   return { ...rest, source: sourceRest }
 }
 
-it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "A merge whose month is past its cutoff is held"; spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written")`, () => effect {
+it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "A merge whose month is past its cutoff is held"; spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"; spec/points/tangledAwards.md, "An award carries the size Slopbot gave the merge, from 1 to 8 Points")`, () => effect {
   const clock = settableClock(preparedAt)
   provide NodeServices.layer, clock.layer, systemGit, webCrypto {
     const fs = try FileSystem.FileSystem
@@ -122,6 +123,7 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
       try git(source, ["checkout", "-q", "main"])
       try commit(source, "main-work", "2026-12-06T00:00:00Z")
       try git(source, ["merge", "-q", "--no-ff", "-m", "merge feature", "feature"], "2026-12-10T12:00:00Z")
+      const mergeCommit = try git(source, ["rev-parse", "HEAD"])
       try git(source, ["checkout", "-q", "-b", "fast"])
       const fastForward = try commit(source, "fast", "2026-12-11T09:00:00Z")
       try git(source, ["checkout", "-q", "main"])
@@ -137,7 +139,7 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
       const latest = (head: string) => [{ head: unmerged, createdAt: "2026-12-04T00:00:00Z" }, { head, createdAt: "2026-12-05T00:00:00Z" }]
       const world: TangledWorld = {
         tickets: [
-          { ticket: 1, author: outsider, heads: latest(merged), title: "Merged with a merge commit" },
+          { ticket: 1, author: outsider, heads: latest(merged), title: "Merged with a merge commit", body: "Adds the feature file." },
           { ticket: 2, author: grace, heads: [{ head: fastForward, createdAt: "2026-12-11T09:00:00Z" }], title: "Fast-forwarded" },
           { ticket: 3, author: outsider, heads: [{ head: unmerged, createdAt: "2026-12-11T10:00:00Z" }], title: "Marked merged by hand" },
           { ticket: 4, author: ownerDid, heads: latest(merged), title: "By the owner" },
@@ -145,13 +147,13 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
           { ticket: 6, author: outsider, heads: latest(merged), title: "Already awarded" },
           { ticket: 7, author: outsider, heads: latest(merged), title: "Capture fails" },
           { ticket: 8, author: badLogin, heads: latest(merged), title: "Refused at admission" },
-          { ticket: 9, author: outsider, heads: latest(merged), title: "Replay leaves its capture" },
+          { ticket: 9, author: outsider, heads: latest(merged), title: "Record changes during its capture" },
           { ticket: 10, author: outsider, heads: [{ head: october, createdAt: "2026-10-05T00:00:00Z" }], title: "Merged in a closed month" },
-          { ticket: 11, author: outsider, heads: latest(merged), title: "Replay names another record" },
+          { ticket: 11, author: outsider, heads: latest(merged), title: "Record cannot be read" },
         ],
         links: [linkOf(outsider, 1101, "ada"), linkOf(grace, 1102, "grace"), linkOf(ownerDid, 202660855, "drew-dot-com"), linkOf(badLogin, 1103, "not a login")],
         unsaved: new Set([recordUrl(7)]),
-        replays: new Map([[recordUrl(2), "same-capture"], [recordUrl(9), "other-capture"], [recordUrl(11), "other-record"]]),
+        records: new Map([[recordUrl(9), "changes"], [recordUrl(11), "unreadable"]]),
         handles: new Map([[outsider, "ada.tngl.sh"]]),
         saves: [],
         optedIn: true,
@@ -161,12 +163,32 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
 
       const prepared = try run(world, ["prepare", "charter", clone, out, "--skip", "6"])
       const saves = [...world.saves]
-      const names = (try fs.readDirectory(out)).sort()
+      const names = (try fs.readDirectory(out)).filter((name) => name.startsWith("award-")).sort()
       const first = try readJson(`${out}/award-tangled-1.json`)
       const second = try readJson(`${out}/award-tangled-2.json`)
       const admitted = try admittedFiles(try Effect.forEach(names, (name) => effect {
         return { path: `evaluations/charter/${name}`, text: try fs.readFileString(`${out}/${name}`) }
       }))
+
+      const change = (ticket: number) => effect {
+        const { url, title, body, base, head, merge, files, commits, limitations } = try readJson(`${out}/change-tangled-${ticket}.json`) as TangledChange
+        return { url, title, body, base, head, merge, files, commits: commits.map((entry) => entry.message), limited: limitations.length }
+      }
+      const changes = [try change(1), try change(2)]
+      const sizes: unknown[] = []
+      for (const size of ["unsized", "none", "micro", "medium", "xl", "large"]) {
+        try fs.writeFileString(`${root}/size.json`, JSON.stringify({ ticket: 1, size, summary: "Why." }))
+        const written = try run(world, ["size", `${out}/award-tangled-1.json`, `${root}/size.json`])
+        const { points, reason } = try readJson(`${out}/award-tangled-1.json`) as { readonly points: number; readonly reason: string }
+        sizes.push([written.status, points, reason.length <= 1000])
+      }
+      const sizedReason = (try readJson(`${out}/award-tangled-1.json`) as { readonly reason: string }).reason
+      const sizedText = try fs.readFileString(`${out}/award-tangled-1.json`)
+      try fs.writeFileString(`${root}/size.json`, JSON.stringify({ ticket: 2, size: "large", summary: "Why." }))
+      const otherTicket = (try run(world, ["size", `${out}/award-tangled-1.json`, `${root}/size.json`])).status
+      try fs.writeFileString(`${root}/size.json`, JSON.stringify({ ticket: 1, size: "huge", summary: "Why." }))
+      const unknownSize = (try run(world, ["size", `${out}/award-tangled-1.json`, `${root}/size.json`])).status
+      const sizing = { sizes, otherTicket, unknownSize, kept: (try fs.readFileString(`${out}/award-tangled-1.json`)) === sizedText, stated: sizedReason.endsWith("Slopbot sized this merge large: 8 Points.") }
 
       const pull = "https://github.com/SlopDotCash/slopdotcash/pull/4242"
       world.projectOutages = 1
@@ -191,6 +213,8 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
         first: withoutProse(first),
         second: withoutProse(second),
         reasons: [reasonNames(first, ["ada.tngl.sh", outsider, merged, pullPage(1)]), reasonNames(second, [grace, fastForward, pullPage(2)])],
+        changes,
+        sizing,
         admitted,
         saves,
         finalized: finalized.status,
@@ -218,8 +242,13 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
         first: withoutProse(try award(1, "ada", 1101, "2026-12-10T12:00:00.000Z")),
         second: withoutProse(try award(2, "grace", 1102, "2026-12-11T09:00:00.000Z")),
         reasons: [[], []],
+        changes: [
+          { url: pullPage(1), title: "Merged with a merge commit", body: "Adds the feature file.", base: october, head: merged, merge: mergeCommit, files: [{ path: "feature", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+feature at 2026-12-05T00:00:00Z\n" }], commits: ["feature"], limited: 0 },
+          { url: pullPage(2), title: "Fast-forwarded", body: "", base: mergeCommit, head: fastForward, merge: fastForward, files: [{ path: "fast", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+fast at 2026-12-11T09:00:00Z\n" }], commits: ["fast"], limited: 1 },
+        ],
+        sizing: { sizes: [[0, 1, true], [0, 1, true], [0, 1, true], [0, 3, true], [0, 8, true], [0, 8, true]], otherTicket: 1, unknownSize: 1, kept: true, stated: true },
         admitted: ["evaluations/charter/award-tangled-1.json", "evaluations/charter/award-tangled-2.json"],
-        saves: [1, 2, 7, 8, 9, 11].map((ticket) => recordUrl(ticket)),
+        saves: [1, 2, 7, 8, 9].map((ticket) => recordUrl(ticket)),
         finalized: 0,
         finalizeReads: 2,
         review: { decisionUrl: pull, reviewedAt: "2026-12-12T00:00:00.000Z", reviewer: "drew-dot-com" },
@@ -258,7 +287,7 @@ it.live(`Prepare Slop awards from Slop's Tangled copy and refuse a project with 
         ],
         links: [linkOf(outsider, 1101, "ada")],
         unsaved: new Set(),
-        replays: new Map(),
+        records: new Map(),
         handles: new Map(),
         saves: [],
         optedIn: true,
@@ -269,7 +298,7 @@ it.live(`Prepare Slop awards from Slop's Tangled copy and refuse a project with 
       const unknown = try run(world, ["prepare", "eliza", clone, out])
       const unknownReads = world.projectReads
       const prepared = try run(world, ["prepare", "slopdotcash", clone, out])
-      const names = (try fs.readDirectory(out)).sort()
+      const names = (try fs.readDirectory(out)).filter((name) => name.startsWith("award-")).sort()
       const first = try readJson(`${out}/award-tangled-1.json`)
       const text = try fs.readFileString(`${out}/award-tangled-1.json`)
       const admitted = try admittedFiles([{ path: "evaluations/slopdotcash/award-tangled-1.json", text }], slopProject(true))
