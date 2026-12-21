@@ -91,4 +91,26 @@ describe("poetry packages discovery (spec/governance.md, \"Story: Complete the a
       fs.rmSync(outside, { recursive: true, force: true });
     }
   });
+
+  it("multiline strings are no decoy header and do not cut the section; literal backslashes and matched quotes", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-poetry-multiline-"));
+    try {
+      for (const dir of ["real", "old", "rea'l", 'rea"l', "real\\"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "x = 1\n");
+      }
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\ndescription = """\n[tool.poetry]\npackages = [{ include = "old" }]\n"""\n[tool.poetry]\ndescription = """\n[note]\n"""\npackages = [{ include = "real" }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), "[project]\ndescription = '''\n[tool.poetry]\npackages = [{ include = \"old\" }]\n'''\n[tool.poetry]\ndescription = '''\n[note]\n'''\npackages = [{ include = \"real\" }]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), "[tool.poetry]\npackages = [{ include = 'real\\' }]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.poetry]\npackages = [{ include = "rea\'l" }, { include = \'rea"l\' }]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), "[tool.poetry]\npackages = [{ include = \"old' }]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
