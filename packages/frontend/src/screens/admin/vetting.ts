@@ -65,21 +65,23 @@ const admissionBasis = "Admission scan";
 const decodeResult = Schema.decodeUnknownResult(AssessmentResult);
 
 /** @throws {never} */
+const recordedWord = (value: string): string => value.trim().toLowerCase();
+
 export function clearanceStateLabel(state: string): string {
-  return stateLabels[state] ?? state;
+  return stateLabels[recordedWord(state)] ?? state.trim();
 }
 
 /** @throws {never} */
 export function clearanceLabel(clearance: Clearance | null): string {
   if (clearance === null) return "No vetting record";
-  if (clearance.state !== "cleared") return clearanceStateLabel(clearance.state);
-  const bases = [...new Set(clearance.repositories.map((repository) => (repository.basis === admissionBasis ? "Admitted" : repository.basis)))];
+  if (recordedWord(clearance.state) !== "cleared") return clearanceStateLabel(clearance.state);
+  const bases = [...new Set(clearance.repositories.map((repository) => (repository.basis.trim() === admissionBasis ? "Admitted" : repository.basis)))];
   return bases.length === 0 ? clearanceStateLabel(clearance.state) : bases.join(" · ");
 }
 
 /** @throws {never} */
 export function clearanceTone(clearance: Clearance | null): "Positive" | "Negative" | "Caution" {
-  const state = clearance?.state ?? "unscanned";
+  const state = recordedWord(clearance?.state ?? "unscanned");
   return state === "cleared" ? "Positive" : state === "banned" || state === "quarantined" ? "Negative" : "Caution";
 }
 
@@ -87,20 +89,21 @@ export function clearanceTone(clearance: Clearance | null): "Positive" | "Negati
 export function decidedBy(project: VettedProject): ReadonlyArray<{ readonly repository: string | null; readonly text: string }> {
   return (project.clearance?.repositories ?? []).map((entry) => ({
     repository: project.repositories?.find((repository) => repository.githubId === entry.repositoryId)?.id ?? (project.repositories ? entry.repositoryId : null),
-    text: entry.state === "unscanned" ? "Awaiting admission scan" : entry.state === "stale" ? "Head ≠ scanned" : entry.state === "cleared" ? entry.basis : `${clearanceStateLabel(entry.state)} · ${entry.basis}`,
+    text: recordedWord(entry.state) === "unscanned" ? "Awaiting admission scan" : recordedWord(entry.state) === "stale" ? "Head ≠ scanned" : recordedWord(entry.state) === "cleared" ? entry.basis : `${clearanceStateLabel(entry.state)} · ${entry.basis}`,
   }));
 }
 
 /** @throws {never} */
 export function decidedByExemption(clearance: Clearance | null): boolean {
-  return clearance !== null && clearance.state === "cleared" && clearance.repositories.length > 0 && clearance.repositories.every((entry) => entry.basis !== admissionBasis);
+  return clearance !== null && recordedWord(clearance.state) === "cleared" && clearance.repositories.length > 0 && clearance.repositories.every((entry) => entry.basis.trim() !== admissionBasis);
 }
 
 /** @throws {never} */
 export function assessmentPresentation(state: Assessment["state"]): Presentation {
-  const label = assessmentLabels[state];
-  if (state === "clean") return { tone: "Positive", icon: "Check", label };
-  return { tone: state === "malicious" ? "Negative" : "Caution", icon: state === "pending" ? "Clock" : "Alert", label };
+  const recorded = recordedWord(state) as Assessment["state"];
+  const label = assessmentLabels[recorded];
+  if (recorded === "clean") return { tone: "Positive", icon: "Check", label };
+  return { tone: recorded === "malicious" ? "Negative" : "Caution", icon: recorded === "pending" ? "Clock" : "Alert", label };
 }
 
 /** @throws {never} */
@@ -130,12 +133,12 @@ export function scanLabel(value: string): string {
 
 /** @throws {never} */
 export function coverageRows(result: AssessmentResult): ReadonlyArray<readonly [string, { readonly state: string; readonly items: number }]> {
-  return Object.entries(result.coverage ?? {}).sort((a, b) => Number(a[1].state === "complete") - Number(b[1].state === "complete"));
+  return Object.entries(result.coverage ?? {}).sort((a, b) => Number(recordedWord(a[1].state) === "complete") - Number(recordedWord(b[1].state) === "complete"));
 }
 
 /** @throws {never} */
 export function checkRows(result: AssessmentResult): ReadonlyArray<readonly [string, string]> {
-  return Object.entries(result.checks ?? {}).sort((a, b) => Number(a[1] === "passed") - Number(b[1] === "passed"));
+  return Object.entries(result.checks ?? {}).sort((a, b) => Number(recordedWord(a[1]) === "passed") - Number(recordedWord(b[1]) === "passed"));
 }
 
 /** @throws {never} */
@@ -152,7 +155,7 @@ export function projectVetting(overview: Overview, projectId: string): ProjectVe
   return {
     project,
     history,
-    queued: history[0]?.state === "pending" && history[0].revision === project.revision,
+    queued: history[0] !== undefined && recordedWord(history[0].state) === "pending" && history[0].revision === project.revision,
     exemptions,
     activeExemption: exemptions.find((exemption) => exemption.revokedAt === null),
     flags: overview.flags.filter((flag) => flag.projectId === projectId),
@@ -167,5 +170,5 @@ export function activationClearance(overview: Overview, projectId: string, revis
 
 /** @throws {never} */
 export function evidenceStateLabel(state: string): string {
-  return state === "stored-unverified" ? "Unverified" : state.replaceAll("-", " ");
+  return recordedWord(state) === "stored-unverified" ? "Unverified" : state.trim().replaceAll("-", " ");
 }
