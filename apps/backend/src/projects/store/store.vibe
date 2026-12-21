@@ -262,6 +262,7 @@ effect function published(current: Loaded, after: Registry, action: Action, at: 
   const application = creationApplication(current.rows)
   if (application === undefined || application.status !== "pending") throw new ApplicationMissing({ projectId, event: "publishApplication" })
   const text = try canonicalText(projectId, application.manifest)
+  const sha256 = try sha256Hex(text)
   const manifest = try manifestOf(text, `application ${application.id}`)
   const field = checked(manifest, projectId, after, current.rows)
   if (field !== undefined) throw new RevisionMismatch({ projectId, field })
@@ -269,11 +270,11 @@ effect function published(current: Loaded, after: Registry, action: Action, at: 
   const reason = `Published application ${application.id}${decision === undefined ? "" : `: ${decision}`}`.slice(0, 1000)
   const pending = sql`EXISTS (SELECT 1 FROM project_applications WHERE id = ${application.id} AND status = 'pending')`
   return {
-    stamped: { text, sha256: application.manifest_sha256, manifest },
+    stamped: { text, sha256, manifest },
     writes: [
-      sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) SELECT ${projectId}, 1, ${text}, ${application.manifest_sha256}, ${reason}, ${application.applicant_github_id}, ${application.applicant_github_login}, ${at} WHERE ${pending}`,
+      sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) SELECT ${projectId}, 1, ${text}, ${sha256}, ${reason}, ${application.applicant_github_id}, ${application.applicant_github_login}, ${at} WHERE ${pending}`,
       sql`INSERT INTO project_revision_kinds (project_id, revision, kind) SELECT ${projectId}, 1, 'Created' WHERE ${pending}`,
-      sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at, source_application_id, referrer_github_id, referrer_github_login) SELECT ${projectId}, 'paused', 1, ${text}, ${application.manifest_sha256}, ${at}, ${at}, ${application.id}, ${application.referrer_github_id}, ${application.referrer_github_login} WHERE ${pending}`,
+      sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at, source_application_id, referrer_github_id, referrer_github_login) SELECT ${projectId}, 'paused', 1, ${text}, ${sha256}, ${at}, ${at}, ${application.id}, ${application.referrer_github_id}, ${application.referrer_github_login} WHERE ${pending}`,
       ...repositoryKeysOf(manifest).map((key) => sql`INSERT INTO project_repositories (repository_key, project_id) SELECT ${key}, ${projectId} WHERE ${pending}`),
       sql`UPDATE project_applications SET status = 'approved', decided_at = ${at}, decided_by_github_id = ${application.applicant_github_id}, decided_by_github_login = ${application.applicant_github_login}, decision_reason = ${decision?.slice(0, 1000) ?? null} WHERE id = ${application.id} AND status = 'pending'`,
     ],

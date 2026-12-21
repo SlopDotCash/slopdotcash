@@ -402,10 +402,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const steward = try member(stewardId)
     const pending = try listed("pending-new", "other", otherId)
     const application = "app_creation0001"
-    const text = JSON.stringify(manifest(pending, { contribution: { ...contribution, approvedScope: "🔧".repeat(6), maintainerNotes: "📝".repeat(2000) } }))
+    const text = JSON.stringify(manifest(pending, { contribution: { ...contribution, approvedScope: "🔧".repeat(6), maintainerNotes: "📝".repeat(2000) } }), null, 2)
     try seedApplication(application, pending.id, `member-${stewardId}/other`, text, null)
     const published = try area.request(`/api/v1/project-applications/${application}/publish`, { json: {}, as: steward })
     const publication = try area.sql("SELECT p.revision, p.status, p.source_application_id, a.status AS application FROM projects p JOIN project_applications a ON a.id = p.source_application_id WHERE p.id = ?", pending.id)
+    const publishedDigest = try stored(pending.id)
+    const revisionDigest = try area.sql("SELECT manifest_sha256 FROM project_revisions WHERE project_id = ? AND revision = 1", pending.id)
     const funded = try listed("funded-tool", "funded", fundedId)
     const route = { network: "base", asset: "USDC", address: "0x2222222222222222222222222222222222222222", effectiveAt: "2026-11-01T00:00:00.000Z", replacedAt: null }
     const fundedManifest = manifest(funded, { funding: { ...manifest(funded).funding, addresses: [route] } })
@@ -424,12 +426,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same({
       published: [published.status, ...project(published)],
       publication,
+      publishedDigest: [publishedDigest.sha256 === (try sha256Hex(JSON.stringify(JSON.parse(text)))), revisionDigest[0]?.manifest_sha256 === publishedDigest.sha256],
       kept: refused(kept),
       incomplete: refused(incomplete),
       renamedSetup: [renamedSetup.status, renamedAuthority.includes(`member-${stewardId}/new-name`), !renamedAuthority.includes(`member-${stewardId}/old-name`), renamedNext.includes(`member-${stewardId}/new-name`), !renamedNext.includes(`member-${stewardId}/old-name`)],
     }, {
       published: [201, 1, "paused", "community"],
       publication: [{ revision: 1, status: "paused", source_application_id: application, application: "approved" }],
+      publishedDigest: [true, true],
       kept: [422, "financial_change_restricted", "A funded project keeps its network, asset and vault"],
       incomplete: [422, "invalid_manifest", "project.contribution.approvedScope is invalid"],
       renamedSetup: [200, true, true, true, true],
