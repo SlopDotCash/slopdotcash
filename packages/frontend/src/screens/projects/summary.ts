@@ -277,7 +277,7 @@ export function projectCycles(cycles: ReadonlyArray<CycleIndexEntry>, projectId:
 
 /** @throws {never} */
 export function awardMonths(cycles: ReadonlyArray<CycleIndexEntry>, projectId: string): ReadonlyArray<string> {
-  return cycles.filter((cycle) => cycle.projectId === projectId && cycle.kind === "monthly-pool" && cycle.contributors.length > 0).map((cycle) => cycle.cycleId);
+  return [...new Set(cycles.filter((cycle) => cycle.projectId === projectId && cycle.kind === "monthly-pool" && cycle.contributors.length > 0).map((cycle) => cycle.cycleId))];
 }
 
 /** @throws {RangeError} */
