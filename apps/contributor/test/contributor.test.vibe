@@ -1150,12 +1150,12 @@ const sitemapCycle = {
 
 const expectedSitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["/", "/how-it-works", "/sponsors", "/cycles", "/points", "/projects/new", "/requested", "/projects/beam-site", "/projects/eliza-site", "/cycles/beam/2026-10"].map((path) => `  <url>\n    <loc>https://slop.cash${path}</loc>\n  </url>`).join("\n")}\n</urlset>\n`
 
-effect function sitemapRun(index: unknown) {
+effect function sitemapRun(index: unknown, registrySnapshot: unknown = sitemapRegistry) {
   const { out } = try SiteProgram
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
   const registry = path.join(path.dirname(out), "registry-snapshot.json")
-  try fs.writeFileString(registry, JSON.stringify(sitemapRegistry))
+  try fs.writeFileString(registry, JSON.stringify(registrySnapshot))
   try fs.makeDirectory(path.join(out, "data/cycles"), { recursive: true })
   try fs.writeFileString(path.join(out, "data/cycles/index.json"), JSON.stringify(index))
   const ran = try runSite(["--registry", registry])
@@ -1233,13 +1233,19 @@ layer(Layer.mergeAll(Layer.provide(SiteBuilt, NodeServices.layer), NodeServices.
 
     const sitemapIndex = { schemaVersion: "1", generatedAt: fixedGeneratedAt, cycles: [sitemapCycle] }
     const sitemapWritten = try sitemapRun(sitemapIndex)
+    const codeUnitOrderRun = (try sitemapRun({ ...sitemapIndex, cycles: [{ ...sitemapCycle, projectId: "a-b" }, { ...sitemapCycle, projectId: "a_b" }] })).ran
+    const misorderedCycleRun = (try sitemapRun({ ...sitemapIndex, cycles: [{ ...sitemapCycle, projectId: "a_b" }, { ...sitemapCycle, projectId: "a-b" }] })).ran
+    const registryTieBreak = try sitemapRun(sitemapIndex, { schemaVersion: 1, syncedAt: fixedGeneratedAt, projects: [sitemapManifest("a_b", "100", "community", false), sitemapManifest("a-b", "100", "community", false)] })
+    const registryTieBreakRun = registryTieBreak.ran
+    const tieBreakText = registryTieBreak.sitemap ?? ""
+    const registryTieBreakOrder = tieBreakText.indexOf("/projects/a-b-site") >= 0 && tieBreakText.indexOf("/projects/a-b-site") < tieBreakText.indexOf("/projects/a_b-site") ? "a-b before a_b" : "a_b before a-b"
     const repeatedCycleRun = (try sitemapRun({ ...sitemapIndex, cycles: [sitemapCycle, sitemapCycle] })).ran
     const unexpectedFieldRun = (try sitemapRun({ ...sitemapIndex, cycles: [{ ...sitemapCycle, extra: true }] })).ran
     const withoutRegistry = try sitemapRemoved()
 
     const committed = ["committed", "committed", "committed"]
     try Effect.try(() => assert.deepStrictEqual(
-      { committedRun, committedOutputs, committedStatuses, committedContracts, globalDesktopHandoff, editedRun, editedStatuses, untrackedRun, invalidEntryRun, invalidMaintainerRun, missingVersionTwoRun, missingVersionThreeRun, twoFileRun, refusalsWroteNothing: JSON.stringify(afterRefusals) === JSON.stringify(editedOutputs), sitemapWritten, repeatedCycleRun, unexpectedFieldRun, withoutRegistry },
+      { committedRun, committedOutputs, committedStatuses, committedContracts, globalDesktopHandoff, editedRun, editedStatuses, untrackedRun, invalidEntryRun, invalidMaintainerRun, missingVersionTwoRun, missingVersionThreeRun, twoFileRun, refusalsWroteNothing: JSON.stringify(afterRefusals) === JSON.stringify(editedOutputs), sitemapWritten, codeUnitOrderRun, misorderedCycleRun, registryTieBreakRun, registryTieBreakOrder, repeatedCycleRun, unexpectedFieldRun, withoutRegistry },
       {
         committedRun: { code: 0, refusal: undefined },
         committedOutputs: expected,
@@ -1256,6 +1262,10 @@ layer(Layer.mergeAll(Layer.provide(SiteBuilt, NodeServices.layer), NodeServices.
         twoFileRun: { code: 1, refusal: "SiteRefused: [Slop] slop-contributor must remain one reviewable SKILL.md" },
         refusalsWroteNothing: true,
         sitemapWritten: { ran: { code: 0, refusal: undefined }, sitemap: expectedSitemap },
+        codeUnitOrderRun: { code: 0, refusal: undefined },
+        misorderedCycleRun: { code: 1, refusal: "SiteRefused: [Slop] cycle index is not canonically ordered" },
+        registryTieBreakRun: { code: 0, refusal: undefined },
+        registryTieBreakOrder: "a-b before a_b",
         repeatedCycleRun: { code: 1, refusal: "SiteRefused: [Slop] cycle index repeats a project cycle" },
         unexpectedFieldRun: { code: 1, refusal: "SiteRefused: [Slop] the cycle index has unexpected or missing fields" },
         withoutRegistry: { ran: { code: 0, refusal: undefined }, sitemap: false },

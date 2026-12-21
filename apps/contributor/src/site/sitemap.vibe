@@ -42,7 +42,7 @@ function registryOrder(left: SitemapManifest, right: SitemapManifest) {
   return minorDescending(left.reward.committedMinor, right.reward.committedMinor)
     || minorDescending(left.reward.monthlyCapMinor, right.reward.monthlyCapMinor)
     || Number(right.skill.publishAtRoot === true) - Number(left.skill.publishAtRoot === true)
-    || left.id.localeCompare(right.id)
+    || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
 }
 
 effect function sitemapProjects(location: string) {
@@ -81,7 +81,7 @@ effect function publishedCycles(location: string) {
   if (new Set(keys).size !== keys.length) throw refused("cycle index repeats a project cycle")
   const misordered = index.cycles.some((current, position) => {
     const previous = index.cycles[position - 1]
-    return previous !== undefined && (previous.cycleId < current.cycleId || (previous.cycleId === current.cycleId && previous.projectId.localeCompare(current.projectId) > 0))
+    return previous !== undefined && (previous.cycleId < current.cycleId || (previous.cycleId === current.cycleId && previous.projectId > current.projectId))
   })
   if (misordered) throw refused("cycle index is not canonically ordered")
   return index.cycles.map((entry) => ({ projectId: entry.projectId, cycleId: entry.cycleId }) satisfies PublishedCycle)
