@@ -30,7 +30,14 @@ as a decimal string of the token's minor units, where one whole token is 10
 to the power of the token's decimals; a window that starts no earlier than one day before the
 request, ends after it starts and lasts at most 366 days; payout days of 14
 to 90 (the contract's `MIN_PAYOUT_PERIOD` is 14 days); and at most 10 excluded
-logins. The first failing check, in the order title, description,
+logins. Operator decision, 21 December 2026 (Drew): a `split` draft's window
+lasts at most 31 days unless it is the window of an active external prize's
+event for the project of all its repositories, and its payout days are 21 to
+90; a `picks` draft keeps a window of up to 366 days and payout days of 14 to
+90. A split list is written from a full read that covers the 35 days before it
+runs, and the data, the ratings and the 72-hour review can take more than 14
+days to pass, so a short payout period or a long window could never close. The
+first failing check, in the order title, description,
 repositories, network, rule, token, amount, window, payout_days, excluded, names the
 refusal.
 
@@ -44,6 +51,16 @@ pure def amountOk(amount: int, wholeToken: int): bool =
 pure def payoutDaysOk(days: int): bool = days >= minPayoutDays and days <= maxPayoutDays
 pure def windowOk(now: int, start: int, end: int): bool =
   start >= now - 86400 and end > start and end <= start + 366 * 86400
+pure val maxSplitWindowDays = 31
+pure val minSplitPayoutDays = 21
+pure def splitWindowOk(start: int, end: int, eventWindow: bool): bool =
+  eventWindow or end <= start + maxSplitWindowDays * 86400
+pure def payoutDaysOkFor(split: bool, days: int): bool =
+  days >= (if (split) minSplitPayoutDays else minPayoutDays) and days <= maxPayoutDays
+pure def lawLongSplitRefused(start: int, end: int): bool =
+  end > start + maxSplitWindowDays * 86400 implies not(splitWindowOk(start, end, false))
+pure def lawPicksKeepFourteen(days: int): bool =
+  days == 14 implies (payoutDaysOkFor(false, days) and not(payoutDaysOkFor(true, days)))
 ```
 
 ### A pot pays in the network's stablecoin or a reviewed project token
@@ -424,9 +441,15 @@ split is committed; a proposed round is neither objected nor voided; the next
 round already has a list the signer has not refused for a correctable reason
 (only `over_balance` and `source_used` are correctable); the signer refused
 the next round as too close to the backstop, or the backstop margin has
-passed (missed); the data is not complete (the current Points batch was
-generated before the window ended, a pot repository's coverage does not reach
-the window's end, or a pull request in the window is held at assembly); a
+passed (missed); the data is not complete. Operator decision, 21 December 2026 (Drew): the
+window's data is complete in either way the monthly close accepts
+(spec/settlement/monthly.md, "A month is proposed only from a full read made
+after it ended, or from a strict batch"), applied to the window: the newest
+batch was generated at or after the window's end and a full read made after the
+end stands for every pot repository from its first counted moment to the end,
+or the newest strict batch does so by strict ranges; a pull request in the
+window that is held or left out keeps the pot waiting. A list can therefore
+come up to about a week after the window ends; a
 pull request in the window by an account the pot can pay is still at
 provisional credit and the window ended less than seven days ago; the free balance is zero; otherwise one
 `ready` split list is written for round plus one, unless no account has

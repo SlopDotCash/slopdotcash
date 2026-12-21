@@ -23879,7 +23879,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "8bd96717291d4bb1e57bfcf3f71712e64ddbf4a7066fe4024bb8d0f3ff27c841",
+      "sha256": "cbc3a52f82896db1c7900ecd67b2357aab79c8481a2b24ec70b512af2aadd51a",
       "module": "points__journal",
       "stories": [
         {
@@ -24231,7 +24231,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Only a strict snapshot records repository coverage; a full or delta snapshot records one marker",
-          "line": 1101,
+          "line": 1102,
           "definitions": [
             "rangeCounts",
             "lawRangeBeforeAnOverlappingMarkerNeverCounts",
@@ -24250,7 +24250,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A full snapshot records which repositories it read in full",
-          "line": 1165,
+          "line": 1166,
           "definitions": [
             "fullReadPrefix",
             "recordsFullReads",
@@ -24262,7 +24262,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal",
-          "line": 1192,
+          "line": 1194,
           "definitions": [
             "extendsBy",
             "stagedRevisions",
@@ -24274,7 +24274,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 1230,
+          "line": 1232,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -24302,7 +24302,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 1296,
+          "line": 1298,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -24326,7 +24326,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1322,
+          "line": 1324,
           "definitions": [
             "gValues",
             "unitValues",
@@ -36913,7 +36913,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "28bc5bd8d0e010b40d5e088781e95493decb0ca9822a6ea4d7d7f5ed74fd264e",
+      "sha256": "4ec0c2bc2a7bc1e612cda6fe991adffaefce128393e0b86e7a9326dcac3c87ba",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -36922,27 +36922,27 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot",
-          "line": 139
+          "line": 156
         },
         {
           "heading": "Story: List funded prize pots",
-          "line": 245
+          "line": 262
         },
         {
           "heading": "Story: Sponsor picks name their source",
-          "line": 273
+          "line": 290
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list",
-          "line": 361
+          "line": 378
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
-          "line": 480
+          "line": 503
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page",
-          "line": 507
+          "line": 530
         }
       ],
       "rules": [
@@ -36956,19 +36956,25 @@
             "maxPayoutDays",
             "amountOk",
             "payoutDaysOk",
-            "windowOk"
+            "windowOk",
+            "maxSplitWindowDays",
+            "minSplitPayoutDays",
+            "splitWindowOk",
+            "payoutDaysOkFor",
+            "lawLongSplitRefused",
+            "lawPicksKeepFourteen"
           ]
         },
         {
           "heading": "Story: Create a prize pot / A pot pays in the network's stablecoin or a reviewed project token",
-          "line": 49,
+          "line": 66,
           "definitions": [
             "tokenOk"
           ]
         },
         {
           "heading": "Story: Create a prize pot / A pot's repositories are all listed projects when it is created",
-          "line": 68,
+          "line": 85,
           "definitions": [
             "teamLogins",
             "repositoriesOk",
@@ -36978,7 +36984,7 @@
         },
         {
           "heading": "Story: Create a prize pot / A pot is an external prize's contributor pool when it splits that project's work over its event",
-          "line": 93,
+          "line": 110,
           "definitions": [
             "eventPool",
             "poolStartable",
@@ -36988,14 +36994,14 @@
         },
         {
           "heading": "Story: Create a prize pot / A pot's identifier is derived from its record",
-          "line": 129,
+          "line": 146,
           "definitions": [
             "ruleCode"
           ]
         },
         {
           "heading": "Story: Register the vault of a prize pot / A record moves from draft to sent to registered, and only while prizes are open",
-          "line": 144,
+          "line": 161,
           "definitions": [
             "PotStatus",
             "nextStatus",
@@ -37006,7 +37012,7 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registration reads the creation at a finalized block and clears a mismatch back to draft",
-          "line": 176,
+          "line": 193,
           "definitions": [
             "Registration",
             "forgetSeconds",
@@ -37016,14 +37022,14 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper",
-          "line": 225,
+          "line": 242,
           "definitions": [
             "servedPrize"
           ]
         },
         {
           "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
-          "line": 250,
+          "line": 267,
           "definitions": [
             "listLimit",
             "funded",
@@ -37032,14 +37038,14 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
-          "line": 278,
+          "line": 295,
           "definitions": [
             "pickBatchOk"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
-          "line": 296,
+          "line": 313,
           "definitions": [
             "PicksCheck",
             "picksCheck",
@@ -37050,7 +37056,7 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / The sponsor follows a picks list to its signature or its refusal",
-          "line": 345,
+          "line": 362,
           "definitions": [
             "PicksWait",
             "picksWait"
@@ -37058,7 +37064,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A window's weight sums the monthly weights of each project and month it touches",
-          "line": 373,
+          "line": 390,
           "definitions": [
             "counted",
             "windowWeight",
@@ -37067,7 +37073,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance",
-          "line": 394,
+          "line": 411,
           "definitions": [
             "maxRecipients",
             "kept",
@@ -37078,7 +37084,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete",
-          "line": 414,
+          "line": 431,
           "definitions": [
             "SplitStep",
             "ratingWaitSeconds",
@@ -37094,14 +37100,14 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
-          "line": 467,
+          "line": 490,
           "definitions": [
             "lawMissedIsFinal"
           ]
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
-          "line": 486,
+          "line": 509,
           "definitions": [
             "StandingsView",
             "standingsView"
@@ -37109,7 +37115,7 @@
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Slop prepares one unsigned step and the page signs it only when its own rebuild is identical",
-          "line": 513,
+          "line": 536,
           "definitions": [
             "StepRefusal",
             "withdrawableNow",
@@ -37120,7 +37126,7 @@
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Deposit steps are limited for each caller address",
-          "line": 570,
+          "line": 593,
           "definitions": [
             "depositPrepareLimit",
             "depositPrepareWindowSeconds",
@@ -37130,7 +37136,7 @@
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Picks resume from the sponsor's staging account",
-          "line": 589,
+          "line": 612,
           "definitions": [
             "PicksStep",
             "stagedPerStep",
@@ -37153,15 +37159,15 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 77
+          "line": 94
         },
         {
           "target": "../backend/projects.md",
-          "line": 96
+          "line": 113
         },
         {
           "target": "../points/window.md",
-          "line": 106
+          "line": 123
         }
       ]
     },
