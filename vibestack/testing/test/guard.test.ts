@@ -52,14 +52,6 @@ describe("shell comments", () => {
   });
 });
 
-// Option spellings follow the tools' own documentation: jadx naming its
-// output directory with -d, -ds and -dr (https://github.com/skylot/jadx),
-// CFR writing a whole jar to --outputdir and Vineflower taking its
-// destination as the last operand (https://github.com/leibnitz27/cfr,
-// https://github.com/Vineflower/vineflower), ilspycmd decompiling a
-// project to -o (https://github.com/icsharpcode/ILSpy), and binwalk
-// extracting known types into _<file>.extracted with -e while foremost
-// carves into the -o directory (https://manpages.ubuntu.com/manpages/noble/man1/binwalk.1.html).
 describe("shellWrites decompiler tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a decompiler, disassembler or binary-extraction tool writes", () => {
     const cases: [string, string[]][] = [
