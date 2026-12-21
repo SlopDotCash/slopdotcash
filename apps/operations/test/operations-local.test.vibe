@@ -150,6 +150,7 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
     const refused = supervise(request("refused", `touch ${marker}`, "https://api.mainnet-beta.solana.com")) catch (error) => error._tag
     const stubborn = try supervise({ ...request("stubborn", "trap '' TERM; echo waiting; sleep 30"), canceled: sleep("300 millis") })
     const lingering = try supervise(request("lingering", "sleep 30 & echo started"))
+    const orphan = try supervise(request("orphan", "trap '' TERM; sleep 30 & echo started"))
     const escaped = try supervise({ ...request("escaped", "perl -MPOSIX -e '$| = 1; if (fork() == 0) { POSIX::setsid(); print \"$$\\n\"; sleep 30; exit 0 } exit 0'") })
     const escapee = Number((try fs.readFileString(escaped.log)).trim())
     process.kill(escapee, { killSignal: "SIGKILL" }) catch () => undefined
@@ -158,12 +159,14 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
       refused: [refused, try fs.exists(marker)],
       stubborn: [stubborn.result, stubborn.state.forced, stubborn.state.exited],
       lingering: [lingering.result, lingering.state.forced, try fs.readFileString(lingering.log)],
+      orphan: [orphan.result, try fs.readFileString(orphan.log)],
       escaped: [escaped.result, escaped.state.exited, escaped.state.drained, Number.isSafeInteger(escapee) && escapee > 1],
     }, {
       funded: [{ receipt: 1, code: 0, cleanupConfirmed: true }, "funded\n", 0o600],
       refused: ["LaunchRefused", false],
       stubborn: [{ receipt: 1, code: 1, cleanupConfirmed: true }, true, true],
       lingering: [{ receipt: 1, code: 0, cleanupConfirmed: true }, false, "started\n"],
+      orphan: [{ receipt: 1, code: 0, cleanupConfirmed: true }, "started\n"],
       escaped: [{ receipt: 1, code: 1, cleanupConfirmed: false }, true, false, true],
     })
   }))

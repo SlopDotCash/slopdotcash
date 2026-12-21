@@ -88,7 +88,15 @@ effect function remainder(group: number, captured: Captured) {
   const process = try Experimental.Process.Process
   const running = process.isRunning(group, { group: true }) catch () => false
   if (!running) return
-  if (try owns(capturedGroup(try tableNow(), group, captured.members))) try signal(group, "SIGTERM")
+  if (!(try owns(capturedGroup(try tableNow(), group, captured.members)))) return
+  try signal(group, "SIGTERM")
+  const until = (try monotonicMillis()) + graceMs
+  while ((try monotonicMillis()) < until) {
+    const still = process.isRunning(group, { group: true }) catch () => false
+    if (!still) return
+    try sleep(Duration.millis(pollMs))
+  }
+  if (try owns(capturedGroup(try tableNow(), group, captured.members))) try signal(group, "SIGKILL")
 }
 
 effect function cleaned(machine: CommandMachine, group: number, ended: Deferred.Deferred<number>, drained: Deferred.Deferred<void>) {
