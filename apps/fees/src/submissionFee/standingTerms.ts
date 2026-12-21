@@ -56,7 +56,8 @@ function sameAddress(left: string, right: string): boolean {
 
 /** @throws {never} */
 export function chainOf(network: string): string {
-  return network === STANDING_DEPOSIT_LEDGER ? STANDING_DEPOSIT_NETWORK : network;
+  const trimmed = network.trim();
+  return trimmed === STANDING_DEPOSIT_LEDGER ? STANDING_DEPOSIT_NETWORK : trimmed;
 }
 
 function uint64Of(value: number): bigint | undefined {
@@ -104,7 +105,7 @@ export function standingDepositDeployed(
   contract: string | null = STANDING_DEPOSIT_CONTRACT,
   startBlock: number | null = STANDING_DEPOSIT_START_BLOCK,
 ): boolean {
-  return typeof contract === "string" && ADDRESS_PATTERN.test(contract) && typeof startBlock === "number" && Number.isSafeInteger(startBlock) && startBlock >= 0;
+  return typeof contract === "string" && ADDRESS_PATTERN.test(contract.trim()) && typeof startBlock === "number" && Number.isSafeInteger(startBlock) && startBlock >= 0;
 }
 
 const refusalReasons: Readonly<Record<Exclude<StandingRefusal, "StandingNoRefusal">, StandingDepositRefusal>> = {
