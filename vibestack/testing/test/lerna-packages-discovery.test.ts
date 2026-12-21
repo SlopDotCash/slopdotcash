@@ -1,0 +1,103 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("lerna packages discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers Lerna packages and honours negated package patterns", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-lerna-"));
+    try {
+      for (const pkg of ["one", "two", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", pkg, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", pkg, "src", "index.ts"), "export const value = 1;\n");
+      }
+      fs.writeFileSync(path.join(root, "lerna.json"), JSON.stringify({ packages: ["libs/*", "!libs/skip"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.rmSync(path.join(root, "lerna.json"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("defaults only an absent packages field, honours a single string, and re-includes after a negation", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-lerna-edge-"));
+    try {
+      for (const rel of ["packages/one", "libs/skip", "libs/skip/keep", "libs/two"]) {
+        fs.mkdirSync(path.join(root, rel, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, rel, "src", "index.ts"), "export const value = 1;\n");
+      }
+      fs.writeFileSync(path.join(root, "packages", "one", "root.ts"), "export const root = 1;\n");
+      fs.writeFileSync(path.join(root, "lerna.json"), JSON.stringify({ packages: [] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "lerna.json"), "{not json");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "lerna.json"), JSON.stringify({ version: "independent" }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "lerna.json"), JSON.stringify({ packages: "libs/two" }));
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "lerna.json"), JSON.stringify({ packages: ["libs/*", "!libs/skip", "libs/skip/keep"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("refuses absolute and parent-escaping patterns, symlinked packages outside the root, and defers on useWorkspaces", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "slop-lerna-contained-"));
+    const root = path.join(base, "root");
+    try {
+      for (const rel of ["root/libs/real", "outside/pkg"]) {
+        fs.mkdirSync(path.join(base, rel, "src"), { recursive: true });
+        fs.writeFileSync(path.join(base, rel, "src", "index.ts"), "export const value = 1;\n");
+      }
+      fs.symlinkSync(path.join(base, "outside", "pkg"), path.join(root, "libs", "link"), "dir");
+      fs.writeFileSync(path.join(root, "lerna.json"), JSON.stringify({ packages: ["../outside/*", "/etc/*", "libs/*"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "lerna.json"), JSON.stringify({ useWorkspaces: true, packages: ["libs/*"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+  it("refuses a package whose src symlinks outside the root but keeps normal and root-layout packages", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "slop-lerna-src-link-"));
+    const root = path.join(base, "root");
+    try {
+      fs.mkdirSync(path.join(root, "libs", "real", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "real", "src", "index.ts"), "export const value = 1;\n");
+      fs.mkdirSync(path.join(root, "libs", "linked"), { recursive: true });
+      fs.mkdirSync(path.join(base, "outside-src"), { recursive: true });
+      fs.writeFileSync(path.join(base, "outside-src", "index.ts"), "export const outside = 1;\n");
+      fs.symlinkSync(path.join(base, "outside-src"), path.join(root, "libs", "linked", "src"), "dir");
+      fs.mkdirSync(path.join(root, "libs", "no-src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "lerna.json"), JSON.stringify({ packages: ["libs/*"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.mkdirSync(path.join(root, "libs", "root-layout"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "root-layout", "index.ts"), "export const rootLayout = 1;\n");
+      fs.mkdirSync(path.join(root, "libs", "nested", "inner"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "nested", "inner", "deep.ts"), "export const deep = 1;\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+  it("reads package.json workspaces under useWorkspaces and negates non-canonical spellings", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-lerna-usews-"));
+    try {
+      for (const pkg of ["one", "two"]) {
+        fs.mkdirSync(path.join(root, "libs", pkg, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", pkg, "src", "index.ts"), "export const value = 1;\n");
+      }
+      fs.writeFileSync(path.join(root, "lerna.json"), JSON.stringify({ useWorkspaces: true }));
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ workspaces: ["libs/*", "!libs/two"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ workspaces: { packages: ["libs/one"] } }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, "package.json"));
+      fs.writeFileSync(path.join(root, "lerna.json"), JSON.stringify({ packages: ["libs/./one", "libs//two", "!libs/one", "!libs/two"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
