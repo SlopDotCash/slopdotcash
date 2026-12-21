@@ -151,13 +151,17 @@ export function knownAssetSymbol(payment: PaymentAsset): string | undefined {
 }
 
 function sameAssetAddress(network: string, left: string, right: string): boolean {
-  return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
+  const named = network.trim().toLowerCase();
+  return isNetworkKey(named) && NETWORKS[named].family === "evm" ? left.trim().toLowerCase() === right.trim().toLowerCase() : left.trim() === right.trim();
 }
 
 /** @throws {never} */
 export function paymentAssetSymbol(asset: PaymentAsset, named?: NamedRewardAsset): string | undefined {
+  const recorded = asset.network.trim().toLowerCase();
+  const namedChain = named?.network.trim().toLowerCase() ?? "";
+  const mainnet = Object.hasOwn(MAINNETS, namedChain) ? MAINNETS[namedChain as Chain] : undefined;
   const namedSymbol =
-    named !== undefined && MAINNETS[named.network] === asset.network && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
+    named !== undefined && mainnet === recorded && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
       ? assetSymbol(named)
       : undefined;
   return knownAssetSymbol(asset) ?? namedSymbol;
