@@ -295,7 +295,7 @@ const EDITORS: Record<string, EditorSpec> = {
     ["vi", "vim", "nvim", "rvim", "evim", "vimdiff", "nvimdiff"]),
   ...editorTable({ gui: true, plus: true, values: ["u", "U", "S", "s", "t", "q", "servername", "server", "remote-send", "remote-expr", "geometry", "font", "role"], writes: ["i", "w", "W", "startuptime", "log", "listen"], readonly: ["R", "M"], query: ["serverlist", "api-info"], commands: ["c", "cmd", "remote-send"] },
     ["gvim", "gvimdiff", "macvim", "mvim", "nvim-qt", "goneovim", "vimr", "fvim", "neovide"]),
-  ...editorTable({ never: true }, ["view", "rview", "viless"]),
+  ...editorTable({ never: true, plus: true, values: ["u", "U", "S", "s", "t", "q", "servername", "server", "remote-send", "remote-expr", "vimrc"], writes: ["i", "w", "W", "startuptime", "log", "listen"], commands: ["c", "cmd", "remote-send"] }, ["view", "rview", "viless"]),
   ...editorTable({ values: ["p", "prompt"], commands: ["c"] }, ["ex", "red"]),
   ...editorTable({ values: ["p", "prompt"] }, ["ed"]),
   ...editorTable({ plus: true, values: ["l", "load", "u", "user", "directory", "init-directory", "L", "execute", "funcall", "f", "chdir", "display", "name", "title", "geometry", "font", "background", "foreground", "script"], query: ["batch-version"], commands: ["eval"] },
@@ -338,24 +338,28 @@ const EDITORS: Record<string, EditorSpec> = {
   ...editorTable({ system: "/etc/group" }, ["vigr"]),
 };
 
-const editorCommandWrites = (verb: string, command: string): string[] => {
+const editorCommandWrites = (verb: string, command: string): { targets: string[]; bare: boolean } => {
   const out: string[] = [];
+  let bare = false;
   if (verb === "emacs" || verb === "xemacs" || verb === "emacsclient" || verb === "mg" || verb === "zile") {
     for (const match of command.matchAll(/\((?:write-file|append-to-file|with-temp-file)\s+"([^"]+)"/g)) out.push(match[1]!);
     for (const match of command.matchAll(/\(write-region\s+[^)]*?"([^"]+)"\s*\)/g)) out.push(match[1]!);
     if (/\(save-(?:buffer|some-buffers)\b/.test(command)) {
       for (const match of command.matchAll(/\((?:find-file|find-file-noselect|set-visited-file-name)\s+"([^"]+)"/g)) out.push(match[1]!);
+      if (out.length === 0) bare = true;
     }
-    return out;
+    return { targets: out, bare };
   }
   if (verb === "kak" || verb === "kakoune") {
     for (const match of command.matchAll(/(?:^|[;\n])\s*(?:write|w)(?:\s+-\w+)*\s+([^\s;]+)/g)) out.push(match[1]!);
-    return out;
+    if (/(?:^|[;\n])\s*(?:write|w)(?:\s+-\w+)*\s*(?:$|[;\n])/.test(command)) bare = true;
+    return { targets: out, bare };
   }
   for (const match of command.matchAll(/(?:^|[|;\n]|<[^>]+>:|:)\s*(?:silent!?\s+)?(?:write|wq|saveas|xit|update|sav|up|x|w)!?(?:\s+(?:>>\s*)?(?:\+\+[^\s]+\s+)*([^\s|;]+))?/g)) {
     if (match[1] && !match[1].startsWith("+") && !/^\d+$/.test(match[1])) out.push(match[1]);
+    else if (!match[1]) bare = true;
   }
-  return out;
+  return { targets: out, bare };
 };
 
 function editorWrites(words: string[], dir: string): string[] {
@@ -372,13 +376,13 @@ function editorWrites(words: string[], dir: string): string[] {
   }
   const verb = path.basename(words[at] ?? "");
   const spec = EDITORS[verb];
-  if (!spec || spec.never) return [];
+  if (!spec) return [];
   const args = words.slice(at + 1).map((word) =>
     /^(?:emacs|xemacs|mg|zile|emacsclient)$/.test(verb)
     && /^-(?:batch|eval|load|version|help|nw|chdir|directory|init-directory|script|funcall|execute|user|daemon|bg-daemon|fg-daemon|no-window-system|quick|debug-init)(?:=|$)/.test(word)
       ? `-${word}` : word);
   const operands: string[] = [], written: string[] = [], commands: string[] = [];
-  let base = dir, ended = false, readonly = false, query = false, remote = false, system = spec.system;
+  let base = dir, ended = false, readonly = spec.never === true, query = false, remote = false, system = spec.system;
   const clean = (target: string) => {
     const stripped = spec.stripLine ? target.replace(/^(.*[A-Za-z].*?):\d+(?::\d+)?$/, "$1") : target;
     return stripped.replace(/^~(?=$|\/)/, os.homedir());
@@ -478,8 +482,13 @@ function editorWrites(words: string[], dir: string): string[] {
       break;
     }
   }
-  if (query || readonly) return [];
-  written.push(...editorCommandWrites(verb, commands.join("\n")));
+  if (query) return [];
+  const command = editorCommandWrites(verb, commands.join("\n"));
+  written.push(...command.targets);
+  if (readonly) {
+    const targets = [...written, ...(command.bare ? operands.slice(0, 1) : [])];
+    return [...new Set(targets.map((target) => path.resolve(base, target)))];
+  }
   const targets = [...operands, ...written];
   if (targets.length === 0 && spec.gui && !remote) targets.push(".");
   if (targets.length === 0 && system) targets.push(system);
