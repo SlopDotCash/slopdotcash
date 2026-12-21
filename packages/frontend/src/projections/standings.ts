@@ -89,7 +89,7 @@ export function standingsFor(entries: ReadonlyArray<StandingEntry>, period: numb
 
 /** @throws {never} */
 export function loginKey(login: string): LoginKey {
-  return login.toLowerCase();
+  return login.trim().toLowerCase();
 }
 
 /** @throws {never} */
@@ -105,15 +105,16 @@ export function publicStandings<T extends { readonly rank: number; readonly acto
 }
 
 function actorFromCycle(actor: { readonly id: string; readonly login: string }): GitHubActor {
-  const login = encodeURIComponent(actor.login);
-  return { id: actor.id, login: actor.login, avatarUrl: `https://avatars.githubusercontent.com/${login}?size=96`, url: `https://github.com/${login}`, kind: "User" };
+  const recordedLogin = actor.login.trim();
+  const login = encodeURIComponent(recordedLogin);
+  return { id: actor.id.trim(), login: recordedLogin, avatarUrl: `https://avatars.githubusercontent.com/${login}?size=96`, url: `https://github.com/${login}`, kind: "User" };
 }
 
 function projectOfRepository(request: GlobalRequest): (repository: string) => { readonly project: ProjectTerms; readonly repositoryId: string } {
   const registry = registryOf(request.registry);
   const terms = new Map(request.projects.map((project) => [project.id, project]));
   return (repository) => {
-    const found = registry.byId.get(repository.toLowerCase());
+    const found = registry.byId.get(repository.trim().toLowerCase());
     const project = terms.get(found?.projectId ?? "");
     if (project === undefined) throw new RangeError(`Score record ${repository} references an unregistered project`);
     return { project, repositoryId: found?.id ?? repository };
@@ -122,8 +123,8 @@ function projectOfRepository(request: GlobalRequest): (repository: string) => { 
 
 function counts(project: ProjectTerms, record: { readonly occurredAt: string }, repositoryId: string): boolean {
   const at = Date.parse(record.occurredAt);
-  const wanted = repositoryId.toLowerCase();
-  const countsFrom = project.repositories.find((repository) => repository.id.toLowerCase() === wanted)?.countsFrom;
+  const wanted = repositoryId.trim().toLowerCase();
+  const countsFrom = project.repositories.find((repository) => repository.id.trim().toLowerCase() === wanted)?.countsFrom;
   return at >= Date.parse(project.rewardStartAt) && at >= (countsFrom === undefined ? 0 : Date.parse(countsFrom));
 }
 
