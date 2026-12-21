@@ -3,7 +3,11 @@ import type { LockManagerLike } from "vibelang-runtime/experimental/Locks";
 
 /** @throws {never} */
 export function lockManager(): LockManagerLike | undefined {
-  if (typeof navigator === "undefined") return undefined;
-  const manager: LockManager | undefined = navigator.locks;
-  return manager;
+  try {
+    if (typeof navigator === "undefined") return undefined;
+    const manager: LockManager | undefined = navigator.locks;
+    return manager;
+  } catch {
+    return undefined;
+  }
 }
