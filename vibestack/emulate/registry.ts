@@ -962,6 +962,131 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseBazelLocalRepositoryDirs(root: string): string[] {
+  const dirs: string[] = [];
+  for (const name of ["WORKSPACE.bazel", "WORKSPACE", "MODULE.bazel"]) {
+    const filePath = path.join(root, name);
+    if (!fs.existsSync(filePath)) continue;
+    try {
+      const raw = fs.readFileSync(filePath, "utf8");
+      let text = "";
+      let quote = "";
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i]!;
+        if (quote) {
+          text += ch;
+          if (ch === "\\" && i + 1 < raw.length) text += raw[++i];
+          else if (ch === quote) quote = "";
+        } else if ((ch === '"' || ch === "'") && raw.startsWith(ch.repeat(3), i)) {
+          const end = raw.indexOf(ch.repeat(3), i + 3);
+          const stop = end === -1 ? raw.length : end + 3;
+          text += raw.slice(i, stop).replace(/[^\n]/g, " ");
+          i = stop - 1;
+        } else if (ch === '"' || ch === "'") {
+          quote = ch;
+          text += ch;
+        } else if (ch === "#") {
+          while (i < raw.length && raw[i] !== "\n") i++;
+          text += "\n";
+        } else text += ch;
+      }
+      const aliases = [...text.matchAll(/\b([A-Za-z_]\w*)\s*=\s*use_repo_rule\s*\([^)]*["'](?:new_)?local_repository["']/g)].map((m) => m[1]!);
+      const callNames = ["local_repository", "new_local_repository", "local_path_override", ...aliases].join("|");
+      for (const call of text.matchAll(new RegExp(`\\b(?:${callNames})\\s*\\(`, "g"))) {
+        const start = call.index + call[0].length;
+        let depth = 1;
+        let innerQuote = "";
+        let end = start;
+        for (; end < text.length && depth > 0; end++) {
+          const ch = text[end]!;
+          if (innerQuote) {
+            if (ch === "\\") end++;
+            else if (ch === innerQuote) innerQuote = "";
+          } else if ((ch === '"' || ch === "'") && text.startsWith(ch.repeat(3), end)) {
+            const close = text.indexOf(ch.repeat(3), end + 3);
+            end = close === -1 ? text.length : close + 2;
+          } else if (ch === '"' || ch === "'") innerQuote = ch;
+          else if (ch === "(") depth++;
+          else if (ch === ")") depth--;
+        }
+        const args = text.slice(start, depth === 0 ? end - 1 : end);
+        let maskedArgs = "";
+        let argQuote = "";
+        for (let i = 0; i < args.length; i++) {
+          const ch = args[i]!;
+          if (argQuote) {
+            if (ch === "\\" && i + 1 < args.length) { maskedArgs += "  "; i++; }
+            else if (ch === argQuote) { argQuote = ""; maskedArgs += ch; }
+            else maskedArgs += ch === "\n" ? ch : " ";
+          } else {
+            if (ch === '"' || ch === "'") argQuote = ch;
+            maskedArgs += ch;
+          }
+        }
+        const vars = new Map<string, string>();
+        for (const assign of text.slice(0, call.index).matchAll(/^([A-Za-z_]\w*)\s*=\s*(.+)$/gm)) {
+          const rhs = assign[2]!.trim();
+          if (!/^(?:r?["'][^"']*["']|[A-Za-z_]\w*)(?:\s*\+\s*(?:r?["'][^"']*["']|[A-Za-z_]\w*))*$/.test(rhs)) continue;
+          let value = "";
+          let known = true;
+          for (const term of rhs.matchAll(/r?(["'])([^"']*)\1|([A-Za-z_]\w*)/g)) {
+            if (term[3] !== undefined) {
+              const resolved = vars.get(term[3]);
+              if (resolved === undefined) { known = false; break; }
+              value += resolved;
+            } else value += term[2]!;
+          }
+          if (known) vars.set(assign[1]!, value);
+        }
+        const pathMatch = /\bpath\s*=\s*/.exec(maskedArgs);
+        let dir: string | undefined;
+        if (pathMatch) {
+          let rest = args.slice(pathMatch.index + pathMatch[0].length);
+          dir = "";
+          for (;;) {
+            const literal = /^(r?)(["'])/.exec(rest);
+            const name = literal ? null : /^([A-Za-z_]\w*)/.exec(rest);
+            if (literal) {
+              let segEnd = literal[0].length;
+              while (segEnd < rest.length && rest[segEnd] !== literal[2]) {
+                if (!literal[1] && rest[segEnd] === "\\") segEnd++;
+                segEnd++;
+              }
+              if (segEnd >= rest.length) { dir = undefined; break; }
+              dir += rest.slice(literal[0].length, segEnd);
+              rest = rest.slice(segEnd + 1);
+            } else if (name) {
+              const resolved = vars.get(name[1]!);
+              if (resolved === undefined) { dir = undefined; break; }
+              dir += resolved;
+              rest = rest.slice(name[0].length);
+            } else { dir = undefined; break; }
+            const plus = /^\s*\+\s*/.exec(rest);
+            if (!plus) break;
+            rest = rest.slice(plus[0].length);
+          }
+          dir = dir?.trim();
+          if (dir !== undefined && !/^\s*(?:,|\))/.test(rest) && rest.trim() !== "") dir = undefined;
+        }
+        if (!dir || dir.startsWith("/") || /^[A-Za-z]:[\\/]/.test(dir)) continue;
+        const rel = normalizeRelPosix(dir) || ".";
+        if (!rel.split("/").includes("..") && insideRootReal(root, rel)) dirs.push(rel);
+      }
+    } catch {}
+  }
+  return [...new Set(dirs)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -977,7 +1102,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && insideRootReal(root, norm)) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
@@ -1049,6 +1174,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const bazelDir of parseBazelLocalRepositoryDirs(root)) {
+    candidate(bazelDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
