@@ -1,7 +1,7 @@
 // spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum"
 import { millisOf } from "@repo/platform/clock"
 import type { Parsed } from "@repo/contributor/client"
-import { findRepository, isRecord, repositoryIdFromUrl } from "../../client/snapshot/checks.vibe"
+import { compareCodeUnits, findRepository, isRecord, repositoryIdFromUrl } from "../../client/snapshot/checks.vibe"
 import { pullRequestTextSources } from "../../collect/evidence/artifacts.vibe"
 import type { ReviewRecord } from "../../collect/merged/hydrate.vibe"
 import { AssemblyRefused } from "../../collect/run/pipeline.vibe"
@@ -114,6 +114,10 @@ effect function approved(value: unknown, expected: RatificationRecord) {
   if (checked !== "valid") throw refused(approvalRefusals[checked], expected.pullRequestNodeId)
 }
 
+export function ratificationCommentOrder(left: { readonly createdAt: string; readonly id: string }, right: { readonly createdAt: string; readonly id: string }): number {
+  return millisOf(left.createdAt) - millisOf(right.createdAt) || compareCodeUnits(left.id, right.id)
+}
+
 export effect function scoreRatifications(pulls: ReadonlyArray<ReviewRecord>, context: AttributionContext, options: RatificationOptions) {
   const ratifications = new Map<string, Ratification>()
   for (const pull of pulls) {
@@ -126,7 +130,7 @@ export effect function scoreRatifications(pulls: ReadonlyArray<ReviewRecord>, co
     const sharesOutcome = (who: Actor | null) => sameActor(who, pull.author)
     const comments = sources
       .filter((candidate) => candidate.kind === "comment")
-      .sort((left, right) => millisOf(left.createdAt) - millisOf(right.createdAt) || left.id.localeCompare(right.id))
+      .sort(ratificationCommentOrder)
     let current: Ratification | null = null
     for (const source of comments) {
       const association = associations.get(source.id) ?? ""

@@ -1,0 +1,27 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { penaltyOrder } from "../src/score/assemble/inputs.vibe"
+import { ratificationCommentOrder } from "../src/score/attribution/ratifications.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Same-instant ratification comments order by comment ID code units, not the runtime collation (spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it")', () => effect {
+    const lower = { id: "IC_aBc", createdAt: "2026-12-20T00:00:00.000Z" }
+    const upper = { id: "IC_Bcd", createdAt: "2026-12-20T00:00:00.000Z" }
+    assert.isTrue("IC_aBc".localeCompare("IC_Bcd") < 0)
+    assert.isTrue(ratificationCommentOrder(upper, lower) < 0)
+    assert.isTrue(ratificationCommentOrder(lower, upper) > 0)
+    assert.strictEqual(ratificationCommentOrder(upper, upper), 0)
+    assert.deepStrictEqual([lower, upper].sort(ratificationCommentOrder).map((item) => item.id), [upper.id, lower.id])
+    assert.isTrue(ratificationCommentOrder({ id: "IC_zzz", createdAt: "2026-12-20T00:00:00.001Z" }, lower) > 0)
+  })
+
+  it.effect('Published penalties order by instant, then ID code units, not the runtime collation (spec/points/penalties.md, "Standing is the month\'s accepted-work credits minus active debits, never below zero, whatever the order")', () => effect {
+    const lower = { id: "PR_aBc:penalty", occurredAt: "2026-12-20T00:00:00.000Z" }
+    const upper = { id: "PR_Bcd:penalty", occurredAt: "2026-12-20T00:00:00.000Z" }
+    assert.isTrue(penaltyOrder(upper, lower) < 0)
+    assert.isTrue(penaltyOrder(lower, upper) > 0)
+    assert.strictEqual(penaltyOrder(upper, upper), 0)
+    assert.deepStrictEqual([lower, upper].sort(penaltyOrder).map((item) => item.id), [upper.id, lower.id])
+    assert.isTrue(penaltyOrder({ id: "PR_zzz:penalty", occurredAt: "2026-12-19T00:00:00.000Z" }, lower) < 0)
+  })
+})
