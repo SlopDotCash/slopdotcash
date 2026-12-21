@@ -962,6 +962,64 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseMavenModuleDirs(root: string): string[] {
+  let canonicalRoot = root;
+  try { canonicalRoot = fs.realpathSync(root); } catch { }
+  const modules: string[] = [];
+  const seenDirs = new Set<string>();
+  const visitedPoms = new Set<string>();
+  const queue: string[] = [""];
+  while (queue.length > 0) {
+    const pomDir = queue.shift()!;
+    const pomPath = path.join(root, pomDir, "pom.xml");
+    if (!fs.existsSync(pomPath)) continue;
+    let realPomDir: string;
+    try { realPomDir = fs.realpathSync(path.join(root, pomDir)); } catch { continue; }
+    if (realPomDir !== canonicalRoot && !realPomDir.startsWith(`${canonicalRoot}${path.sep}`)) continue;
+    if (visitedPoms.has(realPomDir)) continue;
+    visitedPoms.add(realPomDir);
+    let text: string;
+    try {
+      text = fs.readFileSync(pomPath, "utf8");
+    } catch {
+      continue;
+    }
+    const withoutComments = text.replace(/<!--[\s\S]*?-->/g, "");
+    const withoutProfiles = withoutComments.replace(/<(?:[\w.-]+:)?profiles\s*>([\s\S]*?)<\/(?:[\w.-]+:)?profiles\s*>/g, (_all, inner: string) =>
+      [...inner.matchAll(/<(?:[\w.-]+:)?profile\s*>[\s\S]*?<\/(?:[\w.-]+:)?profile\s*>/g)]
+        .map((m) => m[0])
+        .filter((block) => /<(?:[\w.-]+:)?activeByDefault\s*>\s*true\s*<\/(?:[\w.-]+:)?activeByDefault\s*>/.test(block))
+        .join("\n"));
+    for (const block of withoutProfiles.matchAll(/<(?:[\w.-]+:)?modules\s*>([\s\S]*?)<\/(?:[\w.-]+:)?modules\s*>/g)) {
+      for (const match of block[1]!.matchAll(/<(?:[\w.-]+:)?module\s*>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([^<]+?))\s*<\/(?:[\w.-]+:)?module\s*>/g)) {
+        const raw = (match[1] !== undefined ? match[1] : (match[2] ?? "").replace(/&(#(?:x[0-9a-fA-F]+|\d+)|lt|gt|quot|apos|amp);/g, (whole, ref: string) => {
+          if (ref.startsWith("#")) {
+            const cp = ref[1] === "x" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
+            return cp >= 0x20 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : whole;
+          }
+          return { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" }[ref] ?? whole;
+        })).trim();
+        if (!raw || raw.includes("${") || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+        const child = normalizeRelPosix(raw);
+        if (!child || child === "." || child.split("/").includes("..")) continue;
+        const rel = normalizeRelPosix(pomDir ? `${pomDir}/${child}` : child);
+        if (!rel || rel === "." || rel.split("/").includes("..")) continue;
+        let dedupeKey = rel;
+        try {
+          const realChild = fs.realpathSync(path.join(root, rel));
+          if (realChild !== canonicalRoot && !realChild.startsWith(`${canonicalRoot}${path.sep}`)) continue;
+          dedupeKey = realChild;
+        } catch { }
+        if (seenDirs.has(dedupeKey)) continue;
+        seenDirs.add(dedupeKey);
+        modules.push(rel);
+        queue.push(rel);
+      }
+    }
+  }
+  return modules;
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -971,13 +1029,23 @@ function hasDirectPythonFiles(dirPath: string): boolean {
   return false;
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
 function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
   const dirs = new Set<string>();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && insideRootReal(root, norm)) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
@@ -1049,6 +1117,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const mavenMod of parseMavenModuleDirs(root)) {
+    candidate(`${mavenMod}/src/main`);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
