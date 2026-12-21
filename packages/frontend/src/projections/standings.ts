@@ -236,9 +236,10 @@ export function globalStandings(request: GlobalRequest): ReadonlyArray<GlobalSta
 export function reviewerStandings(ledger: ReadonlyArray<ScoreEvent>): ReadonlyArray<ReviewerStanding> {
   const byActor = new Map<string, { actor: GitHubActor; reviewPoints: number; reviewEventCount: number }>();
   for (const event of ledger) {
-    if (event.category !== "substantive-review") continue;
-    const entry = byActor.get(event.actor.id) ?? { actor: event.actor, reviewPoints: 0, reviewEventCount: 0 };
-    byActor.set(event.actor.id, { actor: event.actor, reviewPoints: entry.reviewPoints + pointsOf(eventThirds(event)), reviewEventCount: entry.reviewEventCount + 1 });
+    if (event.category.trim().toLowerCase() !== "substantive-review") continue;
+    const actor = { ...event.actor, id: event.actor.id.trim(), login: event.actor.login.trim() };
+    const entry = byActor.get(actor.id) ?? { actor, reviewPoints: 0, reviewEventCount: 0 };
+    byActor.set(actor.id, { actor, reviewPoints: entry.reviewPoints + pointsOf(eventThirds(event)), reviewEventCount: entry.reviewEventCount + 1 });
   }
   const reviewers = [...byActor.values()].filter((entry) => entry.reviewPoints > 0);
   const totals = reviewers.map((entry) => entry.reviewPoints);
