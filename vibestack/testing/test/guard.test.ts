@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites document tools", () => {
+describe("shellWrites document tools — spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\"", () => {
   it("counts the file a document conversion, typesetting or PDF tool writes, and nothing for a query or stdout run", () => {
     expect(shellWrites("pandoc in.md -o out.pdf", "/repo")).toEqual(["/repo/out.pdf"]);
     expect(shellWrites("pandoc --from markdown --to html in.md --output=out.html", "/repo")).toEqual(["/repo/out.html"]);
@@ -273,6 +273,16 @@ describe("shellWrites document tools", () => {
     expect(shellWrites("jupyter nbconvert --output-dir dest --to pdf nb.ipynb", "/repo")).toEqual(["/repo/dest/nb.pdf"]);
     expect(shellWrites("jupyter nbconvert --stdout --to markdown nb.ipynb", "/repo")).toEqual([]);
     expect(shellWrites("jupyter-nbconvert --to pdf nb.ipynb", "/repo")).toEqual(["/repo/nb.pdf"]);
+    expect(shellWrites("quarto render --output-dir dest --output out.html doc.qmd", "/repo")).toEqual(["/repo/dest/out.html"]);
+    expect(shellWrites("quarto render doc.qmd --output=out.html --output-dir=dest", "/repo")).toEqual(["/repo/dest/out.html"]);
+    expect(shellWrites("quarto render --output-dir dest --output /tmp/out.html doc.qmd", "/repo")).toEqual(["/tmp/out.html"]);
+    expect(shellWrites("quarto render --output-dir dest --output - doc.qmd", "/repo")).toEqual([]);
+    expect(shellWrites("quarto check --output-dir dest --output out.html", "/repo")).toEqual([]);
+    expect(shellWrites("jupyter nbconvert --output-dir dest --output out.html nb.ipynb", "/repo")).toEqual(["/repo/dest/out.html"]);
+    expect(shellWrites("jupyter-nbconvert --output-dir=dest --output=out.pdf --to pdf nb.ipynb", "/repo")).toEqual(["/repo/dest/out.pdf"]);
+    expect(shellWrites("jupyter nbconvert --output-dir dest --output /tmp/out.html nb.ipynb", "/repo")).toEqual(["/tmp/out.html"]);
+    expect(shellWrites("jupyter nbconvert --output-dir dest --output - nb.ipynb", "/repo")).toEqual([]);
+    expect(shellWrites("jupyter nbconvert --stdout --output-dir dest --output out.html nb.ipynb", "/repo")).toEqual([]);
     expect(shellWrites("papermill in.ipynb out.ipynb", "/repo")).toEqual(["/repo/out.ipynb"]);
     expect(shellWrites("papermill -p alpha 1 in.ipynb out.ipynb", "/repo")).toEqual(["/repo/out.ipynb"]);
     expect(shellWrites("unoconv -f pdf doc.docx", "/repo")).toEqual(["/repo/doc.pdf"]);

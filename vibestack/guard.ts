@@ -713,6 +713,8 @@ function documentWrites(words: string[], dir: string): string[] {
     const parent = path.dirname(file);
     return parent === "." ? name : path.join(parent, name);
   };
+  const inOutputDir = (targets: string[]) =>
+    dirs.length ? targets.map((target) => usable(target) && !path.isAbsolute(target) && !target.startsWith("~") ? path.join(dirs.at(-1)!, target) : target) : targets;
   const formatExt = () => {
     const format = spec.formatOption ? option(spec.formatOption, spec.formatOption === "backend" ? "b" : spec.formatOption) : undefined;
     return (format && spec.formatExt?.[format]) || spec.ext || "";
@@ -817,7 +819,7 @@ function documentWrites(words: string[], dir: string): string[] {
     }
     case "quarto": {
       if (operands[0] !== "render") return [];
-      if (written.length) return finish(written);
+      if (written.length) return finish(inOutputDir(written));
       const file = operands[1];
       if (!usable(file)) return [];
       const format = option("to", "t");
@@ -827,7 +829,7 @@ function documentWrites(words: string[], dir: string): string[] {
     case "nbconvert": {
       const rest = verb === "jupyter" ? (operands[0] === "nbconvert" ? operands.slice(1) : undefined) : operands;
       if (!rest || toStdout || flags.has("inplace")) return finish(rest && flags.has("inplace") ? rest : []);
-      if (written.length) return finish(written);
+      if (written.length) return finish(inOutputDir(written));
       const file = rest[0];
       if (!usable(file)) return [];
       const format = option("to") ?? "html";
