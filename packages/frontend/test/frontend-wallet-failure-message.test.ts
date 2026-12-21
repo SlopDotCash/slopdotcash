@@ -18,4 +18,10 @@ describe("wallet failure messages keep whole characters at the cap", () => {
     expect(failureOf(new Error("declined"))).toEqual({ code: undefined, message: "declined" });
     expect(failureOf({ code: 4900 })).toEqual({ code: 4900, message: "" });
   });
+
+  it("keeps the message of a failure thrown as a plain string, capped like any other", () => {
+    expect(failureOf("User rejected the request")).toEqual({ code: undefined, message: "User rejected the request" });
+    expect(failureOf("z".repeat(400)).message).toBe("z".repeat(300));
+    expect(failureOf("")).toEqual({ code: undefined, message: "" });
+  });
 });
