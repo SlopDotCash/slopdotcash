@@ -43,4 +43,20 @@ describe("bazel local repository discovery (spec/governance.md, \"Story: Complet
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("does not scan a local_repository path symlinked outside the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bazel-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bazel-outside-"));
+    try {
+      fs.writeFileSync(path.join(outside, "mod.py"), "x = 1\n");
+      fs.mkdirSync(path.join(root, "libs", "two"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "two", "mod.py"), "x = 1\n");
+      fs.symlinkSync(outside, path.join(root, "libs", "one"), "dir");
+      fs.writeFileSync(path.join(root, "WORKSPACE"), 'local_repository(name = "one", path = "libs/one")\nlocal_repository(name = "two", path = "libs/two")\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
