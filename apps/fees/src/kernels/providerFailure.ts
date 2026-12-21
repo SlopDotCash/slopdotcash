@@ -100,7 +100,7 @@ export function noteProviderFailure<T extends object>(error: T, failure: Provide
 /** @throws {never} */
 export function httpFailureStatus(message: unknown): number | undefined {
   if (typeof message !== "string") return undefined;
-  const match = /^RPC HTTP failure: (\d{3})$/u.exec(message)?.[1];
+  const match = /^RPC HTTP failure: (\d{3})$/u.exec(message.trim())?.[1];
   if (match === undefined) return undefined;
   const status = Number(match);
   return status >= 100 && status <= 599 ? status : undefined;
@@ -145,5 +145,5 @@ export function providerErrorLog(error: unknown, rpc: RpcProvider, fallback: str
 
 /** @throws {never} */
 export function rpcProviderOf(network: string): RpcProvider {
-  return network.toLowerCase() === "solana" ? "solana-rpc" : "evm-rpc";
+  return network.trim().toLowerCase() === "solana" ? "solana-rpc" : "evm-rpc";
 }
