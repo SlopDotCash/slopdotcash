@@ -28,7 +28,8 @@ const HALF_ORDER = BigInt("0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe
 
 /** @throws {never} */
 export function quantity(value: unknown): bigint | undefined {
-  return typeof value === "string" && QUANTITY.test(value) ? BigInt(value) : undefined;
+  const text = typeof value === "string" ? value.trim() : "";
+  return QUANTITY.test(text) ? BigInt(text) : undefined;
 }
 
 /** @throws {never} */
@@ -43,19 +44,22 @@ export function countQuantity(value: number): Hex | undefined {
 
 /** @throws {never} */
 export function hash32(value: unknown): Hex | undefined {
-  return typeof value === "string" && HASH.test(value) ? (value.toLowerCase() as Hex) : undefined;
+  const text = typeof value === "string" ? value.trim() : "";
+  return HASH.test(text) ? (text.toLowerCase() as Hex) : undefined;
 }
 
 /** @throws {never} */
 export function hexData(value: unknown): Hex | undefined {
-  return typeof value === "string" && DATA.test(value) ? (value.toLowerCase() as Hex) : undefined;
+  const text = typeof value === "string" ? value.trim() : "";
+  return DATA.test(text) ? (text.toLowerCase() as Hex) : undefined;
 }
 
 /** @throws {never} */
 export function checksum(address: unknown): Address | undefined {
-  if (typeof address !== "string" || !ADDRESS.test(address)) return undefined;
+  const text = typeof address === "string" ? address.trim() : "";
+  if (!ADDRESS.test(text)) return undefined;
   try {
-    return getAddress(address);
+    return getAddress(text);
   } catch {
     return undefined;
   }
