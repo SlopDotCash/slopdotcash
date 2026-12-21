@@ -32,6 +32,7 @@ const nonReleaseWorkflows: ReadonlySet<string> = new Set([
   ".github/workflows/vetting-recovery-qualification.yml",
   ".github/workflows/vetting-sandbox-qualification.yml",
   ".github/workflows/vetting-controller.yml",
+  ".github/workflows/monthly-rewards.yml",
   ".github/workflows/operator.yml",
   ".github/workflows/scheduled.yml",
 ])
