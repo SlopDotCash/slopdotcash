@@ -55,14 +55,16 @@ export function poolFunding({ pool, read, vaults, networkPays, nowMs }: {
 }
 
 /** @throws {never} */
+const recordedWord = (value: string): string => value.trim().toLowerCase();
+
 export function promisedOwed(funding: PoolFunding): bigint | undefined {
-  return funding.display === "PoolFunded" && !lockedByPledges(funding.facts) ? fromAmount(owedNow(funding.facts)) : undefined;
+  return recordedWord(funding.display) === "poolfunded" && !lockedByPledges(funding.facts) ? fromAmount(owedNow(funding.facts)) : undefined;
 }
 
 /** @throws {never} */
 export function zeroedPoolCap({ monthlyPool, monthlyCapMinor, hasCycleCaps, assetKind }: PoolCap, funding: PoolFunding): ZeroedPoolCap | undefined {
-  if (!monthlyPool || funding.display === "PoolFunded" || (monthlyCapMinor === 0n && !hasCycleCaps)) return undefined;
-  return { monthlyCapMinor: 0n, monthlyCapDisplay: assetKind !== undefined && assetKind !== "stablecoin" ? "0 TOKEN" : "$0" };
+  if (!monthlyPool || recordedWord(funding.display) === "poolfunded" || (monthlyCapMinor === 0n && !hasCycleCaps)) return undefined;
+  return { monthlyCapMinor: 0n, monthlyCapDisplay: assetKind !== undefined && recordedWord(assetKind) !== "stablecoin" ? "0 TOKEN" : "$0" };
 }
 
 const canonicalVault = (vault: string) => (vault.startsWith("0x") ? vault.toLowerCase() : vault);
@@ -110,9 +112,9 @@ export function cyclePoolFunding({
 }): { readonly funded: boolean; readonly fundedMinor: bigint } {
   const committed = committedMinor ?? 0n;
   if (funding === undefined || cycleId !== formatPeriod(funding.period)) {
-    return { funded: !monthlyPoolUnfunded({ fundingState, committedMinor: committed }), fundedMinor: committed };
+    return { funded: !monthlyPoolUnfunded({ fundingState: recordedWord(fundingState) as typeof fundingState, committedMinor: committed }), fundedMinor: committed };
   }
-  const funded = funding.display === "PoolFunded";
+  const funded = recordedWord(funding.display) === "poolfunded";
   if (funded && lockedByPledges(funding.facts)) {
     return { funded: true, fundedMinor: fromAmount(owedNow(funding.facts)) };
   }
