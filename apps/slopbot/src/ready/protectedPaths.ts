@@ -13,6 +13,7 @@ const security = "SECURITY.md";
 const binary = "a binary file or a file without a text diff";
 const deleted = "a deleted file";
 const owner = "a path this project protects";
+const devcontainer = "a dev container recipe";
 
 const rootDirectories: ReadonlyMap<string, string> = new Map([
   ...[".github", ".circleci", ".buildkite", ".woodpecker", ".gitlab", ".azure-pipelines"].map((name) => [name, ci] as const),
@@ -22,6 +23,7 @@ const rootDirectories: ReadonlyMap<string, string> = new Map([
 const anyDirectories: ReadonlyMap<string, string> = new Map([
   ...["contracts", "contract", "payments", "payment", "escrow", "billing", "wallet", "wallets"].map((name) => [name, payments] as const),
   ...["skills", ".agents", ".claude", ".cursor", ".windsurf"].map((name) => [name, policy] as const),
+  ...[".devcontainer"].map((name) => [name, devcontainer] as const),
   ...["gen", ".spec-cache", ".studio"].map((name) => [name, vibestack] as const),
 ]);
 
@@ -30,6 +32,7 @@ const fileNames: ReadonlyMap<string, string> = new Map([
     ".gitlab-ci.yml", ".travis.yml", "azure-pipelines.yml", "jenkinsfile", "appveyor.yml", "bitbucket-pipelines.yml",
     ".drone.yml", ".woodpecker.yml", "cloudbuild.yaml", "cloudbuild.yml", ".pre-commit-config.yaml", ".gitmodules",
   ].map((name) => [name, ci] as const),
+  ...["devcontainer.json", ".devcontainer.json"].map((name) => [name, devcontainer] as const),
   ...[
     "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", ".yarnrc", ".yarnrc.yml", ".npmrc",
     "pnpm-lock.yaml", "pnpm-workspace.yaml", "bun.lock", "bun.lockb", "bunfig.toml", "deno.json", "deno.jsonc",
