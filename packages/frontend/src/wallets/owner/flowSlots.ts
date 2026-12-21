@@ -129,7 +129,7 @@ export function slotOfText(text: string | null): SlotRead {
 /** @throws {never} */
 export function textOfSlot(slot: OwnedSlot): string | null {
   if (slot.attempt.identity === "" && slot.attempt.bytesId === "") return null;
-  return JSON.stringify({
+  const text = JSON.stringify({
     account: slot.account,
     attemptId: slot.attempt.identity,
     request: slot.attempt.bytesId,
@@ -137,6 +137,7 @@ export function textOfSlot(slot: OwnedSlot): string | null {
     ...(slot.attempt.hash === "" ? {} : { hash: slot.attempt.hash }),
     ...(slot.attempt.candidate === "" ? {} : { candidate: slot.attempt.candidate }),
   });
+  return slotOfText(text).kind === "owned" ? text : null;
 }
 
 /** @throws {never} */
