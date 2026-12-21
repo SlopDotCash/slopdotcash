@@ -20900,7 +20900,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "8fc834b28abef4e18f8c50749a7b89079ea7651ff324e78a22290512199984b3",
+      "sha256": "7cb3c44700fbb2732d16cc27d7612d346427a439860d7c320496806a80a8fefd",
       "module": "operations__release",
       "stories": [
         {
@@ -20909,7 +20909,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed",
-          "line": 315
+          "line": 318
         }
       ],
       "rules": [
@@ -20981,7 +20981,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / A fresh manual main release may resume discussion reads only through live revalidation",
-          "line": 213,
+          "line": 216,
           "definitions": [
             "CheckpointAttempt",
             "checkpointMaxAgeHours",
@@ -21003,7 +21003,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / Every required check binds the same source and built artifact",
-          "line": 258,
+          "line": 261,
           "definitions": [
             "canBuild",
             "build",
@@ -21022,7 +21022,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / One holder at a time: a release run or another workflow that writes the environment's data",
-          "line": 317,
+          "line": 320,
           "definitions": [
             "lockWorkflow",
             "canWorkflowTakeLock",
@@ -21042,7 +21042,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Production publishes only the current main head; staging publishes a checked ancestor and never rolls back",
-          "line": 364,
+          "line": 367,
           "definitions": [
             "ancestorOrEqual",
             "noRollback",
@@ -21078,7 +21078,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Workers publish before the static site, each only when its own release variable is enabled",
-          "line": 451,
+          "line": 454,
           "definitions": [
             "escrowOptionalSecretsAllowed",
             "lawEscrowRecoveryOnlyOnProductionSolana",
@@ -21105,7 +21105,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 566,
+          "line": 569,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -21119,7 +21119,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published",
-          "line": 620,
+          "line": 623,
           "definitions": [
             "ChecksMode",
             "HumanChecksRelease",
@@ -21144,7 +21144,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 696,
+          "line": 699,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -21159,7 +21159,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 738,
+          "line": 741,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -21179,7 +21179,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 773,
+          "line": 776,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -21194,7 +21194,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 803,
+          "line": 806,
           "definitions": [
             "goodRef",
             "refValues",
@@ -21280,23 +21280,23 @@
         },
         {
           "target": "../points/journal.md",
-          "line": 166
+          "line": 169
         },
         {
           "target": "./releaseCoverage.md",
-          "line": 264
+          "line": 267
         },
         {
           "target": "./intakeHealth.md",
-          "line": 328
+          "line": 331
         },
         {
           "target": "../backend/blog.md",
-          "line": 464
+          "line": 467
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 781
+          "line": 784
         }
       ]
     },
