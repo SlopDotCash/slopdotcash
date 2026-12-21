@@ -106,4 +106,39 @@ describe("hardhat sources discovery (spec/governance.md, \"Story: Complete the a
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  it("reads only the top-level paths/sources keys, with duplicate keys resolving last-wins", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-hardhat-depth-"));
+    try {
+      const counts: Record<string, number> = { contracts: 1, custom: 2, old: 3 };
+      for (const [dir, count] of Object.entries(counts)) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        for (let i = 0; i < count; i++) {
+          fs.writeFileSync(path.join(root, dir, `Token${i}.sol`), "contract Token {}\n");
+        }
+      }
+      const scanned = (config: string): number => {
+        fs.writeFileSync(path.join(root, "hardhat.config.ts"), config);
+        return auditExternalServices(root).scannedFiles;
+      };
+      // A nested paths block before the real top-level one is not the config's.
+      expect(scanned("export default { nested: { paths: { sources: \"./old\" } }, paths: { sources: \"./custom\" } };\n")).toBe(2);
+      // Likewise a nested sources inside paths does not shadow the real key.
+      expect(scanned("export default { paths: { nested: { sources: \"./old\" }, sources: \"./custom\" } };\n")).toBe(2);
+      // Duplicate keys resolve last-wins, as in JS.
+      expect(scanned("export default { paths: { sources: \"./old\" }, paths: { sources: \"./custom\" } };\n")).toBe(2);
+      expect(scanned("export default { paths: { sources: \"./custom\" }, paths: { sources: \"./old\" } };\n")).toBe(3);
+      expect(scanned("export default { paths: { sources: \"./old\", sources: \"./custom\" } };\n")).toBe(2);
+      expect(scanned("export default { paths: { sources: \"./custom\", sources: \"./old\" } };\n")).toBe(3);
+      // Nested-only paths/sources fall back to the contracts default.
+      expect(scanned("export default { nested: { paths: { sources: \"./old\" } } };\n")).toBe(1);
+      expect(scanned("export default { paths: { nested: { sources: \"./old\" } } };\n")).toBe(1);
+      // A later duplicate paths without sources replaces the earlier one.
+      expect(scanned("export default { paths: { sources: \"./custom\" }, paths: { tests: \"./old\" } };\n")).toBe(1);
+      // A later duplicate sources with a non-string value is rejected, not
+      // silently replaced by the earlier string.
+      expect(scanned("export default { paths: { sources: \"./custom\", sources: someDir } };\n")).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
