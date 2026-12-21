@@ -1,7 +1,7 @@
 // spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
 import type { Award, Revision } from "./records/canonical.ts";
 
-const reviewPath = /^\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]*)$/iu;
+const reviewPath = /^\/([^/]+)\/([^/]+)\/pull\/0*([1-9][0-9]*)$/iu;
 const reviewFragment = /^#(?:pullrequestreview-|discussion_r)[0-9]+$/u;
 
 /** @throws {never} */
