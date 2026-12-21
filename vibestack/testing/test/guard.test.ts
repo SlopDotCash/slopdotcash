@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites monitoring, observability and log tools", () => {
+describe("shellWrites monitoring, observability and log tools (spec/contributor/workflow.md, \"Story: Ship useful work through the project's repository\")", () => {
   it("counts the file a monitoring, observability or log tool writes, as shellWrites is specified to count every file a shell command line writes", () => {
     const cases: [string, string[]][] = [
     ["prometheus --config.file=gen/prometheus.yml --storage.tsdb.path=gen/data", ["/repo/gen/data"]],
