@@ -36,5 +36,16 @@ describe('scanner binary magic (spec/security/admission.md, "Every reviewed batc
     expect(binaryMagic(new TextEncoder().encode("hello"))).toBe(false);
     expect(binaryMagic(bytes(0xfe, 0xed, 0xfa, 0xcd))).toBe(false);
     expect(binaryMagic(bytes(0xfe))).toBe(false);
+    // Adjacency boundary: fat (CA FE BA BE) and fat64 (CA FE BA BF) are
+    // recognised, the neighbouring last byte is not.
+    expect(binaryMagic(bytes(0xca, 0xfe, 0xba, 0xbd))).toBe(false);
+    expect(binaryMagic(bytes(0xbf, 0xba, 0xfe, 0xcb))).toBe(false);
+  });
+
+  it("recognises a buffer that is exactly a four-byte magic, with no payload", () => {
+    // Magic-only check: no minimum-size/payload requirement is implied.
+    expect(binaryMagic(bytes(0xca, 0xfe, 0xba, 0xbf))).toBe(true);
+    expect(binaryMagic(bytes(0x7f, 0x45, 0x4c, 0x46))).toBe(true);
+    expect(binaryMagic(bytes(0x00, 0x61, 0x73, 0x6d))).toBe(true);
   });
 });
