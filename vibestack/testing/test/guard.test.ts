@@ -52,7 +52,7 @@ describe("shell comments", () => {
   });
 });
 
-describe("shellWrites mail, calendar, contacts and chat tools", () => {
+describe("shellWrites mail, calendar, contacts and chat tools (AGENTS.md, \"Pull request spec alignment\")", () => {
   it("counts the file a mail, calendar, contacts or chat tool writes", () => {
     const cases: [string, string[]][] = [
     ["mbsync -a", ["/repo"]],
