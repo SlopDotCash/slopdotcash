@@ -340,6 +340,7 @@ function assertRewardAsset(value: unknown, field = "project.rewardAsset"): Json 
   if (definition === undefined) fail(`${field}.network is unsupported`);
   if (value.chainId !== definition.chainId || value.cluster !== definition.cluster) fail(`${field} chain identity does not match its network`);
   const native = isNativeAssetAddress(network, value.address);
+  if (value.kind === "token" && definition.family === "evm" && value.address === evmRouterNativeAsset) fail(`${field} names the network native coin as a token`);
   if (value.kind === "native" ? !native : canonicalRewardAssetAddress(network, value.address) !== value.address || native) fail(`${field}.address is not a canonical address`);
   if (typeof value.decimals !== "number" || !Number.isSafeInteger(value.decimals) || value.decimals < 0 || value.decimals > 36) fail(`${field}.decimals is invalid`);
   if (typeof value.symbol !== "string" || !symbolPattern.test(value.symbol)) fail(`${field}.symbol is invalid`);
@@ -351,7 +352,6 @@ function assertRewardAsset(value: unknown, field = "project.rewardAsset"): Json 
     if (value.address !== stablecoin.address || value.symbol !== stablecoin.symbol || value.decimals !== stablecoin.decimals) fail(`${field} is not the network stablecoin`);
   } else if (value.kind === "token") {
     if (value.address === stablecoin.address) fail(`${field} names the network stablecoin as a token`);
-    if (definition.family === "evm" && value.address === evmRouterNativeAsset) fail(`${field} names the network native coin as a token`);
   } else {
     fail(`${field}.kind is invalid`);
   }
