@@ -25,7 +25,7 @@ interface Loader {
 
 interface Opened {
   store: WizardStore | undefined;
-  readonly listeners: Set<() => void>;
+  readonly listeners: Map<() => void, number>;
   readonly loaders: Map<string, Loader>;
 }
 
@@ -36,10 +36,10 @@ const pages = new WeakMap<PageRuntime, Opened>();
 export function wizardStore(initial: string | null, search: string, saver: DraftSaver): WizardStore {
   let view: WizardView = { wizard: withPriorStep(restoredWizard(initial, search), { state: "idle" }), saving: false, saveFailed: false };
   let saved = initial;
-  const listeners = new Set<() => void>();
+  const listeners = new Map<() => void, number>();
   const publish = (next: WizardView) => {
     view = next;
-    for (const listener of listeners) listener();
+    for (const listener of listeners.keys()) listener();
   };
   const save = (payload: string | null) => {
     saved = payload;
@@ -51,8 +51,13 @@ export function wizardStore(initial: string | null, search: string, saver: Draft
   return {
     get: () => view,
     subscribe: (notify) => {
-      listeners.add(notify);
-      return () => listeners.delete(notify);
+      listeners.set(notify, (listeners.get(notify) ?? 0) + 1);
+      return () => {
+        const count = listeners.get(notify);
+        if (count === undefined) return;
+        if (count <= 1) listeners.delete(notify);
+        else listeners.set(notify, count - 1);
+      };
     },
     update: (change) => {
       const wizard = change(view.wizard);
@@ -65,7 +70,7 @@ export function wizardStore(initial: string | null, search: string, saver: Draft
 }
 
 function loaderOf(runtime: PageRuntime, search: string): Loader {
-  const opened: Opened = pages.get(runtime) ?? { store: undefined, listeners: new Set(), loaders: new Map() };
+  const opened: Opened = pages.get(runtime) ?? { store: undefined, listeners: new Map(), loaders: new Map() };
   pages.set(runtime, opened);
   const known = opened.loaders.get(search);
   if (known) return known;
@@ -73,7 +78,7 @@ function loaderOf(runtime: PageRuntime, search: string): Loader {
   const loader: Loader = {
     get: () => opened.store,
     subscribe: (notify) => {
-      opened.listeners.add(notify);
+      opened.listeners.set(notify, (opened.listeners.get(notify) ?? 0) + 1);
       if (opened.store !== undefined) opened.store.update(refer);
       else {
         const attempt = (opening ??= runtime.runPromise(openProposalDraft()));
@@ -82,13 +87,18 @@ function loaderOf(runtime: PageRuntime, search: string): Loader {
             const { payload } = await Effect.runPromise(saver.view());
             if (opened.store !== undefined) return opened.store.update(refer);
             opened.store = wizardStore(payload, search, saver);
-            for (const listener of opened.listeners) listener();
+            for (const listener of opened.listeners.keys()) listener();
           })
           .catch(() => {
             if (opening === attempt) opening = undefined;
           });
       }
-      return () => opened.listeners.delete(notify);
+      return () => {
+        const count = opened.listeners.get(notify);
+        if (count === undefined) return;
+        if (count <= 1) opened.listeners.delete(notify);
+        else opened.listeners.set(notify, count - 1);
+      };
     },
   };
   opened.loaders.set(search, loader);
