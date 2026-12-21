@@ -216,7 +216,10 @@ export interface WhoBuildsSummary {
 /** @throws {never} */
 export function summarizeWhoBuilds(snapshot: Pick<LeaderboardSnapshot, "ledger" | "leaders" | "window">, describe: (repositoryId: string) => RepositoryLabel | undefined): WhoBuildsSummary {
   const counts = new Map<string, number>();
-  for (const event of snapshot.ledger) counts.set(event.repository, (counts.get(event.repository) ?? 0) + 1);
+  for (const event of snapshot.ledger) {
+    const repository = event.repository.trim().toLowerCase();
+    if (repository !== "") counts.set(repository, (counts.get(repository) ?? 0) + 1);
+  }
   const scoredEvents = snapshot.ledger.length;
   const repositories = [...counts.entries()]
     .map(([repositoryId, events]) => ({
@@ -402,7 +405,7 @@ function clientOf(attribution: ModelAttribution): string | null {
 /** @throws {never} */
 function monthOfIso(iso: string | null | undefined): string | null {
   if (!iso) return null;
-  const month = iso.slice(0, 7);
+  const month = iso.trim().slice(0, 7);
   return monthPattern.test(month) ? month : null;
 }
 
@@ -571,7 +574,7 @@ function recordPullRequestOutcomes(
 /** @throws {never} */
 export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: ModelOutcomeOptions = {}): ModelOutcomeSummary {
   const availableMonths = availableMonthsOf(snapshot);
-  const chosenMonth = options.month === undefined ? null : selectedOutcomeMonth([...availableMonths], options.month);
+  const chosenMonth = options.month === undefined ? null : selectedOutcomeMonth([...availableMonths], options.month.trim());
   const selectedMonth = chosenMonth === null || chosenMonth === "" ? null : chosenMonth;
   const inMonth = (iso: string | null | undefined): boolean => selectedMonth === null || monthOfIso(iso) === selectedMonth;
   const hasPullOutcomes = snapshot.pullRequestOutcomes !== undefined;
