@@ -147,7 +147,8 @@ export function listedAsset(network: NetworkKey, assetAddress: string): PaymentA
 
 /** @throws {never} */
 export function knownAssetSymbol(payment: PaymentAsset): string | undefined {
-  return knownAsset(payment)?.symbol;
+  const known = knownAsset(payment);
+  return known === undefined ? undefined : assetSymbol(known);
 }
 
 function sameAssetAddress(network: string, left: string, right: string): boolean {
