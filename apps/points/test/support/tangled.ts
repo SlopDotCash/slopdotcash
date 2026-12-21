@@ -1,5 +1,4 @@
 // spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"
-import { gzipSync } from "node:zlib";
 import type { Fetcher } from "@repo/platform/bindings";
 import { userNodeId } from "./u10/actors.ts";
 
@@ -17,11 +16,10 @@ export function pullPage(ticket: number, copy: CopyId = "charter"): string {
 export function recordUrl(ticket: number, copy: CopyId = "charter"): string {
   return `https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2F${copyDids[copy]}%2Forg.tangled.track.ticket%2F${ticket}`;
 }
-export const otherStamp = "20261101000000";
 export const captureStamp = "20261212000000";
 /** @throws {never} */
-export function capturedHtml(url: string): string {
-  return `<html><title>${url}</title></html>`;
+export function servedRecord(url: string): string {
+  return JSON.stringify({ uri: url });
 }
 
 export interface FakeTicket {
@@ -29,6 +27,7 @@ export interface FakeTicket {
   readonly author: string;
   readonly heads: readonly { readonly head: string; readonly createdAt: string }[];
   readonly title: string;
+  readonly body?: string;
   readonly targetBranch?: string | null;
 }
 
@@ -37,7 +36,7 @@ export interface TangledWorld {
   readonly tickets: FakeTicket[];
   readonly links: { did: string; githubId: string; githubNodeId: string; githubLogin: string; linkedAt: string }[];
   readonly unsaved: Set<string>;
-  readonly replays: Map<string, "same-capture" | "other-capture" | "other-record">;
+  readonly records: Map<string, "changes" | "unreadable">;
   readonly handles: Map<string, string>;
   readonly saves: string[];
   optedIn: boolean;
@@ -88,7 +87,7 @@ function page(world: TangledWorld, cursor: string | null) {
     author: ticket.author,
     uri: `at://${worldDid(world)}/org.tangled.track.ticket/${ticket.ticket}`,
     state: "completed",
-    value: { $type: "org.tangled.track.ticket", state: "completed", ...(ticket.targetBranch === null ? {} : { targetBranch: ticket.targetBranch ?? "main" }), title: { text: ticket.title }, createdAt: "2026-12-04T00:00:00Z" },
+    value: { $type: "org.tangled.track.ticket", state: "completed", ...(ticket.targetBranch === null ? {} : { targetBranch: ticket.targetBranch ?? "main" }), title: { text: ticket.title }, ...(ticket.body === undefined ? {} : { body: { text: ticket.body } }), createdAt: "2026-12-04T00:00:00Z" },
   }));
   const next = start + 3 < world.tickets.length ? { cursor: String(start + 3) } : {};
   return { items, total: world.tickets.length, ...next };
@@ -107,6 +106,12 @@ function answer(world: TangledWorld, request: Request): Response {
     return Response.json(page(world, url.searchParams.get("cursor")));
   }
   if (url.origin === "https://api.tangled.org" && url.pathname === "/xrpc/org.tangled.temp.review.listPatches") return Response.json(patches(world, url.searchParams.get("ticket") ?? ""));
+  if (url.origin === "https://api.tangled.org" && url.pathname === "/xrpc/org.tangled.track.getTicket") {
+    const target = `${url.origin}${url.pathname}${url.search}`;
+    const mode = world.records.get(target);
+    if (mode === "unreadable") return new Response("unavailable", { status: 503 });
+    return new Response(`${servedRecord(target)}${mode === "changes" && world.saves.includes(target) ? " " : ""}`);
+  }
   if (url.href === "https://slop.cash/api/v1/tangled-links") return Response.json({ links: world.links });
   if (url.href === "https://slop.cash/api/v1/projects/charter" || url.href === "https://slop.cash/api/v1/projects/slopdotcash") {
     world.projectReads += 1;
@@ -127,16 +132,6 @@ function answer(world: TangledWorld, request: Request): Response {
     world.saves.push(target);
     if (world.unsaved.has(target)) return new Response("<h2>Sorry</h2><p>Job failed</p>", { status: 520 });
     return new Response(null, { status: 302, headers: { location: `/web/${captureStamp}/${target}` } });
-  }
-  if (url.origin === "https://web.archive.org" && url.pathname.startsWith(`/web/${otherStamp}id_/`)) return new Response("another capture", { status: 200 });
-  const replay = new RegExp(`^/web/${captureStamp}(id_)?/(https://.+)$`, "u").exec(url.pathname);
-  if (url.origin === "https://web.archive.org" && replay !== null) {
-    const target = `${replay[2] ?? ""}${url.search}`;
-    const redirect = replay[1] === undefined ? undefined : world.replays.get(target);
-    if (redirect === "other-capture") return new Response(null, { status: 302, headers: { location: `https://web.archive.org/web/${otherStamp}id_/${target}` } });
-    if (redirect === "same-capture") return new Response(null, { status: 302, headers: { location: `/web/${captureStamp}/${target}` } });
-    if (redirect === "other-record") return new Response(null, { status: 302, headers: { location: `/web/${captureStamp}id_/${target}0` } });
-    return new Response(gzipSync(Buffer.from(capturedHtml(target))), { status: 200 });
   }
   return new Response("not found", { status: 404 });
 }
