@@ -46,7 +46,7 @@ export function paymentStatus(payment: Pick<AccountPayment, "deliveryState" | "s
 export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccount["wallets"]): { status: Presentation; statusTitle?: string; statusHref?: string } {
   const status = paymentStatus(payment);
   if (payment.deliveryState !== "needs_wallet") return { status };
-  if (payment.walletAuthorization === "automatic-v1" && payment.state === "reserved" && payment.vault !== "" && isNetworkKey(payment.network)) {
+  if (payment.walletAuthorization === "automatic-v1" && payment.state === "reserved" && payment.vault.trim() !== "" && isNetworkKey(payment.network)) {
     const claim = wallets.find((wallet) => wallet.chain === payment.chain && wallet.authorized);
     if (claim) return { status: automaticWalletPresentation(claim.publicReuse === true) };
   }
