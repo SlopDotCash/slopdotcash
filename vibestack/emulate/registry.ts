@@ -962,6 +962,46 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseBoltWorkspaceDirs(root: string): string[] {
+  const pkgPath = path.join(root, "package.json");
+  if (!fs.existsSync(pkgPath)) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+  const bolt = (parsed as Record<string, unknown>).bolt;
+  if (!bolt || typeof bolt !== "object" || Array.isArray(bolt)) return [];
+  const workspaces = (bolt as Record<string, unknown>).workspaces;
+  if (!Array.isArray(workspaces)) return [];
+  const patterns = workspaces.filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+  const safePattern = (value: string): boolean => {
+    const rel = normalizeRelPosix(value);
+    return rel.length > 0 && !rel.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(rel) && !rel.split("/").includes("..");
+  };
+  const collapsePattern = (value: string): string =>
+    normalizeRelPosix(value).split("/").filter((seg) => seg !== "" && seg !== ".").join("/");
+  const excluded = new Set<string>();
+  for (const pat of patterns) {
+    const clean = pat.trim();
+    if (!clean.startsWith("!") || !safePattern(clean.slice(1))) continue;
+    for (const expanded of expandWorkspacePattern(root, collapsePattern(clean.slice(1)))) excluded.add(expanded);
+  }
+  const dirs = new Set<string>();
+  for (const pat of patterns) {
+    const clean = pat.trim();
+    if (clean.startsWith("!") || !safePattern(clean)) continue;
+    for (const pkgDir of expandWorkspacePattern(root, collapsePattern(clean))) {
+      if (!excluded.has(pkgDir) && ![...excluded].some((ex) => pkgDir.startsWith(`${ex}/`))) {
+        dirs.add(pkgDir);
+      }
+    }
+  }
+  return [...dirs].sort();
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1089,15 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const boltDir of parseBoltWorkspaceDirs(root)) {
+    candidate(`${boltDir}/src`);
+    try {
+      const hasRootSource = fs.readdirSync(path.join(root, boltDir), { withFileTypes: true })
+        .some((entry) => entry.isFile() && SOURCE_FILE_RE.test(entry.name) && !entry.name.endsWith(".d.ts"));
+      if (hasRootSource) candidate(boltDir);
+    } catch {}
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
