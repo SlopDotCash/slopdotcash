@@ -73,4 +73,22 @@ describe("deno workspace discovery (spec/governance.md, \"Story: Complete the ap
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("does not scan a workspace member symlinked outside the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-deno-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-deno-outside-"));
+    try {
+      fs.writeFileSync(path.join(outside, "mod.ts"), "export {};\n");
+      fs.writeFileSync(path.join(outside, "deno.json"), JSON.stringify({ name: "outside" }));
+      fs.mkdirSync(path.join(root, "libs", "two"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "two", "mod.ts"), "export {};\n");
+      fs.writeFileSync(path.join(root, "libs", "two", "deno.json"), JSON.stringify({ name: "two" }));
+      fs.symlinkSync(outside, path.join(root, "libs", "one"), "dir");
+      fs.writeFileSync(path.join(root, "deno.json"), JSON.stringify({ workspace: ["./libs/one", "./libs/two"] }));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
