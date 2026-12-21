@@ -22,5 +22,5 @@ export function ranked<T extends Standing>(standings: ReadonlyArray<T>): Readonl
 }
 
 export function sortedModels(models: Iterable<string>) {
-  return [...new Set(models)].sort((left, right) => left.localeCompare(right, "en"))
+  return [...new Set(models)].sort(compareCodeUnits)
 }
