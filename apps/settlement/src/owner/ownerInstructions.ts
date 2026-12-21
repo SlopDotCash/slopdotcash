@@ -37,7 +37,8 @@ export function fundingInstructions(terms: FundingTerms): ReadonlyArray<Instruct
       data: anchorData(`${terms.operation}_native`, amount),
     }];
   const walletTokens = tokenAccountAddress(wallet, asset.mint, asset.tokenProgram);
-  const [from, to] = terms.operation === "deposit" ? [walletTokens, vault] : [vault, walletTokens];
+  const ownerTokens = tokenAccountAddress(terms.owner, asset.mint, asset.tokenProgram);
+  const [from, to] = terms.operation === "deposit" ? [walletTokens, vault] : [vault, ownerTokens];
   const action: Instruction = {
     program,
     accounts: [meta(wallet, true, true), meta(project, true), meta(asset.mint, false), meta(from, true), meta(to, true), meta(asset.tokenProgram, false)],
