@@ -137,4 +137,41 @@ describe("publish-skill registry response cap", () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  test("an oversized receipt with a complete JSON prefix uses the text snippet", async () => {
+    const scratch = committedSkillScratch();
+    try {
+      process.env.SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN = "test-token";
+      const atLimit = '{"ok":true}'.padEnd(1024 * 1024);
+      vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(atLimit + "!", { status: 201 }))));
+      const recorder = createRecorder();
+      expect(
+        await runCli({
+          argv: [
+            "publish-skill",
+            "publish",
+            "--skill",
+            "slop-contributor",
+            "--registry",
+            "https://registry.example.test/v1/skills",
+            "--token-env",
+            "SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN",
+            "--json",
+          ],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: recorder.io,
+        }),
+      ).toBe(0);
+      const parsed = JSON.parse(recorder.out()) as {
+        data: { receipts: readonly { published: boolean; httpStatus: number; response: unknown }[] };
+      };
+      expect(parsed.data.receipts[0]?.published).toBe(true);
+      expect(parsed.data.receipts[0]?.httpStatus).toBe(201);
+      expect(parsed.data.receipts[0]?.response).toBe(atLimit.slice(0, 500));
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });

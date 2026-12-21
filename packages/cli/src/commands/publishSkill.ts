@@ -537,17 +537,19 @@ function writePackages(outDir: string, skills: readonly ValidatedSkill[]): reado
   return written.sort();
 }
 
-async function readRegistryResponseText(response: Response): Promise<string> {
-  if (!response.body) return "";
+async function readRegistryResponseText(response: Response): Promise<{ readonly text: string; readonly truncated: boolean }> {
+  if (!response.body) return { text: "", truncated: false };
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
+  let truncated = false;
   try {
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     if (size + value.length > MAX_REGISTRY_RESPONSE_BYTES) {
       const keep = value.subarray(0, MAX_REGISTRY_RESPONSE_BYTES - size);
+      truncated = true;
       if (keep.length > 0) chunks.push(keep);
       await reader.cancel().catch(() => undefined);
       break;
@@ -558,7 +560,7 @@ async function readRegistryResponseText(response: Response): Promise<string> {
   } finally {
     reader.releaseLock();
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  return { text: new TextDecoder().decode(Buffer.concat(chunks)), truncated };
 }
 
 async function submitSkill(
@@ -579,12 +581,18 @@ async function submitSkill(
     },
     body: JSON.stringify(payload),
   });
-  const text = await readRegistryResponseText(response);
+  const { text, truncated } = await readRegistryResponseText(response);
   let parsed: unknown;
-  try {
-    parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
-  } catch {
+  if (truncated) {
+    // The cap discarded part of the answer; never present the kept prefix
+    // as the whole receipt, even when that prefix happens to parse.
     parsed = text.slice(0, 500);
+  } else {
+    try {
+      parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
+    } catch {
+      parsed = text.slice(0, 500);
+    }
   }
   const receipt: PublishReceipt = {
     name: skill.name,
