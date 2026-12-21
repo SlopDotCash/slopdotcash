@@ -393,6 +393,7 @@ export type ReviewExclusionReason =
   | "unchanged-outcome"
   | "pull-request-review-awarded"
   | "review-credit-reviewer-limit"
+  | "review-credit-author-limit"
   | "review-credit-zero-share"
   | "review-credit-outside-window"
   | "review-credit-before-policy"
