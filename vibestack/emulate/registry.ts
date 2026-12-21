@@ -962,6 +962,90 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseBuckCellDirs(root: string): string[] {
+  const cells = new Map<string, string>();
+  const fragmentNames: string[] = [];
+  const collectFragments = (rel: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const child = `${rel}/${entry.name}`;
+      if (entry.isFile()) fragmentNames.push(child);
+      else if (entry.isDirectory()) collectFragments(child);
+    }
+  };
+  collectFragments(".buckconfig.d");
+  fragmentNames.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const name of [...fragmentNames, ".buckconfig", ".buckconfig.local"]) {
+    const configPath = path.join(root, name);
+    if (!fs.existsSync(configPath) || !insideRootReal(root, name)) continue;
+    let text: string;
+    try {
+      text = fs.readFileSync(configPath, "utf8");
+    } catch {
+      continue;
+    }
+    let inCells = false;
+    const logicalLines: string[] = [];
+    for (const physical of text.split(/\r?\n/)) {
+      const prevLine = logicalLines[logicalLines.length - 1] ?? "";
+      const trailingSlashes = prevLine.length - prevLine.replace(/\\+$/, "").length;
+      if (logicalLines.length > 0 && trailingSlashes % 2 === 1) {
+        logicalLines[logicalLines.length - 1] = logicalLines[logicalLines.length - 1]!.slice(0, -1) + physical.trimStart();
+      } else {
+        logicalLines.push(physical);
+      }
+    }
+    for (const rawLine of logicalLines) {
+      let stripped = rawLine;
+      let quote = "";
+      for (let i = 0; i < rawLine.length; i++) {
+        const ch = rawLine[i]!;
+        if (quote) {
+          if (ch === quote && rawLine[i - 1] !== "\\") quote = "";
+        } else if ((ch === '"' || ch === "'") && /=\s*$/.test(rawLine.slice(0, i))) {
+          quote = ch;
+        } else if ((ch === "#" || ch === ";") && (i === 0 || /\s/.test(rawLine[i - 1]!) || rawLine[i - 1] === "]")) {
+          stripped = rawLine.slice(0, i);
+          break;
+        }
+      }
+      const line = stripped.trim();
+      if (!line) continue;
+      if (line.startsWith("[")) {
+        inCells = /^\[\s*cells\s*\]$/.test(line);
+        continue;
+      }
+      if (!inCells) continue;
+      const match = /^([A-Za-z0-9_][A-Za-z0-9_.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(.*?))\s*$/.exec(line);
+      if (!match) continue;
+      const raw = (match[2] ?? match[3] ?? match[4] ?? "").trim();
+      if (!raw || raw.includes("${") || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) {
+        cells.delete(match[1]!);
+        continue;
+      }
+      const rel = raw === "." || raw === "./" ? "." : normalizeRelPosix(raw);
+      if (rel && !rel.split("/").includes("..")) cells.set(match[1]!, rel);
+      else cells.delete(match[1]!);
+    }
+  }
+  return [...new Set(cells.values())].filter((rel) => insideRootReal(root, rel));
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1133,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const cellDir of parseBuckCellDirs(root)) {
+    candidate(cellDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
