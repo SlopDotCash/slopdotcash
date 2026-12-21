@@ -27,8 +27,8 @@
   },
   "reason": "Pull request #2 on Charter's Tangled copy (https://tangled.org/dpiers1.tngl.sh/charter/pulls/2), opened by the Tangled account safwaanuddin.tngl.sh (did:plc:fnraswz2tusjfk3evafopefg), which is linked to @safwaankira; its head commit fca8a99b0d57d9670a21e5ebd95bfc989a80ad27 is in main. Tangled merges are credited through a reviewed award because the daily collection reads GitHub only. Slopbot sized this merge medium: 3 Points.",
   "review": {
-    "decisionUrl": "https://github.com/SlopDotCash/slopdotcash/pull/1",
-    "reviewedAt": "2026-12-21T20:08:00.824Z",
+    "decisionUrl": "https://github.com/SlopDotCash/slopdotcash/pull/17920",
+    "reviewedAt": "2026-12-21T20:08:30.000Z",
     "reviewer": "drew-dot-com"
   }
 }
