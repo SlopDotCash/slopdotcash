@@ -962,6 +962,72 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseCocoaPodsLocalPodDirs(root: string): string[] {
+  const podfilePath = path.join(root, "Podfile");
+  if (!fs.existsSync(podfilePath)) return [];
+  let text: string;
+  try {
+    text = fs.readFileSync(podfilePath, "utf8");
+  } catch {
+    return [];
+  }
+  text = text.replace(/^=begin[^\n]*(?:\n[\s\S]*?)?^=end[^\n]*$/gm, (block) => block.replace(/[^\n]/g, " "));
+  let stripped = "";
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      stripped += ch;
+      if (ch === "\\" && i + 1 < text.length) stripped += text[++i];
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "'" || ch === '"') { quote = ch; stripped += ch; continue; }
+    if (ch === "#") {
+      while (i < text.length && text[i] !== "\n") i++;
+      if (i < text.length) stripped += "\n";
+      continue;
+    }
+    stripped += ch;
+  }
+  const dirs: string[] = [];
+  for (const decl of stripped.matchAll(/^[ \t]*pod[ \t]*\(?[ \t]*['"]/gm)) {
+    const start = decl.index;
+    const parenthesized = stripped.slice(start).match(/^[ \t]*pod[ \t]*\(/) !== null;
+    let end = start;
+    let depth = 0;
+    let innerQuote = "";
+    for (; end < stripped.length; end++) {
+      const ch = stripped[end]!;
+      if (innerQuote) {
+        if (ch === "\\") end++;
+        else if (ch === innerQuote) innerQuote = "";
+        continue;
+      }
+      if (ch === "'" || ch === '"') { innerQuote = ch; continue; }
+      if (parenthesized) {
+        if (ch === "(") depth++;
+        else if (ch === ")" && --depth === 0) { end++; break; }
+      } else if (ch === "\n") {
+        if (!/(?:,|=>|\\)\s*$/.test(stripped.slice(start, end))) break;
+      }
+    }
+    const statement = stripped.slice(start, end);
+    const match = /:path\s*=>\s*(?:\\\s*)?['"]([^'"]+)['"]/.exec(statement) ?? /\bpath:\s*(?:\\\s*)?['"]([^'"]+)['"]/.exec(statement);
+    const raw = match?.[1]?.trim();
+    if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+    const rel = normalizeRelPosix(raw);
+    if (!rel || rel === "." || rel.split("/").includes("..")) continue;
+    try {
+      const rootReal = fs.realpathSync(root);
+      const real = fs.realpathSync(path.join(root, rel));
+      if (real !== rootReal && !real.startsWith(`${rootReal}${path.sep}`)) continue;
+    } catch { continue; }
+    dirs.push(rel);
+  }
+  return [...new Set(dirs)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1115,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const podDir of parseCocoaPodsLocalPodDirs(root)) {
+    candidate(podDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
