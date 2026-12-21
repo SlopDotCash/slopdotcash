@@ -20,16 +20,20 @@ effect function jsonOf(bytes: Uint8Array, label: string) {
   })
 }
 
-export effect function boundedJson(response: HttpClientResponse.HttpClientResponse, limitBytes: number, label: string) {
-  return try jsonOf(try boundedBytes(response, limitBytes, label), label)
-}
-
 function timedOut() {
   return new NetworkError({ timedOut: true, message: "The request timed out. Try again." })
 }
 
 effect function within<A, E, R>(work: A!E!R, durationMs: number) {
   return try Effect.timeoutOrElse(work, { duration: durationMs, orElse: () => Effect.fail(timedOut()) })
+}
+
+effect function jsonBody(response: HttpClientResponse.HttpClientResponse, limitBytes: number, label: string) {
+  return try jsonOf(try boundedBytes(response, limitBytes, label), label)
+}
+
+export effect function boundedJson(response: HttpClientResponse.HttpClientResponse, limitBytes: number, label: string) {
+  return try within(jsonBody(response, limitBytes, label), deadlineMs)
 }
 
 effect function answered(url: string, label: string, headers: Readonly<Record<string, string>>) {

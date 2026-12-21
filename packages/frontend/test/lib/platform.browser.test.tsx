@@ -1,7 +1,8 @@
-import { Effect, Layer, ManagedRuntime } from "effect";
+import { Effect, Fiber, Layer, ManagedRuntime } from "effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import { TestClock } from "effect/testing";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -69,6 +70,18 @@ describe("Read current data without losing the last good result", () => {
       notJson: { failed: "BodyUnreadable" },
       within: { ok: { rows: [1, 2] } },
     });
+  });
+
+  it("a JSON body that stalls after its headers times out instead of hanging the read", async () => {
+    const body = new ReadableStream<Uint8Array>({ pull: () => new Promise<void>(() => {}) });
+    const response = HttpClientResponse.fromWeb(HttpClientRequest.get("/api/v1/agent-key"), new Response(body));
+    const seen = await Effect.runPromise(Effect.provide(Effect.gen(function* () {
+      const reading = yield* Effect.forkChild(Effect.match(boundedJson(response, 4096, "Agent key"), { onSuccess: (ok) => ({ ok }), onFailure: (error) => ({ failed: error._tag }) }), { startImmediately: true });
+      yield* Effect.yieldNow;
+      yield* TestClock.adjust("15 seconds");
+      return yield* Fiber.join(reading);
+    }), TestClock.layer()));
+    expect(seen).toStrictEqual({ failed: "NetworkError" });
   });
 });
 
