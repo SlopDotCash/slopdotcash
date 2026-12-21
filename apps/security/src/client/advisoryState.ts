@@ -19,13 +19,15 @@ export function advisoryGithubLine(input: {
   readonly receiptState: string | null | undefined;
   readonly maintainer: boolean;
 }): AdvisoryGithubLine | null {
-  const label = input.githubState ? labels.get(input.githubState) : undefined;
+  const githubState = input.githubState?.trim();
+  const receiptState = input.receiptState?.trim();
+  const label = githubState ? labels.get(githubState) : undefined;
   if (label === undefined) return null;
   return {
     label,
     closeOnGithub:
       input.maintainer &&
-      (input.githubState === "triage" || input.githubState === "draft") &&
-      closingReceipts.has(input.receiptState ?? ""),
+      (githubState === "triage" || githubState === "draft") &&
+      closingReceipts.has(receiptState ?? ""),
   };
 }
