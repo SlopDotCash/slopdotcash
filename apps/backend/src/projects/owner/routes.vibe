@@ -706,7 +706,7 @@ effect function owned(actor: Actor) {
     if (!githubLogin.test(actor.login)) throw refusal(getProjectGithubOwnedRepositories.invalidRequest)
     const account = try lookupActor(actor.login, actor.githubId)
     if (account === undefined) throw refusal(getProjectGithubOwnedRepositories.githubUnavailableGitHubAccountFactsCould)
-    return json({ repositories: try ownedOf(account.githubLogin) }, 200, { ...contract, "cache-control": "public, max-age=0, s-maxage=300" })
+    return json({ repositories: try ownedOf(account.githubId) }, 200, { ...contract, "cache-control": "public, max-age=0, s-maxage=300" })
   })
 }
 
