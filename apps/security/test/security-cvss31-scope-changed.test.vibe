@@ -1,0 +1,28 @@
+// spec/security/reportNotices.md, "A legacy direct report is received only from a checked GitHub receipt"
+import { assert, describe, it } from "@effect/vitest"
+import { analysisOf } from "../src/forwarding/analysis.vibe"
+
+describe('forwarded advisory analysis (spec/security/reportNotices.md, "A legacy direct report is received only from a checked GitHub receipt")', () => {
+  it("scores a scope-changed CVSS 3.1 vector with the 3.1 impact formula, not the 3.0 one", () => {
+    // FIRST CVSS v3.1 section 7.1: scope-changed impact is
+    // 7.52 * (ISS - 0.029) - 3.25 * (ISS * 0.9731 - 0.02) ** 13.
+    // This vector scores 7.0 (high) under 3.1 and 6.9 (medium) under 3.0.
+    assert.deepStrictEqual(analysisOf({ severity: null, cvss: "CVSS:3.1/AV:P/AC:H/PR:H/UI:N/S:C/C:H/I:H/A:H" }), {
+      severityHint: "high",
+      lossHint: "unknown",
+      priority: "normal",
+    })
+    // The same metrics as a 3.0 vector keep the 3.0 score of 6.9 (medium).
+    assert.deepStrictEqual(analysisOf({ severity: null, cvss: "CVSS:3.0/AV:P/AC:H/PR:H/UI:N/S:C/C:H/I:H/A:H" }), {
+      severityHint: "medium",
+      lossHint: "unknown",
+      priority: "normal",
+    })
+    // The 3.1 formula also scores some vectors lower: 6.9 (medium), not 7.0.
+    assert.deepStrictEqual(analysisOf({ severity: null, cvss: "CVSS:3.1/AV:P/AC:H/PR:L/UI:N/S:C/C:H/I:H/A:L" }), {
+      severityHint: "medium",
+      lossHint: "unknown",
+      priority: "normal",
+    })
+  })
+})
