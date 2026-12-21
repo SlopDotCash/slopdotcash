@@ -1077,12 +1077,13 @@ batch is stored, so a correction applied over a `full` or `delta` head is
 never recorded as strict and reaches a payout only with the next strict
 collection. Every reader that feeds money or a payout decision
 takes the newest `strict` batch and only the revisions inside that batch's
-prefix: the closeout ledger, a complete prize or event window, and the
-closeout and October guards. A newer `full` or `delta` batch and the revisions
-it appended never reach them. Operator decision, 20 December 2026: the
-closed-month ledger is an exception. Operator decision, 21 December 2026
-(Drew): a prize window is the other, and reads the same way. Each takes the newest batch of any
-mode once a full read made after the month ended stands behind it
+prefix: the closeout and October guards and the closeout ledger. A newer
+`full` or `delta` batch and the revisions it appended never reach them.
+Operator decision, 20 December 2026: the closed-month ledger is an exception.
+Operator decision, 21 December 2026 (Drew): so is every finished split-prize
+window, event pool windows included, which reads exactly as the closed-month
+ledger does. Each takes the newest batch of any mode once a full read made
+after the month or window ended stands behind it
 ("A full snapshot records which repositories it read in full"), and the newest
 `strict` batch otherwise. The site's display readers keep the newest batch of
 any mode.

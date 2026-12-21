@@ -57,10 +57,14 @@ pure def splitWindowOk(start: int, end: int, eventWindow: bool): bool =
   eventWindow or end <= start + maxSplitWindowDays * 86400
 pure def payoutDaysOkFor(split: bool, days: int): bool =
   days >= (if (split) minSplitPayoutDays else minPayoutDays) and days <= maxPayoutDays
-pure def lawLongSplitRefused(start: int, end: int): bool =
-  end > start + maxSplitWindowDays * 86400 implies not(splitWindowOk(start, end, false))
-pure def lawPicksKeepFourteen(days: int): bool =
-  days == 14 implies (payoutDaysOkFor(false, days) and not(payoutDaysOkFor(true, days)))
+pure def lawLongSplitRefused(start: int, end: int, eventWindow: bool): bool =
+  end > start + maxSplitWindowDays * 86400 implies (splitWindowOk(start, end, eventWindow) == eventWindow)
+pure def lawThirtyOneDaysAllowed(start: int): bool =
+  splitWindowOk(start, start + maxSplitWindowDays * 86400, false)
+pure def lawPicksPayoutDaysUnchanged(days: int): bool = payoutDaysOkFor(false, days) == payoutDaysOk(days)
+pure def lawShortSplitPayoutRefused(days: int): bool =
+  (days < minSplitPayoutDays implies not(payoutDaysOkFor(true, days))) and
+  ((days >= minSplitPayoutDays and days <= maxPayoutDays) implies payoutDaysOkFor(true, days))
 ```
 
 ### A pot pays in the network's stablecoin or a reviewed project token
@@ -430,6 +434,19 @@ pure def lawNeverOverLimit(count: int): bool = kept(count) <= maxRecipients
 
 ### A list is written only once the window is over and its data is complete
 
+Operator decision, 21 December 2026 (Drew): the window's data is complete in
+either way the monthly close accepts (spec/settlement/monthly.md, "A month is
+proposed only from a full read made after it ended, or from a strict batch"),
+applied to the window: the newest batch was generated at or after the window's
+end and a full read made after the end stands for every pot repository from
+its first counted moment to the end, or the newest strict batch does so by
+strict ranges; a pull request in the window that is held or left out keeps the
+pot waiting. Full reads are made weekly, on Sunday, and at the start of each
+month, and other data runs are partial, so a window that ends mid-week can wait
+about six days for its list, and longer if that full read fails; a window that
+ends on the last day of a month is covered by the month-start read. A list can
+therefore come up to about a week after the window ends.
+
 `POST /api/v1/operator/prize-splits`, answered only for the operator feed key
 and otherwise not found, selects up to ten registered split pots across
 networks. It skips pots last recorded as `committed` or `missed`, takes
@@ -441,15 +458,7 @@ split is committed; a proposed round is neither objected nor voided; the next
 round already has a list the signer has not refused for a correctable reason
 (only `over_balance` and `source_used` are correctable); the signer refused
 the next round as too close to the backstop, or the backstop margin has
-passed (missed); the data is not complete. Operator decision, 21 December 2026 (Drew): the
-window's data is complete in either way the monthly close accepts
-(spec/settlement/monthly.md, "A month is proposed only from a full read made
-after it ended, or from a strict batch"), applied to the window: the newest
-batch was generated at or after the window's end and a full read made after the
-end stands for every pot repository from its first counted moment to the end,
-or the newest strict batch does so by strict ranges; a pull request in the
-window that is held or left out keeps the pot waiting. A list can therefore
-come up to about a week after the window ends; a
+passed (missed); the data is not complete; a
 pull request in the window by an account the pot can pay is still at
 provisional credit and the window ended less than seven days ago; the free balance is zero; otherwise one
 `ready` split list is written for round plus one, unless no account has
