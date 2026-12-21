@@ -265,8 +265,9 @@ function windowOf(snapshot: LeaderboardSnapshot, project: ProjectTerms, requeste
 export function countedRepositories(snapshot: LeaderboardSnapshot, project: ProjectTerms, cycleId?: string): ReadonlyArray<ProjectRepository> {
   const { prize, repositoriesFrom, to } = windowOf(snapshot, project, cycleId);
   return project.repositories.filter((repository) => {
-    if (repository.countsFrom === undefined) return true;
-    const startsAt = Date.parse(repository.countsFrom);
+    const countsFrom = repository.countsFrom?.trim();
+    if (!countsFrom) return true;
+    const startsAt = Date.parse(countsFrom);
     return prize === undefined ? startsAt <= repositoriesFrom : startsAt < to;
   });
 }
@@ -281,7 +282,7 @@ export function projectCycleHasOpened(snapshot: LeaderboardSnapshot, project: Pr
 export function projectActivityCollected(snapshot: LeaderboardSnapshot, project: ProjectTerms, cycleId?: string): boolean {
   const { prize } = windowOf(snapshot, project, cycleId);
   if (prize !== undefined && Date.parse(snapshot.window.from) > prize.startsAt) return false;
-  return countedRepositories(snapshot, project, cycleId).every((repository) => snapshot.repositories.some((collected) => collected.id === repository.id));
+  return countedRepositories(snapshot, project, cycleId).every((repository) => snapshot.repositories.some((collected) => collected.id.trim().toLowerCase() === repository.id.trim().toLowerCase()));
 }
 
 /** @throws {never} */
