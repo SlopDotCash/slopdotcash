@@ -1118,11 +1118,16 @@ function hasDirectPythonFiles(dirPath: string): boolean {
 
 function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
   const dirs = new Set<string>();
+  const realRoot = (() => { try { return fs.realpathSync(root); } catch { return root; } })();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (!fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) return;
+    let real: string;
+    try { real = fs.realpathSync(full); } catch { return; }
+    if (real !== realRoot && !real.startsWith(realRoot + path.sep)) return;
+    dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
