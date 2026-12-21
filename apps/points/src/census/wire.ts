@@ -10,18 +10,19 @@ export const draftWire = 6;
 
 //@ pure
 export function wireOf(reason: Reason): number {
+  const value = reason.trim();
   //@ ensures -1 <= \result && \result < 10
   //@ ensures \result === -1 <==> (reason === "Closed" || reason === "HumanGated")
-  return reason === "AuthorUnknown" ? 0
-    : reason === "BotAuthored" ? 1
-    : reason === "SecurityLabel" ? 2
-    : reason === "Untriaged" || reason === "Epic" ? 3
-    : reason === "Assigned" || reason === "Claimed" ? 4
-    : reason === "Blocked" || reason === "DiffUnavailable" ? 5
-    : reason === "DraftItem" ? 6
-    : reason === "ReviewRequested" ? 7
-    : reason === "Approved" ? 8
-    : reason === "ChangesRequested" ? 9
+  return value === "AuthorUnknown" ? 0
+    : value === "BotAuthored" ? 1
+    : value === "SecurityLabel" ? 2
+    : value === "Untriaged" || value === "Epic" ? 3
+    : value === "Assigned" || value === "Claimed" ? 4
+    : value === "Blocked" || value === "DiffUnavailable" ? 5
+    : value === "DraftItem" ? 6
+    : value === "ReviewRequested" ? 7
+    : value === "Approved" ? 8
+    : value === "ChangesRequested" ? 9
     : -1;
 }
 
