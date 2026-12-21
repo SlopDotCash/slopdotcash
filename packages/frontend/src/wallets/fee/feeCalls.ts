@@ -140,7 +140,8 @@ export function keptToText(kind: WayKind): string {
 
 /** @throws {never} */
 export function termsOf(terms: FeeTerms, network: string): FeeNetwork | undefined {
-  return terms.networks.find((entry) => entry.network === network);
+  const recorded = network.trim().toLowerCase();
+  return recorded === "" ? undefined : terms.networks.find((entry) => entry.network.trim().toLowerCase() === recorded);
 }
 
 /** @throws {never} */
