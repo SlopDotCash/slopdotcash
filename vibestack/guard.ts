@@ -273,11 +273,315 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface ScannerSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  outSingle?: string[];
+  suffixSingle?: Record<string, string[]>;
+  colonLong?: string[];
+  commaEqLong?: string[];
+  eqLong?: string[];
+  eqShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  requireShort?: string;
+  operandDir?: number;
+}
+
+interface ScannerSpec {
+  subs: Record<string, ScannerSub>;
+  valueShorts?: string;
+  multiValues?: string[];
+}
+
+const scannerTable = (spec: ScannerSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const SCANNERS: Record<string, ScannerSpec> = Object.assign(Object.create(null), {
+  "semgrep": {"subs":{"":{"outLong":["output","sarif-output"]},"scan":{"outLong":["output","sarif-output"]},"ci":{"outLong":["output","sarif-output"]}}},
+  "codeql database": {"subs":{"create":{"operandDir":0},"analyze":{"outLong":["output"],"outShort":"o"},"interpret-results":{"outLong":["output"],"outShort":"o"}}},
+  "bearer": {"subs":{"scan":{"outLong":["output"]}}},
+  "njsscan": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "bandit": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"f"},
+  "gosec": {"subs":{"":{"outSingle":["out"],"singleValues":["fmt","exclude","include","severity","confidence","tags","exclude-dir","exclude-generated"]}}},
+  "brakeman": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"f"},
+  "cppcheck": {"subs":{"":{"outLong":["output-file","plist-output"]}}},
+  "clang-tidy": {"subs":{"":{"outLong":["export-fixes"]}}},
+  "spotbugs": {"subs":{"":{"outSingle":["output"],"singleValues":["textui","html","xml","effort","threshold","exclude","include","auxclasspath","sourcepath"]}}},
+  "pmd": {"subs":{"check":{"outLong":["report-file"],"outShort":"r"}},"valueShorts":"dRf"},
+  "checkstyle": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"c"},
+  "detekt": {"subs":{"":{"colonLong":["report"]}}},
+  "infer": {"subs":{"":{"files":["infer-out"],"outLong":["results-dir"],"overrideWith":["results-dir"]},"run":{"files":["infer-out"],"outLong":["results-dir"],"overrideWith":["results-dir"]},"capture":{"files":["infer-out"],"outLong":["results-dir"],"overrideWith":["results-dir"]},"analyze":{"files":["infer-out"],"outLong":["results-dir"],"overrideWith":["results-dir"]}}},
+  "devskim": {"subs":{"analyze":{"outLong":["output-file"]}}},
+  "roslynator": {"subs":{"analyze":{"outLong":["output"]}}},
+  "sourceanalyzer": {"subs":{"":{"outShort":"f"}},"valueShorts":"b"},
+  "cx scan": {"subs":{"create":{"outLong":["output-path"]}}},
+  "scancode": {"subs":{"":{"outLong":["json-pp","json","html","csv","spdx-tv","spdx-rdf","cyclonedx","yaml"]}}},
+  "ort": {"subs":{"analyze":{"outLong":["output-dir"],"outShort":"o"},"evaluate":{"outLong":["output-dir"],"outShort":"o"},"report":{"outLong":["output-dir"],"outShort":"o"}}},
+  "mypy": {"subs":{"":{"outLong":["html-report","xml-report","txt-report","cobertura-xml-report"]}}},
+  "flake8": {"subs":{"":{"outLong":["output-file"]}}},
+  "ruff": {"subs":{"":{"outLong":["output-file"]},"check":{"outLong":["output-file"]}}},
+  "pylint": {"subs":{"":{"outLong":["output"]}}},
+  "golangci-lint": {"subs":{"run":{"colonLong":["out-format"],"outLong":["output.json.path","output.html.path","output.checkstyle.path","output.junit-xml.path","output.sarif.path","output.code-climate.path"]}}},
+  "ktlint": {"subs":{"":{"commaEqLong":["reporter"]}}},
+  "sonar-scanner": {"subs":{"":{"files":[".scannerwork"]}},"valueShorts":"D"},
+  "trivy": {"subs":{"fs":{"outLong":["output"],"outShort":"o"},"image":{"outLong":["output"],"outShort":"o"},"config":{"outLong":["output"],"outShort":"o"},"repo":{"outLong":["output"],"outShort":"o"},"rootfs":{"outLong":["output"],"outShort":"o"},"sbom":{"outLong":["output"],"outShort":"o"},"vm":{"outLong":["output"],"outShort":"o"},"kubernetes":{"outLong":["output"],"outShort":"o"}}},
+  "grype": {"subs":{"":{"outLong":["file"]}},"valueShorts":"o"},
+  "syft": {"subs":{"":{"eqLong":["output"],"eqShort":"o"},"packages":{"eqLong":["output"],"eqShort":"o"},"scan":{"eqLong":["output"],"eqShort":"o"}}},
+  "cdxgen": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"t"},
+  ...scannerTable({"subs":{"convert":{"outLong":["output-file"],"outShort":"o"},"merge":{"outLong":["output-file"],"outShort":"o"}}}, ["cyclonedx", "cyclonedx-cli"]),
+  "osv-scanner": {"subs":{"":{"outLong":["output"],"outShort":"o"},"scan":{"outLong":["output"],"outShort":"o"}}},
+  "pip-audit": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"fr"},
+  "retire": {"subs":{"":{"outLong":["outputpath"]}}},
+  "dependency-check": {"subs":{"":{"files":["reports"],"outLong":["out"],"overrideWith":["out"]}}},
+  "snyk": {"subs":{"test":{"outLong":["json-file-output","sarif-file-output"]}}},
+  "snyk code": {"subs":{"test":{"outLong":["json-file-output","sarif-file-output"]}}},
+  "snyk container": {"subs":{"test":{"outLong":["json-file-output","sarif-file-output"]}}},
+  "snyk iac": {"subs":{"test":{"outLong":["json-file-output","sarif-file-output"]}}},
+  "gitleaks": {"subs":{"detect":{"outLong":["report-path"]},"git":{"outLong":["report-path"]},"dir":{"outLong":["report-path"]},"protect":{"outLong":["report-path"]}}},
+  "checkov": {"subs":{"":{"outLong":["output-file-path"]}},"valueShorts":"df"},
+  "tfsec": {"subs":{"":{"outLong":["out"]}}},
+  "kics": {"subs":{"scan":{"outLong":["output"],"outShort":"o"}},"valueShorts":"p"},
+  "kubescape": {"subs":{"scan":{"outLong":["output"],"outShort":"o"}}},
+  "kube-bench": {"subs":{"":{"outLong":["outputfile"]},"run":{"outLong":["outputfile"]}}},
+  "polaris": {"subs":{"audit":{"outLong":["output-file"]}}},
+  "infracost": {"subs":{"breakdown":{"outLong":["out-file"]},"diff":{"outLong":["out-file"]}}},
+  "prowler": {"subs":{"aws":{"outLong":["output-directory"],"outShort":"o"},"azure":{"outLong":["output-directory"],"outShort":"o"},"gcp":{"outLong":["output-directory"],"outShort":"o"},"kubernetes":{"outLong":["output-directory"],"outShort":"o"}}},
+  "scoutsuite": {"subs":{"aws":{"outLong":["report-dir"]},"azure":{"outLong":["report-dir"]},"gcp":{"outLong":["report-dir"]}}},
+  "steampipe": {"subs":{"check":{"outLong":["export"]}}},
+  "nmap": {"subs":{"":{"outSingle":["oN","oX","oG","oS"],"suffixSingle":{"oA":[".nmap",".xml",".gnmap"]},"singleValues":["p","iL","script","exclude","exclude-ports","top-ports","scan-delay","max-rate","min-rate","source-port","g","e","S","D","spoof-mac","data-length","ttl","mtu","proxies","dns-servers","servicedb","versiondb","datadir"]}}},
+  "masscan": {"subs":{"":{"outSingle":["oJ","oX","oG","oL","oB"],"singleValues":["p","ports","rate","source-ip","source-port","adapter-ip","adapter-port","excludefile","includefile","banners","retries","wait","seed","shards","range"]}}},
+  "nuclei": {"subs":{"":{"outLong":["output","jsonl-export","sarif-export","markdown-export"],"outShort":"o","multiOut":["se"]}},"valueShorts":"utl"},
+  "ffuf": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"uw","multiValues":["of"]},
+  "gobuster": {"subs":{"dir":{"outLong":["output"],"outShort":"o"},"dns":{"outLong":["output"],"outShort":"o"},"vhost":{"outLong":["output"],"outShort":"o"},"fuzz":{"outLong":["output"],"outShort":"o"},"s3":{"outLong":["output"],"outShort":"o"},"gcs":{"outLong":["output"],"outShort":"o"}},"valueShorts":"uw"},
+  "feroxbuster": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"u"},
+  "dirsearch": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"ue"},
+  "nikto": {"subs":{"":{"outSingle":["output"],"singleValues":["h","host","Format","Tuning","port","id","useragent","proxy","Plugins","maxtime","timeout","evasion","Cgidirs","Display","ssl","nossl"]}}},
+  ...scannerTable({"subs":{"":{"outLong":["output-dir"]}},"valueShorts":"u"}, ["sqlmap", "sqlmap.py"]),
+  ...scannerTable({"subs":{"":{"outShort":"rJxw"}},"valueShorts":"t"}, ["zap-baseline.py", "zap-full-scan.py", "zap-api-scan.py"]),
+  "zaproxy": {"subs":{"":{"outSingle":["quickout"],"singleValues":["quickurl","cmd","config","dir","newsession","session","port","host"]}}},
+  "wpscan": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"e"},
+  "whatweb": {"subs":{"":{"outLong":["log-json","log-xml","log-verbose","log-sql"]}}},
+  "wafw00f": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"f"},
+  "sslscan": {"subs":{"":{"outLong":["xml"]}}},
+  ...scannerTable({"subs":{"":{"outLong":["jsonfile","htmlfile","logfile","csvfile"]}}}, ["testssl.sh", "testssl"]),
+  "sslyze": {"subs":{"":{"outLong":["json_out"]}}},
+  "hydra": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"lP"},
+  "hashcat": {"subs":{"":{"outLong":["outfile"],"outShort":"o"}},"valueShorts":"ma"},
+  "john": {"subs":{"":{"outLong":["session"]}}},
+  "tshark": {"subs":{"":{"outShort":"w"}},"valueShorts":"ri"},
+  "tcpdump": {"subs":{"":{"outShort":"w"}},"valueShorts":"ri"},
+  "dumpcap": {"subs":{"":{"outShort":"w"}},"valueShorts":"i"},
+  "mitmdump": {"subs":{"":{"outLong":["save-stream-file"],"outShort":"w"}}},
+  "afl-fuzz": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"i"},
+  "bulk_extractor": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "foremost": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"i"},
+  "scalpel": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"c"},
+  "binwalk": {"subs":{"":{"outLong":["directory","log"],"requireShort":"eM"}}},
+  "clamscan": {"subs":{"":{"outLong":["log"],"outShort":"l"}}},
+  "lynis": {"subs":{"audit":{"outLong":["report-file"]}}},
+  "hayabusa": {"subs":{"csv-timeline":{"outLong":["output"],"outShort":"o"},"json-timeline":{"outLong":["output"],"outShort":"o"},"logon-summary":{"outLong":["output"],"outShort":"o"},"pivot-keywords-list":{"outLong":["output"],"outShort":"o"}}},
+  "chainsaw": {"subs":{"hunt":{"outLong":["output"],"outShort":"o"}}},
+  "suricata": {"subs":{"":{"outShort":"l"}},"valueShorts":"cr"},
+  "snort": {"subs":{"":{"outShort":"l"}},"valueShorts":"cr"},
+  "vol": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"f"},
+  "mobsfscan": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "apkleaks": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"f"},
+  "jadx": {"subs":{"":{"outLong":["output-dir"],"outShort":"d"}}},
+  "apktool": {"subs":{"d":{"outLong":["output"],"outShort":"o"},"decode":{"outLong":["output"],"outShort":"o"}}},
+});
+
+const SCANNER_VALUE_LONGS = new Set(["access-token", "account", "allow-list", "api-key", "app-token", "attack-type", "audit-path", "auth", "auths", "auxclasspath", "base-commit", "baseline", "baseline-file", "benchmark", "branch", "branch-name", "ca-file", "categories", "category", "cert-file", "certs", "cgidirs", "checks", "chunk-size", "cidr", "cipher", "cobertura-xml-report", "color", "commit", "commit-hash", "commit-id", "concurrency", "confidence", "confidences", "config", "config-file", "content-type", "cookie", "cookie-file", "csv", "csvfile", "cyclonedx", "data", "dataflow-traces", "datas", "days", "delay", "delimiter", "deny-list", "deployment-id", "directory", "display", "domain", "domains", "duration", "effort", "encoding", "enumerate", "evasions", "exclude", "exclude-dir", "exclude-extensions", "exclude-rules", "exclude-tags", "exclude-templates", "export", "export-fixes", "expression", "extensions", "external-checks-dir", "fail-on", "file", "filter", "format", "fragment", "framework", "frameworks", "glob", "group", "hash-type", "head-commit", "header", "headers", "host", "hosts", "html", "html-file", "html-report", "htmlfile", "ignore-file", "image", "image-format", "include", "include-extensions", "include-rules", "include-tags", "include-templates", "input", "input-file", "interactsh-server", "interface", "interval", "ip", "ip-address", "jobs", "json", "json-file", "json-file-output", "json-pp", "json_out", "jsonfile", "jsonl-export", "key-file", "keys", "language", "languages", "level", "limit", "line", "line-exclude", "line-filter", "line-match", "list-file", "locale", "log", "log-json", "log-level", "log-sql", "log-verbose", "log-xml", "logfile", "mapping", "markdown-export", "max-severity", "max-target-bytes", "maxtime", "merge-base", "method", "methods", "metrics", "min-severity", "mode", "modes", "name", "only", "only-rules", "optimization", "org", "origin", "origins", "os", "os-family", "os-name", "os-version", "out", "out-file", "out-format", "outfile", "outfile-format", "output", "output-dir", "output-directory", "output-file", "output-file-path", "output-format", "output-formats", "output-name", "output-path", "output.checkstyle.path", "output.code-climate.path", "output.html.path", "output.json.path", "output.junit-xml.path", "output.sarif.path", "outputfile", "outputpath", "password", "passwords", "path", "paths", "pattern", "patterns", "pkg-type", "plist-output", "plugin", "plugins", "ports", "pr-id", "pr-number", "private-key", "profile", "project", "project-name", "protocol", "protocols", "proxies", "proxy", "proxy-url", "public-key", "queries", "query", "range", "rate", "referer", "referers", "regex", "regex-exclude", "regex-filter", "regex-match", "region", "registry-url", "replacement", "repo", "repo-root-id", "report", "report-dir", "report-file", "report-format", "report-formats", "report-name", "report-path", "report-type", "reporter", "reporters", "resolver", "results-dir", "retries", "rule", "rules", "ruleset", "sarif", "sarif-export", "sarif-file", "sarif-file-output", "sarif-output", "save-stream-file", "scan-id", "scan-mode", "scanners", "scheme", "schemes", "script", "service", "services", "session", "session-file", "severities", "severity", "severity-filter", "size", "size-exclude", "size-filter", "size-match", "skip", "skip-check", "skip-framework", "skip-rules", "sni", "solution", "source-code", "source-ip", "source-port", "source-root", "sourcepath", "spdx-rdf", "spdx-tv", "status-code", "status-exclude", "status-filter", "status-match", "subdomain", "subdomains", "subscription", "suppression-file", "suppressions", "tag-filter", "tags", "target", "targets", "template", "template-author", "template-branch", "template-description", "template-dir", "template-file", "template-id", "template-name", "template-path", "template-repo", "template-severity", "template-tag", "template-tags", "template-type", "template-url", "template-version", "templates", "threads", "threshold", "timeout", "timing", "title", "tls-version", "token", "tokens", "tunings", "txt-report", "type", "url", "urls", "user", "user-agent", "user-agents", "useragents", "users", "validity", "var-file", "verbosity", "version-intensity", "vuln-type", "word", "word-exclude", "word-filter", "word-match", "wordlist", "wordlists", "workers", "workspace", "xml", "xml-file", "xml-report", "yaml"]);
+const SCANNER_SINGLE_VALUES = ["Cgidirs", "D", "Display", "Format", "Plugins", "S", "Tuning", "adapter-ip", "adapter-port", "auxclasspath", "banners", "cmd", "confidence", "config", "data-length", "datadir", "dir", "dns-servers", "e", "effort", "evasion", "exclude", "exclude-dir", "exclude-generated", "exclude-ports", "excludefile", "fmt", "g", "h", "host", "html", "iL", "id", "include", "includefile", "max-rate", "maxtime", "min-rate", "mtu", "newsession", "nossl", "oA", "oB", "oG", "oJ", "oL", "oN", "oS", "oX", "out", "output", "p", "port", "ports", "proxies", "proxy", "quickout", "quickurl", "range", "rate", "retries", "scan-delay", "script", "seed", "servicedb", "session", "severity", "shards", "source-ip", "source-port", "sourcepath", "spoof-mac", "ssl", "tags", "textui", "threshold", "timeout", "top-ports", "ttl", "useragent", "versiondb", "wait", "xml"];
+const SCANNER_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "list", "show", "list-rules", "list-templates", "list-checks", "list-frameworks", "list-profiles", "list-benchmarks", "list-policies", "list-controls", "list-categories", "list-types", "list-kinds", "list-groups", "list-families", "list-variants", "list-versions", "list-releases", "list-builds", "list-revisions", "list-editions", "list-flavors"]);
+
+interface ScannerScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function scannerScan(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = []): ScannerScan {
+  const scan: ScannerScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = scan.opts.get(name) ?? [];
+    list.push(value);
+    scan.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (SCANNER_VALUE_LONGS.has(name) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    const body = word.slice(1);
+    const splitAt = body.search(/[=:]/);
+    if (splitAt !== -1 && SCANNER_SINGLE_VALUES.includes(body.slice(0, splitAt))) {
+      put(body.slice(0, splitAt), body.slice(splitAt + 1));
+      continue;
+    }
+    if (SCANNER_SINGLE_VALUES.includes(body)) {
+      if (args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) put(body, args[++i]!);
+      else scan.flags.add(body);
+      continue;
+    }
+    const multi = [...multiOut, ...multiValues].find((name) => body === name || body.startsWith(name + "=") || body.startsWith(name + ":"));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    const single = SCANNER_SINGLE_VALUES.filter((name) => name.length > 1 && body.startsWith(name)).sort((a, b) => b.length - a.length)[0];
+    if (single && /^(?:o[A-Z]|output|quickout|out)$/.test(single)) {
+      put(single, body.slice(single.length).replace(/^[:=]/, ""));
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else scan.flags.add(letter);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const scannerLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function scannerFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(scannerLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+function scannerWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? scannerWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(SCANNERS, args[at]!) ? scannerWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && Object.hasOwn(SCANNERS, word));
+    return at === -1 ? [] : scannerWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(SCANNERS, args[1]) ? scannerWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = { bandit: "bandit", pip_audit: "pip-audit", sqlmap: "sqlmap", semgrep: "semgrep" };
+    const module = modules[args[1]!];
+    return module ? scannerWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && Object.hasOwn(SCANNERS, word));
+    return at === -1 ? [] : scannerWrites(args.slice(at));
+  }
+  const verbSpec = Object.hasOwn(SCANNERS, verb) ? SCANNERS[verb]! : undefined;
+  const shortsOf = (spec: ScannerSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.eqShort ?? "")).join("");
+  const multiOf = (spec: ScannerSpec | undefined) => Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? []);
+  const first = scannerScan(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(SCANNERS, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(SCANNERS, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(SCANNERS, key) ? SCANNERS[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const scan = scannerScan(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? []);
+  const operands = scan.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...scan.long].some((name) => SCANNER_SUPPRESS.has(name))) return [];
+  if (sub.requireShort && ![...sub.requireShort].some((letter) => scan.flags.has(letter))) {
+    const explicitOnly = (sub.outLong ?? []).filter((name) => name === "log").flatMap((name) => scan.opts.get(name) ?? []);
+    return scannerFinish(explicitOnly);
+  }
+  const values = (name: string) => scan.opts.get(name) ?? [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, values(letter));
+  for (const name of sub.outSingle ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const [name, suffixes] of Object.entries(sub.suffixSingle ?? {})) {
+    for (const value of values(name)) addExplicit(name, suffixes.map((suffix) => value + suffix));
+  }
+  for (const name of sub.colonLong ?? []) {
+    for (const value of values(name)) {
+      for (const part of value.split(",")) {
+        const colon = part.indexOf(":");
+        if (colon !== -1) addExplicit(name, [part.slice(colon + 1)]);
+      }
+    }
+  }
+  for (const name of sub.commaEqLong ?? []) {
+    for (const value of values(name)) {
+      for (const part of value.split(",")) {
+        const eq = part.indexOf("=");
+        if (eq !== -1 && part.slice(0, eq) === "output") addExplicit(name, [part.slice(eq + 1)]);
+      }
+    }
+  }
+  for (const name of sub.eqLong ?? []) {
+    for (const value of values(name)) {
+      const eq = value.indexOf("=");
+      if (eq !== -1) addExplicit(name, [value.slice(eq + 1)]);
+    }
+  }
+  if (sub.eqShort) {
+    for (const value of values(sub.eqShort)) {
+      const eq = value.indexOf("=");
+      if (eq !== -1) addExplicit(sub.eqShort, [value.slice(eq + 1)]);
+    }
+  }
+  for (const name of sub.multiOut ?? []) if (values(name).length) addExplicit(name, values(name));
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = [...explicit];
+  if (sub.files && !overridden) targets.push(...sub.files);
+  if (sub.operandDir !== undefined) {
+    const operand = operands[sub.operandDir];
+    if (!scannerLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  return scannerFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...scannerWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
