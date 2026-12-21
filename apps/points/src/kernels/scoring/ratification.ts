@@ -117,7 +117,8 @@ export function isWorkUnitId(text: string): boolean {
 /** @throws {never} */
 //@ pure
 export function tierThirds(tier: string): number {
-  return tier === "micro" ? 1 : tier === "small" ? 3 : tier === "medium" ? 9 : tier === "large" ? 24 : tier === "xl" ? 45 : tier === "exceptional" ? 75 : 0;
+  const recorded = tier.trim().toLowerCase();
+  return recorded === "micro" ? 1 : recorded === "small" ? 3 : recorded === "medium" ? 9 : recorded === "large" ? 24 : recorded === "xl" ? 45 : recorded === "exceptional" ? 75 : 0;
 }
 
 /** @throws {never} */
@@ -168,7 +169,8 @@ export function checkRatificationRecord(record: RatificationRecord, projectRegis
 
 /** @throws {never} */
 export function isMaintainerAssociation(association: string): boolean {
-  return association === "OWNER" || association === "MEMBER" || association === "COLLABORATOR";
+  const recorded = association.trim().toUpperCase();
+  return recorded === "OWNER" || recorded === "MEMBER" || recorded === "COLLABORATOR";
 }
 
 /** @throws {never} */
