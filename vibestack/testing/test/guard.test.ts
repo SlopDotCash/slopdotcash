@@ -194,4 +194,12 @@ describe("shellWrites audio and video tools", () => {
     expect(shellWrites("ls media", "/repo")).toEqual([]);
     expect(shellWrites("echo hi", "/repo")).toEqual([]);
   });
+
+  it("counts nothing for a command named after an Object.prototype member, as shellWrites is specified to count every file a shell command line writes", () => {
+    expect(shellWrites("toString out.txt", "/repo")).toEqual([]);
+    expect(shellWrites("constructor out.txt", "/repo")).toEqual([]);
+    expect(shellWrites("hasOwnProperty out.txt", "/repo")).toEqual([]);
+    expect(shellWrites("/usr/bin/toString out.txt", "/repo")).toEqual([]);
+    expect(shellWrites("ffmpeg -i in.mp4 out.mp4", "/repo")).toEqual(["/repo/out.mp4"]);
+  });
 });

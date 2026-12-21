@@ -479,7 +479,7 @@ function mediaWrites(words: string[], dir: string): string[] {
     if (/^[\d.]+[smhd]?$/.test(words[at] ?? "")) at++;
   }
   const verb = path.basename(words[at] ?? "");
-  const spec = MEDIA[verb];
+  const spec = Object.hasOwn(MEDIA, verb) ? MEDIA[verb]! : undefined;
   if (!spec || spec.mode === "never") return [];
   const args = words.slice(at + 1);
   const operands: string[] = [], written: string[] = [];
