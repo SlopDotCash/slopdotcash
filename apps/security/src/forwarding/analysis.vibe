@@ -19,13 +19,21 @@ const privilegesUnchanged: Readonly<Record<string, number>> = { N: 0.85, L: 0.62
 const userInteraction: Readonly<Record<string, number>> = { N: 0.85, R: 0.62 }
 const impactWeights: Readonly<Record<string, number>> = { H: 0.56, L: 0.22, N: 0 }
 
-function cvss3BaseScore(vector: string) {
+function cvss3Metrics(vector: string): ReadonlyMap<string, string> | null {
   const match = /^CVSS:3\.[01]\/(.+)$/u.exec(vector)
   if (match === null) return null
-  const metrics = new Map((match[1] ?? "").split("/").map((part) => {
-    const [key = "", value = ""] = part.split(":")
-    return [key, value] as const
-  }))
+  const metrics = new Map<string, string>()
+  for (const part of (match[1] ?? "").split("/")) {
+    const metric = /^([A-Z]{1,3}):([A-Z])$/u.exec(part)
+    if (metric === null || metrics.has(metric[1] ?? "")) return null
+    metrics.set(metric[1] ?? "", metric[2] ?? "")
+  }
+  return metrics
+}
+
+function cvss3BaseScore(vector: string) {
+  const metrics = cvss3Metrics(vector)
+  if (metrics === null) return null
   const weight = (key: string, table: Readonly<Record<string, number>>) => table[metrics.get(key) ?? ""]
   const scope = metrics.get("S")
   const av = weight("AV", attackVector)
@@ -37,7 +45,13 @@ function cvss3BaseScore(vector: string) {
   const a = weight("A", impactWeights)
   if ((scope !== "U" && scope !== "C") || av === undefined || ac === undefined || pr === undefined || ui === undefined || c === undefined || i === undefined || a === undefined) return null
   const iss = 1 - (1 - c) * (1 - i) * (1 - a)
-  const impactScore = scope === "U" ? 6.42 * iss : 7.52 * (iss - 0.029) - 3.25 * (iss - 0.02) ** 15
+  // FIRST CVSS v3.1 section 7.1: a scope-changed 3.1 vector uses
+  // 3.25 * (ISS * 0.9731 - 0.02) ** 13; the ** 15 form is the v3.0 formula.
+  const impactScore = scope === "U"
+    ? 6.42 * iss
+    : vector.startsWith("CVSS:3.1/")
+      ? 7.52 * (iss - 0.029) - 3.25 * (iss * 0.9731 - 0.02) ** 13
+      : 7.52 * (iss - 0.029) - 3.25 * (iss - 0.02) ** 15
   if (impactScore <= 0) return 0
   const exploitability = 8.22 * av * ac * pr * ui
   const raw = scope === "U" ? Math.min(impactScore + exploitability, 10) : Math.min(1.08 * (impactScore + exploitability), 10)
@@ -60,7 +74,7 @@ function isSeverityHint(value: string | null): value is Exclude<SeverityHint, "u
 export function analysisOf(input: { readonly severity: string | null; readonly cvss: string | null }): AutoAnalysis {
   const score = input.cvss === null ? null : cvss3BaseScore(input.cvss)
   const severityHint: SeverityHint = score !== null ? severityFromScore(score) : isSeverityHint(input.severity) ? input.severity : "unknown"
-  const integrityHigh = input.cvss !== null && /\/I:H(?:\/|$)/u.test(input.cvss)
+  const integrityHigh = input.cvss !== null && cvss3Metrics(input.cvss)?.get("I") === "H"
   return {
     severityHint,
     lossHint: severityHint === "critical" && integrityHigh ? "possible" : "unknown",
