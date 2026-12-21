@@ -176,8 +176,8 @@ export function projectBacklogNotice(project: Pick<ShownProject, "id" | "status"
 
 /** @throws {never} */
 function namesOf(repository: ShownProject["repositories"][number]): ReadonlySet<string> {
-  const path = repository.githubUrl === undefined ? undefined : URL.parse(repository.githubUrl)?.pathname.replace(/^\/|\/$/gu, "");
-  return new Set([repository.id, ...(repository.aliases ?? []), ...(path ? [path] : [])].map((name) => name.toLowerCase()));
+  const path = repository.githubUrl === undefined ? undefined : URL.parse(repository.githubUrl.trim())?.pathname.replace(/^\/|\/$/gu, "");
+  return new Set([repository.id, ...(repository.aliases ?? []), ...(path ? [path] : [])].map((name) => name.trim().toLowerCase()).filter((name) => name !== ""));
 }
 
 /** @throws {never} */
@@ -190,7 +190,7 @@ export function wantedReadOf(project: Pick<ShownProject, "id" | "status" | "reco
   const taken = new Set<MergeRepository>();
   const ordered = project.repositories.flatMap((repository) => {
     const names = namesOf(repository);
-    const own = rows.filter((row) => !taken.has(row) && names.has(row.repository.toLowerCase()));
+    const own = rows.filter((row) => !taken.has(row) && names.has(row.repository.trim().toLowerCase()));
     for (const row of own) taken.add(row);
     return own;
   });
