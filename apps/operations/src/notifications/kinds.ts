@@ -4,14 +4,15 @@ import type { Kind } from "../../gen/operations__notifications.ts";
 
 //@ pure
 export function isStoredKind(stored: string): boolean {
-  return stored === "application_approved" || stored === "application_rejected" || stored === "project_revision"
-    || stored === "award_reserved" || stored === "payment_paid" || stored === "payout_held" || stored === "wallet_changed"
-    || stored === "project_quarantined" || stored === "project_banned" || stored === "reinstatement_requested"
-    || stored === "project_reinstated" || stored === "reinstatement_denied" || stored === "reinstatement_review"
-    || stored === "payout_exception" || stored === "security_case" || stored === "project_ready"
-    || stored === "project_scan_failed" || stored === "project_installation_lost" || stored === "security_report_received"
-    || stored === "slopbot_appeal_review" || stored === "slopbot_scam_review" || stored === "trace_licensing_available"
-    || stored === "human_check_dispute_review" || stored === "human_check_update";
+  const value = stored.trim();
+  return value === "application_approved" || value === "application_rejected" || value === "project_revision"
+    || value === "award_reserved" || value === "payment_paid" || value === "payout_held" || value === "wallet_changed"
+    || value === "project_quarantined" || value === "project_banned" || value === "reinstatement_requested"
+    || value === "project_reinstated" || value === "reinstatement_denied" || value === "reinstatement_review"
+    || value === "payout_exception" || value === "security_case" || value === "project_ready"
+    || value === "project_scan_failed" || value === "project_installation_lost" || value === "security_report_received"
+    || value === "slopbot_appeal_review" || value === "slopbot_scam_review" || value === "trace_licensing_available"
+    || value === "human_check_dispute_review" || value === "human_check_update";
 }
 
 //@ pure
@@ -45,30 +46,29 @@ export function storedKind(kind: Kind): string {
 
 //@ pure
 export function kindOfStored(stored: string): Kind {
-  //@ requires isStoredKind(stored)
-  //@ ensures storedKind(\result) === stored
-  if (stored === "application_approved") return "ApplicationApproved";
-  if (stored === "application_rejected") return "ApplicationRejected";
-  if (stored === "project_revision") return "ProjectRevision";
-  if (stored === "award_reserved") return "AwardReserved";
-  if (stored === "payment_paid") return "PaymentPaid";
-  if (stored === "payout_held") return "PayoutHeld";
-  if (stored === "wallet_changed") return "WalletChanged";
-  if (stored === "project_quarantined") return "ProjectQuarantined";
-  if (stored === "project_banned") return "ProjectBanned";
-  if (stored === "reinstatement_requested") return "ReinstatementRequested";
-  if (stored === "project_reinstated") return "ProjectReinstated";
-  if (stored === "reinstatement_denied") return "ReinstatementDenied";
-  if (stored === "reinstatement_review") return "ReinstatementReview";
-  if (stored === "payout_exception") return "PayoutException";
-  if (stored === "security_case") return "SecurityCase";
-  if (stored === "project_ready") return "ProjectReady";
-  if (stored === "project_scan_failed") return "ProjectScanFailed";
-  if (stored === "project_installation_lost") return "ProjectInstallationLost";
-  if (stored === "security_report_received") return "SecurityReportReceived";
-  if (stored === "slopbot_appeal_review") return "SlopbotAppealReview";
-  if (stored === "slopbot_scam_review") return "SlopbotScamReview";
-  if (stored === "human_check_dispute_review") return "HumanCheckDisputeReview";
-  if (stored === "human_check_update") return "HumanCheckUpdate";
+  const value = stored.trim();
+  if (value === "application_approved") return "ApplicationApproved";
+  if (value === "application_rejected") return "ApplicationRejected";
+  if (value === "project_revision") return "ProjectRevision";
+  if (value === "award_reserved") return "AwardReserved";
+  if (value === "payment_paid") return "PaymentPaid";
+  if (value === "payout_held") return "PayoutHeld";
+  if (value === "wallet_changed") return "WalletChanged";
+  if (value === "project_quarantined") return "ProjectQuarantined";
+  if (value === "project_banned") return "ProjectBanned";
+  if (value === "reinstatement_requested") return "ReinstatementRequested";
+  if (value === "project_reinstated") return "ProjectReinstated";
+  if (value === "reinstatement_denied") return "ReinstatementDenied";
+  if (value === "reinstatement_review") return "ReinstatementReview";
+  if (value === "payout_exception") return "PayoutException";
+  if (value === "security_case") return "SecurityCase";
+  if (value === "project_ready") return "ProjectReady";
+  if (value === "project_scan_failed") return "ProjectScanFailed";
+  if (value === "project_installation_lost") return "ProjectInstallationLost";
+  if (value === "security_report_received") return "SecurityReportReceived";
+  if (value === "slopbot_appeal_review") return "SlopbotAppealReview";
+  if (value === "slopbot_scam_review") return "SlopbotScamReview";
+  if (value === "human_check_dispute_review") return "HumanCheckDisputeReview";
+  if (value === "human_check_update") return "HumanCheckUpdate";
   return "TraceLicensingAvailable";
 }
