@@ -43,12 +43,13 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
   const normalized = pathname.replace(/\/+$/u, "") || "/";
   const blog = blogTargetOf(normalized.split("/").filter((segment) => segment !== ""));
   if (blog !== undefined) return { kind: "Blog", target: blog };
-  if (normalized.startsWith("/sponsor-programmes/")) {
+  const lowered = normalized.toLowerCase();
+  if (lowered.startsWith("/sponsor-programmes/")) {
     const id = normalized.slice("/sponsor-programmes/".length);
     if (sponsorProgrammeIdPattern.test(id)) return { kind: "SponsorProgrammes", programmeId: id };
     return undefined;
   }
-  switch (normalized) {
+  switch (lowered) {
     case "/deposit":
       return { kind: "Deposit" };
     case "/record":
