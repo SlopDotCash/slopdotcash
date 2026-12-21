@@ -31,11 +31,15 @@ to the power of the token's decimals; a window that starts no earlier than one d
 request, ends after it starts and lasts at most 366 days; payout days of 14
 to 90 (the contract's `MIN_PAYOUT_PERIOD` is 14 days); and at most 10 excluded
 logins. Operator decision, 21 December 2026 (Drew): a `split` draft's window
-lasts at most 31 days unless it is the window of an active external prize's
+lasts at most 28 days, or up to 31 days only when it ends at 00:00 UTC on the
+1st of a month, unless it is the window of an active external prize's
 event for the project of all its repositories, and its payout days are 21 to
 90; a `picks` draft keeps a window of up to 366 days and payout days of 14 to
 90. A split list is written from a full read that covers the 35 days before it
-runs, and the data, the ratings and the 72-hour review can take more than 14
+runs. Full reads are made on Sundays and at the start of each month, so a
+window of up to 28 days is always followed by a Sunday read that still covers
+its start, and a longer one only when it ends where the month-start read
+follows. The data, the ratings and the 72-hour review can take more than 14
 days to pass, so a short payout period or a long window could never close. The
 first failing check, in the order title, description,
 repositories, network, rule, token, amount, window, payout_days, excluded, names the
@@ -53,14 +57,23 @@ pure def windowOk(now: int, start: int, end: int): bool =
   start >= now - 86400 and end > start and end <= start + 366 * 86400
 pure val maxSplitWindowDays = 31
 pure val minSplitPayoutDays = 21
-pure def splitWindowOk(start: int, end: int, eventWindow: bool): bool =
-  eventWindow or end <= start + maxSplitWindowDays * 86400
+pure val anySplitWindowDays = 28
+pure def splitWindowOk(start: int, end: int, endsOnMonthStart: bool, eventWindow: bool): bool =
+  eventWindow or end <= start + (if (endsOnMonthStart) maxSplitWindowDays else anySplitWindowDays) * 86400
 pure def payoutDaysOkFor(split: bool, days: int): bool =
   days >= (if (split) minSplitPayoutDays else minPayoutDays) and days <= maxPayoutDays
-pure def lawLongSplitRefused(start: int, end: int, eventWindow: bool): bool =
-  end > start + maxSplitWindowDays * 86400 implies (splitWindowOk(start, end, eventWindow) == eventWindow)
+pure def lawOverThirtyOneRefused(start: int, end: int, endsOnMonthStart: bool): bool =
+  end > start + maxSplitWindowDays * 86400 implies not(splitWindowOk(start, end, endsOnMonthStart, false))
+pure def lawMiddleWindowNeedsMonthStart(start: int, end: int, endsOnMonthStart: bool): bool =
+  (end > start + anySplitWindowDays * 86400 and end <= start + maxSplitWindowDays * 86400) implies
+    (splitWindowOk(start, end, endsOnMonthStart, false) == endsOnMonthStart)
+pure def lawShortWindowAlwaysAllowed(start: int, end: int, endsOnMonthStart: bool): bool =
+  end <= start + anySplitWindowDays * 86400 implies splitWindowOk(start, end, endsOnMonthStart, false)
 pure def lawThirtyOneDaysAllowed(start: int): bool =
-  splitWindowOk(start, start + maxSplitWindowDays * 86400, false)
+  splitWindowOk(start, start + maxSplitWindowDays * 86400, true, false) and
+  not(splitWindowOk(start, start + maxSplitWindowDays * 86400, false, false))
+pure def lawEventWindowExempt(start: int, end: int, endsOnMonthStart: bool): bool =
+  splitWindowOk(start, end, endsOnMonthStart, true)
 pure def lawPicksPayoutDaysUnchanged(days: int): bool = payoutDaysOkFor(false, days) == payoutDaysOk(days)
 pure def lawShortSplitPayoutRefused(days: int): bool =
   (days < minSplitPayoutDays implies not(payoutDaysOkFor(true, days))) and
@@ -442,10 +455,11 @@ end and a full read made after the end stands for every pot repository from
 its first counted moment to the end, or the newest strict batch does so by
 strict ranges; a pull request in the window that is held or left out keeps the
 pot waiting. Full reads are made weekly, on Sunday, and at the start of each
-month, and other data runs are partial, so a window that ends mid-week can wait
-about six days for its list, and longer if that full read fails; a window that
-ends on the last day of a month is covered by the month-start read. A list can
-therefore come up to about a week after the window ends.
+month, and other data runs are partial, so a window that does not end on a
+month start waits for the next Sunday full read, up to about a week; if that
+read fails, a window near the 28-day limit may never be covered and returns to
+the sponsor at the backstop. A calendar-month window is read at the month
+start and has about four days of margin.
 
 `POST /api/v1/operator/prize-splits`, answered only for the operator feed key
 and otherwise not found, selects up to ten registered split pots across
