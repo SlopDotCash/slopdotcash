@@ -16,6 +16,7 @@ const fundedId = 9004
 const renamedId = 9005
 const mintedId = 9006
 const websiteId = 9007
+const pointsId = 9008
 const rpcUrl = "https://rpc.base.test"
 const solanaUrl = "https://rpc.solana.test"
 const token = "0x1111111111111111111111111111111111111111"
@@ -110,6 +111,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: fundedId, nodeId: `R_${fundedId}`, owner: `member-${stewardId}`, name: "funded", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: mintedId, nodeId: `R_${mintedId}`, owner: `member-${stewardId}`, name: "minted", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: pointsId, nodeId: `R_${pointsId}`, owner: `member-${stewardId}`, name: "points", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: websiteId, nodeId: `R_${websiteId}`, owner: `member-${stewardId}`, name: "site", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
@@ -512,6 +514,39 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       again: [200, "cancelled"],
       publish: [409, "already_decided"],
       mine: [[application, "cancelled"]],
+    })
+  })
+
+  it.effect(`A points-only project publishes monthly rewards with an empty escrow policy, and a forged deployment stays refused (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")`, () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const listedProject = try listed("setup-points", "points", pointsId)
+    const base = manifest(listedProject)
+    const pointsOnly = { ...base, rewardAsset: undefined, reward: { ...base.reward, chain: "base", monthlyCapMinor: "0", monthlyCapDisplay: "$0" } }
+    const created = try area.request("/api/v1/projects", { json: { manifest: pointsOnly }, as: steward })
+    const escrow = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "base", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [] }
+    const baseUsdc = { network: "base", kind: "stablecoin", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", decimals: 6, chainId: "8453", cluster: null, verifiedAt: "2026-11-01T00:00:00.000Z" }
+    const monthly = { ...pointsOnly, escrow, rewardAsset: baseUsdc, reward: { ...pointsOnly.reward, feeBasisPoints: 200 } }
+    const revised = try revise(steward, listedProject.id, { manifest: monthly, expectedRevision: 1, monthlyAmount: "100" })
+    const after = try stored(listedProject.id)
+    const forged = try revise(steward, listedProject.id, { manifest: { ...monthly, escrow: { ...escrow, deployments: [{ network: "base-mainnet", vault: "0x0000000000000000000000000000000000000001" }] } }, expectedRevision: 2, monthlyAmount: "100" })
+    try same({
+      created: created.status,
+      revised: [revised.status, field(revised.body, "error") ?? null],
+      storedEscrow: field(after.manifest, "escrow"),
+      storedCap: field(field(after.manifest, "reward"), "monthlyCapMinor"),
+      forged: [forged.status, field(forged.body, "error") ?? null],
+      unexpected: world.net.unexpected,
+      outboundErrors: area.outboundErrors,
+    }, {
+      created: 201,
+      revised: [200, null],
+      storedEscrow: escrow,
+      storedCap: "100000000",
+      forged: [422, "invalid_manifest"],
+      unexpected: [],
+      outboundErrors: [],
     })
   })
 })
