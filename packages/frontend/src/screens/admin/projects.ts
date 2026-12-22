@@ -59,12 +59,74 @@ export function isRecord(value: unknown): value is JsonRecord {
 }
 
 /** @throws {never} */
+function listedFields(fields: JsonRecord): JsonRecord {
+  return Object.fromEntries(
+    Object.entries(fields).map(([name, value]) => {
+      const recorded = name.trim();
+      return [recorded.charAt(0).toLowerCase() + recorded.slice(1), value];
+    }),
+  );
+}
+
+function listedManifest(manifest: unknown): unknown {
+  if (!isRecord(manifest)) return manifest;
+  const text = (value: unknown): unknown => (typeof value === "string" ? value.trim() : value);
+  const word = (value: unknown): unknown => (typeof value === "string" ? value.trim().toLowerCase() : value);
+  const fields = listedFields(manifest);
+  const reward = isRecord(fields.reward) ? listedFields(fields.reward) : undefined;
+  const rewardAsset = isRecord(fields.rewardAsset) ? listedFields(fields.rewardAsset) : undefined;
+  const contribution = isRecord(fields.contribution) ? listedFields(fields.contribution) : undefined;
+  const repositories = Array.isArray(fields.repositories)
+    ? [
+        ...new Map(
+          fields.repositories
+            .map((repository) => (isRecord(repository) ? { ...listedFields(repository), id: text(listedFields(repository).id) } : repository))
+            .filter((repository) => !isRecord(repository) || repository.id !== "")
+            .map((repository) => [isRecord(repository) ? repository.id : repository, repository] as const),
+        ).values(),
+      ]
+    : fields.repositories;
+  return {
+    ...fields,
+    name: text(fields.name),
+    slug: word(fields.slug),
+    listingTier: word(fields.listingTier),
+    repositories,
+    ...(reward ? { reward: { ...reward, kind: word(reward.kind), chain: typeof reward.chain === "string" ? reward.chain.trim().toLowerCase() || null : reward.chain } } : {}),
+    ...(rewardAsset
+      ? {
+          rewardAsset: {
+            ...rewardAsset,
+            network: word(rewardAsset.network),
+            kind: word(rewardAsset.kind),
+            address: text(rewardAsset.address),
+            symbol: text(rewardAsset.symbol),
+            ...(rewardAsset.verifiedAt === undefined ? {} : { verifiedAt: text(rewardAsset.verifiedAt) }),
+          },
+        }
+      : {}),
+    ...(contribution
+      ? { contribution: Object.fromEntries(Object.entries(contribution).map(([name, value]) => [name, text(value)])) }
+      : {}),
+  };
+}
+
+/** @throws {never} */
 export function adminProjectsOf(listed: ReadonlyArray<ListedProject>): ReadonlyArray<AdminProject> | undefined {
   const projects: AdminProject[] = [];
   for (const project of listed) {
-    const decoded = decodeManifest(project.manifest);
+    const decoded = decodeManifest(listedManifest(project.manifest));
     if (!isRecord(project.manifest) || Result.isFailure(decoded)) return undefined;
-    projects.push({ id: project.id, status: project.status, revision: project.revision, manifestSha256: project.manifestSha256, updatedAt: project.updatedAt, enforcement: project.enforcement, raw: project.manifest, manifest: decoded.success });
+    projects.push({
+      id: project.id.trim(),
+      status: project.status.trim().toLowerCase(),
+      revision: project.revision,
+      manifestSha256: project.manifestSha256.trim().toLowerCase(),
+      updatedAt: project.updatedAt.trim(),
+      enforcement: { ...project.enforcement, state: project.enforcement.state.trim().toLowerCase() as Enforcement["state"] },
+      raw: project.manifest,
+      manifest: decoded.success,
+    });
   }
   return projects;
 }
