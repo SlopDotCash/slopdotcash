@@ -124,18 +124,22 @@ export function evidenceHref(run: EvidenceRunLink): string {
 
 /** @throws {never} */
 export function scanLabel(value: string): string {
-  const text = value.replace(/([a-z])([A-Z])/gu, "$1 $2").replaceAll("-", " ");
+  const text = value.trim().replace(/([a-z])([A-Z])/gu, "$1 $2").replaceAll("-", " ").replace(/\s+/gu, " ").trim();
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** @throws {never} */
 export function coverageRows(result: AssessmentResult): ReadonlyArray<readonly [string, { readonly state: string; readonly items: number }]> {
-  return Object.entries(result.coverage ?? {}).sort((a, b) => Number(a[1].state === "complete") - Number(b[1].state === "complete"));
+  return Object.entries(result.coverage ?? {})
+    .map(([name, row]) => [name.trim(), { state: row.state.trim().toLowerCase(), items: row.items }] as const)
+    .sort((a, b) => Number(a[1].state === "complete") - Number(b[1].state === "complete"));
 }
 
 /** @throws {never} */
 export function checkRows(result: AssessmentResult): ReadonlyArray<readonly [string, string]> {
-  return Object.entries(result.checks ?? {}).sort((a, b) => Number(a[1] === "passed") - Number(b[1] === "passed"));
+  return Object.entries(result.checks ?? {})
+    .map(([name, state]) => [name.trim(), state.trim().toLowerCase()] as const)
+    .sort((a, b) => Number(a[1] === "passed") - Number(b[1] === "passed"));
 }
 
 /** @throws {never} */
@@ -167,5 +171,6 @@ export function activationClearance(overview: Overview, projectId: string, revis
 
 /** @throws {never} */
 export function evidenceStateLabel(state: string): string {
-  return state === "stored-unverified" ? "Unverified" : state.replaceAll("-", " ");
+  const recorded = state.trim().toLowerCase();
+  return recorded === "stored-unverified" ? "Unverified" : recorded.replaceAll("-", " ");
 }
