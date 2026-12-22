@@ -244,7 +244,7 @@ export async function prepareNativeReplayContext(opts: {
   if (!fs.existsSync(bridgeFile)) {
     return { immediate: { ok: false, summary: `missing generated ${langLabel} bridge at ${bridgeFile}`, cacheable: false } };
   }
-  const traceContent = `${req.traces.map((trace) => JSON.stringify({ module: req.spec.name, trace: normalizeJsonNumbers(trace) })).join("\n")}\n`;
+  const traceContent = `${req.traces.map((trace) => stringifyNativeTraceJson({ module: req.spec.name, trace })).join("\n")}\n`;
   const fp = await fingerprint(req.ownerDir);
   const relOwner = path.relative(req.root, req.ownerDir).replaceAll(path.sep, "/");
   const kept = await entry(req.root, "action", `${cacheTag}:${relOwner}:${req.spec.name}`, {
@@ -1228,17 +1228,16 @@ function buildSwiftReplayRunner(spec: NativeModuleSpec): string {
   ].join("\n");
 }
 
-function normalizeJsonNumbers(value: unknown): unknown {
-  if (typeof value === "bigint") return Number(value);
-  if (Array.isArray(value)) return value.map(normalizeJsonNumbers);
+export function stringifyNativeTraceJson(value: unknown): string {
+  if (typeof value === "bigint") return value.toString();
+  if (Array.isArray(value)) return `[${value.map((v) => stringifyNativeTraceJson(v)).join(",")}]`;
   if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      out[k] = normalizeJsonNumbers(v);
-    }
-    return out;
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => `${JSON.stringify(k)}:${stringifyNativeTraceJson(v)}`);
+    return `{${entries.join(",")}}`;
   }
-  return value;
+  return JSON.stringify(value) ?? "null";
 }
 
 async function typecheckSwiftOwner(req: TypecheckRequest): Promise<StageOutcome | undefined> {

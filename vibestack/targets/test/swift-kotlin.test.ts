@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { ResolvedOwnerConfig } from "../../config.ts";
 import { ensureTargetsLoaded, getTarget } from "../index.ts";
 import { emitKotlinModule, kotlinTarget } from "../kotlin.ts";
-import { emitSwiftModule, swiftTarget } from "../swift.ts";
+import { emitSwiftModule, stringifyNativeTraceJson, swiftTarget } from "../swift.ts";
 import {
   compileSpecMarkdown,
   createTempTracker,
@@ -103,6 +103,16 @@ async function expectCustomTestPass(
 }
 
 describe("Swift and Kotlin TargetBackends", () => {
+  it("writes Quint bigint trace values as exact JSON numbers, not rounded doubles", () => {
+    const line = stringifyNativeTraceJson({
+      module: "counter",
+      trace: [{ state: { count: 9007199254740993n } }, { event: { type: "increment", delta: -9007199254740993n } }],
+    });
+    expect(line).toContain('"count":9007199254740993');
+    expect(line).toContain('"delta":-9007199254740993');
+    expect(line).not.toContain("9007199254740992");
+  });
+
   it("registers swiftTarget and kotlinTarget in the target registry", async () => {
     await ensureTargetsLoaded(["swift", "kotlin"]);
     expect(getTarget("swift")).toBe(swiftTarget);
