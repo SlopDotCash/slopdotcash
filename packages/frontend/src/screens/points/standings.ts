@@ -205,12 +205,12 @@ export function currentPeriod(nowMs: number): number {
 
 /** @throws {RangeError} */
 export function periodTotal(history: StandingHistory, period: Period, nowMs: number): number {
-  return standingsFor(history.entries, period === "lifetime" ? 0 : currentPeriod(nowMs)).reduce((total, standing) => exact(total + standing.points), 0);
+  return standingsFor(history.entries, period.trim().toLowerCase() === "lifetime" ? 0 : currentPeriod(nowMs)).reduce((total, standing) => exact(total + standing.points), 0);
 }
 
 /** @throws {RangeError} */
 export function standingRows(history: StandingHistory, period: Period, nowMs: number, measure: Measure = "points"): ReadonlyArray<StandingRow & { readonly logins: ReadonlyArray<string> }> {
-  const rows = standingsFor(measure === "merged" ? history.merged : history.entries, period === "lifetime" ? 0 : currentPeriod(nowMs))
+  const rows = standingsFor(measure.trim().toLowerCase() === "merged" ? history.merged : history.entries, period.trim().toLowerCase() === "lifetime" ? 0 : currentPeriod(nowMs))
     .flatMap((standing) => {
       const member = history.members[standing.actor];
       return member === undefined ? [] : [{ rank: standing.rank, actor: member.actor, logins: member.logins, points: standing.points }];
@@ -221,6 +221,6 @@ export function standingRows(history: StandingHistory, period: Period, nowMs: nu
 
 /** @throws {never} */
 export function matching<T>(rows: ReadonlyArray<T>, query: string, loginOf: (row: T) => string): ReadonlyArray<T> {
-  const wanted = query.toLowerCase();
-  return rows.filter((row) => loginOf(row).toLowerCase().includes(wanted));
+  const wanted = query.trim().toLowerCase();
+  return rows.filter((row) => loginOf(row).trim().toLowerCase().includes(wanted));
 }
