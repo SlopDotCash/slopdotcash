@@ -175,7 +175,10 @@ states no pull request state stays a candidate. A delivery whose payload
 states that its pull request was closed without a merge while it still
 carries `slopbot:fee-needed` and not `slopbot:fee-paid` is not a value
 candidate either: a pull request whose submission fee was never paid is
-never sized (operator decision, 14 December 2026).
+never sized (operator decision, 14 December 2026). A payload that states
+its pull request is merged also lists the pull request for the value queue's
+[merged-first order](./valueRequests.md#merged-pull-requests-are-the-first-never-started-requests-of-a-run),
+in the same write as its request (operator decision, 21 December 2026).
 The guarded write compares installation, repository ID, owner/name and PR
 number for the same delivery. It independently rechecks registration. A
 paused, flagged or quarantined project can queue security-only review.

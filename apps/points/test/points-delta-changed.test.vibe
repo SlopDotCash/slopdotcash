@@ -9,7 +9,7 @@ import type { Fetcher } from "@repo/platform/bindings"
 import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import type { RepositoryRegistry } from "../src/client/snapshot/schema.vibe"
 import { type DecodedBase, decodeBase, encodeBase } from "../src/collect/base/base.vibe"
-import { changedSince } from "../src/collect/delta/changed.vibe"
+import { changedSince, relatedClosure } from "../src/collect/delta/changed.vibe"
 import { dirtyList } from "../src/collect/delta/dirty.vibe"
 import { type Collection, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
 import { graphqlClient } from "../src/ingestion/graphql.vibe"
@@ -102,6 +102,28 @@ effect function check(assertions: () => void) {
   try Effect.try(assertions)
 }
 
+interface Counted {
+  readonly collection: (items: ReadonlyArray<object>) => Collection
+  readonly item: (id: string, number: number, body: string) => object
+  readonly decision: (...ids: ReadonlyArray<string>) => object
+  readonly reads: { bodies: number; decisions: number }
+}
+
+function counted(): Counted {
+  const reads = { bodies: 0, decisions: 0 }
+  const empty = { outcomes: [], mergedPullRequests: [], reviewedMergedPullRequests: [], closedUnmergedPullRequests: [], closedIssues: [], collections: [] }
+  return {
+    reads,
+    item: (id, number, body) => ({ id, number, url: `https://github.com/ada/widgets/pull/${number}`, get body() { reads.bodies += 1; return body } }),
+    decision: (...ids) => ({ toJSON: () => { reads.decisions += 1; return { sources: ids.map((id) => ({ id })), note: `seen as ${ids.join(",")}; notPR_first x-${ids[0]}` } } }),
+    collection: (items) => ({ work: { ...empty, outcomes: items }, valueContextPullRequests: [], openIssues: [], openPullRequests: [], value: { jointValueDecisions: [], heldWorkUnits: [], retainedCommitCredits: [] } }) as unknown as Collection,
+  }
+}
+
+function withJoint(collection: Collection, rows: ReadonlyArray<object>) {
+  return { ...collection, value: { ...collection.value, jointValueDecisions: rows } } as unknown as Collection
+}
+
 describe(`Find what changed since the base (${rule})`, () => {
   it.live("an item updated since the base is found by search and pulls in pull requests sharing its commits; an untouched merge is not read", () => effect {
     const world = try Effect.try(() => seeded())
@@ -191,7 +213,7 @@ describe(`Find what changed since the base (${rule})`, () => {
     }
   })
 
-  it.live("editing one member of a joint unit pulls in all members and what an unchanged member reverts, and a changed pull request pulls in a merge whose body reverts it", () => effect {
+  it.live("editing one member of a joint unit pulls in all members, and a pull request the base holds that only a mention links to a changed one is carried, not read again", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
       try scoped(effect {
@@ -208,10 +230,28 @@ describe(`Find what changed since the base (${rule})`, () => {
         try check(() => {
           assert.isTrue(viaJoint.changed.nodeIds.has(world.ids.bulk))
           assert.isFalse(viaJoint.changed.nodeIds.has(world.ids.stacked))
-          assert.isTrue(viaMember.changed.nodeIds.has(world.ids.stacked))
-          assert.isTrue(viaRevert.changed.nodeIds.has(world.ids.bulk))
+          assert.isTrue(viaMember.changed.nodeIds.has(world.ids.bulk))
+          assert.isFalse(viaMember.changed.nodeIds.has(world.ids.stacked))
+          assert.isFalse(viaRevert.changed.nodeIds.has(world.ids.bulk))
           assert.isFalse(plain.changed.nodeIds.has(world.ids.bulk))
           assert.isTrue(plain.changed.nodeIds.has(world.ids.closed))
+        })
+      })
+    }
+  })
+
+  it.live("a changed pull request's links to an item the base does not hold are read, and its links to an unchanged item the base holds are not", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const collected = try collectedBase(world)
+        const { work } = collected.collection
+        const linking = { ...collected, dirty: [world.ids.bulk], collection: { ...collected.collection, work: { ...work, mergedPullRequests: work.mergedPullRequests.map((pull) => pull.id === world.ids.bulk ? { ...pull, closingIssueIds: ["I_unheld", world.ids.stacked] } : pull) } } }
+        const { changed } = try delta(world, deltaWorld(world), linking)
+        try check(() => {
+          assert.isTrue(changed.nodeIds.has(world.ids.bulk))
+          assert.isTrue(changed.nodeIds.has("I_unheld"))
+          assert.isFalse(changed.nodeIds.has(world.ids.stacked))
         })
       })
     }
@@ -228,7 +268,6 @@ describe(`Find what changed since the base (${rule})`, () => {
         const moved = try delta(world, deltaWorld(world), base, start + 33 * day)
         try check(() => {
           assert.deepStrictEqual(edge.changed.newMerged.map((reference) => reference.id), [nodeIdOf(world, inside)])
-          assert.strictEqual(edge.changed.newMerged[0]?.outcome?.mergedAt, after(10))
           assert.isTrue(edge.changed.nodeIds.has(nodeIdOf(world, later)))
           assert.deepStrictEqual(edge.changed.leftWindow.size, 0)
           assert.deepStrictEqual([...moved.changed.leftWindow], [world.ids.bulk])
@@ -269,5 +308,30 @@ describe(`Find what changed since the base (${rule})`, () => {
         try check(() => assert.match(refused, /^DeltaRefused: .*R_stale.*read everything instead$/u))
       })
     }
+  })
+
+  it("relations read each item's text and each joint decision once, and a later round still links an item the first round did not hold", () => {
+    const { collection, decision, item, reads } = counted()
+    const first = item("PR_first", 1, "Follows #2")
+    const second = item("PR_second", 2, "")
+    const third = item("I_third", 3, "")
+    const late = item("PR_late", 4, "")
+    const rows = [{ sourceId: "PR_second", decision: decision("PR_second", "I_third", "PR_late") }]
+    const before = withJoint(collection([first, second, third]), rows)
+    const after = withJoint(collection([first, second, third, late]), rows)
+    const none = { held: new Set<string>(), references: new Map<string, ReadonlySet<string>>() }
+    assert.deepStrictEqual([...relatedClosure(before, new Set(["PR_first"]), none)].sort(), ["I_third", "PR_first", "PR_second"])
+    assert.deepStrictEqual([...relatedClosure(before, new Set(["PR_second"]))].sort(), ["I_third", "PR_second"])
+    assert.deepStrictEqual([...relatedClosure(after, new Set(["I_third"]), none)].sort(), ["I_third", "PR_first", "PR_late", "PR_second"])
+    assert.deepStrictEqual(reads, { bodies: 4, decisions: 1 })
+  })
+
+  it("an item whose id has another shape is still found in a joint decision, and an id inside a longer word is not", () => {
+    const { collection, decision, item } = counted()
+    const rows = [{ sourceId: "PR_first", decision: decision("PR_first", "node.7", "legacy-item") }]
+    const items = [item("PR_first", 1, ""), item("legacy-item", 2, ""), item("first", 3, "")]
+    assert.deepStrictEqual([...relatedClosure(withJoint(collection(items), rows), new Set(["PR_first"]))].sort(), ["PR_first", "legacy-item"])
+    const shaped = [item("PR_first", 1, ""), item("PR_fir", 2, "")]
+    assert.deepStrictEqual([...relatedClosure(withJoint(collection(shaped), rows), new Set(["PR_first"]))], ["PR_first"])
   })
 })

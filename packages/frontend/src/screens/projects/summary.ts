@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"; spec/security/program.md, "Receipt terms come only from the open published revision"
+// spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"; spec/security/program.md, "Receipt terms come only from the open published revision"
 import type { MergeRepository, WantedIssue } from "@repo/backend/client";
 import type { WorkItem, WorkQueue } from "@repo/points/client";
 import type { CycleIndex, CycleIndexEntry, DirectTransfer } from "@repo/settlement/client";
@@ -10,7 +10,6 @@ import { catchUpNoticePrefix, catchUpNoticeSuffix, dormantNotice, overLimitHeld,
 import type { StoredCount } from "../../../gen/backend__intakeCap.ts";
 import { wantedLabelName } from "../../../gen/backend__mergeActivity.ts";
 import { backlogHeld, intakeHeld, type ListingFacts } from "../../../gen/frontend__poolListing.ts";
-import { type PromiseFacts, promiseWarning } from "../../../gen/frontend__projections.ts";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
 import { suggestionsAfterWanted, type WantedRead, wantedListed } from "../../../gen/frontend__views.ts";
 import { formatRewardMinor } from "../../kernels/assetText.ts";
@@ -19,7 +18,6 @@ import { type PoolFunding, poolFunding, zeroedPoolCap } from "../../kernels/pool
 import type { NetworkPays } from "../public/funding.ts";
 import { bootstrapPrompt, siteOrigin } from "../home/agentLinks.ts";
 import type { Shown } from "../home/listing.ts";
-import { projectPromise } from "../home/promise.ts";
 import { poolReadOf, rowsValid, totalOf } from "./history.ts";
 import type { ShownProject } from "./project.schema.ts";
 
@@ -209,24 +207,13 @@ function withMonthAmount(project: ShownProject, funding: PoolFunding): ShownProj
 }
 
 /** @throws {RangeError} */
-function shownReward(project: ShownProject, funding: PoolFunding): ShownProject {
+export function shownPool(project: ShownProject, funding: PoolFunding): ShownProject {
   const zeroed = zeroedPoolCap(
     { monthlyPool: project.reward.kind === "monthly-pool", monthlyCapMinor: project.reward.monthlyCapMinor, hasCycleCaps: project.reward.cycleCaps.length > 0, assetKind: project.rewardAsset?.kind },
     funding,
   );
   if (zeroed !== undefined) return { ...project, reward: { ...project.reward, ...zeroed, cycleCaps: [] } };
   return funding.display === "PoolFunded" && project.reward.kind === "monthly-pool" ? withMonthAmount(project, funding) : project;
-}
-
-/** @throws {never} */
-export function projectPromiseOf({ project, funding, read, networkPays }: { project: ShownProject; funding: PoolFunding; read: FundingVaults; networkPays: NetworkPays }): PromiseFacts {
-  return projectPromise({ pool: funding.facts, honorSystem: project.reward.honorSystem === true, deployments: project.deployments, vaults: read.vaults ?? [], networkPays });
-}
-
-/** @throws {RangeError} */
-export function shownPool(project: ShownProject, funding: PoolFunding, promise: PromiseFacts): ShownProject {
-  if (promiseWarning(promise) === "NoPromise") return shownReward(project, funding);
-  return withMonthAmount(project, funding);
 }
 
 /** @throws {never} */

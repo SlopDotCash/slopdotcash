@@ -5,7 +5,7 @@ import { type Proposal, rewardFields } from "../../../flows/projects/proposal.ts
 import { type BountyActor, type BountyTerms, privateBountyTerms } from "../../../flows/security/program.vibe";
 import { type LinkInput, normalizeWebsiteInput, normalizeXInput, withOwnerLinks } from "../../../kernels/projectLinks.ts";
 import { skillRuleFields } from "../fields/contribution.ts";
-import { chainOf, fundingOf, honorSystemOf, listingChoicesOf, parsePledgeBasisPoints, parseUtcInstant, slugOf } from "./form.ts";
+import { chainOf, fundingOf, listingChoicesOf, parsePledgeBasisPoints, parseUtcInstant, slugOf } from "./form.ts";
 
 export interface DraftManifest {
   readonly manifest: Readonly<Record<string, unknown>>;
@@ -76,8 +76,7 @@ function rewardOf(p: Proposal, now: string, actor: BountyActor | undefined) {
     };
   }
   const funding = fundingOf(p);
-  const fields = rewardFields(chainOf(p) === undefined ? { ...funding, mode: "none" } : funding, now);
-  return chainOf(p) !== undefined && honorSystemOf(p) ? { ...fields, reward: { ...fields.reward, honorSystem: true } } : fields;
+  return rewardFields(chainOf(p) === undefined ? { ...funding, mode: "none" } : funding, now);
 }
 
 function contributionSettings(p: Proposal) {

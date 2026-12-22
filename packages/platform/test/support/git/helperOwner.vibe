@@ -1,0 +1,15 @@
+// spec/points/localGitObjects.md, "A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { helpedGit } from "../../../src/git/helper.vibe"
+import { gitBytes } from "../../../src/git/process.vibe"
+import { ownArguments, ownExecArgv } from "./helperHost.ts"
+
+const [script = ""] = ownArguments
+
+effect function owned() {
+  provide helpedGit(new URL("./helperProgram.vibe", import.meta.url), { binary: "/bin/sh", execArgv: ownExecArgv }) {
+    try gitBytes({ args: ["-c", script], limit: 1024, seconds: 60 }, "refused")
+  }
+}
+
+Effect.runFork(Effect.provide(owned(), NodeServices.layer))

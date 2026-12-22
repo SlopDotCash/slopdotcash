@@ -234,7 +234,7 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
       recipient_github_id: "1",
       kind: "project_revision",
       subject: "gamma",
-      detail: "Your project left the home page, /sponsors and agent discovery: 52 outside pull requests have waited a week or more for a maintainer. It returns by itself once fewer than 50 wait. You can mark it as catching up on reviews for up to 14 days from its settings. Accepted work still records points.",
+      detail: "Your project left the home page, /sponsors and agent discovery: 52 outside pull requests have waited a week or more for a maintainer. It returns by itself once fewer than 50 wait. You can mark it as catching up on reviews for up to 14 days from its settings. Accepted work still records points. Sloperator can review, merge or close pull requests for you under your own rules: https://app.slop.cash",
       action_path: "/projects/gamma/manage",
     }
     const warnDelta = {
@@ -242,7 +242,7 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
       recipient_github_id: "1",
       kind: "project_revision",
       subject: "delta",
-      detail: "No pull request has been merged in 11 days while outside pull requests wait. After 14 days the project leaves the home page, /sponsors and agent discovery until a maintainer merges. You can mark it as catching up on reviews for up to 14 days from its settings.",
+      detail: "No pull request has been merged in 11 days while outside pull requests wait. After 14 days the project leaves the home page, /sponsors and agent discovery until a maintainer merges. You can mark it as catching up on reviews for up to 14 days from its settings. Sloperator can review, merge or close pull requests for you under your own rules: https://app.slop.cash",
       action_path: "/projects/delta/manage",
     }
     const userSteward = { reward: { kind: "monthly-pool" }, steward: { github: { actorId: "1", login: "member-1", nodeId: "MDQ6VXNlcjE=", profileUrl: "https://github.com/member-1", type: "User" } } }

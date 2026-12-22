@@ -336,36 +336,43 @@ pure def lawHoldsReleasedBeforeTheLatePathCloses(m: Monthly, held: int): bool =
 pure val heldValues = Set(0, 1, 3)
 ```
 
-### A month is proposed only from a batch a strict collection produced
+### A month is proposed only from a full read made after it ended, or from a strict batch
 
-Operator decision, 12 December 2026: month-end stays strict. The closed-month
-ledger a proposal is made from reads the newest Points batch recorded by a
-`strict` collection, and only the revisions in that batch (spec/points/journal.md,
-"A batch records the collection mode that produced it, and payout readers
-take only strict batches"). That batch must still be generated at or after
-the month's end and cover every repository of the project for the whole
-month. A newer `full` or `delta` batch, which tolerates changes during its
-read and reuses saved answers, never makes a ledger complete: a month whose
-only batch after its end is not strict is not proposed and waits, inside its
-window or late, for a strict collection. Operator decision, 12 December
-2026: only strict snapshots record repository coverage
-(spec/points/journal.md, "Only a strict snapshot records repository
-coverage; a full or delta snapshot records one marker"), so the month is
-covered only by intervals strict collections read. A strict batch collected
-so late that its own window no longer reaches the month's first days does
-not complete the ledger through days that only full or delta runs read, and
-the month waits like any month without complete coverage. A strict range
-also stops covering its days once a full or delta snapshot has read them
-after it (operator decision, 12 December 2026): only strict ranges recorded
-after the last non-strict snapshot that read days of the month count. So
-once a non-strict snapshot has read days of a month, the month closes only
-through strict collections made after it, and the strict collection made
-after the month's end must itself reach back to the month's start: its
-cutoff is no later than the month's start plus 35 days.
+Operator decision, 20 December 2026, replacing the 12 December 2026 decision
+that month-end stays strict. A `strict` collection stops whenever anything
+changes on GitHub while it reads. With thousands of pull requests open it no
+longer finishes, so a month that needed one would never close by itself.
+
+The closed-month ledger a proposal is made from is complete in either of two
+ways:
+
+- The newest Points batch of any mode was generated at or after the month's
+  end, and a `full` read made after the month ended stands for every repository
+  of the project for the whole month (spec/points/journal.md, "A full snapshot
+  records which repositories it read in full"). Later `delta` batches keep it
+  complete. The batch's own list of held and left-out items decides whether the
+  project waits (spec/points/window.md, "The snapshot lists every item a full
+  or delta collection left out, with each month it could count in"): while one
+  of them falls in the month, the rule above keeps the month open, and a later
+  collection that reads the item ends the wait.
+- Otherwise, the newest `strict` batch was generated at or after the month's
+  end and strict ranges cover every repository for the whole month. A strict
+  range stops covering its days once a full or delta snapshot has read them
+  after it (operator decision, 12 December 2026), so the strict collection made
+  after the month's end must itself reach back to the month's start.
+
+A `delta` batch with no full read after the month's end never completes a
+ledger, however recent it is, and the month waits inside its window or late.
 
 ```quint
 pure def strictLedgerComplete(strictBatch: bool, generatedAfterMonthEnd: bool, covered: bool): bool =
   strictBatch and generatedAfterMonthEnd and covered
+pure def ledgerComplete(strictComplete: bool, generatedAfterMonthEnd: bool, readInFullAfterMonthEnd: bool): bool =
+  strictComplete or (generatedAfterMonthEnd and readInFullAfterMonthEnd)
+pure def lawWithoutAFullReadOnlyStrictCompletes(strictComplete: bool, generatedAfterMonthEnd: bool): bool =
+  ledgerComplete(strictComplete, generatedAfterMonthEnd, false) == strictComplete
+pure def lawABatchFromBeforeTheMonthEndedNeverCompletes(strictBatch: bool, covered: bool, readInFull: bool): bool =
+  not(ledgerComplete(strictLedgerComplete(strictBatch, false, covered), false, readInFull))
 pure def lawNonStrictBatchNeverCompletesALedger(generatedAfterMonthEnd: bool, covered: bool): bool =
   not(strictLedgerComplete(false, generatedAfterMonthEnd, covered))
 pure def monthCovered(strictRanges: bool, nonStrictReadAfter: bool): bool = strictRanges and not(nonStrictReadAfter)

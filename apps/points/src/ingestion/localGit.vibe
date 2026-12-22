@@ -386,10 +386,14 @@ effect function isDirectory(path: string) {
   return (try fs.stat(path)).type === "Directory"
 }
 
-export effect function localGitObjects(root: string) {
+interface LocalClone {
+  readonly fullName: string
+  readonly gitDir: string
+}
+
+export effect function localClones(root: string) {
   const fs = try FileSystem.FileSystem
-  const outer = try Scope.fork(try Effect.scope)
-  const repositories = new Map<string, Repository>()
+  const clones = new Map<string, LocalClone>()
   const owners = try fs.readDirectory(root)
   for (const owner of owners) {
     const ownerDir = `${root}/${owner}`
@@ -400,9 +404,17 @@ export effect function localGitObjects(root: string) {
       const gitDir = `${ownerDir}/${entry}`
       if (!(try isDirectory(gitDir))) continue
       const fullName = `${owner}/${entry.slice(0, -".git".length)}`
-      repositories.set(fullName.toLowerCase(), try repositoryAt(fullName, gitDir, outer))
+      clones.set(fullName.toLowerCase(), { fullName, gitDir })
     }
   }
+  const found: ReadonlyMap<string, LocalClone> = clones
+  return found
+}
+
+export effect function localGitObjects(root: string) {
+  const outer = try Scope.fork(try Effect.scope)
+  const repositories = new Map<string, Repository>()
+  for (const [name, { fullName, gitDir }] of try localClones(root)) repositories.set(name, try repositoryAt(fullName, gitDir, outer))
   return {
     read: (url, headers = {}) => effect {
       const match = objectPath.exec(url.pathname)
@@ -424,9 +436,22 @@ export effect function localGitObjects(root: string) {
   } satisfies LocalGitObjects
 }
 
+effect function localGitRoot() {
+  return try Config.withDefault(Config.String("SLOP_LOCAL_GIT_DIR"), "")
+}
+
 export effect function localGitObjectsFromEnv() {
-  const directory = try Config.withDefault(Config.String("SLOP_LOCAL_GIT_DIR"), "")
+  const directory = try localGitRoot()
   return directory === "" ? undefined : try localGitObjects(directory)
+}
+
+export effect function localClonesFromEnv() {
+  const files = try Path.Path
+  const listed = effect {
+    const directory = try localGitRoot()
+    return directory === "" ? new Map<string, LocalClone>() : try localClones(files.resolve(directory))
+  }
+  return listed catch () => new Map<string, LocalClone>()
 }
 
 export function localGitSummary(stats: LocalGitStats) {

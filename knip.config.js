@@ -319,7 +319,8 @@ export default {
       "entry": [
         "test/**/*.test.vibe",
         "test/worker/*.vibe",
-        "test/spike/**/*.vibe"
+        "test/spike/**/*.vibe",
+        "test/support/git/{helperOwner,helperProgram}.vibe"
       ],
       "project": [
         "src/**/*.{ts,vibe,vibex}",

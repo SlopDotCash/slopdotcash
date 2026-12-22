@@ -141,7 +141,10 @@ pure def sometimesUnanchoredRefused(r: Release): bool =
 
 The storage adapter supplies digests only after validating complete
 collection, source counts, immutable identities and source-specific
-timestamps. An explicit manual release of either environment may instead
+timestamps. Operator decision, 21 December 2026: a release registry read that
+meets a 5xx, a 429, a lost connection or a timeout is made again in place at
+most four times, after 2, 10, 30 and 60 seconds, and any other refusal stops the
+release at once. An explicit manual release of either environment may instead
 retain the last verified snapshot its own environment published, with
 original history, timestamps and record counts (`use_published_data`). A snapshot from another environment or
 bootstrap data never qualifies. A manual production release with
@@ -464,7 +467,8 @@ submission-fee Worker. Before it publishes, the run creates its
 environment's [blog media](../backend/blog.md) bucket (`slop-blog-media`, or
 `slop-staging-blog-media` on staging) if the provider has none by that name.
 An enabled service uploads a version tagged with the tested source, deploys it to all
-traffic and reads back that exact tag; `publishService` records the
+traffic and reads back that exact tag; while the provider does not know the
+uploaded version yet, the run asks again for up to half a minute; `publishService` records the
 read-back of the tested source's tag on the version serving all traffic.
 The fee converter is published through the runtime's own guard: its
 reviewed configuration passes the preflight, carries the tested source, and

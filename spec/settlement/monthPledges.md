@@ -190,7 +190,10 @@ pure def runConsent(runVaultPledged: bool, automatic: bool): bool = runVaultPled
 
 The contract never lets one month take another month's pledge, so the
 coordinator holds back the vault's stored open total less this month's own
-open pledge. A vault with no pledge support holds back nothing.
+open pledge. A vault with no pledge support holds back nothing. A stored month
+whose amount is zero locks nothing, so it is no pledge: the vault the
+coordinator checks carries only the stored pledges above zero, open or closed
+(operator decision, 21 December 2026).
 
 ```quint
 pure def ownOpenPledge(stored: List[StoredPledge], network: str, vault: str, period: int): M::Amount =

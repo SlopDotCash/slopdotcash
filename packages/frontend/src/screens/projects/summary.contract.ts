@@ -3,7 +3,7 @@ import { periodContaining } from "@repo/settlement/kernels/calendar";
 import { projectRewardSummaries, type RewardSummary } from "../../kernels/rewardSummary.ts";
 import { vectors } from "../../kernels/vectors.ts";
 import { listedThisMonth } from "../../../gen/frontend__poolListing.ts";
-import { bountyProject, project, unpromised } from "./fixtures.ts";
+import { bountyProject, project } from "./fixtures.ts";
 import type { ShownProject } from "./project.schema.ts";
 import { projectFunding, projectListing, shownPool } from "./summary.ts";
 
@@ -26,7 +26,7 @@ function summaries({ monthlyCapMinor, monthlyCapDisplay, cycleCaps, freeBalance 
     networkPays: () => true,
     nowMs: decemberMs,
   });
-  return projectRewardSummaries(shownPool(shownProject, funding, unpromised(funding)));
+  return projectRewardSummaries(shownPool(shownProject, funding));
 }
 
 export const aFundedPoolShowsThisMonthsAmount = vectors<Case, RewardSummary[]>(

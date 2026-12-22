@@ -77,6 +77,7 @@ schema CommitPage {
   readonly stats: Stats
   readonly files: ReadonlyArray<RawFile>
 }
+schema CommitParents { readonly sha: string; readonly parents: ReadonlyArray<Head> }
 schema ComparePage { readonly total_commits: number; readonly commits: ReadonlyArray<Commit> }
 schema MergeBase { readonly merge_base_commit?: Head | null }
 schema RepositoryIdentity { readonly id: number; readonly node_id: string }
@@ -116,7 +117,10 @@ export interface Collection {
   readonly recovered?: Recovered
   readonly historicalAcceptance?: HistoricalAcceptance
   readonly negotiatedDiff?: boolean
+  readonly current?: (pull: Pull) => boolean
 }
+
+export const sourceChangedAfterCensus = "Value source changed after the outcome census"
 
 export effect function read<S extends Schema.ConstraintDecoder<unknown>>(path: string, schema: S, limitBytes = objectLimitBytes) {
   const raw = try fetched(path, limitBytes)
@@ -230,6 +234,8 @@ export effect function commitChanges(repository: string, sha: string, label: str
 }
 
 effect function octopusHeader(repository: string, sha: string, headSha: string) {
+  const commit: CommitParents | undefined = read(`/repos/${repository}/git/commits/${sha}`, CommitParents) catch () => undefined
+  if (commit?.sha === sha && !octopusIntegratesHead(commit.parents.length, commit.parents.some((parent) => parent.sha === headSha))) return undefined
   const header = try read(`/repos/${repository}/commits/${sha}?per_page=1`, CommitPage, listingLimitBytes)
   if (header === undefined || header.sha !== sha) return "unreadable" as const
   if (!octopusIntegratesHead(header.parents.length, header.parents.some((parent) => parent.sha === headSha))) return undefined
@@ -335,6 +341,7 @@ export effect function collectEvidence(collection: Collection) {
   const path = `${root}/pulls/${number}`
   const pull = try read(path, Pull)
   if (pull === undefined) throw new EvidenceRefused({ reason: "Pull request unavailable" })
+  if (collection.current !== undefined && !collection.current(pull)) throw new EvidenceRefused({ reason: sourceChangedAfterCensus })
   const useNegotiatedDiff = negotiatedDiff === true && policy !== null && pull.merged_at !== null
   const [listedFiles, commits, listedReviews, listedComments, listedReviewComments] = try.all [
     pages(`${path}/files`, RawFile),

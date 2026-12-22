@@ -1,0 +1,86 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { books } from "../src/score/book.vibe"
+import { type Actor, type JointDecision, type MergedPull, type ScoreEvent, type ScoringFacts } from "../src/score/facts.vibe"
+import type { Merges } from "../src/score/merges.vibe"
+import { reviewCredit } from "../src/score/reviews.vibe"
+import { scoreSnapshot } from "../src/score/snapshot.vibe"
+
+const repository = "SlopDotCash/slop"
+const windowFrom = "2026-11-15T00:00:00.000Z"
+const windowTo = "2026-12-19T00:00:00.000Z"
+
+function actor(login: string): Actor {
+  return { id: `U_${login}`, login, avatarUrl: `https://avatars.githubusercontent.com/${login}`, url: `https://github.com/${login}`, kind: "User" }
+}
+
+const alice = actor("alice")
+const bob = actor("bob")
+
+function pull(number: number): MergedPull {
+  const oid = `c${number}`.padEnd(40, "0")
+  return {
+    id: `PR_${number}`,
+    number,
+    repository,
+    project: "slop",
+    url: `https://github.com/${repository}/pull/${number}`,
+    title: `Change ${number}`,
+    mergedAt: "2026-12-14T02:26:06.000Z",
+    author: alice,
+    headRefOid: `head-${number}`,
+    commits: [{ oid, parentCount: 1, author: alice, retained: null, additions: 4, deletions: 0, attributions: [{ limited: false, files: [{ filename: "src/work.ts", previousFilename: null, additions: 4, deletions: 0 }] }], resolutions: [] }],
+    reviews: [{ id: `PRR_${number}`, url: `https://github.com/${repository}/pull/${number}#pullrequestreview-${number}`, author: bob, state: "APPROVED", submittedAt: "2026-12-14T02:20:19.000Z", body: "Checked the boundary conditions and verified the diff locally.", inlineCommentCount: 0, commitId: oid, traceUpload: false }],
+    assessment: null,
+    ratification: null,
+    reviewValues: [],
+    externalPrize: false,
+    traceUpload: false,
+    automatedReviews: [],
+  }
+}
+
+function decisionOf(pulls: ReadonlyArray<MergedPull>): JointDecision {
+  return {
+    digest: "e".repeat(64),
+    source: "PaidApiReceipt",
+    rubric: "slop-value-v1",
+    model: "slopbot-model",
+    recordedAt: "2026-12-15T12:00:00.000Z",
+    hashesVerified: true,
+    members: pulls.map((source) => ({ pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false })),
+    units: [
+      { workUnitId: "wu_implementation", tier: "small", rationale: "Fixture implementation.", sources: pulls.map((source) => source.id), carriers: [], claims: pulls.map((source, index) => ({ id: `${index}`.repeat(64), sourceId: source.id, commitOid: source.commits?.[0]?.oid ?? "", path: "src/work.ts", copy: null, carriers: [] })), retainedOriginal: null, reviewValues: [] },
+      { workUnitId: "wu_validation", tier: null, rationale: "Fixture validation only.", sources: pulls.map((source) => source.id), carriers: [], claims: [], retainedOriginal: null, reviewValues: pulls.map((source) => ({ reviewId: source.reviews[0]?.id ?? "", tier: "standard" as const, finding: "Verified the boundary.", outcome: "Retained." })) },
+    ],
+  }
+}
+
+function factsOf(pulls: ReadonlyArray<MergedPull>): ScoringFacts {
+  return { mode: "rolling", valueInput: true, windowFrom, windowTo, merged: pulls, closedUnmerged: [], contexts: [], joint: [decisionOf(pulls)], attributionHolds: new Set(), heldUnits: [], openReviewedAt: [], penalties: [], projects: new Map([[repository, "slop"]]), bans: new Map(), activity: new Map() }
+}
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('A review credited only in a joint part with no tier shares the smallest pool, and the run is scored (spec/points/reviews.md, "A credited review in a part with no size draws on the smallest pool")', () => effect {
+    const scored = try scoreSnapshot(factsOf([pull(1), pull(2)]))
+    const reviews = scored.ledger.filter((event) => event.category === "substantive-review")
+    assert.deepStrictEqual(reviews.map((event) => ({ id: event.source.id, actor: event.actor.login, scoreThirds: event.scoreThirds })).sort((left, right) => left.id < right.id ? -1 : 1), [
+      { id: "PRR_1", actor: "bob", scoreThirds: 1 },
+      { id: "PRR_2", actor: "bob", scoreThirds: 1 },
+    ])
+  })
+
+  it.effect('A review record that refuses a step names its pull request, so assembly can hold it (spec/points/reviews.md, "A credited review in a part with no size draws on the smallest pool")', () => effect {
+    const source = pull(1)
+    const decision = decisionOf([source])
+    const member = { pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false }
+    const merges: Merges = { events: [], joint: new Map([[source.id, { decision, member, spans: false, unitActors: new Map([["wu_validation", new Set<string>()]]) }]]), assessed: new Set(), creditActors: new Map(), held: [], implementationHeld: new Map(), jointUnitCredits: [] } as unknown as Merges
+    const ledger = { effect credit(_event: ScoreEvent) { return true }, scored: () => false, amend: () => undefined }
+    provide books {
+      const refused = Effect.flip(reviewCredit([source], [], { rolling: false, windowFrom: Date.parse(windowFrom), windowTo: Date.parse(windowTo), reviewCutoff: 0, bans: new Map(), merges, held: new Set(), ledger }))
+      const error = try refused
+      assert.strictEqual(error._tag, "FactsRefused")
+      assert.deepStrictEqual(error._tag === "FactsRefused" ? error.pullRequestIds : undefined, [source.id])
+    }
+  })
+})

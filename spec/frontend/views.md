@@ -30,9 +30,10 @@ the program is open. A card also names a separate bounty when that bounty is
 open on a monthly-pool project with no cap. A monthly review budget shows
 only once its funding is committed: a card adds "+<committed> reviews", the
 project page a "<committed> / <cap>" Reviews meter; a pledged budget shows
-nothing. Home cards carry no merge-activity line and no bounty funding
-state; the project page keeps " · Pledged" or " · Funded" after a bounty's
-amount (development `src/App.tsx` `ProjectCard` and `ProjectRewardSummary`,
+nothing. Home cards carry no merge-activity line. A bounty whose award is only
+pledged says "Pledged, not funded" beside its amount on Home and on the
+project page, which says " · Funded" after a funded one
+([projections](./projections.md), `bountyFundingText`; development `src/App.tsx` `ProjectCard` and `ProjectRewardSummary`,
 `src/Presentation.tsx` `ReviewBudget` at `67fd54fd4`).
 
 ```quint

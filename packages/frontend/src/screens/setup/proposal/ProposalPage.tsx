@@ -257,7 +257,6 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
               networkFixed={false}
               error={(field) => shownFor(field === "monthlyAmount" ? "monthlyPool" : field === "tokenAddress" ? "rewardAssetAddress" : "rewardAssetSymbol")}
               onChange={(field, value) => change(fundingFields[field], value)}
-              promise={{ checked: p.honorSystem === "true", onChange: (checked) => change("honorSystem", String(checked)) }}
             />
             {p.fundingMode === "external-prize" ? <ExternalPrizeFields proposal={p} shown={shownFor} onChange={change} /> : null}
           </div>

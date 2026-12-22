@@ -1,4 +1,4 @@
-// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/profiles.md, "A missing issue history is recorded as a coverage gap, never as zero"
 import type { Person } from "@repo/backend/client";
 import { type ProfileIndex, profileCounts } from "@repo/points/client";
 import type { RegistryProject } from "../../reads/registry.vibe";
@@ -35,7 +35,7 @@ export function listedPeople(census: ProfileIndex | undefined, members: Readonly
   for (const person of census?.people ?? []) byId.set(person.id, { id: person.id, login: person.login, merged: profileCounts(person).merged });
   for (const member of members ?? []) {
     const known = byId.get(member.actor.id);
-    byId.set(member.actor.id, { id: member.actor.id, login: known?.login ?? member.actor.login, merged: known?.merged ?? (census === undefined ? null : 0), member });
+    byId.set(member.actor.id, { id: member.actor.id, login: known?.login ?? member.actor.login, merged: known?.merged ?? null, member });
   }
   return [...byId.values()].sort((left, right) => left.login.localeCompare(right.login));
 }

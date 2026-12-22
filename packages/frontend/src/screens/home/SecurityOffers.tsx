@@ -1,9 +1,9 @@
 // spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
-import { Button, cn, ProjectCard, Skeleton } from "@repo/ui";
+import { Button, cn, ProjectCard, Skeleton, Status } from "@repo/ui";
 import { Plus, Shield } from "lucide-react";
 import { readShowsRows } from "../../../gen/ui__status.ts";
 import { securityBountyAmountLabel } from "../../kernels/rewardSummary.ts";
-import { eligibilityWord, imageOf, type ListedProject, offerHref, openOffers, type Shown } from "./listing.ts";
+import { bountyFundingLabel, eligibilityWord, imageOf, type ListedProject, offerHref, openOffers, type Shown } from "./listing.ts";
 import { ListedRead, projectGrid, sectionHeading, sectionTitle, tierNote } from "./ProjectCards.tsx";
 
 export type SecurityOffersProps = {
@@ -24,7 +24,7 @@ function OfferCards({ offers }: { offers: ReadonlyArray<ListedProject> }) {
         if (!terms) return [];
         return [
           <li key={project.id} className="flex">
-            <ProjectCard className="flex-1" lazy name={project.name} image={imageOf(project)} icon={bountyMark} amount={securityBountyAmountLabel(terms)} unit={`/ ${eligibilityWord(terms)}`}>
+            <ProjectCard className="flex-1" lazy name={project.name} image={imageOf(project)} icon={bountyMark} amount={securityBountyAmountLabel(terms)} unit={`/ ${eligibilityWord(terms)}`} tags={terms.funding.state === "pledged" ? <Status badge presentation={{ tone: "Caution", icon: "Clock", label: bountyFundingLabel(terms) }} /> : undefined}>
               <a href={offerHref(project)} />
             </ProjectCard>
           </li>,

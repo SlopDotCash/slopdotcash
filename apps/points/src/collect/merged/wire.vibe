@@ -283,6 +283,17 @@ export const preflightQuery = `
   }
 `
 
+export const searchIdsQuery = `
+  query LeaderboardSearchIds($searchQuery: String!, $after: String, $pageSize: Int!) {
+    search(type: ISSUE, query: $searchQuery, first: $pageSize, after: $after) {
+      issueCount
+      pageInfo { hasNextPage endCursor }
+      nodes { __typename ... on Issue { id } ... on PullRequest { id } }
+    }
+    rateLimit { cost limit remaining resetAt }
+  }
+`
+
 export const searchReferencesQuery = `
   query LeaderboardSearchReferences(
     $searchQuery: String!

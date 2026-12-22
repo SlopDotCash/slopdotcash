@@ -2,11 +2,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { promiseWarning } from "../gen/frontend__projections.ts";
 import { deploymentsOf, fundingProjectOf } from "../src/screens/funding/vault/project.schema.ts";
 import { ProjectLinks } from "../src/screens/projects/ProjectLinks.tsx";
 import { projectOf } from "../src/screens/projects/project.schema.ts";
-import { projectFunding, projectPromiseOf } from "../src/screens/projects/summary.ts";
+import { projectFunding } from "../src/screens/projects/summary.ts";
 import { vaultStateLabel } from "../src/screens/public/funding.ts";
 
 const nowMs = Date.parse("2026-12-10T12:00:00.000Z");
@@ -51,16 +50,15 @@ describe("A prize vault recorded beside the escrow is never read as the project'
     const read = { status: "Current" as const, vaults: [{ network: escrowVault.network, vault: escrowVault.vault, freeBalance: 0n, totalGrossWithdrawn: 0n, monthStarts: [] }] };
     const networkPays = () => true;
     const funding = projectFunding({ project, read, networkPays, nowMs });
-    const promise = projectPromiseOf({ project, funding, read, networkPays });
     const prizeOnly = shown([prizeVault]);
     expect({
       deployments: project.deployments,
-      promise: promiseWarning(promise),
+      display: funding.display,
       prizeOnly: prizeOnly.deployments,
       prizeOnlyLabel: vaultStateLabel({ ...prizeOnly, funding: funding.facts, escrow: { deployments: prizeOnly.deployments } }, networkPays),
     }).toEqual({
       deployments: [{ network: escrowVault.network, vault: escrowVault.vault }],
-      promise: "PromisedNotVaulted",
+      display: "PointsOnly",
       prizeOnly: [],
       prizeOnlyLabel: "Not set up",
     });

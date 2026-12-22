@@ -39,8 +39,9 @@ GitHub allowance unused, so the run size, not the allowance, held the
 queue). The spend cap needs no lower count: every model call first reserves
 its maximum against the monthly budget in one conditional write
 (`valueInference`), so concurrent jobs cannot reserve past it. A run reads
-the due requests once, in four reads: the oldest new requests by arrival,
-the waiting requests whose retry time came first and the expired claims by
+the due requests once, in five reads: the oldest new requests of merged
+pull requests and the oldest new requests of any kind, both by arrival, the
+waiting requests whose retry time came first and the expired claims by
 lease end, each through its own order and at most twice the run's limit,
 then one indexed read of the claim state of just the pull requests those
 requests belong to, which tells live claims, pull requests already started,
@@ -198,7 +199,8 @@ once, and the claim limit ends one after three claims. After them a run
 picks its next request by how many it has claimed so far. The first,
 third, fifth and every later odd-numbered claim takes the oldest due
 request of a pull request that has no claimed or settled request yet, by
-arrival time, when one can be claimed; otherwise it takes the oldest due
+arrival time with [merged pull requests first](#merged-pull-requests-are-the-first-never-started-requests-of-a-run),
+when one can be claimed; otherwise it takes the oldest due
 request of any kind. A new delivery for a pull request that was claimed
 before is not never-started. Every other
 claim takes the oldest due request of any kind: a waiting request by its
@@ -224,6 +226,40 @@ pure def lawExpiredClaimsGoFirst(runClaims: int): bool = pickFor(true, runClaims
 pure def lawNeverStartedHasNoStartedSibling(v: ValueRequests, deliveryId: int): bool =
   neverStarted(v, deliveryOf(v, deliveryId)) implies
     v.deliveries.every(o => not(samePull(o.key, deliveryOf(v, deliveryId).key)) or o.state == Unread)
+```
+
+### Merged pull requests are the first never-started requests of a run
+
+A claim that goes to a never-started request takes one of a merged pull
+request first, oldest arrival first, and only when no merged one can be
+claimed the oldest never-started request of any other pull request. A pull
+request counts as merged when the payload of one of its deliveries says it
+is, and is listed under the first such delivery until one of its requests
+is claimed or settled; a pull request that already has a claimed or settled
+request is never listed. The list only orders claims: a pull request missing
+from it is claimed by arrival like every other. The other half of a run
+still takes the oldest due request of any kind, whether its pull request
+merged or not, so a request of a pull request closed without a merge moves
+up as older work is done and is never passed over for good. Which requests
+are due, their outcomes and their retry times do not change, and neither do
+the size of a run, the share of a run that goes to requests due again, nor
+the twenty claims an installation gets first. Operator decision, 21 December
+2026: on 21 December 25,810 pull requests had never been started, 22,050 of
+them closed without a merge, 16,997 of those in one repository closed in
+bulk, and 3,758 merged ones waited behind them by arrival, so work merged in
+December could be paid the minimum because its size was read too late.
+
+```quint
+pure def listsMerged(merged: bool, started: bool): bool = merged and not(started)
+pure def freshBefore(merged: bool, arrivedAt: int, otherMerged: bool, otherArrivedAt: int): bool =
+  if (merged != otherMerged) merged else arrivedAt < otherArrivedAt
+pure def lawMergedGoesBeforeUnmerged(arrivedAt: int, otherArrivedAt: int): bool =
+  freshBefore(true, arrivedAt, false, otherArrivedAt) and not(freshBefore(false, otherArrivedAt, true, arrivedAt))
+pure def lawArrivalDecidesAmongEquals(merged: bool, arrivedAt: int, otherArrivedAt: int): bool =
+  freshBefore(merged, arrivedAt, merged, otherArrivedAt) == (arrivedAt < otherArrivedAt)
+pure def lawStartedPullIsNeverListed(merged: bool): bool = not(listsMerged(merged, true))
+pure def lawEveryOtherClaimIgnoresMerge(runClaims: int): bool =
+  runClaims >= 0 implies (pickFor(false, runClaims) == PickOldest or pickFor(false, runClaims + 1) == PickOldest)
 ```
 
 ### A run claims for an installation only within its remaining GitHub allowance

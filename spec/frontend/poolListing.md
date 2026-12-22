@@ -3,8 +3,7 @@
 PRD sections 5 and 7: a monthly pool is listed only in a month its vaults
 fund (operator decision, 18 November 2026, restored 4 December 2026). Its
 configured amount for this month must be positive and the month Funded by the
-[pool funding](./projections.md) rule (`poolDisplay`); an owner's
-honor-system promise is presentation only and never lists a project. A
+[pool funding](./projections.md) rule (`poolDisplay`). A
 funding read that cannot be used, loading, stale or failed, lists a pool on
 its amount alone, so an outage of the read hides nothing. Sources at Slop
 development `8660a6121`: `src/lib/pool-funding.ts:420–431`
@@ -42,8 +41,7 @@ that amount is positive and, while the funding read is current, the month is
 Funded (`P::poolDisplay`, [projections](./projections.md)): the vaults' first
 read of the 1st held the month, or its pledges lock it. A current read that
 shows the month unfunded or withdrawn leaves the project out, whatever the
-owner promised: an honor-system promise (`P::promiseWarning`) is never
-funding. A zero amount leaves the project out whatever any vault holds. A
+owner configured or promised. A zero amount leaves the project out whatever any vault holds. A
 funding read that is loading, stale or failed cannot say whether the month is
 funded, so the pool is listed on its positive amount alone (fail open). A
 project with an open security program and a project with any other reward
@@ -64,9 +62,6 @@ pure def lawFundedPoolIsListed(listing: ListingFacts): bool =
 pure def lawUnfundedCurrentReadLeaves(listing: ListingFacts): bool =
   (listing.pool.monthlyPool and not(listing.securityOpen) and fundingUsable(listing.pool)
     and P::poolDisplay(listing.pool) != P::PoolFunded) implies not(listedThisMonth(listing))
-pure def lawPromiseNeverLists(promise: P::PromiseFacts): bool =
-  (fundingUsable(promise.pool) and P::promiseWarning(promise) != P::NoPromise)
-    implies not(listedThisMonth({ securityOpen: false, pool: promise.pool }))
 pure def lawUnusableReadListsOnAmount(listing: ListingFacts): bool =
   not(fundingUsable(listing.pool)) implies (listedThisMonth(listing)
     iff (not(listing.pool.monthlyPool) or listing.securityOpen or M::positiveAmount(listing.pool.amount)))
@@ -89,7 +84,6 @@ pure val listingValues = Set(
   { securityOpen: false, pool: { ...P::fundedPool, read: P::PoolLoading, amount: List(0) } },
   { securityOpen: false, pool: { ...P::fundedPool, pledgeSupport: true, pledged: List(10), freeNow: List(0), monthStartRead: false, freeAtStart: List(0) } },
   { securityOpen: false, pool: { ...P::fundedPool, monthlyPool: false, amount: List(0) } })
-pure val promiseValues = P::promiseValues
 ```
 
 ### A project left out of the lists still opens by direct link and says why
@@ -265,8 +259,8 @@ pure def projectsViewChanges(shown: ProjectsView, chosen: ProjectsView): bool = 
 pure def inProjectsView(view: ProjectsView, entry: HomeEntry, held: bool): bool =
   homeCandidate(entry, held) and (view == AllProjects or listedThisMonth(entryListing(entry)))
 pure def homeCardLabel(entry: HomeEntry): HomeCardLabel = if (listedThisMonth(entryListing(entry))) PoolCard else UnfundedCard
-pure def shownAmount(label: HomeCardLabel, promise: P::PromiseFacts): M::Amount =
-  if (label == PoolCard) P::listedAmount(promise) else M::zero
+pure def shownAmount(label: HomeCardLabel, pool: P::PoolFacts): M::Amount =
+  if (label == PoolCard) P::listedAmount(pool) else M::zero
 pure def emptyProjectsText(view: ProjectsView, allProjectsCount: int): str =
   if (view == FundedProjects and allProjectsCount > 0) noFundedProjectsText else noProjectsText
 pure def unfundedLines(reviewCommitted: bool, hasVault: bool): List[UnfundedLine] =
@@ -283,9 +277,9 @@ pure def lawEveryViewLeavesOutWhatHomeExcludesForMoreThanFunding(view: ProjectsV
   not(homeCandidate(entry, held)) implies not(inProjectsView(view, entry, held))
 pure def lawFundedCardsAreNeverLabelledUnfunded(entry: HomeEntry, held: bool): bool =
   inProjectsView(FundedProjects, entry, held) implies homeCardLabel(entry) == PoolCard
-pure def lawUnfundedCardShowsNoAmount(promise: P::PromiseFacts): bool = shownAmount(UnfundedCard, promise) == M::zero
-pure def lawUnfundedCardSortsAsPoints(promise: P::PromiseFacts, stablecoin: bool): bool =
-  homeGroup(V::MonthlyPoolReward, shownAmount(UnfundedCard, promise), stablecoin) == PointsOnlyGroup
+pure def lawUnfundedCardShowsNoAmount(pool: P::PoolFacts): bool = shownAmount(UnfundedCard, pool) == M::zero
+pure def lawUnfundedCardSortsAsPoints(pool: P::PoolFacts, stablecoin: bool): bool =
+  homeGroup(V::MonthlyPoolReward, shownAmount(UnfundedCard, pool), stablecoin) == PointsOnlyGroup
 pure def lawUnknownProjectsQueryIsFunded(projectsQuery: str): bool =
   projectsQuery != allProjectsQuery implies projectsViewOf(projectsQuery) == FundedProjects
 pure def lawProjectsViewRoundTrips(view: ProjectsView): bool = projectsViewOf(projectsViewQuery(view)) == view
@@ -303,9 +297,9 @@ pure val allProjectsCountValues = Set(0, 1, 3)
 
 ### Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order
 
-Each section orders its projects by the amount the listing shows this month
-([projections](./projections.md), `listedAmount`): a monthly pool's
-configured amount, whatever its tag. An unfunded card in the All projects
+Each section orders its projects by this month's amount
+([projections](./projections.md), `listedAmount`), which a pool listed on an
+unusable funding read keeps for its order without showing it. An unfunded card in the All projects
 view shows no amount (`shownAmount`), so it sorts as points only. A
 stablecoin pool, or a pool with no recorded asset, sorts by its monthly
 amount, largest first. Equal entries
@@ -335,9 +329,9 @@ pure def lawHomeOrderSeparatesEntries(left: HomeCard, right: HomeCard): bool =
   left.index != right.index implies (homeBefore(left, right) or homeBefore(right, left))
 pure def lawUnfundedPoolSortsAsPoints(reward: V::RewardKind, stablecoin: bool): bool =
   reward == V::MonthlyPoolReward implies homeGroup(reward, M::zero, stablecoin) == PointsOnlyGroup
-pure def lawListedPoolSortsByItsConfiguredAmount(promise: P::PromiseFacts, stablecoin: bool): bool =
-  (promise.pool.monthlyPool and M::positiveAmount(promise.pool.amount))
-    implies homeGroup(V::MonthlyPoolReward, P::listedAmount(promise), stablecoin) != PointsOnlyGroup
+pure def lawListedPoolSortsByItsConfiguredAmount(pool: P::PoolFacts, stablecoin: bool): bool =
+  (pool.monthlyPool and M::positiveAmount(pool.amount))
+    implies homeGroup(V::MonthlyPoolReward, P::listedAmount(pool), stablecoin) != PointsOnlyGroup
 pure val leftValues = Set({ group: StablecoinPool, amount: List(5), featured: false, index: 0 },
   { group: StablecoinPool, amount: List(9), featured: false, index: 1 },
   { group: StablecoinPool, amount: List(5), featured: true, index: 2 },

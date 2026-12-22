@@ -1,0 +1,144 @@
+// spec/points/localGitObjects.md, "A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give"
+import { ChildProcessSpawner } from "effect/process"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { type HelperReply, type HelperRequest, attachHelper, groupAlive, killGroup, leaveHelper, startHelper } from "./helperChannel.ts"
+import { refused } from "./model.vibe"
+import { type Command, Git, type Output, runCommand } from "./process.vibe"
+
+export const helperConcurrency = 16
+
+type Answer = Output | "refused" | "gone"
+
+interface Waiting {
+  readonly answer: Deferred.Deferred<Answer>
+  pid: number | undefined
+}
+
+export interface HelperOptions {
+  readonly binary?: string
+  readonly execArgv?: ReadonlyArray<string>
+  readonly grace?: Duration.Duration
+}
+
+const groupPolls = 100
+
+function plain(bytes: Uint8Array) {
+  return new Uint8Array(bytes)
+}
+
+effect function groupEnded(pid: number | undefined) {
+  if (pid === undefined) return
+  for (let poll = 0; poll < groupPolls && groupAlive(pid); poll += 1) try Effect.sleep(Duration.millis(10))
+}
+
+effect function commandHelper(program: URL, { execArgv = [], grace = Duration.minutes(5) }: HelperOptions) {
+  const waiting = new Map<number, Waiting>()
+  const permits = try Semaphore.make(helperConcurrency)
+  const gone = try Deferred.make<string>()
+  let next = 0
+
+  function settle(id: number, answer: Answer) {
+    const asked = waiting.get(id)
+    if (asked !== undefined) Deferred.doneUnsafe(asked.answer, Exit.succeed(answer))
+  }
+
+  function replied(reply: HelperReply) {
+    const asked = waiting.get(reply.id)
+    if (reply.kind === "started") {
+      if (asked !== undefined) asked.pid = reply.pid
+    } else settle(reply.id, reply.kind === "refused" ? "refused" : { status: reply.output.status, stdout: plain(reply.output.stdout), stderr: plain(reply.output.stderr) })
+  }
+
+  function lost(reason: string) {
+    Deferred.doneUnsafe(gone, Exit.succeed(reason))
+    for (const [id, { pid }] of waiting) {
+      if (pid !== undefined) killGroup(pid)
+      settle(id, "gone")
+    }
+  }
+
+  const helper = try acquireRelease(sync(() => startHelper(program, execArgv, replied, lost)), (started) => effect {
+    started.close()
+    try Effect.timeoutOrElse(Deferred.await(gone), { duration: grace, orElse: () => sync(() => started.abandon("did not close")) })
+  })
+  try Effect.forkScoped(effect {
+    const reason = try Deferred.await(gone)
+    try Console.error(`[slop.cash] git helper stopped (${reason}); git runs directly from here on`)
+  })
+
+  effect function answered(asked: Waiting, within: Duration.Duration) {
+    return try Effect.timeoutOrElse(Deferred.await(asked.answer), {
+      duration: within,
+      orElse: () => effect {
+        helper.abandon("did not answer")
+        return try Deferred.await(asked.answer)
+      },
+    })
+  }
+
+  effect function asked(command: Command) {
+    if (try Deferred.isDone(gone)) return "gone" as const
+    return try Effect.uninterruptibleMask((restore) => effect {
+      next += 1
+      const id = next
+      const entry: Waiting = { answer: try Deferred.make<Answer>(), pid: undefined }
+      waiting.set(id, entry)
+      helper.send({ kind: "run", id, command })
+      const answer = restore(answered(entry, Duration.sum(Duration.seconds(command.seconds), grace)))
+      const stopped = Effect.onInterrupt(answer, () => effect {
+        helper.send({ kind: "stop", id })
+        try answered(entry, grace)
+        try groupEnded(entry.pid)
+      })
+      const settled = try Effect.ensuring(stopped, sync(() => waiting.delete(id)))
+      if (settled === "gone") try groupEnded(entry.pid)
+      return settled
+    })
+  }
+
+  return (command: Command, refusal: string) => Semaphore.withPermit(permits, effect {
+    const answer = try asked(command)
+    if (answer === "gone") return try runCommand(command, refusal)
+    if (answer === "refused") throw refused(refusal)
+    return answer
+  })
+}
+
+export function helpedGit(program: URL, options: HelperOptions = {}) {
+  return Layer.effect(Git, effect {
+    const searchPath = try Config.String("PATH")
+    return { binary: options.binary ?? "git", searchPath, run: try commandHelper(program, options) }
+  })
+}
+
+effect function served(id: number, command: Command, send: (reply: HelperReply) => void) {
+  const spawner = try ChildProcessSpawner.ChildProcessSpawner
+  const noting = ChildProcessSpawner.make((child) => Effect.tap(spawner.spawn(child), (handle) => sync(() => send({ kind: "started", id, pid: handle.pid }))))
+  const answer = Effect.provideService(runCommand(command, "refused"), ChildProcessSpawner.ChildProcessSpawner, noting)
+  try Effect.onExit(answer, (exit) => sync(() => send(Exit.isSuccess(exit) ? { kind: "answered", id, output: exit.value } : { kind: "refused", id })))
+}
+
+effect function serving() {
+  const requests = try Queue.unbounded<HelperRequest | "closed">()
+  const send = attachHelper((request) => Queue.offerUnsafe(requests, request), () => Queue.offerUnsafe(requests, "closed"))
+  const running = new Map<number, Fiber.Fiber<void>>()
+  while (true) {
+    const request = try Queue.take(requests)
+    if (request === "closed") return
+    if (request.kind === "run") {
+      const { id, command } = request
+      running.set(id, try Effect.forkScoped(Effect.ensuring(Effect.ignore(served(id, command, send)), sync(() => running.delete(id)))))
+    } else {
+      const { id } = request
+      const fiber = running.get(id)
+      try Effect.forkScoped(effect {
+        if (fiber !== undefined) try Fiber.interrupt(fiber)
+        send({ kind: "refused", id })
+      })
+    }
+  }
+}
+
+export function serveGitCommands() {
+  Effect.runFork(Effect.ensuring(Effect.provide(scoped(serving()), NodeServices.layer), sync(() => leaveHelper())))
+}

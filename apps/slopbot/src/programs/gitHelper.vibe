@@ -1,0 +1,4 @@
+// spec/points/localGitObjects.md, "A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give"
+import { serveGitCommands } from "@repo/platform/git/helper"
+
+serveGitCommands()

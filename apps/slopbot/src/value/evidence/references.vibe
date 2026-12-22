@@ -7,7 +7,10 @@ export const valueReferenceQuery =
   "query SlopValuePublicReference($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){id isPrivate nameWithOwner issueOrPullRequest(number:$number){__typename ... on PullRequest{id number url}}} rateLimit{cost limit remaining resetAt}}"
 const repositoryQuery =
   "query SlopValueReferenceRepository($owner:String!,$name:String!){repository(owner:$owner,name:$name){id isPrivate nameWithOwner}}"
+export const referenceTimelineSelection =
+  "{pullRequest(number:$number){id timelineItems(first:100,after:$cursor,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{__typename ... on PullRequest{id number url repository{nameWithOwner isPrivate}}}}}pageInfo{hasNextPage endCursor}}}}"
 export const missingReferenceItem: ReadonlyArray<ReadonlyArray<string>> = [["repository", "issueOrPullRequest"]]
+const referenceConcurrency = 4
 const repositoryNodeId = /^(?:R_[A-Za-z0-9_-]+|[A-Za-z0-9+/]+=*)$/u
 const repositoryName = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u
 
@@ -34,6 +37,8 @@ schema ReferenceAnswer { readonly repository: ReferencedRepository | null; reado
 schema RenamedRepository { readonly id: string; readonly isPrivate: boolean; readonly nameWithOwner: string }
 schema RenamedAnswer { readonly repository: RenamedRepository | null }
 
+interface OutgoingReference { readonly repository: string; readonly number: number }
+
 export interface ReferenceDiscussion {
   readonly commentBodies: ReadonlyArray<string>
   readonly inlineBodies: ReadonlyArray<string>
@@ -49,7 +54,7 @@ export interface RelatedReferences {
 export function referenceTimelineRequest(repository: string, number: number, cursor: string | null) {
   const [owner, name] = repository.split("/")
   return {
-    query: "query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){id timelineItems(first:100,after:$cursor,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{__typename ... on PullRequest{id number url repository{nameWithOwner isPrivate}}}}}pageInfo{hasNextPage endCursor}}}} rateLimit{cost limit remaining resetAt}}",
+    query: `query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name)${referenceTimelineSelection} rateLimit{cost limit remaining resetAt}}`,
     variables: { owner, name, number, cursor },
   }
 }
@@ -130,13 +135,21 @@ export effect function relatedPullRequests(repository: string, number: number, p
     }
   }
   const sourceRepository = repository.toLowerCase()
-  for (const target of githubDiscussionReferences(repository, sourceTexts)) {
+  const known = (target: OutgoingReference) => {
     const targetRepository = target.repository.toLowerCase()
-    if (targetRepository === sourceRepository && target.number === number) continue
-    if ([...references.values()].some((entry) => entry.repository.toLowerCase() === targetRepository && entry.number === target.number)) continue
+    return (targetRepository === sourceRepository && target.number === number) ||
+      [...references.values()].some((entry) => entry.repository.toLowerCase() === targetRepository && entry.number === target.number)
+  }
+  const targets = githubDiscussionReferences(repository, sourceTexts)
+  const answers = new Map(try Effect.forEach(targets.filter((target) => !known(target)), (target) => effect {
+    const [owner = "", name = ""] = target.repository.split("/")
+    return [target, try reference(owner, name, target.number)] as const
+  }, { concurrency: referenceConcurrency }))
+  for (const target of targets) {
+    if (known(target)) continue
     const [targetOwner = "", targetName = ""] = target.repository.split("/")
     let resolvedRepository = target.repository
-    let result = try reference(targetOwner, targetName, target.number)
+    let result = answers.get(target)
     if (result === undefined) {
       const identity = try renamedIdentity(targetOwner, targetName)
       if (
