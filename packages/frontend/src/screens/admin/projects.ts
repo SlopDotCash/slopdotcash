@@ -76,22 +76,25 @@ const projectSections: Readonly<Record<AdminView, ProjectSection>> = { AdminOver
 /** @throws {never} */
 export function adminAddressOf(address: string): AdminAddress {
   const url = new URL(address, "https://slop.invalid");
-  const project = url.searchParams.get("project") || null;
-  const section = url.searchParams.get("section");
-  const param = section === null ? "SectionAbsent" : Object.hasOwn(sectionParams, section) ? (sectionParams[section] ?? "SectionOther") : "SectionOther";
-  return { project, view: adminView({ section: param, projectSelected: project !== null, vettingFragment: url.hash === "#admin-vetting" }) };
+  const project = url.searchParams.get("project")?.trim() || null;
+  const section = url.searchParams.get("section")?.trim().toLowerCase();
+  const param = section === undefined ? "SectionAbsent" : Object.hasOwn(sectionParams, section) ? (sectionParams[section] ?? "SectionOther") : "SectionOther";
+  return { project, view: adminView({ section: param, projectSelected: project !== null, vettingFragment: url.hash.trim() === "#admin-vetting" }) };
 }
 
 /** @throws {never} */
 export function projectSectionOf(view: AdminView): ProjectSection {
-  return projectSections[view];
+  const recorded = Object.keys(projectSections).find((name) => name.toLowerCase() === view.trim().toLowerCase());
+  return recorded === undefined ? "overview" : projectSections[recorded as AdminView];
 }
 
 /** @throws {never} */
 export function adminHref(projectId: string | null, section: ProjectSection | "fees" = "overview"): string {
   const params = new URLSearchParams();
-  if (projectId) params.set("project", projectId);
-  if (section !== "overview") params.set("section", section);
+  const project = projectId?.trim();
+  const recorded = section.trim().toLowerCase();
+  if (project) params.set("project", project);
+  if (recorded !== "overview" && ["security", "settings", "skills", "fees"].includes(recorded)) params.set("section", recorded);
   return `/admin${params.size ? `?${params}` : ""}`;
 }
 
