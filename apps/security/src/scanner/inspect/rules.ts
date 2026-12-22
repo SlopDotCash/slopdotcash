@@ -207,7 +207,11 @@ export function withoutReviewedTemplateLines(path: string, text: string): string
   const reviewed = REVIEWED_TEMPLATE_LINES[path] ?? [];
   return text
     .split("\n")
-    .map((line) => (reviewed.includes(line) ? " ".repeat(line.length) : line))
+    .map((line) => {
+      const crlf = line.endsWith("\r");
+      const core = crlf ? line.slice(0, -1) : line;
+      return reviewed.includes(core) ? " ".repeat(core.length) + (crlf ? "\r" : "") : line;
+    })
     .join("\n");
 }
 

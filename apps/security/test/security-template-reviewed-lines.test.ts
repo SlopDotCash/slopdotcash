@@ -38,6 +38,13 @@ describe('Reviewed lines of Slop\'s skill template (spec/security/admission.md, 
     assert.deepStrictEqual(found(files), { flagged: [], findings: [] });
   });
 
+  it("leaves every check passed for the reviewed template file with CRLF line endings", () => {
+    const text = readFileSync(join(root, exporter), "utf8");
+    const path = `${templatePrefix}/${exporter}`;
+    const bytes = Buffer.from(text.replaceAll("\n", "\r\n"));
+    assert.deepStrictEqual(found([{ path, bytes, templateInput: true }]), { flagged: [], findings: [] });
+  });
+
   it("flags the same lines in a repository file, also one placed under the template prefix", () => {
     const bytes = readFileSync(join(root, exporter));
     assert.deepStrictEqual(found([{ path: exporter, bytes }]).findings, three(exporter));
