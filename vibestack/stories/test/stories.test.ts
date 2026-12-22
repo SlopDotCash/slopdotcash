@@ -391,6 +391,13 @@ it("rewrites only what a change touches, and removes what a deleted component le
     "Meter: `snapshot` is no field of ComponentMeta (vibestack/stories/meta.ts) and is not read; remove it from Meter.meta.ts",
     "Tag: @model spec/views.md has no state to show: views.ts exports no `initial`; name the spec whose model holds what it shows",
   ]);
+  // A `@model` naming a spec with no generated module at all is reported too, not silently dropped.
+  edit("src/Tag.tsx", (text) => text.replace("@model spec/views.md", "@model spec/ghost.md"));
+  expect(run().diagnostics).toEqual([
+    'Meter: `bounds` of "value" must be written out as two numbers, `[least, greatest]`, in Meter.meta.ts',
+    "Meter: `snapshot` is no field of ComponentMeta (vibestack/stories/meta.ts) and is not read; remove it from Meter.meta.ts",
+    "Tag: @model spec/ghost.md has no state to show: no generated ghost.ts was found; name the spec whose model holds what it shows",
+  ]);
 
   rmSync(join(root, "src/Chip.tsx"));
   const gone = run();

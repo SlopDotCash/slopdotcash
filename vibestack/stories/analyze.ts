@@ -546,7 +546,7 @@ export function analyze(built: TS.Program, abs: string): Found[] {
       meta,
       manual: manual ? readManual(ts, built, manual) : undefined,
       model,
-      ...(gen && spec && !model ? { unlinked: `@model ${spec} has no state to show: ${moduleOf(spec)}.ts exports no \`initial\`; name the spec whose model holds what it shows` } : {}),
+      ...(spec && !model ? { unlinked: `@model ${spec} has no state to show: ${gen ? `${moduleOf(spec)}.ts exports no \`initial\`` : `no generated ${moduleOf(spec)}.ts was found`}; name the spec whose model holds what it shows` } : {}),
       design: tags("design"),
       inherited: symbols.filter((p) => !p.declarations?.some(own)).map((p) => p.name),
       ...(children.length ? { children } : {}),
