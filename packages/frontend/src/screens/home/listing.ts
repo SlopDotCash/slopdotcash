@@ -66,6 +66,20 @@ export const projectsViews: ReadonlyArray<ProjectsView> = ["FundedProjects", "Al
 
 const prizeCompact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 });
 
+const recordedText = (value: string) => value.trim();
+const recordedWord = (value: string) => value.trim().toLowerCase();
+
+function recordedProject(project: ListedProject): ListedProject {
+  return {
+    ...project,
+    slug: recordedText(project.slug),
+    status: recordedWord(project.status) as ListedProject["status"],
+    listingTier: recordedWord(project.listingTier) as ListedProject["listingTier"],
+    reward: { ...project.reward, kind: recordedWord(project.reward.kind) as ListedProject["reward"]["kind"], monthlyCapDisplay: recordedText(project.reward.monthlyCapDisplay) },
+    ...(project.securityBounty === undefined ? {} : { securityBounty: { ...project.securityBounty, status: recordedWord(project.securityBounty.status) as SecurityBounty["status"], eligibility: recordedWord(project.securityBounty.eligibility) as SecurityBounty["eligibility"], rewardMode: recordedWord(project.securityBounty.rewardMode) as SecurityBounty["rewardMode"], closesAt: project.securityBounty.closesAt == null ? project.securityBounty.closesAt : recordedText(project.securityBounty.closesAt), funding: { state: recordedWord(project.securityBounty.funding.state) } } }),
+  };
+}
+
 /** @throws {never} */
 export function projectHref(project: Pick<ListedProject, "slug">): string {
   return `/projects/${project.slug}`;
@@ -73,24 +87,26 @@ export function projectHref(project: Pick<ListedProject, "slug">): string {
 
 /** @throws {never} */
 export function offerHref(project: ListedProject): string {
-  return hasBountyOverview(project) ? projectHref(project) : `${projectHref(project)}/security`;
+  const recorded = recordedProject(project);
+  return hasBountyOverview(recorded) ? projectHref(recorded) : `${projectHref(recorded)}/security`;
 }
 
 /** @throws {URIError} */
 export function imageOf(project: ListedProject): string {
   const repository = project.repositories[0];
-  const owner = (repository?.aliases?.at(-1) ?? repository?.id ?? "").split("/")[0] ?? "";
-  return projectImage(project.image ?? "", owner ? `https://avatars.githubusercontent.com/${encodeURIComponent(owner)}?size=96` : "");
+  const alias = repository?.aliases?.map(recordedText).filter((entry) => entry !== "").at(-1);
+  const owner = recordedText((alias ?? recordedText(repository?.id ?? "")).split("/")[0] ?? "");
+  return projectImage(recordedText(project.image ?? ""), owner ? `https://avatars.githubusercontent.com/${encodeURIComponent(owner)}?size=96` : "");
 }
 
 /** @throws {never} */
 export function eligibilityWord(bounty: Pick<SecurityBounty, "eligibility">): string {
-  return bounty.eligibility === "critical-loss-of-funds" ? "Critical" : "Finding";
+  return recordedWord(bounty.eligibility) === "critical-loss-of-funds" ? "Critical" : "Finding";
 }
 
 /** @throws {never} */
 export function bountyFundingLabel(bounty: NonNullable<ListedProject["securityBounty"]>): string {
-  return bountyFundingText(bounty.funding.state === "pledged");
+  return bountyFundingText(recordedWord(bounty.funding.state) === "pledged");
 }
 
 /** @throws {never} */
@@ -114,7 +130,7 @@ function monthAmountDisplay(amount: bigint, asset: ListedProject["rewardAsset"])
 /** @throws {RangeError} */
 function configuredDisplay(project: ListedProject, amount: bigint): string {
   const { reward } = project;
-  const display = amount === reward.monthlyCapMinor && !reward.cycleCaps?.length ? reward.monthlyCapDisplay : monthAmountDisplay(amount, project.rewardAsset);
+  const display = amount === reward.monthlyCapMinor && !reward.cycleCaps?.length ? recordedText(reward.monthlyCapDisplay) : monthAmountDisplay(amount, project.rewardAsset);
   return formatRewardCapDisplay(display, project.rewardAsset);
 }
 
@@ -123,7 +139,7 @@ const compactNumber = new Intl.NumberFormat("en-US", { notation: "compact", maxi
 /** @throws {RangeError} */
 function vaultedDisplay(project: ListedProject, amount: bigint): string {
   const cap = configuredDisplay(project, amount);
-  const kind = project.rewardAsset?.kind;
+  const kind = project.rewardAsset === undefined ? undefined : recordedWord(project.rewardAsset.kind);
   if (kind === "token") return cap.replace(/^[\d,]+(?=\s)/u, (digits) => compactNumber.format(BigInt(digits.replaceAll(",", ""))).toLowerCase());
   if (kind !== undefined && kind !== "stablecoin") return cap;
   if (amount % 1_000_000n !== 0n) return cap;
@@ -132,23 +148,25 @@ function vaultedDisplay(project: ListedProject, amount: bigint): string {
 
 /** @throws {RangeError} */
 export function cardReward(project: ListedProject): CardReward {
-  const bounty = hasProjectCardBounty(project, fromAmount(project.funding.amount)) ? project.securityBounty : undefined;
+  const recorded = recordedProject(project);
+  const bounty = hasProjectCardBounty(recorded, fromAmount(project.funding.amount)) ? recorded.securityBounty : undefined;
   const month = shownMonth(project);
   if (month.tag === "Vaulted") return { amount: bounty ? securityBountyAmountLabel(bounty) : vaultedDisplay(project, month.amount), unit: "/mo", tag: month.tag };
   if (bounty) return { amount: securityBountyAmountLabel(bounty), unit: `/ ${eligibilityWord(bounty)}` };
-  if (project.reward.kind === "external-prize-share") return { amount: "Points", unit: "+ external prize" };
+  if (recordedWord(project.reward.kind) === "external-prize-share") return { amount: "Points", unit: "+ external prize" };
   return { amount: fundingUnverified(project.funding) ? fundingUnverifiedText : "Points only" };
 }
 
 /** @throws {RangeError} */
 export function cardNote(project: ListedProject): string | undefined {
   const budget = project.reward.reviewBudget;
-  return budget && reviewBudgetShown(budget.fundingState === "committed") ? `+${formatRewardMinor(budget.committedMinor)} reviews` : undefined;
+  return budget && reviewBudgetShown(recordedWord(budget.fundingState) === "committed") ? `+${formatRewardMinor(budget.committedMinor)} reviews` : undefined;
 }
 
 /** @throws {never} */
 export function cardShare(project: ListedProject): string | undefined {
-  return shownMonth(project).tag === "Vaulted" || fundingUnverified(project.funding) ? project.shareLine : undefined;
+  const line = project.shareLine === undefined ? "" : recordedText(project.shareLine);
+  return line !== "" && (shownMonth(project).tag === "Vaulted" || fundingUnverified(project.funding)) ? line : undefined;
 }
 
 /** @throws {RangeError} */
@@ -158,7 +176,8 @@ export function cardLines(project: ListedProject): ReadonlyArray<string> {
 
 /** @throws {never} */
 export function ownerDescription({ description, funding, rewardAsset }: Pick<ListedProject, "description" | "funding" | "rewardAsset">): string {
-  return funding.monthlyPool && fundingTag(funding) === "NoTag" ? withoutAmounts(description, rewardAsset?.symbol) : description;
+  const recorded = recordedText(description);
+  return funding.monthlyPool && fundingTag(funding) === "NoTag" ? recordedText(withoutAmounts(recorded, rewardAsset?.symbol === undefined ? undefined : recordedText(rewardAsset.symbol))) : recorded;
 }
 
 /** @throws {never} */
@@ -177,12 +196,16 @@ export function sponsorPoolLine(project: ListedProject): string {
 
 /** @throws {never} */
 export function openOffers(projects: ReadonlyArray<ListedProject>): ListedProject[] {
-  return projects.filter((project) => project.status === "active" && project.held !== true && project.outOfRotation !== true && project.securityBounty !== undefined && securityBountyStatusAt(project.securityBounty) === "open");
+  return projects.filter((project) => {
+    const recorded = recordedProject(project);
+    return recorded.status === "active" && project.held !== true && project.outOfRotation !== true && recorded.securityBounty !== undefined && securityBountyStatusAt(recorded.securityBounty) === "open";
+  });
 }
 
 /** @throws {never} */
 function listingOf(project: Pick<CardProject, "securityBounty"> & { readonly funding: PoolFacts }): ListingFacts {
-  return { securityOpen: project.securityBounty !== undefined && securityBountyStatusAt(project.securityBounty) === "open", pool: project.funding };
+  const bounty = project.securityBounty === undefined ? undefined : { ...project.securityBounty, status: recordedWord(project.securityBounty.status) as SecurityBounty["status"], closesAt: project.securityBounty.closesAt == null ? project.securityBounty.closesAt : recordedText(project.securityBounty.closesAt) };
+  return { securityOpen: bounty !== undefined && securityBountyStatusAt(bounty) === "open", pool: project.funding };
 }
 
 /** @throws {never} */
@@ -199,7 +222,8 @@ const tiers = { featured: "Featured", community: "Community", retired: "Retired"
 
 /** @throws {never} */
 function homeEntry(project: ListedProject): HomeEntry {
-  return { policy: cardPolicy(project, fromAmount(project.funding.amount)), tier: tiers[project.listingTier], pool: project.funding };
+  const recorded = recordedProject(project);
+  return { policy: cardPolicy(recorded, fromAmount(project.funding.amount)), tier: tiers[recorded.listingTier], pool: project.funding };
 }
 
 /** @throws {never} */
@@ -211,27 +235,27 @@ const fundingSection = "funding";
 
 /** @throws {RangeError} */
 function unfundedCardView(project: ListedProject): HomeCardView {
-  const hasVault = (project.escrow?.deployments.length ?? 0) > 0;
+  const hasVault = (project.escrow?.deployments.filter((deployment) => recordedText(deployment.network) !== "").length ?? 0) > 0;
   const text: Record<UnfundedLine, string | undefined> = { ReviewBudgetLine: cardNote(project), FundProjectLine: fundProjectText };
-  const lines = unfundedLines(project.reward.reviewBudget?.fundingState === "committed", hasVault).map((line) => text[line]).filter((line) => line !== undefined);
-  const href = unfundedTarget(hasVault) === "ProjectFundingSection" ? `${projectHref(project)}#${fundingSection}` : projectHref(project);
+  const lines = unfundedLines(recordedWord(project.reward.reviewBudget?.fundingState ?? "") === "committed", hasVault).map((line) => text[line]).filter((line) => line !== undefined);
+  const href = unfundedTarget(hasVault) === "ProjectFundingSection" ? `${projectHref(recordedProject(project))}#${fundingSection}` : projectHref(recordedProject(project));
   return { reward: { amount: unfundedAmountText, tag: "Unfunded" }, lines, href };
 }
 
 /** @throws {RangeError} */
 export function homeCardView(project: ListedProject): HomeCardView {
-  return homeCardLabel(homeEntry(project)) === "UnfundedCard" ? unfundedCardView(project) : { reward: cardReward(project), lines: cardLines(project), href: projectHref(project) };
+  return homeCardLabel(homeEntry(project)) === "UnfundedCard" ? unfundedCardView(project) : { reward: cardReward(project), lines: cardLines(project), href: projectHref(recordedProject(project)) };
 }
 
 /** @throws {never} */
 export function projectsViewAt(address: URL): ProjectsView {
-  return projectsViewOf(address.searchParams.get(projectsParameter) ?? "");
+  return projectsViewOf(recordedText(address.searchParams.get(projectsParameter) ?? ""));
 }
 
 /** @throws {never} */
 export function projectsViewAddress(address: URL, view: ProjectsView): URL {
   const next = new URL(address);
-  const query = projectsViewQuery(view);
+  const query = projectsViewQuery(recordedText(view) as ProjectsView);
   if (query === "") next.searchParams.delete(projectsParameter);
   else next.searchParams.set(projectsParameter, query);
   return next;
@@ -240,8 +264,8 @@ export function projectsViewAddress(address: URL, view: ProjectsView): URL {
 /** @throws {never} */
 function homeCard(project: ListedProject, index: number): HomeCard {
   const amount = shownAmount(homeCardLabel(homeEntry(project)), project.funding);
-  const stablecoin = project.rewardAsset === undefined || project.rewardAsset.kind === "stablecoin";
-  return { group: homeGroup(cardPolicy(project).reward, amount, stablecoin), amount, featured: project.listingTier === "featured", index };
+  const stablecoin = project.rewardAsset === undefined || recordedWord(project.rewardAsset.kind) === "stablecoin";
+  return { group: homeGroup(cardPolicy(recordedProject(project)).reward, amount, stablecoin), amount, featured: recordedWord(project.listingTier) === "featured", index };
 }
 
 /** @throws {never} */
@@ -255,5 +279,5 @@ export function homeProjectOrder<P extends ListedProject>(projects: ReadonlyArra
 /** @throws {never} */
 export function homeSections<P extends ListedProject>(projects: ReadonlyArray<P>, view: ProjectsView): { readonly featured: P[]; readonly community: P[] } {
   const shown = homeProjectOrder(homeProjects(projects, view));
-  return { featured: shown.filter((project) => project.listingTier === "featured"), community: shown.filter((project) => project.listingTier === "community") };
+  return { featured: shown.filter((project) => recordedWord(project.listingTier) === "featured"), community: shown.filter((project) => recordedWord(project.listingTier) === "community") };
 }
