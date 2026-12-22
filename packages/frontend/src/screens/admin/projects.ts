@@ -97,34 +97,38 @@ export function adminHref(projectId: string | null, section: ProjectSection | "f
 
 /** @throws {never} */
 export function projectPresentation(project: AdminProject): Presentation {
-  const { state, decisionRequired } = project.enforcement;
+  const { decisionRequired } = project.enforcement;
+  const state = project.enforcement.state.trim().toLowerCase();
+  const status = project.status.trim().toLowerCase();
   const restricted = state !== "clear";
-  const label = decisionRequired ? "Decision needed" : restricted ? state : project.status;
-  const tone = decisionRequired || state === "banned" ? "Negative" : restricted || project.status !== "active" ? "Caution" : "Positive";
-  const icon = decisionRequired || restricted ? "Alert" : project.status === "active" ? "Check" : "Pause";
+  const label = decisionRequired ? "Decision needed" : restricted ? state : status;
+  const tone = decisionRequired || state === "banned" ? "Negative" : restricted || status !== "active" ? "Caution" : "Positive";
+  const icon = decisionRequired || restricted ? "Alert" : status === "active" ? "Check" : "Pause";
   return { tone, icon, label };
 }
 
 /** @throws {never} */
 export function shownProjects(projects: ReadonlyArray<AdminProject>, selected: string | null, query: string): ReadonlyArray<AdminProject> {
   const needle = query.trim().toLowerCase();
+  const chosen = selected?.trim() ? selected.trim() : null;
   return [...projects]
     .sort((a, b) => Number(b.enforcement.decisionRequired) - Number(a.enforcement.decisionRequired))
-    .filter((project) => (selected ? project.id === selected : `${project.id} ${project.manifest.name} ${project.manifest.repositories.map((repository) => repository.id).join(" ")}`.toLowerCase().includes(needle)));
+    .filter((project) => (chosen ? project.id.trim() === chosen : `${project.id.trim()} ${project.manifest.name.trim()} ${project.manifest.repositories.map((repository) => repository.id.trim()).join(" ")}`.toLowerCase().includes(needle)));
 }
 
 /** @throws {never} */
 export function projectCounts(projects: ReadonlyArray<AdminProject>): { readonly total: number; readonly active: number; readonly review: number } {
-  return { total: projects.length, active: projects.filter((project) => project.status === "active").length, review: projects.filter((project) => project.enforcement.decisionRequired).length };
+  return { total: projects.length, active: projects.filter((project) => project.status.trim().toLowerCase() === "active").length, review: projects.filter((project) => project.enforcement.decisionRequired).length };
 }
 
 /** @throws {never} */
 export function chainOf(network: string): Chain | undefined {
-  return isChain(network) ? network : undefined;
+  const recorded = network.trim().toLowerCase();
+  return isChain(recorded) ? recorded : undefined;
 }
 
 /** @throws {never} */
 export function networkName(network: string): string {
   const chain = chainOf(network);
-  return chain === undefined ? network : CHAIN_NAMES[chain];
+  return chain === undefined ? network.trim() : CHAIN_NAMES[chain];
 }
