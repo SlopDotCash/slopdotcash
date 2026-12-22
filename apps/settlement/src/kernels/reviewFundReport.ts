@@ -13,7 +13,10 @@ const slugPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const sha256Pattern = /^[0-9a-f]{64}$/u;
 const githubIdPattern = /^[1-9][0-9]{0,19}$/u;
 
-const canonicalGithubId = (id: string): boolean => githubIdPattern.test(id) && Number.isSafeInteger(Number(id));
+const canonicalGithubId = (id: string): boolean => githubIdPattern.test(id.trim()) && Number.isSafeInteger(Number(id.trim()));
+
+const recordedSlug = (slug: string): string => slug.trim().toLowerCase();
+const recordedPeriod = (period: string): string => period.trim();
 
 const ReviewFundReceiptStatusSchema = Schema.Literals(["paid", "stopped_at_maintainer_cap", "stopped_at_fund_budget", "excluded"]);
 const ReviewFundPayoutRailStateSchema = Schema.Literals(["pending-reservation", "reserved", "paid"]);
@@ -175,27 +178,34 @@ function decidedInPeriod(periodText: string, decidedAt: string): boolean {
 
 /** @throws {RangeError} */
 export function reviewFundsListPath(projectId: string): string {
-  if (!slugPattern.test(projectId)) throw new RangeError(`Invalid project id "${projectId}"`);
-  return `/api/v1/payments/projects/${projectId}/review-funds`;
+  const recorded = recordedSlug(projectId);
+  if (!slugPattern.test(recorded)) throw new RangeError(`Invalid project id "${projectId}"`);
+  return `/api/v1/payments/projects/${recorded}/review-funds`;
 }
 
 /** @throws {RangeError} */
 export function reviewFundReportPath(projectId: string, fundId: string, period: string, after?: number): string {
-  if (!slugPattern.test(projectId)) throw new RangeError(`Invalid project id "${projectId}"`);
-  if (!slugPattern.test(fundId)) throw new RangeError(`Invalid review fund id "${fundId}"`);
-  if (parsePeriod(period) === undefined) throw new RangeError(`Invalid month "${period}"`);
-  const base = `/api/v1/payments/projects/${projectId}/review-funds/${fundId}/months/${period}`;
+  const recordedProject = recordedSlug(projectId);
+  const recordedFund = recordedSlug(fundId);
+  const recordedMonth = recordedPeriod(period);
+  if (!slugPattern.test(recordedProject)) throw new RangeError(`Invalid project id "${projectId}"`);
+  if (!slugPattern.test(recordedFund)) throw new RangeError(`Invalid review fund id "${fundId}"`);
+  if (parsePeriod(recordedMonth) === undefined) throw new RangeError(`Invalid month "${period}"`);
+  const base = `/api/v1/payments/projects/${recordedProject}/review-funds/${recordedFund}/months/${recordedMonth}`;
   if (after === undefined || after <= 0) return base;
   return `${base}?after=${String(after)}&limit=100`;
 }
 
 /** @throws {RangeError} */
 export function reviewFundReceiptPath(projectId: string, fundId: string, period: string, sequence: number): string {
-  if (!slugPattern.test(projectId)) throw new RangeError(`Invalid project id "${projectId}"`);
-  if (!slugPattern.test(fundId)) throw new RangeError(`Invalid review fund id "${fundId}"`);
-  if (parsePeriod(period) === undefined) throw new RangeError(`Invalid month "${period}"`);
+  const recordedProject = recordedSlug(projectId);
+  const recordedFund = recordedSlug(fundId);
+  const recordedMonth = recordedPeriod(period);
+  if (!slugPattern.test(recordedProject)) throw new RangeError(`Invalid project id "${projectId}"`);
+  if (!slugPattern.test(recordedFund)) throw new RangeError(`Invalid review fund id "${fundId}"`);
+  if (parsePeriod(recordedMonth) === undefined) throw new RangeError(`Invalid month "${period}"`);
   if (!Number.isSafeInteger(sequence) || sequence < 1) throw new RangeError(`Invalid sequence "${String(sequence)}"`);
-  return `/api/v1/payments/projects/${projectId}/review-funds/${fundId}/months/${period}/receipts/${String(sequence)}`;
+  return `/api/v1/payments/projects/${recordedProject}/review-funds/${recordedFund}/months/${recordedMonth}/receipts/${String(sequence)}`;
 }
 
 /** @throws {RangeError} */
@@ -263,7 +273,7 @@ export function computeReportSha256(report: ReviewFundGivingReportPayload): stri
 }
 
 export function computePayoutSourceDigest(fundId: string, period: string, githubUserId: string, grossBase: string, reportSha256: string): string {
-  return sha256Hex(`slop-review-fund-payout-v1\n${fundId}\n${period}\n${githubUserId}\n${grossBase}\n${reportSha256}`);
+  return sha256Hex(`slop-review-fund-payout-v1\n${recordedSlug(fundId)}\n${recordedPeriod(period)}\n${githubUserId.trim()}\n${grossBase.trim()}\n${reportSha256.trim().toLowerCase()}`);
 }
 
 export async function walkGivingReport(input: {
@@ -600,7 +610,8 @@ export function verifyGivingReport(
 }
 
 export function formatFundAmount(baseText: string, decimals: number): string {
-  const parsed = parseBaseUnits(baseText);
-  if (parsed === undefined || !Number.isInteger(decimals) || decimals < 0 || decimals > 36) return baseText;
+  const recorded = baseText.trim();
+  const parsed = parseBaseUnits(recorded);
+  if (parsed === undefined || !Number.isInteger(decimals) || decimals < 0 || decimals > 36) return recorded;
   return formatBaseUnits({ value: parsed, decimals });
 }
