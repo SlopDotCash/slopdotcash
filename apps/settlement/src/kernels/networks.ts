@@ -90,7 +90,8 @@ export function isNetworkKey(value: string): value is NetworkKey {
 
 /** @throws {never} */
 export function networkKeyOf(service: ServiceNetwork): NetworkKey | undefined {
-  return keys.find((key) => NETWORKS[key].service === service);
+  const recorded = service.trim().toLowerCase();
+  return keys.find((key) => NETWORKS[key].service.toLowerCase() === recorded);
 }
 
 export const CHAINS: readonly Chain[] = [...new Set(keys.map((key) => NETWORKS[key].chain))];
@@ -102,7 +103,7 @@ export function isChain(value: string): value is Chain {
 
 /** @throws {never} */
 export function chainFamily(chain: Chain): Family {
-  return chain === "solana" ? "solana" : "evm";
+  return chain.trim().toLowerCase() === "solana" ? "solana" : "evm";
 }
 
 /** @throws {never} */
@@ -112,7 +113,8 @@ export function maxBaseUnitsForChain(chain: Chain): bigint {
 
 /** @throws {never} */
 export function isNativeAssetAddress(chain: Chain, address: string): boolean {
-  return chain === "solana" ? address === SOLANA_NATIVE_ASSET : address === EVM_NATIVE_ASSET;
+  const recorded = address.trim();
+  return chainFamily(chain) === "solana" ? recorded === SOLANA_NATIVE_ASSET : recorded.toLowerCase() === EVM_NATIVE_ASSET;
 }
 
 /** @throws {never} */
