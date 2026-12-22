@@ -582,8 +582,30 @@ listed there. A merged pull request counts once for its author, and a joint
 work unit counts once. Cycle pages, a person's own profile, the journal and
 every allocation are unchanged.
 
+A counted, positive GitHub merge or a reviewed [Tangled merge](../points/tangledAwards.md)
+adds one to the author's merged count, regardless of its size. The latter is
+an evaluated contribution with a ticket record from the project's own copy.
+The reader checks the canonical record URL against the external source ID
+before passing the repository identifier to the model. Admission of the
+merge stays with the reviewed award. Other evaluations do not add a merge.
+
 ```quint
 type MonthMeasure = ShareOfWork | MergedPullRequests
+pure val charterCopy = "did:plc:g4d6talndgqrt5rwhbehx3cs"
+pure val slopCopy = "did:plc:zanpqzmsxihrkt4m5cjocoxy"
+pure def monthlyMergeCount(category: str, earned: int, counted: bool, projectId: str, ticketRepo: str): int =
+  val ownCopy = (projectId == "charter" and ticketRepo == charterCopy)
+    or (projectId == "slopdotcash" and ticketRepo == slopCopy)
+  if (counted and earned > 0 and (category == "merged-pull-request"
+    or (category == "evaluated-contribution" and ownCopy))) 1 else 0
+pure def lawOnlyCountedMergesAddOne(earned: int, counted: bool): bool =
+  val expected = if (counted and earned > 0) 1 else 0
+  monthlyMergeCount("merged-pull-request", earned, counted, "other", "") == expected
+    and monthlyMergeCount("evaluated-contribution", earned, counted, "charter", charterCopy) == expected
+    and monthlyMergeCount("evaluated-contribution", earned, counted, "slopdotcash", slopCopy) == expected
+    and monthlyMergeCount("evaluated-contribution", earned, counted, "slopdotcash", charterCopy) == 0
+    and monthlyMergeCount("evaluated-contribution", earned, counted, "charter", "") == 0
+    and monthlyMergeCount("substantive-review", earned, counted, "charter", charterCopy) == 0
 pure def monthMeasure(shownPool: PoolDisplay): MonthMeasure =
   if (shownPool == PoolFunded) ShareOfWork else MergedPullRequests
 pure def shareBasisPoints(earned: int, monthTotal: int): int =

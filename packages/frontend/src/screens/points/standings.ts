@@ -1,6 +1,8 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A project's month shows shares while funded and merged pull requests otherwise"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"; spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A project's month shows shares while funded and merged pull requests otherwise"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"
+import { runningSha256 } from "@repo/platform/digest";
 import { parsePeriod } from "@repo/settlement/kernels/calendar";
-import type { StandingEntry } from "../../../gen/frontend__projections.ts";
+import * as Hex from "effect/encoding/Hex";
+import { monthlyMergeCount, type StandingEntry } from "../../../gen/frontend__projections.ts";
 import { publicStandings, standingsFor } from "../../projections/standings.ts";
 import type { DatedAward } from "../../projections/profile.ts";
 
@@ -56,7 +58,6 @@ export type Period = "month" | "lifetime";
 export type Measure = "points" | "merged";
 
 const penalty = "slopbot-penalty";
-const mergedPull = "merged-pull-request";
 const acceptedWork = new Set(["merged-pull-request", "trace-doubling", "resolved-issue", "material-test-change", "substantive-review", "evaluated-contribution"]);
 
 /** @throws {never} */
@@ -64,19 +65,19 @@ function counted(row: JournalRow): boolean {
   return row.award.amount === 0 ? row.decision?.sourceId.startsWith("value:") === true : row.award.category !== penalty;
 }
 
-const tangledCopies: Readonly<Record<string, string>> = { charter: "did:plc:g4d6talndgqrt5rwhbehx3cs", slopdotcash: "did:plc:zanpqzmsxihrkt4m5cjocoxy" };
-const tangledTicket = /^at:\/\/(did:plc:[a-z2-7]{24})\/org\.tangled\.track\.ticket\/([1-9][0-9]*)$/u;
+const tangledTicket = /^https:\/\/api\.tangled\.org\/xrpc\/org\.tangled\.track\.getTicket\?uri=at:%2F%2F(did:plc:[a-z2-7]{24})%2Forg\.tangled\.track\.ticket%2F([1-9][0-9]*)$/u;
 
 /** @throws {never} */
-function tangledMerged(row: JournalRow): boolean {
-  const { category, amount, projectId, sourceUrl } = row.award;
-  if (category !== "evaluated-contribution" || amount <= 0 || sourceUrl === undefined) return false;
-  const parsed = URL.parse(sourceUrl);
-  if (parsed === null || parsed.protocol !== "https:" || parsed.hostname !== "api.tangled.org" || parsed.username !== "" || parsed.password !== "" || parsed.port !== "" || parsed.pathname !== "/xrpc/org.tangled.track.getTicket" || parsed.hash !== "") return false;
-  const params = [...parsed.searchParams.keys()];
-  const ticket = tangledTicket.exec(parsed.searchParams.get("uri") ?? "");
-  const identity = row.decision?.sourceId;
-  return params.length === 1 && params[0] === "uri" && ticket !== null && tangledCopies[projectId] === ticket[1] && (identity === undefined || !identity.startsWith("award_tangled_") || identity === `award_tangled_${projectId}_${ticket[2]}`);
+function ticketRepository({ award, decision }: JournalRow): string {
+  const { sourceUrl, sourceId, projectId } = award;
+  if (sourceUrl === undefined || sourceId === undefined) return "";
+  const ticket = tangledTicket.exec(sourceUrl);
+  if (ticket === null) return "";
+  const identity = decision?.sourceId;
+  if (identity?.startsWith("award_tangled_") && identity !== `award_tangled_${projectId}_${ticket[2]}`) return "";
+  const digest = runningSha256();
+  digest.update(new TextEncoder().encode(sourceUrl));
+  return sourceId === `external-${Hex.encode(digest.finish())}` ? (ticket[1] ?? "") : "";
 }
 
 const reviewPath = /^\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]*)$/iu;
@@ -186,9 +187,10 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
     else if (acceptedWork.has(category) && countedAwardKeys.has(row.award.key)) bucket.earned = exact(bucket.earned + amount);
     if (acceptedWork.has(category) && countedAwardKeys.has(row.award.key)) bucket.credit = exact(bucket.credit + amount);
     credits.set(key, bucket);
-    if (((category === mergedPull && amount > 0) || tangledMerged(row)) && countedAwardKeys.has(row.award.key)) {
+    const merges = monthlyMergeCount(category, amount, countedAwardKeys.has(row.award.key), project, ticketRepository(row));
+    if (merges > 0) {
       const pull = pulls.get(`${actor.id}\0${period}`) ?? { actorId: actor.id, period, count: 0 };
-      pull.count += 1;
+      pull.count += merges;
       pulls.set(`${actor.id}\0${period}`, pull);
     }
     if (amount !== 0 && (category === penalty || countedAwardKeys.has(row.award.key))) awards.set(actor.id, [...(awards.get(actor.id) ?? []), { occurredAt, amount }]);
