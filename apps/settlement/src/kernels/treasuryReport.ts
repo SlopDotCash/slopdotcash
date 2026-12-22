@@ -163,8 +163,11 @@ export function reportProjects(registry: Registry, poolFunding: unknown): readon
 }
 
 /** @throws {never} */
+const recordedSlug = (slug: string): string => slug.trim().toLowerCase();
+const recordedText = (text: string): string => text.trim();
+
 function depositsPath(project: string, before?: string): string {
-  return `/api/v1/payments/projects/${encodeURIComponent(project)}/deposits${before === undefined ? "" : `?before=${encodeURIComponent(before)}`}`;
+  return `/api/v1/payments/projects/${encodeURIComponent(recordedSlug(project))}/deposits${before === undefined ? "" : `?before=${encodeURIComponent(recordedText(before))}`}`;
 }
 
 /** @throws {never} */
@@ -174,7 +177,8 @@ function coveredFrom(registry: Registry, reported: Period): number {
 }
 
 /** @throws {RangeError} */
-function depositTime(project: string, depositedAt: string): number {
+function depositTime(project: string, rawDepositedAt: string): number {
+  const depositedAt = recordedText(rawDepositedAt);
   const millis = Date.parse(depositedAt);
   const time = Math.floor(millis / 1000);
   if (!Number.isSafeInteger(time) || new Date(millis).toISOString() !== depositedAt) throw new RangeError(`a deposit of ${project} has no valid time`);
@@ -182,9 +186,33 @@ function depositTime(project: string, depositedAt: string): number {
 }
 
 /** @throws {Error} */
+function recordedDepositPage(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null) return raw;
+  const page = raw as Record<string, unknown>;
+  return {
+    ...page,
+    projectId: typeof page.projectId === "string" ? recordedSlug(page.projectId) : page.projectId,
+    deposits: Array.isArray(page.deposits)
+      ? page.deposits.map((deposit) => {
+          if (typeof deposit !== "object" || deposit === null) return deposit;
+          const recorded = deposit as Record<string, unknown>;
+          return {
+            ...recorded,
+            id: typeof recorded.id === "string" ? recordedText(recorded.id) : recorded.id,
+            network: typeof recorded.network === "string" ? recordedSlug(recorded.network) : recorded.network,
+            depositor: typeof recorded.depositor === "string" ? recordedText(recorded.depositor) : recorded.depositor,
+            amountBase: typeof recorded.amountBase === "string" ? recordedText(recorded.amountBase) : recorded.amountBase,
+            assetAddress: typeof recorded.assetAddress === "string" ? recordedText(recorded.assetAddress) : recorded.assetAddress,
+            depositedAt: typeof recorded.depositedAt === "string" ? recordedText(recorded.depositedAt) : recorded.depositedAt,
+          };
+        })
+      : page.deposits,
+  };
+}
+
 function depositPage(project: string, raw: unknown): DepositPage {
-  const page = Schema.decodeUnknownSync(DepositPage)(raw);
-  if (page.projectId !== project) throw new RangeError(`the deposits of ${project} came back as ${page.projectId}`);
+  const page = Schema.decodeUnknownSync(DepositPage)(recordedDepositPage(raw));
+  if (page.projectId !== recordedSlug(project)) throw new RangeError(`the deposits of ${project} came back as ${page.projectId}`);
   if (!Number.isSafeInteger(page.total) || page.total < page.deposits.length || page.deposits.length > fundersPage) throw new RangeError(`the deposits of ${project} came back with a page or count the funders read never answers`);
   return page;
 }
@@ -197,27 +225,30 @@ function nextBefore(project: string, page: DepositPage, from: number): string | 
 
 /** @throws {Error} */
 export async function walkDeposits(input: { readonly registry: Registry; readonly month: Period; readonly projectId: string; readonly read: (path: string) => Promise<unknown> }): Promise<ProjectDeposits> {
+  const projectId = recordedSlug(input.projectId);
   const from = coveredFrom(input.registry, input.month);
   const seen = new Set<string>();
   const pages: unknown[] = [];
   let before: string | undefined;
   do {
-    if (pages.length === maxDepositPages) throw new RangeError(`the deposits of ${input.projectId} run past ${String(maxDepositPages)} pages`);
-    const raw = await input.read(depositsPath(input.projectId, before));
+    if (pages.length === maxDepositPages) throw new RangeError(`the deposits of ${projectId} run past ${String(maxDepositPages)} pages`);
+    const raw = await input.read(depositsPath(projectId, before));
     pages.push(raw);
-    before = nextBefore(input.projectId, depositPage(input.projectId, raw), from);
-    if (before !== undefined && seen.has(before)) throw new RangeError(`the deposits of ${input.projectId} did not move past ${before}`);
+    before = nextBefore(projectId, depositPage(projectId, raw), from);
+    if (before !== undefined && seen.has(before)) throw new RangeError(`the deposits of ${projectId} did not move past ${before}`);
     if (before !== undefined) seen.add(before);
   } while (before !== undefined);
-  return { projectId: input.projectId, pages };
+  return { projectId, pages };
 }
 
 /** @throws {never} */
 function pricedMicro(deposit: { readonly network: string; readonly assetAddress: string; readonly assetDecimals: number; readonly amountBase: string }): number | undefined {
-  if (!isNetworkKey(deposit.network) || deposit.assetDecimals !== 6) return undefined;
-  const asset = walletKey(deposit.assetAddress);
-  const reference = NETWORKS[deposit.network].assets.some((known) => known.decimals === 6 && known.address === asset);
-  const value = baseUnits.test(deposit.amountBase) ? Number(deposit.amountBase) : Number.NaN;
+  const network = recordedSlug(deposit.network);
+  if (!isNetworkKey(network) || deposit.assetDecimals !== 6) return undefined;
+  const asset = walletKey(recordedText(deposit.assetAddress));
+  const reference = NETWORKS[network].assets.some((known) => known.decimals === 6 && known.address === asset);
+  const amountBase = recordedText(deposit.amountBase);
+  const value = baseUnits.test(amountBase) ? Number(amountBase) : Number.NaN;
   return reference && Number.isSafeInteger(value) ? value : undefined;
 }
 
@@ -235,10 +266,20 @@ export function treasuryReport(input: { readonly registry: Registry; readonly mo
     if (last.deposits.length < fundersPage && listed.size !== last.total) throw new RangeError(`the deposits of ${read.projectId} were cut short`);
     for (const deposit of listed.values()) {
       const amount = pricedMicro(deposit);
-      deposits.push({ project: read.projectId, month: periodContaining(depositTime(read.projectId, deposit.depositedAt)), depositor: walletKey(deposit.depositor), micro: amount ?? 0, priced: amount !== undefined });
+      deposits.push({ project: recordedSlug(read.projectId), month: periodContaining(depositTime(read.projectId, deposit.depositedAt)), depositor: walletKey(recordedText(deposit.depositor)), micro: amount ?? 0, priced: amount !== undefined });
     }
   }
-  const index = Schema.decodeUnknownSync(CycleIndexFile)(input.cycleIndex);
+  const rawIndex = Schema.decodeUnknownSync(CycleIndexFile)(input.cycleIndex);
+  const index = {
+    generatedAt: recordedText(rawIndex.generatedAt),
+    cycles: rawIndex.cycles.map((cycle) => ({
+      projectId: recordedSlug(cycle.projectId),
+      cycleId: recordedText(cycle.cycleId),
+      kind: cycle.kind.trim().toLowerCase().replace(/[ _]/gu, "-"),
+      approvedAt: cycle.approvedAt === null ? null : recordedText(cycle.approvedAt),
+      reward: { approvedMinor: recordedText(cycle.reward.approvedMinor), paidMinor: recordedText(cycle.reward.paidMinor) },
+    })),
+  };
   const seenCycles = new Set<string>();
   const awards: Award[] = index.cycles.flatMap((cycle) => {
     const period = parsePeriod(cycle.cycleId);
