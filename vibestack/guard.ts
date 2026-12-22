@@ -273,11 +273,374 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface LoadSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+  slashFileShort?: string;
+  slashFileLong?: string[];
+  unlessLong?: string[];
+  operandParent?: number;
+  operandFallback?: number[];
+  stripFileUrl?: boolean;
+  minOperands?: number;
+  suppressShorts?: string;
+  suppressWords?: string[];
+  suppressSubs?: string[];
+  unlessShorts?: string;
+  filesUnlessLong?: string[];
+  filesUnlessShorts?: string;
+  filesUnlessOperands?: boolean;
+  operandFile?: number;
+  operandFileOptional?: number;
+  operandLast?: boolean;
+  operandFileSkipOps?: boolean;
+  extractOps?: boolean;
+  suppressFirstOperandOps?: string;
+  operandUnlessExplicit?: boolean;
+  slashOut?: string[];
+  requireLong?: string[];
+  derived?: { flag?: string; words?: string[]; ext?: string; strip?: boolean; sourceDir?: boolean; lastSegment?: boolean; only?: string[]; single?: boolean };
+  derivedUnlessExplicit?: boolean;
+  derivedUnlessNames?: string[];
+  derivedUnlessLong?: string[];
+  derivedFallback?: string[];
+  operandDirUnlessLong?: string[];
+  alsoFiles?: string[];
+  operandOrLong?: string[];
+  requireWords?: string[];
+  suppressOperands?: string[];
+  conditionalOut?: { name: string; whenLong?: string; whenShort?: string }[];
+  outSuffix?: string[];
+  equalsAfter?: { word: string; prefixes: string[] }[];
+  flagFiles?: Record<string, string[]>;
+}
+
+interface LoadSpec {
+  subs: Record<string, LoadSub>;
+  multiOut?: string[];
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const loadTable = (spec: LoadSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const LOAD: Record<string, LoadSpec> = Object.assign(Object.create(null), {
+  "plow": {"subs":{"":{"outLong":["output-errors"],"conditionalOut":[{"name":"history-dir","whenLong":"history"}]}},"valueShorts":"cdibTm"},
+  "fortio": {"subs":{"load":{"multiOut":["json"]},"server":{},"curl":{},"report":{}},"valueShorts":"ctnpHs","multiValues":["qps","payload","payload-file","content-type","grpc-method","labels","offset"]},
+  "ghz": {"subs":{"":{"outShort":"o","outLong":["output"]}},"valueShorts":"dDmMOcnrz"},
+  "slowhttptest": {"subs":{"":{"outShort":"o","outSuffix":[".html",".csv"],"files":["."],"filesUnlessShorts":"o","requireWords":["-g"]}},"valueShorts":"abcdefiklmnprstuvwxyz"},
+  "h2load": {"subs":{"":{"outLong":["log-file","output-file"]}},"valueShorts":"nctimfwHpdrD"},
+  "nghttpx": {"subs":{"":{"outLong":["accesslog-file","errorlog-file","frontend-http2-dump-request-header"]}},"valueShorts":"bLfn"},
+  "sockperf": {"subs":{"ping-pong":{"outLong":["full-log"]},"pp":{"outLong":["full-log"]},"throughput":{"outLong":["full-log"]},"tp":{"outLong":["full-log"]},"under-load":{"outLong":["full-log"]},"ul":{"outLong":["full-log"]},"playback":{"outLong":["full-log"]},"pb":{"outLong":["full-log"]},"server":{},"sr":{}},"valueShorts":"ipmtfF"},
+  "sysbench": {"subs":{"fileio":{"files":["."],"requireWords":["prepare"]},"cpu":{},"memory":{},"threads":{},"mutex":{}}},
+  "stress-ng": {"subs":{"":{"outLong":["yaml","log-file"],"conditionalOut":[{"name":"temp-path","whenLong":"hdd"}]}},"valueShorts":"dl"},
+  "fl-build-report": {"subs":{"":{"outShort":"o","files":["."],"filesUnlessShorts":"o","requireWords":["--html"]}}},
+  "fl-run-test": {"subs":{"":{"outLong":["dump-directory"]}},"valueShorts":"umMe"},
+  "iperf": {"subs":{"":{"outShort":"o","outLong":["output"]}},"valueShorts":"cbfilptwBM"},
+  "iperf2": {"subs":{"":{"outShort":"o","outLong":["output"]}},"valueShorts":"cbfilptwBM"},
+  "memtier_benchmark": {"subs":{"":{"outShort":"o","outLong":["out-file","json-out-file","client-stats"]}},"valueShorts":"spaPxdctn"},
+  "cassandra-stress": {"subs":{"write":{"equalsAfter":[{"word":"-log","prefixes":["file=","hdrfile=","query-log-file="]},{"word":"-graph","prefixes":["file="]}]},"read":{"equalsAfter":[{"word":"-log","prefixes":["file=","hdrfile=","query-log-file="]},{"word":"-graph","prefixes":["file="]}]},"mixed":{"equalsAfter":[{"word":"-log","prefixes":["file=","hdrfile=","query-log-file="]},{"word":"-graph","prefixes":["file="]}]},"counter_write":{"equalsAfter":[{"word":"-log","prefixes":["file=","hdrfile=","query-log-file="]},{"word":"-graph","prefixes":["file="]}]},"counter_read":{"equalsAfter":[{"word":"-log","prefixes":["file=","hdrfile=","query-log-file="]},{"word":"-graph","prefixes":["file="]}]},"user":{"equalsAfter":[{"word":"-log","prefixes":["file=","hdrfile=","query-log-file="]},{"word":"-graph","prefixes":["file="]}]},"print":{},"help":{},"version":{}}},
+  "flent": {"subs":{"":{"outShort":"o","outLong":["output","data-dir"],"files":["."],"filesUnlessLong":["data-dir","output","input"],"filesUnlessShorts":"oi","suppressWords":["--list-tests","--list-plots"]}},"valueShorts":"HltfpDibBr"},
+  "iozone": {"subs":{"":{"outShort":"bf","files":["iozone.tmp"],"filesUnlessShorts":"f"}},"valueShorts":"srilungFq"},
+  "geekbench6": {"subs":{"":{"outLong":["save","export-csv","export-html","export-json","export-text"]}}},
+  "geekbench5": {"subs":{"":{"outLong":["save","export-csv","export-html","export-json","export-text"]}}},
+  "banff": {"subs":{"":{"outLong":["save","export-csv","export-html","export-json","export-text"]}}},
+});
+
+const LOAD_VALUE_LONGS = new Set(["accesslog-file", "accesslog-format", "alpn-list", "authenticate", "backend", "bandwidth", "batch-file", "batch-name", "bind", "body", "call", "ciphers", "client-stats", "clients", "command", "concurrency", "conf", "config", "connections", "content", "cpu", "cpu-method", "data", "data-dir", "data-file", "data-import", "data-size", "debug-level", "dump-directory", "duration", "errorlog-file", "export-csv", "export-html", "export-json", "export-text", "file-block-size", "file-num", "file-test-mode", "file-total-size", "format", "frontend", "frontend-http2-dump-request-header", "full-log", "hdd", "hdr-file-prefix", "header", "history-dir", "host", "input", "input-file", "interval", "json-out-file", "key-maximum", "key-minimum", "key-prefix", "label", "length", "listen", "load", "log-file", "log-level", "loop-number", "max-concurrent-streams", "max-frame-size", "metadata", "metadata-file", "method", "mps", "msg-size", "no-tls-proto", "out-file", "output", "output-errors", "output-file", "playback", "plot", "port", "proto", "protocol", "protoset", "qlog-file-base", "rate", "ratio", "rcfile", "receiver-affinity", "regex", "requests", "rps", "run-count", "save", "sender-affinity", "server", "sleep-time-max", "sleep-time-min", "srv-num", "temp-path", "threads", "time", "timeout", "timing-script-file", "title", "title-extra", "total", "unlock", "url", "vm", "vm-bytes", "warm-up-time", "window", "window-bits", "yaml"]);
+const LOAD_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only", "readonly", "read-only", "no-write", "stdout", "noop", "preview", "draft", "simulate"]);
+
+interface LoadLoad {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function loadLoad(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): LoadLoad {
+  const load: LoadLoad = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = load.opts.get(name) ?? [];
+    list.push(value);
+    load.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { load.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { load.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (LOAD_VALUE_LONGS.has(name) && args[i + 1] !== undefined && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))) put(name, args[++i]!);
+      else load.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].sort((a, b) => b.length - a.length).find((name) =>
+      body === name || body.startsWith(name + "=") || body.startsWith(name + ":") || (name.length >= 2 && body.startsWith(name)));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else load.flags.add(letter);
+        break;
+      }
+      load.flags.add(letter);
+    }
+  }
+  return load;
+}
+
+const loadLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|:memory:|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^:\d+$/.test(target) && !/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function loadFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(loadLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function loadWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (args.includes("-help") || args.includes("-h") || args.includes("--help")) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? loadWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(LOAD, args[at]!) ? loadWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(LOAD, word) || (args[i + 1] !== undefined && Object.hasOwn(LOAD, word + " " + args[i + 1]))));
+    return at === -1 ? [] : loadWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(LOAD, args[1]) ? loadWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = {};
+    const module = modules[args[1]!];
+    return module ? loadWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(LOAD, word) || (args[i + 1] !== undefined && Object.hasOwn(LOAD, word + " " + args[i + 1]))));
+    return at === -1 ? [] : loadWrites(args.slice(at));
+  }
+  if (/^(?:yarn|bun)$/.test(verb) && args[0] && Object.hasOwn(LOAD, args[0])) {
+    return loadWrites(args.slice(0));
+  }
+  const verbSpec = Object.hasOwn(LOAD, verb) ? LOAD[verb]! : undefined;
+  const shortsOf = (spec: LoadSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "") + (sub.slashFileShort ?? "")).join("");
+  const multiOf = (spec: LoadSpec | undefined) => [...(spec?.multiOut ?? []), ...Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? [])];
+  const first = loadLoad(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(LOAD, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(LOAD, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(LOAD, key) ? LOAD[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const load = loadLoad(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = load.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...load.long].some((name) => LOAD_SUPPRESS.has(name))) return [];
+  const values = (name: string) => load.opts.get(name) ?? [];
+  const hasShort = (letter: string) => load.flags.has(letter) || values(letter).length > 0;
+  const hasLong = (name: string) => load.long.has(name) || values(name).length > 0;
+  if ((sub.suppressSubs ?? []).includes(named ?? "")) return [];
+  if ((sub.suppressWords ?? []).some((word) => args.includes(word))) return [];
+  if ([...(sub.suppressShorts ?? "")].some(hasShort)) return [];
+  if ([...(sub.unlessShorts ?? "")].some(hasShort)) return [];
+  if ((sub.unlessLong ?? []).some(hasLong)) return [];
+  if (sub.requireLong && !sub.requireLong.some(hasLong)) return [];
+  if (sub.minOperands !== undefined && operands.length < sub.minOperands) return [];
+  if ((sub.suppressOperands ?? []).includes(operands[0] ?? "")) return [];
+  if (sub.requireWords && !sub.requireWords.some((word) => args.includes(word))) return [];
+  if (sub.operandOrLong && operands.length === 0 && !sub.operandOrLong.some(hasLong)) return [];
+  if ((sub.unlessLong ?? []).some((name) => load.long.has(name) || values(name).length)) return [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  const expand = (vals: string[]) => sub.outSuffix ? vals.flatMap((value) => sub.outSuffix!.map((suffix) => value + suffix)) : vals;
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, expand(values(name)));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, expand(values(letter)));
+  for (const name of [...(sub.multiOut ?? []), ...(spec.multiOut ?? [])]) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  for (const letter of sub.slashFileShort ?? "") {
+    for (const value of values(letter)) {
+      const parts = value.split("/");
+      if (parts.length >= 3) addExplicit(letter, [parts.slice(2).join("/")]);
+    }
+  }
+  for (const name of sub.slashFileLong ?? []) {
+    for (const value of values(name)) {
+      const parts = value.split("/");
+      if (parts.length >= 3) addExplicit(name, [parts.slice(2).join("/")]);
+    }
+  }
+  for (const prefix of [...(sub.slashOut ?? [])].sort((a, b) => b.length - a.length)) {
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i]!;
+      if (!word.startsWith(prefix)) continue;
+      if (sub.slashOut!.some((other) => other.length > prefix.length && word.startsWith(other))) continue;
+      const tail = word.slice(prefix.length);
+      if (tail && !/^[:=]/.test(tail)) continue;
+      const rest = tail.replace(/^[:=]/, "");
+      const value = rest || args[i + 1];
+      if (value !== undefined) addExplicit(prefix, [value]);
+    }
+  }
+  for (const spec of sub.equalsAfter ?? []) {
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] !== spec.word) continue;
+      for (let j = i + 1; j < args.length && !args[j]!.startsWith("-"); j++) {
+        const prefix = spec.prefixes.find((name) => args[j]!.startsWith(name));
+        if (prefix) addExplicit(spec.word, [args[j]!.slice(prefix.length)]);
+      }
+    }
+  }
+  for (const cond of sub.conditionalOut ?? []) {
+    const active = (cond.whenLong !== undefined && hasLong(cond.whenLong)) ||
+      (cond.whenShort !== undefined && hasShort(cond.whenShort));
+    if (active && values(cond.name).length) addExplicit(cond.name, values(cond.name));
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = explicit.map((target) => sub.stripFileUrl ? target.replace(/^file:\/\//, "") : target);
+  const filesSuppressed = (sub.derived?.flag !== undefined && hasShort(sub.derived.flag)) ||
+    (sub.derived?.words ?? []).some((word) => args.includes(word)) ||
+    (sub.filesUnlessLong ?? []).some(hasLong) ||
+    [...(sub.filesUnlessShorts ?? "")].some(hasShort) ||
+    (sub.filesUnlessOperands === true && operands.length > 0);
+  if (sub.files && !overridden && !filesSuppressed) targets.push(...sub.files);
+  if (sub.alsoFiles) targets.push(...sub.alsoFiles);
+  for (const [letter, files] of Object.entries(sub.flagFiles ?? {})) {
+    if (hasShort(letter)) targets.push(...files);
+  }
+  if (sub.operandFallback) {
+    const operand = sub.operandFallback.map((at) => operands[at]).find((value) => value !== undefined);
+    if (!loadLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandParent !== undefined) {
+    const operand = operands[sub.operandParent];
+    if (!loadLiteral(operand)) return [];
+    const slash = operand.replace(/\/+$/, "").lastIndexOf("/");
+    targets.push(slash === -1 ? "." : operand.slice(0, slash) || "/");
+  }
+  if (sub.operandDir !== undefined && !overridden && !(sub.operandDirUnlessLong ?? []).some(hasLong)) {
+    const operand = operands[sub.operandDir];
+    if (operand !== undefined) {
+      if (!loadLiteral(operand)) return [];
+      for (const file of sub.files ?? []) {
+        const at = targets.indexOf(file);
+        if (at !== -1) targets[at] = file === "." ? operand : operand.replace(/\/+$/, "") + "/" + file;
+      }
+    }
+  }
+  const opsLike = (word: string | undefined): word is string =>
+    word !== undefined && /^[a-zA-Z0-9]+$/.test(word) && /[cdmqp rtu xi]/.test(word.replace(/ /g, ""));
+  if (sub.suppressFirstOperandOps && opsLike(operands[0]) &&
+      [...sub.suppressFirstOperandOps].some((letter) => operands[0]!.includes(letter))) return [];
+  if (!(sub.operandUnlessExplicit && explicitNames.size > 0)) {
+    if (sub.operandFileSkipOps) {
+      if (sub.extractOps && opsLike(operands[0]) && operands[0]!.includes("x")) targets.push(".");
+      else {
+        const operand = operands[opsLike(operands[0]) ? 1 : 0];
+        if (!loadLiteral(operand)) return [];
+        targets.push(operand);
+      }
+    } else if (sub.operandFile !== undefined) {
+      const operand = operands[sub.operandFile];
+      if (!loadLiteral(operand)) return [];
+      targets.push(operand);
+    } else if (sub.operandLast) {
+      const operand = operands.at(-1);
+      if (!loadLiteral(operand)) return [];
+      targets.push(operand);
+    }
+  }
+  if (sub.operandFileOptional !== undefined) {
+    const operand = operands[sub.operandFileOptional];
+    if (loadLiteral(operand)) targets.push(operand);
+  }
+  const derivedExplicit = sub.derivedUnlessNames
+    ? sub.derivedUnlessNames.some((name) => explicitNames.has(name))
+    : sub.derivedUnlessExplicit === true && explicitNames.size > 0;
+  if (sub.derived && !derivedExplicit &&
+      !(sub.derivedUnlessLong ?? []).some(hasLong)) {
+    const derived = sub.derived;
+    const active = (derived.flag === undefined && derived.words === undefined) ||
+      (derived.flag !== undefined && hasShort(derived.flag)) ||
+      (derived.words ?? []).some((word) => args.includes(word));
+    if (active && (!derived.single || operands.length === 1)) {
+      const before = targets.length;
+      for (const operand of operands) {
+        if (operand === "..." || operand === "./...") continue;
+        const ext = operand.includes(".") ? operand.split(".").at(-1)! : "";
+        if (derived.only && !derived.only.includes(ext)) continue;
+        let base = derived.lastSegment ? operand.replace(/\/+$/, "").split("/").at(-1)! : operand.split("/").at(-1)!;
+        if (base === "." || base === ".." || base === "") { targets.push("."); continue; }
+        if (derived.strip && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
+        const name = base + (derived.ext ?? "");
+        if (derived.sourceDir && operand.includes("/")) {
+          const dir = operand.slice(0, operand.lastIndexOf("/"));
+          targets.push(dir === "" ? "/" + name : dir + "/" + name);
+        } else targets.push(name);
+      }
+      if (targets.length === before && sub.derivedFallback && operands.length === 0) targets.push(...sub.derivedFallback);
+    } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+      targets.push(...sub.derivedFallback);
+    }
+  } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+    targets.push(...sub.derivedFallback);
+  }
+  return loadFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...loadWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
