@@ -547,6 +547,42 @@ layer(Layer.mergeAll(BundledLive, FeeWorldLive), { excludeTestServices: true, ti
     try ran(running, at.third)
     try same({ before, after: try bridges }, { before: [], after: [["bridge", "base", "dry_run", "quoted", "60000000"]] })
   }))
+
+  it.effect(`A project token no owner listed spends no gas even while its vault is recorded, a listed token whose mined approval records another allowance settles as failed with its actual fee, and the next listed token still converts (spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/conversion.md, "Only a finalized receipt of one of the row's own attempts settles it")`, () => Effect.scoped(effect {
+    const { base } = try FeeWorld
+    const wallet = try walletAt(2)
+    const token = base.shortAllowanceToken
+    try minted(token, wallet.address, quotable)
+    const running = try converter(baseVars(wallet.address, base.chain.url, [], { FEE_CONVERTER_MODE: "live", FEE_WALLET_KEY_BASE: wallet.key, FEE_READY: `base:${wallet.address}` }))
+    const manifest = JSON.stringify({ id: "unlisted", status: "paused", rewardAsset: { network: "base", kind: "token", address: token }, escrow: { deployments: [{ network: "base-mainnet", chain: "base", vault: "0x4444444444444444444444444444444444444444", asset: token }] } })
+    const stored = [manifest, "a".repeat(64), "2026-11-20T00:00:00.000Z"] as const
+    try promise(() => execute(running, "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('unlisted', 1, ?, ?, 'seed', ?)", ...stored))
+    try promise(() => execute(running, "INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('unlisted', 'paused', 1, ?, ?, ?, ?)", ...stored, stored[2]))
+    try promise(() => finalize(base.chain))
+    try ran(running, at.recovery)
+    const unlisted = [(try rowsOf(running)).map(outline), (try chainFacts(wallet.address, token)).nonce]
+
+    try rerun(running, { FEE_CONVERTER_ALLOWLIST: JSON.stringify({ base: [token] }) }, [], at.second)
+    try promise(() => finalize(base.chain))
+    try minted(base.feeToken, wallet.address, received)
+    try promise(() => finalize(base.chain))
+    try rerun(running, { FEE_CONVERTER_ALLOWLIST: JSON.stringify({ base: [base.feeToken] }) }, [], at.third)
+    const db = try promise(() => database(running.mf, converterBinding))
+    const open = try promise(() => db.prepare("SELECT count(*) AS count FROM fee_native_gas WHERE state = 'signed' AND actual_wei IS NULL AND nonce = 0").all())
+    const settled = (try rowsOf(running)).filter((row) => row.token === token).map(outline)
+    try promise(() => finalize(base.chain))
+    try ran(running, at.fourth)
+    try promise(() => finalize(base.chain))
+    try ran(running, "2026-11-23T13:00:00.000Z")
+    const listed = (try rowsOf(running)).filter((row) => row.token === base.feeToken).map((row) => [row.kind, row.state])
+
+    try same({ unlisted, settled, open: open.results[0]?.count, listed }, {
+      unlisted: [[], 0n],
+      settled: [["approval", "base", "live", "failed", quotable.toString()]],
+      open: 0,
+      listed: [["approval", "finalized"], ["conversion", "finalized"]],
+    })
+  }))
 })
 
 const administrator = "7"
