@@ -5,6 +5,8 @@ import { Session } from "../../session/session.vibe"
 
 export const projectReplyLimitBytes = 2_097_152
 
+export const projectDeadlineMs = 60_000
+
 export const editorAccountChanged = "Your account changed. Review this project with your current account."
 
 export error EditorAccountChanged { message: string }
@@ -29,7 +31,7 @@ export interface ProjectRevision {
 }
 
 function options(expectedActor: string) {
-  return { limitBytes: projectReplyLimitBytes, expectedActor }
+  return { limitBytes: projectReplyLimitBytes, deadlineMs: projectDeadlineMs, expectedActor }
 }
 
 export effect function requireEditorActor(actorGithubId: string) {
