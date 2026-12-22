@@ -135,7 +135,7 @@ export function amountText(amount: Pick<FeeWay, "amount" | "decimals" | "symbol"
 
 /** @throws {never} */
 export function keptToText(kind: WayKind): string {
-  return kind === "slop" ? "the burn address" : "Slop's fee wallet";
+  return kind.trim().toLowerCase() === "slop" ? "the burn address" : "Slop's fee wallet";
 }
 
 /** @throws {never} */
