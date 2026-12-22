@@ -4,15 +4,16 @@ import type { TermsPage } from "./terms.ts";
 
 export const buyback: TermsPage = {
   title: "SLOP buyback",
-  stamp: "Live since 12 November 2026. Purchase minimum approved 6 December 2026. Half of fee income and half burned, reaffirmed 14 December 2026",
+  stamp: "Counts fees received since 12 November 2026. Purchase minimum approved 6 December 2026. Half of fee income and half burned, reaffirmed 14 December 2026",
   body: (
     <>
       <h2>What it is</h2>
       <p>
         Half of the verified fee income Slop Cash collects buys SLOP on
         Robinhood Chain, and half of the SLOP bought is burned. The other half
-        stays in Slop's fee wallet. The buyback runs automatically. No SLOP it
-        buys goes to contributors.
+        stays in Slop's fee wallet. The half of fee income that buys nothing is
+        kept by Slop Cash. No SLOP the buyback buys goes to contributors. The
+        ledger on this page lists every finalized purchase and burn.
       </p>
 
       <h2>Where the money comes from</h2>
@@ -90,7 +91,8 @@ export const buyback: TermsPage = {
           >
             0x000000000000000000000000000000000000dEaD
           </ExternalLink>
-          . Its SLOP balance is the public record of every burn.
+          . Kept SLOP deposits are sent there too, so its balance is more than
+          the buyback has burned.
         </li>
         <li>
           Fee wallet on Robinhood Chain, Base and Ethereum:{" "}

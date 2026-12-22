@@ -5,7 +5,7 @@
     "resolvedBranch": "main",
     "commit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3",
     "path": "docs/slop-product-requirements.md",
-    "sha256": "fc77bb21225fbd5c493df45cc241adfd5b438a0eaaa92ab44cf3ba414df67539",
+    "sha256": "ab89a6a66db0fc335b78bf2fe1e51bbd4ddb4447a4b7f31fb377fc466e5b9c65",
     "matchingMainCommit": null
   },
   "meaning": "Every source subsection is retained. Domain mapping is not transition equivalence or implementation acceptance.",
