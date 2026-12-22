@@ -24,7 +24,7 @@ import { explored, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
 import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
-import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
+import { initProject, upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
 import { vibelangHmrGuard } from "../../vite.ts";
 import { worktreesCommand } from "../../worktrees.ts";
@@ -376,6 +376,20 @@ describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes"
     });
     await upgradeProject(root, { from: localPkg });
     expect(fs.readFileSync(victim, "utf8")).toBe("keep-me");
+  });
+
+  it("does not add a second vibestack link to a postinstall that already runs it after a shell separator", () => {
+    for (const postinstall of ["vibestack link; echo done", "echo hi; vibestack link", "vibestack link || true"]) {
+      const dir = makeTempDir("vibestack-init-postinstall-");
+      writeTree(dir, {
+        "package.json": JSON.stringify({
+          name: "x", type: "module", packageManager: "pnpm@10.24.0", engines: { node: ">=26" },
+          scripts: { check: "spec check", gen: "spec gen", accept: "spec accept", new: "spec new", studio: "spec studio", postinstall },
+        }),
+      });
+      initProject(dir, { mode: "typescript", yes: true, warn: () => {} });
+      expect(JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).scripts.postinstall).toBe(postinstall);
+    }
   });
 
   it("rejects flag-like --base values in worktreesCommand", async () => {

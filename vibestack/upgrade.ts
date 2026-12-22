@@ -469,7 +469,7 @@ function updatePostinstall(scripts: Record<string, string>): { changed: boolean;
     return { changed: false, value: scripts.postinstall ?? "" };
   }
   const current = scripts.postinstall ?? "";
-  if (current === "vibestack link" || /(?:^| && )vibestack link(?:$| && )/.test(current)) {
+  if (current === "vibestack link" || /(?:^|&&|\|\||;|&|\n)\s*vibestack link\s*(?:$|&&|\|\||;|&|\n)/.test(current)) {
     return { changed: false, value: current };
   }
   if (/^spec init(?:$| && )/.test(current)) {
