@@ -1,0 +1,90 @@
+// spec/backend/slopbotEarlyAccess.md, "Story: Ask for Slopbot early access"
+import { assert, layer } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
+import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
+import { internet } from "@repo/platform/testing/internet"
+import { Response } from "miniflare"
+
+const origin = "http://localhost:8787"
+const path = "/api/v1/slopbot-early-access"
+const story = 'spec/backend/slopbotEarlyAccess.md, "Story: Ask for Slopbot early access"'
+const rule = 'spec/backend/slopbotEarlyAccess.md, "A signed-in member joins once per public repository, and joining turns nothing on"'
+
+service World { readonly github: GitHubFake }
+
+const Built = Layer.effect(World, effect {
+  const github = try orDie(Effect.try(() => githubFake()))
+  try orDie(Effect.try(() => {
+    github.world.addUser({ id: 701, login: "carol" })
+    github.world.addUser({ id: 900, login: "acme" })
+    github.world.addUser({ id: 5000, login: "slop-reader" })
+    github.world.addRepo({ id: 11, owner: "carol", name: "tool" })
+    github.world.addRepo({ id: 12, owner: "acme", name: "shared" })
+    github.world.addRepo({ id: 13, owner: "acme", name: "secret", private: true })
+  }))
+  return { github }
+})
+
+const Backend = Layer.provideMerge(Layer.unwrap(effect {
+  const { github } = try World
+  const reader = try orDie(Effect.try(() => github.tokens.user("slop-reader")))
+  return areaLayer({
+    root: new URL("../../points", import.meta.url).pathname,
+    config: "test/support/backendRoutes/vite.config.ts",
+    entry: "backendRoutes",
+    origin,
+    d1: { SLOP_DB: "slop-private" },
+    vars: { ADMIN_GITHUB_IDS: "7", PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_GITHUB_READ_TOKEN: reader },
+    services: { ASSETS: () => new Response("Not found", { status: 404 }) },
+    internet: internet({ github: github.handler }),
+  })
+}), Built)
+
+function shown(answer: Answer) {
+  const body = typeof answer.body === "object" && answer.body !== null ? answer.body as Readonly<Record<string, unknown>> : {}
+  return [answer.status, body.repo ?? body.error ?? null]
+}
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect(`earlyAccessJoinsOncePerPublicRepository: a member's own browser session puts a public repository on the list once and keeps its first source, and every other request stores nothing (${story}; ${rule})`, () => effect {
+    const area = try Area
+    const token = "early-access-session-".padEnd(48, "e")
+    try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", "U_early", "701", "carol", "2026-11-01T00:00:00.000Z")
+    try area.sql("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(token), "U_early", "2099-01-01T00:00:00.000Z")
+    const headers = { cookie: `__Host-slop_points=${token}` }
+    const stored = area.sql("SELECT github_id, repo_id, login, full_name, owns_repo, source FROM slopbot_early_access ORDER BY repo_id")
+
+    const refused = {
+      signedOut: (try area.request(path, { json: { repo: "carol/tool" } })).status,
+      crossOrigin: (try area.request(path, { json: { repo: "carol/tool" }, headers, origin: "https://elsewhere.example" })).status,
+      malformed: shown(try area.request(path, { json: { repo: "not a repo" }, headers })),
+      missing: shown(try area.request(path, { json: { repo: "acme/nothing" }, headers })),
+      secret: shown(try area.request(path, { json: { repo: "acme/secret" }, headers })),
+    }
+    const before = try stored
+    const own = shown(try area.request(path, { json: { repo: "https://github.com/carol/tool", source: "x-slopbot" }, headers }))
+    const again = shown(try area.request(path, { json: { repo: "carol/tool", source: "later" }, headers }))
+    const team = shown(try area.request(path, { json: { repo: "acme/shared", source: "Not A Tag" }, headers }))
+    const after = try stored
+    try area.sql("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 18) INSERT INTO slopbot_early_access SELECT '701', CAST(1000 + i AS TEXT), 'carol', 'carol/r' || i, 1, NULL, '2026-12-22T00:00:00.000Z' FROM n")
+    const { github } = try World
+    try Effect.try(() => github.world.addRepo({ id: 14, owner: "acme", name: "extra" }))
+    const full = shown(try area.request(path, { json: { repo: "acme/extra" }, headers }))
+    const heldAtLimit = shown(try area.request(path, { json: { repo: "carol/tool" }, headers }))
+
+    try Effect.try(() => assert.deepStrictEqual({ refused, before, own, again, team, after, full, heldAtLimit }, {
+      refused: { signedOut: 401, crossOrigin: 403, malformed: [422, "invalid_repo"], missing: [422, "not_found"], secret: [422, "not_found"] },
+      before: [],
+      own: [200, "carol/tool"],
+      again: [200, "carol/tool"],
+      team: [200, "acme/shared"],
+      after: [
+        { github_id: "701", repo_id: "11", login: "carol", full_name: "carol/tool", owns_repo: 1, source: "x-slopbot" },
+        { github_id: "701", repo_id: "12", login: "carol", full_name: "acme/shared", owns_repo: 0, source: null },
+      ],
+      full: [409, "limit"],
+      heldAtLimit: [200, "carol/tool"],
+    }))
+  })
+})

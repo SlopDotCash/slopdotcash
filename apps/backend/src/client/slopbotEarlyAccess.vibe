@@ -1,0 +1,24 @@
+// spec/backend/slopbotEarlyAccess.md, "A signed-in member joins once per public repository, and joining turns nothing on"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+export schema SlopbotEarlyAccessBody {
+  readonly repo: string
+  readonly source?: string | null
+}
+
+export schema SlopbotEarlyAccessAnswer {
+  readonly repo: string
+}
+
+export const joinSlopbotEarlyAccess = route({
+  method: "POST",
+  path: "/api/v1/slopbot-early-access",
+  access: "sessionWrite",
+  limitKib: 2,
+  request: SlopbotEarlyAccessBody,
+  answer: SlopbotEarlyAccessAnswer,
+  rejected: "invalid_request",
+  cache: "private",
+})
+
+export const api: ReadonlyArray<AnyRoute> = [joinSlopbotEarlyAccess]

@@ -1015,6 +1015,13 @@
           ]
         },
         {
+          "spec": "spec/backend/slopbotEarlyAccess.md",
+          "rules": [
+            "Story: Ask for Slopbot early access",
+            "Story: Ask for Slopbot early access / A signed-in member joins once per public repository, and joining turns nothing on"
+          ]
+        },
+        {
           "spec": "spec/backend/submissionFeeSettings.md",
           "rules": [
             "Story: Owners turn the submission fee on within fixed bounds / Submission fee settings are exact, bounded and off unless enabled with a valid amount"
