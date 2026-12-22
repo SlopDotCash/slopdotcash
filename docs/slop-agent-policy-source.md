@@ -208,8 +208,8 @@ alias only.
     and 0.002 ETH per UTC day; pause above either and retain uncertain
     attempts. It refuses while a funding transfer for that root is
     unsettled. `SLOP_DISTRIBUTION_MODE` is `off`, `dry_run` or `live`:
-    production `dry_run`, staging `off`. `live` needs the deployed mainnet
-    distributor, the installed poster key named on chain, an independent
+    production `off` (operator decision, 22 December 2026), staging `off`.
+    `live` needs the deployed mainnet distributor, the installed poster key named on chain, an independent
     watcher that runs outside both Workers and holds no key, the resolution
     of #4040's counsel gate and treasury rule 7, and the owner's recorded
     activation. This exception grants no authority over project vaults,
