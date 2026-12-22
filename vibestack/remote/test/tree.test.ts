@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { expandInclude, pruneFlags, snapshot } from "../tree.ts";
+import { expandInclude, git as remoteGit, pruneFlags, snapshot } from "../tree.ts";
 import { writeFiles } from "./files.ts";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-tree-"));
@@ -71,6 +71,20 @@ describe("expandInclude", () => {
     expect(expandInclude(wt, [])).toEqual([]);
     expect(expandInclude(wt, ["package.json", "vendor/lib/*"])).toEqual(["package.json"]);
     expect(expandInclude(wt, ["package.json", "vendor/lib/*"], { submodules: true })).toEqual(["package.json", "vendor/lib/index.ts"]);
+  });
+
+  it("names its repository by cwd, not by an inherited GIT_DIR/GIT_WORK_TREE", async () => {
+    const head = git(wt, "rev-parse", "HEAD");
+    const before = { GIT_DIR: process.env.GIT_DIR, GIT_WORK_TREE: process.env.GIT_WORK_TREE };
+    process.env.GIT_DIR = path.join(lib, ".git");
+    process.env.GIT_WORK_TREE = lib;
+    try {
+      expect(expandInclude(wt, ["package.json"])).toEqual(["package.json"]);
+      expect((await remoteGit(wt, ["rev-parse", "HEAD"])).toString().trim()).toBe(head);
+    } finally {
+      if (before.GIT_DIR === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = before.GIT_DIR;
+      if (before.GIT_WORK_TREE === undefined) delete process.env.GIT_WORK_TREE; else process.env.GIT_WORK_TREE = before.GIT_WORK_TREE;
+    }
   });
 
   it("feeds a snapshot that git add -f accepts", async () => {

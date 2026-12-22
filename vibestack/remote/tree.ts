@@ -34,11 +34,19 @@ export const IDENTITY = {
   GIT_COMMITTER_NAME: "vibestack remote", GIT_COMMITTER_EMAIL: "remote@vibestack.invalid", GIT_COMMITTER_DATE: "1970-01-01T00:00:00Z",
 };
 
+/** Repository-location variables a caller (a git hook, an exported shell) may carry: the plumbing here names its repository by `cwd`, so an inherited one would silently point it at another repository. An explicit `options.env` still wins. */
+const REPO_ENV = ["GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_DIR", "GIT_INDEX_FILE", "GIT_NAMESPACE", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX", "GIT_WORK_TREE"];
+function gitEnv(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const name of REPO_ENV) delete env[name];
+  return { ...env, ...extra };
+}
+
 /** `timeoutMs` and `signal` end git and every process it started (SIGKILL): a fetch from a stalled server otherwise never ends. */
 export function git(cwd: string, args: readonly string[], options: { env?: NodeJS.ProcessEnv; input?: string | Buffer; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const bounded = options.timeoutMs !== undefined || options.signal !== undefined;
-    const child = spawn("git", args, { cwd, env: { ...process.env, ...options.env }, detached: bounded, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn("git", args, { cwd, env: gitEnv(options.env), detached: bounded, stdio: ["pipe", "pipe", "pipe"] });
     const out: Buffer[] = [], err: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
     child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
@@ -92,7 +100,7 @@ export function expandInclude(worktree: string, include: readonly string[], { su
   if (include.length === 0) return [];
   const patterns = include.map((glob) => `:(glob)${glob}`);
   const list = (flags: readonly string[]) => execFileSync("git", ["ls-files", "-z", ...flags, "--", ...patterns], {
-    cwd: worktree, encoding: "buffer", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"],
+    cwd: worktree, env: gitEnv(), encoding: "buffer", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"],
   }).toString();
   // Files inside submodules are listed only when asked: a snapshot cannot add them, a digest must read them.
   const listed = list(["-c", "-o", ...pruneFlags(include)]) + (submodules && fs.existsSync(path.join(worktree, ".gitmodules")) ? NUL + list(["--recurse-submodules", "-c"]) : "");
@@ -411,7 +419,7 @@ async function streamBlobs(worktree: string, root: string, realRoot: string, tar
   const unique = [...targetsByBlob.keys()];
   if (!unique.length) return;
   await new Promise<void>((resolve, reject) => {
-    const child = spawn("git", ["cat-file", "--batch"], { cwd: worktree, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn("git", ["cat-file", "--batch"], { cwd: worktree, env: gitEnv(), stdio: ["pipe", "pipe", "pipe"] });
     let stderr = "";
     let failed: Error | null = null;
     let mode: "header" | "body" | "trailing-lf" = "header";
