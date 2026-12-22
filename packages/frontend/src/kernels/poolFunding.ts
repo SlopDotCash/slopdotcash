@@ -55,18 +55,26 @@ export function poolFunding({ pool, read, vaults, networkPays, nowMs }: {
 }
 
 /** @throws {never} */
+const recordedName = (name: string): string => name.trim().toLowerCase().replace(/[ _]/gu, "-");
+const recordedDisplay = (display: string): string => display.trim().toLowerCase();
+const recordedText = (text: string): string => text.trim();
+
 export function promisedOwed(funding: PoolFunding): bigint | undefined {
-  return funding.display === "PoolFunded" && !lockedByPledges(funding.facts) ? fromAmount(owedNow(funding.facts)) : undefined;
+  return recordedDisplay(funding.display) === "poolfunded" && !lockedByPledges(funding.facts) ? fromAmount(owedNow(funding.facts)) : undefined;
 }
 
 /** @throws {never} */
 export function zeroedPoolCap({ monthlyPool, monthlyCapMinor, hasCycleCaps, assetKind }: PoolCap, funding: PoolFunding): ZeroedPoolCap | undefined {
-  if (!monthlyPool || funding.display === "PoolFunded" || (monthlyCapMinor === 0n && !hasCycleCaps)) return undefined;
-  return { monthlyCapMinor: 0n, monthlyCapDisplay: assetKind !== undefined && assetKind !== "stablecoin" ? "0 TOKEN" : "$0" };
+  if (!monthlyPool || recordedDisplay(funding.display) === "poolfunded" || (monthlyCapMinor === 0n && !hasCycleCaps)) return undefined;
+  return { monthlyCapMinor: 0n, monthlyCapDisplay: assetKind !== undefined && recordedName(assetKind) !== "stablecoin" ? "0 TOKEN" : "$0" };
 }
 
-const canonicalVault = (vault: string) => (vault.startsWith("0x") ? vault.toLowerCase() : vault);
-const vaultKey = (network: string, vault: string) => `${network}\n${canonicalVault(vault)}`;
+const canonicalVault = (rawVault: string) => {
+  const vault = recordedText(rawVault);
+  return /^0x/iu.test(vault) ? vault.toLowerCase() : vault;
+};
+const vaultKey = (network: string, vault: string) => `${recordedName(network)}\n${canonicalVault(vault)}`;
+const recordedDeployment = (network: string, vault: string): boolean => recordedName(network) !== "" && canonicalVault(vault) !== "";
 
 /** @throws {never} */
 export function payingVaultFreeMinor(
@@ -75,11 +83,12 @@ export function payingVaultFreeMinor(
   networkPays: (network: string) => boolean,
 ): bigint | undefined {
   if (vaults === undefined) return undefined;
-  const recorded = new Set(deployments.filter((deployment) => networkPays(deployment.network)).map((deployment) => vaultKey(deployment.network, deployment.vault)));
+  const recorded = new Set(deployments.filter((deployment) => recordedDeployment(deployment.network, deployment.vault) && networkPays(recordedName(deployment.network))).map((deployment) => vaultKey(deployment.network, deployment.vault)));
   const seen = new Set<string>();
   let total = 0n;
   let found = false;
   for (const vault of vaults) {
+    if (!recordedDeployment(vault.network, vault.vault)) continue;
     const key = vaultKey(vault.network, vault.vault);
     if (!recorded.has(key) || seen.has(key)) continue;
     seen.add(key);
@@ -109,10 +118,11 @@ export function cyclePoolFunding({
   readonly networkPays?: (network: string) => boolean;
 }): { readonly funded: boolean; readonly fundedMinor: bigint } {
   const committed = committedMinor ?? 0n;
-  if (funding === undefined || cycleId !== formatPeriod(funding.period)) {
-    return { funded: !monthlyPoolUnfunded({ fundingState, committedMinor: committed }), fundedMinor: committed };
+  const recordedState = recordedName(fundingState) === "committed" ? "committed" : "pledged";
+  if (funding === undefined || recordedText(cycleId) !== formatPeriod(funding.period)) {
+    return { funded: !monthlyPoolUnfunded({ fundingState: recordedState, committedMinor: committed }), fundedMinor: committed };
   }
-  const funded = funding.display === "PoolFunded";
+  const funded = recordedDisplay(funding.display) === "poolfunded";
   if (funded && lockedByPledges(funding.facts)) {
     return { funded: true, fundedMinor: fromAmount(owedNow(funding.facts)) };
   }
