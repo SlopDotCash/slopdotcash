@@ -185,18 +185,20 @@ export function publishedSolanaWay(terms: FeeTerms, stableMinor: string): Solana
 export function checkSolanaWay(terms: FeeTerms, entry: unknown, stableMinor: string): SolanaFeeWay | null | "invalid" {
   const rec = recordOf(entry);
   if (rec === undefined) return "invalid";
-  const published = publishedSolanaWay(terms, stableMinor);
+  const amount = stableMinor.trim();
+  const published = publishedSolanaWay(terms, amount);
   if (published === null) return null;
+  const recorded = (value: unknown): unknown => (typeof value === "string" ? value.trim() : value);
   const matches =
-    rec.network === published.network
-    && rec.contract === published.programId
+    typeof rec.network === "string" && rec.network.trim().toLowerCase() === published.network
+    && recorded(rec.contract) === published.programId
     && (rec.chainId === null || rec.chainId === undefined)
-    && rec.token === published.token
-    && rec.keptTo === published.keptTo
-    && rec.symbol === published.symbol
+    && recorded(rec.token) === published.token
+    && recorded(rec.keptTo) === published.keptTo
+    && recorded(rec.symbol) === published.symbol
     && rec.decimals === published.decimals
-    && rec.amount === stableMinor
-    && rec.minimumAccepted === stableMinor;
+    && recorded(rec.amount) === amount
+    && recorded(rec.minimumAccepted) === amount;
   return matches ? published : "invalid";
 }
 
