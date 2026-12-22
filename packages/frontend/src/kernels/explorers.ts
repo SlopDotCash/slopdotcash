@@ -31,24 +31,31 @@ const CLUSTER_SUFFIX: Readonly<Record<string, string>> = Object.freeze({
   "solana-testnet": "?cluster=testnet",
 });
 
+const recordedName = (name: string): string => name.trim().toLowerCase().replace(/[ _]/gu, "-");
+
 /** @throws {never} */
 export function evmExplorerOrigin(network: string): string {
-  return network === "base" || network === "robinhood" ? EVM_EXPLORER_ORIGIN[network] : EVM_EXPLORER_ORIGIN.ethereum;
+  const recorded = recordedName(network);
+  return recorded === "base" || recorded === "robinhood" ? EVM_EXPLORER_ORIGIN[recorded] : EVM_EXPLORER_ORIGIN.ethereum;
 }
 
 /** @throws {never} */
 export function transactionUrl(network: string, id: string | null | undefined): string | undefined {
-  const prefix = Object.hasOwn(TRANSACTION_PREFIX, network) ? TRANSACTION_PREFIX[network] : undefined; 
-  const suffix = Object.hasOwn(CLUSTER_SUFFIX, network) ? CLUSTER_SUFFIX[network] : "";
+  const recorded = recordedName(network);
+  const prefix = Object.hasOwn(TRANSACTION_PREFIX, recorded) ? TRANSACTION_PREFIX[recorded] : undefined;
+  const suffix = Object.hasOwn(CLUSTER_SUFFIX, recorded) ? CLUSTER_SUFFIX[recorded] : "";
   const trimmed = id?.trim() ?? "";
   return trimmed && prefix ? `${prefix}${encodeURIComponent(trimmed)}${suffix}` : undefined;
 }
 
 /** @throws {never} */
 export function assetUrl({ kind, network, address }: ExplorerAsset): string {
-  if (network === "solana") {
-    if (kind === "native") return "https://solscan.io/";
-    return address.endsWith("pump") ? `https://pump.fun/coin/${encodeURIComponent(address)}` : `https://solscan.io/token/${encodeURIComponent(address)}`;
+  const recordedKind = recordedName(kind);
+  const recordedNetwork = recordedName(network);
+  const recordedAddress = address.trim();
+  if (recordedNetwork === "solana") {
+    if (recordedKind === "native") return "https://solscan.io/";
+    return recordedAddress.endsWith("pump") ? `https://pump.fun/coin/${encodeURIComponent(recordedAddress)}` : `https://solscan.io/token/${encodeURIComponent(recordedAddress)}`;
   }
-  return kind === "native" ? `${evmExplorerOrigin(network)}/` : `${evmExplorerOrigin(network)}/token/${encodeURIComponent(address)}`;
+  return recordedKind === "native" ? `${evmExplorerOrigin(recordedNetwork)}/` : `${evmExplorerOrigin(recordedNetwork)}/token/${encodeURIComponent(recordedAddress)}`;
 }
