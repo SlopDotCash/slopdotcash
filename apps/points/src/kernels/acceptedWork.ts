@@ -22,27 +22,27 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
     if (!/^[A-Za-z0-9._-]+$/u.test(decoded)) return undefined;
     segments.push(decoded);
   }
-  const ownerRepo = `${segments[0] ?? ""}/${segments[1] ?? ""}`;
-  return `${(repositoryId(ownerRepo) ?? ownerRepo).toLowerCase()}/pull/${path[3] ?? ""}`;
+  const ownerRepo = `${segments[0] ?? ""}/${segments[1] ?? ""}`.toLowerCase();
+  return `${(repositoryId(ownerRepo) ?? ownerRepo).trim().toLowerCase()}/pull/${path[3] ?? ""}`;
 }
 
 /** @throws {never} */
 export function latestRevisions<R extends Revision>(revisions: ReadonlyArray<R>): ReadonlyArray<R> {
-  return [...new Map(revisions.map((row) => [row.award.key, row] as const)).values()];
+  return [...new Map(revisions.map((row) => [row.award.key.trim(), row] as const)).values()];
 }
 
 /** @throws {never} */
 export function reviewSuppression(latest: ReadonlyArray<Revision>, reviewIdentity: (url: string) => string | undefined): (award: Award) => boolean {
   const evaluated = new Set<string>();
   for (const { award } of latest) {
-    if (award.amount <= 0 || award.category !== "evaluated-contribution") continue;
-    const identity = reviewIdentity(award.sourceUrl);
-    if (identity !== undefined) evaluated.add(`${award.actor.id}:${identity}`);
+    if (award.amount <= 0 || award.category.trim().toLowerCase() !== "evaluated-contribution") continue;
+    const identity = reviewIdentity(award.sourceUrl.trim());
+    if (identity !== undefined) evaluated.add(`${award.actor.id.trim()}:${identity.trim().toLowerCase()}`);
   }
   return (award) => {
-    if (award.category !== "substantive-review") return false;
-    const identity = reviewIdentity(award.sourceUrl);
-    return identity !== undefined && evaluated.has(`${award.actor.id}:${identity}`);
+    if (award.category.trim().toLowerCase() !== "substantive-review") return false;
+    const identity = reviewIdentity(award.sourceUrl.trim());
+    return identity !== undefined && evaluated.has(`${award.actor.id.trim()}:${identity.trim().toLowerCase()}`);
   };
 }
 
@@ -52,19 +52,20 @@ export function countedAwards<R extends Revision>(latest: ReadonlyArray<R>, revi
   const groups = new Map<string, R>();
   for (const row of latest) {
     const { award, decision } = row;
-    if (award.category === "slopbot-penalty" || award.amount === 0 || suppressed(award)) continue;
-    const review = award.category === "substantive-review";
-    const assessed = decision?.sourceId.startsWith("value:") === true;
+    const category = award.category.trim().toLowerCase();
+    if (category === "slopbot-penalty" || award.amount === 0 || suppressed(award)) continue;
+    const review = category === "substantive-review";
+    const assessed = decision?.sourceId.trim().toLowerCase().startsWith("value:") === true;
     const key = JSON.stringify([
-      award.actor.id,
-      award.projectId,
-      award.category,
-      assessed ? award.occurredAt.slice(0, 7) : null,
-      review && !award.provisional ? reviewIdentity(award.sourceUrl) ?? award.sourceUrl.split("#")[0] : award.workUnitId,
+      award.actor.id.trim(),
+      award.projectId.trim().toLowerCase(),
+      category,
+      assessed ? award.occurredAt.trim().slice(0, 7) : null,
+      review && !award.provisional ? reviewIdentity(award.sourceUrl.trim()) ?? award.sourceUrl.trim().split("#")[0] : award.workUnitId.trim(),
     ]);
     const prior = groups.get(key)?.award;
     if (prior === undefined || award.amount > prior.amount || (award.amount === prior.amount &&
-      (award.occurredAt < prior.occurredAt || (award.occurredAt === prior.occurredAt && award.sourceId < prior.sourceId)))) {
+      (award.occurredAt.trim() < prior.occurredAt.trim() || (award.occurredAt.trim() === prior.occurredAt.trim() && award.sourceId.trim() < prior.sourceId.trim())))) {
       groups.set(key, row);
     }
   }
