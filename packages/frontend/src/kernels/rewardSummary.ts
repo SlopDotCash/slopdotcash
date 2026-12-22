@@ -62,20 +62,21 @@ function compactWhole(value: string): string {
 
 /** @throws {never} */
 export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "closesAt">, nowMs: number = Date.now()): SecurityProgramStatus {
-  if (bounty.status !== "open" || bounty.closesAt == null) return bounty.status;
-  const closesAtMs = Date.parse(bounty.closesAt);
-  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : bounty.status;
+  const status = bounty.status.trim().toLowerCase() as SecurityProgramStatus;
+  if (status !== "open" || bounty.closesAt == null) return status;
+  const closesAtMs = Date.parse(bounty.closesAt.trim());
+  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : status;
 }
 
 /** @throws {never} */
 export function cardPolicy(project: CardProject, monthlyCapMinor: bigint = project.reward.monthlyCapMinor): CardPolicy {
   const { status, reward, securityBounty } = project;
   return {
-    reward: reward.kind === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
+    reward: reward.kind.trim().toLowerCase() === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
     monthlyCapPositive: monthlyCapMinor > 0n,
-    bounty: securityBounty ? bountyModes[securityBounty.rewardMode] : "NoBounty",
+    bounty: securityBounty ? bountyModes[securityBounty.rewardMode.trim().toLowerCase() as SecurityBounty["rewardMode"]] : "NoBounty",
     bountyOpen: securityBounty !== undefined && securityBountyStatusAt(securityBounty) === "open",
-    active: status === "active",
+    active: status.trim().toLowerCase() === "active",
   };
 }
 
@@ -90,7 +91,7 @@ export function securityBountyAmountLabel({ amount }: Pick<SecurityBounty, "amou
 /** @throws {RangeError} */
 function monthlyPoolSummary(capMinor: bigint, asset: RewardAsset | undefined): RewardSummary {
   const amount = formatBaseUnits({ value: capMinor, decimals: asset?.decimals ?? 6 });
-  if (!asset || asset.kind === "stablecoin") return { kind: "monthly-pool", amount: `$${amount}` };
+  if (!asset || asset.kind.trim().toLowerCase() === "stablecoin") return { kind: "monthly-pool", amount: `$${amount}` };
   const symbol = assetSymbol(asset);
   return symbol === undefined
     ? { kind: "monthly-pool", amount: compactWhole(amount) }
