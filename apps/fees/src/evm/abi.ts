@@ -159,7 +159,7 @@ export function parsedType2(raw: Hex): Type2 | undefined {
   try {
     const parsed = parseTransaction(raw);
     if (parsed.type !== "eip1559" || parsed.chainId === undefined || parsed.nonce === undefined || parsed.to === undefined || parsed.to === null) return undefined;
-    if (parsed.gas === undefined || parsed.maxFeePerGas === undefined || parsed.maxPriorityFeePerGas === undefined) return undefined;
+    if (parsed.gas === undefined || parsed.maxFeePerGas === undefined) return undefined;
     if (parsed.accessList !== undefined && parsed.accessList.length > 0) return undefined;
     return {
       chainId: parsed.chainId,
@@ -169,7 +169,7 @@ export function parsedType2(raw: Hex): Type2 | undefined {
       value: parsed.value ?? 0n,
       gas: parsed.gas,
       maxFeePerGas: parsed.maxFeePerGas,
-      maxPriorityFeePerGas: parsed.maxPriorityFeePerGas,
+      maxPriorityFeePerGas: parsed.maxPriorityFeePerGas ?? 0n,
     };
   } catch {
     return undefined;

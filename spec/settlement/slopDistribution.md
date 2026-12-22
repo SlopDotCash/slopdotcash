@@ -1,5 +1,11 @@
 # SLOP contributor distribution claims
 
+Operator decision, 14 December 2026: the contributor distribution is
+withdrawn. The [purchase pool](../fees/buybackPool.md) burns half of all acquired
+SLOP and its contributor share is always zero, so every month's amount is
+zero, and `SLOP_DISTRIBUTION_MODE` is `off` in production and staging. This
+specification records the withdrawn design; nothing it describes moves SLOP.
+
 Owner decision, 11 December 2026 ("Approve both, dry_run"): the contributor
 share of acquired SLOP is claimed from a second deployment of the reviewed
 [distributor contract](./referralDistributor.md), funded just in time by
