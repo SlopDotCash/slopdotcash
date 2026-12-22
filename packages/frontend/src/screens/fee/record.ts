@@ -192,7 +192,10 @@ export function publishedSlopAmounts(stableMinor: string, rates: FeeRates): Read
 /** @throws {never} */
 export function listsSlop(value: unknown): boolean {
   const due = recordOf(value)?.due;
-  return Array.isArray(due) && due.some((entry) => recordOf(entry)?.symbol === "SLOP");
+  return Array.isArray(due) && due.some((entry) => {
+    const symbol = recordOf(entry)?.symbol;
+    return typeof symbol === "string" && symbol.trim().toUpperCase() === "SLOP";
+  });
 }
 
 interface Listed {
