@@ -120,7 +120,7 @@ export function feeDepositKey(item: string): string {
 
 /** @throws {never} */
 export function depositedKey(item: string): string {
-  return `${feeDepositKey(item)}:deposited`;
+  return `${feeDepositKey(item.trim())}:deposited`;
 }
 
 /** @throws {never} */
