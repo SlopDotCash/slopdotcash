@@ -46,10 +46,13 @@ function tokenLabel(address: string): string {
 
 /** @throws {never} */
 export function convertedAmount(network: string, targetToken: string, amount: string): string {
-  const chain = chainOf(network);
+  const recordedNetwork = network.trim().toLowerCase();
+  const recordedToken = targetToken.trim();
+  const recordedAmount = amount.trim();
+  const chain = chainOf(recordedNetwork);
   const stablecoin = chain === undefined ? undefined : rewardNetwork(chain)?.stablecoin;
-  const reviewed = stablecoin !== undefined && (chain === "solana" ? stablecoin.address === targetToken : stablecoin.address.toLowerCase() === targetToken.toLowerCase());
-  return reviewed ? `${formatBaseUnits({ value: BigInt(amount), decimals: stablecoin.decimals })} ${stablecoin.symbol}` : `${amount} base units of ${tokenLabel(targetToken)}`;
+  const reviewed = stablecoin !== undefined && (chain === "solana" ? stablecoin.address === recordedToken : stablecoin.address.toLowerCase() === recordedToken.toLowerCase());
+  return reviewed ? `${formatBaseUnits({ value: BigInt(recordedAmount), decimals: stablecoin.decimals })} ${stablecoin.symbol}` : `${recordedAmount} base units of ${tokenLabel(recordedToken)}`;
 }
 
 /** @throws {never} */
