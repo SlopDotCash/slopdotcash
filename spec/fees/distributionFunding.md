@@ -24,7 +24,8 @@ content. Its gas draws from the one Robinhood Chain native budget that
 claims, approvals, purchases and replacements already share: at most
 0.0002 ETH per transaction and 0.002 ETH per UTC day for every send of that
 wallet together, not a second budget beside it. `SLOP_DISTRIBUTION_MODE`
-is `off`, `dry_run` or `live`: production `dry_run`, staging `off`. Only the
+is `off`, `dry_run` or `live`: production `off` (operator decision,
+22 December 2026; `dry_run` before it), staging `off`. Only the
 Worker sends the leg's decisions, evidence and signatures; only the owner
 records the binding and the activation evidence, and changes the mode.
 The SLOP token's owner can pause and mint; a pause waits funding and claims

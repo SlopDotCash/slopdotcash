@@ -5,8 +5,10 @@ share of acquired SLOP is claimed from a second deployment of the reviewed
 [distributor contract](./referralDistributor.md), funded just in time by
 the Robinhood Chain fee wallet ([distributor
 funding](../fees/distributionFunding.md)) and rooted by a new distribution
-root-posting key separate from the referral poster. Both stay in dry run
-until the owner's explicit activation change. The first distributed month
+root-posting key separate from the referral poster. Both stayed in dry run
+and are off in production since the operator decision of 22 December 2026:
+no month closes, files or roots while off, and neither may turn live without
+the owner's explicit activation change. The first distributed month
 is December 2026, including the unburned quarter acquired since
 12 November 2026. PRD section 6 (BUY-13 to BUY-18) governs.
 
@@ -31,7 +33,7 @@ D1 tables, keys, files and distributor address.
 ### The mode is off, dry run or live, and live is the referral program's Posting
 
 `SLOP_DISTRIBUTION_MODE` is `off`, `dry_run` or `live`: production
-`dry_run`, staging `off`; a missing or other value is a configuration
+`off`, staging `off`; a missing or other value is a configuration
 error, never off and never enabled. The referral program names the same three modes
 `Off`, `DryRun` and `Posting`; `postingMode` maps them one to one, so `live`
 is `Posting`, and the posting rules ask the referral activation control
