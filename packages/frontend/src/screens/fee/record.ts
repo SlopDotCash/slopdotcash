@@ -154,8 +154,9 @@ export function pullRequestSubject(repositoryId: string, pullNumber: number): Fe
 
 /** @throws {never} */
 export function reportSubject(caseId: string): FeeSubject | undefined {
-  const item = reportDepositItem(caseId);
-  return item === undefined ? undefined : { kind: "ReportDeposit", caseId, item };
+  const recorded = caseId.trim();
+  const item = reportDepositItem(recorded);
+  return item === undefined ? undefined : { kind: "ReportDeposit", caseId: recorded, item };
 }
 
 /** @throws {never} */
