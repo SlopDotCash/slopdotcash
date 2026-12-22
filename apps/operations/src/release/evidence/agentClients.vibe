@@ -2,6 +2,7 @@
 import { gitBytes } from "@repo/platform/git"
 import { boundedBytes } from "@repo/platform/browser"
 import { affectedOf, changedFiles } from "../coverage/scope.vibe"
+import { runFacts } from "../run/facts.vibe"
 import { isAncestor } from "../run/heads.vibe"
 import { buildManifestOf, productionOrigin } from "./capture.vibe"
 import { AgentClientRecords, type AgentWorkflow } from "./records.schema.vibe"
@@ -104,20 +105,18 @@ export function coveredBy4821(base: string | undefined, parent: string, workflow
 }
 
 const servedBeforeDecember14 = "b92fa755e68fb881f27bacc4649f4e343a56bcd7"
-const promotionDecember14 = "53ded646443f09d52b49e569f96234ecb8d7fc76"
-const memoPath = "apps/points/src/collect/memo/memo.vibe"
-const correctedMemo = "246ed213afaefa9a9fc18b61dab14fa84b84f4a6"
-const december14Files = [
-  "apps/operations/src/release/evidence/agentClients.vibe",
-  "apps/operations/test/operations-evidence.test.vibe",
-  memoPath,
-  "docs/migration.md",
-]
+const promotionDecember14 = "3ca45fa7243f9c0687a1dc77f407af8c42a52852"
+const clientInputs = ["skills", "apps/contributor", "apps/backend", "apps/operations", "packages/platform", "packages/ports", "packages/design-system", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/deploy.yml"]
 
-export function coveredByDecember14(base: string | undefined, parent: string, workflows: ReadonlyArray<Workflow>, files: ReadonlyArray<string>, memo: string) {
-  return base === servedBeforeDecember14 && parent === promotionDecember14 && memo === correctedMemo
-    && workflows.length === 2 && workflows.includes("slop-skill") && workflows.includes("contributor-skill")
-    && files.length === december14Files.length && december14Files.every((file) => files.includes(file))
+export effect function coveredByDecember14(root: string, approved: string, base: string | undefined, workflows: ReadonlyArray<Workflow>) {
+  if (base !== servedBeforeDecember14 || workflows.length !== 2 || !workflows.includes("slop-skill") || !workflows.includes("contributor-skill")) return false
+  const facts = runFacts() catch () => undefined
+  if (facts === undefined || facts.by !== "TrustedWorkflow" || facts.job !== "production" || facts.mode !== "NormalRun") return false
+  if (facts.ref.repository !== "SlopDotCash/slopdotcash" || facts.ref.branch !== "main" || (facts.ref.kind !== "WorkflowDispatch" && facts.ref.kind !== "BranchPush")) return false
+  if (facts.options.skipTests || facts.options.skipBrowserTests || facts.options.skipProofs) return false
+  if (!(try isAncestor(root, approved, facts.sha))) return false
+  const unchanged = gitBytes({ args: ["-C", root, "diff", "--quiet", "--no-ext-diff", "--no-renames", approved, facts.sha, "--", ...clientInputs], limit: 128, seconds: 30 }, "client inputs differ or are unreadable") catch () => undefined
+  return unchanged !== undefined
 }
 
 export effect function agentClientGate(recordsPath: string, root: string) {
@@ -125,18 +124,15 @@ export effect function agentClientGate(recordsPath: string, root: string) {
   if (!revision.test(sourceSha)) throw refused("GITHUB_SHA is not a full commit SHA")
   const { base, workflows } = try releasedWorkflows(root, sourceSha)
   if (workflows.length === 0) return { base, workflows, records: 0 }
-  if (base === servedBefore4821 || base === servedBeforeDecember14) {
+  if (base === servedBefore4821) {
     const bytes = gitBytes({ args: ["-C", root, "rev-parse", "--verify", `${sourceSha}^1`], limit: 128, seconds: 30 }, "release parent unavailable") catch () => undefined
     const parent = new TextDecoder().decode(bytes).trim()
     if (parent === promotion4821 && coveredBy4821(base, parent, workflows, try changedFiles(root, parent, sourceSha))) {
       return { base, workflows, records: 0, exception: "operator exception for #4821" }
     }
-    if (parent === promotionDecember14) {
-      const blob = gitBytes({ args: ["-C", root, "rev-parse", "--verify", `${sourceSha}:${memoPath}`], limit: 128, seconds: 30 }, "release memo unavailable") catch () => undefined
-      if (coveredByDecember14(base, parent, workflows, try changedFiles(root, parent, sourceSha), new TextDecoder().decode(blob).trim())) {
-        return { base, workflows, records: 0, exception: "one-time operator exception for the #7020 release with corrected attribution digest" }
-      }
-    }
+  }
+  if (try coveredByDecember14(root, promotionDecember14, base, workflows)) {
+    return { base, workflows, records: 0, exception: "one-time operator exception for the unchanged December 14 skills and contributor code" }
   }
   const records = try readRecords(recordsPath)
   const issues = agentClientIssues(records, workflows, sourceSha)

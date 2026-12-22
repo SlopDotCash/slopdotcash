@@ -279,14 +279,21 @@ the eight client records for each of `slop-skill` and `contributor-skill`.
 Before publication, #7020 superseded #6804 without changing either skill or
 the contributor code. The operator moved the unused exception to include
 #7020, replacing the original first parent `0d947ae32f4052e6d730ba6603fdc1fea6480121`.
-The #7020 collector change also requires a new attribution source digest.
+#7213 corrected the attribution source digest after #7020. Before publication,
+#7516 updated the sponsored pool status. The operator authorized unrelated
+`main` updates through the next successful release of the same client code.
+
 Production must still serve `b92fa755e68fb881f27bacc4649f4e343a56bcd7`.
-The release's first parent must be #7057 (`53ded646443f09d52b49e569f96234ecb8d7fc76`).
-The only files changed from that parent must be the agent-client gate,
-its regression test, this document and the memo with the corrected digest
-(Git blob `246ed213afaefa9a9fc18b61dab14fa84b84f4a6`). The log names the exception and both
-workflows and claims zero client results. All other checks remain required.
-The exception expires when production advances or the first parent changes.
+The candidate must descend from #7516 (`3ca45fa7243f9c0687a1dc77f407af8c42a52852`).
+Git must confirm no changes to `skills/`, `apps/contributor/`, the contributor
+client's workspace dependencies (`apps/backend/`, `apps/operations/`,
+`packages/platform/`, `packages/ports/` and `packages/design-system/`), the root
+package manifest, lockfile, workspace manifest or deployment workflow from that
+commit.
+The exception applies only to both workflows together in a trusted production
+job on `main` with all tests, browser journeys and proofs enabled. It claims
+zero client results. Missing evidence of scope requires the usual records.
+The exception expires when the live revision advances.
 
 [Agent-client release gate](../apps/operations/src/release/evidence/agentClients.vibe)
 
