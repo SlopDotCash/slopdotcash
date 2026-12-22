@@ -225,12 +225,15 @@ const iso = (millis: number) => new Date(millis).toISOString();
 
 /** @throws {never} */
 export function compareActors(left: Pick<GitHubActor, "id" | "login">, right: Pick<GitHubActor, "id" | "login">): number {
-  return left.login.toLocaleLowerCase("en").localeCompare(right.login.toLocaleLowerCase("en"), "en") || left.login.localeCompare(right.login, "en") || left.id.localeCompare(right.id, "en");
+  const leftLogin = left.login.trim();
+  const rightLogin = right.login.trim();
+  return leftLogin.toLocaleLowerCase("en").localeCompare(rightLogin.toLocaleLowerCase("en"), "en") || leftLogin.localeCompare(rightLogin, "en") || left.id.trim().localeCompare(right.id.trim(), "en");
 }
 
 /** @throws {RangeError} */
 export function cycleBounds(cycleId: string): { readonly from: number; readonly to: number } {
-  const period = parsePeriod(cycleId);
+  const recorded = cycleId.trim();
+  const period = parsePeriod(recorded);
   if (period === undefined) throw new RangeError(`Invalid reward cycle id: ${cycleId}`);
   return { from: periodStartSeconds(period) * 1000, to: periodEndSeconds(period) * 1000 };
 }
@@ -292,13 +295,14 @@ export function payoutExclusionFor(project: ProjectTerms, cycleId: string, actor
 
 /** @throws {never} */
 export function fundedMinor(basis: FundingBasis): bigint {
-  if (basis.fundingState !== "committed") return 0n;
+  if (basis.fundingState.trim().toLowerCase() !== "committed") return 0n;
   return basis.committedMinor < basis.monthlyCapMinor ? basis.committedMinor : basis.monthlyCapMinor;
 }
 
 /** @throws {never} */
 export function capFor(terms: MonthlyPoolTerms, cycleId: string): bigint {
-  return terms.cycleCaps.find((cap) => cap.cycleId === cycleId)?.monthlyCapMinor ?? terms.monthlyCapMinor;
+  const recorded = cycleId.trim();
+  return terms.cycleCaps.find((cap) => cap.cycleId.trim() === recorded)?.monthlyCapMinor ?? terms.monthlyCapMinor;
 }
 
 /** @throws {RangeError} */
