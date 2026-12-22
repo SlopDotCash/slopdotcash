@@ -31,23 +31,25 @@ export interface TraversalStep {
   expectedHash: string;
 }
 
+const recordedKind = (kind: string): string => kind.trim().toLowerCase();
+const sameRecordedText = (a: string, b: string): boolean => a.trim() === b.trim();
+
 //@ pure
 export function matchingExpiryCoverage(a: RetainedExpiryCoverage, b: RetainedExpiryCoverage): boolean {
   //@ ensures \result <==> a.kind == "present" && b.kind == "present" && a.history.complete && b.history.complete && a.history.blocks > 0 && a.history.txId == b.history.txId && a.history.blockhash == b.history.blockhash && a.history.blockhashSlot == b.history.blockhashSlot && a.history.tipSlot == b.history.tipSlot && a.history.tipHash == b.history.tipHash && a.history.blocks == b.history.blocks && a.history.digest == b.history.digest
   //@ ensures \result ==> a.history.blocks > 0 && b.history.blocks > 0 && a.history.complete && b.history.complete
+  if (recordedKind(a.kind) !== "present" || recordedKind(b.kind) !== "present" || !("history" in a) || !("history" in b)) return false;
   return (
-    a.kind === "present" &&
-    b.kind === "present" &&
     a.history.complete &&
     b.history.complete &&
     a.history.blocks > 0 &&
-    a.history.txId === b.history.txId &&
-    a.history.blockhash === b.history.blockhash &&
+    sameRecordedText(a.history.txId, b.history.txId) &&
+    sameRecordedText(a.history.blockhash, b.history.blockhash) &&
     a.history.blockhashSlot === b.history.blockhashSlot &&
     a.history.tipSlot === b.history.tipSlot &&
-    a.history.tipHash === b.history.tipHash &&
+    sameRecordedText(a.history.tipHash, b.history.tipHash) &&
     a.history.blocks === b.history.blocks &&
-    a.history.digest === b.history.digest
+    sameRecordedText(a.history.digest, b.history.digest)
   );
 }
 
@@ -58,7 +60,7 @@ export function containsExpirySignature(signatures: readonly string[], txId: str
     //@ invariant 0 <= index && index <= signatures.length
     //@ invariant forall(i, 0 <= i && i < index ==> signatures[i] != txId)
     //@ decreases signatures.length - index
-    if (signatures[index] === txId) return true;
+    if (sameRecordedText(signatures[index], txId)) return true;
     index++;
   }
   return false;
@@ -72,11 +74,13 @@ export function expiryTraversalStep(txId: string, anchorHash: string, anchorSlot
   //@ ensures \result.kind != "advance" ==> \result.nextSlot == current && \result.expectedHash == expectedHash
   //@ ensures \result.kind != "refused" ==> forall(i, 0 <= i && i < block.signatures.length ==> block.signatures[i] != txId)
   //@ ensures \result.kind != "refused" ==> (\result.kind == "complete" <==> current == anchorSlot)
-  if (block.blockhash !== expectedHash || current < anchorSlot || containsExpirySignature(block.signatures, txId)) return { kind: "refused", nextSlot: current, expectedHash };
+  const recordedExpected = expectedHash.trim();
+  const blockHash = block.blockhash.trim();
+  if (blockHash !== recordedExpected || current < anchorSlot || containsExpirySignature(block.signatures, txId)) return { kind: "refused", nextSlot: current, expectedHash: recordedExpected };
   if (current === anchorSlot) {
-    if (block.blockhash !== anchorHash) return { kind: "refused", nextSlot: current, expectedHash };
-    return { kind: "complete", nextSlot: current, expectedHash };
+    if (blockHash !== anchorHash.trim()) return { kind: "refused", nextSlot: current, expectedHash: recordedExpected };
+    return { kind: "complete", nextSlot: current, expectedHash: recordedExpected };
   }
-  if (block.parentSlot >= current || block.parentSlot < anchorSlot) return { kind: "refused", nextSlot: current, expectedHash };
-  return { kind: "advance", nextSlot: block.parentSlot, expectedHash: block.previousBlockhash };
+  if (block.parentSlot >= current || block.parentSlot < anchorSlot) return { kind: "refused", nextSlot: current, expectedHash: recordedExpected };
+  return { kind: "advance", nextSlot: block.parentSlot, expectedHash: block.previousBlockhash.trim() };
 }
