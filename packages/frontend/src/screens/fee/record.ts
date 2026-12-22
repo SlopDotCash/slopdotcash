@@ -143,7 +143,7 @@ export function feeRepository(route: FeeRoute, boot: RegistryBoot): FeeRepositor
   if (project === undefined || repository === undefined) return undefined;
   const repositoryId = index === 0 ? recordOf(project.authority)?.repositoryId : repository.githubId;
   if (typeof repositoryId !== "string" || !repositoryIdPattern.test(repositoryId)) return undefined;
-  return { projectName: text(project.name), projectSlug: text(project.slug), repository: text(repository.id), repositoryId };
+  return { projectName: text(project.name).trim(), projectSlug: text(project.slug).trim(), repository: text(repository.id), repositoryId };
 }
 
 /** @throws {never} */
