@@ -109,7 +109,12 @@ export function announcementOf(detail: unknown): Announcement | undefined {
 
 /** @throws {never} */
 export function shownIcon(...candidates: ReadonlyArray<string | undefined>): string | undefined {
-  return candidates.find((icon) => icon !== undefined && shownIconPattern.test(icon));
+  for (const icon of candidates) {
+    if (icon === undefined) continue;
+    const recorded = icon.trim();
+    if (shownIconPattern.test(recorded.toLowerCase())) return recorded;
+  }
+  return undefined;
 }
 
 /** @throws {never} */
