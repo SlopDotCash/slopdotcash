@@ -105,7 +105,8 @@ export function isSolanaSignature(value: string): boolean {
 
 /** @throws {never} */
 export function isSolanaTransactionOrAddress(value: string): boolean {
-  return isAddress(value) || isSignature(value);
+  const recorded = value.trim();
+  return isAddress(recorded) || isSignature(recorded);
 }
 
 /** @throws {never} */
