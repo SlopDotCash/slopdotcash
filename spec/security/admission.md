@@ -197,7 +197,11 @@ The review plan orders entries risky-first; the adapter maps that permutation
 onto manifest positions, so a batch is the next contiguous range of positions
 and no entry is counted twice. Batch size follows the provider token budget.
 Deterministic checks run over every file and every match goes to contextual
-model review; a match the checks cannot resolve is ambiguous. Executable
+model review; a match the checks cannot resolve is ambiguous. In the queued
+canonical skill template only, a short list of exact reviewed lines, such as
+the credential file names the session exporter reads to redact them, matches
+no rule; the same line anywhere else and any other line still match (operator
+decision, 22 December 2026). Executable
 content that no check, isolated execution or specialist review covers is
 counted and prevents a pass. Install-time shell helpers are followed through
 ordinary shell syntax: the commands inside substitutions, subshells,
