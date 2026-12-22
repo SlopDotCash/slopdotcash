@@ -15,6 +15,22 @@ const githubIdPattern = /^[1-9][0-9]{0,19}$/u;
 
 const canonicalGithubId = (id: string): boolean => githubIdPattern.test(id) && Number.isSafeInteger(Number(id));
 
+const recordedLowerKeys = new Set(["status", "outcome", "state", "network", "chain", "projectId", "fundId", "decisionsSha256", "reportSha256", "receiptSha256", "sourceDigest"]);
+
+function recordedRaw(value: unknown, key = ""): unknown {
+  if (typeof value === "string") {
+    const recorded = value.trim();
+    return recordedLowerKeys.has(key) ? recorded.toLowerCase() : recorded;
+  }
+  if (Array.isArray(value)) return value.map((entry) => recordedRaw(entry));
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, recordedRaw(entry, name)]));
+  }
+  return value;
+}
+
+const recordedSlug = (slug: string): string => slug.trim().toLowerCase();
+
 const ReviewFundReceiptStatusSchema = Schema.Literals(["paid", "stopped_at_maintainer_cap", "stopped_at_fund_budget", "excluded"]);
 const ReviewFundPayoutRailStateSchema = Schema.Literals(["pending-reservation", "reserved", "paid"]);
 
@@ -203,8 +219,8 @@ export function parseProjectReviewFunds(
   raw: unknown,
   expected?: { readonly projectId?: string },
 ): ProjectReviewFundsPayload {
-  const parsed = Schema.decodeUnknownSync(ProjectReviewFundsSchema)(raw);
-  if (expected?.projectId !== undefined && parsed.projectId !== expected.projectId) {
+  const parsed = Schema.decodeUnknownSync(ProjectReviewFundsSchema)(recordedRaw(raw));
+  if (expected?.projectId !== undefined && parsed.projectId !== recordedSlug(expected.projectId)) {
     throw new RangeError(`Project review funds response projectId "${parsed.projectId}" does not match requested "${expected.projectId}"`);
   }
   for (const entry of parsed.funds) {
@@ -216,14 +232,17 @@ export function parseProjectReviewFunds(
 }
 
 export function parseGivingReportPage(raw: unknown): ReviewFundGivingReportPayload {
-  return Schema.decodeUnknownSync(ReviewFundGivingReportSchema)(raw);
+  return Schema.decodeUnknownSync(ReviewFundGivingReportSchema)(recordedRaw(raw));
 }
 
 export function parseDecisionReceipt(raw: unknown): ReviewFundDecisionReceiptPayload {
-  return Schema.decodeUnknownSync(ReviewFundDecisionReceiptSchema)(raw);
+  return Schema.decodeUnknownSync(ReviewFundDecisionReceiptSchema)(recordedRaw(raw));
 }
 
-export function computeReceiptSha256(fund: ReviewFundMetadataPayload, period: string, receipt: ReviewFundReceiptPayload): string {
+export function computeReceiptSha256(rawFund: ReviewFundMetadataPayload, rawPeriod: string, rawReceipt: ReviewFundReceiptPayload): string {
+  const fund = recordedRaw(rawFund) as ReviewFundMetadataPayload;
+  const period = rawPeriod.trim();
+  const receipt = recordedRaw(rawReceipt) as ReviewFundReceiptPayload;
   return sha256Hex(JSON.stringify({
     schemaVersion: "1",
     fundId: fund.fundId,
@@ -246,7 +265,8 @@ export function computeReceiptSha256(fund: ReviewFundMetadataPayload, period: st
   }));
 }
 
-export function computeReportSha256(report: ReviewFundGivingReportPayload): string {
+export function computeReportSha256(rawReport: ReviewFundGivingReportPayload): string {
+  const report = recordedRaw(rawReport) as ReviewFundGivingReportPayload;
   return sha256Hex(JSON.stringify({
     schemaVersion: "1",
     fundId: report.fund.fundId,
@@ -301,7 +321,7 @@ export async function walkGivingReport(input: {
 }
 
 export function verifyDecisionReceipt(
-  payload: ReviewFundDecisionReceiptPayload,
+  rawPayload: ReviewFundDecisionReceiptPayload,
   expected?: {
     readonly projectId?: string;
     readonly fundId?: string;
@@ -309,14 +329,15 @@ export function verifyDecisionReceipt(
     readonly sequence?: number;
   },
 ): VerifiedDecisionReceipt {
+  const payload = recordedRaw(rawPayload) as ReviewFundDecisionReceiptPayload;
   const violations: string[] = [];
-  if (expected?.projectId !== undefined && payload.fund.projectId !== expected.projectId) {
+  if (expected?.projectId !== undefined && payload.fund.projectId !== recordedSlug(expected.projectId)) {
     violations.push(`Receipt projectId "${payload.fund.projectId}" does not match requested "${expected.projectId}"`);
   }
-  if (expected?.fundId !== undefined && payload.fund.fundId !== expected.fundId) {
+  if (expected?.fundId !== undefined && payload.fund.fundId !== recordedSlug(expected.fundId)) {
     violations.push(`Receipt fundId "${payload.fund.fundId}" does not match requested "${expected.fundId}"`);
   }
-  if (expected?.period !== undefined && payload.period !== expected.period) {
+  if (expected?.period !== undefined && payload.period !== expected.period.trim()) {
     violations.push(`Receipt period "${payload.period}" does not match requested "${expected.period}"`);
   }
   if (expected?.sequence !== undefined && payload.receipt.sequence !== expected.sequence) {
@@ -356,15 +377,15 @@ function checkGivingReportIdentity(
 ): boolean {
   if (expected === undefined) return true;
   let ok = true;
-  if (expected.projectId !== undefined && report.fund.projectId !== expected.projectId) {
+  if (expected.projectId !== undefined && report.fund.projectId !== recordedSlug(expected.projectId)) {
     violations.push(`Report projectId "${report.fund.projectId}" does not match requested "${expected.projectId}"`);
     ok = false;
   }
-  if (expected.fundId !== undefined && report.fund.fundId !== expected.fundId) {
+  if (expected.fundId !== undefined && report.fund.fundId !== recordedSlug(expected.fundId)) {
     violations.push(`Report fundId "${report.fund.fundId}" does not match requested "${expected.fundId}"`);
     ok = false;
   }
-  if (expected.period !== undefined && report.period !== expected.period) {
+  if (expected.period !== undefined && report.period !== expected.period.trim()) {
     violations.push(`Report period "${report.period}" does not match requested "${expected.period}"`);
     ok = false;
   }
@@ -372,13 +393,14 @@ function checkGivingReportIdentity(
 }
 
 export function verifyGivingReport(
-  report: ReviewFundGivingReportPayload,
+  rawReport: ReviewFundGivingReportPayload,
   expected?: {
     readonly projectId?: string;
     readonly fundId?: string;
     readonly period?: string;
   },
 ): VerifiedGivingReport {
+  const report = recordedRaw(rawReport) as ReviewFundGivingReportPayload;
   const violations: string[] = [];
   let receiptHashes = true;
   let reportHash = checkGivingReportIdentity(report, expected, violations);
