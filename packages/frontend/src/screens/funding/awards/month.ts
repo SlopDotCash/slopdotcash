@@ -38,24 +38,26 @@ const elizaOctober = "2026-10";
 
 /** @throws {never} */
 export function monthText(period: string): string {
-  const parsed = parsePeriod(period);
-  return parsed === undefined ? period : monthFormat.format(new Date(Date.UTC(Math.trunc(parsed / 100), (parsed % 100) - 1, 1)));
+  const recorded = period.trim();
+  const parsed = parsePeriod(recorded);
+  return parsed === undefined ? recorded : monthFormat.format(new Date(Date.UTC(Math.trunc(parsed / 100), (parsed % 100) - 1, 1)));
 }
 
 /** @throws {never} */
 export function shiftMonth(period: string, months: number): string {
-  const parsed = parsePeriod(period);
-  if (parsed === undefined) return period;
+  const recorded = period.trim();
+  const parsed = parsePeriod(recorded);
+  if (parsed === undefined) return recorded;
   try {
     return formatPeriod(shiftPeriod(parsed, months));
   } catch {
-    return period;
+    return recorded;
   }
 }
 
 /** @throws {never} */
 export function monthBounds(projectId: string, publicMonths: ReadonlyArray<string>, nowMs: number, cycleCaps?: FundingReward["cycleCaps"]): MonthBounds {
-  const months = [...new Set(publicMonths.filter((month) => parsePeriod(month) !== undefined))].sort();
+  const months = [...new Set(publicMonths.map((month) => month.trim()).filter((month) => parsePeriod(month) !== undefined))].sort();
   const firstPeriod = formatPeriod(FIRST_PERIOD);
   const earliest = months[0];
   const latest = months.at(-1);
@@ -64,7 +66,7 @@ export function monthBounds(projectId: string, publicMonths: ReadonlyArray<strin
   const reachable = lastReachableMonth(projectId, Math.floor(nowMs / 1000), parsePeriod(lastClosed) ?? FIRST_PERIOD);
   const last = isPeriod(reachable) ? formatPeriod(reachable) : lastClosed;
   const first = earliest !== undefined && earliest < firstPeriod ? earliest : firstPeriod;
-  const recordedElizaOctober = projectId === "eliza" && lastClosed >= elizaOctober && cycleCaps?.some(({ cycleId }) => cycleId === elizaOctober) === true;
+  const recordedElizaOctober = projectId.trim().toLowerCase() === "eliza" && lastClosed >= elizaOctober && cycleCaps?.some(({ cycleId }) => cycleId.trim() === elizaOctober) === true;
   return {
     first: recordedElizaOctober && elizaOctober < first ? elizaOctober : first,
     last,
@@ -75,7 +77,7 @@ export function monthBounds(projectId: string, publicMonths: ReadonlyArray<strin
 /** @throws {never} */
 export function monthsBetween(first: string, last: string): ReadonlyArray<string> {
   const months: string[] = [];
-  for (let month = first; month <= last && months.length < 1200; month = shiftMonth(month, 1)) {
+  for (let month = first.trim(); month <= last.trim() && months.length < 1200; month = shiftMonth(month, 1)) {
     months.push(month);
     if (shiftMonth(month, 1) === month) break;
   }
@@ -84,7 +86,7 @@ export function monthsBetween(first: string, last: string): ReadonlyArray<string
 
 /** @throws {never} */
 export function commitmentKey(projectId: string, period: string): string {
-  return `${storageKeys.awardCommitment.key}${projectId}:${period}`;
+  return `${storageKeys.awardCommitment.key}${projectId.trim()}:${period.trim()}`;
 }
 
 /** @throws {never} */
@@ -185,7 +187,8 @@ function look(display: AwardDisplay): Omit<Presentation, "label"> {
 
 /** @throws {never} */
 export function awardPresentation(state: MonthlyAwardState): Presentation {
-  return { ...look(paymentDisplay(awardFacts[state])), label: awardLabels[state] };
+  const recorded = state.trim().toLowerCase() as MonthlyAwardState;
+  return { ...look(paymentDisplay(awardFacts[recorded])), label: awardLabels[recorded] };
 }
 
 /** @throws {never} */
