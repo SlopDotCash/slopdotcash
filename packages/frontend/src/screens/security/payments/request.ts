@@ -9,27 +9,39 @@ const decodeRequest = Schema.decodeUnknownResult(OwnerRequest);
 
 const decodeView = Schema.decodeUnknownResult(OwnerRequestView);
 
+const recordedText = (value: string) => value.trim();
+const recordedKeys = new Set(["network", "kind", "state", "status", "rail", "mode"]);
+
+function recordedValue(value: unknown, key = ""): unknown {
+  if (typeof value === "string") return recordedKeys.has(key) ? value.trim().toLowerCase() : value.trim();
+  if (Array.isArray(value)) return value.map((entry) => recordedValue(entry));
+  if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([entryKey, entry]) => [recordedText(entryKey), recordedValue(entry, recordedText(entryKey))]));
+  return value;
+}
+
 /** @throws {never} */
 export function ownerRequestOf(value: unknown): OwnerRequest | undefined {
-  const decoded = decodeRequest(value);
+  const decoded = decodeRequest(recordedValue(value));
   return Result.isSuccess(decoded) ? decoded.success : undefined;
 }
 
 /** @throws {never} */
 export function hasSolanaPlan(value: unknown): boolean {
-  const decoded = decodeView(value);
+  const decoded = decodeView(recordedValue(value));
   return Result.isSuccess(decoded) && decoded.success.solana !== undefined;
 }
 
 /** @throws {never} */
 export function requestSymbol(request: OwnerRequest): string {
-  const known = knownAssetSymbol({ network: request.network, assetAddress: request.asset.address, assetDecimals: request.asset.decimals });
-  return known ?? tickerText(tickerOf({ kind: "token", symbol: request.asset.symbol })) ?? request.asset.symbol;
+  const symbol = recordedText(request.asset.symbol);
+  const known = knownAssetSymbol({ network: recordedText(request.network).toLowerCase(), assetAddress: recordedText(request.asset.address), assetDecimals: request.asset.decimals });
+  return known ?? tickerText(tickerOf({ kind: "token", symbol })) ?? symbol;
 }
 
 /** @throws {never} */
 export function transferAmount(request: OwnerRequest, transfer: RemainingTransfer): string {
-  return formatBaseUnits({ value: BigInt(transfer.amountBase), decimals: request.asset.decimals });
+  const recorded = recordedText(transfer.amountBase);
+  return formatBaseUnits({ value: recorded === "" ? 0n : BigInt(recorded), decimals: request.asset.decimals });
 }
 
 /** @throws {never} */
