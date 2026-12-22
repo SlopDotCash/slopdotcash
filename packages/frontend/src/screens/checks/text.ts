@@ -50,29 +50,35 @@ const noticeTexts: Readonly<Record<string, string>> = {
 
 const timeFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 
+const recorded = (value: string): string => value.trim().toLowerCase();
+
+function labelOf(labels: Readonly<Record<string, string>>, key: string): string | undefined {
+  return Object.entries(labels).find(([id]) => recorded(id) === recorded(key))?.[1];
+}
+
 /** @throws {never} */
 export function kindLabel(kind: string): string {
-  return checkKinds.find(([id]) => id === kind)?.[1] ?? kind;
+  return checkKinds.find(([id]) => recorded(id) === recorded(kind))?.[1] ?? kind.trim();
 }
 
 /** @throws {never} */
 export function verdictLabel(verdict: string): string {
-  return verdicts.find(([id]) => id === verdict)?.[1] ?? verdict;
+  return verdicts.find(([id]) => recorded(id) === recorded(verdict))?.[1] ?? verdict.trim();
 }
 
 /** @throws {never} */
 export function phaseLabel(phase: string): string {
-  return phaseLabels[phase] ?? phase;
+  return labelOf(phaseLabels, phase) ?? phase.trim();
 }
 
 /** @throws {never} */
 export function deadlineLabel(phase: string): string | undefined {
-  return deadlineLabels[phase];
+  return labelOf(deadlineLabels, phase);
 }
 
 /** @throws {never} */
 export function noticeText(notice: string): string | undefined {
-  return noticeTexts[notice];
+  return labelOf(noticeTexts, notice);
 }
 
 /** @throws {never} */
@@ -87,6 +93,7 @@ export function sharePercent(shareBps: number): string {
 
 /** @throws {never} */
 export function utcTime(iso: string): string {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? iso : `${timeFormat.format(at)} UTC`;
+  const recordedIso = iso.trim();
+  const at = new Date(recordedIso);
+  return Number.isNaN(at.getTime()) ? recordedIso : `${timeFormat.format(at)} UTC`;
 }
