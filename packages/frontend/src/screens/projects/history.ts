@@ -27,6 +27,10 @@ export function poolReadOf(status: ShownStatus): PoolRead {
   return "PoolFailed";
 }
 
+function shownStatusWord(status: string): string {
+  return status.trim().toLowerCase();
+}
+
 /** @throws {never} */
 //@ pure
 export function clearanceFor(status: ShownStatus, listed: boolean): Clearance {
@@ -34,8 +38,9 @@ export function clearanceFor(status: ShownStatus, listed: boolean): Clearance {
   //@ ensures \result === "ready" <==> (listed && (status === "Current" || status === "Stale" || status === "Empty"))
   //@ ensures \result === "blocked" <==> (!listed && (status === "Current" || status === "Stale" || status === "Empty"))
   //@ ensures \result === "error" <==> (status === "Denied" || status === "Invalid" || status === "Unavailable" || status === "Failed" || status === "Cancelled")
-  if (status === "Idle" || status === "Loading") return "loading";
-  if (status === "Current" || status === "Stale" || status === "Empty") return listed ? "ready" : "blocked";
+  const recorded = shownStatusWord(status);
+  if (recorded === "idle" || recorded === "loading") return "loading";
+  if (recorded === "current" || recorded === "stale" || recorded === "empty") return listed ? "ready" : "blocked";
   return "error";
 }
 
