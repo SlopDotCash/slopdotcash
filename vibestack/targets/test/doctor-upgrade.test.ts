@@ -17,7 +17,7 @@ import {
   REGISTERED_TARGET_LANGS,
   requireTarget,
 } from "../index.ts";
-import { gitignoreEntriesFor, initProject, upgradeProject } from "../../upgrade.ts";
+import { builtDependencyLists, gitignoreEntriesFor, initProject, upgradeProject } from "../../upgrade.ts";
 
 const tempDirs: string[] = [];
 const VIBESTACK_PKG_DIR = path.resolve(import.meta.dirname, "../../..");
@@ -298,6 +298,31 @@ describe("doctor Chromium skipping and polyglot target toolchains", () => {
     expect(nativeChecks.map((c) => [c.name, c.status])).toEqual([["swift", "ok"], ["gradle", "ok"]]);
     const swiftMissing = await checkTargetToolchains(nativeDir, makeMockOptions({}));
     expect(swiftMissing.find((c) => c.name === "swift")?.status).toBe("fail");
+  });
+});
+
+describe("builtDependencyLists", () => {
+  it("keeps flow-style built-dependency lists beside allowBuilds instead of duplicating their keys", () => {
+    const raw = [
+      "packages:",
+      "  - apps/*",
+      "",
+      "onlyBuiltDependencies: [sharp, '@scope/native']",
+      "ignoredBuiltDependencies: [",
+      "  fsevents,",
+      "]",
+      "",
+      "allowBuilds:",
+      "  esbuild: true",
+      "  protobufjs: false",
+      "",
+    ].join("\n");
+    const out = builtDependencyLists(raw)!;
+    expect(out.match(/^onlyBuiltDependencies:/gm)).toHaveLength(1);
+    expect(out.match(/^ignoredBuiltDependencies:/gm)).toHaveLength(1);
+    expect(out).toContain("onlyBuiltDependencies:\n  - "@scope/native"\n  - esbuild\n  - sharp");
+    expect(out).toContain("ignoredBuiltDependencies:\n  - fsevents\n  - protobufjs");
+    expect(out).not.toContain("allowBuilds:");
   });
 });
 

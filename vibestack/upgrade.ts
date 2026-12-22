@@ -946,13 +946,32 @@ const yamlName = (line: string) => /^\s+(?:-\s+)?["']?([^"':\s]+)["']?/.exec(lin
  * pnpm-workspace.yaml with an `allowBuilds:` map, which pnpm 10.24 ignores, rewritten as the lists it reads: a package allowed
  * to build joins `onlyBuiltDependencies` and one refused joins `ignoredBuiltDependencies`, beside what those lists held.
  */
-function builtDependencyLists(raw: string): string | undefined {
+export function builtDependencyLists(raw: string): string | undefined {
   const eol = raw.includes("\r\n") ? "\r\n" : "\n";
   const lines = raw.split(/\r?\n/);
   if (!lines.some((line) => yamlBlockKey(line) === "allowBuilds")) return undefined;
+  const flowListed = (key: string): string[] => {
+    const names: string[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const match = new RegExp(`^["']?${key}["']?:\\s*\\[(.*)$`).exec(lines[i]!);
+      if (!match) continue;
+      let body = match[1]!;
+      let end = i;
+      while (!body.includes("]") && end + 1 < lines.length) {
+        end++;
+        body += ` ${lines[end]}`;
+      }
+      if (!body.includes("]")) continue;
+      const inside = body.slice(0, body.indexOf("]"));
+      for (const item of inside.matchAll(/"([^"]+)"|'([^']+)'|([^,\s]+)/g)) names.push(item[1] ?? item[2] ?? item[3]!);
+      lines.splice(i, end - i + 1);
+      i--;
+    }
+    return names;
+  };
   const listed = (key: string) => (takeYamlBlock(lines, key)?.body ?? []).flatMap((line) => yamlName(line) ?? []);
-  const only = new Set(listed("onlyBuiltDependencies"));
-  const ignored = new Set(listed("ignoredBuiltDependencies"));
+  const only = new Set([...flowListed("onlyBuiltDependencies"), ...listed("onlyBuiltDependencies")]);
+  const ignored = new Set([...flowListed("ignoredBuiltDependencies"), ...listed("ignoredBuiltDependencies")]);
   const allow = takeYamlBlock(lines, "allowBuilds")!;
   for (const line of allow.body) {
     const name = yamlName(line);
