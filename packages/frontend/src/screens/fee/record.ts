@@ -16,7 +16,6 @@ import {
   isSolanaTransactionOrAddress,
   publishedWay,
   tokenOf,
-  wayKey,
 } from "../../wallets/fee/feeCalls.ts";
 
 export type { FeeTerms, FeeWay, SolanaFeeWay };
@@ -349,8 +348,9 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
 
 /** @throws {never} */
 export function stillDue(fresh: ShownRecord, reviewed: FeeWay): boolean {
-  const current = fresh.due.find((entry) => wayKey(entry) === wayKey(reviewed));
-  return current !== undefined && current.amount === reviewed.amount;
+  const key = (way: FeeWay): string => `${way.network.trim().toLowerCase()}:${way.token.trim().toLowerCase()}`;
+  const current = fresh.due.find((entry) => key(entry) === key(reviewed));
+  return current !== undefined && current.amount.trim() === reviewed.amount.trim();
 }
 
 /** @throws {never} */
