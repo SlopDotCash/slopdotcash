@@ -231,14 +231,14 @@ export function savedDepositOf(plan: string, terms: FeeTerms): SavedDeposit | un
   }
   const saved = recordOf(parsed);
   const way = recordOf(saved?.way);
-  if (saved === undefined || way === undefined || typeof saved.wallet !== "string" || !addressPattern.test(saved.wallet) || !steps.includes(saved.step as SavedStep) || typeof saved.transaction !== "string") return undefined;
+  if (saved === undefined || way === undefined || typeof saved.wallet !== "string" || !addressPattern.test(saved.wallet.trim()) || typeof saved.step !== "string" || !steps.includes(saved.step.trim().toLowerCase() as SavedStep) || typeof saved.transaction !== "string") return undefined;
   const { network, chainId, contract, token, symbol, decimals, amount, minimumAccepted, keptTo } = way;
   if (typeof network !== "string" || typeof chainId !== "number" || typeof contract !== "string" || typeof token !== "string" || typeof symbol !== "string" || typeof decimals !== "number"
     || typeof amount !== "string" || typeof minimumAccepted !== "string" || typeof keptTo !== "string") return undefined;
-  const checked = publishedWay(terms, { network, chainId, contract, token, symbol, decimals, amount, minimumAccepted, keptTo });
+  const checked = publishedWay(terms, { network: network.trim().toLowerCase(), chainId, contract: contract.trim(), token: token.trim(), symbol: symbol.trim(), decimals, amount: amount.trim(), minimumAccepted: minimumAccepted.trim(), keptTo: keptTo.trim() });
   if (checked === undefined || BigInt(checked.amount) > uint128Max || BigInt(checked.minimumAccepted) > BigInt(checked.amount)) return undefined;
   if (checked.kind === "stable" && (!validStableFee(checked.amount) || checked.minimumAccepted !== checked.amount)) return undefined;
-  return { wallet: saved.wallet.toLowerCase(), way: checked, step: saved.step as SavedStep, transaction: saved.transaction };
+  return { wallet: saved.wallet.trim().toLowerCase(), way: checked, step: saved.step.trim().toLowerCase() as SavedStep, transaction: saved.transaction.trim() };
 }
 
 /** @throws {never} */
