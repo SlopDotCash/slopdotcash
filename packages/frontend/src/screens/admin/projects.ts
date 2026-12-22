@@ -79,7 +79,13 @@ export function adminAddressOf(address: string): AdminAddress {
   const project = url.searchParams.get("project") || null;
   const section = url.searchParams.get("section");
   const param = section === null ? "SectionAbsent" : Object.hasOwn(sectionParams, section) ? (sectionParams[section] ?? "SectionOther") : "SectionOther";
-  return { project, view: adminView({ section: param, projectSelected: project !== null, vettingFragment: url.hash === "#admin-vetting" }) };
+  let fragment = url.hash.replace(/^#/u, "");
+  try {
+    fragment = decodeURIComponent(fragment);
+  } catch {
+    fragment = url.hash.replace(/^#/u, "");
+  }
+  return { project, view: adminView({ section: param, projectSelected: project !== null, vettingFragment: fragment.trim().toLowerCase() === "admin-vetting" }) };
 }
 
 /** @throws {never} */
