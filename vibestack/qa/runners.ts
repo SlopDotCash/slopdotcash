@@ -1665,10 +1665,23 @@ function resolveSwiftSurgicalFilters(absFile: string, stories: readonly QaStory[
 }
 
 function mapClassTestToRelFile(classname: string, testFiles: readonly string[]): string | undefined {
-  const simpleClass = classname.split(".").at(-1) ?? classname;
+  const classParts = classname.split(".").filter(Boolean);
+  const simpleClass = classParts.at(-1) ?? classname;
   if (simpleClass) {
-    const exact = testFiles.find((f) => path.basename(f, path.extname(f)) === simpleClass);
-    if (exact) return exact;
+    const candidates = testFiles.filter((f) => path.basename(f, path.extname(f)) === simpleClass);
+    if (candidates.length === 1) return candidates[0];
+    if (candidates.length > 1) {
+      // Same class basename in different packages (e.g. com.a.FooTest vs
+      // com.b.FooTest): only the package-path suffix can tell them apart.
+      // Attributing to the first candidate would fail the wrong story and
+      // leave the real file without results, so stay unmapped if ambiguous.
+      const byPackagePath = candidates.filter((f) => {
+        const segments = toPosix(f).split("/");
+        segments[segments.length - 1] = path.basename(f, path.extname(f));
+        return classParts.every((part, i) => segments[segments.length - classParts.length + i] === part);
+      });
+      return byPackagePath.length === 1 ? byPackagePath[0] : undefined;
+    }
   }
   return testFiles.length === 1 ? testFiles[0] : undefined;
 }

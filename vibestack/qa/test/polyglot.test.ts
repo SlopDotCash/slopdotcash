@@ -179,6 +179,33 @@ describe("qa/runners parsers and selection", () => {
     expect(selectQaRunner("unknown/file", "kotlin")).toBe(gradleRunner);
   });
 
+  it("attributes Gradle results to same-basename test classes in different packages", async () => {
+    const root = makeProject({
+      "android/gradlew": "#!/bin/sh\nexit 0\n",
+      "android/app/src/test/kotlin/com/a/FooTest.kt": "package com.a\nclass FooTest\n",
+      "android/app/src/test/kotlin/com/b/FooTest.kt": "package com.b\nclass FooTest\n",
+      "android/build/test-results/test/TEST-com.a.FooTest.xml":
+        '<testsuite><testcase classname="com.a.FooTest" name="aPasses" time="0.01" /></testsuite>',
+      "android/build/test-results/test/TEST-com.b.FooTest.xml":
+        '<testsuite><testcase classname="com.b.FooTest" name="bFails" time="0.02"><failure message="boom">boom</failure></testcase></testsuite>',
+    });
+    fs.chmodSync(path.join(root, "android", "gradlew"), 0o755);
+    const aFile = "android/app/src/test/kotlin/com/a/FooTest.kt";
+    const bFile = "android/app/src/test/kotlin/com/b/FooTest.kt";
+    const outcome = await gradleRunner.runBatch({
+      root,
+      ownerDir: path.join(root, "android"),
+      ownerRelPrefix: "android",
+      testFiles: [aFile, bFile],
+      storiesByFile: new Map(),
+      specDir: root,
+    });
+    expect(outcome.fileResults.get(aFile)?.passed).toBe(true);
+    expect(outcome.fileResults.get(aFile)?.assertions.map((a) => a.title)).toEqual(["aPasses"]);
+    expect(outcome.fileResults.get(bFile)?.passed).toBe(false);
+    expect(outcome.fileResults.get(bFile)?.assertions.map((a) => a.title)).toEqual(["bFails"]);
+  });
+
   it("enforces path containment and Gradle wrapper symlink/executability safety", () => {
     const outside = makeProject({ "evil.sh": "#!/bin/sh\necho pwned\n" });
     fs.chmodSync(path.join(outside, "evil.sh"), 0o755);
