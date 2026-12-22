@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { echoLimit, isNeutral, neutralize } from "../src/publish/text.ts";
 
 const citation =
-  'spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App\'s own actor, and echoed text is neutralized"';
+  `spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"`;
 
 describe("neutralized echoed text cut to the echo limit", () => {
   it(`drops a neutralization the cut would split instead of leaving half of it (${citation})`, () => {
