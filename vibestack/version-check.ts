@@ -418,5 +418,8 @@ export function formatVersionDiagnostic(
     return `Vibestack ${current} is behind the latest release ${latest} (minor/point update required). Run \`pnpm exec vibestack upgrade\` to update, then re-run \`pnpm check\` and \`pnpm lint\`.`;
   }
   const curMajor = parseSemver(current)?.major ?? 0;
+  if (info.mode === "vendored") {
+    return `Vendored Vibestack ${current} is behind major release ${latest}. Review breaking changes at ${GITHUB_RELEASES_BASE}/tag/v${latest}, then sync vibestack/ to v${latest} or switch to the installed \`vibestack\` package so \`pnpm exec vibestack upgrade\` updates in one command (or pass \`versionCheck: { allowMajor: ${curMajor} }\` in eslint.config.js to stay on v${curMajor}.x).`;
+  }
   return `Vibestack ${current} is behind major release ${latest}. Review breaking changes at ${GITHUB_RELEASES_BASE}/tag/v${latest} and run \`pnpm exec vibestack upgrade ${latest}\` when ready (or pass \`versionCheck: { allowMajor: ${curMajor} }\` in eslint.config.js to stay on v${curMajor}.x).`;
 }

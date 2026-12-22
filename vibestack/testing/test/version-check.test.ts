@@ -15,6 +15,7 @@ import {
   classifyVersionDrift,
   compareSemver,
   detectProjectVibestack,
+  formatVersionDiagnostic,
   parseSemver,
   readVersionCache,
   resolveLatestVersionSync,
@@ -70,6 +71,23 @@ describe("version-check semver, cache, and project detection", () => {
     expect(classifyVersionDrift("0.4.0", "0.3.8")).toBe("ok");
     expect(classifyVersionDrift("0.3.0", "0.3.8", { movingLatestUrl: true })).toBe("moving-latest-url");
     expect(classifyVersionDrift("0.3.8", "0.3.8", { movingLatestUrl: true })).toBe("moving-latest-url");
+
+    const vendoredMajor = formatVersionDiagnostic("major", {
+      mode: "vendored",
+      version: "1.2.3",
+      isLocalLink: false,
+      movingLatestUrl: false,
+    }, "2.0.0");
+    expect(vendoredMajor).toContain("Vendored Vibestack 1.2.3 is behind major release 2.0.0");
+    expect(vendoredMajor).toContain("sync vibestack/ to v2.0.0");
+    expect(vendoredMajor).not.toContain("vibestack upgrade 2.0.0");
+    const installedMajor = formatVersionDiagnostic("major", {
+      mode: "installed",
+      version: "1.2.3",
+      isLocalLink: false,
+      movingLatestUrl: false,
+    }, "2.0.0");
+    expect(installedMajor).toContain("run `pnpm exec vibestack upgrade 2.0.0`");
   });
 
   it("detects installed, moving-URL, local-link, vendored, and authoring repos accurately", () => {
