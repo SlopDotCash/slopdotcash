@@ -144,7 +144,7 @@ const RULES: Rule[] = [
   {
     threat: "prompt-injection",
     severity: "medium",
-    pattern: /[\u200b\u2060\u202a-\u202e\u2066-\u2069\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u,
+    pattern: /[\u200b\u2060\u202a-\u202e\u2066-\u2069\u{E0000}-\u{E007F}]|[\u{E0100}-\u{E01EF}]/u,
     summary: "Hidden or reordered text in instructions",
     surfaces: ["agentInstructions"],
   },
