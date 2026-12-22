@@ -12,6 +12,7 @@ import { worker } from "@repo/platform/worker"
 import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import { ClosedMonth } from "@repo/ports/points"
 import { cutoff } from "../gen/settlement__monthly.effect.vibe"
+import { decisionsQuery } from "../src/monthly/maintainerDecisions.vibe"
 import { loadMonth, monthlyFacts, proposalWrites } from "../src/monthly/store.vibe"
 import { monthlyCommitmentRoutes } from "../src/monthlyCommitment/publication.vibe"
 import { proposeMonth } from "../src/programs/proposeMonth.vibe"
@@ -97,6 +98,8 @@ effect function ledgersOf(contributors: Readonly<Record<string, ReadonlyArray<Co
 
 interface Asked {
   readonly name?: string
+  readonly number?: number
+  readonly since?: string
   readonly after?: string | null
 }
 
@@ -234,7 +237,7 @@ function pull(number: number, at: string, shape: PullShape) {
     headRepository: shape.fork === null ? null : { id: "R_head" },
     headRepositoryOwner: shape.fork === undefined || shape.fork === null ? null : { login: shape.fork },
     timelineItems: { nodes: shape.closer === undefined ? [] : [{ createdAt: at, actor: shape.closer }] },
-    refDeletions: { totalCount: shape.deletionTotal ?? (shape.deletions ?? []).length, nodes: (shape.deletions ?? []).map((entry) => ({ createdAt: entry.at, actor: { login: entry.login } })) },
+    refDeletions: { filteredCount: shape.deletionTotal ?? (shape.deletions ?? []).length, nodes: (shape.deletions ?? []).map((entry) => ({ createdAt: entry.at, actor: { login: entry.login } })) },
   }
 }
 
@@ -563,22 +566,62 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     }
   })
 
-  it.effect(`A maintainer decision read with a truncated head branch deletion list is refused (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
+  it.effect(`A deletion list cut short is read again around the close for a closer who holds a role, and an unreadable answer refuses the month (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
     const { env } = try Journey
-    const ben = person(31, "ben")
-    const truncated = try registered(env, "truncated", "1000", {}, { authority: { repositoryId: 703, repositoryNodeId: "R_truncated" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/truncated" }] })
-    const ledgers = try ledgersOf({
-      truncated: [{ githubId: "1001", login: "first", points: 1 }],
-    })
-    const laterDeletions = Array.from({ length: 10 }, (_, index) => ({ login: "outsider", at: `2026-11-06T11:${String(index).padStart(2, "0")}:00.000Z` }))
-    const answer: Answer = () => page("R_truncated", null, [pull(60, "2026-11-06T10:00:00.000Z", { closer: ben, deletions: laterDeletions, deletionTotal: 11 })])
+    const anna = person(32, "anna")
+    const closedAt = "2026-11-06T10:00:00.000Z"
+    const later = Array.from({ length: 10 }, (_, index) => ({ login: "outsider", at: `2026-11-06T11:${String(index).padStart(2, "0")}:00.000Z` }))
+    interface Listed { readonly login: string; readonly at: string }
+    const reads: string[] = []
+    const run = (id: string, repositoryId: number, closerLogin: string, around: ReadonlyArray<ReadonlyArray<Listed>> | "failed" | "endless") => effect {
+      const project = try registered(env, id, "1000", {}, { authority: { repositoryId, repositoryNodeId: `R_${id}` }, reward: { maintainerShare: 2000 }, repositories: [{ id: `acme/${id}` }] })
+      const ledgers = try ledgersOf({ [id]: [{ githubId: "1001", login: "first", points: 1 }] })
+      reads.length = 0
+      const answer: Answer = (variables) => {
+        if (variables.number === undefined) return page(`R_${id}`, null, [
+          pull(60, closedAt, { closer: person(closerLogin === "ben" ? 31 : 34, closerLogin), deletions: later, deletionTotal: 11 }),
+          pull(61, "2026-11-06T12:00:00.000Z", { mergedBy: anna }),
+        ])
+        reads.push(`${variables.number} ${variables.since ?? ""} ${variables.after ?? ""}`.trim())
+        if (around === "failed") return { errors: [{ type: "FORBIDDEN", message: "refused" }] }
+        const index = Number(variables.after ?? 0)
+        const entries = around === "endless" ? [{ login: "outsider", at: closedAt }] : around[index] ?? []
+        const hasNextPage = around === "endless" || index + 1 < around.length
+        return { data: { repository: { pullRequest: { number: 60, timelineItems: { pageInfo: { hasNextPage, endCursor: hasNextPage ? String(index + 1) : null }, nodes: entries.map((entry) => ({ createdAt: entry.at, actor: { login: entry.login } })) } } } } }
+      }
+      provide services(env, [project], ledgers, answer) {
+        const outcome = effect {
+          try proposeMonth(["--cycle", "2026-11"])
+          return "proposed"
+        } catch (error) => error._tag
+        const rows = try maintainerShareRowsOf(env, id)
+        return { outcome, deciders: rows.map((row) => row.github_login), reads: [...reads] }
+      }
+    }
     appKey = (try Effect.try(() => githubFake())).app.privateKeyPem
     roles.ben = "write"
-    provide services(env, [truncated], ledgers, answer) {
-      const refused = proposeMonth(["--cycle", "2026-11"]) catch (error) => error._tag
-      const share = try maintainerShareOf(env, "truncated")
-      try same({ refused, share }, { refused: "ProposalsFailed", share: [] })
-    }
+    const first = "60 2026-11-06T09:59:00.000Z"
+    try same({
+      counted: try run("again-counted", 710, "ben", [later]),
+      before: try run("again-before", 711, "ben", [[{ login: "ben", at: "2026-11-06T09:59:00.000Z" }, ...later]]),
+      after: try run("again-after", 712, "ben", [[{ login: "outsider", at: closedAt }], [{ login: "ben", at: "2026-11-06T10:01:00.000Z" }]]),
+      outside: try run("again-outside", 713, "ben", [[{ login: "ben", at: "2026-11-06T10:01:01.000Z" }]]),
+      noRole: try run("again-norole", 714, "mallory", "failed"),
+      failed: try run("again-failed", 715, "ben", "failed"),
+      endless: try run("again-endless", 716, "ben", "endless"),
+    }, {
+      counted: { outcome: "proposed", deciders: ["ben", "anna"], reads: [first] },
+      before: { outcome: "proposed", deciders: ["anna"], reads: [first] },
+      after: { outcome: "proposed", deciders: ["anna"], reads: [first, `${first} 1`] },
+      outside: { outcome: "proposed", deciders: ["ben", "anna"], reads: [first] },
+      noRole: { outcome: "proposed", deciders: ["anna"], reads: [] },
+      failed: { outcome: "ProposalsFailed", deciders: [], reads: [first] },
+      endless: { outcome: "ProposalsFailed", deciders: [], reads: [first, ...Array.from({ length: 9 }, (_, index) => `${first} ${index + 1}`)] },
+    })
+  })
+
+  it.effect(`The deletion count asked of GitHub covers deletions alone, never every event of the pull request (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
+    try same({ filtered: decisionsQuery.includes("filteredCount"), everyEvent: decisionsQuery.includes("totalCount") }, { filtered: true, everyEvent: false })
   })
 
   it.effect(`A truncated deletion list that already shows the closer deleting the head branch within the window counts for nobody (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
