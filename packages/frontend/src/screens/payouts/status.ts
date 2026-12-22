@@ -23,12 +23,14 @@ const unreservedTitles: Readonly<Record<UnreservedAwardState, string>> = {
 
 /** @throws {never} */
 export function paymentFacts(payment: Pick<AccountPayment, "deliveryState" | "state" | "transactionId">): AwardFacts {
-  const finalized = payment.deliveryState === "paid" && payment.state === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
+  const deliveryState = payment.deliveryState.trim().toLowerCase();
+  const state = payment.state.trim().toLowerCase();
+  const finalized = deliveryState === "paid" && state === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
   return {
     ...approved,
-    wallet: payment.deliveryState !== "needs_wallet",
-    held: payment.deliveryState === "held",
-    submitted: payment.deliveryState === "submitted" || (payment.deliveryState === "paid" && !finalized),
+    wallet: deliveryState !== "needs_wallet",
+    held: deliveryState === "held",
+    submitted: deliveryState === "submitted" || (deliveryState === "paid" && !finalized),
     exactFinality: finalized,
   };
 }
@@ -45,7 +47,7 @@ export function paymentStatus(payment: Pick<AccountPayment, "deliveryState" | "s
 /** @throws {never} */
 export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccount["wallets"]): { status: Presentation; statusTitle?: string; statusHref?: string } {
   const status = paymentStatus(payment);
-  if (payment.deliveryState !== "needs_wallet") return { status };
+  if (payment.deliveryState.trim().toLowerCase() !== "needs_wallet") return { status };
   if (payment.walletAuthorization === "automatic-v1" && payment.state === "reserved" && payment.vault !== "" && isNetworkKey(payment.network)) {
     const claim = wallets.find((wallet) => wallet.chain === payment.chain && wallet.authorized);
     if (claim) return { status: automaticWalletPresentation(claim.publicReuse === true) };
@@ -55,7 +57,8 @@ export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccou
 
 /** @throws {never} */
 export function awardStatus(award: Pick<AccountMonthlyAward, "state">): { readonly presentation: Presentation; readonly title: string } {
-  return { presentation: presented(unreserved[award.state]), title: unreservedTitles[award.state] };
+  const state = award.state.trim().toLowerCase() as UnreservedAwardState;
+  return { presentation: presented(unreserved[state]), title: unreservedTitles[state] };
 }
 
 export const receivedStatus: Presentation = { tone: "Positive", icon: "Check", label: "Received" };
@@ -64,5 +67,5 @@ const cycleMonth = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "
 
 /** @throws {RangeError} */
 export function formatCycleMonth(period: string): string {
-  return cycleMonth.format(new Date(`${period}-01T00:00:00.000Z`));
+  return cycleMonth.format(new Date(`${period.trim()}-01T00:00:00.000Z`));
 }
