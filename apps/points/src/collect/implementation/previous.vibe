@@ -30,6 +30,7 @@ export interface PreviousImplementationInput {
   readonly differed: (pullRequestId: string) => void!!
   readonly answers?: ImplementationAnswers
   readonly carried?: CarriedAnswers
+  readonly unanswered?: UnansweredImplementations
 }
 
 const sourceChanged = "Previous implementation source identity changed"
@@ -39,12 +40,35 @@ export function earlierImplementationPredecessor(candidate: AcceptedImplementati
   return current === undefined || candidate.mergedAt < current.mergedAt || (candidate.mergedAt === current.mergedAt && candidate.id < current.id)
 }
 
-export effect function implementationNodes(ids: ReadonlyArray<string>) {
+export const maxUnansweredImplementations = 10
+
+export type UnansweredImplementations = Set<string>
+
+effect function implementationNode(id: string, unanswered: UnansweredImplementations) {
+  const data = executeNodeBatch(implementationSourcesQuery, [id]) catch effect (error) => {
+    if (error._tag === "SourceNodeUnavailable") return undefined
+    if (error._tag !== "GraphqlUpstream" || unanswered.size >= maxUnansweredImplementations) throw error
+    unanswered.add(id)
+    try Console.error(`[slop.cash] ${id} has no answer from GitHub about its accepted implementation and stays unresolved for this run: ${error.message}`)
+    return undefined
+  }
+  if (data === undefined) return []
+  const nodes = try arrayAt(data.nodes, "previous implementation sources")
+  if (nodes.length !== 1) throw new MergedRecordInvalid({ message: batchChanged })
+  return [[id, nodes[0]] as const]
+}
+
+export effect function implementationNodes(ids: ReadonlyArray<string>, unanswered?: UnansweredImplementations) {
   const answers = try Effect.forEach(chunks(ids, rereadBatchSize), (batch) => effect {
     let remaining = batch
     while (remaining.length > 0) {
       const asked = remaining
+      let alone = false
       const data = executeNodeBatch(implementationSourcesQuery, asked) catch effect (error) => {
+        if (error._tag === "GraphqlUpstream" && unanswered !== undefined) {
+          alone = true
+          return undefined
+        }
         if (error._tag !== "SourceNodeUnavailable") throw error
         const missing = new Set(error.sources.map((source) => source.nodeId))
         const rest = asked.filter((id) => !missing.has(id))
@@ -52,6 +76,7 @@ export effect function implementationNodes(ids: ReadonlyArray<string>) {
         remaining = rest
         return undefined
       }
+      if (alone && unanswered !== undefined) return (try Effect.forEach(asked, (id) => implementationNode(id, unanswered))).flat()
       if (data === undefined) continue
       const nodes = try arrayAt(data.nodes, "previous implementation sources")
       if (nodes.length !== asked.length) throw new MergedRecordInvalid({ message: batchChanged })
@@ -146,13 +171,13 @@ export effect function readPreviousImplementationSources(input: PreviousImplemen
     }
   }
   if (memo !== undefined) memo.stats.previousRead += missing.length
-  const nodes = try implementationNodes(missing.map((candidate) => candidate.id))
+  const nodes = try implementationNodes(missing.map((candidate) => candidate.id), input.unanswered)
   for (const [index, candidate] of missing.entries()) {
     const observation = try observePreviousImplementation(nodes.get(candidate.id), candidate, repositoryNodeId, `previous implementation sources[${index}]`, carriedOrdinaryOids.size > 0)
     const saved = audited.get(candidate.id)
     if (saved !== undefined && (observation === undefined || observation.kind === "unresolved")) continue
     if (observation === undefined) {
-      remember("unavailable", candidate)
+      if (input.unanswered?.has(candidate.id) !== true) remember("unavailable", candidate)
       continue
     }
     if (saved !== undefined && observation.kind !== "unresolved" && memo !== undefined) {
