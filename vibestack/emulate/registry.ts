@@ -867,6 +867,23 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   return includes.length > 0 ? { includes, excludes } : undefined;
 }
 
+// Segments that keep a glob match out of workspace expansion even when a
+// workspace pattern declares it: generated/vendored trees only, mirroring
+// WORKSPACE_SCAN_EXCLUDES in config.ts so this reader agrees with the
+// manifest-based workspaceMemberDirs. A declared member that merely happens
+// to be named e.g. "lib" or "build" is a real package and must be kept;
+// SKIP_DIR_NAMES still governs source-file walking below.
+const WORKSPACE_GLOB_SKIP_SEGMENTS = new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  "gen",
+  ".spec-cache",
+  ".cache",
+  ".turbo",
+  ".worktrees",
+]);
+
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const clean = normalizeRelPosix(pattern);
   if (!clean) return [];
@@ -879,7 +896,9 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
     for (const match of fs.globSync(clean, { cwd: root })) {
       const norm = normalizeRelPosix(match);
       if (!norm) continue;
-      if (norm.split("/").some((seg) => SKIP_DIR_NAMES.has(seg))) continue;
+      const segments = norm.split("/");
+      if (segments.some((seg) => WORKSPACE_GLOB_SKIP_SEGMENTS.has(seg))) continue;
+      if (segments.some((seg, i) => seg === "test" && segments[i + 1] === "fixtures")) continue;
       if (fs.statSync(path.join(root, norm), { throwIfNoEntry: false })?.isDirectory()) {
         results.push(norm);
       }

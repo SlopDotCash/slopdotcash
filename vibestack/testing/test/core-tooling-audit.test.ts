@@ -413,6 +413,21 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(workspaceMemberDirs(root)).toEqual(["modules/alpha", "modules/beta"]);
     expect(readPnpmWorkspaceDirs(root)).toEqual(["modules/alpha", "modules/beta"]);
   });
+
+  it("keeps a declared workspace member named lib in both readers", () => {
+    const root = makeTempDir("vibestack-workspace-lib-");
+    writeTree(root, {
+      "apps/lib/package.json": "{}",
+      "apps/lib/src/index.ts": "export {};",
+      "apps/web/package.json": "{}",
+      "apps/web/src/index.ts": "export {};",
+    });
+    for (const packages of ["['apps/lib', 'apps/web']", "['apps/{web,lib}']", "['apps/*']"]) {
+      writeTree(root, { "pnpm-workspace.yaml": `packages: ${packages}\n` });
+      expect(workspaceMemberDirs(root)).toEqual(["apps/lib", "apps/web"]);
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["apps/lib", "apps/web"]);
+    }
+  });
 });
 
 describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes", () => {
