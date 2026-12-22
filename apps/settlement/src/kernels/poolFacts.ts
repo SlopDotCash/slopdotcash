@@ -53,9 +53,12 @@ export interface FactsPool {
 
 const firstReadWindowSeconds = 60 * 60;
 
-const canonicalVault = (vault: string) => (/^0x/iu.test(vault) ? vault.toLowerCase() : vault);
+const canonicalVault = (vault: string) => {
+  const recorded = vault.trim();
+  return /^0x/iu.test(recorded) ? recorded.toLowerCase() : recorded;
+};
 
-const vaultKey = (network: string, vault: string) => `${network}\n${canonicalVault(vault)}`;
+const vaultKey = (network: string, vault: string) => `${network.trim().toLowerCase()}\n${canonicalVault(vault)}`;
 
 const sum = (values: ReadonlyArray<bigint>) => values.reduce((total, value) => total + value, 0n);
 
@@ -63,8 +66,9 @@ const pledgeSupported = (vault: FactsVault) => vault.openPledgedGross !== undefi
 
 /** @throws {never} */
 export function networkPays(network: string): boolean {
-  if (!isNetworkKey(network)) return false;
-  const service = NETWORKS[network].service;
+  const recorded = network.trim().toLowerCase();
+  if (!isNetworkKey(recorded)) return false;
+  const service = NETWORKS[recorded].service;
   return !mainnet(service) || mainnetExecution(reviewedActivation, service);
 }
 
