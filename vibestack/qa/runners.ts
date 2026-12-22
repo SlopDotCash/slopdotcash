@@ -1671,10 +1671,6 @@ function mapClassTestToRelFile(classname: string, testFiles: readonly string[]):
     const candidates = testFiles.filter((f) => path.basename(f, path.extname(f)) === simpleClass);
     if (candidates.length === 1) return candidates[0];
     if (candidates.length > 1) {
-      // Same class basename in different packages (e.g. com.a.FooTest vs
-      // com.b.FooTest): only the package-path suffix can tell them apart.
-      // Attributing to the first candidate would fail the wrong story and
-      // leave the real file without results, so stay unmapped if ambiguous.
       const byPackagePath = candidates.filter((f) => {
         const segments = toPosix(f).split("/");
         segments[segments.length - 1] = path.basename(f, path.extname(f));
