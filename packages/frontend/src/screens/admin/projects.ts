@@ -84,7 +84,7 @@ export function adminAddressOf(address: string): AdminAddress {
 
 /** @throws {never} */
 export function projectSectionOf(view: AdminView): ProjectSection {
-  return projectSections[view];
+  return projectSections[view] ?? "overview";
 }
 
 /** @throws {never} */
