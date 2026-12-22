@@ -160,36 +160,63 @@ export function skillBound(field: ContributionField): { readonly short: string; 
 }
 
 /** @throws {never} */
+function manifestFieldName(name: string): string {
+  const recorded = name.trim();
+  return recorded.charAt(0).toLowerCase() + recorded.slice(1);
+}
+
+function manifestFields(fields: JsonRecord): JsonRecord {
+  return Object.fromEntries(Object.entries(fields).map(([name, value]) => [manifestFieldName(name), value]));
+}
+
+/** @throws {never} */
 export function builtManifest(project: AdminProject, draft: ManifestDraft): Built {
-  const fields = projectFieldsOf(draft.text);
-  if (fields === undefined) return { kind: "invalid", message: editorMessages.notObject };
+  const parsed = projectFieldsOf(draft.text);
+  if (parsed === undefined) return { kind: "invalid", message: editorMessages.notObject };
+  const fields = manifestFields(parsed);
   if (controlledKeys.some((key) => Object.hasOwn(fields, key))) return { kind: "invalid", message: editorMessages.controlledKeys };
-  if (Object.values(skillErrors(draft.skill)).some(Boolean)) return { kind: "invalid", message: editorMessages.skillIncomplete };
-  const choice = rewardAssetChoice({ network: draft.asset.network, assetKind: draft.asset.kind, tokenAddress: draft.asset.address, tokenSymbol: draft.asset.symbol });
+  const skillDraft = Object.fromEntries(
+    contributionFields.map((field) => {
+      const recorded = Object.entries(draft.skill).find(([name]) => manifestFieldName(name) === field);
+      return [field, recorded?.[1] ?? ""];
+    }),
+  ) as Record<ContributionField, string>;
+  if (Object.values(skillErrors(skillDraft)).some(Boolean)) return { kind: "invalid", message: editorMessages.skillIncomplete };
+  const choice = rewardAssetChoice({
+    network: draft.asset.network.trim().toLowerCase() as AssetDraft["network"],
+    assetKind: draft.asset.kind.trim().toLowerCase() as AssetDraft["kind"],
+    tokenAddress: draft.asset.address.trim(),
+    tokenSymbol: draft.asset.symbol.trim(),
+  });
   if (choice.kind === "invalid") return { kind: "invalid", message: choice.message };
   const { contribution: _contribution, rewardAsset: _asset, ...rest } = fields;
   const stored = project.manifest.rewardAsset;
   const asset = choice.asset;
-  const unchanged = stored !== undefined && stored.network === asset.network && stored.kind === asset.kind && stored.address === asset.address && stored.symbol === asset.symbol;
-  const skill = isRecord(rest.skill) ? rest.skill : {};
-  const reviewSkill = isRecord(rest.reviewSkill) ? rest.reviewSkill : {};
-  const reward = isRecord(rest.reward) ? rest.reward : undefined;
+  const unchanged =
+    stored !== undefined &&
+    stored.network.trim().toLowerCase() === asset.network &&
+    stored.kind.trim().toLowerCase() === asset.kind &&
+    stored.address.trim() === asset.address &&
+    stored.symbol.trim() === asset.symbol;
+  const skill = isRecord(rest.skill) ? manifestFields(rest.skill) : {};
+  const reviewSkill = isRecord(rest.reviewSkill) ? manifestFields(rest.reviewSkill) : {};
+  const reward = isRecord(rest.reward) ? manifestFields(rest.reward) : undefined;
   return {
     kind: "manifest",
     manifest: {
       ...rest,
-      status: draft.status,
-      ...(skillStarted(draft.skill)
+      status: draft.status.trim().toLowerCase(),
+      ...(skillStarted(skillDraft)
         ? {
-            contribution: Object.fromEntries(contributionFields.map((field) => [field, draft.skill[field].replaceAll("\r\n", "\n").trim()])),
+            contribution: Object.fromEntries(contributionFields.map((field) => [field, skillDraft[field].replaceAll("\r\n", "\n").trim()])),
             skill: { ...skill, sourcePath: templatePaths.contributor },
             reviewSkill: { ...reviewSkill, sourcePath: templatePaths.reviewer },
           }
         : {}),
-      ...(reward?.kind === "monthly-pool" && draft.assetSelected
+      ...(typeof reward?.kind === "string" && reward.kind.trim().toLowerCase() === "monthly-pool" && draft.assetSelected
         ? {
-            reward: { ...reward, chain: asset.network, currency: asset.symbol },
-            ...(isRecord(rest.escrow) ? { escrow: { ...rest.escrow, chain: asset.network } } : {}),
+            reward: { ...reward, kind: "monthly-pool", chain: asset.network, currency: asset.symbol },
+            ...(isRecord(rest.escrow) ? { escrow: { ...manifestFields(rest.escrow), chain: asset.network } } : {}),
             rewardAsset: unchanged ? project.raw.rewardAsset : asset,
           }
         : !draft.assetSelected && project.raw.rewardAsset !== undefined
@@ -206,5 +233,6 @@ export function changedFields(current: JsonRecord, next: JsonRecord): ReadonlyAr
 
 /** @throws {never} */
 export function changeLabel(field: string): string {
-  return changeLabels[field] ?? field.replace(/([a-z])([A-Z])/gu, "$1 $2");
+  const recorded = manifestFieldName(field);
+  return Object.hasOwn(changeLabels, recorded) ? (changeLabels[recorded] ?? recorded) : recorded.replace(/([a-z])([A-Z])/gu, "$1 $2");
 }
