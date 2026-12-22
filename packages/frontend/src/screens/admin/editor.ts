@@ -91,9 +91,16 @@ function skillOf(values: Readonly<Record<string, string>> | undefined): SkillDra
 /** @throws {never} */
 export function withAsset(current: AssetDraft, change: Partial<AssetDraft>): AssetDraft {
   const next = { ...current, ...change };
-  if (next.kind === "token") return change.kind === "token" && current.kind !== "token" ? { ...next, address: "", symbol: "" } : next;
-  const coin = rewardNetwork(next.network)?.[next.kind];
-  return coin ? { ...next, address: coin.address, symbol: coin.symbol } : next;
+  const recorded = {
+    ...next,
+    network: next.network.trim().toLowerCase() as AssetDraft["network"],
+    kind: next.kind.trim().toLowerCase() as AssetDraft["kind"],
+    address: next.address.trim(),
+    symbol: next.symbol.trim(),
+  };
+  if (recorded.kind === "token") return change.kind?.trim().toLowerCase() === "token" && current.kind.trim().toLowerCase() !== "token" ? { ...recorded, address: "", symbol: "" } : recorded;
+  const coin = rewardNetwork(recorded.network)?.[recorded.kind];
+  return coin ? { ...recorded, address: coin.address, symbol: coin.symbol } : recorded;
 }
 
 /** @throws {never} */
@@ -109,15 +116,15 @@ export function initialAsset(project: AdminProject): AssetDraft {
 export function initialDraft(project: AdminProject, stored: string | undefined): ManifestDraft {
   const decoded = stored === undefined ? undefined : decodeStored(parsedJson(stored));
   const saved = decoded !== undefined && Result.isSuccess(decoded) ? decoded.success : undefined;
-  const savedNetwork = saved ? chainOf(saved.asset.network) : undefined;
+  const savedNetwork = saved ? chainOf(saved.asset.network.trim().toLowerCase()) : undefined;
   const { status: _status, contribution: _contribution, rewardAsset: _asset, ...rest } = project.raw;
   return {
     text: saved?.text ?? JSON.stringify(rest, null, 2),
     skill: skillOf(saved?.skill ?? project.manifest.contribution),
-    asset: saved && savedNetwork ? { ...saved.asset, network: savedNetwork } : initialAsset(project),
+    asset: saved && savedNetwork ? { network: savedNetwork, kind: saved.asset.kind, address: saved.asset.address.trim(), symbol: saved.asset.symbol.trim() } : initialAsset(project),
     assetSelected: saved?.assetSelected ?? project.manifest.rewardAsset !== undefined,
-    status: saved?.status ?? project.status,
-    reason: saved?.reason ?? "",
+    status: (saved?.status ?? project.status).trim(),
+    reason: (saved?.reason ?? "").trim(),
   };
 }
 
@@ -201,7 +208,14 @@ export function builtManifest(project: AdminProject, draft: ManifestDraft): Buil
 
 /** @throws {never} */
 export function changedFields(current: JsonRecord, next: JsonRecord): ReadonlyArray<string> {
-  return [...new Set([...Object.keys(current), ...Object.keys(next)])].filter((key) => JSON.stringify(current[key]) !== JSON.stringify(next[key]));
+  const normalize = (record: JsonRecord): JsonRecord =>
+    Object.fromEntries(Object.entries(record).map(([key, value]) => {
+      const recorded = key.trim();
+      return [recorded.charAt(0).toLowerCase() + recorded.slice(1), value];
+    }));
+  const before = normalize(current);
+  const after = normalize(next);
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
 }
 
 /** @throws {never} */
