@@ -143,7 +143,7 @@ export interface SeasonTable {
 
 /** @throws {RangeError} */
 function monthOf(text: string, field: string): number {
-  const match = monthPattern.exec(text);
+  const match = monthPattern.exec(text.trim());
   if (match === null) throw new RangeError(`${field} must be a month written YYYY-MM`);
   return Number(match[1]) * 100 + Number(match[2]);
 }
@@ -192,14 +192,16 @@ async function sha256Hex(text: string): Promise<string> {
 /** @throws {Error} */
 export function parseSeasons(raw: unknown): ReadonlyArray<Season> {
   const seasons = Schema.decodeUnknownSync(SeasonsFile)(raw).seasons.map((entry): Season => {
-    if (!seasonId.test(entry.id)) throw new RangeError(`season ${entry.id} is not a season id`);
-    for (const project of entry.projects) if (!projectId.test(project.projectId)) throw new RangeError(`season ${entry.id} names ${project.projectId}, which is not a project id`);
+    const id = entry.id.trim().toLowerCase();
+    if (!seasonId.test(id)) throw new RangeError(`season ${entry.id} is not a season id`);
+    const projects = entry.projects.map((project) => ({ project: project.projectId.trim().toLowerCase(), revision: project.revision }));
+    for (const project of projects) if (!projectId.test(project.project)) throw new RangeError(`season ${id} names ${project.project}, which is not a project id`);
     return {
-      id: entry.id,
+      id,
       theme: entry.theme.trim(),
-      fromMonth: monthOf(entry.fromMonth, `season ${entry.id} fromMonth`),
-      throughMonth: monthOf(entry.throughMonth, `season ${entry.id} throughMonth`),
-      projects: entry.projects.map((project) => ({ project: project.projectId, revision: project.revision })),
+      fromMonth: monthOf(entry.fromMonth, `season ${id} fromMonth`),
+      throughMonth: monthOf(entry.throughMonth, `season ${id} throughMonth`),
+      projects,
     };
   });
   if (!wellFormedSeasons(seasons)) throw new RangeError("the seasons file needs unique season ids, a theme, a first month no later than the last and each project once with a revision of 1 or more");
@@ -208,7 +210,8 @@ export function parseSeasons(raw: unknown): ReadonlyArray<Season> {
 
 /** @throws {RangeError} */
 export function seasonNamed(seasons: ReadonlyArray<Season>, id: string): Season {
-  const found = seasons.find((season) => season.id === id);
+  const recorded = id.trim().toLowerCase();
+  const found = seasons.find((season) => season.id.trim().toLowerCase() === recorded);
   if (found === undefined) throw new RangeError(`season ${id} is not in the seasons file`);
   return found;
 }
