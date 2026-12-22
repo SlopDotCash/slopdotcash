@@ -160,7 +160,7 @@ test("a token name Tailwind's utilities already give another meaning is refused,
     ["color", "lg", "color.light.lg: Tailwind's"], ["color", "2", "unknown token path: color.light.2"],
     ["color", "linear-to-r", "color.light.linear-to-r: Tailwind's"], ["color", "x", "color.light.x: Tailwind's"], ["color", "radius", "color.light.radius: Tailwind's"], ["color", "transparent", "color.light.transparent: Tailwind's"],
     ["text", "center", "text.center: Tailwind's text- already takes center"], ["text", "white", "text.white: Tailwind's"],
-    ["font", "bold", "font.bold: Tailwind's font- already takes bold"], ["weight", "mono", "weight.mono: Tailwind's font- already takes mono"],
+    ["font", "bold", "font.bold: Tailwind's font- already takes bold"], ["font", "weight-strong", "font.weight-strong: Tailwind's font- already takes weight-strong"], ["weight", "mono", "weight.mono: Tailwind's font- already takes mono"],
     ["weight", "sans", "weight.sans: also a font, so font-sans would set the font; rename one"],
     ["shadow", "white", "shadow.white: Tailwind's shadow- already takes white"], ["gradient", "to-r", "gradient.to-r: Tailwind's bg-gradient- already takes to-r"],
   ] as const) expect(() => parseTokens(add(group, name)), `${group}.${name}`).toThrow(problem)

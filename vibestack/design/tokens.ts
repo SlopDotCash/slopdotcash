@@ -85,7 +85,7 @@ const taken: [group: string, utilities: string, names: RegExp][] = [
   ["color.light", "bg-, text-, border-, outline-, ring-, shadow-, divide- or decoration-", new RegExp(`^(?:auto|balance|base|center|collapse|contain|cover|current|dashed|dotted|double|ellipsis|end|fixed|from-font|hidden|inherit|initial|inner|inset|justify|left|lg|local|md|no-repeat|none|nowrap|pretty|right|scroll|separate|sm|solid|start|transparent|wavy|wrap|xl|xs|(?:b|be|bs|e|l|r|s|t|x|y|blend|bottom|clip|conic|duration|ease|font|gradient|linear|offset|origin|radial|radius|repeat|shadow|spacing|top)(?:-.*)?)$`)],
   ["text", "text-", new RegExp(`^(?:balance|center|clip|ellipsis|end|justify|left|nowrap|pretty|right|start|wrap|white|black|current|inherit|transparent|(?:${palette})-\\d+|shadow(?:-.*)?)$`)],
   ["shadow", "shadow-", new RegExp(`^(?:initial|none|white|black|current|inherit|transparent|(?:${palette})-\\d+)$`)],
-  ["font", "font-", /^(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|stretch(?:-.*)?)$/],
+  ["font", "font-", /^(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|stretch(?:-.*)?|weight(?:-.*)?)$/],
   ["weight", "font-", /^(?:sans|serif|mono|stretch(?:-.*)?)$/],
   ["gradient", "bg-gradient-", /^to(?:-.*)?$/],
 ]
