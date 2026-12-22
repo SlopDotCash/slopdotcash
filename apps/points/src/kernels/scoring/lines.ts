@@ -26,7 +26,8 @@ export type LineWeights = { kind: "weights"; weights: LineWeight[] } | { kind: "
 /** @throws {never} */
 //@ pure
 export function isAgentAccount(id: string): boolean {
-  return id === "MDQ6VXNlcjgxODQ3" || id === "U_kgDOD-0LXg" || id === "U_kgDOC972lw";
+  const recorded = id.trim();
+  return recorded === "MDQ6VXNlcjgxODQ3" || recorded === "U_kgDOD-0LXg" || recorded === "U_kgDOC972lw";
 }
 
 /** @throws {never} */
@@ -120,14 +121,14 @@ export function survivingCommitLines(commits: CommitLineCount[]): number {
 /** @throws {never} */
 //@ pure
 export function commitActorKind(actor: CommitActor): ActorKind {
-  return actor.kind === "Bot" ? "Bot" : isAgentAccount(actor.id) ? "VendorAgent" : "User";
+  return actor.kind.trim().toLowerCase() === "bot" ? "Bot" : isAgentAccount(actor.id) ? "VendorAgent" : "User";
 }
 
 /** @throws {never} */
 //@ pure
 export function isCreditEligibleCommitAuthor(actor: CommitActor | null): boolean {
   if (actor === null) return false;
-  return actor.kind !== "Bot" && !isAgentAccount(actor.id);
+  return actor.kind.trim().toLowerCase() !== "bot" && !isAgentAccount(actor.id);
 }
 
 /** @throws {never} */
