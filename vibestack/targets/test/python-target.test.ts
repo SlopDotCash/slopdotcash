@@ -854,6 +854,13 @@ describe("Mode-1 Python native emitter and TargetBackend", () => {
     expect(pythonTarget.inputFingerprint!(ownerDir, "tests", "normal")).toBe(tstFp2);
     expect(pythonTarget.inputFingerprint!(ownerDir, "driver", "normal")).not.toBe(drvFp1);
 
+    // a test file under tests/drivers is collected by pytest, so it is a tests input
+    fs.writeFileSync(path.join(ownerDir, "tests", "drivers", "test_counter.py"), "def test_counter() -> None:\n    assert True\n", "utf8");
+    const tstFp3 = pythonTarget.inputFingerprint!(ownerDir, "tests", "normal");
+    expect(tstFp3).not.toBe(tstFp2);
+    fs.writeFileSync(path.join(ownerDir, "tests", "drivers", "test_counter.py"), "def test_counter() -> None:\n    assert 1 == 1\n", "utf8");
+    expect(pythonTarget.inputFingerprint!(ownerDir, "tests", "normal")).not.toBe(tstFp3);
+
     // 5. pyrightconfig.json respected (no CLI dir args passed), plus ty and basedpyright modes
     const venvBin = path.join(ownerDir, ".venv", "bin");
     fs.mkdirSync(venvBin, { recursive: true });

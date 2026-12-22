@@ -87,7 +87,7 @@ function computePythonFingerprint(ownerDir: string, kind: "types" | "tests" | "d
   if (kind === "driver") {
     files = files.filter((rel) => !isPythonTestFile(rel));
   } else if (kind === "tests") {
-    files = files.filter((rel) => !isPythonDriverOrExploreFile(rel));
+    files = files.filter((rel) => !isPythonDriverOrExploreFile(rel) || isPythonTestFile(rel));
   }
   const parts = [`python-inputs-v3:${kind}:${mode}`];
   for (const rel of files) {
