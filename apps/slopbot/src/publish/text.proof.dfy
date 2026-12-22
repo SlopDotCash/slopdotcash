@@ -4,6 +4,7 @@ lemma NeutralizedWithinFacts(t: string, i: int, room: int)
   requires 0 <= i <= |t|
   requires 0 <= room
   ensures |neutralizedWithin(t, i, room)| <= room
+  ensures |neutralizedWithin(t, i, room)| <= |neutralizedFrom(t, i)|
   ensures neutralizedWithin(t, i, room) == neutralizedFrom(t, i)[0..|neutralizedWithin(t, i, room)|]
   decreases |t| - i
 {
@@ -14,6 +15,8 @@ lemma NeutralizedWithinFacts(t: string, i: int, room: int)
       var rest := neutralizedWithin(t, i + 1, room - |piece(t, i)|);
       assert neutralizedWithin(t, i, room) == piece(t, i) + rest;
       assert neutralizedFrom(t, i) == piece(t, i) + neutralizedFrom(t, i + 1);
+      assert |rest| <= |neutralizedFrom(t, i + 1)|;
+      assert |neutralizedWithin(t, i, room)| <= |neutralizedFrom(t, i)|;
       assert rest == neutralizedFrom(t, i + 1)[0..|rest|];
       assert neutralizedFrom(t, i)[0..|neutralizedWithin(t, i, room)|] == piece(t, i) + rest;
     }
@@ -33,6 +36,7 @@ lemma neutralize_ensures(text: string)
   forall k: int | 0 <= k < |out|
     ensures !unsafeAt(out, k)
   {
+    assert |out| <= |n|;
     assert out == n[0..|out|];
     PrefixUnsafe(n, |out|, k);
   }
