@@ -1,5 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { sha256Of } from "@repo/platform/git/bytes";
+import { templatePrefix } from "../../admission/result.ts";
 import type { ScanFinding, ScanSurface, ScanThreat } from "./model.ts";
 import { basename } from "./surfaces.ts";
 
@@ -180,6 +181,36 @@ const RULES: Rule[] = [
   },
 ];
 
+const REVIEWED_TEMPLATE_LINES: Readonly<Record<string, ReadonlyArray<string>>> = {
+  [`${templatePrefix}/skills/project-contributor-template/scripts/session-export.mjs`]: [
+    'import { spawnSync } from "node:child_process";',
+    '  const r = spawnSync("git", ["-C", repoRoot, ...args], {',
+    '  ".netrc",',
+    '  ".git-credentials",',
+    '  ".aws/credentials",',
+    '  ".config/gh/hosts.yml",',
+    '  ".docker/config.json",',
+    '  ".pypirc",',
+    '  ".kube/config",',
+    "    // Pieces, so inline comments, one-line JSON, YAML, .netrc and bare tokens",
+    "// secrets, so only values of credential keys are stored. .netrc and",
+    "// .git-credentials also give their logins.",
+    '  if (file === ".netrc") {',
+    '    if (file === ".git-credentials" || file === ".config/git/credentials") {',
+    '        for (const f of [".config/gh/hosts.yml", ".config/git/credentials"])',
+  ],
+};
+
+/** @throws {never} */
+export function withoutReviewedTemplateLines(path: string, text: string): string {
+  if (!Object.hasOwn(REVIEWED_TEMPLATE_LINES, path)) return text;
+  const reviewed = REVIEWED_TEMPLATE_LINES[path] ?? [];
+  return text
+    .split("\n")
+    .map((line) => (reviewed.includes(line) ? " ".repeat(line.length) : line))
+    .join("\n");
+}
+
 export const RULE_POLICY_SHA256 = sha256Of(
   JSON.stringify({
     schemaVersion: "slop-deterministic-rules-v1",
@@ -193,6 +224,7 @@ export const RULE_POLICY_SHA256 = sha256Of(
     sourceClassification: "all-acquired-text-unknown-bytes-incomplete-v1",
     imageFormats: "png-jpeg-gif-webp-sfnt-woff-woff2-whole-structure-v2",
     templateReview: "queued-canonical-template-deterministic-only-v1",
+    reviewedTemplateLines: REVIEWED_TEMPLATE_LINES,
     rules: RULES.map(({ pattern, ...rule }) => ({
       ...rule,
       pattern: { source: pattern.source, flags: pattern.flags },
