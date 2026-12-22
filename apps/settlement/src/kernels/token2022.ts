@@ -56,14 +56,11 @@ export interface Refused {
 
 /** @throws {never} */
 export function readRefusalMessage(refusal: ReadRefusal): string {
-  switch (refusal.reason) {
-    case "DuplicateExtension":
-      return `Duplicate Token-2022 extension ${refusal.type}`;
-    case "UnsupportedExtension":
-      return `Unsupported Token-2022 extension ${refusal.type}`;
-    default:
-      return fixedMessages[refusal.reason];
-  }
+  const recorded = refusal.reason.trim().toLowerCase();
+  if (recorded === "duplicateextension" && "type" in refusal) return `Duplicate Token-2022 extension ${refusal.type}`;
+  if (recorded === "unsupportedextension" && "type" in refusal) return `Unsupported Token-2022 extension ${refusal.type}`;
+  const reason = (Object.keys(fixedMessages) as FixedRefusal[]).find((key) => key.toLowerCase() === recorded);
+  return fixedMessages[reason as FixedRefusal];
 }
 
 interface MetadataReference {
@@ -214,25 +211,27 @@ function accountRefusal(extensions: readonly AccountExtension[]): ReadRefusal {
 }
 
 /** @throws {never} */
-export function readMint({ program, bytes, mint }: { program: string; bytes: Uint8Array; mint: Uint8Array }): Mint | Refused {
+export function readMint({ program: rawProgram, bytes, mint }: { program: string; bytes: Uint8Array; mint: Uint8Array }): Mint | Refused {
+  const program = rawProgram.trim();
   if (program !== TOKEN_PROGRAM && program !== TOKEN_2022_PROGRAM) return fixed("UnsupportedProgram");
   if (program === TOKEN_2022_PROGRAM && bytes.length > MAX_TOKEN_2022_MINT_SIZE) return fixed("MintTooLarge");
   if (bytes.length < MINT_SIZE) return fixed("TruncatedMint");
   if (bytes[45] !== 1) return fixed("MintNotInitialized");
   const decimals = bytes[44];
-  if (program === TOKEN_PROGRAM) return bytes.length === MINT_SIZE ? { kind: "Classic", program, decimals } : fixed("ClassicMintLayout");
+  if (program === TOKEN_PROGRAM) return bytes.length === MINT_SIZE ? { kind: "Classic", program: TOKEN_PROGRAM, decimals } : fixed("ClassicMintLayout");
   const facts = token2022MintFacts(bytes, mint);
   if ("kind" in facts) return facts;
-  return admissible(facts, []) ? { kind: "Token2022", program, decimals, facts } : refused(mintRefusal(facts));
+  return admissible(facts, []) ? { kind: "Token2022", program: TOKEN_2022_PROGRAM, decimals, facts } : refused(mintRefusal(facts));
 }
 
 /** @throws {never} */
-export function readTokenAccount({ mint, program, bytes }: { mint: Mint; program: string; bytes: Uint8Array }): TokenAccount | Refused {
+export function readTokenAccount({ mint, program: rawProgram, bytes }: { mint: Mint; program: string; bytes: Uint8Array }): TokenAccount | Refused {
+  const program = rawProgram.trim();
   if (program !== TOKEN_PROGRAM && program !== TOKEN_2022_PROGRAM) return fixed("UnsupportedProgram");
   const extensions = bytes.length === ACCOUNT_SIZE ? [] : program === TOKEN_PROGRAM ? fixed("ClassicAccountLayout") : accountExtensions(bytes);
   if ("kind" in extensions) return extensions;
   if (program !== mint.program) return fixed("ProgramMismatch");
-  if (mint.kind === "Classic") return { kind: "TokenAccount", program, extensions };
+  if (mint.kind === "Classic") return { kind: "TokenAccount", program: mint.program, extensions };
   if (bytes[ACCOUNT_STATE_OFFSET] !== 1) return fixed("AccountNotInitialized");
-  return admissible(mint.facts, extensions) ? { kind: "TokenAccount", program, extensions } : refused(accountRefusal(extensions));
+  return admissible(mint.facts, extensions) ? { kind: "TokenAccount", program: mint.program, extensions } : refused(accountRefusal(extensions));
 }
