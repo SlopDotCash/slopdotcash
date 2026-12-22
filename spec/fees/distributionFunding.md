@@ -1,5 +1,11 @@
 # Funding the contributor distributor from the Robinhood Chain fee wallet
 
+Operator decision, 14 December 2026: the contributor distribution is
+withdrawn. The [purchase pool](./buybackPool.md) burns half of all acquired
+SLOP and its contributor share is always zero, so every month's amount is
+zero, and `SLOP_DISTRIBUTION_MODE` is `off` in production and staging. This
+specification records the withdrawn design; nothing it describes moves SLOP.
+
 Owner decision, 11 December 2026 ("Approve both, dry_run"): the Robinhood
 Chain fee-wallet key may transfer SLOP only to the pinned second
 ReferralDistributor instance of the [distribution
