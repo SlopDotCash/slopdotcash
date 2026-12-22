@@ -203,23 +203,23 @@ interface Listed {
 /** @throws {never} */
 function listedWay(entry: unknown, subject: FeeSubject, terms: FeeTerms, stableMinor: string, rates: FeeRates | undefined): Listed {
   const way = recordOf(entry);
-  const network = text(way?.network);
-  const token = text(way?.token);
-  const amount = text(way?.amount);
+  const network = text(way?.network).trim().toLowerCase();
+  const token = text(way?.token).trim();
+  const amount = text(way?.amount).trim();
   const singleSlop = subject.kind === "ReportDeposit" || subject.kind === "StandingDeposit";
-  const minimumAccepted = singleSlop ? amount : text(way?.minimumAccepted);
+  const minimumAccepted = singleSlop ? amount : text(way?.minimumAccepted).trim();
   const fallbackChainId = terms.networks.find((item) => item.network === network)?.chainId ?? -1;
   const chainId = typeof way?.chainId === "number" ? way.chainId : subject.kind === "StandingDeposit" ? fallbackChainId : -1;
   const shown = publishedWay(terms, {
     network,
     chainId,
-    contract: text(way?.contract),
+    contract: text(way?.contract).trim(),
     token,
-    symbol: text(way?.symbol),
+    symbol: text(way?.symbol).trim(),
     decimals: typeof way?.decimals === "number" ? way.decimals : -1,
     amount,
     minimumAccepted,
-    keptTo: text(way?.keptTo),
+    keptTo: text(way?.keptTo).trim(),
   });
   const kind = tokenOf(terms, network, token)?.kind ?? "stable";
   const pairs = rates === undefined ? [] : publishedSlopAmounts(stableMinor, rates);
