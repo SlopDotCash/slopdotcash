@@ -95,7 +95,7 @@ export function isSolanaFeeNetwork(network: string): boolean {
 
 /** @throws {never} */
 export function isSolanaRecordAddress(value: string): boolean {
-  return isAddress(value);
+  return isAddress(value.trim());
 }
 
 /** @throws {never} */
