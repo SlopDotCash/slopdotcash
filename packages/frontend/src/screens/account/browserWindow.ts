@@ -2,6 +2,9 @@
 
 export type SignInWindow = { readonly kind: "popup"; readonly window: Window } | { readonly kind: "sameTab" } | { readonly kind: "blocked" };
 
+const recordedText = (value: string) => value.trim();
+const recordedKind = (target: SignInWindow) => recordedText(target.kind).toLowerCase();
+
 /** @throws {never} */
 export function openSignInWindow(local: boolean): SignInWindow {
   const opened = typeof window === "undefined" ? null : window.open("about:blank", "_blank", "popup,width=600,height=720");
@@ -12,16 +15,19 @@ export function openSignInWindow(local: boolean): SignInWindow {
 
 /** @throws {never} */
 export function showAuthorization(target: SignInWindow, url: string): void {
-  if (target.kind === "popup") target.window.location.replace(url);
-  else if (target.kind === "sameTab") location.assign(url);
+  const recorded = recordedText(url);
+  if (recorded === "") return;
+  if (recordedKind(target) === "popup" && "window" in target) target.window.location.replace(recorded);
+  else if (recordedKind(target) === "sametab") location.assign(recorded);
 }
 
 /** @throws {never} */
 export function closeSignInWindow(target: SignInWindow): void {
-  if (target.kind === "popup") target.window.close();
+  if (recordedKind(target) === "popup" && "window" in target) target.window.close();
 }
 
 /** @throws {never} */
 export function leaveFor(path: string): void {
-  if (typeof location !== "undefined") location.replace(path);
+  const recorded = recordedText(path);
+  if (recorded !== "" && typeof location !== "undefined") location.replace(recorded);
 }
