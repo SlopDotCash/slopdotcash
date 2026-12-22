@@ -63,6 +63,10 @@ function fieldOf(value: object, key: string): unknown {
   return Object.hasOwn(value, key) ? (value as Readonly<Record<string, unknown>>)[key] : undefined;
 }
 
+function recorded(value: unknown): string | undefined {
+  return typeof value === "string" ? value.trim().toLowerCase() : undefined;
+}
+
 function isProvider(value: unknown): value is Provider {
   return typeof value === "string" && Object.hasOwn(providerMethods, value);
 }
@@ -74,16 +78,17 @@ function isStage(value: unknown): value is ProviderStage {
 /** @throws {never} */
 export function sanitizeProviderFailure(value: unknown): ProviderFailure | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const provider = fieldOf(value, "provider");
-  const stage = fieldOf(value, "stage");
+  const provider = recorded(fieldOf(value, "provider"));
+  const stage = recorded(fieldOf(value, "stage"));
   if (!isProvider(provider) || !isStage(stage)) return undefined;
-  const method = fieldOf(value, "method");
+  const rawMethod = fieldOf(value, "method");
+  const method = typeof rawMethod === "string" ? rawMethod.trim() : undefined;
   const httpStatus = fieldOf(value, "httpStatus");
   const listed: ReadonlyArray<string> = providerMethods[provider];
   return {
     provider,
     stage,
-    ...(typeof method === "string" && listed.includes(method) ? { method } : {}),
+    ...(method !== undefined && listed.includes(method) ? { method } : {}),
     ...(typeof httpStatus === "number" && Number.isSafeInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { httpStatus } : {}),
   };
 }
@@ -100,21 +105,22 @@ export function noteProviderFailure<T extends object>(error: T, failure: Provide
 /** @throws {never} */
 export function httpFailureStatus(message: unknown): number | undefined {
   if (typeof message !== "string") return undefined;
-  const match = /^RPC HTTP failure: (\d{3})$/u.exec(message)?.[1];
+  const match = /^RPC HTTP failure: (\d{3})$/iu.exec(message.trim())?.[1];
   if (match === undefined) return undefined;
   const status = Number(match);
   return status >= 100 && status <= 599 ? status : undefined;
 }
 
-function rpcFailure(error: object, rpc: RpcProvider): ProviderFailure | undefined {
-  const tag = fieldOf(error, "_tag");
+function rpcFailure(error: object, rawRpc: RpcProvider): ProviderFailure | undefined {
+  const rpc = rawRpc.trim().toLowerCase() as RpcProvider;
+  const tag = recorded(fieldOf(error, "_tag"));
   const method = fieldOf(error, "method");
-  if (tag === "RpcUnavailable") {
+  if (tag === "rpcunavailable") {
     const httpStatus = httpFailureStatus(fieldOf(error, "message"));
     if (httpStatus === undefined || (rpc === "evm-rpc" && httpStatus !== 401 && httpStatus !== 403)) return undefined;
     return sanitizeProviderFailure({ provider: rpc, stage: "rpc-response", method, httpStatus });
   }
-  if (tag === "RpcMalformed" && rpc === "solana-rpc" && fieldOf(error, "issue") === "answer is not JSON")
+  if (tag === "rpcmalformed" && rpc === "solana-rpc" && recorded(fieldOf(error, "issue")) === "answer is not json")
     return sanitizeProviderFailure({ provider: rpc, stage: "response-json", method });
   return undefined;
 }
@@ -145,5 +151,5 @@ export function providerErrorLog(error: unknown, rpc: RpcProvider, fallback: str
 
 /** @throws {never} */
 export function rpcProviderOf(network: string): RpcProvider {
-  return network.toLowerCase() === "solana" ? "solana-rpc" : "evm-rpc";
+  return network.trim().toLowerCase() === "solana" ? "solana-rpc" : "evm-rpc";
 }
