@@ -11,6 +11,13 @@ import { type EvmBatchPlan, type OwnerPlan, planOf } from "../../../wallets/owne
 import type { SolanaVaultTerms } from "../../../wallets/owner/solanaPlans.ts";
 import type { FundingDeployment } from "./project.schema.ts";
 
+const recordedText = (value: string) => value.trim();
+const recordedWord = (value: string) => value.trim().toLowerCase();
+const recordedAddress = (value: string) => {
+  const recorded = value.trim();
+  return recorded.toLowerCase().startsWith("0x") ? recorded.toLowerCase() : recorded;
+};
+
 export interface SavedTransfer {
   readonly operation: Operation;
   readonly step: Step;
@@ -29,22 +36,26 @@ const lastWord = (data: string) => `0x${data.slice(-64)}`;
 
 /** @throws {never} */
 export function evmTerms(vault: { readonly vault: string; readonly asset: string }): VaultCallTerms {
-  return { vault: vault.vault, asset: vault.asset, native: vault.asset.toLowerCase() === EVM_NATIVE_ASSET };
+  const asset = recordedText(vault.asset);
+  return { vault: recordedText(vault.vault), asset, native: asset.toLowerCase() === EVM_NATIVE_ASSET };
 }
 
 /** @throws {never} */
 export function solanaTerms(deployment: FundingDeployment): SolanaVaultTerms | undefined {
-  const { programId, projectPda } = deployment;
-  if (familyOf(deployment) !== "solana" || !programId || !projectPda) return undefined;
-  return { program: programId, project: projectPda, owner: deployment.owner, mint: deployment.asset === SOLANA_NATIVE_ASSET ? null : deployment.asset, tokenProgram: null };
+  const programId = deployment.programId ? recordedText(deployment.programId) : deployment.programId;
+  const projectPda = deployment.projectPda ? recordedText(deployment.projectPda) : deployment.projectPda;
+  const recorded = { ...deployment, network: recordedWord(deployment.network), asset: recordedText(deployment.asset), owner: recordedText(deployment.owner), programId, projectPda };
+  if (familyOf(recorded) !== "solana" || !programId || !projectPda) return undefined;
+  return { program: programId, project: projectPda, owner: recorded.owner, mint: recorded.asset === SOLANA_NATIVE_ASSET ? null : recorded.asset, tokenProgram: null };
 }
 
 /** @throws {never} */
 export function transferCandidates(plan: OwnerPlan | undefined): ReadonlyArray<SavedTransfer> {
-  const call = plan?.kind === "evmDeposit" ? plan.call : plan?.kind === "evmCall" ? plan : undefined;
+  const kind = plan === undefined ? undefined : recordedText(plan.kind);
+  const call = kind === "evmDeposit" && plan?.kind !== undefined ? (plan as { call: { value: string; data: string } }).call : kind === "evmCall" ? (plan as { value: string; data: string }) : undefined;
   if (call === undefined) return [];
-  const value = BigInt(call.value);
-  const amount = value > 0n ? value : decodeUint(lastWord(call.data), U256_MAX);
+  const value = BigInt(recordedText(call.value));
+  const amount = value > 0n ? value : decodeUint(lastWord(recordedText(call.data)), U256_MAX);
   if (amount === undefined) return [];
   return shapes.map(([operation, step]) => ({ operation, step, gross: step === "reset" ? 0n : amount }));
 }
@@ -52,20 +63,21 @@ export function transferCandidates(plan: OwnerPlan | undefined): ReadonlyArray<S
 /** @throws {never} */
 export function sameBatch(saved: EvmBatchPlan, expected: EvmBatchPlan): boolean {
   return (
-    saved.from === expected.from &&
+    recordedAddress(saved.from) === recordedAddress(expected.from) &&
     saved.chainId === expected.chainId &&
     saved.calls.length === expected.calls.length &&
     expected.calls.every((call, index) => {
       const kept = saved.calls[index];
-      return kept !== undefined && kept.to === call.to && kept.data === call.data && kept.value === call.value;
+      return kept !== undefined && recordedAddress(kept.to) === recordedAddress(call.to) && recordedWord(kept.data) === recordedWord(call.data) && recordedText(kept.value) === recordedText(call.value);
     })
   );
 }
 
 /** @throws {never} */
 export function savedSetting(plan: OwnerPlan | undefined): MonthlySetting | undefined {
-  if (plan?.kind === "solanaSetting" || plan?.kind === "evmSetting") return { cap: BigInt(plan.cap), enabled: plan.enabled };
-  return plan?.kind === "evmCall" ? settingOf(`0x${plan.data.slice(10, 74)}`, `0x${plan.data.slice(74, 138)}`) : undefined;
+  const kind = plan === undefined ? undefined : recordedText(plan.kind);
+  if ((kind === "solanaSetting" || kind === "evmSetting") && plan !== undefined && "cap" in plan) return { cap: BigInt(recordedText(plan.cap)), enabled: plan.enabled };
+  return kind === "evmCall" && plan !== undefined && "data" in plan ? settingOf(`0x${recordedText(plan.data).slice(10, 74)}`, `0x${recordedText(plan.data).slice(74, 138)}`) : undefined;
 }
 
 export interface VaultKeys {
@@ -79,20 +91,24 @@ export interface VaultKeys {
 
 /** @throws {never} */
 export function vaultKeys(projectId: string, deployment: FundingDeployment, period: string): VaultKeys {
-  const target = `${deployment.network}:${deployment.vault}:${deployment.asset}`;
+  const project = recordedText(projectId);
+  const network = recordedWord(deployment.network);
+  const vault = recordedAddress(deployment.vault);
+  const target = `${network}:${vault}:${recordedAddress(deployment.asset)}`;
+  const recordedPeriod = recordedText(period);
   return {
-    creation: `${storageKeys.vaultSetup.key}${projectId}`,
+    creation: `${storageKeys.vaultSetup.key}${project}`,
     transfer: `${storageKeys.vaultAction.key}${target}`,
     batch: `${storageKeys.vaultAction.key}${target}:batch`,
-    commitment: `${storageKeys.awardCommitment.key}${projectId}:${period}`,
-    setting: `${storageKeys.vaultMonthly.key}${deployment.network}:${deployment.vault}`,
-    release: `${storageKeys.monthlyRelease.key}${projectId}:${period}:${deployment.network}`,
+    commitment: `${storageKeys.awardCommitment.key}${project}:${recordedPeriod}`,
+    setting: `${storageKeys.vaultMonthly.key}${network}:${vault}`,
+    release: `${storageKeys.monthlyRelease.key}${project}:${recordedPeriod}:${network}`,
   };
 }
 
 /** @throws {never} */
 export function storedPlan(storage: SlotStorage | undefined, key: string): OwnerPlan | undefined {
-  const read = slotOfText(readText(storage, key));
+  const read = slotOfText(readText(storage, recordedText(key)));
   return read.kind === "owned" ? planOf(read.slot.plan) : undefined;
 }
 
