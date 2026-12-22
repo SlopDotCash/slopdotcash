@@ -854,9 +854,6 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
   const content = fs.readFileSync(wsFile, "utf8");
-  // Use the shared workspace parser so both discovery paths honour the same
-  // declaration (flow lists, quoted scalars, apostrophes in plain patterns);
-  // only the include/exclude split and glob expansion below are emulator-local.
   const patterns = parsePnpmWorkspacePackages(content);
   if (patterns === undefined) return undefined;
   const includes: string[] = [];
