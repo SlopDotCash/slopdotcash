@@ -26,8 +26,8 @@ export interface ArchiveView {
 /** @throws {never} */
 export function requestedFilter(params: URLSearchParams): ArchiveFilter {
   const read = (key: FilterKey) => {
-    const value = params.get(key) ?? "";
-    return patterns[key].test(value) ? value : "";
+    const values = params.getAll(key).map((value) => value.trim().toLowerCase());
+    return values.find((value) => patterns[key].test(value)) ?? "";
   };
   return { projectFilter: read("project"), monthFilter: read("month"), stateFilter: read("state") };
 }
