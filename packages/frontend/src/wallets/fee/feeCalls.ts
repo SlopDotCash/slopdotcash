@@ -125,7 +125,7 @@ export function depositedKey(item: string): string {
 
 /** @throws {never} */
 export function wayKey(way: Pick<FeeWay, "network" | "token">): string {
-  return `${way.network}:${way.token.toLowerCase()}`;
+  return `${way.network.trim().toLowerCase()}:${way.token.trim().toLowerCase()}`;
 }
 
 /** @throws {never} */
