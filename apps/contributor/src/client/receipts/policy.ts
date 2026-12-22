@@ -43,9 +43,12 @@ export interface UsageFigures {
 export type UsageVerdict = "Consistent" | "UnavailableNotZero" | "AvailableEmpty";
 
 //@ pure
+const recordedRevision = (revision: string): string => revision.trim();
+const recordedDigest = (digest: string): string => digest.trim().toLowerCase();
+
 export function sameDisclosure(a: Disclosure, b: Disclosure): boolean {
-  return a.policyRevision === b.policyRevision && a.licenseSha256 === b.licenseSha256
-    && a.inboundTermsSha256 === b.inboundTermsSha256 && a.prizeRulesSha256 === b.prizeRulesSha256;
+  return recordedRevision(a.policyRevision) === recordedRevision(b.policyRevision) && recordedDigest(a.licenseSha256) === recordedDigest(b.licenseSha256)
+    && recordedDigest(a.inboundTermsSha256) === recordedDigest(b.inboundTermsSha256) && recordedDigest(a.prizeRulesSha256) === recordedDigest(b.prizeRulesSha256);
 }
 
 export function pinnedIndex(bindings: PinnedBinding[], policyRevision: string): number {
@@ -57,7 +60,7 @@ export function pinnedIndex(bindings: PinnedBinding[], policyRevision: string): 
   while (i < bindings.length) {
     //@ invariant 0 <= i && i <= bindings.length
     //@ invariant forall(k, 0 <= k && k < i ==> bindings[k].disclosure.policyRevision !== policyRevision)
-    if (bindings[i].disclosure.policyRevision === policyRevision) return i;
+    if (recordedRevision(bindings[i].disclosure.policyRevision) === recordedRevision(policyRevision)) return i;
     i = i + 1;
   }
   return -1;
