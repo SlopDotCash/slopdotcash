@@ -99,9 +99,9 @@ export function withAsset(current: AssetDraft, change: Partial<AssetDraft>): Ass
 /** @throws {never} */
 export function initialAsset(project: AdminProject): AssetDraft {
   const stored = project.manifest.rewardAsset;
-  const storedNetwork = stored ? chainOf(stored.network) : undefined;
-  if (stored && storedNetwork) return { network: storedNetwork, kind: stored.kind, address: stored.address, symbol: stored.symbol };
-  const network = chainOf(project.manifest.reward.chain ?? "") ?? "base";
+  const storedNetwork = stored ? chainOf(stored.network.trim().toLowerCase()) : undefined;
+  if (stored && storedNetwork) return { network: storedNetwork, kind: stored.kind.trim().toLowerCase() as AssetDraft["kind"], address: stored.address.trim(), symbol: stored.symbol.trim() };
+  const network = chainOf((project.manifest.reward.chain ?? "").trim().toLowerCase()) ?? "base";
   return withAsset({ network, kind: "stablecoin", address: "", symbol: "" }, {});
 }
 
@@ -170,7 +170,7 @@ export function builtManifest(project: AdminProject, draft: ManifestDraft): Buil
   const { contribution: _contribution, rewardAsset: _asset, ...rest } = fields;
   const stored = project.manifest.rewardAsset;
   const asset = choice.asset;
-  const unchanged = stored !== undefined && stored.network === asset.network && stored.kind === asset.kind && stored.address === asset.address && stored.symbol === asset.symbol;
+  const unchanged = stored !== undefined && stored.network.trim().toLowerCase() === asset.network && stored.kind.trim().toLowerCase() === asset.kind && stored.address.trim() === asset.address && stored.symbol.trim() === asset.symbol;
   const skill = isRecord(rest.skill) ? rest.skill : {};
   const reviewSkill = isRecord(rest.reviewSkill) ? rest.reviewSkill : {};
   const reward = isRecord(rest.reward) ? rest.reward : undefined;
@@ -178,7 +178,7 @@ export function builtManifest(project: AdminProject, draft: ManifestDraft): Buil
     kind: "manifest",
     manifest: {
       ...rest,
-      status: draft.status,
+      status: draft.status.trim(),
       ...(skillStarted(draft.skill)
         ? {
             contribution: Object.fromEntries(contributionFields.map((field) => [field, draft.skill[field].replaceAll("\r\n", "\n").trim()])),
@@ -186,9 +186,9 @@ export function builtManifest(project: AdminProject, draft: ManifestDraft): Buil
             reviewSkill: { ...reviewSkill, sourcePath: templatePaths.reviewer },
           }
         : {}),
-      ...(reward?.kind === "monthly-pool" && draft.assetSelected
+      ...(typeof reward?.kind === "string" && reward.kind.trim().toLowerCase() === "monthly-pool" && draft.assetSelected
         ? {
-            reward: { ...reward, chain: asset.network, currency: asset.symbol },
+            reward: { ...reward, kind: "monthly-pool", chain: asset.network, currency: asset.symbol },
             ...(isRecord(rest.escrow) ? { escrow: { ...rest.escrow, chain: asset.network } } : {}),
             rewardAsset: unchanged ? project.raw.rewardAsset : asset,
           }
@@ -206,5 +206,7 @@ export function changedFields(current: JsonRecord, next: JsonRecord): ReadonlyAr
 
 /** @throws {never} */
 export function changeLabel(field: string): string {
-  return changeLabels[field] ?? field.replace(/([a-z])([A-Z])/gu, "$1 $2");
+  const recorded = field.trim();
+  const key = recorded.charAt(0).toLowerCase() + recorded.slice(1);
+  return changeLabels[key] ?? recorded.replace(/([a-z])([A-Z])/gu, "$1 $2");
 }
