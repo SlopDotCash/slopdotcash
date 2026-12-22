@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "4396876af462251f68e64181e77427dc99103cf490f6396a926ee1a08d672bc5",
+      "sha256": "91e35fe05229ff98897efdbc57f174b3ef46403bc9848200a89f70115ebadb02",
       "module": "app",
       "stories": [
         {
@@ -73,19 +73,19 @@
         },
         {
           "heading": "Story: Open a page by its address / A counted link forwards to its page and passes its source on",
-          "line": 203,
+          "line": 204,
           "definitions": []
         },
         {
           "heading": "Story: Open a page by its address / The blog addresses are unknown to the shell",
-          "line": 214,
+          "line": 215,
           "definitions": [
             "lawBlogAddressesAreUnknownToTheShell"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 227,
+          "line": 228,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -124,7 +124,7 @@
         },
         {
           "target": "../frontend/blog.md",
-          "line": 219
+          "line": 220
         }
       ]
     },
@@ -2153,7 +2153,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "bc359301a7f62e9b83ecec5fb34c489e755e1183a1d21a1d0f3234aa3d620593",
+      "sha256": "42c0a2aa8845ba9734a61a9ad499cf3b3bdde488579f6fd57cb8a61d397fa6b3",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -2296,8 +2296,12 @@
           "line": 40
         },
         {
-          "target": "./blog.md",
+          "target": "./slopbotEarlyAccess.md",
           "line": 41
+        },
+        {
+          "target": "./blog.md",
+          "line": 42
         }
       ]
     },
@@ -4181,6 +4185,45 @@
         {
           "target": "./projects.md",
           "line": 4
+        }
+      ]
+    },
+    {
+      "path": "spec/backend/slopbotEarlyAccess.md",
+      "sha256": "8ca1cdfb422e8aade12a09c2267c7d7334d7295e34a3d0bb139f6020510ad6e7",
+      "module": "backend__slopbotEarlyAccess",
+      "stories": [
+        {
+          "heading": "Story: Ask for Slopbot early access",
+          "line": 10
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Ask for Slopbot early access / A signed-in member joins once per public repository, and joining turns nothing on",
+          "line": 16,
+          "definitions": [
+            "JoinRead",
+            "JoinOutcome",
+            "signupLimit",
+            "joinOutcome",
+            "ownsRepo",
+            "lawOnlyAPublicRepositoryJoins",
+            "lawJoiningAgainIsNeverAtTheLimit",
+            "lawANewRepositoryStaysWithinTheLimit",
+            "lawOnlyTheOwnerOwns",
+            "readValues",
+            "heldValues",
+            "ownerIdValues",
+            "byValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "./projects.md",
+          "line": 8
         }
       ]
     },
