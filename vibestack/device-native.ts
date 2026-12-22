@@ -320,7 +320,7 @@ export function planCapacitorDev(opts: CapacitorDevOptions): NativeDevicePlan {
     server: {
       ...existingServer,
       url: opts.serverUrl,
-      cleartext: true,
+      cleartext: parsedUrl.protocol === "http:",
     },
   };
 

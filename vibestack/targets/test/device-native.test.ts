@@ -186,6 +186,22 @@ describe("planCapacitorDev and runNativeDevice (Capacitor)", () => {
     expect(isLoopbackHost("192.168.1.42")).toBe(false);
   });
 
+  it("does not enable cleartext for an https Capacitor dev server", () => {
+    const { dir } = setupCapApp();
+    const httpsPlan = planCapacitorDev({
+      appDir: dir,
+      platform: "android",
+      serverUrl: "https://127.0.0.1:5173",
+    });
+    expect(httpsPlan.ephemeralConfig?.server).toEqual({ url: "https://127.0.0.1:5173", cleartext: false });
+    const httpPlan = planCapacitorDev({
+      appDir: dir,
+      platform: "android",
+      serverUrl: "http://127.0.0.1:5173",
+    });
+    expect(httpPlan.ephemeralConfig?.server).toEqual({ url: "http://127.0.0.1:5173", cleartext: true });
+  });
+
   it("refuses non-loopback host or serverUrl without allowExposure, and warns when acknowledged", () => {
     const { dir } = setupCapApp();
 
