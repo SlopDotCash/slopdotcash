@@ -1,6 +1,6 @@
 // spec/security/remediation.md, "Story: Verify remediation and approve exact disclosure independently"; spec/security/remediation.md, "Only separately approved exact redacted content is disclosed, with embargo history"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"
 import { describe, expect, it } from "vitest";
-import { actionSpec, initialValues } from "../src/screens/security/cases/actionSpec.ts";
+import { actionSpec, initialValues, orderedActions } from "../src/screens/security/cases/actionSpec.ts";
 import { maintainerCase } from "../src/screens/security/cases/fixtures.ts";
 
 describe("security case state forms open on the current state", () => {
@@ -40,5 +40,12 @@ describe("security case payment forms open on the settlement network", () => {
     const spec = actionSpec("prepare-payment", { ...awaiting, settlement: null });
     expect(spec).not.toBeNull();
     expect(initialValues(spec!).network).toBe("base-mainnet");
+  });
+});
+
+describe("security case actions are offered once", () => {
+  it("orders a duplicated allowed action once", () => {
+    const record = { ...maintainerCase, allowedActions: ["verify-link", "verify-link", "remediation", "remediation"] };
+    expect(orderedActions(record, false)).toEqual(["verify-link", "remediation"]);
   });
 });
