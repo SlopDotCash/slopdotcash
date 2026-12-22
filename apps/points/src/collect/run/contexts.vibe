@@ -22,7 +22,7 @@ export effect function contextStates(decisions: ReadonlyArray<SourceDecision>, c
     if (status !== "assessed") continue
     const decision = decodeAssessed(row.decision) catch effect () => { throw new MergedRecordInvalid({ message: malformed }) }
     for (const { evidence } of decision.evidence.sources) {
-      if (!censusIds.has(evidence.pull.node_id)) contexts.set(evidence.pull.node_id, typeof evidence.pull.merged_at === "string" && evidence.pull.merged_at !== "" ? "merged" : "closed")
+      if (!censusIds.has(evidence.pull.node_id) && contexts.get(evidence.pull.node_id) !== "merged") contexts.set(evidence.pull.node_id, typeof evidence.pull.merged_at === "string" && evidence.pull.merged_at !== "" ? "merged" : "closed")
     }
   }
   return contexts

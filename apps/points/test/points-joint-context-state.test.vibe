@@ -1,0 +1,31 @@
+// spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"
+import { assert, describe, it } from "@effect/vitest"
+import { contextStates } from "../src/collect/run/contexts.vibe"
+
+const rule = 'spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"'
+
+function assessed(sourceId: string, pulls: ReadonlyArray<{ node_id: string; merged_at?: string | null }>) {
+  return { sourceId, decision: { status: "assessed", evidence: { sources: pulls.map((pull) => ({ evidence: { pull } })) } } }
+}
+
+describe(`Joint context state binds from exact evidence (${rule})`, () => {
+  it.effect(`merged evidence for a context pull is not downgraded by a stale closed snapshot, in either decision order (${rule})`, () => effect {
+    const merged = assessed("one", [{ node_id: "PR_ctx", merged_at: "2026-12-01T00:00:00Z" }])
+    const closed = assessed("two", [{ node_id: "PR_ctx", merged_at: null }])
+    const mergedFirst = try contextStates([merged, closed], new Set())
+    const closedFirst = try contextStates([closed, merged], new Set())
+    const closedOnly = try contextStates([closed], new Set())
+    const inCensus = try contextStates([merged, closed], new Set(["PR_ctx"]))
+    try Effect.try(() => assert.deepStrictEqual({
+      mergedFirst: [...mergedFirst],
+      closedFirst: [...closedFirst],
+      closedOnly: [...closedOnly],
+      inCensus: [...inCensus],
+    }, {
+      mergedFirst: [["PR_ctx", "merged"]],
+      closedFirst: [["PR_ctx", "merged"]],
+      closedOnly: [["PR_ctx", "closed"]],
+      inCensus: [],
+    }))
+  })
+})
