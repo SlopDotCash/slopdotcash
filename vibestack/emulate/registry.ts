@@ -867,12 +867,6 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   return includes.length > 0 ? { includes, excludes } : undefined;
 }
 
-// Segments that keep a glob match out of workspace expansion even when a
-// workspace pattern declares it: generated/vendored trees only, mirroring
-// WORKSPACE_SCAN_EXCLUDES in config.ts so this reader agrees with the
-// manifest-based workspaceMemberDirs. A declared member that merely happens
-// to be named e.g. "lib" or "build" is a real package and must be kept;
-// SKIP_DIR_NAMES still governs source-file walking below.
 const WORKSPACE_GLOB_SKIP_SEGMENTS = new Set([
   "node_modules",
   ".git",
