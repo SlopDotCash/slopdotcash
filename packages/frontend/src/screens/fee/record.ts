@@ -273,9 +273,10 @@ function paymentOf(value: unknown, terms: FeeTerms): FeePayment | undefined {
 /** @throws {never} */
 function validResolveTx(entry: unknown, paid: FeePayment | null | undefined): boolean {
   if (typeof entry !== "string") return false;
+  const recorded = entry.trim();
   return paid !== null && paid !== undefined && isSolanaFeeNetwork(paid.network)
-    ? isSolanaSignature(entry)
-    : hashPattern.test(entry);
+    ? isSolanaSignature(recorded)
+    : hashPattern.test(recorded);
 }
 
 /** @throws {never} */
@@ -342,7 +343,7 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
       slopWithheld: subject.kind === "PullRequestFee" && listed.some((entry) => entry.shown?.kind === "slop") && !ratesRead,
       paid: payment ?? null,
       outcome,
-      resolveTransaction: typeof body?.resolveTransaction === "string" ? body.resolveTransaction : null,
+      resolveTransaction: typeof body?.resolveTransaction === "string" ? body.resolveTransaction.trim() : null,
     },
   };
 }
