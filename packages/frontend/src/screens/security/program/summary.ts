@@ -24,6 +24,13 @@ const failureLabels: Readonly<Record<string, string>> = {
   unverifiable: "Unconfirmed after 24h. Link the advisory.",
 };
 
+const recordedText = (value: string) => value.trim();
+const recordedWord = (value: string) => value.trim().toLowerCase();
+const recordedGhsa = (advisory: { readonly ghsa: string } | null | undefined) => {
+  const ghsa = advisory === null || advisory === undefined ? "" : recordedText(advisory.ghsa);
+  return ghsa === "" ? null : ghsa;
+};
+
 const screeningLabels: Readonly<Record<string, string>> = {
   queued: "Queued",
   running: "Screening",
@@ -35,27 +42,29 @@ const screeningLabels: Readonly<Record<string, string>> = {
 
 /** @throws {RangeError} */
 export function utc(value: string | null): string {
-  return value === null ? "—" : formatDateTime(value);
+  const recorded = value === null ? "" : recordedText(value);
+  return recorded === "" ? "—" : formatDateTime(recorded);
 }
 
 function terminal(submission: SubmissionView): boolean {
-  return terminalFailureCodes.includes(submission.failureCode ?? "");
+  return terminalFailureCodes.includes(recordedWord(submission.failureCode ?? ""));
 }
 
 /** @throws {never} */
 export function sendable(submission: SubmissionView): boolean {
-  return submission.state === "draft" || (submission.state === "failed" && !terminal(submission) && submission.advisory === null);
+  const state = recordedWord(submission.state);
+  return state === "draft" || (state === "failed" && !terminal(submission) && recordedGhsa(submission.advisory) === null);
 }
 
 /** @throws {RangeError} */
 export function githubSubmissionStatus(submission: SubmissionView, nowMs: number): string {
-  switch (submission.state) {
+  switch (recordedWord(submission.state)) {
     case "draft":
-      return submission.retryAllowed ? "Not sent · resend" : submission.origin === "direct" ? "Ready to verify" : "Not sent";
+      return submission.retryAllowed ? "Not sent · resend" : recordedWord(submission.origin) === "direct" ? "Ready to verify" : "Not sent";
     case "submitting":
       return "Sending";
     case "uncertain":
-      return submission.reconcileAfter !== null && Date.parse(submission.reconcileAfter) > nowMs
+      return submission.reconcileAfter !== null && recordedText(submission.reconcileAfter) !== "" && Date.parse(recordedText(submission.reconcileAfter)) > nowMs
         ? `Unconfirmed · after ${utc(submission.reconcileAfter)}`
         : "Unconfirmed";
     case "submitted":
@@ -63,7 +72,7 @@ export function githubSubmissionStatus(submission: SubmissionView, nowMs: number
     case "receipt-verified":
       return `GitHub receipt · ${utc(submission.githubCreatedAt)}.`;
     case "failed":
-      return failureLabels[submission.failureCode ?? ""] ?? "GitHub did not accept the report.";
+      return failureLabels[recordedWord(submission.failureCode ?? "")] ?? "GitHub did not accept the report.";
     case "abandoned":
       return "Expired";
     default:
@@ -75,45 +84,51 @@ export function githubSubmissionStatus(submission: SubmissionView, nowMs: number
 export function submissionStatus(submission: SubmissionView, nowMs: number): string {
   const intake = submission.intake;
   if (intake === null) return githubSubmissionStatus(submission, nowMs);
-  if (intake.canForward && intake.routingState === "pending") return "Cleared · notifying owner";
-  if (intake.canForward && intake.reviewedAt !== null) return "Cleared · no award yet";
-  return screeningLabels[intake.state] ?? screeningLabels.unavailable;
+  if (intake.canForward && recordedWord(intake.routingState) === "pending") return "Cleared · notifying owner";
+  if (intake.canForward && intake.reviewedAt !== null && recordedText(intake.reviewedAt) !== "") return "Cleared · no award yet";
+  return screeningLabels[recordedWord(intake.state)] ?? screeningLabels.unavailable;
 }
 
 /** @throws {never} */
 export function reportNeedsAction(submission: SubmissionView): boolean {
-  if (["submitting", "submitted", "uncertain"].includes(submission.state) || (submission.state === "failed" && !terminal(submission) && submission.advisory === null)) return true;
+  const state = recordedWord(submission.state);
+  if (["submitting", "submitted", "uncertain"].includes(state) || (state === "failed" && !terminal(submission) && recordedGhsa(submission.advisory) === null)) return true;
   const intake = submission.intake;
-  if (intake === null) return !["receipt-verified", "abandoned"].includes(submission.state);
-  return intake.canRetryScreening || (["needs-information", "spam", "unavailable"].includes(intake.state) && (intake.canReview || intake.canRevise));
+  if (intake === null) return !["receipt-verified", "abandoned"].includes(state);
+  return intake.canRetryScreening || (["needs-information", "spam", "unavailable"].includes(recordedWord(intake.state)) && (intake.canReview || intake.canRevise));
 }
 
 /** @throws {never} */
 export function caseTitle(record: { readonly id: string; readonly advisory: { readonly ghsa: string } | null }): string {
-  return record.advisory?.ghsa ?? `Case ${record.id.slice(-8)}`;
+  return recordedGhsa(record.advisory) ?? `Case ${recordedText(record.id).slice(-8)}`;
 }
 
 /** @throws {never} */
 export function reportReference(submission: SubmissionView, record: CaseSummary | undefined): string | null {
-  if (submission.caseId !== null) return caseTitle({ id: submission.caseId, advisory: record?.advisory ?? submission.advisory });
-  return submission.advisory?.ghsa ?? null;
+  const caseId = submission.caseId === null ? "" : recordedText(submission.caseId);
+  if (caseId !== "") return caseTitle({ id: caseId, advisory: record?.advisory ?? submission.advisory });
+  return recordedGhsa(submission.advisory);
 }
 
 const linkFallbackFailures: ReadonlyArray<string> = ["not-private-report", "unverifiable"];
 
 /** @throws {never} */
 export function needsLinkFallback(submissions: ReadonlyArray<SubmissionView>): boolean {
-  return submissions.some((entry) => entry.state === "failed" && linkFallbackFailures.includes(entry.failureCode ?? ""));
+  return submissions.some((entry) => recordedWord(entry.state) === "failed" && linkFallbackFailures.includes(recordedWord(entry.failureCode ?? "")));
 }
 
 /** @throws {never} */
 export function shownSubmissions(submissions: ReadonlyArray<SubmissionView>, focusId: string | null): ReadonlyArray<SubmissionView> {
-  return submissions.filter((entry) => entry.state !== "abandoned" || entry.id === focusId);
+  const focus = focusId === null ? "" : recordedText(focusId);
+  return submissions.filter((entry) => recordedWord(entry.state) !== "abandoned" || (focus !== "" && recordedText(entry.id) === focus));
 }
 
 /** @throws {never} */
 export function knownCaseIds(submissions: ReadonlyArray<SubmissionView>, focusId: string | null): ReadonlyArray<string> {
-  return shownSubmissions(submissions, focusId).flatMap((entry) => (entry.caseId === null ? [] : [entry.caseId]));
+  return shownSubmissions(submissions, focusId).flatMap((entry) => {
+    const caseId = entry.caseId === null ? "" : recordedText(entry.caseId);
+    return caseId === "" ? [] : [caseId];
+  });
 }
 
 /** @throws {never} */
@@ -125,7 +140,7 @@ export function orderedSubmissions(
 ): ReadonlyArray<SubmissionView> {
   return shownSubmissions(submissions, focusId)
     .filter((submission) => shows(caseOf(submission)))
-    .toSorted((a, b) => Number(b.id === focusId) - Number(a.id === focusId) || Number(reportNeedsAction(b)) - Number(reportNeedsAction(a)));
+    .toSorted((a, b) => Number(focusId !== null && recordedText(b.id) === recordedText(focusId)) - Number(focusId !== null && recordedText(a.id) === recordedText(focusId)) || Number(reportNeedsAction(b)) - Number(reportNeedsAction(a)));
 }
 
 /** @throws {never} */
@@ -136,5 +151,5 @@ export function deliverable(submission: SubmissionView): boolean {
 
 /** @throws {never} */
 export function sendsFromTab(submission: SubmissionView): boolean {
-  return submission.intake === null && submission.origin === "slop" && sendable(submission);
+  return submission.intake === null && recordedWord(submission.origin) === "slop" && sendable(submission);
 }
