@@ -14,6 +14,10 @@ export interface CycleRow {
   readonly generatedMs: number;
 }
 
+function recordedStatus(status: string): string {
+  return status.trim().toLowerCase();
+}
+
 /** @throws {never} */
 //@ pure
 export function poolReadOf(status: ShownStatus): PoolRead {
@@ -21,9 +25,10 @@ export function poolReadOf(status: ShownStatus): PoolRead {
   //@ ensures \result === "PoolStale" <==> status === "Stale"
   //@ ensures \result === "PoolLoading" <==> (status === "Idle" || status === "Loading")
   //@ ensures \result === "PoolFailed" <==> (status === "Denied" || status === "Invalid" || status === "Unavailable" || status === "Failed" || status === "Cancelled")
-  if (status === "Current" || status === "Empty") return "PoolCurrent";
-  if (status === "Stale") return "PoolStale";
-  if (status === "Idle" || status === "Loading") return "PoolLoading";
+  const recorded = recordedStatus(status);
+  if (recorded === "current" || recorded === "empty") return "PoolCurrent";
+  if (recorded === "stale") return "PoolStale";
+  if (recorded === "idle" || recorded === "loading") return "PoolLoading";
   return "PoolFailed";
 }
 
