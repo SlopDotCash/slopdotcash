@@ -1,4 +1,4 @@
-// spec/security/admission.md, "Story: Review every acquired item before granting admission"; spec/security/admission.md, "Each attempt starts from nothing and a service failure leaves the assessment pending"; spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"; spec/security/admission.md, "Synthesis decides the repository result and confirmed malice needs trusted evidence"; spec/security/admission.md, "Evidence durability precedes a clean or malicious publication"; spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once"
+// spec/security/admission.md, "Story: Review every acquired item before granting admission"; spec/security/admission.md, "Each attempt starts from nothing and a service failure leaves the assessment pending"; spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"; spec/security/admission.md, "Synthesis decides the repository result and confirmed malice needs trusted evidence"; spec/security/admission.md, "Evidence durability precedes a clean or malicious publication"; spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once"; spec/security/admission.md, "A finding in Slop's own reviewed template does not count against the repository"
 import { isoNow } from "@repo/platform/clock"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
 import type { Disposition, Machine } from "../../../gen/security__admission.effect.vibe"
@@ -14,7 +14,7 @@ import { inspectIsolatedArtifacts } from "../sandboxClient/client.vibe"
 import { attemptMachine, fetched, interrupted, publishedDigest, receiptOf, reusedOrigin } from "./attempt.vibe"
 import { type QueuedScan, composeAcquisitionRefusal, composeScanResult, coveredByBoundedScan, primaryOutcome, specialistOutcome } from "./compose.ts"
 import { type EvidenceObject, retainEvidence } from "./evidence.vibe"
-import { type Assignment, QueuedRefusal, acquireQueued, failureLabel, readPendingAssessments } from "./queue.vibe"
+import { type Assignment, QueuedRefusal, TemplateInputs, acquireQueued, failureLabel, readPendingAssessments, reviewedTemplate } from "./queue.vibe"
 import { ScanService, signedCall, signedJson } from "./service.vibe"
 
 export service ScanSettings {
@@ -43,7 +43,7 @@ export error NamedObjectMissing
 export error DispositionDisagrees
 
 schema QueuedInput { path: string; sha256: string }
-schema QueuedInputs { schema: "slop-queued-inputs-v1"; repository: string; inputs: ReadonlyArray<QueuedInput> }
+schema QueuedInputs { schema: "slop-queued-inputs-v1"; repository: string; templateInputs: TemplateInputs; inputs: ReadonlyArray<QueuedInput> }
 
 function retry(assessmentId: string, step: RetryStep, reason?: string): AssessmentOutcome {
   return { assessmentId, state: "retry", step, ...(reason === undefined ? {} : { reason }) }
@@ -56,7 +56,7 @@ effect function refresh() {
   return answer !== undefined && answer.status >= 200 && answer.status <= 299
 }
 
-effect function acquiredInputs(directory: string) {
+effect function acquiredInputs(directory: string, templateSha256: string) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
   const source = try readAcquiredSource(directory)
@@ -68,7 +68,11 @@ effect function acquiredInputs(directory: string) {
     throw new QueuedInputsInvalid()
   }
   const templates: ScanInputFile[] = []
-  for (const input of queued.inputs) templates.push({ path: `${templatePrefix}/${input.path}`, bytes: try readAcquiredObject(directory, input.sha256), templateInput: true })
+  const reviewed = try reviewedTemplate(queued.templateInputs, templateSha256)
+  for (const input of queued.inputs) {
+    const reviewedSha256 = reviewed.get(input.path)
+    templates.push({ path: `${templatePrefix}/${input.path}`, bytes: try readAcquiredObject(directory, input.sha256), templateInput: true, ...(reviewedSha256 === undefined ? {} : { reviewedSha256 }) })
+  }
   return { repository: queued.repository, files: [...source.files, ...templates], acquisitionGaps: source.acquisitionGaps.filter((gap) => !coveredByBoundedScan.has(gap)) }
 }
 
@@ -148,7 +152,7 @@ effect function scanAcquired(machine: Machine.Shape, assignment: Assignment, dir
   const settings = try ScanSettings
   const { assessmentId } = assignment
   const startedAt = try isoNow()
-  const inputs = acquiredInputs(directory) catch effect () => {
+  const inputs = acquiredInputs(directory, assignment.templateSha256) catch effect () => {
     try machine.send(interrupted("SourceUnavailable"))
     return undefined
   }

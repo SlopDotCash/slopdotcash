@@ -18,6 +18,7 @@ import { type RepositoryInspection, SCAN_THREATS, type ScanInputFile } from "../
 import { type CoverageGap, type ScannerEvidence, type ScannerProfile, reviewedReply, startedEvidence } from "../src/scanner/providers/review.ts"
 import { verifyCoverage } from "../src/scanner/review/coverage.ts"
 import { composeScanResult, primaryOutcome, specialistOutcome } from "../src/scanner/run/compose.ts"
+import { reviewedTemplate } from "../src/scanner/run/queue.vibe"
 import { ScanService } from "../src/scanner/run/service.vibe"
 import { inspectIsolatedArtifacts } from "../src/scanner/sandboxClient/client.vibe"
 
@@ -665,4 +666,42 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
       },
     )
   })
+})
+
+// spec/security/admission.md, "A finding in Slop's own reviewed template does not count against the repository"
+describe("Findings in the queued template", () => {
+  const script = utf8('import { readFileSync } from "node:fs";\nconst held = readFileSync(`${process.env.HOME}/.aws/credentials`, "utf8");\n')
+  const path = "contributor/scripts/session.mjs"
+  const inputs = { contributor: { sourcePath: "contributor", files: [{ path: "scripts/session.mjs", sha256: sha256Of(script) }] }, reviewer: { sourcePath: "reviewer", files: [] }, rendererSources: [], acceptedRevisions: [] }
+  const readme: ScanInputFile = { path: "README.md", bytes: utf8("# Fixture\n") }
+  const queued = (bytes: Uint8Array, reviewedSha256: string | undefined): ScanInputFile => ({ path: `slop-skill-template/${path}`, bytes, templateInput: true, ...(reviewedSha256 === undefined ? {} : { reviewedSha256 }) })
+
+  it.effect("Only a queued template file whose bytes match the assigned template stops counting; changed bytes, another template digest and a repository folder of the same name still hold the scan", () => Effect.provide(effect {
+    const assigned = sha256Of(utf8(JSON.stringify(inputs)))
+    const digest = (try reviewedTemplate(inputs, assigned)).get(path)
+    const otherTemplate = (try reviewedTemplate(inputs, "0".repeat(64))).get(path)
+    const changed = Uint8Array.from([...script, ...utf8("// changed\n")])
+    const cases = {
+      own: [readme, queued(script, digest)],
+      changedBytes: [readme, queued(changed, digest)],
+      otherTemplate: [readme, queued(script, otherTemplate)],
+      repositoryFolder: [readme, { path: `slop-skill-template/${path}`, bytes: script }],
+      repositoryBesideOwn: [readme, { path: "scripts/session.mjs", bytes: script }, queued(script, digest)],
+    }
+    const seen: Record<string, unknown> = {}
+    for (const [name, files] of Object.entries(cases)) {
+      const inspection = inspectRepository({ files })
+      const scan = try composed({}, {}, files)
+      const report: unknown = try orDie(Effect.try(() => JSON.parse(new TextDecoder().decode(scan.report)) as unknown))
+      const listed = typeof report === "object" && report !== null && "findings" in report && Array.isArray(report.findings) ? report.findings : []
+      seen[name] = { disposition: scan.result.disposition, check: scan.result.checks["credential-theft"], counted: scan.result.findings.length, reported: listed.filter((finding: { readonly reviewedTemplate?: boolean }) => finding.reviewedTemplate === true).length, gaps: inspection.visibilityGaps.length }
+    }
+    assert.deepStrictEqual(seen, {
+      own: { disposition: "clean", check: "passed", counted: 0, reported: 1, gaps: 0 },
+      changedBytes: { disposition: "incomplete", check: "flagged", counted: 1, reported: 0, gaps: 0 },
+      otherTemplate: { disposition: "incomplete", check: "flagged", counted: 1, reported: 0, gaps: 0 },
+      repositoryFolder: { disposition: "incomplete", check: "flagged", counted: 1, reported: 0, gaps: 1 },
+      repositoryBesideOwn: { disposition: "incomplete", check: "flagged", counted: 1, reported: 1, gaps: 0 },
+    })
+  }, webCrypto))
 })

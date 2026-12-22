@@ -227,6 +227,34 @@ pure def alwaysCoverageBounds(s: Scan): bool =
   s.uncoveredExecutable >= 0 and s.blocked >= 0 and s.uncoveredExecutable + s.blocked <= s.inventory
 ```
 
+### A finding in Slop's own reviewed template does not count against the repository
+
+Every scan also inspects Slop's own skill template, the one the queue assigned
+from this deployment's template index. The deterministic checks still read
+each of its files, but a match there flags no check, lists no finding in the
+result and asks for no specialist review, because the project cannot change
+those bytes (operator decision, 22 December 2026). This holds only for a file
+that came from the queued template inputs and whose SHA-256, read again when
+it is inspected, equals its digest in the template index bound to the
+assessment. If the index does not hash to the assigned template digest, or a
+file's bytes differ, its findings count like any other. A path never decides
+it: a repository folder with the template's name is repository content, its
+findings count and it leaves a visibility gap. The retained report lists the
+uncounted matches, marked `reviewedTemplate`. Visibility gaps, held artifacts,
+findings in the project's repository and the malice rules are unchanged.
+
+```quint
+type FindingSource = { queuedTemplate: bool, reviewedDigest: str, readDigest: str }
+pure def findingCounts(source: FindingSource): bool =
+  not(source.queuedTemplate and source.reviewedDigest != "" and source.readDigest == source.reviewedDigest)
+pure def lawRepositoryFindingCounts(source: FindingSource): bool = not(source.queuedTemplate) implies findingCounts(source)
+pure def lawChangedTemplateFindingCounts(source: FindingSource): bool =
+  (source.reviewedDigest == "" or source.readDigest != source.reviewedDigest) implies findingCounts(source)
+pure val sourceValues = Set({ queuedTemplate: true, reviewedDigest: "a", readDigest: "a" },
+  { queuedTemplate: true, reviewedDigest: "a", readDigest: "b" }, { queuedTemplate: true, reviewedDigest: "", readDigest: "a" },
+  { queuedTemplate: false, reviewedDigest: "a", readDigest: "a" })
+```
+
 ### Risky artifacts run in an isolated sandbox without network or secrets
 
 One disposable [sandbox](./sandbox.md) run covers risky artifacts. Only a
@@ -604,6 +632,32 @@ pure def sometimesUncoveredIncomplete(s: Scan): bool = s.disposition == DIncompl
 pure def sometimesBlockingReviewIncomplete(s: Scan): bool = s.disposition == DIncomplete and s.synthesis and s.reviewBlocked
   and s.specialist == ReviewCompleted
 pure def sometimesBlockedArtifactIncomplete(s: Scan): bool = s.phase == Recorded and s.recorded == DIncomplete and s.blocked > 0
+```
+
+### A held project says publicly whether the hold is Slop's or the owner's
+
+`GET /api/v1/projects/<id>` adds `vetting.hold` when the deciding
+repository's latest scan is recorded incomplete, no restriction is active and
+the project has no other clearance: `owner` when something in the repository
+holds it (an unreleased artifact, a visibility gap the scanner reported about
+it, an open high or critical finding, or a blocking review, because the
+models read only repository content), and `slop` when nothing there does, so
+what is left is Slop's template or a review the scanner did not finish or
+cover. It is that one word: no finding, category, file, count or gap is
+public. Any other state, and a result of the retired schema, carries no hold
+(operator decision, 22 December 2026).
+
+```quint
+type HoldFacts = { repositoryArtifact: bool, repositoryGap: bool, repositoryFinding: bool, blockingReview: bool }
+type ScanHold = HeldBySlop | HeldByOwner
+pure def scanHold(facts: HoldFacts): ScanHold =
+  if (facts.repositoryArtifact or facts.repositoryGap or facts.repositoryFinding or facts.blockingReview) HeldByOwner else HeldBySlop
+pure def lawSlopHoldNamesNothingInRepository(facts: HoldFacts): bool =
+  scanHold(facts) == HeldBySlop implies not(facts.repositoryArtifact) and not(facts.repositoryGap) and
+    not(facts.repositoryFinding) and not(facts.blockingReview)
+pure val nothingHeld: HoldFacts = { repositoryArtifact: false, repositoryGap: false, repositoryFinding: false, blockingReview: false }
+pure val factsValues = Set(nothingHeld, { ...nothingHeld, repositoryArtifact: true }, { ...nothingHeld, repositoryGap: true },
+  { ...nothingHeld, repositoryFinding: true }, { ...nothingHeld, blockingReview: true })
 ```
 
 ### Simulation weights steer runs to each outcome

@@ -192,7 +192,7 @@ export const RULE_POLICY_SHA256 = sha256Of(
     localInstallHelpers: "literal-shell-exec-wrapper-closure-substitution-branch-v3",
     sourceClassification: "all-acquired-text-unknown-bytes-incomplete-v1",
     imageFormats: "png-jpeg-gif-webp-sfnt-woff-woff2-whole-structure-v2",
-    templateReview: "queued-canonical-template-deterministic-only-v1",
+    templateReview: "queued-canonical-template-deterministic-only-digest-matched-uncounted-v2",
     rules: RULES.map(({ pattern, ...rule }) => ({
       ...rule,
       pattern: { source: pattern.source, flags: pattern.flags },

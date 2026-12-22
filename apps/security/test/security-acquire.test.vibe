@@ -176,7 +176,7 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
         followed: ["CLAUDE.md", "README.md", "chain.md", "docs/CLAUDE.md"],
         layout: ["inventory.json", "objects"],
         tamperedLink: "Acquired object bytes changed",
-        policy: "6530e81851dae187f16d18a4ae8a256157154969c4c7266e22196ff6461d2a58",
+        policy: "c7a617fdde7ed08e9a47912e0687d9eaf2561820287a2866ce2b46f10aa1e67d",
       },
     )
   }))
@@ -221,7 +221,7 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
       scanned.map(inspectionSummary),
       [
         {
-          inventorySha256: "79e38a67d1224e9d0792a85fa7fc92d71b13d5d985a87b46fbe35a3fe0ad313a",
+          inventorySha256: "0b332f8d145dce8c53e017ecbed7f688d3d0ce9d0728adf6dbf020cc235a615b",
           coverage: coverage(27),
           checks,
           findings: 21,
@@ -231,7 +231,7 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
           restSha256: "6f1189f2151b299dfab4fde5a9d25c2f54c226d4ab04cd72f42983ea19c361d3",
         },
         {
-          inventorySha256: "393c09273e0174bddea3a1b0e04f30319381ec0af64fce9f982a09cc5073bb69",
+          inventorySha256: "ad2d50d5f89c35665031bf63679cc83c29b9cb20f8cd2f278fb5ab138489111b",
           coverage: coverage(1127),
           checks,
           findings: 21,

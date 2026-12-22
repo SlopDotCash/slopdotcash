@@ -1,4 +1,4 @@
-// spec/security/admission.md, "An assessment is bound to its queued revision, commit and template"; spec/security/admission.md, "Acquisition binds one shallow fetch of the exact commit"; spec/security/admission.md, "Each attempt starts from nothing and a service failure leaves the assessment pending"
+// spec/security/admission.md, "An assessment is bound to its queued revision, commit and template"; spec/security/admission.md, "Acquisition binds one shallow fetch of the exact commit"; spec/security/admission.md, "Each attempt starts from nothing and a service failure leaves the assessment pending"; spec/security/admission.md, "A finding in Slop's own reviewed template does not count against the repository"
 import { boundedBytes } from "@repo/platform/browser"
 import { sha256Hex } from "@repo/platform/crypto"
 import type { FetchOutcome } from "../../../gen/security__admission.effect.vibe"
@@ -47,6 +47,15 @@ const Manifest = Schema.Struct({
 schema GitHubRepository { id: number; node_id: string; full_name: string; private: boolean }
 schema TemplateFile { path: string; sha256: string }
 schema TemplateGroup { sourcePath: string; files: ReadonlyArray<TemplateFile> }
+export schema TemplateInputs { contributor: TemplateGroup; reviewer: TemplateGroup; rendererSources: ReadonlyArray<TemplateFile>; acceptedRevisions: ReadonlyArray<string> }
+
+export effect function reviewedTemplate(inputs: TemplateInputs, assignedSha256: string) {
+  if ((try sha256Hex(JSON.stringify(inputs))) !== assignedSha256) return new Map<string, string>()
+  return new Map<string, string>([
+    ...[inputs.contributor, inputs.reviewer].flatMap((group) => group.files.map((file) => [`${group.sourcePath}/${file.path}`, file.sha256] as const)),
+    ...inputs.rendererSources.map((file) => [file.path, file.sha256] as const),
+  ])
+}
 const TemplateIndex = Schema.Struct({
   schemaVersion: Schema.String,
   templateSha256: Schema.String,

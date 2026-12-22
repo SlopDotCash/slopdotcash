@@ -1,4 +1,5 @@
-// spec/security/admission.md, "The outcome and the per-assessment record are what enforcement reads"; spec/security/enforcement.md, "Each repository clears on its own admission, exemption or retained clean scan"
+// spec/security/admission.md, "The outcome and the per-assessment record are what enforcement reads"; spec/security/enforcement.md, "Each repository clears on its own admission, exemption or retained clean scan"; spec/security/admission.md, "A held project says publicly whether the hold is Slop's or the owner's"
+import { type HoldFacts, scanHold } from "../../gen/security__admission.ts";
 import { type RecordedResult, type ScanResult, type ScanReview, advisoryReviewGap, isScanResult, resultReviewers, scanSurfaces, scanThreats, specialistRequired, templatePrefix } from "./result.ts";
 
 export type AssessmentState = "pending" | "clean" | "incomplete" | "malicious";
@@ -76,6 +77,29 @@ export function findingsLocationOf(result: RecordedResult | undefined): Findings
   if (template) return "template";
   if (repository) return "repository";
   return undefined;
+}
+
+const reviewerGap = /^(?:astra|opus):/u;
+
+function inRepository(evidence: string): boolean {
+  const path = pathOf(evidence);
+  return path === null || !isTemplatePath(path);
+}
+
+function blocking(review: ScanReview | null): boolean {
+  return review !== null && (review.risk === "high" || review.verdict === "malicious-suspected");
+}
+
+/** @throws {never} */
+export function publicHoldOf(result: RecordedResult | undefined): "slop" | "owner" | undefined {
+  if (result === undefined || !isScanResult(result) || result.disposition !== "incomplete") return undefined;
+  const facts: HoldFacts = {
+    repositoryArtifact: result.artifacts.some((artifact) => artifact.state !== "released" && !isTemplatePath(artifact.path)),
+    repositoryGap: result.visibilityGaps.some((gap) => !reviewerGap.test(gap)),
+    repositoryFinding: result.findings.some((finding) => (finding.severity === "high" || finding.severity === "critical") && inRepository(finding.evidence)),
+    blockingReview: blocking(result.primaryReview) || blocking(result.specialistReview),
+  };
+  return scanHold(facts) === "HeldByOwner" ? "owner" : "slop";
 }
 
 function outcomeOf(review: ScanReview): ReviewOutcome {

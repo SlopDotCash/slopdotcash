@@ -1,4 +1,4 @@
-// spec/security/admission.md, "An assessment is bound to its queued revision, commit and template"; spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once"; spec/security/enforcement.md, "Assessments are queued by setup, owner rescan, administrator investigation or flag recovery"; spec/operations/notifications.md, "A replay of the same source change and recipient adds nothing"; spec/security/enforcement.md, "A recorded result updates its repository once and confirmed malice bans at once"
+// spec/security/admission.md, "An assessment is bound to its queued revision, commit and template"; spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once"; spec/security/enforcement.md, "Assessments are queued by setup, owner rescan, administrator investigation or flag recovery"; spec/operations/notifications.md, "A replay of the same source change and recipient adds nothing"; spec/security/enforcement.md, "A recorded result updates its repository once and confirmed malice bans at once"; spec/security/admission.md, "A held project says publicly whether the hold is Slop's or the owner's"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type Statement, first, rows, sql } from "@repo/platform/d1"
 import { Notices } from "@repo/ports/operations"
@@ -8,7 +8,7 @@ import { ManifestFacts, listedOf } from "../enforcement/replay.vibe"
 import { jsonOf } from "../enforcement/rows.vibe"
 import { owners } from "../enforcement/statements.vibe"
 import { type RecordedResult, advisoryReviewGap, storedResult } from "./result.ts"
-import { type AssessmentFacts, type Summary, quarantinedScanMessage, summarize } from "./summary.ts"
+import { type AssessmentFacts, type Summary, publicHoldOf, quarantinedScanMessage, summarize } from "./summary.ts"
 
 export schema AssessmentRow {
   row: number
@@ -82,6 +82,13 @@ function assessmentOf(row: AssessmentRow): Assessment {
 export effect function assessment(id: string) {
   const found = try first(AssessmentRow, sql`SELECT ${columns} FROM vetting_assessments a WHERE a.id = ${id}`)
   return found === undefined ? undefined : assessmentOf(found)
+}
+
+schema HeldResult { result: string | null }
+
+export effect function publicHold(projectId: string, row: number) {
+  const found = try first(HeldResult, sql`SELECT result FROM vetting_assessments WHERE rowid = ${row} AND project_id = ${projectId} AND state = 'incomplete'`)
+  return found === undefined || found.result === null ? undefined : publicHoldOf(storedResult(found.result))
 }
 
 const IncompleteScanRow = Schema.Struct({ ...AssessmentRow.fields, manifest: Schema.String })

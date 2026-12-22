@@ -54,6 +54,15 @@ export function smallFixture(root: string): { readonly repository: WorkingReposi
 }
 
 /** @throws {Error} */
+export function reservedFolderFixture(root: string, script: string): { readonly repository: WorkingRepository; readonly commit: string } {
+  const repository = workingRepository(root, "reserved");
+  repository.write("README.md", "# Fixture\n\nA harmless library.\n");
+  repository.write(`slop-skill-template/contributor/${templateScriptPath}`, script);
+  repository.git(["add", "-A"]);
+  return { repository, commit: repository.commit("Copied template folder") };
+}
+
+/** @throws {Error} */
 export function largeSourceFixture(root: string): { readonly repository: WorkingRepository; readonly commit: string } {
   const repository = workingRepository(root, "large");
   for (let index = 0; index < 1100; index += 1) repository.write(`src/module-${String(index).padStart(4, "0")}.js`, `export const value${index} = ${index};\n`);
@@ -62,7 +71,16 @@ export function largeSourceFixture(root: string): { readonly repository: Working
   return { repository, commit: repository.commit("Past one review") };
 }
 
-const templates = { contributor: { sourcePath: "contributor", files: [{ path: "SKILL.md", content: "# Contributor skill\n" }] }, reviewer: { sourcePath: "reviewer", files: [{ path: "SKILL.md", content: "# Reviewer skill\n" }] } };
+export const templateScriptPath = "scripts/session-export.mjs";
+
+/** @throws {never} */
+function templatesWith(script: string | undefined) {
+  return {
+    contributor: { sourcePath: "contributor", files: [{ path: "SKILL.md", content: "# Contributor skill\n" }, ...(script === undefined ? [] : [{ path: templateScriptPath, content: script }])] },
+    reviewer: { sourcePath: "reviewer", files: [{ path: "SKILL.md", content: "# Reviewer skill\n" }] },
+  };
+}
+
 const renderer = [{ path: "render.mjs", content: "export const render = (text) => text;\n" }];
 
 /** @throws {never} */
@@ -71,7 +89,8 @@ function json(value: unknown, status = 200): Response {
 }
 
 /** @throws {Error} */
-export function scanWorld(input: { readonly repositoryPath: string; readonly commit: string }): ScanWorld {
+export function scanWorld(input: { readonly repositoryPath: string; readonly commit: string; readonly templateScript?: string }): ScanWorld {
+  const templates = templatesWith(input.templateScript);
   const pair = generateKeyPairSync("ed25519");
   const jwk = pair.privateKey.export({ format: "jwk" });
   const publicKey = pair.publicKey;
@@ -86,7 +105,7 @@ export function scanWorld(input: { readonly repositoryPath: string; readonly com
   let template: TemplateMode = "committed";
   const manifestText = JSON.stringify({ id: projectId, repositories: [{ id: repositoryId, githubUrl: `https://github.com/${repositoryId}` }], authority: { repositoryId: githubId, repositoryNodeId: nodeId } });
   const manifestSha256 = sha256(manifestText);
-  const group = (entry: (typeof templates)["contributor"]) => ({ sourcePath: entry.sourcePath, files: entry.files.map((file) => ({ path: file.path, sha256: sha256(file.content) })) });
+  const group = (entry: ReturnType<typeof templatesWith>["contributor"]) => ({ sourcePath: entry.sourcePath, files: entry.files.map((file) => ({ path: file.path, sha256: sha256(file.content) })) });
   const templateInputs = { contributor: group(templates.contributor), reviewer: group(templates.reviewer), rendererSources: renderer.map((file) => ({ path: file.path, sha256: sha256(file.content) })), acceptedRevisions: ["2026-11-01"] };
   const templateSha256 = sha256(JSON.stringify(templateInputs));
   const templateCommit = "c".repeat(40);

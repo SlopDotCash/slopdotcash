@@ -1,5 +1,10 @@
 import { assert, layer } from "@effect/vitest"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { d1 } from "@repo/platform/d1"
+import { rolesFrom } from "@repo/platform/roles"
+import { PublicSecurity } from "@repo/ports/security"
+import { PublicSecurityLive } from "../src/enforcement/port.vibe"
+import { evidenceBucket } from "../src/evidence/objects.vibe"
 import { type World, commit, origin, project, read, rows, signed, signingKeySha256, started, template } from "./support/admission/harness.ts"
 
 service Enforcing { readonly world: World }
@@ -7,6 +12,8 @@ service Enforcing { readonly world: World }
 const accountProject = "account-entries"
 const clearProject = "requeue-clear"
 const pausedProject = "requeue-paused"
+const slopHeld = "held-by-slop"
+const ownerHeld = "held-by-owner"
 const staleTemplate = "e".repeat(64)
 const maliciousScan = `vet_${"7".repeat(32)}`
 const clearRetry = `vet_${"8".repeat(32)}`
@@ -17,7 +24,7 @@ const accountAppeal = `enf_${"c".repeat(32)}`
 const accountRelease = `enf_${"d".repeat(32)}`
 const pausedFlags = [`flg_${pausedProject}_1`, `flg_${pausedProject}_2`]
 const clearFlag = `flg_${clearProject}_1`
-const githubIds: Readonly<Record<string, number>> = { [accountProject]: 7101, [clearProject]: 7201, [pausedProject]: 7301 }
+const githubIds: Readonly<Record<string, number>> = { [accountProject]: 7101, [clearProject]: 7201, [pausedProject]: 7301, [slopHeld]: 7401, [ownerHeld]: 7501 }
 const evidence = "Install script posts the wallet seed phrase to a remote host"
 const minute = 60_000
 const base = Date.now() - 4 * 60 * minute
@@ -49,6 +56,24 @@ function maliciousResult() {
   return JSON.stringify({ schemaVersion: "slop-vetting-result-v2", assessmentId: maliciousScan, projectId: accountProject, revision: 1, manifestSha256: "a".repeat(64), disposition: "malicious", policyVersion: "slop-scan-policy-v2", assessed: { repository: pathOf(accountProject), commitSha: commit, templateSha256: template, inputManifestSha256: "b".repeat(64), dependencyLocks: [] } })
 }
 
+function heldResult(id: string, assessment: string, evidencePath: string) {
+  const review = { provider: "surplus", promptPolicyRevision: "fixture", inputManifestSha256: "b".repeat(64), status: "completed", verdict: "no-findings", risk: "low", findingCount: 0 }
+  const complete = { state: "complete", items: 1 }
+  return JSON.stringify({
+    schemaVersion: "slop-vetting-result-v2", assessmentId: assessment, projectId: id, revision: 1, manifestSha256: "a".repeat(64), disposition: "incomplete", policyVersion: "slop-scan-policy-v2",
+    assessed: { repository: pathOf(id), commitSha: commit, templateSha256: template, inputManifestSha256: "b".repeat(64), sourceInventorySha256: "b".repeat(64), dependencyLocks: [] },
+    scan: { runId: "scan_fixture", startedAt: at(1), completedAt: at(2), reportSha256: "c".repeat(64) },
+    coverage: { source: complete, manifests: complete, dependencies: complete, installScripts: complete, downloads: complete, agentInstructions: complete },
+    checks: { "wallet-drainer": "passed", "credential-theft": "flagged", "secret-exfiltration": "passed", "unsafe-execution": "passed", "prompt-injection": "passed" },
+    visibilityGaps: [], execution: null, reusedAssessmentId: null,
+    primaryReview: { ...review, model: "claude-sonnet-5.5", runId: "run-primary" },
+    specialistReview: { ...review, model: "gpt-6.1-terra", runId: "run-specialist" },
+    artifacts: [],
+    findings: [{ severity: "high", category: "credential-theft", summary: "Reads a stored credential, key or password store", evidence: `${evidencePath}:7` }],
+    confirmation: null,
+  })
+}
+
 function fixtures(world: World) {
   const { db } = world
   const listed = (id: string) => [
@@ -64,6 +89,9 @@ function fixtures(world: World) {
     db.prepare(`INSERT INTO project_enforcements(id,project_id,sequence,action,state_after,appeal_after,reason,evidence_reference,repository_github_id,repository_keys,actor_github_id,actor_github_login,system_issuer,actor_role,decision_source,before_revision,before_manifest_sha256,after_revision,after_manifest_sha256,result,created_at)
       VALUES(?,?,?,?,?,?,'Recorded enforcement decision','evidence:fixture',?,?,?,?,?,?,?,1,?,NULL,NULL,'no_revision_needed',?)`)
       .bind(record.id, id, record.sequence, record.action, record.stateAfter, record.appealAfter, String(githubIds[id]), JSON.stringify([pathOf(id)]), record.actor, record.actor === null ? null : `member-${record.actor}`, record.issuer === null ? null : JSON.stringify(record.issuer), record.role, record.source, "a".repeat(64), at(record.minutes))
+  const held = (id: string, assessment: string, evidencePath: string) =>
+    db.prepare(`INSERT INTO vetting_assessments(id,project_id,revision,manifest_sha256,content_sha256,commit_sha,template_sha256,requested_by_github_id,requested_by_github_login,requested_at,request_reason,state,repository_id,flag_ids,policy_version,result,result_sha256,signing_key_sha256,completed_at)
+      VALUES(?,?,1,?,?,?,?,'900','steward',?,'Automatic scan of new project content','incomplete',?,'[]','slop-scan-policy-v2',?,?,?,?)`).bind(assessment, id, "a".repeat(64), "b".repeat(64), commit, template, at(1), pathOf(id), heldResult(id, assessment, evidencePath), "f".repeat(64), signingKeySha256, at(2))
   const moderator = { issuer: null, role: "project-moderator", source: "admin-panel" }
   world.heads.set(pathOf(clearProject), commit)
   world.heads.set(pathOf(pausedProject), commit)
@@ -85,6 +113,10 @@ function fixtures(world: World) {
     flagged(pausedProject, pausedFlags[1] ?? "", 502, 2),
     recorded(pausedProject, { id: `enf_flags_${"e".repeat(32)}`, sequence: 1, action: "quarantine", stateAfter: "quarantined", appealAfter: "none", actor: null, issuer: { kind: "contributor-flags", threshold: 2, flagIds: pausedFlags }, role: "contributor-flags", source: "standing-rule", minutes: 3 }),
     queued(pausedProject, pausedRetry, staleTemplate, 4, pausedFlags),
+    ...listed(slopHeld),
+    held(slopHeld, `vet_${"5".repeat(32)}`, "slop-skill-template/contributor/scripts/session-export.mjs"),
+    ...listed(ownerHeld),
+    held(ownerHeld, `vet_${"6".repeat(32)}`, "scripts/session-export.mjs"),
   ])
 }
 
@@ -157,6 +189,23 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         { sequence: 3, action: "request_reinstatement", actor_role: "banned-account" },
         { sequence: 4, action: "reinstate_accounts", actor_role: "project-moderator" },
       ],
+    }))
+  })
+
+  // spec/security/admission.md, "A held project says publicly whether the hold is Slop's or the owner's"
+  it.effect("A held project's public clearance says only whose hold it is, and any other state says nothing", () => effect {
+    const { world } = try Enforcing
+    const services = Layer.provide(PublicSecurityLive, Layer.mergeAll(d1(world.db), webCrypto, rolesFrom({ ADMIN_GITHUB_IDS: "801,802", PROJECT_MODERATOR_GITHUB_IDS: "801,802" }), evidenceBucket(world.evidence)))
+    const seen: Record<string, unknown> = {}
+    for (const id of [slopHeld, ownerHeld, clearProject, pausedProject, accountProject]) {
+      seen[id] = try Effect.provide(effect { return try (try PublicSecurity).vetting({ projectId: id, revision: 1 }) }, services)
+    }
+    try Effect.try(() => assert.deepStrictEqual(seen, {
+      [slopHeld]: { state: "quarantined", hold: "slop" },
+      [ownerHeld]: { state: "quarantined", hold: "owner" },
+      [clearProject]: { state: "queued" },
+      [pausedProject]: { state: "queued" },
+      [accountProject]: { state: "banned" },
     }))
   })
 

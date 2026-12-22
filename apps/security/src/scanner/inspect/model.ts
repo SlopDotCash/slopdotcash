@@ -37,6 +37,7 @@ export interface ScanInputFile {
   readonly parentArtifactSha256?: string;
   readonly symlink?: SymlinkProvenance;
   readonly templateInput?: true;
+  readonly reviewedSha256?: string;
 }
 
 export interface ScanFinding {
@@ -88,6 +89,7 @@ export interface RepositoryInspection {
   readonly coverage: Coverage;
   readonly checks: Checks;
   readonly findings: ReadonlyArray<ScanFinding>;
+  readonly templateFindings: ReadonlyArray<ScanFinding>;
   readonly artifacts: ReadonlyArray<VettingArtifact>;
   readonly derivedFiles: ReadonlyArray<ScanInputFile>;
   readonly dependencyLocks: ReadonlyArray<{ readonly path: string; readonly sha256: string }>;

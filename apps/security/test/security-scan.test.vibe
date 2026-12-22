@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
 import { providers } from "@repo/platform/providers"
+import { isScanResult, parseResult } from "../src/admission/result.ts"
 import { policyVersion, pinnedProfiles } from "../src/programs/scan.vibe"
 import { surfacesOf } from "../src/scanner/inspect/surfaces.ts"
 import { maxReplyBytes } from "../src/scanner/providers/route.vibe"
@@ -10,7 +11,7 @@ import { ScanSettings, runScanPass } from "../src/scanner/run/pass.vibe"
 import { ScanAcquisition } from "../src/scanner/run/queue.vibe"
 import { ScanService } from "../src/scanner/run/service.vibe"
 import { type Workspace, entriesOf, workspace } from "./support/git/fixtures.ts"
-import { type ScanWorld, assessmentId, cleanReview, largeSourceFixture, origin, reviewedItemIds, scanWorld, smallFixture } from "./support/scan/world.ts"
+import { type ScanWorld, assessmentId, cleanReview, largeSourceFixture, origin, reservedFolderFixture, reviewedItemIds, scanWorld, smallFixture, templateScriptPath } from "./support/scan/world.ts"
 
 const rate = { uncachedInputNanoUsdPerToken: "3000", cachedInputNanoUsdPerToken: "300", cacheCreationNanoUsdPerToken: "3750", outputNanoUsdPerToken: "15000" }
 const profiles = pinnedProfiles({ primary: rate, specialist: rate })
@@ -134,6 +135,28 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit, webCrypto), { excludeTestSer
         specialistCalls: 0,
       },
     )
+  }))
+
+  // spec/security/admission.md, "A finding in Slop's own reviewed template does not count against the repository"
+  it.effect("Slop's own shipped template script, which the deterministic rules flag, does not hold a repository with nothing else open, and the same script in a repository folder of the template's name does", () => scoped(effect {
+    const script = try orDie((try FileSystem.FileSystem).readFileString(`../../skills/project-contributor-template/${templateScriptPath}`))
+    const scanned = (made: ReturnType<typeof smallFixture>, space: Workspace) => effect {
+      const world = try orDie(Effect.try(() => scanWorld({ repositoryPath: made.repository.path, commit: made.commit, templateScript: script })))
+      world.provider.reply((call) => call.route === "surplus-anthropic", { text: cleanReview() })
+      world.provider.reply((call) => call.route === "surplus-openai", { text: cleanReview() })
+      try pass(world, space)
+      const parsed = parseResult(world.published[0])
+      if (parsed.kind !== "parsed" || !isScanResult(parsed.result)) return undefined
+      const { disposition, checks, findings, visibilityGaps, specialistReview } = parsed.result
+      return { disposition, flagged: Object.values(checks).filter((state) => state === "flagged").length, high: findings.filter((finding) => finding.severity === "high").length, gaps: visibilityGaps.length, specialist: specialistReview !== null }
+    }
+    const space = try opened()
+    const own = try scanned(try orDie(Effect.try(() => smallFixture(space.root))), space)
+    const copied = try scanned(try orDie(Effect.try(() => reservedFolderFixture(space.root, script))), space)
+    try same({ own, copied }, {
+      own: { disposition: "clean", flagged: 0, high: 0, gaps: 0, specialist: false },
+      copied: { disposition: "incomplete", flagged: 2, high: 1, gaps: 1, specialist: true },
+    })
   }))
 
   it.effect('Package-manager redirection configs, Cargo config, and Haskell Setup files classify as install surfaces (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => effect {

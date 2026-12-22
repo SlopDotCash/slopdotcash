@@ -27364,7 +27364,7 @@
     },
     {
       "path": "spec/security/admission.md",
-      "sha256": "b066d3c26a689a67215b2113341adb132388dc90c470f750760bb1af959d611c",
+      "sha256": "58e77257b4549e175e23560b0741cb3e693e122857cd1f25d2a27e48aa2a727c",
       "module": "security__admission",
       "stories": [
         {
@@ -27451,8 +27451,19 @@
           ]
         },
         {
-          "heading": "Story: Review every acquired item before granting admission / Risky artifacts run in an isolated sandbox without network or secrets",
+          "heading": "Story: Review every acquired item before granting admission / A finding in Slop's own reviewed template does not count against the repository",
           "line": 230,
+          "definitions": [
+            "FindingSource",
+            "findingCounts",
+            "lawRepositoryFindingCounts",
+            "lawChangedTemplateFindingCounts",
+            "sourceValues"
+          ]
+        },
+        {
+          "heading": "Story: Review every acquired item before granting admission / Risky artifacts run in an isolated sandbox without network or secrets",
+          "line": 258,
           "definitions": [
             "BehaviorAnalysis",
             "ArtifactRun",
@@ -27464,7 +27475,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / The primary review decides and an ambiguous or high-risk finding needs the specialist",
-          "line": 259,
+          "line": 287,
           "definitions": [
             "PrimaryOutcome",
             "SpecialistOutcome",
@@ -27483,7 +27494,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Synthesis decides the repository result and confirmed malice needs trusted evidence",
-          "line": 306,
+          "line": 334,
           "definitions": [
             "reviewsComplete",
             "cleanEvidence",
@@ -27497,7 +27508,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A reused clean result cites one original clean scan of the same repository and commit",
-          "line": 336,
+          "line": 364,
           "definitions": [
             "ReuseOrigin",
             "canReuse",
@@ -27510,7 +27521,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Evidence durability precedes a clean or malicious publication",
-          "line": 374,
+          "line": 402,
           "definitions": [
             "Retention",
             "canRetain",
@@ -27521,7 +27532,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Publication records its intent, sends once, keeps uncertainty and records the result exactly once",
-          "line": 399,
+          "line": 427,
           "definitions": [
             "ReceiptKind",
             "Receipt",
@@ -27553,7 +27564,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window",
-          "line": 470,
+          "line": 498,
           "definitions": [
             "signatureWindowMs",
             "SignedFields",
@@ -27571,7 +27582,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / An explicit later investigation controls admission while it is open",
-          "line": 521,
+          "line": 549,
           "definitions": [
             "canOpenInvestigation",
             "openInvestigation",
@@ -27586,7 +27597,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / The outcome and the per-assessment record are what enforcement reads",
-          "line": 548,
+          "line": 576,
           "definitions": [
             "Outcome",
             "AssessmentRecord",
@@ -27618,8 +27629,20 @@
           ]
         },
         {
+          "heading": "Story: Review every acquired item before granting admission / A held project says publicly whether the hold is Slop's or the owner's",
+          "line": 637,
+          "definitions": [
+            "HoldFacts",
+            "ScanHold",
+            "scanHold",
+            "lawSlopHoldNamesNothingInRepository",
+            "nothingHeld",
+            "factsValues"
+          ]
+        },
+        {
           "heading": "Story: Review every acquired item before granting admission / Simulation weights steer runs to each outcome",
-          "line": 609,
+          "line": 663,
           "definitions": [
             "weight_acquire",
             "weight_reviewBatch",
@@ -27654,15 +27677,15 @@
         },
         {
           "target": "./sandbox.md",
-          "line": 232
+          "line": 260
         },
         {
           "target": "./evidence.md",
-          "line": 383
+          "line": 411
         },
         {
           "target": "./enforcement.md",
-          "line": 487
+          "line": 515
         }
       ]
     },

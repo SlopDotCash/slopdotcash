@@ -191,7 +191,7 @@ export function composeScanResult(input: {
       assessmentId: input.queued.assessmentId,
       sourceInventorySha256: input.sourceInventorySha256,
       inventorySha256: inspection.inventorySha256,
-      findings: inspection.findings,
+      findings: [...inspection.findings, ...inspection.templateFindings.map((finding) => ({ ...finding, reviewedTemplate: true }))],
       downloads: inspection.downloads,
       execution: input.execution,
       executionEvidenceSha256s: input.executionEvidenceSha256s,

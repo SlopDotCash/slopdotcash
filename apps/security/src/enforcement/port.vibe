@@ -15,7 +15,7 @@ import { basis, basisLabel, clearanceState, decidingAt, latestOf, mayContribute 
 import { SkillTemplate } from "../admission/livePin.vibe"
 import { pinReads } from "../admission/pins.vibe"
 import { retainedAt } from "../admission/retention.vibe"
-import { projectAssessments } from "../admission/store.vibe"
+import { projectAssessments, publicHold } from "../admission/store.vibe"
 import { currentRestrictions, earliestRecorded, generation, journalColumns, journalFrom, keysOf, restrictionOf, scopeReads, scopeVersion } from "./rows.vibe"
 import { changeWrites, owners } from "./statements.vibe"
 import { EvidenceBucket } from "../evidence/objects.vibe"
@@ -238,7 +238,12 @@ export const PublicSecurityLive = Layer.effect(PublicSecurity, effect {
     vetting: (project) => Effect.provide(effect {
       const loaded = try loadEnforcement(project.projectId)
       if (!loaded.found || loaded.mirror.revision < project.revision) return { state: "unscanned" as const }
-      return publicClearance(repositoryClearances(try withRetainedEvidence(loaded.state)))
+      const state = try withRetainedEvidence(loaded.state)
+      const clearance = publicClearance(repositoryClearances(state))
+      const held = state.repositories.find((repository) => clearanceState(state, repository) !== "Cleared")
+      if (clearance.state !== "quarantined" || state.restriction !== "Clear" || held === undefined) return clearance
+      const hold = try publicHold(project.projectId, latestOf(state, held).id)
+      return hold === undefined ? clearance : { ...clearance, hold }
     }, services),
   } satisfies PublicSecurity.Shape
 })

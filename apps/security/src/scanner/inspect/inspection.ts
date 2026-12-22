@@ -1,5 +1,6 @@
-// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"; spec/security/admission.md, "A finding in Slop's own reviewed template does not count against the repository"
 import { sha256Of } from "@repo/platform/git/bytes";
+import { findingCounts } from "../../../gen/security__admission.ts";
 import { templatePrefix } from "../../admission/result.ts";
 import { expandGzipInputs } from "./gzip.ts";
 import { localInstallHelpers } from "./helpers.ts";
@@ -135,6 +136,7 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
   const gaps: string[] = [...(input.acquisitionGaps ?? []), ...expanded.gaps];
   if (gaps.length > 0) partial.add("source");
   const findings: ScanFinding[] = [];
+  const templateFindings: ScanFinding[] = [];
   const artifacts: VettingArtifact[] = [...expanded.archives];
   const dependencyLocks: { path: string; sha256: string }[] = [];
   const candidates: Candidate[] = [];
@@ -212,11 +214,12 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
     const ruleText = attributes?.text ?? text;
     const provenNonMatches = new Set<RegExp>();
     const found = checkText(file.path, ruleText, surfaces, text, attributes?.origin, provenNonMatches);
-    findings.push(...found);
+    const counted = findingCounts({ queuedTemplate: file.templateInput === true, reviewedDigest: file.reviewedSha256 ?? "", readDigest: digest }) ? findings : templateFindings;
+    counted.push(...found);
     const hooks = installHookCommands(file.path, text);
     if (hooks.length > 0) {
       counts.installScripts += 1;
-      for (const command of hooks) findings.push(...checkText(`${file.path}#scripts`, command, ["installScripts"]));
+      for (const command of hooks) counted.push(...checkText(`${file.path}#scripts`, command, ["installScripts"]));
     }
     if (surfaces.includes("installScripts") || hooks.length > 0)
       for (const match of [ruleText, ...hooks].join("\n").matchAll(DOWNLOAD)) downloads.add((match[1] ?? match[2] ?? "").slice(0, 500));
@@ -280,6 +283,7 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
     coverage: Object.fromEntries(SCAN_SURFACES.map((surface) => [surface, { state: partial.has(surface) ? "partial" : "complete", items: counts[surface] }])) as Coverage,
     checks: Object.fromEntries(SCAN_THREATS.map((threat) => [threat, findings.some((finding) => finding.category === threat) ? "flagged" : "passed"])) as Checks,
     findings,
+    templateFindings,
     artifacts,
     derivedFiles: expanded.derivedFiles,
     dependencyLocks,
