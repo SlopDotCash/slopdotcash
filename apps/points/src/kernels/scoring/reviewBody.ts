@@ -99,10 +99,11 @@ export function substantiveLength(body: string): number {
 //@ pure
 export function reviewDecision(state: ReviewState): ReviewDecision {
   //@ ensures (\result === "ApprovedDecision" || \result === "ChangesRequestedDecision") === (state === "APPROVED" || state === "CHANGES_REQUESTED")
-  return state === "APPROVED" ? "ApprovedDecision"
-    : state === "CHANGES_REQUESTED" ? "ChangesRequestedDecision"
-    : state === "COMMENTED" ? "CommentedOnly"
-    : state === "DISMISSED" ? "DismissedReview"
+  const recorded = state.trim().toUpperCase();
+  return recorded === "APPROVED" ? "ApprovedDecision"
+    : recorded === "CHANGES_REQUESTED" ? "ChangesRequestedDecision"
+    : recorded === "COMMENTED" ? "CommentedOnly"
+    : recorded === "DISMISSED" ? "DismissedReview"
     : "PendingReview";
 }
 
@@ -114,14 +115,14 @@ export function reviewContent(review: ReviewFacts): ReviewContent {
 
 /** @throws {never} */
 export function sameReviewActor(left: ReviewActor, right: ReviewActor): boolean {
-  return left.id === right.id || left.login.toLowerCase() === right.login.toLowerCase();
+  return left.id.trim() === right.id.trim() || left.login.trim().toLowerCase() === right.login.trim().toLowerCase();
 }
 
 /** @throws {never} */
 //@ pure
 export function isNonBotReviewActor(actor: ReviewActor | null): boolean {
   if (actor === null) return false;
-  return actor.kind !== "Bot";
+  return actor.kind.trim().toLowerCase() !== "bot";
 }
 
 /** @throws {never} */
@@ -133,9 +134,9 @@ export function reviewExclusionReason(review: ReviewFacts, pull: PullFacts): Rev
   const reviewer = review.author;
   const author = pull.author;
   if (reviewer === null) return "missing-reviewer";
-  if (reviewer.kind === "Bot") return "bot-reviewer";
+  if (!isNonBotReviewActor(reviewer)) return "bot-reviewer";
   if (author === null) return "missing-pull-request-author";
-  if (author.kind === "Bot") return "bot-pull-request-author";
+  if (!isNonBotReviewActor(author)) return "bot-pull-request-author";
   if (sameReviewActor(reviewer, author)) return "self-review";
   if (review.submittedAt < 0) return "missing-submission-time";
   if (pull.mergedAt < 0) return "unmerged-pull-request";
@@ -151,9 +152,9 @@ export function isExpandableReviewOpportunity(review: ReviewFacts, pull: PullFac
   const reviewer = review.author;
   const author = pull.author;
   if (pull.mergedAt >= 0 || pull.externalPrize || reviewer === null || author === null) return false;
-  if (reviewer.kind === "Bot" || author.kind === "Bot" || sameReviewActor(reviewer, author)) return false;
+  if (!isNonBotReviewActor(reviewer) || !isNonBotReviewActor(author) || sameReviewActor(reviewer, author)) return false;
   const content = reviewContent(review);
   if (review.submittedAt < 0 || !decided(content)) return false;
-  if (review.state === "APPROVED" && review.submittedAt >= approvalScoringEndsAt) return false;
+  if (review.state.trim().toUpperCase() === "APPROVED" && review.submittedAt >= approvalScoringEndsAt) return false;
   return emptyReview(content);
 }
