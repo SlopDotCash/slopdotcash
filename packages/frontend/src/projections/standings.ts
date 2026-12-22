@@ -71,10 +71,10 @@ interface Tally {
   readonly cycles: Set<string>;
 }
 
-const cycleKey = (projectId: string, cycleId: string) => `${projectId}\0${cycleId}`;
+const cycleKey = (projectId: string, cycleId: string) => `${projectId.trim()}\0${cycleId.trim()}`;
 
 function periodOf(month: string): number {
-  const period = parsePeriod(month);
+  const period = parsePeriod(month.trim());
   if (period === undefined) throw new RangeError(`Invalid contribution period: ${month}`);
   return period;
 }
@@ -89,7 +89,7 @@ export function standingsFor(entries: ReadonlyArray<StandingEntry>, period: numb
 
 /** @throws {never} */
 export function loginKey(login: string): LoginKey {
-  return login.toLowerCase();
+  return login.trim().toLowerCase();
 }
 
 /** @throws {never} */
@@ -105,26 +105,28 @@ export function publicStandings<T extends { readonly rank: number; readonly acto
 }
 
 function actorFromCycle(actor: { readonly id: string; readonly login: string }): GitHubActor {
-  const login = encodeURIComponent(actor.login);
-  return { id: actor.id, login: actor.login, avatarUrl: `https://avatars.githubusercontent.com/${login}?size=96`, url: `https://github.com/${login}`, kind: "User" };
+  const recorded = actor.login.trim();
+  const login = encodeURIComponent(recorded);
+  return { id: actor.id.trim(), login: recorded, avatarUrl: `https://avatars.githubusercontent.com/${login}?size=96`, url: `https://github.com/${login}`, kind: "User" };
 }
 
 function projectOfRepository(request: GlobalRequest): (repository: string) => { readonly project: ProjectTerms; readonly repositoryId: string } {
   const registry = registryOf(request.registry);
-  const terms = new Map(request.projects.map((project) => [project.id, project]));
+  const terms = new Map(request.projects.map((project) => [project.id.trim(), project]));
   return (repository) => {
-    const found = registry.byId.get(repository.toLowerCase());
-    const project = terms.get(found?.projectId ?? "");
+    const recorded = repository.trim();
+    const found = registry.byId.get(recorded.toLowerCase());
+    const project = terms.get(found?.projectId.trim() ?? "");
     if (project === undefined) throw new RangeError(`Score record ${repository} references an unregistered project`);
-    return { project, repositoryId: found?.id ?? repository };
+    return { project, repositoryId: found?.id.trim() ?? recorded };
   };
 }
 
 function counts(project: ProjectTerms, record: { readonly occurredAt: string }, repositoryId: string): boolean {
-  const at = Date.parse(record.occurredAt);
-  const wanted = repositoryId.toLowerCase();
-  const countsFrom = project.repositories.find((repository) => repository.id.toLowerCase() === wanted)?.countsFrom;
-  return at >= Date.parse(project.rewardStartAt) && at >= (countsFrom === undefined ? 0 : Date.parse(countsFrom));
+  const at = Date.parse(record.occurredAt.trim());
+  const wanted = repositoryId.trim().toLowerCase();
+  const countsFrom = project.repositories.find((repository) => repository.id.trim().toLowerCase() === wanted)?.countsFrom;
+  return at >= Date.parse(project.rewardStartAt.trim()) && at >= (countsFrom === undefined ? 0 : Date.parse(countsFrom.trim()));
 }
 
 /** @throws {RangeError} */
@@ -134,7 +136,7 @@ export function openMonthScores(request: GlobalRequest): { readonly events: Read
   const open = <T extends { readonly repository: string; readonly occurredAt: string }>(records: ReadonlyArray<T>) =>
     records.filter((record) => {
       const { project, repositoryId } = projectOf(record.repository);
-      return counts(project, record, repositoryId) && !archived.has(cycleKey(project.id, record.occurredAt.slice(0, 7)));
+      return counts(project, record, repositoryId) && !archived.has(cycleKey(project.id, record.occurredAt.trim().slice(0, 7)));
     });
   const events = open(request.snapshot.ledger);
   const penalties = open(request.snapshot.penalties ?? []);
@@ -154,7 +156,7 @@ export function penaltyAppliedThirds(request: GlobalRequest, journalApplied?: Re
       continue;
     }
     const { project } = projectOf(penalty.repository);
-    if (!archived.has(cycleKey(project.id, penalty.occurredAt.slice(0, 7)))) {
+    if (!archived.has(cycleKey(project.id, penalty.occurredAt.trim().slice(0, 7)))) {
       applied.set(penalty.id, open.get(penalty.id) ?? 0);
     }
   }
@@ -186,9 +188,9 @@ function talliesOf(request: GlobalRequest): { readonly tallies: ReadonlyArray<Ta
       const entry = tally(current.get(row.actor.id) ?? actorFromCycle(row.actor), "cycle");
       const thirds = row.scoreThirds ?? row.score * 3;
       credit(entry, cycle.cycleId, pointsOf(thirds));
-      entry.paidMinor += BigInt(row.paidMinor);
-      if (thirds > 0 || row.state !== "excluded") {
-        entry.projects.add(cycle.projectId);
+      entry.paidMinor += BigInt(row.paidMinor.trim());
+      if (thirds > 0 || row.state.trim().toLowerCase() !== "excluded") {
+        entry.projects.add(cycle.projectId.trim());
         entry.cycles.add(cycleKey(cycle.projectId, cycle.cycleId));
       }
     }
@@ -196,7 +198,7 @@ function talliesOf(request: GlobalRequest): { readonly tallies: ReadonlyArray<Ta
   const { events, penalties, deductions } = openMonthScores(request);
   for (const event of events) {
     const { project } = projectOf(event.repository);
-    const month = event.occurredAt.slice(0, 7);
+    const month = event.occurredAt.trim().slice(0, 7);
     const entry = tally(event.actor, "current");
     credit(entry, month, pointsOf(eventThirds(event)));
     entry.projects.add(project.id);
@@ -205,7 +207,7 @@ function talliesOf(request: GlobalRequest): { readonly tallies: ReadonlyArray<Ta
   for (const penalty of penalties) {
     const applied = deductions.byPenalty.get(penalty.id);
     const entry = tallies.get(penalty.actor.id);
-    if (applied !== undefined && entry !== undefined) credit(entry, penalty.occurredAt.slice(0, 7), -pointsOf(applied));
+    if (applied !== undefined && entry !== undefined) credit(entry, penalty.occurredAt.trim().slice(0, 7), -pointsOf(applied));
   }
   for (const view of request.views) {
     for (const leader of view.leaders) tally(leader.actor, "current").tokens += leader.usage.relevantTokens;
@@ -236,9 +238,10 @@ export function globalStandings(request: GlobalRequest): ReadonlyArray<GlobalSta
 export function reviewerStandings(ledger: ReadonlyArray<ScoreEvent>): ReadonlyArray<ReviewerStanding> {
   const byActor = new Map<string, { actor: GitHubActor; reviewPoints: number; reviewEventCount: number }>();
   for (const event of ledger) {
-    if (event.category !== "substantive-review") continue;
-    const entry = byActor.get(event.actor.id) ?? { actor: event.actor, reviewPoints: 0, reviewEventCount: 0 };
-    byActor.set(event.actor.id, { actor: event.actor, reviewPoints: entry.reviewPoints + pointsOf(eventThirds(event)), reviewEventCount: entry.reviewEventCount + 1 });
+    if (event.category.trim().toLowerCase() !== "substantive-review") continue;
+    const actorId = event.actor.id.trim();
+    const entry = byActor.get(actorId) ?? { actor: event.actor, reviewPoints: 0, reviewEventCount: 0 };
+    byActor.set(actorId, { actor: event.actor, reviewPoints: entry.reviewPoints + pointsOf(eventThirds(event)), reviewEventCount: entry.reviewEventCount + 1 });
   }
   const reviewers = [...byActor.values()].filter((entry) => entry.reviewPoints > 0);
   const totals = reviewers.map((entry) => entry.reviewPoints);
