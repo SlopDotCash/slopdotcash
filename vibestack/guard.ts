@@ -273,11 +273,363 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface SysadminSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+  unlessLong?: string[];
+  operandParent?: number;
+  operandFallback?: number[];
+  stripFileUrl?: boolean;
+  minOperands?: number;
+  suppressShorts?: string;
+  suppressWords?: string[];
+  suppressSubs?: string[];
+  unlessShorts?: string;
+  filesUnlessLong?: string[];
+  filesUnlessShorts?: string;
+  filesUnlessOperands?: boolean;
+  operandFile?: number;
+  operandLast?: boolean;
+  operandFileSkipOps?: boolean;
+  extractOps?: boolean;
+  suppressFirstOperandOps?: string;
+  operandUnlessExplicit?: boolean;
+  slashOut?: string[];
+  requireLong?: string[];
+  derived?: { flag?: string; words?: string[]; ext?: string; strip?: boolean; sourceDir?: boolean; lastSegment?: boolean; only?: string[]; single?: boolean };
+  derivedUnlessExplicit?: boolean;
+  derivedUnlessNames?: string[];
+  derivedUnlessLong?: string[];
+  derivedFallback?: string[];
+  operandDirUnlessLong?: string[];
+  alsoFiles?: string[];
+  operandOrLong?: string[];
+  requireWords?: string[];
+  suppressOperands?: string[];
+  conditionalOut?: { name: string; whenLong?: string; whenShort?: string }[];
+  flagFiles?: Record<string, string[]>;
+}
+
+interface SysadminSpec {
+  subs: Record<string, SysadminSub>;
+  multiOut?: string[];
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const sysadminTable = (spec: SysadminSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const SYSADMIN: Record<string, SysadminSpec> = Object.assign(Object.create(null), {
+  "systemctl": {"subs":{"enable":{"outLong":["root"]},"disable":{"outLong":["root"]},"mask":{"outLong":["root"]},"unmask":{"outLong":["root"]},"preset":{"outLong":["root"]},"preset-all":{"outLong":["root"]},"set-default":{"outLong":["root"]},"add-wants":{"outLong":["root"]},"add-requires":{"outLong":["root"]},"edit":{"outLong":["root"]},"link":{"outLong":["root"]},"revert":{"outLong":["root"]}},"valueShorts":"HMtpons"},
+  "systemd-sysusers": {"subs":{"":{"outLong":["root"]}}},
+  "systemd-tmpfiles": {"subs":{"":{"outLong":["root","prefix"],"requireWords":["--create","--clean","--remove"]}}},
+  "systemd-firstboot": {"subs":{"":{"outLong":["root"]}}},
+  "systemd-machine-id-setup": {"subs":{"":{"outLong":["root"],"suppressWords":["--print"]}}},
+  "systemd-sysext": {"subs":{"merge":{"outLong":["root"]},"unmerge":{"outLong":["root"]},"refresh":{"outLong":["root"]}}},
+  "systemd-confext": {"subs":{"merge":{"outLong":["root"]},"unmerge":{"outLong":["root"]},"refresh":{"outLong":["root"]}}},
+  "systemd-repart": {"subs":{"":{"outLong":["root","image","generate-fstab","generate-cryptsetup"]}}},
+  "machinectl": {"subs":{"export-tar":{"operandFile":1},"export-raw":{"operandFile":1}}},
+  "coredumpctl": {"subs":{"dump":{"outLong":["output"],"outShort":"o"}}},
+  "homectl": {"subs":{"create":{"outLong":["image-path","home-dir"]},"update":{"outLong":["image-path","home-dir"]}}},
+  "reg": {"subs":{"export":{"operandFile":1},"save":{"operandFile":1}}},
+  "reg.exe": {"subs":{"export":{"operandFile":1},"save":{"operandFile":1}}},
+  "sgdisk": {"subs":{"":{"outLong":["backup","replicate"],"outShort":"b","operandFile":0,"operandUnlessExplicit":true,"suppressShorts":"pviP","suppressWords":["--print","--verify","--info","--pretend"]}},"valueShorts":"lndtcAuUahimN"},
+  "sfdisk": {"subs":{"":{"operandFile":0,"suppressShorts":"dJlFsVn","suppressWords":["--dump","--json","--list","--list-free","--show-size","--verify","--no-act"]}},"valueShorts":"NubCHS"},
+  "fdisk": {"subs":{"":{"operandFile":0,"suppressShorts":"ls","suppressWords":["--list"]}},"valueShorts":"bCHSu"},
+  "gdisk": {"subs":{"":{"outShort":"b","operandFile":0,"operandUnlessExplicit":true,"suppressShorts":"l"}}},
+  "cfdisk": {"subs":{"":{"operandFile":0}},"valueShorts":"L"},
+  "parted": {"subs":{"":{"operandFile":0,"suppressShorts":"l","suppressWords":["print","check","-l","--list"]}},"valueShorts":"a"},
+  "mdadm": {"subs":{"":{"operandFile":0,"requireWords":["--create","--assemble","--build","--grow","--add","--remove","--fail","--re-add","--zero-superblock"],"suppressWords":["--detail","--examine","--scan","--query"]}},"valueShorts":"lnxc"},
+  "pvcreate": {"subs":{"":{"derived":{"ext":"","sourceDir":true}}}},
+  "pvresize": {"subs":{"":{"derived":{"ext":"","sourceDir":true}}}},
+  "pvremove": {"subs":{"":{"derived":{"ext":"","sourceDir":true}}}},
+  "vgcreate": {"subs":{"":{"operandFile":1}},"valueShorts":"slp"},
+  "vgextend": {"subs":{"":{"operandFile":1}}},
+  "lvextend": {"subs":{"":{"operandLast":true}},"valueShorts":"Ll"},
+  "lvresize": {"subs":{"":{"operandLast":true}},"valueShorts":"Ll"},
+  "lvremove": {"subs":{"":{"derived":{"ext":"","sourceDir":true}}}},
+  "tune2fs": {"subs":{"":{"operandLast":true,"suppressShorts":"l"}},"valueShorts":"cimrugoOEQTJe"},
+  "resize2fs": {"subs":{"":{"operandFile":0,"suppressShorts":"P"}}},
+  "wipefs": {"subs":{"":{"operandFile":0,"requireWords":["--all","-a"],"suppressShorts":"n","suppressWords":["--no-act"]}},"valueShorts":"otO"},
+  "blkdiscard": {"subs":{"":{"operandFile":0}},"valueShorts":"olp"},
+  "fstrim": {"subs":{"":{"operandFile":0}},"valueShorts":"olm"},
+  "xfs_admin": {"subs":{"":{"operandLast":true,"suppressShorts":"lu"}},"valueShorts":"LU"},
+  "xfs_db": {"subs":{"":{"operandLast":true,"requireWords":["-x"],"suppressShorts":"r"}},"valueShorts":"c"},
+  "e2label": {"subs":{"":{"operandFile":0,"minOperands":2}}},
+  "e2image": {"subs":{"":{"operandFile":1}}},
+  "xfs_metadump": {"subs":{"":{"operandFile":1}}},
+  "xfs_mdrestore": {"subs":{"":{"operandFile":1}}},
+  "xfs_growfs": {"subs":{"":{"operandFile":0,"suppressShorts":"n"}},"valueShorts":"emt"},
+  "swapon": {"subs":{"":{"operandFile":0,"suppressShorts":"s","suppressWords":["--show","--summary"]}},"valueShorts":"pLU"},
+  "swapoff": {"subs":{"":{"operandFile":0}}},
+});
+
+const SYSADMIN_VALUE_LONGS = new Set(["access-mode", "align", "alignment", "attributes", "backup", "bitmap", "certificate", "change-name", "chunk", "config", "console-keymap", "dataalignment", "dataalignmentoffset", "definitions", "delay", "disk-guid", "disk-size", "email", "empty", "generate-cryptsetup", "generate-fstab", "gid", "home-dir", "homehost", "host", "hostname", "image", "image-path", "job-mode", "keymap", "kill-whom", "label", "label-nested", "labelsector", "layout", "length", "lines", "load-backup", "locale", "location", "machine", "metadata", "metadatasize", "minimum", "move-data", "name", "new", "offset", "output", "partition-guid", "partno", "prefix", "priority", "private-key", "property", "pvmetadatacopies", "raid-devices", "real-name", "replace", "replicate", "resize", "restorefile", "root", "rounding", "sector-size", "seed", "setphysicalvolumesize", "shell", "signal", "since", "size", "skel", "spare-devices", "state", "storage", "timezone", "type", "typecode", "types", "uid", "unit", "until", "update", "uuid", "what", "wipe"]);
+const SYSADMIN_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only", "readonly", "read-only", "no-write", "stdout", "noop", "preview", "draft", "simulate"]);
+
+interface SysadminScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function sysadminScan(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): SysadminScan {
+  const scan: SysadminScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = scan.opts.get(name) ?? [];
+    list.push(value);
+    scan.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (SYSADMIN_VALUE_LONGS.has(name) && args[i + 1] !== undefined && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].sort((a, b) => b.length - a.length).find((name) =>
+      body === name || body.startsWith(name + "=") || body.startsWith(name + ":") || (name.length >= 2 && body.startsWith(name)));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else scan.flags.add(letter);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const sysadminLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|:memory:|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function sysadminFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(sysadminLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function sysadminWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (args.includes("-help") || args.includes("-h") || args.includes("--help")) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? sysadminWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(SYSADMIN, args[at]!) ? sysadminWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(SYSADMIN, word) || (args[i + 1] !== undefined && Object.hasOwn(SYSADMIN, word + " " + args[i + 1]))));
+    return at === -1 ? [] : sysadminWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(SYSADMIN, args[1]) ? sysadminWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = {};
+    const module = modules[args[1]!];
+    return module ? sysadminWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(SYSADMIN, word) || (args[i + 1] !== undefined && Object.hasOwn(SYSADMIN, word + " " + args[i + 1]))));
+    return at === -1 ? [] : sysadminWrites(args.slice(at));
+  }
+  if (/^(?:yarn|bun)$/.test(verb) && args[0] && Object.hasOwn(SYSADMIN, args[0])) {
+    return sysadminWrites(args.slice(0));
+  }
+  const verbSpec = Object.hasOwn(SYSADMIN, verb) ? SYSADMIN[verb]! : undefined;
+  const shortsOf = (spec: SysadminSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "")).join("");
+  const multiOf = (spec: SysadminSpec | undefined) => [...(spec?.multiOut ?? []), ...Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? [])];
+  const first = sysadminScan(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(SYSADMIN, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(SYSADMIN, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(SYSADMIN, key) ? SYSADMIN[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const scan = sysadminScan(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = scan.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...scan.long].some((name) => SYSADMIN_SUPPRESS.has(name))) return [];
+  const values = (name: string) => scan.opts.get(name) ?? [];
+  const hasShort = (letter: string) => scan.flags.has(letter) || values(letter).length > 0;
+  const hasLong = (name: string) => scan.long.has(name) || values(name).length > 0;
+  if ((sub.suppressSubs ?? []).includes(named ?? "")) return [];
+  if ((sub.suppressWords ?? []).some((word) => args.includes(word))) return [];
+  if ([...(sub.suppressShorts ?? "")].some(hasShort)) return [];
+  if ([...(sub.unlessShorts ?? "")].some(hasShort)) return [];
+  if ((sub.unlessLong ?? []).some(hasLong)) return [];
+  if (sub.requireLong && !sub.requireLong.some(hasLong)) return [];
+  if (sub.minOperands !== undefined && operands.length < sub.minOperands) return [];
+  if ((sub.suppressOperands ?? []).includes(operands[0] ?? "")) return [];
+  if (sub.requireWords && !sub.requireWords.some((word) => args.includes(word))) return [];
+  if (sub.operandOrLong && operands.length === 0 && !sub.operandOrLong.some(hasLong)) return [];
+  if ((sub.unlessLong ?? []).some((name) => scan.long.has(name) || values(name).length)) return [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, values(letter));
+  for (const name of [...(sub.multiOut ?? []), ...(spec.multiOut ?? [])]) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  for (const prefix of [...(sub.slashOut ?? [])].sort((a, b) => b.length - a.length)) {
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i]!;
+      if (!word.startsWith(prefix)) continue;
+      if (sub.slashOut!.some((other) => other.length > prefix.length && word.startsWith(other))) continue;
+      const rest = word.slice(prefix.length).replace(/^[:=]/, "");
+      const value = rest || args[i + 1];
+      if (value !== undefined) addExplicit(prefix, [value]);
+    }
+  }
+  for (const cond of sub.conditionalOut ?? []) {
+    const active = (cond.whenLong !== undefined && hasLong(cond.whenLong)) ||
+      (cond.whenShort !== undefined && hasShort(cond.whenShort));
+    if (active && values(cond.name).length) addExplicit(cond.name, values(cond.name));
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = explicit.map((target) => sub.stripFileUrl ? target.replace(/^file:\/\//, "") : target);
+  const filesSuppressed = (sub.derived?.flag !== undefined && hasShort(sub.derived.flag)) ||
+    (sub.derived?.words ?? []).some((word) => args.includes(word)) ||
+    (sub.filesUnlessLong ?? []).some(hasLong) ||
+    [...(sub.filesUnlessShorts ?? "")].some(hasShort) ||
+    (sub.filesUnlessOperands === true && operands.length > 0);
+  if (sub.files && !overridden && !filesSuppressed) targets.push(...sub.files);
+  if (sub.alsoFiles) targets.push(...sub.alsoFiles);
+  for (const [letter, files] of Object.entries(sub.flagFiles ?? {})) {
+    if (hasShort(letter)) targets.push(...files);
+  }
+  if (sub.operandFallback) {
+    const operand = sub.operandFallback.map((at) => operands[at]).find((value) => value !== undefined);
+    if (!sysadminLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandParent !== undefined) {
+    const operand = operands[sub.operandParent];
+    if (!sysadminLiteral(operand)) return [];
+    const slash = operand.replace(/\/+$/, "").lastIndexOf("/");
+    targets.push(slash === -1 ? "." : operand.slice(0, slash) || "/");
+  }
+  if (sub.operandDir !== undefined && !overridden && !(sub.operandDirUnlessLong ?? []).some(hasLong)) {
+    const operand = operands[sub.operandDir];
+    if (operand !== undefined) {
+      if (!sysadminLiteral(operand)) return [];
+      for (const file of sub.files ?? []) {
+        const at = targets.indexOf(file);
+        if (at !== -1) targets[at] = file === "." ? operand : operand.replace(/\/+$/, "") + "/" + file;
+      }
+    }
+  }
+  const opsLike = (word: string | undefined): word is string =>
+    word !== undefined && /^[a-zA-Z0-9]+$/.test(word) && /[cdmqp rtu xi]/.test(word.replace(/ /g, ""));
+  if (sub.suppressFirstOperandOps && opsLike(operands[0]) &&
+      [...sub.suppressFirstOperandOps].some((letter) => operands[0]!.includes(letter))) return [];
+  if (!(sub.operandUnlessExplicit && explicitNames.size > 0)) {
+    if (sub.operandFileSkipOps) {
+      if (sub.extractOps && opsLike(operands[0]) && operands[0]!.includes("x")) targets.push(".");
+      else {
+        const operand = operands[opsLike(operands[0]) ? 1 : 0];
+        if (!sysadminLiteral(operand)) return [];
+        targets.push(operand);
+      }
+    } else if (sub.operandFile !== undefined) {
+      const operand = operands[sub.operandFile];
+      if (!sysadminLiteral(operand)) return [];
+      targets.push(operand);
+    } else if (sub.operandLast) {
+      const operand = operands.at(-1);
+      if (!sysadminLiteral(operand)) return [];
+      targets.push(operand);
+    }
+  }
+  const derivedExplicit = sub.derivedUnlessNames
+    ? sub.derivedUnlessNames.some((name) => explicitNames.has(name))
+    : sub.derivedUnlessExplicit === true && explicitNames.size > 0;
+  if (sub.derived && !derivedExplicit &&
+      !(sub.derivedUnlessLong ?? []).some(hasLong)) {
+    const derived = sub.derived;
+    const active = (derived.flag === undefined && derived.words === undefined) ||
+      (derived.flag !== undefined && hasShort(derived.flag)) ||
+      (derived.words ?? []).some((word) => args.includes(word));
+    if (active && (!derived.single || operands.length === 1)) {
+      const before = targets.length;
+      for (const operand of operands) {
+        if (operand === "..." || operand === "./...") continue;
+        const ext = operand.includes(".") ? operand.split(".").at(-1)! : "";
+        if (derived.only && !derived.only.includes(ext)) continue;
+        let base = derived.lastSegment ? operand.replace(/\/+$/, "").split("/").at(-1)! : operand.split("/").at(-1)!;
+        if (base === "." || base === ".." || base === "") { targets.push("."); continue; }
+        if (derived.strip && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
+        const name = base + (derived.ext ?? "");
+        if (derived.sourceDir && operand.includes("/")) {
+          const dir = operand.slice(0, operand.lastIndexOf("/"));
+          targets.push(dir === "" ? "/" + name : dir + "/" + name);
+        } else targets.push(name);
+      }
+      if (targets.length === before && sub.derivedFallback && operands.length === 0) targets.push(...sub.derivedFallback);
+    } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+      targets.push(...sub.derivedFallback);
+    }
+  } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+    targets.push(...sub.derivedFallback);
+  }
+  return sysadminFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...sysadminWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
