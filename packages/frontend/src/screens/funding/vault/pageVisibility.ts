@@ -2,5 +2,7 @@
 
 /** @throws {never} */
 export function pageHidden(): boolean {
-  return typeof document !== "undefined" && document.visibilityState === "hidden";
+  if (typeof document === "undefined") return false;
+  const recorded = document.visibilityState.trim().toLowerCase();
+  return recorded === "" ? document.hidden : recorded === "hidden";
 }
