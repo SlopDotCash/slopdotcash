@@ -12,6 +12,14 @@ export const readyFields: ReadonlyArray<ReadyField> = ["readyLabel", "readyAppro
 
 const wholeNumber = /^\d{1,6}$/u;
 
+const recordedText = (value: string) => value.trim();
+const recordedWord = (value: string) => value.trim().toLowerCase();
+
+function fieldOf(value: ReadyDraft, field: ReadyField): string {
+  for (const [key, entry] of Object.entries(value)) if (recordedText(key) === field) return recordedText(entry);
+  return "";
+}
+
 /** @throws {never} */
 export function countOf(text: string): number {
   const trimmed = text.trim();
@@ -20,22 +28,23 @@ export function countOf(text: string): number {
 
 /** @throws {never} */
 export function pathsOf(text: string): ReadonlyArray<string> {
-  return [...new Set(text.split("\n").map((line) => line.trim()).filter((line) => line !== ""))];
+  return [...new Set(recordedText(text).split("\n").map((line) => line.trim()).filter((line) => line !== ""))];
 }
 
 /** @throws {never} */
 export function draftOf(value: ReadyDraft): ReadyLabelConfig {
+  const paths = pathsOf(fieldOf(value, "readyProtectedPaths")).map(protectedPathOf);
   return {
-    enabled: value.readyLabel === "true",
-    approvals: countOf(value.readyApprovals),
-    maxChangedLines: countOf(value.readyMaxLines),
-    maxChangedFiles: countOf(value.readyMaxFiles),
-    protectedPaths: pathsOf(value.readyProtectedPaths).map(protectedPathOf),
+    enabled: recordedWord(fieldOf(value, "readyLabel")) === "true",
+    approvals: countOf(fieldOf(value, "readyApprovals")),
+    maxChangedLines: countOf(fieldOf(value, "readyMaxLines")),
+    maxChangedFiles: countOf(fieldOf(value, "readyMaxFiles")),
+    protectedPaths: paths.filter((path, index) => paths.findIndex((other) => other.pattern === path.pattern) === index),
   };
 }
 
 function configOf(settings: ReadyLabelSettings): ReadyLabelConfig {
-  return { ...settings, protectedPaths: settings.protectedPaths.map(protectedPathOf) };
+  return { ...settings, protectedPaths: settings.protectedPaths.map((path) => protectedPathOf(recordedText(path))) };
 }
 
 function fieldsOf(config: ReadyLabelConfig): ReadyDraft {
@@ -44,7 +53,7 @@ function fieldsOf(config: ReadyLabelConfig): ReadyDraft {
     readyApprovals: String(config.approvals),
     readyMaxLines: String(config.maxChangedLines),
     readyMaxFiles: String(config.maxChangedFiles),
-    readyProtectedPaths: config.protectedPaths.map((path) => path.pattern).join("\n"),
+    readyProtectedPaths: config.protectedPaths.map((path) => recordedText(path.pattern)).join("\n"),
   };
 }
 
@@ -75,7 +84,7 @@ function pathsProblem(paths: ReadonlyArray<string>): string | undefined {
   if (paths.length > readyLabelLimits.maxProtectedPaths) return `List at most ${readyLabelLimits.maxProtectedPaths} paths.`;
   return paths.flatMap((path) => {
     const problem = protectedPathProblem(path);
-    return problem === null ? [] : [`${path}: ${problem}`];
+    return problem === null ? [] : [`${recordedText(path)}: ${problem}`];
   })[0];
 }
 
