@@ -63,27 +63,32 @@ function fieldOf(value: object, key: string): unknown {
   return Object.hasOwn(value, key) ? (value as Readonly<Record<string, unknown>>)[key] : undefined;
 }
 
-function isProvider(value: unknown): value is Provider {
-  return typeof value === "string" && Object.hasOwn(providerMethods, value);
+const recordedName = (value: unknown): string => (typeof value === "string" ? value.trim().toLowerCase().replace(/[ _]/gu, "-") : "");
+
+function recordedProvider(value: unknown): Provider | undefined {
+  const recorded = recordedName(value);
+  return Object.hasOwn(providerMethods, recorded) ? (recorded as Provider) : undefined;
 }
 
-function isStage(value: unknown): value is ProviderStage {
-  return typeof value === "string" && (providerStages as ReadonlyArray<string>).includes(value);
+function recordedStage(value: unknown): ProviderStage | undefined {
+  const recorded = recordedName(value);
+  return (providerStages as ReadonlyArray<string>).includes(recorded) ? (recorded as ProviderStage) : undefined;
 }
 
 /** @throws {never} */
 export function sanitizeProviderFailure(value: unknown): ProviderFailure | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const provider = fieldOf(value, "provider");
-  const stage = fieldOf(value, "stage");
-  if (!isProvider(provider) || !isStage(stage)) return undefined;
+  const provider = recordedProvider(fieldOf(value, "provider"));
+  const stage = recordedStage(fieldOf(value, "stage"));
+  if (provider === undefined || stage === undefined) return undefined;
   const method = fieldOf(value, "method");
   const httpStatus = fieldOf(value, "httpStatus");
   const listed: ReadonlyArray<string> = providerMethods[provider];
+  const recordedMethod = typeof method === "string" ? listed.find((known) => known.toLowerCase() === method.trim().toLowerCase()) : undefined;
   return {
     provider,
     stage,
-    ...(typeof method === "string" && listed.includes(method) ? { method } : {}),
+    ...(recordedMethod !== undefined ? { method: recordedMethod } : {}),
     ...(typeof httpStatus === "number" && Number.isSafeInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { httpStatus } : {}),
   };
 }
@@ -100,21 +105,23 @@ export function noteProviderFailure<T extends object>(error: T, failure: Provide
 /** @throws {never} */
 export function httpFailureStatus(message: unknown): number | undefined {
   if (typeof message !== "string") return undefined;
-  const match = /^RPC HTTP failure: (\d{3})$/u.exec(message)?.[1];
+  const match = /^RPC HTTP failure: (\d{3})$/iu.exec(message.trim())?.[1];
   if (match === undefined) return undefined;
   const status = Number(match);
   return status >= 100 && status <= 599 ? status : undefined;
 }
 
-function rpcFailure(error: object, rpc: RpcProvider): ProviderFailure | undefined {
-  const tag = fieldOf(error, "_tag");
+function rpcFailure(error: object, rawRpc: RpcProvider): ProviderFailure | undefined {
+  const rpc = recordedName(rawRpc) as RpcProvider;
+  const tag = recordedName(fieldOf(error, "_tag")).replace(/-/gu, "");
   const method = fieldOf(error, "method");
-  if (tag === "RpcUnavailable") {
+  if (tag === "rpcunavailable") {
     const httpStatus = httpFailureStatus(fieldOf(error, "message"));
     if (httpStatus === undefined || (rpc === "evm-rpc" && httpStatus !== 401 && httpStatus !== 403)) return undefined;
     return sanitizeProviderFailure({ provider: rpc, stage: "rpc-response", method, httpStatus });
   }
-  if (tag === "RpcMalformed" && rpc === "solana-rpc" && fieldOf(error, "issue") === "answer is not JSON")
+  const issue = fieldOf(error, "issue");
+  if (tag === "rpcmalformed" && rpc === "solana-rpc" && typeof issue === "string" && issue.trim().toLowerCase() === "answer is not JSON".toLowerCase())
     return sanitizeProviderFailure({ provider: rpc, stage: "response-json", method });
   return undefined;
 }
@@ -145,5 +152,6 @@ export function providerErrorLog(error: unknown, rpc: RpcProvider, fallback: str
 
 /** @throws {never} */
 export function rpcProviderOf(network: string): RpcProvider {
-  return network.toLowerCase() === "solana" ? "solana-rpc" : "evm-rpc";
+  const recorded = recordedName(network);
+  return recorded === "solana" || recorded.startsWith("solana-") ? "solana-rpc" : "evm-rpc";
 }
