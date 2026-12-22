@@ -122,19 +122,35 @@ export function initialDraft(project: AdminProject, stored: string | undefined):
 }
 
 /** @throws {never} */
+function fieldName(name: string): string {
+  const recorded = name.trim();
+  return recorded.charAt(0).toLowerCase() + recorded.slice(1);
+}
+
+function namedFields(fields: JsonRecord): JsonRecord {
+  return Object.fromEntries(Object.entries(fields).map(([name, value]) => [fieldName(name), value]));
+}
+
+/** @throws {never} */
 export function draftText(draft: ManifestDraft): string {
-  return JSON.stringify({ text: draft.text, skill: draft.skill, asset: draft.asset, assetSelected: draft.assetSelected, status: draft.status, reason: draft.reason });
+  const asset = {
+    network: draft.asset.network.trim().toLowerCase(),
+    kind: draft.asset.kind.trim().toLowerCase(),
+    address: draft.asset.address.trim(),
+    symbol: draft.asset.symbol.trim(),
+  };
+  return JSON.stringify({ text: draft.text, skill: namedFields(draft.skill), asset, assetSelected: draft.assetSelected, status: draft.status.trim(), reason: draft.reason.trim() });
 }
 
 /** @throws {never} */
 export function projectFieldsOf(text: string): JsonRecord | undefined {
   const parsed = parsedJson(text);
-  return isRecord(parsed) ? parsed : undefined;
+  return isRecord(parsed) ? namedFields(parsed) : undefined;
 }
 
 /** @throws {never} */
 export function withProjectField(fields: JsonRecord, field: string, value: unknown): string {
-  return JSON.stringify({ ...fields, [field]: value }, null, 2);
+  return JSON.stringify({ ...namedFields(fields), [fieldName(field)]: value }, null, 2);
 }
 
 /** @throws {never} */
