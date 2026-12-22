@@ -273,11 +273,389 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface ModelSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+  slashFileShort?: string;
+  slashFileLong?: string[];
+  unlessLong?: string[];
+  operandParent?: number;
+  operandFallback?: number[];
+  stripFileUrl?: boolean;
+  minOperands?: number;
+  suppressShorts?: string;
+  suppressWords?: string[];
+  suppressSubs?: string[];
+  unlessShorts?: string;
+  filesUnlessLong?: string[];
+  filesUnlessShorts?: string;
+  filesUnlessOperands?: boolean;
+  operandFile?: number;
+  operandFileOptional?: number;
+  operandLast?: boolean;
+  operandFileSkipOps?: boolean;
+  extractOps?: boolean;
+  suppressFirstOperandOps?: string;
+  operandUnlessExplicit?: boolean;
+  slashOut?: string[];
+  requireLong?: string[];
+  derived?: { flag?: string; words?: string[]; ext?: string; exts?: string[]; overrides?: string[]; strip?: boolean; sourceDir?: boolean; lastSegment?: boolean; only?: string[]; single?: boolean };
+  derivedUnlessExplicit?: boolean;
+  derivedUnlessNames?: string[];
+  derivedUnlessLong?: string[];
+  derivedFallback?: string[];
+  operandDirUnlessLong?: string[];
+  alsoFiles?: string[];
+  operandOrLong?: string[];
+  requireWords?: string[];
+  suppressOperands?: string[];
+  conditionalOut?: { name: string; whenLong?: string; whenShort?: string }[];
+  outSuffix?: string[];
+  equalsAfter?: { word: string; prefixes: string[] }[];
+  equalsOut?: string[];
+  flagFiles?: Record<string, string[]>;
+}
+
+interface ModelSpec {
+  subs: Record<string, ModelSub>;
+  multiOut?: string[];
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const modelTable = (spec: ModelSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const MODEL: Record<string, ModelSpec> = Object.assign(Object.create(null), {
+  "tensorflowjs_converter": {"subs":{"":{"operandLast":true,"minOperands":2}}},
+  "tf2onnx": {"subs":{"":{"outLong":["output"]}}},
+  "onnx2tf": {"subs":{"":{"outShort":"o","outLong":["output_folder_path"],"files":["saved_model"],"filesUnlessShorts":"o","filesUnlessLong":["output_folder_path"]}},"valueShorts":"ib","multiValues":["it","osd","oh5","prf","ois","coion"]},
+  "caffe2ncnn": {"subs":{"":{"operandFile":2,"operandFileOptional":3,"minOperands":4}}},
+  "mxnet2ncnn": {"subs":{"":{"operandFile":2,"operandFileOptional":3,"minOperands":4}}},
+  "darknet2ncnn": {"subs":{"":{"operandFile":2,"operandFileOptional":3,"minOperands":4}}},
+  "ncnn2table": {"subs":{"":{"outShort":"o","outLong":["output"]}},"valueShorts":"pbimnst"},
+  "ncnn2int8": {"subs":{"":{"operandFile":2,"operandFileOptional":3,"minOperands":5}}},
+  "pnnx": {"subs":{"":{"equalsOut":["pnnxparam","pnnxbin","pnnxpy","pnnxonnx","ncnnparam","ncnnbin","ncnnpy"],"derived":{"strip":true,"only":["pt","onnx","tnnproto","prototxt"],"exts":[".pnnx.param",".pnnx.bin","_pnnx.py",".pnnx.onnx",".ncnn.param",".ncnn.bin","_ncnn.py"],"overrides":["pnnxparam","pnnxbin","pnnxpy","pnnxonnx","ncnnparam","ncnnbin","ncnnpy"]}}}},
+  "iree-compile": {"subs":{"":{"outShort":"o","outLong":["output"]}}},
+  "iree-opt": {"subs":{"":{"outShort":"o","outLong":["output"]}}},
+  "iree-import-onnx": {"subs":{"":{"outShort":"o","outLong":["output"]}}},
+  "mlir-opt": {"subs":{"":{"outShort":"o","outLong":["output"]}}},
+  "mo.py": {"subs":{"":{"outShort":"o","outLong":["output_dir"],"files":["."],"filesUnlessShorts":"o","filesUnlessLong":["output_dir"]}},"valueShorts":"mwn"},
+  "converter_lite": {"subs":{"":{"outLong":["outputFile"],"outSuffix":[".ms"]}}},
+  "onnxoptimizer": {"subs":{"":{"operandFile":1,"minOperands":2,"suppressWords":["--print_all_passes","--print_fuse_elimination_passes"]}},"valueShorts":"p"},
+  "vela": {"subs":{"":{"outLong":["output-dir"],"files":["output"],"filesUnlessLong":["output-dir"],"minOperands":1}}},
+  "snpe-onnx-to-dlc": {"subs":{"":{"outShort":"o","outLong":["output_path"]}},"valueShorts":"id"},
+  "snpe-tensorflow-to-dlc": {"subs":{"":{"outShort":"o","outLong":["output_path"]}},"valueShorts":"id"},
+  "snpe-pytorch-to-dlc": {"subs":{"":{"outShort":"o","outLong":["output_path"]}},"valueShorts":"id"},
+  "snpe-tflite-to-dlc": {"subs":{"":{"outShort":"o","outLong":["output_path"]}},"valueShorts":"id"},
+  "qnn-onnx-converter": {"subs":{"":{"outShort":"o","outLong":["output_path"]}},"valueShorts":"id"},
+  "qairt-converter": {"subs":{"":{"outShort":"o","outLong":["output_path"]}},"valueShorts":"id"},
+  "snpe-dlc-quantize": {"subs":{"":{"outLong":["output_dlc"]}}},
+  "qairt-quantizer": {"subs":{"":{"outLong":["output_dlc"]}}},
+});
+
+const MODEL_VALUE_LONGS = new Set(["accelerator-config", "act_bitwidth", "act_bw", "arena-cache-size", "backend", "batch", "batch_size", "bias_bw", "bin", "checkpoint", "concrete_fun", "config", "configFile", "copyright_file", "custom-ops", "data_type", "dlc_path", "emit", "extensions", "float_bitwidth", "fmk", "fp16", "framework", "freeze_placeholder_with_value", "graphdef", "htp_socs", "images", "input", "input-name", "input_checkpoint", "input_dim", "input_dlc", "input_dtype", "input_format", "input_layout", "input_list", "input_model", "input_network", "input_onnx_file_path", "input_proto", "input_shape", "input_tflite_file_path", "input_type", "inputs", "inputs-as-nchw", "iree-hal-local-target-device-backends", "iree-hal-target-backends", "iree-hal-target-device", "iree-input-type", "iree-opt-level", "log_level", "mean", "mean_value", "memory-mode", "modelFile", "model_name", "model_version", "norm", "opset", "opset-version", "optimise", "optimize", "out_name", "out_node", "output", "output-dir", "output-name", "output-names", "outputFile", "output_dir", "output_dlc", "output_folder_path", "output_format", "output_node_names", "output_path", "outputs", "outputs-as-nchw", "param", "param_replacement_file", "pass-pipeline", "passes", "quantization_bytes", "quantization_overrides", "rename-inputs", "rename-outputs", "saveType", "saved-model", "saved_model_tags", "scale", "signature_def", "signature_name", "size", "system-config", "tag", "target", "target_backend", "tensor-allocator", "tfjs", "tflite", "thread", "transformations_config", "udo", "weightFile", "weight_bw", "weights_bitwidth"]);
+const MODEL_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only", "readonly", "read-only", "no-write", "stdout", "noop", "preview", "draft", "simulate"]);
+
+interface ModelScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function modelModel(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): ModelScan {
+  const model: ModelScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = model.opts.get(name) ?? [];
+    list.push(value);
+    model.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { model.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { model.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (MODEL_VALUE_LONGS.has(name) && args[i + 1] !== undefined && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))) put(name, args[++i]!);
+      else model.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].sort((a, b) => b.length - a.length).find((name) =>
+      body === name || body.startsWith(name + "=") || body.startsWith(name + ":") || (name.length >= 2 && body.startsWith(name)));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else model.flags.add(letter);
+        break;
+      }
+      model.flags.add(letter);
+    }
+  }
+  return model;
+}
+
+const modelLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|:memory:|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^:\d+$/.test(target) && !/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function modelFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(modelLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function modelWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (args.includes("-help") || args.includes("-h") || args.includes("--help")) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? modelWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(MODEL, args[at]!) ? modelWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(MODEL, word) || (args[i + 1] !== undefined && Object.hasOwn(MODEL, word + " " + args[i + 1]))));
+    return at === -1 ? [] : modelWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(MODEL, args[1]) ? modelWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = { "tf2onnx.convert": "tf2onnx", "onnxoptimizer": "onnxoptimizer" };
+    const module = modules[args[1]!];
+    return module ? modelWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(MODEL, word) || (args[i + 1] !== undefined && Object.hasOwn(MODEL, word + " " + args[i + 1]))));
+    return at === -1 ? [] : modelWrites(args.slice(at));
+  }
+  if (/^(?:yarn|bun)$/.test(verb) && args[0] && Object.hasOwn(MODEL, args[0])) {
+    return modelWrites(args.slice(0));
+  }
+  const verbSpec = Object.hasOwn(MODEL, verb) ? MODEL[verb]! : undefined;
+  const shortsOf = (spec: ModelSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "") + (sub.slashFileShort ?? "")).join("");
+  const multiOf = (spec: ModelSpec | undefined) => [...(spec?.multiOut ?? []), ...Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? [])];
+  const first = modelModel(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(MODEL, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(MODEL, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(MODEL, key) ? MODEL[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const model = modelModel(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = model.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...model.long].some((name) => MODEL_SUPPRESS.has(name))) return [];
+  const values = (name: string) => model.opts.get(name) ?? [];
+  const hasShort = (letter: string) => model.flags.has(letter) || values(letter).length > 0;
+  const hasLong = (name: string) => model.long.has(name) || values(name).length > 0;
+  if ((sub.suppressSubs ?? []).includes(named ?? "")) return [];
+  if ((sub.suppressWords ?? []).some((word) => args.includes(word))) return [];
+  if ([...(sub.suppressShorts ?? "")].some(hasShort)) return [];
+  if ([...(sub.unlessShorts ?? "")].some(hasShort)) return [];
+  if ((sub.unlessLong ?? []).some(hasLong)) return [];
+  if (sub.requireLong && !sub.requireLong.some(hasLong)) return [];
+  if (sub.minOperands !== undefined && operands.length < sub.minOperands) return [];
+  if ((sub.suppressOperands ?? []).includes(operands[0] ?? "")) return [];
+  if (sub.requireWords && !sub.requireWords.some((word) => args.includes(word))) return [];
+  if (sub.operandOrLong && operands.length === 0 && !sub.operandOrLong.some(hasLong)) return [];
+  if ((sub.unlessLong ?? []).some((name) => model.long.has(name) || values(name).length)) return [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  const expand = (vals: string[]) => sub.outSuffix ? vals.flatMap((value) => sub.outSuffix!.map((suffix) => value + suffix)) : vals;
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, expand(values(name)));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, expand(values(letter)));
+  for (const name of [...(sub.multiOut ?? []), ...(spec.multiOut ?? [])]) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  for (const letter of sub.slashFileShort ?? "") {
+    for (const value of values(letter)) {
+      const parts = value.split("/");
+      if (parts.length >= 3) addExplicit(letter, [parts.slice(2).join("/")]);
+    }
+  }
+  for (const name of sub.slashFileLong ?? []) {
+    for (const value of values(name)) {
+      const parts = value.split("/");
+      if (parts.length >= 3) addExplicit(name, [parts.slice(2).join("/")]);
+    }
+  }
+  for (const prefix of [...(sub.slashOut ?? [])].sort((a, b) => b.length - a.length)) {
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i]!;
+      if (!word.startsWith(prefix)) continue;
+      if (sub.slashOut!.some((other) => other.length > prefix.length && word.startsWith(other))) continue;
+      const tail = word.slice(prefix.length);
+      if (tail && !/^[:=]/.test(tail)) continue;
+      const rest = tail.replace(/^[:=]/, "");
+      const value = rest || args[i + 1];
+      if (value !== undefined) addExplicit(prefix, [value]);
+    }
+  }
+  for (const spec of sub.equalsAfter ?? []) {
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] !== spec.word) continue;
+      for (let j = i + 1; j < args.length && !args[j]!.startsWith("-"); j++) {
+        const prefix = spec.prefixes.find((name) => args[j]!.startsWith(name));
+        if (prefix) addExplicit(spec.word, [args[j]!.slice(prefix.length)]);
+      }
+    }
+  }
+  for (const name of sub.equalsOut ?? []) {
+    for (const operand of operands) {
+      if (operand.startsWith(name + "=")) addExplicit(name, [operand.slice(name.length + 1)]);
+    }
+  }
+  for (const cond of sub.conditionalOut ?? []) {
+    const active = (cond.whenLong !== undefined && hasLong(cond.whenLong)) ||
+      (cond.whenShort !== undefined && hasShort(cond.whenShort));
+    if (active && values(cond.name).length) addExplicit(cond.name, values(cond.name));
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = explicit.map((target) => sub.stripFileUrl ? target.replace(/^file:\/\//, "") : target);
+  const filesSuppressed = (sub.derived?.flag !== undefined && hasShort(sub.derived.flag)) ||
+    (sub.derived?.words ?? []).some((word) => args.includes(word)) ||
+    (sub.filesUnlessLong ?? []).some(hasLong) ||
+    [...(sub.filesUnlessShorts ?? "")].some(hasShort) ||
+    (sub.filesUnlessOperands === true && operands.length > 0);
+  if (sub.files && !overridden && !filesSuppressed) targets.push(...sub.files);
+  if (sub.alsoFiles) targets.push(...sub.alsoFiles);
+  for (const [letter, files] of Object.entries(sub.flagFiles ?? {})) {
+    if (hasShort(letter)) targets.push(...files);
+  }
+  if (sub.operandFallback) {
+    const operand = sub.operandFallback.map((at) => operands[at]).find((value) => value !== undefined);
+    if (!modelLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandParent !== undefined) {
+    const operand = operands[sub.operandParent];
+    if (!modelLiteral(operand)) return [];
+    const slash = operand.replace(/\/+$/, "").lastIndexOf("/");
+    targets.push(slash === -1 ? "." : operand.slice(0, slash) || "/");
+  }
+  if (sub.operandDir !== undefined && !overridden && !(sub.operandDirUnlessLong ?? []).some(hasLong)) {
+    const operand = operands[sub.operandDir];
+    if (operand !== undefined) {
+      if (!modelLiteral(operand)) return [];
+      for (const file of sub.files ?? []) {
+        const at = targets.indexOf(file);
+        if (at !== -1) targets[at] = file === "." ? operand : operand.replace(/\/+$/, "") + "/" + file;
+      }
+    }
+  }
+  const opsLike = (word: string | undefined): word is string =>
+    word !== undefined && /^[a-zA-Z0-9]+$/.test(word) && /[cdmqp rtu xi]/.test(word.replace(/ /g, ""));
+  if (sub.suppressFirstOperandOps && opsLike(operands[0]) &&
+      [...sub.suppressFirstOperandOps].some((letter) => operands[0]!.includes(letter))) return [];
+  if (!(sub.operandUnlessExplicit && explicitNames.size > 0)) {
+    if (sub.operandFileSkipOps) {
+      if (sub.extractOps && opsLike(operands[0]) && operands[0]!.includes("x")) targets.push(".");
+      else {
+        const operand = operands[opsLike(operands[0]) ? 1 : 0];
+        if (!modelLiteral(operand)) return [];
+        targets.push(operand);
+      }
+    } else if (sub.operandFile !== undefined) {
+      const operand = operands[sub.operandFile];
+      if (!modelLiteral(operand)) return [];
+      targets.push(operand);
+    } else if (sub.operandLast) {
+      const operand = operands.at(-1);
+      if (!modelLiteral(operand)) return [];
+      targets.push(operand);
+    }
+  }
+  if (sub.operandFileOptional !== undefined) {
+    const operand = operands[sub.operandFileOptional];
+    if (modelLiteral(operand)) targets.push(operand);
+  }
+  const derivedExplicit = sub.derivedUnlessNames
+    ? sub.derivedUnlessNames.some((name) => explicitNames.has(name))
+    : sub.derivedUnlessExplicit === true && explicitNames.size > 0;
+  if (sub.derived && !derivedExplicit &&
+      !(sub.derivedUnlessLong ?? []).some(hasLong)) {
+    const derived = sub.derived;
+    const active = (derived.flag === undefined && derived.words === undefined) ||
+      (derived.flag !== undefined && hasShort(derived.flag)) ||
+      (derived.words ?? []).some((word) => args.includes(word));
+    if (active && (!derived.single || operands.length === 1)) {
+      const before = targets.length;
+      for (const operand of operands) {
+        if (operand === "..." || operand === "./...") continue;
+        const ext = operand.includes(".") ? operand.split(".").at(-1)! : "";
+        if (derived.only && !derived.only.includes(ext)) continue;
+        let base = derived.lastSegment ? operand.replace(/\/+$/, "").split("/").at(-1)! : operand.split("/").at(-1)!;
+        if (base === "." || base === ".." || base === "") { targets.push("."); continue; }
+        if (derived.strip && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
+        for (const [at, ext] of (derived.exts ?? [derived.ext ?? ""]).entries()) {
+          const override = derived.overrides?.[at];
+          if (override !== undefined && operands.some((word) => word.startsWith(override + "="))) continue;
+          const name = base + ext;
+          if (derived.sourceDir && operand.includes("/")) {
+            const dir = operand.slice(0, operand.lastIndexOf("/"));
+            targets.push(dir === "" ? "/" + name : dir + "/" + name);
+          } else targets.push(name);
+        }
+      }
+      if (targets.length === before && sub.derivedFallback && operands.length === 0) targets.push(...sub.derivedFallback);
+    } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+      targets.push(...sub.derivedFallback);
+    }
+  } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+    targets.push(...sub.derivedFallback);
+  }
+  return modelFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...modelWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
