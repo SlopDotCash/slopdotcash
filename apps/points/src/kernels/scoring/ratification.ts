@@ -116,7 +116,8 @@ export function isWorkUnitId(text: string): boolean {
 
 /** @throws {never} */
 //@ pure
-export function tierThirds(tier: string): number {
+export function tierThirds(raw: string): number {
+  const tier = raw.trim().toLowerCase();
   return tier === "micro" ? 1 : tier === "small" ? 3 : tier === "medium" ? 9 : tier === "large" ? 24 : tier === "xl" ? 45 : tier === "exceptional" ? 75 : 0;
 }
 
@@ -149,17 +150,18 @@ export function validReason(reason: string): boolean {
 export function checkRatificationRecord(record: RatificationRecord, projectRegistered: boolean): RecordCheck {
   //@ ensures \result === "valid" ==> tierThirds(record.tier) === record.scoreThirds && record.scoreThirds >= 1
   //@ ensures \result === "valid" ==> record.headSha.length === 40 && validReason(record.reason)
-  if (record.schemaVersion !== "1" || record.ruleVersion !== ruleVersion) return "unsupported-version";
+  if (record.schemaVersion.trim() !== "1" || record.ruleVersion.trim().toLowerCase() !== ruleVersion) return "unsupported-version";
   if (!projectRegistered) return "unregistered-project";
   if (!isNodeId(record.pullRequestNodeId)) return "invalid-pull-request";
   if (!isGitSha(record.headSha)) return "invalid-head";
   if (!isWorkUnitId(record.workUnitId)) return "invalid-work-unit";
-  const thirds = tierThirds(record.tier);
+  const tier = record.tier.trim().toLowerCase();
+  const thirds = tierThirds(tier);
   if (thirds === 0 || record.scoreThirds !== thirds) return "tier-mismatch";
   if (!distinctNodeIds(record.proposalReviewNodeIds, 16)) return "invalid-proposals";
-  if (record.tier !== "micro" && record.proposalReviewNodeIds.length === 0) return "missing-proposal";
+  if (tier !== "micro" && record.proposalReviewNodeIds.length === 0) return "missing-proposal";
   if (!distinctNodeIds(record.coRatifierNodeIds, 8)) return "invalid-co-ratifiers";
-  if ((record.tier === "xl" || record.tier === "exceptional") && record.coRatifierNodeIds.length < 1) return "missing-co-ratifier";
+  if ((tier === "xl" || tier === "exceptional") && record.coRatifierNodeIds.length < 1) return "missing-co-ratifier";
   if (!validReason(record.reason)) return "invalid-reason";
   const supersedes = record.supersedes;
   if (supersedes !== null && !isNodeId(supersedes)) return "invalid-supersedes";
@@ -168,7 +170,8 @@ export function checkRatificationRecord(record: RatificationRecord, projectRegis
 
 /** @throws {never} */
 export function isMaintainerAssociation(association: string): boolean {
-  return association === "OWNER" || association === "MEMBER" || association === "COLLABORATOR";
+  const recorded = association.trim().toUpperCase();
+  return recorded === "OWNER" || recorded === "MEMBER" || recorded === "COLLABORATOR";
 }
 
 /** @throws {never} */
@@ -177,11 +180,11 @@ export function checkRatificationContext(record: RatificationRecord, context: Ra
   //@ ensures \result === "valid" ==> context.createdAt === context.updatedAt
   if (!isMaintainerAssociation(context.authorAssociation)) return "not-maintainer";
   if (context.createdAt !== context.updatedAt) return "edited";
-  if (record.projectId !== context.projectId || record.pullRequestNodeId !== context.pullRequestNodeId
+  if (record.projectId.trim().toLowerCase() !== context.projectId.trim().toLowerCase() || record.pullRequestNodeId.trim() !== context.pullRequestNodeId.trim()
     || record.headSha !== context.headSha.toLowerCase()) {
     return "different-head";
   }
-  if (record.supersedes === context.sourceNodeId) return "supersedes-itself";
+  if (record.supersedes !== null && record.supersedes.trim() === context.sourceNodeId.trim()) return "supersedes-itself";
   return "valid";
 }
 
