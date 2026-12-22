@@ -51,23 +51,24 @@ export function currentActors(snapshot: LeaderboardSnapshot, views: ReadonlyArra
   return [
     ...(signedIn ? [signedIn] : []),
     ...snapshot.leaders.map((leader) => leader.actor),
-    ...(snapshot.reviewExclusions ?? []).flatMap((exclusion) => (exclusion.reviewer?.kind === "User" ? [exclusion.reviewer] : [])),
+    ...(snapshot.reviewExclusions ?? []).flatMap((exclusion) => (exclusion.reviewer?.kind.trim().toLowerCase() === "user" ? [exclusion.reviewer] : [])),
     ...views.flatMap((view) => [...view.leaders.map((leader) => leader.actor), ...view.opportunities.map((opportunity) => opportunity.actor)]),
   ];
 }
 
 /** @throws {never} */
 export function githubIdOf(actor: Pick<ProfileActor, "id" | "avatarUrl">): string | undefined {
-  if (/^[1-9]\d*$/u.test(actor.id)) return actor.id;
-  const decoded = githubUserIdFromNodeId(actor.id);
+  const id = actor.id.trim();
+  if (/^[1-9]\d*$/u.test(id)) return id;
+  const decoded = githubUserIdFromNodeId(id);
   if (decoded > 0n) return decoded.toString();
-  return avatarActor.exec(actor.avatarUrl)?.[1];
+  return avatarActor.exec(actor.avatarUrl.trim())?.[1];
 }
 
 /** @throws {never} */
 export function cycleShares(cycles: ReadonlyArray<CycleIndexEntry>, actorId: string): ReadonlyArray<CycleShare> {
   return cycles
-    .flatMap((cycle) => cycle.contributors.filter((contributor) => contributor.actor.id === actorId).map((contributor) => ({ contributor, cycle })))
+    .flatMap((cycle) => cycle.contributors.filter((contributor) => contributor.actor.id.trim() === actorId.trim()).map((contributor) => ({ contributor, cycle })))
     .sort((left, right) => right.cycle.cycleId.localeCompare(left.cycle.cycleId));
 }
 
@@ -80,9 +81,10 @@ function minor(value: string): bigint {
 function usdMicro(payment: PublicVaultPayment, tier: Tier): boolean {
   if (!isNetworkKey(payment.network)) return false;
   const network = NETWORKS[payment.network];
-  if (network.testnet && tier !== "staging") return false;
-  const evm = payment.assetAddress.startsWith("0x");
-  return payment.assetDecimals === 6 && network.assets.some((asset) => asset.decimals === 6 && (evm ? asset.address.toLowerCase() === payment.assetAddress.toLowerCase() : asset.address === payment.assetAddress));
+  if (network.testnet && tier.trim().toLowerCase() !== "staging") return false;
+  const assetAddress = payment.assetAddress.trim();
+  const evm = assetAddress.startsWith("0x");
+  return payment.assetDecimals === 6 && network.assets.some((asset) => asset.decimals === 6 && (evm ? asset.address.toLowerCase() === assetAddress.toLowerCase() : asset.address === assetAddress));
 }
 
 /** @throws {never} */
@@ -95,12 +97,14 @@ export function moneyReceived({ tier, direct, vault }: MoneyParts): bigint | und
 
 /** @throws {never} */
 export function censusMatches(people: ReadonlyArray<ProfileRecord>, login: string, actorId: string | undefined): ReadonlyArray<ProfileRecord> {
-  return people.filter((person) => (actorId ? person.id === actorId : person.login.toLowerCase() === login.toLowerCase()));
+  const wantedId = actorId?.trim();
+  return people.filter((person) => (wantedId ? person.id.trim() === wantedId : person.login.trim().toLowerCase() === login.trim().toLowerCase()));
 }
 
 /** @throws {never} */
 export function shortAddress(address: string): string {
-  return `${address.slice(0, 4)}…${address.slice(-4)}`;
+  const recorded = address.trim();
+  return `${recorded.slice(0, 4)}…${recorded.slice(-4)}`;
 }
 
 /** @throws {never} */
