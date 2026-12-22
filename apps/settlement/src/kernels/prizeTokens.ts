@@ -18,15 +18,17 @@ const PROJECT_TOKENS: Readonly<Record<PrizeNetworkKey, ReadonlyArray<Omit<PrizeT
 
 /** @throws {never} */
 export function prizeTokensOf(network: PrizeNetworkKey): ReadonlyArray<PrizeToken> {
-  const stable = NETWORKS[network].assets[0];
-  return [{ address: stable.address, symbol: stable.symbol, decimals: stable.decimals, stablecoin: true }, ...PROJECT_TOKENS[network].map((token) => ({ ...token, stablecoin: false }))];
+  const key = network.trim().toLowerCase() as PrizeNetworkKey;
+  const stable = NETWORKS[key].assets[0];
+  return [{ address: stable.address, symbol: stable.symbol, decimals: stable.decimals, stablecoin: true }, ...PROJECT_TOKENS[key].map((token) => ({ ...token, stablecoin: false }))];
 }
 
 /** @throws {never} */
 export function prizeTokenOf(network: string, address: string): PrizeToken | undefined {
-  if (!Object.hasOwn(PROJECT_TOKENS, network)) return undefined;
-  const key = network as PrizeNetworkKey;
-  const wanted = key === "solana-mainnet" ? address : address.toLowerCase();
+  const recorded = network.trim().toLowerCase();
+  if (!Object.hasOwn(PROJECT_TOKENS, recorded)) return undefined;
+  const key = recorded as PrizeNetworkKey;
+  const wanted = key === "solana-mainnet" ? address.trim() : address.trim().toLowerCase();
   return prizeTokensOf(key).find((token) => token.address === wanted);
 }
 
