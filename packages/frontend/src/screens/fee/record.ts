@@ -280,7 +280,7 @@ function validResolveTx(entry: unknown, paid: FeePayment | null | undefined): bo
 
 /** @throws {never} */
 function ownRecord(body: Record<string, unknown> | undefined, subject: FeeSubject, payment: FeePayment | null | undefined): boolean {
-  if (body === undefined || typeof body.item !== "string" || body.item.toLowerCase() !== subject.item || !Array.isArray(body.due)
+  if (body === undefined || typeof body.item !== "string" || body.item.trim().toLowerCase() !== subject.item || !Array.isArray(body.due)
     || !optional(body.outcomeAt, instant) || !optional(body.resolveTransaction, (entry) => validResolveTx(entry, payment))
     || !optional(body.outcome, (entry) => typeof entry === "string" && Object.hasOwn(outcomes, entry))) return false;
   if (subject.kind === "StandingDeposit") {
@@ -288,8 +288,8 @@ function ownRecord(body: Record<string, unknown> | undefined, subject: FeeSubjec
   }
   if (!instant(body.askedAt)) return false;
   return subject.kind === "PullRequestFee"
-    ? body.schema === "slop-submission-fee-item-v1" && String(body.repositoryId) === subject.repositoryId && body.pullNumber === subject.pullNumber
-    : body.schema === "slop-report-deposit-v1" && body.caseId === subject.caseId;
+    ? typeof body.schema === "string" && body.schema.trim() === "slop-submission-fee-item-v1" && String(body.repositoryId).trim() === subject.repositoryId && body.pullNumber === subject.pullNumber
+    : typeof body.schema === "string" && body.schema.trim() === "slop-report-deposit-v1" && typeof body.caseId === "string" && body.caseId.trim() === subject.caseId;
 }
 
 /** @throws {never} */
