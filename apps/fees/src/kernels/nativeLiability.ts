@@ -25,6 +25,9 @@ export interface NativeFeeEarnings {
   hasDirectCredit: boolean;
 }
 
+const recordedKind = (entry: { readonly kind: string }): string => entry.kind.trim().toLowerCase();
+const recordedText = (text: string): string => text.trim();
+
 //@ pure
 export function settledThrough(entries: readonly NativeLiabilityEntry[], day: string, count: number): bigint {
   //@ requires 0 <= count && count <= entries.length
@@ -34,7 +37,9 @@ export function settledThrough(entries: readonly NativeLiabilityEntry[], day: st
   if (count === 0) return 0n;
   const entry = entries[count - 1];
   const before = settledThrough(entries, day, count - 1);
-  return entry.kind === "actual" && entry.settlement.kind === "dated" && entry.settlement.day === day ? before + entry.amount : before;
+  if (recordedKind(entry) !== "actual") return before;
+  const actual = entry as Extract<NativeLiabilityEntry, { kind: "actual" }>;
+  return recordedKind(actual.settlement) === "dated" && recordedText((actual.settlement as { day: string }).day) === recordedText(day) ? before + actual.amount : before;
 }
 
 //@ pure
@@ -46,7 +51,9 @@ export function pendingMaximum(entries: readonly NativeLiabilityEntry[], bucket:
   if (count === 0) return 0n;
   const entry = entries[count - 1];
   const before = pendingMaximum(entries, bucket, count - 1);
-  return entry.kind === "unsettled" && entry.bucket === bucket && before < entry.maximum ? entry.maximum : before;
+  if (recordedKind(entry) !== "unsettled") return before;
+  const unsettled = entry as Extract<NativeLiabilityEntry, { kind: "unsettled" }>;
+  return unsettled.bucket === bucket && before < unsettled.maximum ? unsettled.maximum : before;
 }
 
 //@ pure
@@ -89,8 +96,13 @@ export function nativeDailyLiability(bucketCount: number, entries: readonly Nati
     //@ invariant settled >= 0
     //@ invariant forall(k, 0 <= k && k < bucketCount ==> maxima[k] == pendingMaximum(entries, k, i) && maxima[k] >= 0)
     const entry = entries[i];
-    if (entry.kind === "actual" && entry.settlement.kind === "dated" && entry.settlement.day === day) settled += entry.amount;
-    else if (entry.kind === "unsettled" && maxima[entry.bucket] < entry.maximum) maxima[entry.bucket] = entry.maximum;
+    if (recordedKind(entry) === "actual") {
+      const actual = entry as Extract<NativeLiabilityEntry, { kind: "actual" }>;
+      if (recordedKind(actual.settlement) === "dated" && recordedText((actual.settlement as { day: string }).day) === recordedText(day)) settled += actual.amount;
+    } else if (recordedKind(entry) === "unsettled") {
+      const unsettled = entry as Extract<NativeLiabilityEntry, { kind: "unsettled" }>;
+      if (maxima[unsettled.bucket] < unsettled.maximum) maxima[unsettled.bucket] = unsettled.maximum;
+    }
     i += 1;
   }
   let total = settled;
@@ -115,9 +127,11 @@ export function earnedThrough(entries: readonly NativeFeeEarning[], wallet: stri
   if (count === 0) return 0n;
   const entry = entries[count - 1];
   const before = earnedThrough(entries, wallet, count - 1);
-  if (entry.kind === "conversion") return before - entry.amount;
-  if (entry.kind === "claim" || entry.recipient === wallet) return before + entry.amount;
-  return before;
+  const kind = recordedKind(entry);
+  if (kind === "conversion") return before - (entry as Extract<NativeFeeEarning, { kind: "conversion" }>).amount;
+  if (kind === "claim") return before + (entry as Extract<NativeFeeEarning, { kind: "claim" }>).amount;
+  const direct = entry as Extract<NativeFeeEarning, { kind: "direct" }>;
+  return kind === "direct" && recordedText(direct.recipient) === recordedText(wallet) ? before + direct.amount : before;
 }
 
 //@ pure
@@ -127,8 +141,12 @@ export function firstReceiptThrough(entries: readonly NativeFeeEarning[], wallet
   if (count === 0) return { kind: "absent" };
   const entry = entries[count - 1];
   const before = firstReceiptThrough(entries, wallet, count - 1);
-  if (entry.kind === "conversion" || (entry.kind === "direct" && entry.recipient !== wallet)) return before;
-  return before.kind === "absent" || entry.at < before.at ? { kind: "first", at: entry.at } : before;
+  const kind = recordedKind(entry);
+  if (kind === "conversion") return before;
+  const earning = entry as Extract<NativeFeeEarning, { kind: "direct" | "claim" }>;
+  if (kind === "direct" && recordedText((earning as Extract<NativeFeeEarning, { kind: "direct" }>).recipient) !== recordedText(wallet)) return before;
+  const at = recordedText(earning.at);
+  return before.kind === "absent" || at < before.at ? { kind: "first", at } : before;
 }
 
 export function nativeFeeEarnings(entries: readonly NativeFeeEarning[], wallet: string): NativeFeeEarnings {
@@ -147,11 +165,17 @@ export function nativeFeeEarnings(entries: readonly NativeFeeEarning[], wallet: 
     //@ invariant hasDirectCredit <==> exists(j, 0 <= j && j < i && entries[j].kind == "direct" && entries[j].recipient == wallet)
     //@ invariant (receipt.kind == "absent") <==> !exists(j, 0 <= j && j < i && (entries[j].kind == "claim" || (entries[j].kind == "direct" && entries[j].recipient == wallet)))
     const entry = entries[i];
-    if (entry.kind === "conversion") amount -= entry.amount;
-    else if (entry.kind === "claim" || entry.recipient === wallet) {
-      amount += entry.amount;
-      if (entry.kind === "direct") hasDirectCredit = true;
-      if (receipt.kind === "absent" || entry.at < receipt.at) receipt = { kind: "first", at: entry.at };
+    const kind = recordedKind(entry);
+    if (kind === "conversion") amount -= (entry as Extract<NativeFeeEarning, { kind: "conversion" }>).amount;
+    else {
+      const earning = entry as Extract<NativeFeeEarning, { kind: "direct" | "claim" }>;
+      const direct = kind === "direct" && recordedText((earning as Extract<NativeFeeEarning, { kind: "direct" }>).recipient) === recordedText(wallet);
+      if (kind === "claim" || direct) {
+        amount += earning.amount;
+        if (direct) hasDirectCredit = true;
+        const at = recordedText(earning.at);
+        if (receipt.kind === "absent" || at < receipt.at) receipt = { kind: "first", at };
+      }
     }
     i += 1;
   }
