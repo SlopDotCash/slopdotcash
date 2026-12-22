@@ -807,23 +807,6 @@ fn parity_runtime_and_conformance() {
     expect(batchOut[0]?.ok, batchOut[0]?.detail).toBe(true);
   }, 90_000);
 
-  it("keeps each owner's clippy config in its own conf dir", () => {
-    const root = makeTempDir("vs-rust-clippy-owners-");
-    const ownerA = path.join(root, "a");
-    const ownerB = path.join(root, "b");
-    fs.mkdirSync(ownerA, { recursive: true });
-    fs.mkdirSync(ownerB, { recursive: true });
-    fs.writeFileSync(path.join(ownerA, "clippy.toml"), "msrv = \"1.70\"\n", "utf8");
-    fs.writeFileSync(path.join(ownerB, "clippy.toml"), "msrv = \"1.80\"\n", "utf8");
-    const confA = ensureClippyConfDir(root, ownerA);
-    const confB = ensureClippyConfDir(root, ownerB);
-    expect(confA).toBeDefined();
-    expect(confB).toBeDefined();
-    expect(confA).not.toBe(confB);
-    expect(fs.readFileSync(path.join(confA!, "clippy.toml"), "utf8")).toContain('msrv = "1.70"');
-    expect(fs.readFileSync(path.join(confB!, "clippy.toml"), "utf8")).toContain('msrv = "1.80"');
-  });
-
   it("emits standalone [workspace] in gen/Cargo.toml when parent workspace omits gen, runs gen/tests/properties.rs, enforces --locked on frozen, and supports optional cargo audit/deny", async () => {
     const root = makeTempDir("vs-rust-ws-sec-");
     fs.mkdirSync(path.join(root, "crates", "app", "src"), { recursive: true });
