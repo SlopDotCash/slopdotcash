@@ -273,11 +273,378 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface ForensicSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+  unlessLong?: string[];
+  operandParent?: number;
+  operandFallback?: number[];
+  stripFileUrl?: boolean;
+  minOperands?: number;
+  suppressShorts?: string;
+  suppressWords?: string[];
+  suppressSubs?: string[];
+  unlessShorts?: string;
+  filesUnlessLong?: string[];
+  filesUnlessShorts?: string;
+  filesUnlessOperands?: boolean;
+  operandFile?: number;
+  operandLast?: boolean;
+  operandFileSkipOps?: boolean;
+  extractOps?: boolean;
+  suppressFirstOperandOps?: string;
+  operandUnlessExplicit?: boolean;
+  slashOut?: string[];
+  requireLong?: string[];
+  derived?: { flag?: string; words?: string[]; ext?: string; strip?: boolean; sourceDir?: boolean; lastSegment?: boolean; only?: string[]; single?: boolean };
+  derivedUnlessExplicit?: boolean;
+  derivedUnlessNames?: string[];
+  derivedUnlessLong?: string[];
+  derivedFallback?: string[];
+  operandDirUnlessLong?: string[];
+  alsoFiles?: string[];
+  operandOrLong?: string[];
+  requireWords?: string[];
+  suppressOperands?: string[];
+  conditionalOut?: { name: string; whenLong?: string; whenShort?: string }[];
+  flagFiles?: Record<string, string[]>;
+}
+
+interface ForensicSpec {
+  subs: Record<string, ForensicSub>;
+  multiOut?: string[];
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const forensicTable = (spec: ForensicSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const FORENSIC: Record<string, ForensicSpec> = Object.assign(Object.create(null), {
+  "ddrescue": {"subs":{"":{"operandFile":1}},"valueShorts":"abceiKoOrs"},
+  "dd_rescue": {"subs":{"":{"operandFile":1,"outShort":"l"}},"valueShorts":"bsm"},
+  "safecopy": {"subs":{"":{"operandFile":1}},"valueShorts":"slbf"},
+  "myrescue": {"subs":{"":{"operandFile":1}},"valueShorts":"bS"},
+  "dc3dd": {"subs":{"":{"slashOut":["of=","log=","hlog="]}}},
+  "dcfldd": {"subs":{"":{"slashOut":["of=","hashlog="]}}},
+  "ewfacquire": {"subs":{"":{"outShort":"tl"}},"valueShorts":"cfsSmMeDCENobgrp"},
+  "ewfexport": {"subs":{"":{"outShort":"tl"}},"valueShorts":"fcosd"},
+  "ewfmount": {"subs":{"":{"operandFile":1}},"valueShorts":"fX"},
+  "aimage": {"subs":{"":{"outShort":"o"}},"valueShorts":"mcen"},
+  "affcopy": {"subs":{"":{"operandFile":1}}},
+  "affuse": {"subs":{"":{"operandFile":1}}},
+  "img_copy": {"subs":{"":{"operandFile":1}},"valueShorts":"ibo"},
+  "xmount": {"subs":{"":{"operandFile":1,"outLong":["cache"]}}},
+  "log2timeline.py": {"subs":{"":{"operandFile":0,"outLong":["log-file"]}}},
+  "log2timeline": {"subs":{"":{"operandFile":0,"outLong":["log-file"]}}},
+  "psort.py": {"subs":{"":{"outShort":"w","outLong":["log-file"]}},"valueShorts":"oa"},
+  "psort": {"subs":{"":{"outShort":"w","outLong":["log-file"]}},"valueShorts":"oa"},
+  "psteal.py": {"subs":{"":{"outShort":"w","outLong":["storage-file","log-file"]}},"valueShorts":"oa"},
+  "psteal": {"subs":{"":{"outShort":"w","outLong":["storage-file","log-file"]}},"valueShorts":"oa"},
+  "image_export.py": {"subs":{"":{"outShort":"w","outLong":["write","log-file"]}}},
+  "image_export": {"subs":{"":{"outShort":"w","outLong":["write","log-file"]}}},
+  "velociraptor artifacts": {"subs":{"collect":{"outLong":["output"]}}},
+  "kape": {"subs":{"":{"outLong":["tdest","mdest"]}}},
+  "cylr": {"subs":{"":{}},"multiOut":["od","of"],"valueShorts":"usc"},
+  "CyLR": {"subs":{"":{}},"multiOut":["od","of"],"valueShorts":"usc"},
+  "uac": {"subs":{"":{"operandFile":0}},"valueShorts":"pacomst"},
+  "evtx_dump": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"t"},
+  "fiwalk": {"subs":{"":{"outShort":"X"}},"valueShorts":"cfsmM"},
+  "tsk_loaddb": {"subs":{"":{"outShort":"d"}},"valueShorts":"ibo"},
+  "extundelete": {"subs":{"":{"outLong":["output-dir"],"requireWords":["--restore-all","--restore-file","--restore-inode","--restore-directory"]}}},
+  "ext4magic": {"subs":{"":{"outShort":"d","requireWords":["-r","-R"]}},"valueShorts":"Mjfiab"},
+  "recoverjpeg": {"subs":{"":{"files":["."],"minOperands":1}},"valueShorts":"bfms"},
+  "magicrescue": {"subs":{"":{"outShort":"d"}},"valueShorts":"rMboms"},
+  "oleobj": {"subs":{"":{"outShort":"d"}}},
+  "rtfobj": {"subs":{"":{"outShort":"d"}}},
+  "readpst": {"subs":{"":{"outShort":"o"}},"valueShorts":"b"},
+  "esedbexport": {"subs":{"":{"outShort":"t"}},"valueShorts":"cfm"},
+  "pffexport": {"subs":{"":{"outShort":"t"}},"valueShorts":"cfm"},
+  "msiecfexport": {"subs":{"":{"outShort":"t"}},"valueShorts":"cfm"},
+  "unblob": {"subs":{"":{"outLong":["extract-dir","report"],"outShort":"e"}},"valueShorts":"pd"},
+  "jefferson": {"subs":{"":{"outShort":"d"}}},
+  "ubireader_extract_files": {"subs":{"":{"outShort":"o"}},"valueShorts":"es"},
+  "ubireader_extract_images": {"subs":{"":{"outShort":"o"}},"valueShorts":"es"},
+  "zircolite": {"subs":{"":{"outShort":"o"}},"valueShorts":"er"},
+  "EvtxECmd": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+  "MFTECmd": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+  "PECmd": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+  "LECmd": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+  "JLECmd": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+  "RBCmd": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+  "SrumECmd": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+  "AmcacheParser": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+  "AppCompatCacheParser": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+  "RECmd": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+  "SBECmd": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+  "WxTCmd": {"subs":{"":{"outLong":["csv","json","xml"]}},"valueShorts":"fd"},
+});
+
+const FORENSIC_VALUE_LONGS = new Set(["after", "analysis", "artifact-definitions", "artifacts", "before", "buffer-size", "cache", "case-number", "codepage", "config", "csv", "csvf", "custom-artifacts", "data", "date-filter", "destination", "digest", "directory", "directory-filter", "evtx", "export", "extract-dir", "file", "format", "hashers", "in", "inoptions", "input", "journal", "json", "jsonf", "log-file", "max-size", "mdest", "module", "msource", "mvars", "out", "outoptions", "output", "output-dir", "parsers", "partitions", "preferred-encoding", "profile", "queue-size", "report", "restore-directory", "restore-file", "restore-inode", "rules", "slice", "source", "status-view", "storage-file", "storage-format", "target", "tdest", "tempdir", "temporary-directory", "timezone", "tsource", "tvars", "upload", "url", "vss-stores", "write", "xml", "xmlf"]);
+const FORENSIC_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only", "readonly", "read-only", "no-write", "stdout", "noop", "preview", "draft"]);
+
+interface ForensicScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function forensicScan(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): ForensicScan {
+  const scan: ForensicScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = scan.opts.get(name) ?? [];
+    list.push(value);
+    scan.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (FORENSIC_VALUE_LONGS.has(name) && args[i + 1] !== undefined && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].sort((a, b) => b.length - a.length).find((name) =>
+      body === name || body.startsWith(name + "=") || body.startsWith(name + ":") || (name.length >= 2 && body.startsWith(name)));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else scan.flags.add(letter);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const forensicLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|:memory:|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function forensicFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(forensicLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function forensicWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (args.includes("-help") || args.includes("-h") || args.includes("--help")) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? forensicWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(FORENSIC, args[at]!) ? forensicWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(FORENSIC, word) || (args[i + 1] !== undefined && Object.hasOwn(FORENSIC, word + " " + args[i + 1]))));
+    return at === -1 ? [] : forensicWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(FORENSIC, args[1]) ? forensicWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = {};
+    const module = modules[args[1]!];
+    return module ? forensicWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(FORENSIC, word) || (args[i + 1] !== undefined && Object.hasOwn(FORENSIC, word + " " + args[i + 1]))));
+    return at === -1 ? [] : forensicWrites(args.slice(at));
+  }
+  if (/^(?:yarn|bun)$/.test(verb) && args[0] && Object.hasOwn(FORENSIC, args[0])) {
+    return forensicWrites(args.slice(0));
+  }
+  const verbSpec = Object.hasOwn(FORENSIC, verb) ? FORENSIC[verb]! : undefined;
+  const shortsOf = (spec: ForensicSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "")).join("");
+  const multiOf = (spec: ForensicSpec | undefined) => [...(spec?.multiOut ?? []), ...Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? [])];
+  const first = forensicScan(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(FORENSIC, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(FORENSIC, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(FORENSIC, key) ? FORENSIC[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const scan = forensicScan(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = scan.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...scan.long].some((name) => FORENSIC_SUPPRESS.has(name))) return [];
+  const values = (name: string) => scan.opts.get(name) ?? [];
+  const hasShort = (letter: string) => scan.flags.has(letter) || values(letter).length > 0;
+  const hasLong = (name: string) => scan.long.has(name) || values(name).length > 0;
+  if ((sub.suppressSubs ?? []).includes(named ?? "")) return [];
+  if ((sub.suppressWords ?? []).some((word) => args.includes(word))) return [];
+  if ([...(sub.suppressShorts ?? "")].some(hasShort)) return [];
+  if ([...(sub.unlessShorts ?? "")].some(hasShort)) return [];
+  if ((sub.unlessLong ?? []).some(hasLong)) return [];
+  if (sub.requireLong && !sub.requireLong.some(hasLong)) return [];
+  if (sub.minOperands !== undefined && operands.length < sub.minOperands) return [];
+  if ((sub.suppressOperands ?? []).includes(operands[0] ?? "")) return [];
+  if (sub.requireWords && !sub.requireWords.some((word) => args.includes(word))) return [];
+  if (sub.operandOrLong && operands.length === 0 && !sub.operandOrLong.some(hasLong)) return [];
+  if ((sub.unlessLong ?? []).some((name) => scan.long.has(name) || values(name).length)) return [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, values(letter));
+  for (const name of [...(sub.multiOut ?? []), ...(spec.multiOut ?? [])]) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  for (const prefix of [...(sub.slashOut ?? [])].sort((a, b) => b.length - a.length)) {
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i]!;
+      if (!word.startsWith(prefix)) continue;
+      if (sub.slashOut!.some((other) => other.length > prefix.length && word.startsWith(other))) continue;
+      const rest = word.slice(prefix.length).replace(/^[:=]/, "");
+      const value = rest || args[i + 1];
+      if (value !== undefined) addExplicit(prefix, [value]);
+    }
+  }
+  for (const cond of sub.conditionalOut ?? []) {
+    const active = (cond.whenLong !== undefined && hasLong(cond.whenLong)) ||
+      (cond.whenShort !== undefined && hasShort(cond.whenShort));
+    if (active && values(cond.name).length) addExplicit(cond.name, values(cond.name));
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = explicit.map((target) => sub.stripFileUrl ? target.replace(/^file:\/\//, "") : target);
+  const filesSuppressed = (sub.derived?.flag !== undefined && hasShort(sub.derived.flag)) ||
+    (sub.derived?.words ?? []).some((word) => args.includes(word)) ||
+    (sub.filesUnlessLong ?? []).some(hasLong) ||
+    [...(sub.filesUnlessShorts ?? "")].some(hasShort) ||
+    (sub.filesUnlessOperands === true && operands.length > 0);
+  if (sub.files && !overridden && !filesSuppressed) targets.push(...sub.files);
+  if (sub.alsoFiles) targets.push(...sub.alsoFiles);
+  for (const [letter, files] of Object.entries(sub.flagFiles ?? {})) {
+    if (hasShort(letter)) targets.push(...files);
+  }
+  if (sub.operandFallback) {
+    const operand = sub.operandFallback.map((at) => operands[at]).find((value) => value !== undefined);
+    if (!forensicLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandParent !== undefined) {
+    const operand = operands[sub.operandParent];
+    if (!forensicLiteral(operand)) return [];
+    const slash = operand.replace(/\/+$/, "").lastIndexOf("/");
+    targets.push(slash === -1 ? "." : operand.slice(0, slash) || "/");
+  }
+  if (sub.operandDir !== undefined && !overridden && !(sub.operandDirUnlessLong ?? []).some(hasLong)) {
+    const operand = operands[sub.operandDir];
+    if (operand !== undefined) {
+      if (!forensicLiteral(operand)) return [];
+      for (const file of sub.files ?? []) {
+        const at = targets.indexOf(file);
+        if (at !== -1) targets[at] = file === "." ? operand : operand.replace(/\/+$/, "") + "/" + file;
+      }
+    }
+  }
+  const opsLike = (word: string | undefined): word is string =>
+    word !== undefined && /^[a-zA-Z0-9]+$/.test(word) && /[cdmqp rtu xi]/.test(word.replace(/ /g, ""));
+  if (sub.suppressFirstOperandOps && opsLike(operands[0]) &&
+      [...sub.suppressFirstOperandOps].some((letter) => operands[0]!.includes(letter))) return [];
+  if (!(sub.operandUnlessExplicit && explicitNames.size > 0)) {
+    if (sub.operandFileSkipOps) {
+      if (sub.extractOps && opsLike(operands[0]) && operands[0]!.includes("x")) targets.push(".");
+      else {
+        const operand = operands[opsLike(operands[0]) ? 1 : 0];
+        if (!forensicLiteral(operand)) return [];
+        targets.push(operand);
+      }
+    } else if (sub.operandFile !== undefined) {
+      const operand = operands[sub.operandFile];
+      if (!forensicLiteral(operand)) return [];
+      targets.push(operand);
+    } else if (sub.operandLast) {
+      const operand = operands.at(-1);
+      if (!forensicLiteral(operand)) return [];
+      targets.push(operand);
+    }
+  }
+  const derivedExplicit = sub.derivedUnlessNames
+    ? sub.derivedUnlessNames.some((name) => explicitNames.has(name))
+    : sub.derivedUnlessExplicit === true && explicitNames.size > 0;
+  if (sub.derived && !derivedExplicit &&
+      !(sub.derivedUnlessLong ?? []).some(hasLong)) {
+    const derived = sub.derived;
+    const active = (derived.flag === undefined && derived.words === undefined) ||
+      (derived.flag !== undefined && hasShort(derived.flag)) ||
+      (derived.words ?? []).some((word) => args.includes(word));
+    if (active && (!derived.single || operands.length === 1)) {
+      const before = targets.length;
+      for (const operand of operands) {
+        if (operand === "..." || operand === "./...") continue;
+        const ext = operand.includes(".") ? operand.split(".").at(-1)! : "";
+        if (derived.only && !derived.only.includes(ext)) continue;
+        let base = derived.lastSegment ? operand.replace(/\/+$/, "").split("/").at(-1)! : operand.split("/").at(-1)!;
+        if (base === "." || base === ".." || base === "") { targets.push("."); continue; }
+        if (derived.strip && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
+        const name = base + (derived.ext ?? "");
+        if (derived.sourceDir && operand.includes("/")) {
+          const dir = operand.slice(0, operand.lastIndexOf("/"));
+          targets.push(dir === "" ? "/" + name : dir + "/" + name);
+        } else targets.push(name);
+      }
+      if (targets.length === before && sub.derivedFallback && operands.length === 0) targets.push(...sub.derivedFallback);
+    } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+      targets.push(...sub.derivedFallback);
+    }
+  } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+    targets.push(...sub.derivedFallback);
+  }
+  return forensicFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...forensicWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
