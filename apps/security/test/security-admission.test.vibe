@@ -263,7 +263,7 @@ layer(StartedFlagged, { excludeTestServices: true, timeout: "180 seconds" })((it
 
 const movedHead = "f".repeat(40)
 const pinPending: FlagProject = { id: "pin-pending", repositories: [{ path: "slop-test/pin-pending", githubId: 6101 }], scans: [{ repository: "slop-test/pin-pending", state: "clean" }, { repository: "slop-test/pin-pending", state: "pending" }] }
-const pinElsewhere: FlagProject = { id: "pin-elsewhere", repositories: [{ path: "slop-test/pin-elsewhere", githubId: 6201 }], scans: [{ repository: "slop-test/pin-elsewhere", state: "clean" }, { repository: "slop-test/pin-elsewhere", state: "incomplete", commit: "e".repeat(40) }] }
+const pinElsewhere: FlagProject = { id: "pin-elsewhere", repositories: [{ path: "slop-test/pin-elsewhere", githubId: 6201 }], scans: [{ repository: "slop-test/pin-elsewhere", state: "clean" }, { repository: "slop-test/pin-elsewhere", state: "incomplete", commit: "e".repeat(40), outcome: { kind: "decide", reasons: [{ code: "unread-content", detail: "The dependency install did not finish" }, { code: "incomplete-review", detail: "Two checks did not run" }], notes: [] } }] }
 const pinStudied: FlagProject = { id: "pin-studied", repositories: [{ path: "slop-test/pin-studied", githubId: 6301 }], scans: [{ repository: "slop-test/pin-studied", state: "clean" }, { repository: "slop-test/pin-studied", state: "incomplete" }] }
 const pinPair: FlagProject = {
   id: "pin-pair",
@@ -281,7 +281,7 @@ const StartedPinned = Layer.effect(Pinned, effect {
 })
 
 layer(StartedPinned, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('A flag pause lifts on the deciding clean scan at each live pin (spec/security/enforcement.md, "A fresh clean scan of every repository lifts a flag-only pause"; spec/security/vettingComposition.md, "A reused clean scan never lifts a flag pause"; spec/security/enforcement.md, "Reachable outcomes"; spec/security/enforcement.md, "Retained evidence is checked when clearance relies on it")', () => effect {
+  it.effect('A flag pause lifts on the deciding clean scan at each live pin and an administrator reads the outcome of a finished scan (spec/security/admission.md, "A finished scan stops, waits for the operator or passes"; spec/security/enforcement.md, "A fresh clean scan of every repository lifts a flag-only pause"; spec/security/vettingComposition.md, "A reused clean scan never lifts a flag pause"; spec/security/enforcement.md, "Reachable outcomes"; spec/security/enforcement.md, "Retained evidence is checked when clearance relies on it")', () => effect {
     const { world, scans } = try Pinned
     const [pendingClean = ""] = scans.get(pinPending.id) ?? []
     const [elsewhereClean = ""] = scans.get(pinElsewhere.id) ?? []
@@ -298,7 +298,9 @@ layer(StartedPinned, { excludeTestServices: true, timeout: "180 seconds" })((it)
     const paused = try promise(() => rows(world, "SELECT e.project_id FROM project_enforcements e WHERE e.sequence = (SELECT MAX(x.sequence) FROM project_enforcements x WHERE x.project_id = e.project_id) AND e.state_after = 'quarantined' ORDER BY e.project_id"))
     const overview = try promise(() => read(world, "/api/v1/admin/vetting", "801"))
     const projects = (overview.body as { readonly projects?: ReadonlyArray<{ readonly id: string; readonly clearance: unknown }> }).projects ?? []
+    const outcomes = ((overview.body as { readonly assessments?: ReadonlyArray<{ readonly projectId: string; readonly outcome?: unknown }> }).assessments ?? []).flatMap((each) => each.outcome === undefined ? [] : [[each.projectId, each.outcome]])
     try Effect.try(() => assert.deepStrictEqual({
+      outcomes,
       olderApp,
       first,
       second,
@@ -306,6 +308,7 @@ layer(StartedPinned, { excludeTestServices: true, timeout: "180 seconds" })((it)
       paused: paused.map((row) => row.project_id),
       replayed: [overview.status, projects.map((each) => [each.id, each.clearance !== null]).sort()],
     }, {
+      outcomes: [[pinElsewhere.id, { kind: "decide", reasons: [{ code: "unread-content", text: "It holds a program or outside code the scan could not read." }, { code: "incomplete-review", text: "A review did not finish." }] }]],
       olderApp: "refused",
       first: { status: 200, queued: [studiedFresh], reinstated: [elsewhereClean, pairTwo, pendingClean].sort(), skipped: [{ projectId: pinOutage.id, reason: "pin_unavailable" }] },
       second: { status: 200, queued: [], reinstated: [studiedFresh], skipped: [{ projectId: pinOutage.id, reason: "pin_unavailable" }] },

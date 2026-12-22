@@ -213,6 +213,18 @@ export function surfacesOf(path: string): ScanSurface[] {
   return [...surfaces];
 }
 
+const PERSON_STARTED = /(?:^|\/)(?:install|setup|bootstrap)[^/]*\.(?:sh|ps1|bat|cmd|py|js|mjs)$/u;
+const STARTED_BY_TOOLS = new Set(["setup.py", "postinstall.js", "preinstall.js"]);
+const GIT_HOOK = /^(?:applypatch-msg|pre-applypatch|post-applypatch|pre-commit|pre-merge-commit|prepare-commit-msg|commit-msg|post-commit|pre-rebase|post-checkout|post-merge|pre-push|post-rewrite)$/u;
+
+/** @throws {never} */
+export function startsByItself(path: string): boolean {
+  const lower = path.toLowerCase();
+  const name = basename(path);
+  if (STARTED_BY_TOOLS.has(name) || GIT_HOOK.test(name) || inDirectory(lower, ".githooks") || inDirectory(lower, ".husky") || inDirectory(lower, ".devcontainer") || inDirectory(lower, ".vscode")) return true;
+  return surfacesOf(path).includes("installScripts") && !PERSON_STARTED.test(lower);
+}
+
 /** @throws {never} */
 export function bulkClass(path: string, surfaces: ReadonlyArray<ScanSurface>): BulkClass | null {
   if (surfaces.includes("installScripts") || surfaces.includes("agentInstructions") || surfaces.includes("manifests")) return null;
