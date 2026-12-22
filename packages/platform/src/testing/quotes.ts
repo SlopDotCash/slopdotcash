@@ -4,7 +4,7 @@ import { Request, Response } from "miniflare";
 import type { Handler } from "../testing.ts";
 import { type DlnScript, dln, dlnOrigin, dlnRefusal } from "./quotes/dln.ts";
 import { type JupiterScript, jupiter, jupiterOrigin, jupiterRefusal } from "./quotes/jupiter.ts";
-import { type KyberSwapScript, kyberswap, kyberswapOrigin, kyberswapRefusal } from "./quotes/kyberswap.ts";
+import { type KyberSwapScript, kyberswap, kyberswapOrigin, kyberswapRefusal, kyberswapUnnamed } from "./quotes/kyberswap.ts";
 import { type SolanaHistoryScript, historyMethod, solanaHistory, solanaHistoryRefusal } from "./quotes/solanaHistory.ts";
 
 export type { DlnEvmOrder, DlnOrderScript, DlnSolanaOrder, DlnSolanaRequest } from "./quotes/dln.ts";
@@ -199,6 +199,11 @@ export function quotesFake(options: QuotesOptions = {}): QuotesFake {
       return new Response(`quotesFake serves no API at ${url.origin}${url.pathname}`, { status: 599 });
     }
     const call: Omit<QuoteCall, "scripted"> = { service, method: request.method, url: url.href, headers, body };
+    const unnamed = service === "kyberswap" ? kyberswapUnnamed(request.headers.get("user-agent")) : undefined;
+    if (unnamed !== undefined) {
+      calls.push({ ...call, scripted: false });
+      return unnamed;
+    }
     const failure = nextFailure(service);
     if (failure !== undefined) {
       calls.push({ ...call, scripted: false, failure });

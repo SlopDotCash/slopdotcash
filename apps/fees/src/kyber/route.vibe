@@ -60,7 +60,7 @@ effect function kyber(network: EvmNetwork, path: string, settings: KyberSettings
   const slug = definitions[network].kyberChain
   if (slug === undefined) throw new KyberUnavailable({ path: label, detail: `${network} has no KyberSwap chain` })
   const url = `${kyberswap.api}/${slug}/api/v1/${path}`
-  const headers = { "x-client-id": settings.clientId, "content-type": "application/json", accept: "application/json" }
+  const headers = { "user-agent": settings.clientId, "x-client-id": settings.clientId, "content-type": "application/json", accept: "application/json" }
   const request = body === undefined ? HttpClientRequest.get(url, { headers }) : HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(url, { headers }), body)
   const response = provideService(HttpClient.execute(request), FetchHttpClient.RequestInit, { redirect: "manual" }) catch effect (error) => { throw new KyberUnavailable({ path: label, detail: errorText(String(error)) }) }
   const bytes = boundedBytes(response, responseLimitBytes, "KyberSwap") catch effect () => { throw new KyberUnavailable({ path: label, detail: "KyberSwap response too large or unreadable" }) }

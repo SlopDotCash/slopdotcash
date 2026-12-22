@@ -281,7 +281,9 @@ below 5 USDC or ten times the gas cost (dust, which waits in the wallet);
 unknown or high price impact; minimum output outside 1% slippage. A
 KyberSwap route refusal with HTTP 4xx while quoting is no route, except an
 authentication refusal (HTTP 401 or 403), which is a provider fault: the
-evaluation records no row and the run logs the failure. A Jupiter quote
+evaluation records no row and the run logs the failure. Every KyberSwap
+request names the fee converter as its user agent, because KyberSwap refuses
+an unnamed request from a Worker with HTTP 403. A Jupiter quote
 refusal with any HTTP 4xx, 403 included, is no route. A refusal of the
 route read again at signing is never no route. A dry run
 records the quote, counts it against the run cap and never signs. A
