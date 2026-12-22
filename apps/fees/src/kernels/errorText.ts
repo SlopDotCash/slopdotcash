@@ -34,7 +34,7 @@ export function isSchemeChar(c: string): boolean {
 export function errorText(text: string): string {
   //@ ensures 0 < \result.length && \result.length <= 400
   let end = 0;
-  while (end < text.length && !(end + 13 <= text.length && text.slice(end, end + 13) === "Request body:")) {
+  while (end < text.length && !(end + 13 <= text.length && text.slice(end, end + 13).toLowerCase() === "request body:")) {
     //@ invariant 0 <= end && end <= text.length
     //@ decreases text.length - end
     end += 1;
