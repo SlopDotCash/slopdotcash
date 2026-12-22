@@ -27,8 +27,11 @@ export function useQuery(): { readonly params: URLSearchParams; readonly hash: s
 export function writeQuery(values: Readonly<Record<string, string>>, notify = true): void {
   const url = new URL(location.href);
   for (const [key, value] of Object.entries(values)) {
-    if (value) url.searchParams.set(key, value);
-    else url.searchParams.delete(key);
+    const recordedKey = key.trim();
+    if (recordedKey === "") continue;
+    const recordedValue = value.trim();
+    for (const existing of [...url.searchParams.keys()]) if (existing.trim() === recordedKey) url.searchParams.delete(existing);
+    if (recordedValue) url.searchParams.set(recordedKey, recordedValue);
   }
   if (url.href === location.href) return;
   history.replaceState(history.state, "", url);
