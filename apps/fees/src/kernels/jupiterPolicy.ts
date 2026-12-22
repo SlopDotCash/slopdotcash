@@ -26,7 +26,7 @@ export interface RouteExpectedKeys {
 
 //@ pure
 export function validRole(role: RouteRole, index: number, keys: readonly string[], signed: number, readonlySigned: number, staticCount: number, readonlyUnsigned: number, loadedWritable: number): boolean {
-  if (index < 0 || index >= keys.length || keys[index] === "") return false;
+  if (index < 0 || index >= keys.length || keys[index].trim() === "") return false;
   const writable = index < signed ? index < signed - readonlySigned : index < staticCount ? index < staticCount - readonlyUnsigned : index < staticCount + loadedWritable;
   return !((role.writable && !role.optional && !writable) || (role.signer && index !== 0));
 }
@@ -51,7 +51,7 @@ export function lastRouteValue(bindings: readonly RouteBinding[], name: string, 
   //@ requires 0 <= count && count <= bindings.length
   //@ decreases count
   if (count === 0) return "";
-  if (bindings[count - 1].name === name) return bindings[count - 1].value;
+  if (bindings[count - 1].name.trim().toLowerCase() === name.trim().toLowerCase()) return bindings[count - 1].value.trim();
   return lastRouteValue(bindings, name, count - 1);
 }
 
@@ -62,7 +62,7 @@ export function routeValue(bindings: readonly RouteBinding[], name: string): str
   while (i < bindings.length) {
     //@ invariant 0 <= i && i <= bindings.length
     //@ invariant value == lastRouteValue(bindings, name, i)
-    if (bindings[i].name === name) value = bindings[i].value;
+    if (bindings[i].name.trim().toLowerCase() === name.trim().toLowerCase()) value = bindings[i].value.trim();
     i++;
   }
   return value;
@@ -83,6 +83,11 @@ export function routeBindingError(bindings: readonly RouteBinding[], expected: R
   //@ ensures \result == "" ==> lastRouteValue(bindings, "destination_token_account", bindings.length) == "" || lastRouteValue(bindings, "destination_token_account", bindings.length) == expected.destination || lastRouteValue(bindings, "destination_token_account", bindings.length) == expected.program
   //@ ensures \result == "" ==> lastRouteValue(bindings, "platform_fee_account", bindings.length) == "" || lastRouteValue(bindings, "platform_fee_account", bindings.length) == expected.program
   //@ ensures \result == "" ==> lastRouteValue(bindings, "token_2022_program", bindings.length) == "" || lastRouteValue(bindings, "token_2022_program", bindings.length) == expected.program || lastRouteValue(bindings, "token_2022_program", bindings.length) == expected.inputProgram || lastRouteValue(bindings, "token_2022_program", bindings.length) == expected.outputProgram
+  expected = {
+    wallet: expected.wallet.trim(), source: expected.source.trim(), destination: expected.destination.trim(),
+    inputMint: expected.inputMint.trim(), outputMint: expected.outputMint.trim(),
+    inputProgram: expected.inputProgram.trim(), outputProgram: expected.outputProgram.trim(), program: expected.program.trim(),
+  };
   if (routeValue(bindings, "user_transfer_authority") !== expected.wallet) return "Jupiter route user_transfer_authority differs from the reviewed swap";
   const userSource = routeValue(bindings, "user_source_token_account");
   if (userSource !== "") {
