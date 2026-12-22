@@ -12843,7 +12843,7 @@
     },
     {
       "path": "spec/fees/runtime.md",
-      "sha256": "64c59da6f5b09220cc80cc1b2c100791de888aff22ca1b24b08c11c0266b5235",
+      "sha256": "75a5509a5485b9f3ac84b8efdfb698657ee4853586478d418af269d6ada3a17f",
       "module": "fees__runtime",
       "stories": [
         {
@@ -12935,7 +12935,7 @@
         },
         {
           "heading": "Story: Publish the fee Worker only from a reviewed release and its preflight / Simulation samples cover complete, incomplete and staging configurations",
-          "line": 203,
+          "line": 201,
           "definitions": [
             "liveAll",
             "configValues",
