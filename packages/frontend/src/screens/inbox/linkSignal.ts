@@ -27,8 +27,13 @@ const privateQuery = ["case", "submission", "intake", "points", "pointsDispute"]
 
 /** @throws {never} */
 export function withoutPrivateQuery(search: string): string {
-  const query = new URLSearchParams(search);
-  for (const key of privateQuery) query.delete(key);
-  const rest = query.toString();
+  const query = new URLSearchParams(search.trim());
+  const kept = new URLSearchParams();
+  for (const [key, value] of query) {
+    const recorded = key.trim();
+    if (privateQuery.some((name) => name.toLowerCase() === recorded.toLowerCase())) continue;
+    kept.append(recorded, value);
+  }
+  const rest = kept.toString();
   return rest === "" ? "" : `?${rest}`;
 }
