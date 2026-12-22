@@ -223,21 +223,27 @@ const categoryCap: Readonly<Record<ScoreCategory, keyof Omit<CapUsage, "month"> 
 
 const iso = (millis: number) => new Date(millis).toISOString();
 
+const recordedText = (value: string) => value.trim();
+const recordedWord = (value: string) => value.trim().toLowerCase();
+
 /** @throws {never} */
 export function compareActors(left: Pick<GitHubActor, "id" | "login">, right: Pick<GitHubActor, "id" | "login">): number {
-  return left.login.toLocaleLowerCase("en").localeCompare(right.login.toLocaleLowerCase("en"), "en") || left.login.localeCompare(right.login, "en") || left.id.localeCompare(right.id, "en");
+  const leftLogin = recordedText(left.login);
+  const rightLogin = recordedText(right.login);
+  return leftLogin.toLocaleLowerCase("en").localeCompare(rightLogin.toLocaleLowerCase("en"), "en") || leftLogin.localeCompare(rightLogin, "en") || recordedText(left.id).localeCompare(recordedText(right.id), "en");
 }
 
 /** @throws {RangeError} */
 export function cycleBounds(cycleId: string): { readonly from: number; readonly to: number } {
-  const period = parsePeriod(cycleId);
-  if (period === undefined) throw new RangeError(`Invalid reward cycle id: ${cycleId}`);
+  const recorded = recordedText(cycleId);
+  const period = parsePeriod(recorded);
+  if (period === undefined) throw new RangeError(`Invalid reward cycle id: ${recorded}`);
   return { from: periodStartSeconds(period) * 1000, to: periodEndSeconds(period) * 1000 };
 }
 
 function prizeLimitsOf(project: ProjectTerms): PrizeLimits | undefined {
-  const event = project.reward.kind === "external-prize-share" ? project.reward.event : undefined;
-  return event === undefined ? undefined : { startsAt: Date.parse(project.rewardStartAt), deadline: Date.parse(event.deadlineAt), founder: event.founderGithubId };
+  const event = recordedWord(project.reward.kind) === "external-prize-share" ? project.reward.event : undefined;
+  return event === undefined ? undefined : { startsAt: Date.parse(recordedText(project.rewardStartAt)), deadline: Date.parse(recordedText(event.deadlineAt)), founder: recordedText(event.founderGithubId) };
 }
 
 /** @throws {RangeError} */
@@ -248,12 +254,12 @@ export function prizeEventIn(project: ProjectTerms, cycleId: string): PrizeLimit
 }
 
 function windowOf(snapshot: LeaderboardSnapshot, project: ProjectTerms, requested: string | undefined): Bounds {
-  const cycleId = requested ?? snapshot.window.to.slice(0, 7);
+  const cycleId = recordedText(requested ?? recordedText(snapshot.window.to).slice(0, 7));
   const calendar = cycleBounds(cycleId);
-  const collected = { from: Date.parse(snapshot.window.from), to: Date.parse(snapshot.window.to) };
+  const collected = { from: Date.parse(recordedText(snapshot.window.from)), to: Date.parse(recordedText(snapshot.window.to)) };
   const prize = prizeLimitsOf(project);
   if (prize === undefined) {
-    return { cycleId, standingCycle: cycleId, repositoriesFrom: calendar.from, endsAt: calendar.to, from: Math.max(calendar.from, Date.parse(project.rewardStartAt), collected.from), to: Math.min(calendar.to, collected.to), prize };
+    return { cycleId, standingCycle: cycleId, repositoriesFrom: calendar.from, endsAt: calendar.to, from: Math.max(calendar.from, Date.parse(recordedText(project.rewardStartAt)), collected.from), to: Math.min(calendar.to, collected.to), prize };
   }
   const standingCycle = iso(prize.startsAt).slice(0, 7);
   const event = { cycleId, standingCycle, repositoriesFrom: cycleBounds(standingCycle).from, endsAt: prize.deadline };
@@ -265,8 +271,8 @@ function windowOf(snapshot: LeaderboardSnapshot, project: ProjectTerms, requeste
 export function countedRepositories(snapshot: LeaderboardSnapshot, project: ProjectTerms, cycleId?: string): ReadonlyArray<ProjectRepository> {
   const { prize, repositoriesFrom, to } = windowOf(snapshot, project, cycleId);
   return project.repositories.filter((repository) => {
-    if (repository.countsFrom === undefined) return true;
-    const startsAt = Date.parse(repository.countsFrom);
+    if (repository.countsFrom === undefined || recordedText(repository.countsFrom) === "") return true;
+    const startsAt = Date.parse(recordedText(repository.countsFrom));
     return prize === undefined ? startsAt <= repositoriesFrom : startsAt < to;
   });
 }
@@ -286,19 +292,22 @@ export function projectActivityCollected(snapshot: LeaderboardSnapshot, project:
 
 /** @throws {never} */
 export function payoutExclusionFor(project: ProjectTerms, cycleId: string, actorNodeId: string): ExclusionRelationship | null {
-  const actorId = githubUserIdFromNodeId(actorNodeId).toString();
-  return project.payoutExclusions.find((entry) => entry.actorId === actorId && entry.fromCycle <= cycleId && (entry.untilCycle === null || cycleId < entry.untilCycle))?.relationship ?? null;
+  const actorId = githubUserIdFromNodeId(recordedText(actorNodeId)).toString();
+  const cycle = recordedText(cycleId);
+  const found = project.payoutExclusions.find((entry) => recordedText(entry.actorId) === actorId && recordedText(entry.fromCycle) <= cycle && (entry.untilCycle === null || recordedText(entry.untilCycle) === "" || cycle < recordedText(entry.untilCycle)));
+  return found === undefined ? null : (recordedWord(found.relationship) as ExclusionRelationship);
 }
 
 /** @throws {never} */
 export function fundedMinor(basis: FundingBasis): bigint {
-  if (basis.fundingState !== "committed") return 0n;
+  if (recordedWord(basis.fundingState) !== "committed") return 0n;
   return basis.committedMinor < basis.monthlyCapMinor ? basis.committedMinor : basis.monthlyCapMinor;
 }
 
 /** @throws {never} */
 export function capFor(terms: MonthlyPoolTerms, cycleId: string): bigint {
-  return terms.cycleCaps.find((cap) => cap.cycleId === cycleId)?.monthlyCapMinor ?? terms.monthlyCapMinor;
+  const cycle = recordedText(cycleId);
+  return terms.cycleCaps.find((cap) => recordedText(cap.cycleId) === cycle)?.monthlyCapMinor ?? terms.monthlyCapMinor;
 }
 
 /** @throws {RangeError} */
@@ -315,8 +324,8 @@ export function allocateByWeight(total: bigint, leaders: ReadonlyArray<WeightedL
 function capUsageOf(month: string, events: ReadonlyArray<ScoreEvent>): CapUsage {
   const used: Record<keyof Omit<CapUsage, "month">, number> = { mergedPullRequests: 0, resolvedIssues: 0, materialTestChanges: 0, evidencePoints: 0, substantiveReviews: 0, evaluatedContributions: 0 };
   for (const event of events) {
-    if (event.occurredAt.slice(0, 7) !== month) continue;
-    const bucket = categoryCap[event.category as ScoreCategory];
+    if (recordedText(event.occurredAt).slice(0, 7) !== recordedText(month)) continue;
+    const bucket = categoryCap[recordedWord(event.category) as ScoreCategory];
     if (bucket === null) continue;
     used[bucket ?? "evaluatedContributions"] += bucket === "evidencePoints" ? event.points : 1;
   }
@@ -332,9 +341,10 @@ function capUsageOf(month: string, events: ReadonlyArray<ScoreEvent>): CapUsage 
 }
 
 function pointsWithinCap(opportunity: ScoreOpportunity, usage: CapUsage): number | null {
-  if (opportunity.category === "evidence" || opportunity.potentialPoints === null) return null;
-  if (opportunity.category === "material-test-change" && usage.materialTestChanges.used >= scoreCaps.materialTestChanges) return 0;
-  if (opportunity.category === "substantive-review" && usage.substantiveReviews.used >= scoreCaps.substantiveReviews) return 0;
+  const category = recordedWord(opportunity.category);
+  if (category === "evidence" || opportunity.potentialPoints === null) return null;
+  if (category === "material-test-change" && usage.materialTestChanges.used >= scoreCaps.materialTestChanges) return 0;
+  if (category === "substantive-review" && usage.substantiveReviews.used >= scoreCaps.substantiveReviews) return 0;
   return opportunity.potentialPoints;
 }
 
@@ -468,7 +478,7 @@ function contributor(request: {
   const payoutExclusion = prize !== undefined && !earnsFromPrize(prize, githubUserIdFromNodeId(actor.id).toString()) ? "owner" : payoutExclusionFor(project, standingCycle, actor.id);
   const weighted = penaltyPoints === 0 ? exactWeight : (exactWeight * BigInt(points)) / BigInt(earnedPoints);
   const categoryPoints: Record<ScoreCategory, number> = { "merged-pull-request": 0, "trace-doubling": 0, "resolved-issue": 0, "material-test-change": 0, evidence: 0, "substantive-review": 0, "evaluated-contribution": 0 };
-  for (const event of events) categoryPoints[event.category as ScoreCategory] += event.points;
+  for (const event of events) categoryPoints[recordedWord(event.category) as ScoreCategory] += event.points;
   return {
     rank: 0,
     actor,
@@ -477,9 +487,9 @@ function contributor(request: {
     weight: payoutExclusion === null ? weighted : 0n,
     computeBonusBasisPoints: earnedPoints === 0 ? 0 : Number((exactWeight * 10n) / BigInt(earnedPoints)) - 10_000,
     categoryPoints,
-    acceptedOutcomeCount: events.filter((event) => event.category !== "trace-doubling").length,
-    evidenceEventIds: events.map((event) => event.id).sort(),
-    reportedModels: [...new Set(runs.map((run) => `${run.receipt.provider}/${run.receipt.model}`))].sort(),
+    acceptedOutcomeCount: events.filter((event) => recordedWord(event.category) !== "trace-doubling").length,
+    evidenceEventIds: events.map((event) => recordedText(event.id)).sort(),
+    reportedModels: [...new Set(runs.map((run) => `${recordedText(run.receipt.provider)}/${recordedText(run.receipt.model)}`))].sort(),
     usage: usageOf(events, runs),
     capUsage: capUsageOf(cycleId, request.monthEvents),
     payoutExclusion,
@@ -488,7 +498,7 @@ function contributor(request: {
 
 /** @throws {RangeError} */
 export function shareBasisPoints(terms: Pick<MonthlyPoolTerms, "maintainerShare">, cycleId: string): number {
-  const period = parsePeriod(cycleId);
+  const period = parsePeriod(recordedText(cycleId));
   if (period === undefined) throw new RangeError("The cycle is not a UTC month");
   return monthShareOf([...terms.maintainerShare.history], terms.maintainerShare.setting, period);
 }
@@ -502,8 +512,8 @@ function prizeSharesOf(terms: ExternalPrizeTerms, leaders: ReadonlyArray<Weighte
 /** @throws {RangeError} */
 export function eventStandingRows(project: ProjectTerms, contributors: ReadonlyArray<EventContributor>): ReadonlyArray<EventStandingRow> {
   const prize = prizeLimitsOf(project);
-  if (project.reward.kind !== "external-prize-share" || prize === undefined) return [];
-  const rows = contributors.map((contributor) => ({ ...contributor, earns: earnsFromPrize(prize, contributor.githubId) }));
+  if (recordedWord(project.reward.kind) !== "external-prize-share" || prize === undefined) return [];
+  const rows = contributors.map((contributor) => ({ ...contributor, githubId: recordedText(contributor.githubId), login: recordedText(contributor.login), earns: earnsFromPrize(prize, recordedText(contributor.githubId)) }));
   const { shares } = prizeSharesOf(project.reward, rows.map((row) => ({ actor: { id: row.githubId, login: row.login }, weight: row.earns ? BigInt(row.points) : 0n })));
   const totals = rows.map((row) => row.points);
   return rows.map((row, index) => ({ ...row, rank: rankAt(totals, row.points), sharePartsPerMillion: shares[index] }));
@@ -511,15 +521,15 @@ export function eventStandingRows(project: ProjectTerms, contributors: ReadonlyA
 
 function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis | undefined, leaders: ReadonlyArray<ProjectContributor>): RewardedLeaders {
   const terms = project.reward;
-  if (terms.kind === "external-prize-share") {
+  if (recordedWord(terms.kind) === "external-prize-share") {
     const { platformSharePartsPerMillion, shares } = prizeSharesOf(terms, leaders);
     return {
       kind: "external-prize-share",
       leaders: leaders.map((leader, index) => ({ ...leader, projectedSharePartsPerMillion: shares[index] })),
       reward: {
         kind: "external-prize-share",
-        opportunityName: terms.opportunityName ?? "External opportunity",
-        advertisedAmountDisplay: terms.advertisedAmountDisplay ?? "Undisclosed",
+        opportunityName: recordedText(terms.opportunityName ?? "") || "External opportunity",
+        advertisedAmountDisplay: recordedText(terms.advertisedAmountDisplay ?? "") || "Undisclosed",
         totalSharePartsPerMillion: shares.reduce((total, share) => total + share, 0n),
         platformSharePartsPerMillion,
         status: "provisional-share-only",
@@ -528,7 +538,7 @@ function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis 
   }
   const capMinor = funding?.monthlyCapMinor ?? capFor(terms, cycleId);
   const funded = fundedMinor(funding ?? { fundingState: terms.fundingState, committedMinor: 0n, monthlyCapMinor: capMinor });
-  const escrow = terms.escrow !== undefined && cycleId >= terms.escrow.effectiveCycle ? terms.escrow : undefined;
+  const escrow = terms.escrow !== undefined && recordedText(cycleId) >= recordedText(terms.escrow.effectiveCycle) ? terms.escrow : undefined;
   const recipient = (gross: bigint) => (escrow === undefined ? gross : gross - ordinaryFeeBase(gross));
   const basisPoints = shareBasisPoints(terms, cycleId);
   const afterShare = (amount: bigint) => fromAmount(contributorPool(toAmount(amount), basisPoints));
@@ -539,8 +549,8 @@ function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis 
     leaders: leaders.map((leader, index) => ({ ...leader, simulatedMinor: recipient(simulated[index]), projectedMinor: recipient(projected[index]) })),
     reward: {
       kind: "monthly-pool",
-      currency: terms.currency,
-      chain: escrow?.chain ?? terms.chain,
+      currency: recordedText(terms.currency),
+      chain: recordedText(escrow?.chain ?? terms.chain),
       capMinor,
       projectedPrincipalMinor: projected.reduce((total, amount) => total + recipient(amount), 0n),
       platformFeeMinor: escrow === undefined ? (funded * BigInt(terms.escrow === undefined ? terms.feeBasisPoints : unvaultedPoolFeeBasisPoints)) / 10_000n : projected.reduce((total, amount) => total + ordinaryFeeBase(amount), 0n),
