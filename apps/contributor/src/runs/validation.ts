@@ -3,15 +3,15 @@ import { isExactClientIdentifier, isExactClientVersion, isExactModelIdentifier, 
 
 export type TraceContentType = "text/plain" | "application/x-ndjson";
 
-const sha256Pattern = /^[a-f0-9]{64}$/u;
+const sha256Pattern = /^[a-fA-F0-9]{64}$/u;
 const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u;
 const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
-const gitShaPattern = /^[a-f0-9]{40}$/u;
+const gitShaPattern = /^[a-fA-F0-9]{40}$/u;
 const idempotencyPattern = /^[A-Za-z0-9_-]{16,128}$/u;
 const capabilityPattern = /^[A-Za-z0-9_-]{40,128}$/u;
 const assertionPattern = /^[A-Za-z0-9._~-]{32,2048}$/u;
 const isoPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
-const digestPattern = /^sha-256=([a-f0-9]{64})$/u;
+const digestPattern = /^sha-256=([a-fA-F0-9]{64})$/iu;
 const httpsAddressPattern = /^https:\/\/[^/\\\s]/iu;
 const contentTypes: ReadonlyArray<TraceContentType> = ["text/plain", "application/x-ndjson"];
 
@@ -78,7 +78,7 @@ export function traceContentType(value: string): TraceContentType | undefined {
 
 /** @throws {never} */
 export function declaredDigest(value: string | undefined): string | undefined {
-  return digestPattern.exec(value ?? "")?.[1];
+  return digestPattern.exec((value ?? "").trim())?.[1]?.toLowerCase();
 }
 
 /** @throws {never} */
