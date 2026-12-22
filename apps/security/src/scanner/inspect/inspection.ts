@@ -22,7 +22,7 @@ import {
   type VettingArtifact,
   sanitizeResultText,
 } from "./model.ts";
-import { DOWNLOAD, OBFUSCATION, RULE_POLICY_SHA256, checkText, installHookCommands, signalExcerpt, xmlAttributeRuleText } from "./rules.ts";
+import { DOWNLOAD, OBFUSCATION, RULE_POLICY_SHA256, checkText, installHookCommands, signalExcerpt, withoutReviewedTemplateLines, xmlAttributeRuleText } from "./rules.ts";
 import { ANT_BUILD_XML, ARCHIVES, MSBUILD_RECIPE, bulkClass, knownScanPath, opaqueArtifact, surfacesOf } from "./surfaces.ts";
 import { textPartEnds } from "./textParts.ts";
 
@@ -209,7 +209,7 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
     }
     const msbuild = MSBUILD_RECIPE.test(file.path);
     const attributes = msbuild || ANT_BUILD_XML.test(file.path) ? xmlAttributeRuleText(text, msbuild) : undefined;
-    const ruleText = attributes?.text ?? text;
+    const ruleText = attributes?.text ?? (file.templateInput ? withoutReviewedTemplateLines(file.path, text) : text);
     const provenNonMatches = new Set<RegExp>();
     const found = checkText(file.path, ruleText, surfaces, text, attributes?.origin, provenNonMatches);
     findings.push(...found);
