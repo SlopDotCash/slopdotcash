@@ -98,7 +98,6 @@ const maxLongField = 16_384;
 const maxField = 4_000;
 export const maxRepositories = 20;
 export const repositoryLimitMessage = "A project lists at most 20 repositories. Remove one before adding another.";
-const maxPendingRepositories = 20;
 const addedKeys = "description,displayName,githubId,githubUrl,id,integrationBranch,nodeId";
 const githubIdText = /^[1-9][0-9]*$/u;
 const nodeIdText = /^[A-Za-z0-9_=-]{1,100}$/u;
@@ -193,7 +192,7 @@ function exactEntry(item: unknown): boolean {
 export function pendingRepositories(text: string): ReadonlyArray<PendingRepository> {
   if (text === "") return [];
   const value = parsed(text);
-  if (!Array.isArray(value) || value.length > maxPendingRepositories || !value.every(exactEntry)) return [];
+  if (!Array.isArray(value) || !value.every(exactEntry)) return [];
   const decoded = decodePending(value);
   return Result.isSuccess(decoded) && decoded.success.every(({ entry }) => validAdded(entry)) ? decoded.success : [];
 }
