@@ -215,7 +215,7 @@ export function surfacesOf(path: string): ScanSurface[] {
 
 const PERSON_STARTED = /(?:^|\/)(?:install|setup|bootstrap)[^/]*\.(?:sh|ps1|bat|cmd|py|js|mjs)$/u;
 const CONTAINER_RECIPE = /(?:^|\/)(?:(?:docker|container)file(?:\.[^/]+)?|[^/]+\.(?:docker|container)file)$/u;
-const STARTED_BY_TOOLS = new Set(["setup.py", "postinstall.js", "preinstall.js"]);
+const STARTED_BY_TOOLS = new Set(["configure", "setup.py", "postinstall.js", "preinstall.js"]);
 const GIT_HOOK = /^(?:applypatch-msg|pre-applypatch|post-applypatch|pre-commit|pre-merge-commit|prepare-commit-msg|commit-msg|post-commit|pre-rebase|post-checkout|post-merge|pre-push|post-rewrite)$/u;
 
 /** @throws {never} */

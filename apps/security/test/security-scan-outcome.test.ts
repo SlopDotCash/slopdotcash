@@ -205,12 +205,13 @@ describe('Matches and optional scripts (spec/security/admission.md, "A finished 
     const optional = inspectRepository({ files: [readme, script, pkg({ "db:setup": "sh scripts/setup-db.sh" })] });
     const kinds = [pkg({ postinstall: "sh scripts/setup-db.sh" }), pkg({ build: "sh scripts/setup-db.sh" })].map((manifest) => told(composed([readme, script, manifest], {}, {}).result).codes);
     const hook = told(composed([readme, { ...script, path: ".githooks/pre-commit" }], {}, {}).result).codes;
+    const configure = told(composed([readme, { ...script, path: "configure" }], {}, {}).result).codes;
     assert.deepStrictEqual(optional.visibilityGaps, []);
     assert.isTrue(optional.notes.some((note) => note.includes("https://example.invalid/tool.tgz")));
     assert.isTrue(new TextDecoder().decode(optional.inventory).includes("notes"));
     assert.strictEqual(inventoryBinds(jsonDocument(optional.inventory), jsonDocument(optional.inventory), { artifacts: [] }, []), true);
     assert.strictEqual(told(composed([readme, script], {}, {}).result).kind, "pass");
-    assert.deepStrictEqual([...kinds, hook], [["unverified-execution"], ["unverified-execution"], ["unverified-execution"]]);
+    assert.deepStrictEqual([...kinds, hook, configure], [["unverified-execution"], ["unverified-execution"], ["unverified-execution"], ["unverified-execution"]]);
   });
 });
 
