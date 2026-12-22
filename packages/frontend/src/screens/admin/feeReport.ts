@@ -46,15 +46,18 @@ function tokenLabel(address: string): string {
 
 /** @throws {never} */
 export function convertedAmount(network: string, targetToken: string, amount: string): string {
-  const chain = chainOf(network);
+  const chain = chainOf(network.trim().toLowerCase());
+  const token = targetToken.trim();
+  const value = amount.trim();
   const stablecoin = chain === undefined ? undefined : rewardNetwork(chain)?.stablecoin;
-  const reviewed = stablecoin !== undefined && (chain === "solana" ? stablecoin.address === targetToken : stablecoin.address.toLowerCase() === targetToken.toLowerCase());
-  return reviewed ? `${formatBaseUnits({ value: BigInt(amount), decimals: stablecoin.decimals })} ${stablecoin.symbol}` : `${amount} base units of ${tokenLabel(targetToken)}`;
+  const reviewed = stablecoin !== undefined && (chain === "solana" ? stablecoin.address === token : stablecoin.address.toLowerCase() === token.toLowerCase());
+  return reviewed ? `${formatBaseUnits({ value: BigInt(value), decimals: stablecoin.decimals })} ${stablecoin.symbol}` : `${value} base units of ${tokenLabel(token)}`;
 }
 
 /** @throws {never} */
 export function shortAddress(address: string): string {
-  return address.length > 13 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
+  const recorded = address.trim();
+  return recorded.length > 13 ? `${recorded.slice(0, 6)}…${recorded.slice(-4)}` : recorded;
 }
 
 /** @throws {never} */
