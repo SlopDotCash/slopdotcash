@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { AGENT_GUIDANCE, largestBoat, main, stoppedToDelete, suggestLimit, turboPassesChrome, withAgentBlock, withShellBlock } from "../cli.ts";
+import { findWorktree, readProject } from "../machine.ts";
 import type { RunRecord } from "../wire.ts";
 
 const GB = 1024 ** 3;
@@ -123,6 +124,28 @@ describe("withShellBlock", () => {
       const said = (shell: string, flag: string) => spawnSync(shell, [flag, `export PATH="${nvm}:$PATH"; pnpm run x`], { env, encoding: "utf8" }).stdout.trim();
       expect(shells.map(([shell, flag]) => said(shell!, flag!))).toEqual(shells.map(() => "shim run x"));
     } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("stats --write", () => {
+  it("carries a remote block that lives in package.json into the vibestack.json it writes, instead of shadowing it", async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-stats-"));
+    const cache = process.env.XDG_CACHE_HOME;
+    try {
+      const repo = path.join(home, "repo");
+      fs.mkdirSync(repo);
+      spawnSync("git", ["init", "-q"], { cwd: repo });
+      fs.writeFileSync(path.join(repo, "package.json"), JSON.stringify({ name: "app", vibestack: { remote: { memoryGb: 4, env: ["TOKEN"], commands: { check: { watch: true } } } } }));
+      process.env.XDG_CACHE_HOME = path.join(home, "cache");
+      const runs = path.join(home, "cache", "vibestack", "remote");
+      fs.mkdirSync(runs, { recursive: true });
+      fs.writeFileSync(path.join(runs, "runs.jsonl"), JSON.stringify({ repo: findWorktree(repo)!.repoKey, script: "check", argv: ["pnpm", "check"], outcome: "exited", peakBytes: 2 * GB, limitBytes: 8 * GB, durationMs: 1000, boxMemoryBytes: 16 * GB }) + "\n");
+      expect(await main(["stats", "--write"], repo)).toBe(0);
+      expect(readProject(repo)).toEqual({ memoryGb: 4, env: ["TOKEN"], commands: { check: { watch: true, memoryGb: 3 } } });
+    } finally {
+      if (cache === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = cache;
       fs.rmSync(home, { recursive: true, force: true });
     }
   });

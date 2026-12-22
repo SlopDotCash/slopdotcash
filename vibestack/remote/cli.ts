@@ -521,7 +521,13 @@ async function stats(args: string[], cwd: string): Promise<number> {
   if (write && worktree) {
     const file = path.join(worktree.path, "vibestack.json");
     const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown> : {};
-    const remote = (config.remote ?? {}) as Record<string, unknown>;
+    const packaged = (() => {
+      try {
+        const pkg = JSON.parse(fs.readFileSync(path.join(worktree.path, "package.json"), "utf8")) as { vibestack?: { remote?: unknown } };
+        return typeof pkg.vibestack?.remote === "object" && pkg.vibestack.remote !== null ? pkg.vibestack.remote : undefined;
+      } catch { return undefined; }
+    })();
+    const remote = (config.remote ?? packaged ?? {}) as Record<string, unknown>;
     const existing = (remote.commands ?? {}) as Record<string, Record<string, unknown>>;
     for (const [name, value] of Object.entries(commands)) existing[name] = { ...existing[name], ...value };
     config.remote = { ...remote, commands: existing };
