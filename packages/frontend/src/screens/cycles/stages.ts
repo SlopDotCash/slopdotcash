@@ -36,15 +36,19 @@ const lifecycles: Readonly<Record<CycleIndexEntry["state"], ReminderLifecycle>> 
   "wound-up": "WoundUp",
 };
 
+function recordedWord(value: string | undefined): string {
+  return (value ?? "").trim().toLowerCase();
+}
+
 /** @throws {never} */
 export function lifecycleOf({ record, view }: Pick<CycleFacts, "record" | "view">): Lifecycle {
-  return record?.state ?? (view?.cycle.status === "live" ? "live" : "closed");
+  return record ? (recordedWord(record.state) as Lifecycle) : recordedWord(view?.cycle.status) === "live" ? "live" : "closed";
 }
 
 function reminderInput({ record, view, capMinor, to, nowMs }: CycleFacts): ReminderInput {
-  const monthlyPool = (record?.kind ?? (view?.kind === "external-prize-share" ? "external-prize-share" : "monthly-pool")) === "monthly-pool";
-  const lifecycle: ReminderLifecycle = record ? lifecycles[record.state] : view?.cycle.status === "live" ? "LiveCycle" : "InReview";
-  const cap = record ? (parseBaseUnits(record.reward.capMinor) ?? 0n) : capMinor;
+  const monthlyPool = (record ? recordedWord(record.kind) : recordedWord(view?.kind) === "external-prize-share" ? "external-prize-share" : "monthly-pool") === "monthly-pool";
+  const lifecycle: ReminderLifecycle = record ? (lifecycles[recordedWord(record.state) as CycleIndexEntry["state"]] ?? "InReview") : recordedWord(view?.cycle.status) === "live" ? "LiveCycle" : "InReview";
+  const cap = record ? (parseBaseUnits(record.reward.capMinor.trim()) ?? 0n) : capMinor;
   return { monthlyPool, settled: (record?.settledAt ?? null) !== null, lifecycle, msSinceClose: nowMs - Date.parse(to), capPositive: cap > 0n };
 }
 
@@ -92,13 +96,13 @@ export function ownerCutoffMs(period: Period): number | undefined {
 export function shownCutoffMs({ period, servedCutoffAt }: Pick<CycleFacts, "period" | "servedCutoffAt">): number | undefined {
   const calendar = ownerCutoffMs(period);
   if (calendar === undefined || servedCutoffAt === undefined || servedCutoffAt === null) return calendar;
-  const served = Date.parse(servedCutoffAt);
+  const served = Date.parse(servedCutoffAt.trim());
   return Number.isFinite(served) ? served : calendar;
 }
 
 /** @throws {RangeError} */
 export function contributionWindowText(from: string, to: string): string {
-  return `${formatDate(from)}–${formatDate(new Date(Date.parse(to) - 1).toISOString())}`;
+  return `${formatDate(from.trim())}–${formatDate(new Date(Date.parse(to.trim()) - 1).toISOString())}`;
 }
 
 /** @throws {RangeError} */
@@ -107,17 +111,18 @@ export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<St
   const reviewClosed = record ? awaitingApproval(record, nowMs) : false;
   const cutoff = shownCutoffMs(facts);
   const lifecycle = lifecycleOf(facts);
-  const current = record?.state === "paid" || record?.state === "settlement-planned" ? 3 : record?.state === "payment-ready" || reviewClosed ? 2 : lifecycle === "live" ? 0 : 1;
+  const state = recordedWord(record?.state);
+  const current = state === "paid" || state === "settlement-planned" ? 3 : state === "payment-ready" || reviewClosed ? 2 : lifecycle === "live" ? 0 : 1;
   const second: Stage =
     cutoff !== undefined
       ? { label: "Owner changes", description: `${cutoff <= nowMs ? "Closed" : "Closes"} ${formatDateTime(new Date(cutoff).toISOString())}` }
-      : { label: "Review", description: record?.reviewEndsAt ? `${reviewClosed ? "Ended" : "Ends"} ${formatDate(record.reviewEndsAt)}` : "—" };
+      : { label: "Review", description: record?.reviewEndsAt ? `${reviewClosed ? "Ended" : "Ends"} ${formatDate(record.reviewEndsAt.trim())}` : "—" };
   return {
     current,
     stages: [
       { label: "Contribution", description: contributionWindowText(from, to) },
       second,
-      { label: "Approval", description: record?.approvedAt ? `Approved ${formatDate(record.approvedAt)}` : reviewClosed ? "Awaiting owner" : "—" },
+      { label: "Approval", description: record?.approvedAt ? `Approved ${formatDate(record.approvedAt.trim())}` : reviewClosed ? "Awaiting owner" : "—" },
       { label: "Payment", description: paymentDescription(facts) },
     ],
   };
@@ -125,12 +130,12 @@ export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<St
 
 /** @throws {never} */
 export function terminalMessage(record: CycleIndexEntry | undefined): string | undefined {
-  if (record?.kind === "external-prize-share") return "External prize · not paid by Slop";
-  if (record?.state === "wound-up") return "Vault returned · awards unfunded";
+  if (recordedWord(record?.kind) === "external-prize-share") return "External prize · not paid by Slop";
+  if (recordedWord(record?.state) === "wound-up") return "Vault returned · awards unfunded";
   return undefined;
 }
 
 /** @throws {never} */
 export function cycleTerminal(record: CycleIndexEntry | undefined): boolean {
-  return terminalMessage(record) !== undefined || record?.state === "closed-no-awards";
+  return terminalMessage(record) !== undefined || recordedWord(record?.state) === "closed-no-awards";
 }
