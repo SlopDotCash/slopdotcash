@@ -23,12 +23,18 @@ export function nextAddressChange(signal: AbortSignal): Promise<void> {
   });
 }
 
-const privateQuery = ["case", "submission", "intake", "points", "pointsDispute"] as const;
+const privateQuery = ["case", "submission", "intake", "points", "pointsdispute"] as const;
+
+const recordedText = (value: string) => value.trim();
+const recordedWord = (value: string) => value.trim().toLowerCase();
 
 /** @throws {never} */
 export function withoutPrivateQuery(search: string): string {
-  const query = new URLSearchParams(search);
-  for (const key of privateQuery) query.delete(key);
-  const rest = query.toString();
+  const kept = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(recordedText(search))) {
+    if ((privateQuery as ReadonlyArray<string>).includes(recordedWord(key))) continue;
+    kept.append(recordedText(key), value);
+  }
+  const rest = kept.toString();
   return rest === "" ? "" : `?${rest}`;
 }
