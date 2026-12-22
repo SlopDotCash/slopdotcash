@@ -39,7 +39,10 @@ const refusals: Readonly<Record<string, string>> = {
   bad_entries: "the picks could not be read",
 };
 
-export const refusedText = (refusal: string) => `Slop refused these picks: ${(Object.hasOwn(refusals, refusal) ? refusals[refusal] : undefined) ?? refusal.replaceAll("_", " ")}. Check them and submit again.`;
+export const refusedText = (refusal: string) => {
+  const recorded = refusal.trim().toLowerCase();
+  return `Slop refused these picks: ${(Object.hasOwn(refusals, recorded) ? refusals[recorded] : undefined) ?? recorded.replaceAll("_", " ")}. Check them and submit again.`;
+};
 
 export const dateOf = (seconds: number) => formatDate(new Date(seconds * 1000).toISOString());
 
@@ -48,7 +51,7 @@ export const amountOf = (pot: PrizePot, minor: string | bigint) => {
   return token === undefined || token.stablecoin ? formatAssetAmount(BigInt(minor), { network: pot.network, assetAddress: pot.token, assetDecimals: decimalsOf(pot) }) : `${formatBaseUnits({ value: BigInt(minor), decimals: token.decimals })} ${token.symbol}`;
 };
 
-export const ruleText = (pot: PrizePot) => (pot.rule === "split" ? "Split by merged work" : "Sponsor picks winners");
+export const ruleText = (pot: PrizePot) => (pot.rule.trim().toLowerCase() === "split" ? "Split by merged work" : "Sponsor picks winners");
 
 export const windowText = (pot: PrizePot, now: number) => (now < pot.windowEnd ? `Open until ${dateOf(pot.windowEnd)}` : "Window closed");
 
@@ -57,7 +60,7 @@ export const lockText = (pot: PrizePot) => `Locked until ${dateOf(pot.payoutDead
 export const stakeText = (pot: PrizePot) => `${amountOf(pot, pot.statedAmount)} on ${networkLabel(pot.network)}`;
 
 export function fundingText(pot: PrizePot): string | undefined {
-  if (pot.status !== "registered" || pot.chain?.funded === true) return undefined;
+  if (pot.status.trim().toLowerCase() !== "registered" || pot.chain?.funded === true) return undefined;
   if (pot.chain === undefined) return "Not funded yet";
   return `Not funded yet: ${amountOf(pot, pot.chain.totalDeposited)} of ${amountOf(pot, pot.statedAmount)}`;
 }
@@ -79,7 +82,7 @@ export const inReview = (pot: PrizePot, now: number) => {
 
 export const withdrawable = (pot: PrizePot, now: number) =>
   pot.chain !== undefined && BigInt(pot.chain.freeBalance) > 0n
-  && (now >= pot.windowEnd + backstopSeconds || (now >= pot.payoutDeadline && (pot.rule === "picks" || splitCommitted(pot))));
+  && (now >= pot.windowEnd + backstopSeconds || (now >= pot.payoutDeadline && (pot.rule.trim().toLowerCase() === "picks" || splitCommitted(pot))));
 
 export const missedText = (backstopAt: number) => `No split was proposed in time. The money stays locked until ${dateOf(backstopAt)}, then returns to the sponsor less 2%.`;
 
