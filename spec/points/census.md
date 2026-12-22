@@ -101,9 +101,12 @@ leaves out at most one hundred such items and then stops, because more than
 that is a change in GitHub's answers and not a bad record (operator decision,
 16 December 2026: one malformed item must not end a thirteen-hour run). A
 merged pull request whose accepted implementation cannot be read stays
-unresolved for the run, and an evidence artifact that stays unavailable leaves
-only its own category unverified and its pull request on the dirty list. A run that left any item out confirms,
-before its evidence is read, that every repository still resolves to the same
+unresolved for the run. That includes one GitHub refuses to answer for when it
+is asked alone, logged by node id and asked again by the next run; after ten of
+them the run stops, because more is an outage (operator decision, 22 December
+2026: one such pull request had ended two runs at the same step). An evidence artifact that stays unavailable leaves only its own
+category unverified and its pull request on the dirty list. A run that left
+any item out confirms, before its evidence is read, that every repository still resolves to the same
 node; a repository that does not stops the run. Strict mode is unchanged.
 
 For the exact Slop historical replay, GitHub Search can omit a merged
