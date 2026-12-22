@@ -94,25 +94,28 @@ export interface TreasuryReport extends Omit<Report, "month"> {
 
 /** @throws {RangeError} */
 function month(text: string, field: string): Period {
-  const found = parsePeriod(text);
+  const found = parsePeriod(text.trim());
   if (found === undefined) throw new RangeError(`${field} must be a month written YYYY-MM`);
   return found;
 }
 
 /** @throws {RangeError} */
 function micro(text: string, field: string): number {
-  const value = baseUnits.test(text) ? Number(text) : Number.NaN;
+  const recorded = text.trim();
+  const value = baseUnits.test(recorded) ? Number(recorded) : Number.NaN;
   if (!Number.isSafeInteger(value)) throw new RangeError(`${field} must be a whole number of base units below 2^53`);
   return value;
 }
 
 /** @throws {never} */
 function walletKey(address: string): string {
-  return /^0x/iu.test(address) ? address.toLowerCase() : address;
+  const recorded = address.trim();
+  return /^0x/iu.test(recorded) ? recorded.toLowerCase() : recorded;
 }
 
 /** @throws {never} */
-function isValidWallet(address: string): boolean {
+function isValidWallet(raw: string): boolean {
+  const address = raw.trim();
   if (evmWallet.test(address)) return true;
   if (!solanaWallet.test(address)) return false;
   let value = 0n;
@@ -136,8 +139,54 @@ export function reportMonth(text: string): Period {
 }
 
 /** @throws {Error} */
+const recordedValue = (value: unknown): unknown => (typeof value === "string" ? value.trim() : value);
+const recordedList = (value: unknown): unknown => (Array.isArray(value) ? value.map(recordedValue) : value);
+const recordedSlug = (value: unknown): unknown => (typeof value === "string" ? value.trim().toLowerCase() : value);
+
+function recordedRegistry(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null) return raw;
+  const file = raw as Record<string, unknown>;
+  return {
+    ...file,
+    schemaVersion: recordedValue(file.schemaVersion),
+    firstMonth: recordedValue(file.firstMonth),
+    treasury: recordedList(file.treasury),
+    teamWallets: recordedList(file.teamWallets),
+    pools: Array.isArray(file.pools)
+      ? file.pools.map((pool) => {
+          if (typeof pool !== "object" || pool === null) return pool;
+          const recorded = pool as Record<string, unknown>;
+          return {
+            ...recorded,
+            projectId: recordedSlug(recorded.projectId),
+            basis: typeof recorded.basis === "string" ? recorded.basis.trim().toLowerCase().replace(/[ _]/gu, "-") : recorded.basis,
+            fromMonth: recordedValue(recorded.fromMonth),
+            throughMonth: recordedValue(recorded.throughMonth),
+            insiders: recordedList(recorded.insiders),
+          };
+        })
+      : file.pools,
+  };
+}
+
+function recordedPoolFunding(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null) return raw;
+  const file = raw as Record<string, unknown>;
+  return {
+    ...file,
+    schema: typeof file.schema === "string" ? file.schema.trim().toLowerCase() : file.schema,
+    projects: Array.isArray(file.projects)
+      ? file.projects.map((project) => {
+          if (typeof project !== "object" || project === null) return project;
+          const recorded = project as Record<string, unknown>;
+          return { ...recorded, projectId: recordedSlug(recorded.projectId) };
+        })
+      : file.projects,
+  };
+}
+
 export function parseTreasuryRegistry(raw: unknown): Registry {
-  const file = Schema.decodeUnknownSync(RegistryFile)(raw);
+  const file = Schema.decodeUnknownSync(RegistryFile)(recordedRegistry(raw));
   const pools = file.pools.map((pool) => {
     if (!projectId.test(pool.projectId)) throw new RangeError(`pool ${pool.projectId} is not a project id`);
     const fromMonth = month(pool.fromMonth, `pool ${pool.projectId} fromMonth`);
@@ -156,7 +205,7 @@ export function parseTreasuryRegistry(raw: unknown): Registry {
 
 /** @throws {Error} */
 export function reportProjects(registry: Registry, poolFunding: unknown): readonly string[] {
-  const funded = Schema.decodeUnknownSync(PoolFundingFile)(poolFunding).projects.map((project) => project.projectId).filter((id) => projectId.test(id));
+  const funded = Schema.decodeUnknownSync(PoolFundingFile)(recordedPoolFunding(poolFunding)).projects.map((project) => project.projectId).filter((id) => projectId.test(id));
   const projects = [...new Set([...registry.pools.map((pool) => pool.project), ...funded])].sort();
   if (projects.length > maxReportProjects) throw new RangeError(`more than ${maxReportProjects} projects to read`);
   return projects;
