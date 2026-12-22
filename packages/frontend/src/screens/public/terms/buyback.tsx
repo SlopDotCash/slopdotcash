@@ -4,7 +4,7 @@ import type { TermsPage } from "./terms.ts";
 
 export const buyback: TermsPage = {
   title: "SLOP buyback",
-  stamp: "Counts fees received since 12 November 2026. Purchase minimum approved 6 December 2026. Half of fee income and half burned, reaffirmed 14 December 2026",
+  stamp: "On since 22 December 2026, starting with fees on Robinhood Chain. A purchase waits until enough fees have come in. Counts fees received since 12 November 2026. Purchase minimum approved 6 December 2026. Half of fee income and half burned, reaffirmed 14 December 2026",
   body: (
     <>
       <h2>What it is</h2>
