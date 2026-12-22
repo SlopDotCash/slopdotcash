@@ -1,0 +1,238 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("anchor programs discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers Anchor program crates under programs", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-"));
+    try {
+      for (const prog of ["one", "two"]) {
+        fs.mkdirSync(path.join(root, "programs", prog, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "programs", prog, "src", "lib.rs"), "pub fn run() {}\n");
+      }
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[programs.localnet]\none = \"11111111111111111111111111111111\"\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.rmSync(path.join(root, "Anchor.toml"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers program crates declared in Anchor.toml [workspace] members outside programs", () => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-declared-"));
+    const root = path.join(parent, "project");
+    try {
+      for (const rel of ["programs/one", "programs/excluded", "other_place/my_program", "crates/extra"]) {
+        fs.mkdirSync(path.join(root, rel, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, rel, "src", "lib.rs"), "pub fn run() {}\n");
+      }
+      fs.mkdirSync(path.join(parent, "escape", "src"), { recursive: true });
+      fs.writeFileSync(path.join(parent, "escape", "src", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(
+        path.join(root, "Anchor.toml"),
+        "[programs.localnet]\nmy_program = \"11111111111111111111111111111111\"\n" +
+          "[workspace]\nmembers = [\"programs/*\", \"other_place/my_program\", \"crates/extra\", \"../escape\"]\n" +
+          "exclude = [\"programs/excluded\"]\n",
+      );
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers a symlinked program directory under programs", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-link-"));
+    try {
+      fs.mkdirSync(path.join(root, "shared", "linked", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "shared", "linked", "src", "lib.rs"), "pub fn run() {}\n");
+      fs.mkdirSync(path.join(root, "programs"), { recursive: true });
+      fs.symlinkSync(path.join(root, "shared", "linked"), path.join(root, "programs", "linked"), "dir");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[programs.localnet]\nlinked = \"11111111111111111111111111111111\"\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads a custom [lib] path, excludes exactly, and still enumerates programs for a malformed Anchor.toml", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-lib-"));
+    try {
+      fs.mkdirSync(path.join(root, "programs", "custom", "entry"), { recursive: true });
+      fs.writeFileSync(path.join(root, "programs", "custom", "entry", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "programs", "custom", "Cargo.toml"), "[lib]\npath = \"entry/lib.rs\"\n");
+      for (const rel of ["crates/parent", "crates/parent/nested"]) {
+        fs.mkdirSync(path.join(root, rel, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, rel, "src", "lib.rs"), "pub fn run() {}\n");
+      }
+      fs.writeFileSync(
+        path.join(root, "Anchor.toml"),
+        "[workspace]\nmembers = [\".\", \"crates/parent\", \"crates/parent/nested\"]\nexclude = [\"crates/parent\"]\n",
+      );
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "this is [not valid toml\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("does not scan a symlinked program directory pointing outside the root", () => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-escape-"));
+    const root = path.join(parent, "project");
+    try {
+      fs.mkdirSync(path.join(parent, "outside", "src"), { recursive: true });
+      fs.writeFileSync(path.join(parent, "outside", "src", "lib.rs"), "pub fn run() {}\n");
+      fs.mkdirSync(path.join(root, "programs", "inside", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "programs", "inside", "src", "lib.rs"), "pub fn run() {}\n");
+      fs.symlinkSync(path.join(parent, "outside"), path.join(root, "programs", "escape"), "dir");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[programs.localnet]\nescape = \"11111111111111111111111111111111\"\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
+  it("scans a root crate custom [lib] path for '.' and './' workspace members", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-root-lib-"));
+    try {
+      fs.mkdirSync(path.join(root, "entry"), { recursive: true });
+      fs.writeFileSync(path.join(root, "entry", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "Cargo.toml"), "[lib]\npath = \"entry/lib.rs\"\n");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\".\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\"./\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\"./\"]\nexclude = [\"./\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("audits a root-level library file and a commented multiline root member", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-root-file-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-root-outside-"));
+    try {
+      fs.writeFileSync(path.join(root, "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "Cargo.toml"), "[package]\nname = \"program\"\n[lib]\npath = \"lib.rs\"\n");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\".\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.mkdirSync(path.join(root, "entry"), { recursive: true });
+      fs.writeFileSync(path.join(root, "entry", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "Cargo.toml"), "[package]\nname = \"program\"\n[lib]\npath = \"entry/lib.rs\"\n");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\n  \"./\" # root crate\n]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(outside, "lib.rs"), "pub fn run() {}\n");
+      fs.rmSync(path.join(root, "lib.rs"));
+      fs.symlinkSync(path.join(outside, "lib.rs"), path.join(root, "lib.rs"));
+      fs.writeFileSync(path.join(root, "Cargo.toml"), "[lib]\npath = \"lib.rs\"\n");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\".\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+  it("honours a commented workspace header and non-canonical exclude spellings", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-commented-"));
+    try {
+      fs.mkdirSync(path.join(root, "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "src", "lib.rs"), "pub fn root() {}\n");
+      fs.mkdirSync(path.join(root, "programs", "excluded", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "programs", "excluded", "src", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace] # anchor workspace\nmembers = [\"./\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace] # ws\nmembers = [\".\"]\nexclude = [\"./\", \"programs//excluded\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nexclude = [\"programs/./excluded\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads a quoted workspace header and quoted members and exclude keys", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-quoted-"));
+    try {
+      fs.mkdirSync(path.join(root, "crates", "extra", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "crates", "extra", "src", "lib.rs"), "pub fn run() {}\n");
+      fs.mkdirSync(path.join(root, "crates", "skip", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "crates", "skip", "src", "lib.rs"), "pub fn run() {}\n");
+      fs.mkdirSync(path.join(root, "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "src", "lib.rs"), "pub fn root() {}\n");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), '["workspace"]\n"members" = ["crates/extra", "crates/skip", "."]\n\'exclude\' = ["crates/skip"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "['workspace'] # ws\n'members' = [\".\", \"crates/extra\"]\n\"exclude\" = [\".\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("ignores a root member spelled only inside a comment", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-comment-root-"));
+    try {
+      fs.mkdirSync(path.join(root, "entry"), { recursive: true });
+      fs.writeFileSync(path.join(root, "entry", "lib.rs"), "pub fn root() {}\n");
+      fs.writeFileSync(path.join(root, "Cargo.toml"), "[lib]\npath = \"entry/lib.rs\"\n");
+      fs.mkdirSync(path.join(root, "programs", "one", "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "programs", "one", "src", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\n  \"programs/one\", # \"./\" is not a member\n]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\"./\", \"programs/one\"]\nexclude = [\n  \"programs/one\", # \"./\" is not excluded\n]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads an inline or dotted lib path and ignores a src regular file", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-inline-lib-"));
+    try {
+      fs.mkdirSync(path.join(root, "programs", "one", "entry"), { recursive: true });
+      fs.writeFileSync(path.join(root, "programs", "one", "entry", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "programs", "one", "Cargo.toml"), "lib = { path = \"entry/lib.rs\" }\n[package]\nname = \"one\"\n");
+      fs.mkdirSync(path.join(root, "programs", "two", "entry"), { recursive: true });
+      fs.writeFileSync(path.join(root, "programs", "two", "entry", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "programs", "two", "Cargo.toml"), "lib.path = \"entry/lib.rs\"\n[package]\nname = \"two\"\n");
+      fs.mkdirSync(path.join(root, "programs", "three"), { recursive: true });
+      fs.writeFileSync(path.join(root, "programs", "three", "src"), "pub fn not_a_dir() {}\n");
+      fs.mkdirSync(path.join(root, "programs", "four", "entry"), { recursive: true });
+      fs.writeFileSync(path.join(root, "programs", "four", "entry", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "programs", "four", "Cargo.toml"), "[package]\nname = \"four\"\n[dependencies]\nlib = { path = \"entry/lib.rs\" }\n");
+      fs.mkdirSync(path.join(root, "programs", "five", "entry"), { recursive: true });
+      fs.writeFileSync(path.join(root, "programs", "five", "entry", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "programs", "five", "Cargo.toml"), "[package]\nname = \"five\"\nlib = { path = \"entry/lib.rs\" }\n");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\"programs/one\", \"programs/two\", \"programs/three\", \"programs/four\", \"programs/five\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("honours an exclude glob that expansion alone cannot expand", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-exclude-glob-"));
+    try {
+      for (const prog of ["one", "skipme"]) {
+        fs.mkdirSync(path.join(root, "programs", prog, "src"), { recursive: true });
+        fs.writeFileSync(path.join(root, "programs", prog, "src", "lib.rs"), "pub fn run() {}\n");
+      }
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\"programs/*\"]\nexclude = [\"programs/skip*\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\"programs/*\"]\nexclude = [\"programs/**\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not double-scan a custom lib dir nested inside src", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-anchor-nested-lib-"));
+    try {
+      fs.mkdirSync(path.join(root, "programs", "one", "src", "nested"), { recursive: true });
+      fs.writeFileSync(path.join(root, "programs", "one", "src", "lib.rs"), "pub fn run() {}\n");
+      fs.writeFileSync(path.join(root, "programs", "one", "src", "nested", "lib.rs"), "pub fn nested() {}\n");
+      fs.writeFileSync(path.join(root, "programs", "one", "Cargo.toml"), "[lib]\npath = \"src/nested/lib.rs\"\n");
+      fs.writeFileSync(path.join(root, "Anchor.toml"), "[workspace]\nmembers = [\"programs/one\"]\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
