@@ -135,15 +135,16 @@ export function reportCase(caseId: string): string | undefined {
 
 /** @throws {never} */
 export function feeRepository(route: FeeRoute, boot: RegistryBoot): FeeRepository | undefined {
-  const named = `${route.owner}/${route.repo}`.toLowerCase();
+  const named = `${route.owner.trim()}/${route.repo.trim()}`.toLowerCase();
   const project: RegistryProject | undefined = findHistoricalProjectByRepositoryId(boot, named);
   const repositories = Array.isArray(project?.repositories) ? project.repositories.map(recordOf) : [];
-  const index = repositories.findIndex((repository) => [repository?.id, ...(Array.isArray(repository?.aliases) ? (repository.aliases as ReadonlyArray<unknown>) : [])].some((name) => typeof name === "string" && name.toLowerCase() === named));
+  const index = repositories.findIndex((repository) => [repository?.id, ...(Array.isArray(repository?.aliases) ? (repository.aliases as ReadonlyArray<unknown>) : [])].some((name) => typeof name === "string" && name.trim().toLowerCase() === named));
   const repository = repositories[index];
   if (project === undefined || repository === undefined) return undefined;
-  const repositoryId = index === 0 ? recordOf(project.authority)?.repositoryId : repository.githubId;
+  const recordedId = index === 0 ? recordOf(project.authority)?.repositoryId : repository.githubId;
+  const repositoryId = typeof recordedId === "string" ? recordedId.trim() : recordedId;
   if (typeof repositoryId !== "string" || !repositoryIdPattern.test(repositoryId)) return undefined;
-  return { projectName: text(project.name), projectSlug: text(project.slug), repository: text(repository.id), repositoryId };
+  return { projectName: text(project.name), projectSlug: text(project.slug), repository: text(repository.id).trim(), repositoryId };
 }
 
 /** @throws {never} */
