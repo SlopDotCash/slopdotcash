@@ -3,7 +3,8 @@ import { isNetworkKey, NETWORKS } from "@repo/settlement/kernels/networks";
 import { mainnet, mainnetExecution, reviewedActivation } from "../../gen/settlement__signer.ts";
 
 /** @throws {never} */
-export function networkPays(network: string): boolean {
+export function networkPays(rawNetwork: string): boolean {
+  const network = rawNetwork.trim().toLowerCase().replace(/[ _]/gu, "-");
   if (!isNetworkKey(network)) return false;
   const service = NETWORKS[network].service;
   return !mainnet(service) || mainnetExecution(reviewedActivation, service);
