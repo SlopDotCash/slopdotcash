@@ -105,7 +105,8 @@ export function unratifiedMergeScoreThirds(mergedAt: number): number {
 
 /** @throws {never} */
 //@ pure
-export function legacyCapReached(usage: CapUsage, category: LegacyCategory, points: number): boolean {
+export function legacyCapReached(usage: CapUsage, raw: LegacyCategory, points: number): boolean {
+  const category = raw.trim().toLowerCase();
   return category === "resolved-issue" ? usage.resolvedIssues >= resolvedIssueCap
     : category === "material-test-change" ? usage.materialTestChanges >= materialTestChangeCap
     : category === "evidence" ? usage.evidencePoints + points > evidencePointCap
@@ -124,7 +125,7 @@ export function legacyAward(usage: CapUsage, category: LegacyCategory, points: n
   //@ ensures \result.usage.materialTestChanges <= materialTestChangeCap || \result.usage.materialTestChanges === usage.materialTestChanges
   //@ ensures \result.usage.substantiveReviews <= substantiveReviewCap || \result.usage.substantiveReviews === usage.substantiveReviews
   if (legacyCapReached(usage, category, points)) return { scored: false, points: 0, usage: usage };
-  switch (category) {
+  switch (category.trim().toLowerCase()) {
     case "merged-pull-request":
       return {
         scored: true,
@@ -145,6 +146,8 @@ export function legacyAward(usage: CapUsage, category: LegacyCategory, points: n
       return { scored: true, points: points, usage: { ...usage, substantiveReviews: usage.substantiveReviews + 1 } };
     case "evaluated-contribution":
       return { scored: true, points: points, usage: { ...usage, evaluatedContributions: usage.evaluatedContributions + 1 } };
+    default:
+      return { scored: false, points: 0, usage: usage };
   }
 }
 
@@ -154,8 +157,8 @@ export function isLowerHexDigit(code: number): boolean {
 }
 
 /** @throws {never} */
-export function isValueDecisionSourceId(text: string): boolean {
-  //@ ensures \result ==> text.length === 70
+export function isValueDecisionSourceId(raw: string): boolean {
+  const text = raw.trim().toLowerCase();
   if (text.length !== 70 || !text.startsWith("value:")) return false;
   let i = 6;
   while (i < 70) {
@@ -172,18 +175,19 @@ export function v2EventPoints(event: V2Event): V2Points {
   //@ ensures \result.kind === "scored" && event.category !== "merged-pull-request" ==> \result.points >= 10
   //@ ensures \result.kind === "scored" && \result.points === 0 ==> event.category === "merged-pull-request"
   //@ ensures (event.category === "resolved-issue" || event.category === "material-test-change" || event.category === "evidence") ==> \result.kind === "skipped"
-  if (event.category === "resolved-issue" || event.category === "material-test-change" || event.category === "evidence") {
+  const category = event.category.trim().toLowerCase();
+  if (category === "resolved-issue" || category === "material-test-change" || category === "evidence") {
     return { kind: "skipped" };
   }
   const points = event.suppliedPoints >= 0
     ? event.suppliedPoints
-    : event.category === "merged-pull-request"
+    : category === "merged-pull-request"
       ? 10 * unratifiedMergeScoreThirds(event.occurredAt)
-      : event.category === "substantive-review"
+      : category === "substantive-review"
         ? firstReviewPoints
         : 10 * Math.max(1, event.eventThirds);
-  const assessedZero = points === 0 && event.category === "merged-pull-request" && isValueDecisionSourceId(event.scoreDecisionSourceId);
-  if (event.category !== "merged-pull-request" && points % 10 !== 0) return { kind: "invalid" };
+  const assessedZero = points === 0 && category === "merged-pull-request" && isValueDecisionSourceId(event.scoreDecisionSourceId);
+  if (category !== "merged-pull-request" && points % 10 !== 0) return { kind: "invalid" };
   if (points < 0 || (points === 0 && !assessedZero)) return { kind: "invalid" };
   return { kind: "scored", points: points };
 }
@@ -191,7 +195,7 @@ export function v2EventPoints(event: V2Event): V2Points {
 /** @throws {never} */
 export function changedAcceptedOutcome(state: string, reviewedCommit: string, mergedHead: string): boolean {
   //@ ensures \result ==> state === "CHANGES_REQUESTED" && reviewedCommit.length > 0
-  return state === "CHANGES_REQUESTED" && reviewedCommit.length > 0 && reviewedCommit.toLowerCase() !== mergedHead.toLowerCase();
+  return state.trim().toUpperCase() === "CHANGES_REQUESTED" && reviewedCommit.trim().length > 0 && reviewedCommit.trim().toLowerCase() !== mergedHead.trim().toLowerCase();
 }
 
 /** @throws {never} */
@@ -229,11 +233,14 @@ export function qualifiesResolvedIssue(issue: ResolvedIssue): boolean {
 
 /** @throws {never} */
 export function isTestDirectoryName(name: string): boolean {
-  return name === "__tests__" || name === "test" || name === "tests" || name === "spec" || name === "specs" || name === "e2e";
+  const recorded = name.trim().toLowerCase();
+  return recorded === "__tests__" || recorded === "test" || recorded === "tests" || recorded === "spec" || recorded === "specs" || recorded === "e2e";
 }
 
 /** @throws {never} */
-export function hasDirectory(path: string, name: string): boolean {
+export function hasDirectory(rawPath: string, rawName: string): boolean {
+  const path = rawPath.trim().toLowerCase();
+  const name = rawName.trim().toLowerCase();
   return path.startsWith(name + "/") || path.includes("/" + name + "/");
 }
 
@@ -270,7 +277,8 @@ export function extensionDot(path: string): number {
 }
 
 /** @throws {never} */
-export function isTestNameStem(stem: string): boolean {
+export function isTestNameStem(raw: string): boolean {
+  const stem = raw.trim().toLowerCase();
   const marker = stem.endsWith("test") || stem.endsWith("spec");
   if (!marker) return false;
   if (stem.length === 4) return true;
@@ -280,7 +288,7 @@ export function isTestNameStem(stem: string): boolean {
 
 /** @throws {never} */
 export function isRecognizedTestFile(path: string): boolean {
-  const normalized = path.toLowerCase();
+  const normalized = path.trim().toLowerCase();
   if (hasDirectory(normalized, "__snapshots__") || hasDirectory(normalized, "fixtures") || hasDirectory(normalized, "testdata")) {
     return false;
   }
