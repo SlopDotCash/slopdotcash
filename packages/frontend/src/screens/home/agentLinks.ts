@@ -49,38 +49,34 @@ export interface AgentLink {
 const isAgentName = (name: string): name is AgentName => Object.hasOwn(launchers, name);
 
 function payloadValue(payload: AgentPayload, prompt: string, skill: string): string {
-  switch (payload) {
-    case "PromptPayload":
-      return prompt;
-    case "SkillPayload":
-      return skill;
-    case "LaunchOnly":
+  switch (payload.trim().toLowerCase()) {
+    case "promptpayload":
+      return prompt.trim();
+    case "skillpayload":
+      return skill.trim();
+    default:
       return "";
-    default: {
-      const _exhaustive: never = payload;
-      return _exhaustive;
-    }
   }
 }
 
 /** @throws {never} */
 export function siteOrigin(origin: string): string {
-  return origin.replace(/\/$/u, "");
+  return origin.trim().replace(/\/+$/u, "");
 }
 
 /** @throws {never} */
 export function bootstrapPrompt(origin: string, skillPath: string = siteSkillPath): string {
-  return `Read ${siteOrigin(origin)}${skillPath} and follow it.`;
+  return `Read ${siteOrigin(origin)}${skillPath.trim()} and follow it.`;
 }
 
 /** @throws {never} */
 export function projectSkillPath(slug: string): string {
-  return `/projects/${encodeLinkValue(slug)}/SKILL.md`;
+  return `/projects/${encodeLinkValue(slug.trim())}/SKILL.md`;
 }
 
 /** @throws {never} */
 export function agentLinks(prompt: string, origin: string, skillPath: string = siteSkillPath): AgentLink[] {
-  const skill = `${siteOrigin(origin)}${skillPath}`;
+  const skill = `${siteOrigin(origin)}${skillPath.trim()}`;
   return agentShortcuts.flatMap((shortcut) =>
     isAgentName(shortcut.agent) ? [{ agent: shortcut.agent, href: launchers[shortcut.agent](payloadValue(shortcut.payload, prompt, skill)), newTab: opensNewTab(shortcut) }] : [],
   );
