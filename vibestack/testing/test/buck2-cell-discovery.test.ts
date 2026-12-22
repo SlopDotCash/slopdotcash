@@ -1,0 +1,229 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("buck2 cell discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers Buck2 cells declared in .buckconfig", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck-"));
+    try {
+      for (const dir of ["libs/one", "libs/two", "libs/old", "libs/other", "libs/hash#dir", "libs/semi;dir", "libs/project"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "VALUE = 1\n");
+      }
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  one = libs/one\n  two = libs/two\n  # old = libs/old\n\n[parser]\n  target_platform_detector_spec = target:root//...\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, ".buckconfig"), '[cells] ; declared cells\n  one = "libs/one"\n  hash = libs/hash#dir\n  semi = "libs/semi;dir"\n  two = libs/two # trailing comment\n[project]\n  proj = libs/project\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(4);
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  one = libs/one\n  two = libs/two\n");
+      fs.writeFileSync(path.join(root, ".buckconfig.local"), "[cells] # local overrides\n  one = libs/other\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.rmSync(path.join(root, ".buckconfig.local"));
+      fs.rmSync(path.join(root, ".buckconfig"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads .buckconfig.d fragments, spaced paths, and glued section comments", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-frag-"));
+    try {
+      for (const dir of ["libs/one", "my cell/path", "libs/frag", "libs/other"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "VALUE = 1\n");
+      }
+      fs.mkdirSync(path.join(root, ".buckconfig.d"), { recursive: true });
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells];declared\n  one = libs/one\n  spaced = my cell/path\n  alias = libs/one\n");
+      fs.writeFileSync(path.join(root, ".buckconfig.d", "10-extra"), "[cells]\n  frag = libs/frag\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(root, ".buckconfig.local"), "[cells]\n  one = ${other}/one\n  alias = ${other}/one\n  spaced = libs/ot\\\nher\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, ".buckconfig.local"), "[cells]\n  spaced =\n  frag = \"\"\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("discovers a root cell declared as '.' or './'", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck-root-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "top.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  root = .\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  root = ./\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.rmSync(path.join(root, ".buckconfig"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads a spaced cells header and a dotted cell name", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-spaced-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[ cells ]\n  my.lib = libs/one\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("orders fragments lexicographically and continues after an odd run of backslashes", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-fragments-"));
+    try {
+      for (const [dir, count] of [["libs/one", 1], ["libs/two", 2], ["a/b", 1]] as const) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        for (let i = 0; i < count; i++) fs.writeFileSync(path.join(root, dir, `mod${i}.py`), "VALUE = 1\n");
+      }
+      fs.mkdirSync(path.join(root, ".buckconfig.d"), { recursive: true });
+      fs.writeFileSync(path.join(root, ".buckconfig.d", "2-cells"), "[cells]\n  lib = libs/one\n");
+      fs.writeFileSync(path.join(root, ".buckconfig.d", "10-cells"), "[cells]\n  lib = libs/two\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, ".buckconfig.d"), { recursive: true, force: true });
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  lib = a\\\\\\\n    b\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("gives .buckconfig precedence over fragments and reads fragments in subdirectories", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-precedence-"));
+    try {
+      for (const [dir, count] of [["libs/one", 1], ["libs/frag", 2], ["libs/sub", 3]] as const) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        for (let i = 0; i < count; i++) fs.writeFileSync(path.join(root, dir, `mod${i}.py`), "VALUE = 1\n");
+      }
+      fs.mkdirSync(path.join(root, ".buckconfig.d", "sub"), { recursive: true });
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  lib = libs/one\n");
+      fs.writeFileSync(path.join(root, ".buckconfig.d", "10-x"), "[cells]\n  lib = libs/frag\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, ".buckconfig"));
+      fs.writeFileSync(path.join(root, ".buckconfig.d", "sub", "10-x"), "[cells]\n  deep = libs/sub\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(5);
+      fs.writeFileSync(path.join(root, ".buckconfig.local"), "[cells]\n  lib = libs/one\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(4);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("skips symlinked .buckconfig.d fragments and reads any-name fragments in subdirectories", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-frag-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-frag-outside-"));
+    try {
+      for (const [dir, count] of [["libs/one", 1], ["libs/two", 2]] as const) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        for (let i = 0; i < count; i++) fs.writeFileSync(path.join(root, dir, `mod${i}.py`), "VALUE = 1\n");
+      }
+      fs.mkdirSync(path.join(root, ".buckconfig.d"), { recursive: true });
+      fs.writeFileSync(path.join(outside, "frag"), "[cells]\n  lib = libs/two\n");
+      fs.symlinkSync(path.join(outside, "frag"), path.join(root, ".buckconfig.d", "10-x"));
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  one = libs/one\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, ".buckconfig.d", "10-x"));
+      fs.writeFileSync(path.join(root, "frag-inside"), "[cells]\n  lib = libs/two\n");
+      fs.symlinkSync(path.join(root, "frag-inside"), path.join(root, ".buckconfig.d", "10-x"));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.rmSync(path.join(root, ".buckconfig.d", "10-x"));
+      fs.mkdirSync(path.join(root, ".buckconfig.d", "sub"), { recursive: true });
+      fs.writeFileSync(path.join(root, ".buckconfig.d", "sub", "20-y"), "[cells]\n  lib = libs/two\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+  it("does not scan a cell symlinked outside the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-outside-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(outside, "secret.py"), "VALUE = 1\n");
+      fs.symlinkSync(outside, path.join(root, "libs", "linked"), "dir");
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  one = libs/one\n  linked = libs/linked\n  escape = ../outside\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+  it("merges a repeated [cells] section and bounds fragment recursion", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-repeat-"));
+    try {
+      for (const dir of ["libs/one", "libs/two"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "VALUE = 1\n");
+      }
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\n  one = libs/one\n[project]\n  x = y\n[cells]\n  two = libs/two\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.mkdirSync(path.join(root, ".buckconfig.d"), { recursive: true });
+      fs.symlinkSync(path.join(root, ".buckconfig.d"), path.join(root, ".buckconfig.d", "loop"), "dir");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      let deep = path.join(root, ".buckconfig.d");
+      for (let i = 0; i < 40; i++) { deep = path.join(deep, "d"); fs.mkdirSync(deep); }
+      fs.writeFileSync(path.join(deep, "10-deep"), "[cells]\n  one = libs/two\n");
+      fs.rmSync(path.join(root, ".buckconfig"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers a legacy [repositories] cell when no [cells] section exists, and [cells] wins when both exist", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-repos-"));
+    try {
+      for (const pkg of ["one", "two"]) {
+        fs.mkdirSync(path.join(root, "libs", pkg), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", pkg, "mod.py"), "VALUE = 1\n");
+      }
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[repositories]\n  one = libs/one\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[repositories]\n  one = libs/one\n[cells]\n  two = libs/two\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers a cell declared through a config include, and bounds include cycles and escapes", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-include-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs/one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs/one/mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "cells.inc"), "[cells]\n  one = libs/one\n");
+      fs.writeFileSync(path.join(root, ".buckconfig"), "<file:cells.inc>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, ".buckconfig"), "<?file:cells.inc>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "cells.inc"), "<file:cells.inc>\n[cells]\n  one = libs/one\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, ".buckconfig"), "<file:../outside.inc>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(path.join(root, ".buckconfig"), "<?file:missing.inc>\n[cells]\n  one = libs/one\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("joins a continuation backslash followed by trailing spaces after a continuation", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-buck2-continuation-ws-"));
+    try {
+      fs.writeFileSync(path.join(root, "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, ".buckconfig"), "[cells]\nroot = \\  \n  .\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.mkdirSync(path.join(root, "libs/one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs/one/mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "cells.inc"), "[cells]\none = libs/one\n");
+      fs.writeFileSync(path.join(root, ".buckconfig"), "<file:cells.\\  \n  inc>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+});
