@@ -327,6 +327,13 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     })
   })
 
+  it.effect('A send on a network whose priority fee is zero reads back from its signed bytes with every field it was signed with (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row")', () => effect {
+    const key = evmKey(`0x${"1".repeat(64)}`)
+    if (key === undefined) return try die(new Error("the test key is malformed"))
+    const sent = unsignedType2({ chainId: 4663, nonce: 0, to: `0x${"2".repeat(40)}`, data: "0x", value: 0n, gas: 100_000n, maxFeePerGas: 24_048_000n, maxPriorityFeePerGas: 0n }).transaction
+    try same(parsedType2(try promise(() => key.sign(sent))), { ...sent, to: sent.to.toLowerCase() })
+  })
+
   it.effect('A replacement whose 25% step would pass the per-gas ceiling left of the transaction ceiling is signed at that ceiling while it still raises the fee by 10% (spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"; spec/settlement/feeReplacement.md, "Each step raises both fee fields by at least 10% and at most 25%, within three times the original and the absolute ceiling")', () => effect {
     const chains = try Chains
     const { chain, token } = chains.ethereum
