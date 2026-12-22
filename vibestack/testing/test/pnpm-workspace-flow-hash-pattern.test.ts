@@ -1,0 +1,141 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { readPnpmWorkspaceDirs } from "../../emulate/registry.ts";
+
+describe("pnpm workspace flow hash pattern (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("keeps a hash and decoded escapes inside quoted flow patterns", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-flow-hash-"));
+    try {
+      for (const dir of ["packages/#shared/one", 'packages/a"b', "packages/it's", "packages/two"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages: ["packages/#shared/*", "packages/a\\"b", \'packages/it\'\'s\', packages/two] # the real comment\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/#shared/one", 'packages/a"b', "packages/it's", "packages/two"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("keeps a comma after an escaped single quote and refuses the whole list on an out-of-range code point escape", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-flow-quote-"));
+    try {
+      for (const dir of ["packages/it',x", "packages/two"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages: [\'packages/it\'\',x\']\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/it',x"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages: ["packages/\\U00110000x", packages/two]\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads an unquoted glob class, recovers an unterminated flow, and refuses nested, repeated and badly escaped packages", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-flow-recover-"));
+    try {
+      for (const dir of ["packages/a", "packages/b", "packages/two", "packages/three", "packages/four", "nested/ghost", "packages/{literal"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages: [packages/[ab], packages/two]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/a", "packages/b", "packages/two"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages: [packages/two, packages/three\nother: true\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/three", "packages/two"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "foo:\n  packages: [nested/ghost]\npackages: [packages/two]\npackages: [packages/four]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages: ["packages/\\q", packages/two]\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual([]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/{literal\n  - packages/two\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two", "packages/{literal"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "foo:\n  bar: baz\n  packages: [nested/ghost]\npackages: [packages/two]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "foo:\n  bar: baz\n  packages:\n    - nested/ghost\npackages: [packages/two]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "items:\n  - name: x\n    packages: [nested/ghost]\npackages: [packages/two]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("keeps meaningful spaces inside a quoted flow pattern and ends a flow list before a trailing comment", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-flow-spaces-"));
+    try {
+      for (const dir of [" packages/two ", "packages/three", "packages/four", "nested/ghost"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages: [" packages/two ", packages/three] # trailing comment\nother: true\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual([" packages/two ", "packages/three"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages: [packages/three,\n  packages/four] # trailing comment\nfoo:\n  packages: [nested/ghost]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/four", "packages/three"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("keeps a colon-hash inside a quoted pattern and a comment after a flow comma", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-flow-colon-hash-"));
+    try {
+      for (const dir of ["packages/a:#b", "packages/two", "packages/three"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages: ["packages/a:#b", packages/two]\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/a:#b", "packages/two"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages: [packages/two, # trailing comment\n  packages/three]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/three", "packages/two"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("keeps a space-hash inside quoted flow and block patterns", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-flow-space-hash-"));
+    try {
+      for (const dir of ["pkg #1", "pkg #2"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages: ["pkg #1", "pkg #2"] # the real comment\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["pkg #1", "pkg #2"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages:\n  - "pkg #1"\n  - "pkg #2" # the real comment\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["pkg #1", "pkg #2"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("an unmatched literal brace in flow does not swallow the separator", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-flow-brace-"));
+    try {
+      for (const dir of ["packages/two", "packages/a/one", "packages/b/one"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages: [packages/{literal, packages/two]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages: [packages/{a,b}/one, packages/two]\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/a/one", "packages/b/one", "packages/two"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("strips a comment after a mid-scalar apostrophe in a plain block pattern", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-flow-apostrophe-"));
+    try {
+      fs.mkdirSync(path.join(root, "a-'b", "one"), { recursive: true });
+      fs.mkdirSync(path.join(root, "packages", "two"), { recursive: true });
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages:\n  - a-'b/* # comment\n  - packages/two\n");
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["a-'b/one", "packages/two"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("refuses the whole list on a lone surrogate escape and decodes a surrogate pair in a quoted flow pattern", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-pnpm-flow-surrogate-"));
+    try {
+      for (const dir of ["packages/\u{1f600}", "packages/two"]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+      }
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages: ["packages/\\ud83d\\ude00", packages/two]\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/two", "packages/\u{1f600}"]);
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), 'packages: ["packages/\\ud800x", "packages/\\udc00x", packages/two]\n');
+      expect(readPnpmWorkspaceDirs(root)).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
