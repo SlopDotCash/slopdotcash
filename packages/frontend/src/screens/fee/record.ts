@@ -124,8 +124,11 @@ function parseDepositId(value: unknown): number | undefined {
 
 /** @throws {never} */
 export function feeRoute(owner: string, repo: string, number: string): FeeRoute | undefined {
-  if (!ownerPattern.test(owner) || !repoPattern.test(repo) || repo === "." || repo === ".." || !numberPattern.test(number)) return undefined;
-  return { owner, repo, number: Number(number) };
+  const recordedOwner = owner.trim();
+  const recordedRepo = repo.trim();
+  const recordedNumber = number.trim();
+  if (!ownerPattern.test(recordedOwner) || !repoPattern.test(recordedRepo) || recordedRepo === "." || recordedRepo === ".." || !numberPattern.test(recordedNumber)) return undefined;
+  return { owner: recordedOwner, repo: recordedRepo, number: Number(recordedNumber) };
 }
 
 /** @throws {never} */
