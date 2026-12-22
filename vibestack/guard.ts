@@ -273,11 +273,366 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface MobSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+  slashFileShort?: string;
+  slashFileLong?: string[];
+  unlessLong?: string[];
+  operandParent?: number;
+  operandFallback?: number[];
+  stripFileUrl?: boolean;
+  minOperands?: number;
+  suppressShorts?: string;
+  suppressWords?: string[];
+  suppressSubs?: string[];
+  unlessShorts?: string;
+  filesUnlessLong?: string[];
+  filesUnlessShorts?: string;
+  filesUnlessOperands?: boolean;
+  operandFile?: number;
+  operandFileOptional?: number;
+  operandLast?: boolean;
+  operandFileSkipOps?: boolean;
+  extractOps?: boolean;
+  suppressFirstOperandOps?: string;
+  operandUnlessExplicit?: boolean;
+  slashOut?: string[];
+  requireLong?: string[];
+  derived?: { flag?: string; words?: string[]; ext?: string; strip?: boolean; sourceDir?: boolean; lastSegment?: boolean; only?: string[]; single?: boolean };
+  derivedUnlessExplicit?: boolean;
+  derivedUnlessNames?: string[];
+  derivedUnlessLong?: string[];
+  derivedFallback?: string[];
+  operandDirUnlessLong?: string[];
+  alsoFiles?: string[];
+  operandOrLong?: string[];
+  requireWords?: string[];
+  suppressOperands?: string[];
+  conditionalOut?: { name: string; whenLong?: string; whenShort?: string }[];
+  flagFiles?: Record<string, string[]>;
+}
+
+interface MobSpec {
+  subs: Record<string, MobSub>;
+  multiOut?: string[];
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const mobTable = (spec: MobSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const MOB: Record<string, MobSpec> = Object.assign(Object.create(null), {
+  "frida": {"subs":{"":{"outShort":"o","outLong":["output"]}},"valueShorts":"flenpHDcCPt"},
+  "frida-trace": {"subs":{"":{"files":["__handlers__"],"requireWords":["-i","-j","-I","-m","-a","--include","--include-module","--include-java-method","--include-objc-method"]}},"valueShorts":"ijImaxXfnpHD"},
+  "frida-compile": {"subs":{"":{"outShort":"o","outLong":["output"]}},"valueShorts":"xB"},
+  "idevicescreenshot": {"subs":{"":{"operandFileOptional":0}},"valueShorts":"u"},
+  "idevicesyslog": {"subs":{"":{"outShort":"o","outLong":["output"]},"archive":{"operandFile":0,"minOperands":1,"outShort":"o","outLong":["output"]},"pidlist":{}},"valueShorts":"umeptT"},
+  "idevicebackup2": {"subs":{"backup":{"operandFile":0,"minOperands":1},"unback":{"files":["_unback_"],"operandDir":0,"minOperands":1},"restore":{},"info":{},"list":{}},"valueShorts":"us"},
+  "ideviceinstaller": {"subs":{"":{"colonShort":"o"}},"valueShorts":"uUigrRa"},
+  "avdmanager": {"subs":{"create":{"outShort":"p","outLong":["path"]},"move":{"outShort":"p","outLong":["path"]},"delete":{},"list":{}},"valueShorts":"nkcrd"},
+  "sdkmanager": {"subs":{"":{"outLong":["sdk_root"],"suppressWords":["--uninstall"]}}},
+  "apkeep": {"subs":{"":{"operandLast":true,"minOperands":1,"suppressShorts":"l"}},"valueShorts":"acfvdetro"},
+  "gplaycli": {"subs":{"":{"outShort":"fu","outLong":["folder","update"],"suppressShorts":"ls"}},"valueShorts":"dFc"},
+  "gplaydl": {"subs":{"download":{"files":["."],"outShort":"o","outLong":["output"],"overrideWith":["o","output"]},"search":{}},"valueShorts":"avd"},
+  "download-apk": {"subs":{"download":{"files":["apps"],"outShort":"o","outLong":["out"],"overrideWith":["o","out"]},"search":{}}},
+  "uber-apk-signer": {"subs":{"":{"outShort":"o","outLong":["out"],"suppressWords":["--onlyVerify","--dryRun"]}},"valueShorts":"al"},
+  "apksigcopier": {"subs":{"copy":{"operandFile":2,"minOperands":3},"extract":{"operandFile":1,"minOperands":2},"patch":{"operandFile":2,"minOperands":3},"compare":{}}},
+  "enjarify": {"subs":{"":{"outShort":"o","outLong":["output"],"derived":{"ext":"-enjarify.jar","strip":true,"only":["apk","dex"]},"derivedUnlessExplicit":true}}},
+  "mksdcard": {"subs":{"":{"operandFile":1,"minOperands":2}},"valueShorts":"l"},
+  "lpunpack": {"subs":{"":{"operandFileOptional":1}},"valueShorts":"p"},
+  "lpmake": {"subs":{"":{"outShort":"o","outLong":["output"]}},"valueShorts":"dmspbO"},
+  "ifuse": {"subs":{"":{"operandFile":0,"minOperands":1}},"valueShorts":"u"},
+  "profgen": {"subs":{"":{"outLong":["output","output-meta","output-dex-metadata"]},"extractProfile":{"outLong":["output","output-meta","output-dex-metadata"]}}},
+  "hbc-disassembler": {"subs":{"":{"operandFileOptional":1}}},
+  "hbc-decompiler": {"subs":{"":{"operandFileOptional":1}}},
+  "reflutter": {"subs":{"":{"files":["release.RE.apk"],"minOperands":1}}},
+});
+
+const MOB_VALUE_LONGS = new Set(["abi", "age-limit", "alignment-offset", "apk", "apks", "app", "arch", "archive", "aux", "block-size", "bundle-id", "certificate", "channel", "cmodule", "codeshare", "conf", "container", "csv", "device", "device-size", "device_codename", "dex-files", "dispenser", "documents", "download", "download-source", "email", "eval", "exclude", "exclude-java-method", "exclude-module", "exclude-objc-method", "field", "file", "folder", "group", "host", "include", "include-java-method", "include-module", "include-objc-method", "ini", "install", "ks", "ksAlias", "ksDebug", "ksKeyPass", "ksPass", "lineage", "list", "list-apps", "load", "match", "metadata-size", "metadata-slots", "min-sdk-version", "name", "options", "options-file", "origin", "out", "output", "output-dex-metadata", "output-meta", "package", "package_file", "parallel", "parameters", "partition", "path", "pid", "process", "profile", "profile-format", "proxy", "realm", "remove-archive", "restore", "runtime", "sdcard", "sdk_root", "search", "size-limit", "source", "spawn", "start-time", "super-name", "tag", "timeout", "token", "toolchain", "trigger", "trigger-terminate", "udid", "uninstall", "update", "upgrade", "uuid", "v1-only", "verify-cmd", "verifySha256", "version", "version_field", "zipAlignPath"]);
+const MOB_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only", "readonly", "read-only", "no-write", "stdout", "noop", "preview", "draft", "simulate"]);
+
+interface MobMob {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function mobMob(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): MobMob {
+  const mob: MobMob = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = mob.opts.get(name) ?? [];
+    list.push(value);
+    mob.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { mob.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { mob.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (MOB_VALUE_LONGS.has(name) && args[i + 1] !== undefined && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))) put(name, args[++i]!);
+      else mob.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].sort((a, b) => b.length - a.length).find((name) =>
+      body === name || body.startsWith(name + "=") || body.startsWith(name + ":") || (name.length >= 2 && body.startsWith(name)));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else mob.flags.add(letter);
+        break;
+      }
+      mob.flags.add(letter);
+    }
+  }
+  return mob;
+}
+
+const mobLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|:memory:|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^:\d+$/.test(target) && !/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function mobFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(mobLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function mobWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (args.includes("-help") || args.includes("-h") || args.includes("--help")) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? mobWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(MOB, args[at]!) ? mobWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(MOB, word) || (args[i + 1] !== undefined && Object.hasOwn(MOB, word + " " + args[i + 1]))));
+    return at === -1 ? [] : mobWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(MOB, args[1]) ? mobWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = {};
+    const module = modules[args[1]!];
+    return module ? mobWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(MOB, word) || (args[i + 1] !== undefined && Object.hasOwn(MOB, word + " " + args[i + 1]))));
+    return at === -1 ? [] : mobWrites(args.slice(at));
+  }
+  if (/^(?:yarn|bun)$/.test(verb) && args[0] && Object.hasOwn(MOB, args[0])) {
+    return mobWrites(args.slice(0));
+  }
+  const verbSpec = Object.hasOwn(MOB, verb) ? MOB[verb]! : undefined;
+  const shortsOf = (spec: MobSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "") + (sub.slashFileShort ?? "")).join("");
+  const multiOf = (spec: MobSpec | undefined) => [...(spec?.multiOut ?? []), ...Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? [])];
+  const first = mobMob(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(MOB, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(MOB, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(MOB, key) ? MOB[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const mob = mobMob(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = mob.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...mob.long].some((name) => MOB_SUPPRESS.has(name))) return [];
+  const values = (name: string) => mob.opts.get(name) ?? [];
+  const hasShort = (letter: string) => mob.flags.has(letter) || values(letter).length > 0;
+  const hasLong = (name: string) => mob.long.has(name) || values(name).length > 0;
+  if ((sub.suppressSubs ?? []).includes(named ?? "")) return [];
+  if ((sub.suppressWords ?? []).some((word) => args.includes(word))) return [];
+  if ([...(sub.suppressShorts ?? "")].some(hasShort)) return [];
+  if ([...(sub.unlessShorts ?? "")].some(hasShort)) return [];
+  if ((sub.unlessLong ?? []).some(hasLong)) return [];
+  if (sub.requireLong && !sub.requireLong.some(hasLong)) return [];
+  if (sub.minOperands !== undefined && operands.length < sub.minOperands) return [];
+  if ((sub.suppressOperands ?? []).includes(operands[0] ?? "")) return [];
+  if (sub.requireWords && !sub.requireWords.some((word) => args.includes(word))) return [];
+  if (sub.operandOrLong && operands.length === 0 && !sub.operandOrLong.some(hasLong)) return [];
+  if ((sub.unlessLong ?? []).some((name) => mob.long.has(name) || values(name).length)) return [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, values(letter));
+  for (const name of [...(sub.multiOut ?? []), ...(spec.multiOut ?? [])]) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.startsWith("copy=") ? 4 : value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  for (const letter of sub.slashFileShort ?? "") {
+    for (const value of values(letter)) {
+      const parts = value.split("/");
+      if (parts.length >= 3) addExplicit(letter, [parts.slice(2).join("/")]);
+    }
+  }
+  for (const name of sub.slashFileLong ?? []) {
+    for (const value of values(name)) {
+      const parts = value.split("/");
+      if (parts.length >= 3) addExplicit(name, [parts.slice(2).join("/")]);
+    }
+  }
+  for (const prefix of [...(sub.slashOut ?? [])].sort((a, b) => b.length - a.length)) {
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i]!;
+      if (!word.startsWith(prefix)) continue;
+      if (sub.slashOut!.some((other) => other.length > prefix.length && word.startsWith(other))) continue;
+      const tail = word.slice(prefix.length);
+      if (tail && !/^[:=]/.test(tail)) continue;
+      const rest = tail.replace(/^[:=]/, "");
+      const value = rest || args[i + 1];
+      if (value !== undefined) addExplicit(prefix, [value]);
+    }
+  }
+  for (const cond of sub.conditionalOut ?? []) {
+    const active = (cond.whenLong !== undefined && hasLong(cond.whenLong)) ||
+      (cond.whenShort !== undefined && hasShort(cond.whenShort));
+    if (active && values(cond.name).length) addExplicit(cond.name, values(cond.name));
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = explicit.map((target) => sub.stripFileUrl ? target.replace(/^file:\/\//, "") : target);
+  const filesSuppressed = (sub.derived?.flag !== undefined && hasShort(sub.derived.flag)) ||
+    (sub.derived?.words ?? []).some((word) => args.includes(word)) ||
+    (sub.filesUnlessLong ?? []).some(hasLong) ||
+    [...(sub.filesUnlessShorts ?? "")].some(hasShort) ||
+    (sub.filesUnlessOperands === true && operands.length > 0);
+  if (sub.files && !overridden && !filesSuppressed) targets.push(...sub.files);
+  if (sub.alsoFiles) targets.push(...sub.alsoFiles);
+  for (const [letter, files] of Object.entries(sub.flagFiles ?? {})) {
+    if (hasShort(letter)) targets.push(...files);
+  }
+  if (sub.operandFallback) {
+    const operand = sub.operandFallback.map((at) => operands[at]).find((value) => value !== undefined);
+    if (!mobLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandParent !== undefined) {
+    const operand = operands[sub.operandParent];
+    if (!mobLiteral(operand)) return [];
+    const slash = operand.replace(/\/+$/, "").lastIndexOf("/");
+    targets.push(slash === -1 ? "." : operand.slice(0, slash) || "/");
+  }
+  if (sub.operandDir !== undefined && !overridden && !(sub.operandDirUnlessLong ?? []).some(hasLong)) {
+    const operand = operands[sub.operandDir];
+    if (operand !== undefined) {
+      if (!mobLiteral(operand)) return [];
+      for (const file of sub.files ?? []) {
+        const at = targets.indexOf(file);
+        if (at !== -1) targets[at] = file === "." ? operand : operand.replace(/\/+$/, "") + "/" + file;
+      }
+    }
+  }
+  const opsLike = (word: string | undefined): word is string =>
+    word !== undefined && /^[a-zA-Z0-9]+$/.test(word) && /[cdmqp rtu xi]/.test(word.replace(/ /g, ""));
+  if (sub.suppressFirstOperandOps && opsLike(operands[0]) &&
+      [...sub.suppressFirstOperandOps].some((letter) => operands[0]!.includes(letter))) return [];
+  if (!(sub.operandUnlessExplicit && explicitNames.size > 0)) {
+    if (sub.operandFileSkipOps) {
+      if (sub.extractOps && opsLike(operands[0]) && operands[0]!.includes("x")) targets.push(".");
+      else {
+        const operand = operands[opsLike(operands[0]) ? 1 : 0];
+        if (!mobLiteral(operand)) return [];
+        targets.push(operand);
+      }
+    } else if (sub.operandFile !== undefined) {
+      const operand = operands[sub.operandFile];
+      if (!mobLiteral(operand)) return [];
+      targets.push(operand);
+    } else if (sub.operandLast) {
+      const operand = operands.at(-1);
+      if (!mobLiteral(operand)) return [];
+      targets.push(operand);
+    }
+  }
+  if (sub.operandFileOptional !== undefined) {
+    const operand = operands[sub.operandFileOptional];
+    if (mobLiteral(operand)) targets.push(operand);
+  }
+  const derivedExplicit = sub.derivedUnlessNames
+    ? sub.derivedUnlessNames.some((name) => explicitNames.has(name))
+    : sub.derivedUnlessExplicit === true && explicitNames.size > 0;
+  if (sub.derived && !derivedExplicit &&
+      !(sub.derivedUnlessLong ?? []).some(hasLong)) {
+    const derived = sub.derived;
+    const active = (derived.flag === undefined && derived.words === undefined) ||
+      (derived.flag !== undefined && hasShort(derived.flag)) ||
+      (derived.words ?? []).some((word) => args.includes(word));
+    if (active && (!derived.single || operands.length === 1)) {
+      const before = targets.length;
+      for (const operand of operands) {
+        if (operand === "..." || operand === "./...") continue;
+        const ext = operand.includes(".") ? operand.split(".").at(-1)! : "";
+        if (derived.only && !derived.only.includes(ext)) continue;
+        let base = derived.lastSegment ? operand.replace(/\/+$/, "").split("/").at(-1)! : operand.split("/").at(-1)!;
+        if (base === "." || base === ".." || base === "") { targets.push("."); continue; }
+        if (derived.strip && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
+        const name = base + (derived.ext ?? "");
+        if (derived.sourceDir && operand.includes("/")) {
+          const dir = operand.slice(0, operand.lastIndexOf("/"));
+          targets.push(dir === "" ? "/" + name : dir + "/" + name);
+        } else targets.push(name);
+      }
+      if (targets.length === before && sub.derivedFallback && operands.length === 0) targets.push(...sub.derivedFallback);
+    } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+      targets.push(...sub.derivedFallback);
+    }
+  } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+    targets.push(...sub.derivedFallback);
+  }
+  return mobFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...mobWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
