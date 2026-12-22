@@ -299,13 +299,15 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
   let own = ownRecord(body, subject, payment);
   const stableMinor = subject.kind === "PullRequestFee" ? text(body?.stableMinor) : "";
   const rawDue = own && Array.isArray(body?.due) ? body.due : [];
-  const isSolanaEntry = (entry: unknown) => isSolanaFeeNetwork(text(recordOf(entry)?.network));
+  const solanaNetworkOf = (entry: unknown) => text(recordOf(entry)?.network).trim().toLowerCase();
+  const isSolanaEntry = (entry: unknown) => isSolanaFeeNetwork(solanaNetworkOf(entry));
   const solanaEntries = subject.kind === "PullRequestFee" ? rawDue.filter(isSolanaEntry) : [];
   let solana: SolanaFeeWay | null = null;
   if (solanaEntries.length > 1) {
     own = false;
   } else if (solanaEntries.length === 1) {
-    const checked = checkSolanaWay(terms, solanaEntries[0], stableMinor);
+    const entry = recordOf(solanaEntries[0]);
+    const checked = checkSolanaWay(terms, entry === undefined ? solanaEntries[0] : { ...entry, network: solanaNetworkOf(entry) }, stableMinor);
     if (checked === "invalid") own = false;
     else solana = checked;
   }
