@@ -35,36 +35,41 @@ const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: 
 const zeroAmount = /^0*(\.0*)?$/u;
 const wholeBaseUnits = /^[1-9][0-9]{0,19}$/u;
 const elizaOctober = "2026-10";
+const recordedText = (value: string) => value.trim();
+const recordedWord = (value: string) => value.trim().toLowerCase();
 
 /** @throws {never} */
 export function monthText(period: string): string {
-  const parsed = parsePeriod(period);
-  return parsed === undefined ? period : monthFormat.format(new Date(Date.UTC(Math.trunc(parsed / 100), (parsed % 100) - 1, 1)));
+  const recorded = recordedText(period);
+  const parsed = parsePeriod(recorded);
+  return parsed === undefined ? recorded : monthFormat.format(new Date(Date.UTC(Math.trunc(parsed / 100), (parsed % 100) - 1, 1)));
 }
 
 /** @throws {never} */
 export function shiftMonth(period: string, months: number): string {
-  const parsed = parsePeriod(period);
-  if (parsed === undefined) return period;
+  const recorded = recordedText(period);
+  const parsed = parsePeriod(recorded);
+  if (parsed === undefined) return recorded;
   try {
     return formatPeriod(shiftPeriod(parsed, months));
   } catch {
-    return period;
+    return recorded;
   }
 }
 
 /** @throws {never} */
 export function monthBounds(projectId: string, publicMonths: ReadonlyArray<string>, nowMs: number, cycleCaps?: FundingReward["cycleCaps"]): MonthBounds {
-  const months = [...new Set(publicMonths.filter((month) => parsePeriod(month) !== undefined))].sort();
+  const recordedProject = recordedWord(projectId);
+  const months = [...new Set(publicMonths.map(recordedText).filter((month) => parsePeriod(month) !== undefined))].sort();
   const firstPeriod = formatPeriod(FIRST_PERIOD);
   const earliest = months[0];
   const latest = months.at(-1);
   const current = parsePeriod(new Date(nowMs).toISOString().slice(0, 7));
   const lastClosed = current === undefined ? firstPeriod : shiftMonth(formatPeriod(current), -1);
-  const reachable = lastReachableMonth(projectId, Math.floor(nowMs / 1000), parsePeriod(lastClosed) ?? FIRST_PERIOD);
+  const reachable = lastReachableMonth(recordedProject, Math.floor(nowMs / 1000), parsePeriod(lastClosed) ?? FIRST_PERIOD);
   const last = isPeriod(reachable) ? formatPeriod(reachable) : lastClosed;
   const first = earliest !== undefined && earliest < firstPeriod ? earliest : firstPeriod;
-  const recordedElizaOctober = projectId === "eliza" && lastClosed >= elizaOctober && cycleCaps?.some(({ cycleId }) => cycleId === elizaOctober) === true;
+  const recordedElizaOctober = recordedProject === "eliza" && lastClosed >= elizaOctober && cycleCaps?.some(({ cycleId }) => recordedText(cycleId) === elizaOctober) === true;
   return {
     first: recordedElizaOctober && elizaOctober < first ? elizaOctober : first,
     last,
@@ -75,7 +80,7 @@ export function monthBounds(projectId: string, publicMonths: ReadonlyArray<strin
 /** @throws {never} */
 export function monthsBetween(first: string, last: string): ReadonlyArray<string> {
   const months: string[] = [];
-  for (let month = first; month <= last && months.length < 1200; month = shiftMonth(month, 1)) {
+  for (let month = recordedText(first); month <= recordedText(last) && months.length < 1200; month = shiftMonth(month, 1)) {
     months.push(month);
     if (shiftMonth(month, 1) === month) break;
   }
@@ -84,21 +89,22 @@ export function monthsBetween(first: string, last: string): ReadonlyArray<string
 
 /** @throws {never} */
 export function commitmentKey(projectId: string, period: string): string {
-  return `${storageKeys.awardCommitment.key}${projectId}:${period}`;
+  return `${storageKeys.awardCommitment.key}${recordedText(projectId)}:${recordedText(period)}`;
 }
 
 /** @throws {never} */
 export function savedCommitmentMonths(storage: SlotStorage | undefined, projectId: string, months: ReadonlyArray<string>): ReadonlyArray<string> {
-  return months.filter((month) => readText(storage, commitmentKey(projectId, month)) !== null);
+  return months.map(recordedText).filter((month) => readText(storage, commitmentKey(projectId, month)) !== null);
 }
 
 /** @throws {never} */
 export function editableUnits(base: string, decimals: number | null): string {
-  if (decimals === null) return base;
+  const recorded = recordedText(base);
+  if (decimals === null) return recorded;
   try {
-    return formatBaseUnits({ value: BigInt(base), decimals, grouping: false });
+    return formatBaseUnits({ value: BigInt(recorded), decimals, grouping: false });
   } catch {
-    return base;
+    return recorded;
   }
 }
 
@@ -114,27 +120,28 @@ export function parsedGross(text: string, decimals: number | null): ParsedGross 
 /** @throws {never} */
 export function amountText(asset: MonthlyAsset | null): (base: string) => string {
   return (base) => {
-    if (asset === null) return `${base} token base units`;
+    const recorded = recordedText(base);
+    if (asset === null) return `${recorded} token base units`;
     try {
       const known = knownAssetSymbol(asset);
-      const symbol = known ?? (asset.symbol === null ? undefined : assetSymbol({ kind: "token", symbol: asset.symbol }));
-      const value = formatBaseUnits({ value: BigInt(base), decimals: asset.assetDecimals });
+      const symbol = known ?? (asset.symbol === null ? undefined : assetSymbol({ kind: "token", symbol: recordedText(asset.symbol) }));
+      const value = formatBaseUnits({ value: BigInt(recorded), decimals: asset.assetDecimals });
       return symbol === undefined ? value : `${value} ${symbol}`;
     } catch {
-      return `${base} token base units`;
+      return `${recorded} token base units`;
     }
   };
 }
 
 /** @throws {SyntaxError} */
 export function sumOf(values: ReadonlyArray<string>): string {
-  return values.reduce((sum, value) => sum + BigInt(value), 0n).toString();
+  return values.reduce((sum, value) => sum + BigInt(recordedText(value)), 0n).toString();
 }
 
 /** @throws {never} */
 export function secondsOf(iso: string | null): number {
   if (iso === null) return 0;
-  const millis = Date.parse(iso);
+  const millis = Date.parse(recordedText(iso));
   return Number.isFinite(millis) ? Math.floor(millis / 1000) : 0;
 }
 
@@ -146,7 +153,7 @@ export function isoOf(seconds: number): string {
 
 /** @throws {never} */
 export function isCut(parsed: ParsedGross, proposed: string): boolean {
-  return parsed.kind === "Parsed" && BigInt(parsed.base) < BigInt(proposed);
+  return parsed.kind === "Parsed" && BigInt(recordedText(parsed.base)) < BigInt(recordedText(proposed));
 }
 
 const awardFacts: Readonly<Record<MonthlyAwardState, AwardFacts>> = {
@@ -185,19 +192,21 @@ function look(display: AwardDisplay): Omit<Presentation, "label"> {
 
 /** @throws {never} */
 export function awardPresentation(state: MonthlyAwardState): Presentation {
-  return { ...look(paymentDisplay(awardFacts[state])), label: awardLabels[state] };
+  const recorded = recordedWord(state) as MonthlyAwardState;
+  return { ...look(paymentDisplay(awardFacts[recorded])), label: awardLabels[recorded] };
 }
 
 /** @throws {never} */
 export function savedAward(plan: OwnerPlan | undefined): SavedAward | undefined {
-  if (plan?.kind !== "evmCall") return undefined;
+  if (plan === undefined || recordedText(plan.kind) !== "evmCall" || !("data" in plan)) return undefined;
+  const recordedData = recordedText(plan.data);
   try {
-    const call = decodeFunctionData({ abi: escrowAbi, data: plan.data as `0x${string}` });
+    const call = decodeFunctionData({ abi: escrowAbi, data: recordedData as `0x${string}` });
     if (call.functionName !== "commitAward") return undefined;
     const [rawId, actor, gross, rawSource] = call.args;
     const id = decodeBytes32(rawId);
     const sourceDigest = decodeBytes32(rawSource);
-    if (id === undefined || sourceDigest === undefined || commitAwardCalldata({ purpose: "OrdinaryPurpose", id, actor, gross, sourceDigest }) !== plan.data) return undefined;
+    if (id === undefined || sourceDigest === undefined || commitAwardCalldata({ purpose: "OrdinaryPurpose", id, actor, gross, sourceDigest }) !== recordedData) return undefined;
     return { githubUserId: actor.toString(), gross, sourceDigest: sourceDigest.slice(2).toLowerCase() };
   } catch {
     return undefined;
