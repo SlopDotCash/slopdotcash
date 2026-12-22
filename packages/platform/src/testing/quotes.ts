@@ -199,7 +199,7 @@ export function quotesFake(options: QuotesOptions = {}): QuotesFake {
       return new Response(`quotesFake serves no API at ${url.origin}${url.pathname}`, { status: 599 });
     }
     const call: Omit<QuoteCall, "scripted"> = { service, method: request.method, url: url.href, headers, body };
-    const unnamed = service === "kyberswap" ? kyberswapUnnamed(request.headers) : undefined;
+    const unnamed = service === "kyberswap" ? kyberswapUnnamed(request.headers.get("user-agent")) : undefined;
     if (unnamed !== undefined) {
       calls.push({ ...call, scripted: false });
       return unnamed;
