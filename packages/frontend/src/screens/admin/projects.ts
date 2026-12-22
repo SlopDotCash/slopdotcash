@@ -115,7 +115,7 @@ export function shownProjects(projects: ReadonlyArray<AdminProject>, selected: s
 
 /** @throws {never} */
 export function projectCounts(projects: ReadonlyArray<AdminProject>): { readonly total: number; readonly active: number; readonly review: number } {
-  return { total: projects.length, active: projects.filter((project) => project.status === "active").length, review: projects.filter((project) => project.enforcement.decisionRequired).length };
+  return { total: projects.length, active: projects.filter((project) => project.status.trim().toLowerCase() === "active").length, review: projects.filter((project) => project.enforcement.decisionRequired).length };
 }
 
 /** @throws {never} */
