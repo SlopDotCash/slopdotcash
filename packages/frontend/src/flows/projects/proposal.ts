@@ -98,7 +98,8 @@ export interface MonthlyPoolValue {
 
 /** @throws {never} */
 export function validRepositoryPath(value: string): boolean {
-  return value.length <= 201 && repositoryPath.test(value);
+  const recorded = value.trim();
+  return recorded.length <= 201 && repositoryPath.test(recorded);
 }
 
 /** @throws {never} */
@@ -147,16 +148,18 @@ function parsedUrl(value: string): URL | undefined {
 
 /** @throws {never} */
 export function safeProposalHttpsUrl(value: string): boolean {
-  if (value.length === 0 || value.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(value)) return false;
-  const parsed = parsedUrl(value);
+  const recorded = value.trim();
+  if (recorded.length === 0 || recorded.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(recorded)) return false;
+  const parsed = parsedUrl(recorded);
   return parsed !== undefined && parsed.protocol === "https:" && parsed.hostname.length > 0 && !parsed.username && !parsed.password && !parsed.hash;
 }
 
 /** @throws {never} */
 export function immutableProposalTermsUrl(value: string, repository: string, commit: string): boolean {
-  const parsed = safeProposalHttpsUrl(value) ? parsedUrl(value) : undefined;
+  const recorded = value.trim();
+  const parsed = safeProposalHttpsUrl(recorded) ? parsedUrl(recorded) : undefined;
   if (parsed === undefined) return false;
-  const prefix = `/${repository}/blob/${commit}/`;
+  const prefix = `/${repository.trim()}/blob/${commit.trim()}/`;
   return parsed.origin === "https://github.com" && !parsed.search && parsed.pathname.startsWith(prefix) && parsed.pathname.length > prefix.length;
 }
 
