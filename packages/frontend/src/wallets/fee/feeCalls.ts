@@ -115,7 +115,7 @@ function same(left: string, right: string): boolean {
 
 /** @throws {never} */
 export function feeDepositKey(item: string): string {
-  return `slop:fee-deposit:v1:${item.toLowerCase()}`;
+  return `slop:fee-deposit:v1:${item.trim().toLowerCase()}`;
 }
 
 /** @throws {never} */
