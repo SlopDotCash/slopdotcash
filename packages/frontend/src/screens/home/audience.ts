@@ -5,15 +5,19 @@ export const audienceParameter = "audience";
 
 export const journeys: ReadonlyArray<HomeAudience> = ["Contributor", "Maintainer"];
 
+const recordedWord = (value: string) => value.trim().toLowerCase();
+
 /** @throws {never} */
 export function journeyOf(address: URL): HomeAudience {
-  return audienceOf(address.searchParams.get(audienceParameter) ?? "");
+  const recorded = address.searchParams.getAll(audienceParameter).map(recordedWord).find((value) => value !== "") ?? "";
+  return audienceOf(recorded);
 }
 
 /** @throws {never} */
 export function journeyAddress(address: URL, journey: HomeAudience): URL {
   const next = new URL(address);
-  const query = audienceQuery(journey);
+  const recorded: HomeAudience = recordedWord(journey) === "maintainer" ? "Maintainer" : "Contributor";
+  const query = audienceQuery(recorded);
   if (query === "") next.searchParams.delete(audienceParameter);
   else next.searchParams.set(audienceParameter, query);
   return next;
