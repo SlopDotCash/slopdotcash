@@ -62,11 +62,14 @@ export function promisedOwed(funding: PoolFunding): bigint | undefined {
 /** @throws {never} */
 export function zeroedPoolCap({ monthlyPool, monthlyCapMinor, hasCycleCaps, assetKind }: PoolCap, funding: PoolFunding): ZeroedPoolCap | undefined {
   if (!monthlyPool || funding.display === "PoolFunded" || (monthlyCapMinor === 0n && !hasCycleCaps)) return undefined;
-  return { monthlyCapMinor: 0n, monthlyCapDisplay: assetKind !== undefined && assetKind !== "stablecoin" ? "0 TOKEN" : "$0" };
+  return { monthlyCapMinor: 0n, monthlyCapDisplay: assetKind !== undefined && assetKind.trim().toLowerCase() !== "stablecoin" ? "0 TOKEN" : "$0" };
 }
 
-const canonicalVault = (vault: string) => (vault.startsWith("0x") ? vault.toLowerCase() : vault);
-const vaultKey = (network: string, vault: string) => `${network}\n${canonicalVault(vault)}`;
+const canonicalVault = (vault: string) => {
+  const recorded = vault.trim();
+  return recorded.toLowerCase().startsWith("0x") ? recorded.toLowerCase() : recorded;
+};
+const vaultKey = (network: string, vault: string) => `${network.trim().toLowerCase()}\n${canonicalVault(vault)}`;
 
 /** @throws {never} */
 export function payingVaultFreeMinor(
@@ -75,7 +78,7 @@ export function payingVaultFreeMinor(
   networkPays: (network: string) => boolean,
 ): bigint | undefined {
   if (vaults === undefined) return undefined;
-  const recorded = new Set(deployments.filter((deployment) => networkPays(deployment.network)).map((deployment) => vaultKey(deployment.network, deployment.vault)));
+  const recorded = new Set(deployments.filter((deployment) => networkPays(deployment.network.trim())).map((deployment) => vaultKey(deployment.network, deployment.vault)));
   const seen = new Set<string>();
   let total = 0n;
   let found = false;
@@ -109,8 +112,9 @@ export function cyclePoolFunding({
   readonly networkPays?: (network: string) => boolean;
 }): { readonly funded: boolean; readonly fundedMinor: bigint } {
   const committed = committedMinor ?? 0n;
-  if (funding === undefined || cycleId !== formatPeriod(funding.period)) {
-    return { funded: !monthlyPoolUnfunded({ fundingState, committedMinor: committed }), fundedMinor: committed };
+  if (funding === undefined || cycleId.trim() !== formatPeriod(funding.period)) {
+    const recordedState = fundingState.trim().toLowerCase() as "committed" | "pledged";
+    return { funded: !monthlyPoolUnfunded({ fundingState: recordedState, committedMinor: committed }), fundedMinor: committed };
   }
   const funded = funding.display === "PoolFunded";
   if (funded && lockedByPledges(funding.facts)) {
