@@ -1088,6 +1088,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   let blockIndent = 0;
   let blockQuote: "'" | '"' | undefined;
   let blockScalarStart = true;
+  let rootIndent: number | undefined;
   const flushBlockItem = (): void => {
     if (blockItem === undefined) return;
     const raw = blockItem;
@@ -1115,10 +1116,13 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       blockScalarStart = stripped.scalarStart;
     }
     if (!inPackages) {
-      const header = /^packages\s*:(.*)$/.exec(line);
-      if (!header) continue;
+      const content = line.trim();
+      if (!content || content === "---" || content === "..." || content.startsWith("%")) continue;
+      if (rootIndent === undefined) rootIndent = rawIndent;
+      const header = /^(\s*)packages\s*:(.*)$/.exec(line);
+      if (!header || header[1]!.length !== rootIndent) continue;
       inPackages = true;
-      const rest = header[1]!.trim().replace(yamlPropertyBeforeFlow, "");
+      const rest = header[2]!.trim().replace(yamlPropertyBeforeFlow, "");
       if (rest.startsWith("[")) {
         inFlow = true;
         flowQuote = stripped.quote;
@@ -1149,7 +1153,8 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
           : `${blockItem} ${piece}`;
       continue;
     }
-    if (/^(?!-(?:\s|$))\S/.test(line)) {
+    const lineIndent = /^\s*/u.exec(line)![0].length;
+    if (lineIndent < (rootIndent ?? 0) || (lineIndent === (rootIndent ?? 0) && !/^-(?:\s|$)/.test(line.trim()))) {
       flushBlockItem();
       break;
     }
