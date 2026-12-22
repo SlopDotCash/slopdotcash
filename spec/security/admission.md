@@ -372,8 +372,9 @@ Repository text is untrusted, so a match cannot argue for itself: the
 scanner quotes every occurrence with its context and writes invisible
 characters out. A match in Slop's own template is never sent to a reviewer,
 so no reviewer can clear it. An unpinned download or an unresolved helper in
-a script that only a person starts is a note; the same thing in an install
-hook, a build recipe, a Git hook, an editor or container task, or a script
+a script or a container recipe that only a person starts is a note; the same
+thing in an install hook, a package build script, a Git hook, an editor or
+development-container task, or a script
 that a package build or test command calls is unverified execution.
 
 ```quint

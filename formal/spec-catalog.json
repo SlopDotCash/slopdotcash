@@ -27365,7 +27365,7 @@
     },
     {
       "path": "spec/security/admission.md",
-      "sha256": "a7763ee0e09b6ab71d04de596b04e1c7a42bc3931c54c642c1c809bba7eae26e",
+      "sha256": "12785d4157e0513abd5c60b19fc2bcb8e837628bdf20a4a14d179e06f1a437de",
       "module": "security__admission",
       "stories": [
         {
@@ -27515,7 +27515,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A reused clean result cites one original clean scan of the same repository and commit",
-          "line": 405,
+          "line": 406,
           "definitions": [
             "ReuseOrigin",
             "canReuse",
@@ -27528,7 +27528,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Evidence durability precedes a clean or malicious publication",
-          "line": 443,
+          "line": 444,
           "definitions": [
             "Retention",
             "canRetain",
@@ -27539,7 +27539,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Publication records its intent, sends once, keeps uncertainty and records the result exactly once",
-          "line": 468,
+          "line": 469,
           "definitions": [
             "ReceiptKind",
             "Receipt",
@@ -27571,7 +27571,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window",
-          "line": 539,
+          "line": 540,
           "definitions": [
             "signatureWindowMs",
             "SignedFields",
@@ -27589,7 +27589,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / An explicit later investigation controls admission while it is open",
-          "line": 590,
+          "line": 591,
           "definitions": [
             "canOpenInvestigation",
             "openInvestigation",
@@ -27604,7 +27604,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / The outcome and the per-assessment record are what enforcement reads",
-          "line": 617,
+          "line": 618,
           "definitions": [
             "Outcome",
             "AssessmentRecord",
@@ -27637,7 +27637,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Simulation weights steer runs to each outcome",
-          "line": 678,
+          "line": 679,
           "definitions": [
             "weight_acquire",
             "weight_reviewBatch",
@@ -27680,11 +27680,11 @@
         },
         {
           "target": "./evidence.md",
-          "line": 452
+          "line": 453
         },
         {
           "target": "./enforcement.md",
-          "line": 556
+          "line": 557
         }
       ]
     },
