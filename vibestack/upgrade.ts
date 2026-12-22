@@ -950,16 +950,27 @@ export function builtDependencyLists(raw: string): string | undefined {
   const eol = raw.includes("\r\n") ? "\r\n" : "\n";
   const lines = raw.split(/\r?\n/);
   if (!lines.some((line) => yamlBlockKey(line) === "allowBuilds")) return undefined;
+  // A #-to-end-of-line comment (outside quotes) inside a flow list is not a package name.
+  const stripYamlComment = (text: string): string => {
+    let quote = "";
+    for (let k = 0; k < text.length; k++) {
+      const c = text[k]!;
+      if (quote) { if (c === quote) quote = ""; }
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === "#" && (k === 0 || /\s/.test(text[k - 1]!))) return text.slice(0, k);
+    }
+    return text;
+  };
   const flowListed = (key: string): string[] => {
     const names: string[] = [];
     for (let i = 0; i < lines.length; i++) {
       const match = new RegExp(`^["']?${key}["']?:\\s*\\[(.*)$`).exec(lines[i]!);
       if (!match) continue;
-      let body = match[1]!;
+      let body = stripYamlComment(match[1]!);
       let end = i;
       while (!body.includes("]") && end + 1 < lines.length) {
         end++;
-        body += ` ${lines[end]}`;
+        body += ` ${stripYamlComment(lines[end]!)}`;
       }
       if (!body.includes("]")) continue;
       const inside = body.slice(0, body.indexOf("]"));

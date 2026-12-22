@@ -324,6 +324,22 @@ describe("builtDependencyLists", () => {
     expect(out).toContain("ignoredBuiltDependencies:\n  - fsevents\n  - protobufjs");
     expect(out).not.toContain("allowBuilds:");
   });
+
+  it("does not read a YAML comment inside a multi-line flow list as package names", () => {
+    const raw = [
+      "onlyBuiltDependencies: [sharp, # native builds",
+      "  fsevents, '#scope/kept'] # trailing note",
+      "",
+      "allowBuilds:",
+      "  esbuild: true",
+      "",
+    ].join("\n");
+    const out = builtDependencyLists(raw)!;
+    expect(out).toContain('onlyBuiltDependencies:\n  - "#scope/kept"\n  - esbuild\n  - fsevents\n  - sharp');
+    expect(out).not.toContain("native");
+    expect(out).not.toContain("builds");
+    expect(out).not.toContain("allowBuilds:");
+  });
 });
 
 describe("initProject and upgradeProject on non-Node / polyglot repos", () => {
