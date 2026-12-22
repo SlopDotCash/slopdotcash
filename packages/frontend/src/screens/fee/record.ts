@@ -130,7 +130,8 @@ export function feeRoute(owner: string, repo: string, number: string): FeeRoute 
 
 /** @throws {never} */
 export function reportCase(caseId: string): string | undefined {
-  return casePattern.test(caseId) ? caseId : undefined;
+  const recorded = caseId.trim();
+  return casePattern.test(recorded) ? recorded : undefined;
 }
 
 /** @throws {never} */
