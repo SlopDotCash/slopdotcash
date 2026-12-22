@@ -53,6 +53,9 @@ export interface AdminAddress {
 
 const decodeManifest = Schema.decodeUnknownResult(AdminManifest);
 
+const recordedText = (value: string) => value.trim();
+const recordedWord = (value: string) => value.trim().toLowerCase();
+
 /** @throws {never} */
 export function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -64,7 +67,7 @@ export function adminProjectsOf(listed: ReadonlyArray<ListedProject>): ReadonlyA
   for (const project of listed) {
     const decoded = decodeManifest(project.manifest);
     if (!isRecord(project.manifest) || Result.isFailure(decoded)) return undefined;
-    projects.push({ id: project.id, status: project.status, revision: project.revision, manifestSha256: project.manifestSha256, updatedAt: project.updatedAt, enforcement: project.enforcement, raw: project.manifest, manifest: decoded.success });
+    projects.push({ id: recordedText(project.id), status: recordedWord(project.status), revision: project.revision, manifestSha256: recordedText(project.manifestSha256), updatedAt: recordedText(project.updatedAt), enforcement: { ...project.enforcement, state: recordedWord(project.enforcement.state) as Enforcement["state"] }, raw: project.manifest, manifest: decoded.success });
   }
   return projects;
 }
@@ -75,56 +78,63 @@ const projectSections: Readonly<Record<AdminView, ProjectSection>> = { AdminOver
 
 /** @throws {never} */
 export function adminAddressOf(address: string): AdminAddress {
-  const url = new URL(address, "https://slop.invalid");
-  const project = url.searchParams.get("project") || null;
-  const section = url.searchParams.get("section");
+  const url = new URL(recordedText(address), "https://slop.invalid");
+  const project = recordedText(url.searchParams.get("project") ?? "") || null;
+  const rawSection = url.searchParams.get("section");
+  const section = rawSection === null ? null : recordedWord(rawSection);
   const param = section === null ? "SectionAbsent" : Object.hasOwn(sectionParams, section) ? (sectionParams[section] ?? "SectionOther") : "SectionOther";
-  return { project, view: adminView({ section: param, projectSelected: project !== null, vettingFragment: url.hash === "#admin-vetting" }) };
+  return { project, view: adminView({ section: param, projectSelected: project !== null, vettingFragment: recordedWord(url.hash) === "#admin-vetting" }) };
 }
 
 /** @throws {never} */
 export function projectSectionOf(view: AdminView): ProjectSection {
-  return projectSections[view];
+  return projectSections[recordedText(view) as AdminView];
 }
 
 /** @throws {never} */
 export function adminHref(projectId: string | null, section: ProjectSection | "fees" = "overview"): string {
   const params = new URLSearchParams();
-  if (projectId) params.set("project", projectId);
-  if (section !== "overview") params.set("section", section);
+  const recordedId = projectId === null ? "" : recordedText(projectId);
+  const recordedSection = recordedWord(section);
+  if (recordedId) params.set("project", recordedId);
+  if (recordedSection !== "overview") params.set("section", recordedSection);
   return `/admin${params.size ? `?${params}` : ""}`;
 }
 
 /** @throws {never} */
 export function projectPresentation(project: AdminProject): Presentation {
-  const { state, decisionRequired } = project.enforcement;
+  const { decisionRequired } = project.enforcement;
+  const state = recordedWord(project.enforcement.state);
+  const status = recordedWord(project.status);
   const restricted = state !== "clear";
-  const label = decisionRequired ? "Decision needed" : restricted ? state : project.status;
-  const tone = decisionRequired || state === "banned" ? "Negative" : restricted || project.status !== "active" ? "Caution" : "Positive";
-  const icon = decisionRequired || restricted ? "Alert" : project.status === "active" ? "Check" : "Pause";
+  const label = decisionRequired ? "Decision needed" : restricted ? state : status;
+  const tone = decisionRequired || state === "banned" ? "Negative" : restricted || status !== "active" ? "Caution" : "Positive";
+  const icon = decisionRequired || restricted ? "Alert" : status === "active" ? "Check" : "Pause";
   return { tone, icon, label };
 }
 
 /** @throws {never} */
 export function shownProjects(projects: ReadonlyArray<AdminProject>, selected: string | null, query: string): ReadonlyArray<AdminProject> {
   const needle = query.trim().toLowerCase();
+  const recordedSelected = selected === null ? "" : recordedText(selected);
   return [...projects]
     .sort((a, b) => Number(b.enforcement.decisionRequired) - Number(a.enforcement.decisionRequired))
-    .filter((project) => (selected ? project.id === selected : `${project.id} ${project.manifest.name} ${project.manifest.repositories.map((repository) => repository.id).join(" ")}`.toLowerCase().includes(needle)));
+    .filter((project) => (recordedSelected ? recordedText(project.id) === recordedSelected : `${recordedText(project.id)} ${recordedText(project.manifest.name)} ${project.manifest.repositories.map((repository) => recordedText(repository.id)).join(" ")}`.toLowerCase().includes(needle)));
 }
 
 /** @throws {never} */
 export function projectCounts(projects: ReadonlyArray<AdminProject>): { readonly total: number; readonly active: number; readonly review: number } {
-  return { total: projects.length, active: projects.filter((project) => project.status === "active").length, review: projects.filter((project) => project.enforcement.decisionRequired).length };
+  return { total: projects.length, active: projects.filter((project) => recordedWord(project.status) === "active").length, review: projects.filter((project) => project.enforcement.decisionRequired).length };
 }
 
 /** @throws {never} */
 export function chainOf(network: string): Chain | undefined {
-  return isChain(network) ? network : undefined;
+  const recorded = recordedWord(network);
+  return isChain(recorded) ? recorded : undefined;
 }
 
 /** @throws {never} */
 export function networkName(network: string): string {
   const chain = chainOf(network);
-  return chain === undefined ? network : CHAIN_NAMES[chain];
+  return chain === undefined ? recordedText(network) : CHAIN_NAMES[chain];
 }
