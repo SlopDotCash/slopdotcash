@@ -25,8 +25,11 @@ export interface RouteExpectedKeys {
 }
 
 //@ pure
+const recordedName = (name: string): string => name.trim().toLowerCase().replace(/[ -]/gu, "_");
+const recordedValue = (value: string): string => value.trim();
+
 export function validRole(role: RouteRole, index: number, keys: readonly string[], signed: number, readonlySigned: number, staticCount: number, readonlyUnsigned: number, loadedWritable: number): boolean {
-  if (index < 0 || index >= keys.length || keys[index] === "") return false;
+  if (index < 0 || index >= keys.length || keys[index].trim() === "") return false;
   const writable = index < signed ? index < signed - readonlySigned : index < staticCount ? index < staticCount - readonlyUnsigned : index < staticCount + loadedWritable;
   return !((role.writable && !role.optional && !writable) || (role.signer && index !== 0));
 }
@@ -51,7 +54,7 @@ export function lastRouteValue(bindings: readonly RouteBinding[], name: string, 
   //@ requires 0 <= count && count <= bindings.length
   //@ decreases count
   if (count === 0) return "";
-  if (bindings[count - 1].name === name) return bindings[count - 1].value;
+  if (recordedName(bindings[count - 1].name) === recordedName(name)) return recordedValue(bindings[count - 1].value);
   return lastRouteValue(bindings, name, count - 1);
 }
 
@@ -62,13 +65,23 @@ export function routeValue(bindings: readonly RouteBinding[], name: string): str
   while (i < bindings.length) {
     //@ invariant 0 <= i && i <= bindings.length
     //@ invariant value == lastRouteValue(bindings, name, i)
-    if (bindings[i].name === name) value = bindings[i].value;
+    if (recordedName(bindings[i].name) === recordedName(name)) value = recordedValue(bindings[i].value);
     i++;
   }
   return value;
 }
 
-export function routeBindingError(bindings: readonly RouteBinding[], expected: RouteExpectedKeys, shared: boolean): string {
+export function routeBindingError(bindings: readonly RouteBinding[], recordedExpected: RouteExpectedKeys, shared: boolean): string {
+  const expected: RouteExpectedKeys = {
+    wallet: recordedValue(recordedExpected.wallet),
+    source: recordedValue(recordedExpected.source),
+    destination: recordedValue(recordedExpected.destination),
+    inputMint: recordedValue(recordedExpected.inputMint),
+    outputMint: recordedValue(recordedExpected.outputMint),
+    inputProgram: recordedValue(recordedExpected.inputProgram),
+    outputProgram: recordedValue(recordedExpected.outputProgram),
+    program: recordedValue(recordedExpected.program),
+  };
   //@ requires forall(i, 0 <= i && i < bindings.length ==> bindings[i].value != "")
   //@ requires expected.wallet != "" && expected.source != "" && expected.destination != "" && expected.inputMint != "" && expected.outputMint != "" && expected.inputProgram != "" && expected.outputProgram != "" && expected.program != ""
   //@ ensures \result == "" ==> lastRouteValue(bindings, "user_transfer_authority", bindings.length) == expected.wallet
