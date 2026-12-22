@@ -297,7 +297,7 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
   const body = recordOf(value);
   const payment = body?.paid === null || body?.paid === undefined ? null : paymentOf(body.paid, terms);
   let own = ownRecord(body, subject, payment);
-  const stableMinor = subject.kind === "PullRequestFee" ? text(body?.stableMinor) : "";
+  const stableMinor = subject.kind === "PullRequestFee" ? text(body?.stableMinor).trim() : "";
   const rawDue = own && Array.isArray(body?.due) ? body.due : [];
   const isSolanaEntry = (entry: unknown) => isSolanaFeeNetwork(text(recordOf(entry)?.network));
   const solanaEntries = subject.kind === "PullRequestFee" ? rawDue.filter(isSolanaEntry) : [];
