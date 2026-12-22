@@ -99,9 +99,11 @@ export function withAsset(current: AssetDraft, change: Partial<AssetDraft>): Ass
 /** @throws {never} */
 export function initialAsset(project: AdminProject): AssetDraft {
   const stored = project.manifest.rewardAsset;
-  const storedNetwork = stored ? chainOf(stored.network) : undefined;
-  if (stored && storedNetwork) return { network: storedNetwork, kind: stored.kind, address: stored.address, symbol: stored.symbol };
-  const network = chainOf(project.manifest.reward.chain ?? "") ?? "base";
+  const storedNetwork = stored ? chainOf(stored.network.trim().toLowerCase()) : undefined;
+  const storedKind = stored?.kind.trim().toLowerCase();
+  if (stored && storedNetwork && (storedKind === "stablecoin" || storedKind === "token" || storedKind === "native"))
+    return { network: storedNetwork, kind: storedKind, address: stored.address.trim(), symbol: stored.symbol.trim() };
+  const network = chainOf((project.manifest.reward.chain ?? "").trim().toLowerCase()) ?? "base";
   return withAsset({ network, kind: "stablecoin", address: "", symbol: "" }, {});
 }
 
