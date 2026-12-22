@@ -511,7 +511,7 @@ layer(Layer.mergeAll(BundledLive, FeeWorldLive), { excludeTestServices: true, ti
     })
   }))
 
-  it.effect('A kept stablecoin submission fee raises the Base buyback budget once: the dry-run bridge quotes its share after the deposit is kept and records it once (spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buyback.md, "Only finalized income from a named source at or after activation increases the budget"; spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once")', () => Effect.scoped(effect {
+  it.effect('A kept stablecoin submission fee raises the Base buyback budget once: the dry-run bridge quotes its share after the deposit is kept and records it once, while a project vault is registered (spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buyback.md, "Only finalized income from a named source at or after activation increases the budget"; spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once")', () => Effect.scoped(effect {
     const { base, robinhood, quotes } = try FeeWorld
     const wallet = try walletAt(3)
     try minted(base.usdc, wallet.address, 100_000_000n)
@@ -534,6 +534,9 @@ layer(Layer.mergeAll(BundledLive, FeeWorldLive), { excludeTestServices: true, ti
       ...converterLimits,
       ...buybackLimits,
     })
+    const registered = [JSON.stringify({ id: "registered", status: "active", escrow: { deployments: [{ network: "base-mainnet", chain: "base", vault: "0x5555555555555555555555555555555555555555", asset: circleUsdc.base }] } }), "a".repeat(64), "2026-11-20T00:00:00.000Z"] as const
+    try promise(() => execute(running, "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('registered', 1, ?, ?, 'seed', ?)", ...registered))
+    try promise(() => execute(running, "INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('registered', 'active', 1, ?, ?, ?, ?)", ...registered, registered[2]))
     const bridges = effect {
       return (try rowsOf(running)).filter((row) => row.kind === "bridge").map(outline)
     }
