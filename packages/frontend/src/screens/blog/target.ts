@@ -9,12 +9,12 @@ export type BlogTarget =
 
 export function blogTargetOf(segments: string[]): BlogTarget | undefined {
   const view = blogViewOf(segments)
-  const name = segments.at(-1) ?? ""
+  const name = (segments.at(-1) ?? "").trim()
   switch (view) {
     case "BlogIndex": return { view }
     case "BlogManage": return { view }
     case "BlogPost": return { view, slug: name }
-    case "BlogEditor": return { view, id: name === "new" ? undefined : name }
+    case "BlogEditor": return { view, id: name.toLowerCase() === "new" ? undefined : name }
     case "NotBlog": return undefined
     default: {
       const _exhaustive: never = view
@@ -24,14 +24,12 @@ export function blogTargetOf(segments: string[]): BlogTarget | undefined {
 }
 
 export function blogTargetKey(target: BlogTarget): string {
-  switch (target.view) {
-    case "BlogIndex": return "/blog"
-    case "BlogManage": return "/blog/manage"
-    case "BlogPost": return `/blog/${target.slug}`
-    case "BlogEditor": return `/blog/manage/${target.id ?? "new"}`
-    default: {
-      const _exhaustive: never = target
-      return _exhaustive
-    }
+  const view = target.view.trim().toLowerCase()
+  if (view === "blogmanage") return "/blog/manage"
+  if (view === "blogpost") return `/blog/${"slug" in target ? target.slug.trim() : ""}`
+  if (view === "blogeditor") {
+    const id = "id" in target ? target.id?.trim() : undefined
+    return `/blog/manage/${id && id.toLowerCase() !== "new" ? id : "new"}`
   }
+  return "/blog"
 }
