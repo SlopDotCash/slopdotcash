@@ -23,6 +23,10 @@ const lifecycles = {
 
 export const fundingCheck: CycleReminder = Object.freeze({ kind: "funding-check", message: "This record does not verify the month's funding status." });
 
+function recordedWord(value: string): string {
+  return value.trim().toLowerCase();
+}
+
 /** @throws {never} */
 export function cycleSettlementReminder({ closesAtMs, capMinor, kind, nowMs, settled, state }: {
   closesAtMs: number;
@@ -33,9 +37,9 @@ export function cycleSettlementReminder({ closesAtMs, capMinor, kind, nowMs, set
   state: CycleState;
 }): CycleReminder | undefined {
   const visible = fundingReminderVisible({
-    monthlyPool: kind === "monthly-pool",
+    monthlyPool: recordedWord(kind) === "monthly-pool",
     settled,
-    lifecycle: lifecycles[state],
+    lifecycle: lifecycles[recordedWord(state) as CycleState],
     msSinceClose: nowMs - closesAtMs,
     capPositive: capMinor > 0n,
   });
