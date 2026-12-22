@@ -54,7 +54,8 @@ export function convertedAmount(network: string, targetToken: string, amount: st
 
 /** @throws {never} */
 export function shortAddress(address: string): string {
-  return address.length > 13 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
+  const recorded = address.trim();
+  return recorded.length > 13 ? `${recorded.slice(0, 6)}…${recorded.slice(-4)}` : recorded;
 }
 
 /** @throws {never} */
