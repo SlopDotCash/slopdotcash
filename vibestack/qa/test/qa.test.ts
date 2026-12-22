@@ -1404,6 +1404,15 @@ describe("qa audit hardening regressions", () => {
     expect(skippedOutcome?.passed).toBe(false);
     expect(skippedOutcome?.messages.join("\n")).toContain("skipped or not executed");
 
+    const empty = parseFoundryTestJson(JSON.stringify({
+      "test/Vault.t.sol:VaultTest": {
+        duration: { secs: 0, nanos: 1000000 },
+        test_results: {},
+      },
+    }));
+    expect(empty.get("test/Vault.t.sol")?.passed).toBe(true);
+    expect(empty.get("test/Vault.t.sol")?.messages.join("\n")).not.toContain("skipped");
+
     const mixed = parseFoundryTestJson(JSON.stringify({
       "test/Vault.t.sol:VaultTest": {
         duration: { secs: 0, nanos: 2000000 },

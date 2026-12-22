@@ -513,7 +513,7 @@ function summarizeAssertions(
       messages.push(detail ? `${a.fullName}: ${detail}` : a.fullName);
     }
   }
-  const allSkipped = assertions.every((a) => a.status === "skipped");
+  const allSkipped = assertions.length > 0 && assertions.every((a) => a.status === "skipped");
   if (allSkipped) {
     messages.push(`all ${assertions.length} test(s) were skipped or not executed`);
   }
