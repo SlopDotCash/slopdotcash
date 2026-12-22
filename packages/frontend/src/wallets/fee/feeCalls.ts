@@ -130,7 +130,7 @@ export function wayKey(way: Pick<FeeWay, "network" | "token">): string {
 
 /** @throws {never} */
 export function amountText(amount: Pick<FeeWay, "amount" | "decimals" | "symbol">): string {
-  return `${formatBaseUnits({ value: BigInt(amount.amount), decimals: amount.decimals })} ${amount.symbol}`;
+  return `${formatBaseUnits({ value: BigInt(amount.amount.trim()), decimals: amount.decimals })} ${amount.symbol.trim()}`;
 }
 
 /** @throws {never} */
