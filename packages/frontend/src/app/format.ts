@@ -9,7 +9,8 @@ const isoInstant = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\
 
 /** @throws {never} */
 function storedInstant(value: string): Date | undefined {
-  const match = isoInstant.exec(value);
+  const recorded = value.trim();
+  const match = isoInstant.exec(recorded);
   if (match === null) return undefined;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -18,7 +19,7 @@ function storedInstant(value: string): Date | undefined {
   const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   if (daysInMonth === undefined || day < 1 || day > daysInMonth) return undefined;
   if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return undefined;
-  const date = new Date(value);
+  const date = new Date(recorded);
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
@@ -29,22 +30,20 @@ export function formatDateTime(value: string): string {
 }
 
 export function formatNoticeAge(age: NoticeAge, at: string, nowMs: number): { readonly short: string; readonly long: string } {
-  switch (age.unit) {
-    case "AgeNow":
+  switch (age.unit.trim().toLowerCase()) {
+    case "agenow":
       return { short: "now", long: "just now" };
-    case "AgeMinutes":
+    case "ageminutes":
       return { short: `${age.count}m`, long: `${age.count} ${age.count === 1 ? "minute" : "minutes"} ago` };
-    case "AgeHours":
+    case "agehours":
       return { short: `${age.count}h`, long: `${age.count} ${age.count === 1 ? "hour" : "hours"} ago` };
-    case "AgeDate": {
+    case "agedate": {
       const date = storedInstant(at);
       if (date === undefined) return { short: "—", long: "—" };
       const day = (date.getFullYear() === new Date(nowMs).getFullYear() ? localDay : localDayOfYear).format(date);
       return { short: day, long: `on ${day}` };
     }
-    default: {
-      const _exhaustive: never = age.unit;
-      return _exhaustive;
-    }
+    default:
+      return { short: "—", long: "—" };
   }
 }
