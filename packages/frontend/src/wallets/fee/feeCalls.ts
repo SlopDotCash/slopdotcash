@@ -115,7 +115,7 @@ function same(left: string, right: string): boolean {
 
 /** @throws {never} */
 export function feeDepositKey(item: string): string {
-  return `slop:fee-deposit:v1:${item.toLowerCase()}`;
+  return `slop:fee-deposit:v1:${item.trim().toLowerCase()}`;
 }
 
 /** @throws {never} */
@@ -322,8 +322,8 @@ export interface MarkerStorage {
 export function depositedOf(storage: MarkerStorage | undefined, item: string): Deposited | undefined {
   try {
     const value = recordOf(JSON.parse(storage?.getItem(depositedKey(item)) ?? "null"));
-    return value !== undefined && typeof value.hash === "string" && /^0x[0-9a-fA-F]{64}$/u.test(value.hash) && typeof value.network === "string" && typeof value.at === "number" && Number.isSafeInteger(value.at)
-      ? { hash: value.hash, network: value.network, at: value.at }
+    return value !== undefined && typeof value.hash === "string" && /^0x[0-9a-fA-F]{64}$/u.test(value.hash.trim()) && typeof value.network === "string" && typeof value.at === "number" && Number.isSafeInteger(value.at)
+      ? { hash: value.hash.trim(), network: value.network.trim(), at: value.at }
       : undefined;
   } catch {
     return undefined;
