@@ -249,8 +249,7 @@ effect function hashesOf(send: OpenSend) {
 effect function approvalOf(send: OpenSend, found: Included) {
   const approval = decodedApproval(found.transaction.input)
   if (approval === undefined) throw new ApprovalRefused({ issue: "Approval receipt differs from its bounded intent" })
-  const evidence = try approvalSettled(found, { token: send.token.toLowerCase() as Address, spender: "Router", amount: approval.amount, nonce: wideNumber(send.nonce) })
-  return evidence.allowance
+  return try approvalSettled(found, { token: send.token.toLowerCase() as Address, spender: "Router", amount: approval.amount, nonce: wideNumber(send.nonce) })
 }
 
 effect function claimOf(adapter: Adapter, found: Included) {
@@ -270,10 +269,11 @@ effect function targetBalance(network: EvmNetwork, target: Address) {
 
 effect function landedOf(adapter: Adapter, send: OpenSend, found: Included) {
   const { receipt } = found
-  const succeeded = receipt.status === "success"
+  const approval = send.kind === "Approval" ? try approvalOf(send, found) : undefined
+  const succeeded = approval === undefined ? receipt.status === "success" : approval.succeeded
   const actualWei = (try nativeCost(receipt)).toString()
   const claim = send.kind === "Claim" ? try claimOf(adapter, found) : failedClaim
-  const allowance = send.kind === "Approval" ? try approvalOf(send, found) : 0n
+  const allowance = approval?.allowance ?? 0n
   const target = usdcTarget(adapter.network)
   const output = send.kind === "Claim" ? claim.feesClaimed : send.kind === "Conversion" && succeeded && target !== undefined ? try credited(receipt, target) : 0n
   const after = target === undefined ? undefined : try targetBalance(adapter.network, target)
