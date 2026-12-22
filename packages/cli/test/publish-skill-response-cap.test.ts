@@ -50,6 +50,7 @@ describe("publish-skill registry response cap", () => {
       let chunksPulled = 0;
       let cancelled = false;
       const stream = new ReadableStream<Uint8Array>({
+        type: "bytes",
         pull(controller) {
           chunksPulled += 1;
           controller.enqueue(new Uint8Array(64 * 1024).fill(97));
@@ -181,6 +182,7 @@ describe("publish-skill registry response cap", () => {
       process.env.SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN = "test-token";
       let cancelled = false;
       const stream = new ReadableStream<Uint8Array>({
+        type: "bytes",
         start(controller) {
           controller.enqueue(new Uint8Array(8 * 1024 * 1024).fill(97));
         },
@@ -217,6 +219,110 @@ describe("publish-skill registry response cap", () => {
       expect(parsed.data.receipts[0]?.httpStatus).toBe(201);
       expect(typeof parsed.data.receipts[0]?.response).toBe("string");
       expect((parsed.data.receipts[0]?.response as string).length).toBe(500);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("a body without a BYOB reader is refused unread, not buffered whole", async () => {
+    const scratch = committedSkillScratch();
+    try {
+      process.env.SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN = "test-token";
+      let chunksPulled = 0;
+      let cancelled = false;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          chunksPulled += 1;
+          controller.enqueue(new Uint8Array(8 * 1024 * 1024).fill(97));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(stream, { status: 201 }))));
+      const recorder = createRecorder();
+      expect(
+        await runCli({
+          argv: [
+            "publish-skill",
+            "publish",
+            "--skill",
+            "slop-contributor",
+            "--registry",
+            "https://registry.example.test/v1/skills",
+            "--token-env",
+            "SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN",
+            "--json",
+          ],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: recorder.io,
+        }),
+      ).toBe(0);
+      expect(cancelled).toBe(true);
+      expect(chunksPulled).toBeLessThanOrEqual(2);
+      const parsed = JSON.parse(recorder.out()) as {
+        data: { receipts: readonly { published: boolean; httpStatus: number; response: unknown }[] };
+      };
+      expect(parsed.data.receipts[0]?.published).toBe(true);
+      expect(parsed.data.receipts[0]?.httpStatus).toBe(201);
+      expect(parsed.data.receipts[0]?.response).toBe("");
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("endless empty reads are bounded instead of spinning to the fetch abort", async () => {
+    const scratch = committedSkillScratch();
+    try {
+      process.env.SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN = "test-token";
+      let reads = 0;
+      let cancelled = false;
+      const body = {
+        getReader: () => ({
+          read: () => {
+            reads += 1;
+            return Promise.resolve({ done: false, value: new Uint8Array(0) });
+          },
+          cancel: () => {
+            cancelled = true;
+            return Promise.resolve();
+          },
+          releaseLock: () => undefined,
+        }),
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => Promise.resolve({ ok: true, status: 201, body } as unknown as Response)),
+      );
+      const recorder = createRecorder();
+      expect(
+        await runCli({
+          argv: [
+            "publish-skill",
+            "publish",
+            "--skill",
+            "slop-contributor",
+            "--registry",
+            "https://registry.example.test/v1/skills",
+            "--token-env",
+            "SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN",
+            "--json",
+          ],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: recorder.io,
+        }),
+      ).toBe(0);
+      expect(cancelled).toBe(true);
+      expect(reads).toBeLessThanOrEqual(1025);
+      const parsed = JSON.parse(recorder.out()) as {
+        data: { receipts: readonly { published: boolean; httpStatus: number; response: unknown }[] };
+      };
+      expect(parsed.data.receipts[0]?.published).toBe(true);
+      expect(parsed.data.receipts[0]?.response).toBe("");
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }

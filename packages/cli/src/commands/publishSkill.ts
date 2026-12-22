@@ -545,9 +545,9 @@ async function readRegistryResponseText(response: Response): Promise<{ readonly 
   // Bound the read itself with a BYOB reader capped at the remaining
   // allowance (+1 to detect overflow), so one oversized chunk is never
   // buffered whole before the cap applies. A body that is not a byte
-  // stream cannot take a BYOB reader; there, copy only the kept slice
-  // into a fresh buffer so the oversized chunk's backing buffer is not
-  // retained through a subarray view.
+  // stream cannot take a BYOB reader, so a single chunk there could be
+  // buffered whole before any cap applies; refuse such a body unread
+  // instead of counting after the pull.
   let byob: ReadableStreamBYOBReader | undefined;
   try {
     byob = response.body.getReader({ mode: "byob" });
@@ -555,12 +555,22 @@ async function readRegistryResponseText(response: Response): Promise<{ readonly 
     byob = undefined;
   }
   if (byob) {
+    let emptyReads = 0;
     try {
       for (;;) {
         const view = new Uint8Array(Math.min(64 * 1024, MAX_REGISTRY_RESPONSE_BYTES - size + 1));
         const { done, value } = await byob.read(view);
         if (done) break;
-        if (!value || value.length === 0) continue;
+        if (!value || value.length === 0) {
+          emptyReads += 1;
+          if (emptyReads > 1024) {
+            truncated = true;
+            await byob.cancel().catch(() => undefined);
+            break;
+          }
+          continue;
+        }
+        emptyReads = 0;
         if (size + value.length > MAX_REGISTRY_RESPONSE_BYTES) {
           const keep = value.subarray(0, MAX_REGISTRY_RESPONSE_BYTES - size);
           truncated = true;
@@ -577,22 +587,11 @@ async function readRegistryResponseText(response: Response): Promise<{ readonly 
   } else {
     const reader = response.body.getReader();
     try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (size + value.length > MAX_REGISTRY_RESPONSE_BYTES) {
-          truncated = true;
-          const keepLength = MAX_REGISTRY_RESPONSE_BYTES - size;
-          if (keepLength > 0) chunks.push(Uint8Array.from(value.subarray(0, keepLength)));
-          await reader.cancel().catch(() => undefined);
-          break;
-        }
-        size += value.length;
-        chunks.push(value);
-      }
+      await reader.cancel().catch(() => undefined);
     } finally {
       reader.releaseLock();
     }
+    return { text: "", truncated: true };
   }
   return { text: new TextDecoder().decode(Buffer.concat(chunks)), truncated };
 }
