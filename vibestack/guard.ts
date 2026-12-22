@@ -273,11 +273,728 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+type DocumentMode = "builder" | "never" | "option" | "pair" | "last" | "derived" | "convert" | "typst" | "sphinx" | "quickstart" | "mkdocs" | "hugo" | "jekyll" | "mdbook" | "mutool" | "pdftk" | "tesseract" | "graphviz" | "plantuml" | "d2" | "quarto" | "nbconvert" | "unoconv" | "textutil" | "latex" | "latexmk" | "ebookmeta" | "qpdf" | "pdfdetach";
+
+interface DocumentSpec {
+  mode: DocumentMode;
+  ext?: string;
+  suffix?: string;
+  pairOptional?: boolean;
+  cwdDerived?: boolean;
+  formatOption?: string;
+  formatExt?: Record<string, string>;
+  writes?: string[];
+  dirs?: string[];
+  values?: string[];
+  values2?: string[];
+  query?: string[];
+  stdout?: string[];
+  flagWords?: string[];
+  requireFlags?: string[];
+  modifyFlags?: string[];
+  lastMin?: number;
+  buildSubs?: string[];
+  defaultDir?: string;
+}
+
+const documentTable = (spec: DocumentSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const DOCUMENT: Record<string, DocumentSpec> = Object.assign(Object.create(null), {
+  ...documentTable({
+    mode: "option",
+    writes: ["o", "output", "log"],
+    dirs: ["extract-media"],
+    values: ["f", "from", "t", "to", "template", "M", "metadata", "metadata-file", "V", "variable", "css", "c", "H", "include-in-header", "B", "include-before-body", "A", "include-after-body", "reference-doc", "bibliography", "csl", "F", "filter", "L", "lua-filter", "data-dir", "resource-path", "extract-media", "log", "dpi", "eol", "wrap", "columns", "tab-stop", "highlight-style", "syntax-definition", "id-prefix", "title-prefix", "shift-heading-level-by", "number-offset", "top-level-division", "pdf-engine", "pdf-engine-opt", "request-header", "abbreviations", "default-image-extension", "chunk-template", "split-level"],
+    query: ["help", "version", "list-input-formats", "list-output-formats", "list-extensions", "list-highlight-languages", "list-highlight-styles", "print-default-template", "print-default-data-file", "print-highlight-style", "bash-completion"],
+  }, ["pandoc"]),
+  ...documentTable({
+    mode: "convert",
+    dirs: ["outdir"],
+    values: ["convert-to", "infilter", "outdir", "env", "accept", "unaccept"],
+    query: ["help", "version", "h"],
+  }, ["libreoffice", "soffice", "lowriter", "localc", "loimpress", "lodraw", "lobase"]),
+  ...documentTable({
+    mode: "typst",
+    values: ["root", "font-path", "input", "f", "format", "ppi", "pages", "creation-timestamp", "diagnostic-format", "j", "jobs", "package-path", "package-cache-path", "cert", "field", "one", "target", "features"],
+    query: ["help", "version", "h", "V"],
+  }, ["typst"]),
+  ...documentTable({
+    mode: "derived", ext: ".pdf",
+    dirs: ["o", "outdir"],
+    values: ["outfmt", "format", "web-bundle", "bundle", "chatter", "pass", "color"],
+    query: ["help", "version"],
+    stdout: ["print"],
+  }, ["tectonic"]),
+  ...documentTable({
+    mode: "latex", ext: ".pdf",
+    dirs: ["output-directory"],
+    values: ["jobname", "interaction", "fmt", "progname", "output-format", "aux-directory", "include-directory", "cnf-line", "mktex", "src-specials", "translate-file", ],
+    query: ["help", "version"],
+  }, ["pdflatex", "xelatex", "lualatex", "pdftex", "xetex", "luatex", "luajittex", "uplatex", "pdflualatex"]),
+  ...documentTable({
+    mode: "latex", ext: ".dvi",
+    dirs: ["output-directory"],
+    values: ["jobname", "interaction", "fmt", "progname", "output-format", "aux-directory", "include-directory", "cnf-line"],
+    query: ["help", "version"],
+  }, ["latex", "tex", "platex", "dvilualatex", "etex", "pdfetex"]),
+  ...documentTable({
+    mode: "latexmk",
+    dirs: ["outdir", "output-directory"],
+    values: ["jobname", "auxdir", "aux-directory", "e", "r", "rc-report", "latex", "pdflatex", "lualatex", "xelatex", "bibtex", "biber", "makeindex", "dvi_previewer", "pdf_previewer", "ps_previewer", "view", "time", ],
+    query: ["help", "version", "commands", "h"],
+    flagWords: ["pdf", "pdfxe", "pdflua", "pdfdvi", "pdfps", "dvi", "ps", "pvc", "pv", "c", "C", "f", "gg", "g", "silent", "verbose", "quiet", "norc", "deps", "M", "MP", "MF"],
+  }, ["latexmk"]),
+  ...documentTable({ mode: "derived", ext: ".bbl", cwdDerived: true, values: ["min-crossrefs"], query: ["help", "version"] }, ["bibtex"]),
+  ...documentTable({ mode: "derived", ext: ".bbl", cwdDerived: true, values: ["input-directory", "output-directory", "output-file", "configfile", "output-format", "output-encoding", "input-encoding"], query: ["help", "version"] }, ["biber"]),
+  ...documentTable({ mode: "derived", ext: ".ind", cwdDerived: true, writes: ["o"], values: ["s", "t", "p"], query: ["help", "version"] }, ["makeindex"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["M", "L", "C", "I", "t", "class"], query: ["help", "version"] }, ["xindy"]),
+  ...documentTable({ mode: "never" }, ["groff", "troff", "nroff", "tbl", "eqn", "pic", "man", "info", "col", "catdoc", "antiword", "odt2txt", "unrtf", "pdfinfo", "pdffonts", "pdfsig", "evince", "okular", "zathura", "xpdf", "atril", "mupdf", "djvused"]),
+  ...documentTable({
+    mode: "derived", ext: ".html",
+    writes: ["o", "out-file"],
+    dirs: ["D", "destination-dir"],
+    values: ["b", "backend", "a", "attribute", "r", "require", "T", "template-dir", "template-require", "E", "template-engine", "d", "doctype", "L", "load-path", "failure-level", "log-level", "timings"],
+    formatOption: "backend",
+    formatExt: { html5: ".html", html: ".html", docbook5: ".xml", docbook: ".xml", manpage: ".1", pdf: ".pdf" },
+    query: ["help", "version", "h", "V"],
+  }, ["asciidoctor"]),
+  ...documentTable({
+    mode: "derived", ext: ".pdf",
+    writes: ["o", "out-file"],
+    dirs: ["D", "destination-dir"],
+    values: ["a", "attribute", "r", "require", "T", "template-dir", "d", "doctype", "L", "load-path"],
+    query: ["help", "version", "h", "V"],
+  }, ["asciidoctor-pdf"]),
+  ...documentTable({
+    mode: "derived", ext: ".html",
+    writes: ["o", "out-file"],
+    values: ["b", "backend", "a", "attribute", "f", "conf-file", "d", "doctype"],
+    formatOption: "backend",
+    formatExt: { html: ".html", xhtml11: ".html", docbook: ".xml", docbook45: ".xml", manpage: ".1", latex: ".tex", slidy: ".html" },
+    query: ["help", "version", "h"],
+  }, ["asciidoc"]),
+  ...documentTable({
+    mode: "pair",
+    values: ["stylesheet", "stylesheet-path", "template", "title", "subtitle", "input-encoding", "output-encoding", "language", "tab-width", "strip-elements-with-class", "strip-class", "report", "halt", "warning-stream", "expose-internal-attribute", "initial-header-level", "field-name-limit", "option-limit", "footnote-references", "attribution", "table-style", "math-output", "documentclass", "documentoptions", "table-border", "graphicx-option", "font-encoding", "reference-label", "literal-block-env"],
+    query: ["help", "version"],
+  }, ["rst2html", "rst2html4", "rst2html5", "rst2latex", "rst2man", "rst2odt", "rst2pseudoxml", "rst2s5", "rst2xetex", "rst2xml"]),
+  ...documentTable({
+    mode: "sphinx",
+    writes: ["w"],
+    values: ["b", "c", "d", "D", "t", "j", "conf-dir", "doctree-dir", "builder", "define", "tag"],
+    query: ["help", "version", "h"],
+  }, ["sphinx-build"]),
+  ...documentTable({
+    mode: "quickstart",
+    values: ["p", "project", "a", "author", "v", "version", "r", "release", "l", "language", "suffix", "master", "templatedir"],
+    query: ["help", "version", "h"],
+  }, ["sphinx-quickstart"]),
+  ...documentTable({
+    mode: "mkdocs",
+    dirs: ["d", "site-dir"],
+    values: ["f", "config-file", "a", "dev-addr", "theme", "theme-dir"],
+    query: ["help", "version", "h"],
+  }, ["mkdocs"]),
+  ...documentTable({
+    mode: "hugo",
+    dirs: ["d", "destination"],
+    values: ["s", "source", "config", "configDir", "environment", "e", "baseURL", "b", "theme", "t", "themesDir", "layoutDir", "contentDir", "dataDir", "archetypeDir", "assetDir", "cacheDir", "port", "bind", "logLevel", "clock", "poll"],
+    query: ["help", "version", "h"],
+  }, ["hugo"]),
+  ...documentTable({
+    mode: "jekyll",
+    dirs: ["d", "destination"],
+    values: ["s", "source", "config", "plugins", "layouts", "host", "port", "baseurl", "livereload-port", "ssl-key", "ssl-cert"],
+    query: ["help", "version", "h", "v"],
+  }, ["jekyll"]),
+  ...documentTable({
+    mode: "mdbook",
+    dirs: ["d", "dest-dir"],
+    values: ["theme", "title", "port", "hostname"],
+    query: ["help", "version", "h", "V"],
+  }, ["mdbook"]),
+  ...documentTable({
+    mode: "last",
+    values: ["page-size", "page-width", "page-height", "margin-top", "margin-bottom", "margin-left", "margin-right", "encoding", "zoom", "dpi", "image-quality", "image-dpi", "footer-left", "footer-center", "footer-right", "footer-font-name", "footer-font-size", "footer-spacing", "header-left", "header-center", "header-right", "header-font-name", "header-font-size", "header-spacing", "cookie", "custom-header", "username", "password", "proxy", "viewport-size", "window-status", "javascript-delay", "load-error-handling", "load-media-error-handling", "minimum-font-size", "orientation", "title", "user-style-sheet", "run-script", "format", "quality", "width", "height", "crop-w", "crop-h", "crop-x", "crop-y", "cache-dir", "cookie-jar", "allow"],
+    values2: ["cookie", "custom-header"],
+    query: ["help", "version", "h", "V", "extended-help", "license"],
+  }, ["wkhtmltopdf", "wkhtmltoimage"]),
+  ...documentTable({
+    mode: "pair",
+    values: ["s", "stylesheet", "m", "media-type", "e", "encoding", "base-url", "timeout", "pdf-variant", "pdf-version", "pdf-identifier", "font-config", "jpeg-quality", "dpi", "allowed-protocols"],
+    query: ["help", "version", "h"],
+  }, ["weasyprint"]),
+  ...documentTable({
+    mode: "derived", ext: ".pdf",
+    writes: ["o", "output"],
+    values: ["s", "style", "script", "media", "page-size", "page-margin", "baseurl", "fileroot", "http-user", "http-password", "http-proxy", "auth-user", "auth-password", "ssl-cacert", "ssl-cert", "ssl-key", "ssl-version", "license-file", "key-bits", "user-password", "owner-password", "pdf-profile", "pdf-output-intent", "pdf-lang", "pdf-title", "pdf-subject", "pdf-author", "pdf-keywords", "pdf-creator"],
+    query: ["help", "version", "license"],
+  }, ["prince"]),
+  ...documentTable({
+    mode: "pair",
+    values: ["title", "authors", "author-sort", "book-producer", "comments", "cover", "isbn", "language", "publisher", "rating", "series", "series-index", "tags", "timestamp", "base-font-size", "font-size-mapping", "line-height", "margin-bottom", "margin-left", "margin-right", "margin-top", "paper-size", "custom-size", "output-profile", "input-profile", "extra-css", "filter-css", "transform-css-rules", "chapter", "chapter-mark", "page-breaks-before", "max-toc-links", "toc-threshold", "toc-filter", "level1-toc", "level2-toc", "level3-toc", "epub-cover", "epub-version", "mobi-file-type", "pdf-default-font-size", "pdf-mono-font-size", "pdf-page-margin-bottom", "pdf-page-margin-left", "pdf-page-margin-right", "pdf-page-margin-top", "pdf-paper-size", "pdf-serif-family", "pdf-sans-family", "pdf-mono-family", "pdf-standard-font", "pdf-page-template", "pdf-toc-level"],
+    query: ["help", "version", "h"],
+  }, ["ebook-convert"]),
+  ...documentTable({
+    mode: "ebookmeta",
+    values: ["title", "authors", "author-sort", "book-producer", "comments", "cover", "isbn", "language", "publisher", "rating", "series", "series-index", "tags", "timestamp", "to-opf", "from-opf", "get-cover", "date", "identifier"],
+    query: ["help", "version", "h", "l", "list"],
+  }, ["ebook-meta"]),
+  ...documentTable({
+    mode: "qpdf",
+    values: ["password", "min-version", "max-version", "stream-data", "decode-level", "object-streams", "password-file", "rotate", "overlay", "underlay", "repeat", "to", "from", "fit", "add-attachment", "replace-attachment", "remove-attachment", "copy-attachments-from", "attachment-key", "filename", "description", "creationdate", "moddate", "mimetype", "json-key", "show-object", "split-pages", "collate"],
+    query: ["help", "version", "check", "is-encrypted", "requires-password", "show-encryption", "show-npages", "show-pages", "show-xref", "check-linearization", "show-linearization"],
+  }, ["qpdf"]),
+  ...documentTable({
+    mode: "pdftk",
+    values: ["input_pw", "owner_pw", "user_pw", "allow"],
+    query: ["help", "version"],
+  }, ["pdftk"]),
+  ...documentTable({
+    mode: "option",
+    writes: ["o", "sOutputFile"],
+    values: ["sDEVICE", "sPAPERSIZE", "r", "g", "sColorConversionStrategy", "sProcessColorModel", "sICCProfilesDir", "sDefaultRGBProfile", "sDefaultCMYKProfile", "sDefaultGrayProfile", "sBandListStorage", "sstdout", "sstderr", "sOCRLanguage", "sTesseract", "sLanguage", "sEncoding"],
+    query: ["help", "version", "h", "v"],
+  }, ["gs", "ghostscript", "gswin64c", "gswin32c"]),
+  ...documentTable({
+    mode: "mutool",
+    writes: ["o"],
+    values: ["F", "r", "w", "h", "A", "c", "C", "B", "S", "p"],
+    query: ["help", "version", "h", "v"],
+  }, ["mutool"]),
+  ...documentTable({ mode: "last", values: ["opw", "upw"], query: ["help", "version", "h"] }, ["pdfunite"]),
+  ...documentTable({ mode: "last", values: ["f", "l", "opw", "upw"], query: ["help", "version", "h"] }, ["pdfseparate"]),
+  ...documentTable({
+    mode: "last",
+    values: ["f", "l", "r", "rx", "ry", "x", "y", "W", "H", "sz", "scale-to", "scale-to-x", "scale-to-y", "jpegopt", "tiffcompression", "aa", "aaVector", "opw", "upw", "sep", "thinlinemode", "displayprofile", "defaultgrayprofile", "defaultrgbprofile", "defaultcmykprofile"],
+    query: ["help", "version", "h"],
+  }, ["pdftoppm", "pdftocairo"]),
+  ...documentTable({ mode: "last", values: ["f", "l", "opw", "upw"], query: ["help", "version", "h"] }, ["pdfimages"]),
+  ...documentTable({
+    mode: "derived", ext: ".txt", pairOptional: true,
+    values: ["f", "l", "r", "x", "y", "W", "H", "fixed", "colspacing", "opw", "upw", "eol", "enc"],
+    query: ["help", "version", "h", "listenc"],
+  }, ["pdftotext"]),
+  ...documentTable({
+    mode: "derived", ext: ".html", pairOptional: true,
+    values: ["f", "l", "enc", "fmt", "zoom", "wbt", "opw", "upw"],
+    query: ["help", "version", "h"],
+    stdout: ["stdout"],
+  }, ["pdftohtml"]),
+  ...documentTable({ mode: "pdfdetach", writes: ["o"], values: ["save", "savefile", "enc", "cfg", "opw", "upw"], query: ["help", "version", "h", "v", "list"], flagWords: ["saveall", "list", "help"] }, ["pdfdetach"]),
+  ...documentTable({ mode: "last", values: ["opw", "upw"], query: ["help", "version", "h"] }, ["pdfattach"]),
+  ...documentTable({
+    mode: "derived", ext: ".ps", pairOptional: true,
+    values: ["f", "l", "opw", "upw", "paper", "paperw", "paperh"],
+    query: ["help", "version", "h"],
+  }, ["pdftops"]),
+  ...documentTable({
+    mode: "pair",
+    writes: ["sidecar"],
+    values: ["l", "language", "image-dpi", "output-type", "pdf-renderer", "pdfa-image-compression", "jpeg-quality", "png-quality", "optimize", "jobs", "j", "tesseract-config", "tesseract-pagesegmode", "tesseract-oem", "tesseract-timeout", "tesseract-non-ocr-timeout", "user-words", "user-patterns", "rotate-pages-threshold", "oversample", "mode", "plugin", "work-folder", "title", "author", "subject", "keywords", "max-image-mpixels", "color-conversion-strategy", "sidecar", "sidecar-format", "pages"],
+    query: ["help", "version", "h"],
+  }, ["ocrmypdf"]),
+  ...documentTable({
+    mode: "tesseract",
+    values: ["l", "oem", "psm", "c", "tessdata-dir", "user-words", "user-patterns", "dpi", "configfile", "tessdata-prefix"],
+    query: ["help", "version", "h", "list-langs", "print-parameters"],
+  }, ["tesseract"]),
+  ...documentTable({
+    mode: "graphviz",
+    writes: ["o"],
+    values: ["T", "K", "l", "G", "N", "E"],
+    query: ["help", "version", "V"],
+  }, ["dot", "neato", "fdp", "sfdp", "twopi", "circo", "osage", "patchwork", "nop", "nop1", "nop2", "acyclic", "bcomps", "cluster", "diffimg", "dijkstra", "edgepaint", "gc", "gml2gv", "graphml2gv", "gvc", "gvcolor", "gvgen", "gvpack", "gvr", "mm2gv", "prune", "sccmap", "tred", "unflatten"]),
+  ...documentTable({
+    mode: "plantuml",
+    dirs: ["o"],
+    values: ["t", "charset", "config", "D", "S", "language", "filename", "nbthread", "output", "theme", "timeout"],
+    query: ["help", "version", "h"],
+    stdout: ["pipe"],
+    flagWords: ["pipe"],
+  }, ["plantuml"]),
+  ...documentTable({
+    mode: "option",
+    writes: ["o", "output"],
+    values: ["i", "input", "t", "theme", "b", "backgroundColor", "w", "width", "H", "height", "s", "scale", "c", "configFile", "C", "cssFile", "p", "puppeteerConfigFile", "e", "outputFormat", "I", "iconPacks", "iconPacksNamesAndUrls"],
+    query: ["help", "version", "h", "V"],
+  }, ["mmdc"]),
+  ...documentTable({
+    mode: "d2",
+    values: ["layout", "theme", "dark-theme", "pad", "scale", "font-regular", "font-italic", "font-bold", "font-mono", "font-mono-bold", "font-mono-italic", "font-mono-bold-italic", "animate-interval", "target", "host", "port", "browser", "salt"],
+    query: ["help", "version", "h", "v"],
+  }, ["d2"]),
+  ...documentTable({
+    mode: "quarto",
+    writes: ["output"],
+    dirs: ["output-dir"],
+    values: ["to", "t", "output", "output-dir", "profile", "metadata", "metadata-file", "execute-params", "execute-dir", "log", "log-level", "log-format", "site-url", "template", "extension"],
+    query: ["help", "version", "h", "V"],
+  }, ["quarto"]),
+  ...documentTable({
+    mode: "nbconvert",
+    writes: ["output"],
+    dirs: ["output-dir"],
+    values: ["to", "output", "output-dir", "template", "template-file", "theme", "config", "log-level"],
+    query: ["help", "version", "h", "V", "show-config", "show-config-json"],
+    stdout: ["stdout"],
+  }, ["jupyter", "jupyter-nbconvert"]),
+  ...documentTable({
+    mode: "pair",
+    values: ["f", "parameters-file", "y", "parameters-yaml", "b", "parameters-base64", "kernel", "k", "engine", "log-level", "stdout-file", "stderr-file", "cwd", "autosave-cell-every", "start-timeout", "execution-timeout"],
+    values2: ["p", "parameters"],
+    query: ["help", "version", "h"],
+  }, ["papermill"]),
+  ...documentTable({
+    mode: "unoconv",
+    writes: ["o", "output"],
+    values: ["f", "format", "doctype", "template", "port", "server", "connection", "timeout", "password", "user", "field", "export", "import"],
+    query: ["help", "version", "h"],
+    stdout: ["stdout"],
+  }, ["unoconv"]),
+  ...documentTable({
+    mode: "textutil",
+    writes: ["output"],
+    values: ["convert", "format", "output", "encoding", "inputencoding", "outputencoding", "font", "fontsize", "textsize", "title", "author", "subject", "keywords", "comment"],
+    query: ["help", "h", "info"],
+    stdout: ["stdout"],
+  }, ["textutil"]),
+  ...documentTable({
+    mode: "option",
+    writes: ["o", "output"],
+    values: ["p", "printer", "P", "paper", "b", "header", "f", "font", "F", "header-font", "l", "lines", "L", "lines-per-page", "m", "columns", "w", "width", "M", "media", "medium", "D", "date-format", "C", "charset", "e", "encoding", "n", "copies", "s", "sides", "S", "style", "t", "title", "T", "tabsize", "u", "underlay", "W", "option", "X", "a", "align", "A", "file-align", "i", "indent", "J", "header", "o", "output", "y", "nup", "columns", "rows", "font-size", "header-font-size", "footer-font-size", "tab-size", "border", "prolog", "setpagedevice"],
+    query: ["help", "version", "h", "V", "list-media", "list-options"],
+  }, ["enscript", "a2ps"]),
+  ...documentTable({
+    mode: "derived", ext: ".pdf", pairOptional: true,
+    values: ["sPAPERSIZE"],
+    query: ["help", "version", "h"],
+  }, ["ps2pdf", "ps2pdf12", "ps2pdf13", "ps2pdf14"]),
+  ...documentTable({ mode: "derived", ext: ".ps", pairOptional: true, values: ["sPAPERSIZE"], query: ["help", "version", "h"] }, ["pdf2ps"]),
+  ...documentTable({ mode: "pair", values: ["sPAPERSIZE"], query: ["help", "version", "h"] }, ["eps2eps", "ps2epsi", "ps2ascii", "djvups"]),
+  ...documentTable({
+    mode: "pair",
+    values: ["export-type", "import-type", "merge-to", "set", "resize", "convert-to"],
+    query: ["help", "version", "h", "list-exporters", "list-importers", "list-probe"],
+  }, ["ssconvert"]),
+  ...documentTable({ mode: "derived", ext: ".txt", pairOptional: true, query: ["help", "version", "h"] }, ["docx2txt"]),
+  ...documentTable({
+    mode: "option",
+    writes: ["o", "output"],
+    values: ["t", "type", "e", "extensions"],
+    query: ["help", "version", "h", "v"],
+  }, ["multimarkdown"]),
+  ...documentTable({
+    mode: "option",
+    writes: ["o"],
+    values: ["owner-password", "user-password"],
+    query: ["help", "version", "info", "list-fonts", "list-bookmarks", "list-annotations", "list-links", "list-forms", "list-attachments", "page-info"],
+    flagWords: ["merge", "merge-simple", "split", "burst", "reverse", "compress", "decompress", "flatten", "upright", "landscape", "portrait", "blacktext", "blacklines", "blackfills", "thinlines", "squeeze", "info", "version", "help"],
+  }, ["cpdf"]),
+  ...documentTable({
+    mode: "derived", ext: ".pdf", suffix: "-pdfjam", cwdDerived: true,
+    writes: ["o", "outfile"],
+    values: ["nup", "pages", "paper", "papersize", "orient", "scale", "delta", "offset", "trim", "angle", "suffix", "outfile", "preamble", "pagenumbering", "addtotoc", "addtolist"],
+    query: ["help", "version", "h"],
+  }, ["pdfjam"]),
+  ...documentTable({
+    mode: "derived", ext: ".pdf", suffix: "-pdfnup", cwdDerived: true,
+    writes: ["o", "outfile"],
+    values: ["nup", "pages", "paper", "papersize", "orient", "scale", "delta", "offset", "trim", "suffix", "outfile", "preamble"],
+    query: ["help", "version", "h"],
+  }, ["pdfnup"]),
+  ...documentTable({
+    mode: "option",
+    writes: ["o", "output"],
+    values: ["pagesize", "imgsize", "border", "fit", "crop-border", "rotation", "producer", "creator", "title", "author", "subject", "keywords", "creationdate", "moddate", "colorspace", "engine", "output"],
+    query: ["help", "version", "h"],
+  }, ["img2pdf"]),
+  ...documentTable({
+    mode: "derived", ext: ".html",
+    writes: ["o", "output"],
+    values: ["template", "theme", "theme-set", "engine", "input-dir", "output-dir"],
+    query: ["help", "version", "h", "v"],
+  }, ["marp"]),
+  ...documentTable({ mode: "pair", values: ["page", "detail", "format"], query: ["help", "version", "h"] }, ["djvutxt"]),
+  ...documentTable({
+    mode: "pair",
+    values: ["format", "page", "size", "aspect", "quality", "mode"],
+    query: ["help", "version", "h"],
+  }, ["ddjvu"]),
+  ...documentTable({ mode: "option", writes: ["o", "output-dir"], values: ["d", "maxdepth", "H", "header", "A", "author", "V", "version", "R", "release", "t", "templatedir"], query: ["help", "version", "dry-run", "n"] }, ["sphinx-apidoc"]),
+  ...documentTable({ mode: "option", writes: ["o", "output-dir"], values: ["t", "template-dir", "s", "suffix"], query: ["help", "version"] }, ["sphinx-autogen"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["i", "input"], query: ["help", "version"] }, ["marked"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["langPrefix", "quotes"], query: ["help", "version"] }, ["markdown-it"]),
+  ...documentTable({ mode: "derived", ext: ".pdf", values: ["basedir", "config-file", "stylesheet", "css", "marked-options", "pdf-options", "launch-options", "port"], query: ["help", "version"] }, ["md-to-pdf"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["font", "papersize", "class", "use", "evaluate", "preamble", "postamble", "backend", "debug"], query: ["help", "version"] }, ["sile"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["config"], query: ["help", "version"] }, ["satysfi"]),
+  ...documentTable({ mode: "derived", ext: ".pdf", cwdDerived: true, writes: ["result"], values: ["interface", "mode", "path", "environment", "arguments", "purge", "batchmode"], query: ["help", "version"] }, ["context", "texexec"]),
+  ...documentTable({ mode: "derived", ext: ".pdf", cwdDerived: true, writes: ["o", "output"], values: ["I", "include", "language", "t", "build-dir"], query: ["help", "version"] }, ["texi2pdf"]),
+  ...documentTable({ mode: "derived", ext: ".dvi", cwdDerived: true, writes: ["o", "output"], values: ["I", "include", "language", "t", "build-dir"], query: ["help", "version"] }, ["texi2dvi"]),
+  ...documentTable({ mode: "option", writes: ["o", "output", "E", "macro-expand"], values: ["css-include", "document-language", "error-limit", "fill-column", "internal-links", "paragraph-indent", "split-size", "document-description", "I", "include", "D", "U", "c"], query: ["help", "version"] }, ["makeinfo"]),
+  ...documentTable({ mode: "derived", ext: ".pdf", pairOptional: true, writes: ["outfile"], values: ["gsopt", "pdfversion"], query: ["help", "version"] }, ["epstopdf", "repstopdf"]),
+  ...documentTable({ mode: "derived", ext: ".pdf", suffix: "-crop", cwdDerived: true, pairOptional: true, values: ["margins", "bbox", "pdftexcmd", "ghostscript", "resolution"], query: ["help", "version"] }, ["pdfcrop"]),
+  ...documentTable({ mode: "option", writes: ["o", "export-filename"], values: ["export-type", "export-width", "export-height", "export-dpi", "export-area", "export-background", "export-background-opacity", "export-id", "actions"], query: ["help", "version", "query-all", "query-x", "query-y", "query-width", "query-height"] }, ["inkscape"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["w", "width", "h", "height", "f", "format", "dpi-x", "dpi-y", "x-zoom", "y-zoom", "zoom", "background-color", "stylesheet", "left", "top"], query: ["help", "version"] }, ["rsvg-convert"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["f", "format", "output-width", "output-height", "scale", "background-color", "url", "dpi"], query: ["help", "version"] }, ["cairosvg"]),
+  ...documentTable({ mode: "pair", values: ["w", "width", "h", "height", "zoom", "dpi", "background", "stylesheet", "font-family", "font-size", "serif-family", "sans-serif-family", "monospace-family", "cursive-family", "fantasy-family", "resources-dir", "image-rendering", "shape-rendering", "text-rendering"], query: ["help", "version"] }, ["resvg"]),
+  ...documentTable({ mode: "option", writes: ["o"], values: ["f", "outformat", "render", "density", "antialias", "size"], query: ["help", "version"] }, ["asy"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["encoding", "catalogs", "path", "maxdepth", "schema", "relaxng", "schematron", "dtdvalid"], values2: ["param", "stringparam"], query: ["help", "version", "noout"] }, ["xsltproc"]),
+  ...documentTable({ mode: "option", writes: ["pdf", "ps", "txt", "png", "jpeg", "tiff", "pcl", "rtf", "mif", "at", "svg"], values: ["xml", "xsl", "config", "fo"], query: ["help", "version"], flagWords: ["help", "version"] }, ["fop"]),
+  ...documentTable({ mode: "option", writes: ["o"], values: ["x", "stylesheet", "m", "merging", "p", "pass", "stringparam", "searchpath"], query: ["help", "version"] }, ["xmlto"]),
+  ...documentTable({ mode: "derived", ext: ".html", dirs: ["D", "destination-dir"], values: ["f", "format", "a", "attribute", "b", "backend", "d", "doctype", "r", "resource", "x", "xsltproc-opts", "L", "lint-opts"], formatOption: "f", formatExt: { pdf: ".pdf", html: ".html", xhtml: ".html", manpage: ".1", text: ".txt", epub: ".epub", dvi: ".dvi", ps: ".ps", tex: ".tex", docbook: ".xml" }, query: ["help", "version"] }, ["a2x"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["s", "stylesheet"], query: ["help", "version"] }, ["dbtoepub"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["t", "type", "d", "dsssl-spec", "V", "variable", "i", "include", "b", "backend"], query: ["help", "version"] }, ["jade", "openjade"]),
+  ...documentTable({ mode: "option", writes: ["o", "out", "OUT"], values: ["xsl", "XSL", "in", "IN", "indent", "encoding", "media-type"], values2: ["param"], query: ["help", "version"] }, ["xalan"]),
+  ...documentTable({ mode: "pair", values: ["I", "include", "encoding", "i", "input-type", "o", "output-type"], query: ["help", "version"] }, ["trang"]),
+  ...documentTable({ mode: "pair", values: ["jpg-quality"], query: ["help", "version"] }, ["ebook-polish"]),
+  ...documentTable({ mode: "derived", ext: ".mobi", writes: ["o"], values: ["locale"], query: ["help", "version"] }, ["kindlegen"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["name", "section", "include", "locale", "info-page", "source", "manual", "version-string", "help-option", "version-option"], query: ["help", "version"] }, ["help2man"]),
+  ...documentTable({ mode: "option", writes: ["outfile"], values: ["infile", "title", "css", "podpath", "htmlroot", "podroot", "libpods", "name", "section", "center", "date", "release", "encoding", "quotes", "language"], query: ["help", "version"] }, ["pod2html", "pod2man", "pod2text"]),
+  ...documentTable({ mode: "derived", ext: ".epub", writes: ["o", "out-file"], dirs: ["D", "destination-dir"], values: ["a", "attribute", "r", "require", "T", "template-dir", "d", "doctype", "L", "load-path"], query: ["help", "version", "h", "V"] }, ["asciidoctor-epub3"]),
+  ...documentTable({ mode: "derived", ext: ".html", writes: ["o", "out-file"], dirs: ["D", "destination-dir"], values: ["a", "attribute", "r", "require", "T", "template-dir", "d", "doctype", "L", "load-path"], query: ["help", "version", "h", "V"] }, ["asciidoctor-revealjs"]),
+  ...documentTable({ mode: "derived", ext: ".html", requireFlags: ["export"], values: ["title", "user", "pass", "api-url"], query: ["help", "version"] }, ["grip"]),
+  ...documentTable({ mode: "option", writes: ["o", "output", "f", "error-file"], modifyFlags: ["m", "modify"], values: ["config", "indent-spaces", "wrap", "char-encoding", "input-encoding", "output-encoding", "newline", "doctype", "language", "write-back"], query: ["help", "version"] }, ["tidy"]),
+  ...documentTable({ mode: "option", writes: ["output"], values: ["encode", "schema", "relaxng", "schematron", "dtdvalid", "path"], query: ["help", "version", "noout"] }, ["xmllint"]),
+  ...documentTable({ mode: "derived", ext: ".1", cwdDerived: true, dirs: ["output-directory"], values: ["jobname", "tex", "ini"], query: ["help", "version"] }, ["mpost", "metapost"]),
+  ...documentTable({ mode: "derived", ext: ".gls", cwdDerived: true, writes: ["o", "output"], dirs: ["d"], values: ["s", "style", "t", "log", "p", "page", "L", "language"], query: ["help", "version"] }, ["makeglossaries"]),
+  ...documentTable({ mode: "derived", ext: ".ind", cwdDerived: true, writes: ["o"], values: ["s", "t", "p", "I", "c", "d", "l", "r"], query: ["help", "version"] }, ["mendex", "upmendex"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["M", "L", "C", "I", "t", "class"], query: ["help", "version"] }, ["texindy"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["expand-commands"], query: ["help", "version"] }, ["latexpand"]),
+  ...documentTable({ mode: "derived", ext: ".pdf", cwdDerived: true, pairOptional: true, query: ["help", "version"] }, ["mptopdf"]),
+  ...documentTable({ mode: "derived", ext: ".eps", pairOptional: true, requireFlags: ["f", "force"], values: ["resolution"], query: ["help", "version"] }, ["ps2eps"]),
+  ...documentTable({ mode: "pair", values: ["p", "pages"], query: ["help", "version"] }, ["psselect"]),
+  ...documentTable({ mode: "pair", values: ["W", "H", "w", "h", "p", "paper", "d", "border", "s", "scale"], query: ["help", "version"] }, ["psnup"]),
+  ...documentTable({ mode: "pair", values: ["W", "H", "w", "h", "p", "paper"], query: ["help", "version"] }, ["psresize"]),
+  ...documentTable({ mode: "pair", values: ["s", "signature"], query: ["help", "version"] }, ["psbook"]),
+  ...documentTable({ mode: "last", lastMin: 3, values: ["W", "H", "w", "h", "p", "paper", "d", "border"], query: ["help", "version"] }, ["pstops"]),
+  ...documentTable({ mode: "pair", query: ["help", "version"] }, ["pdf2svg"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["page", "dpi", "format", "bg-subsample", "fg-colors", "text-crop", "anti-alias"], query: ["help", "version"] }, ["pdf2djvu"]),
+  ...documentTable({ mode: "pair", values: ["dpi", "options"], query: ["help", "version"] }, ["djvudigital"]),
+  ...documentTable({ mode: "pair", values: ["dpi", "slices", "decibel"], query: ["help", "version"] }, ["cjb2", "c44"]),
+  ...documentTable({ mode: "option", writes: ["o"], values: ["l", "dbpath", "m", "mode", "f", "format", "C", "charset"], query: ["help", "version"] }, ["gocr"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], values: ["l", "language", "f", "format"], query: ["help", "version"] }, ["cuneiform"]),
+  ...documentTable({ mode: "pair", values: ["config"], query: ["help", "version"] }, ["wvText", "wvHtml"]),
+  ...documentTable({ mode: "derived", ext: ".pdf", cwdDerived: true, dirs: ["o", "output-dir"], query: ["help", "version"] }, ["docbook2pdf"]),
+  ...documentTable({ mode: "derived", ext: ".ps", cwdDerived: true, dirs: ["o", "output-dir"], query: ["help", "version"] }, ["docbook2ps"]),
+  ...documentTable({ mode: "derived", ext: ".dvi", cwdDerived: true, dirs: ["o", "output-dir"], query: ["help", "version"] }, ["docbook2dvi"]),
+  ...documentTable({ mode: "derived", ext: ".tex", cwdDerived: true, dirs: ["o", "output-dir"], query: ["help", "version"] }, ["docbook2tex"]),
+  ...documentTable({ mode: "derived", ext: ".rtf", cwdDerived: true, dirs: ["o", "output-dir"], query: ["help", "version"] }, ["docbook2rtf"]),
+  ...documentTable({ mode: "derived", ext: ".txt", cwdDerived: true, dirs: ["o", "output-dir"], query: ["help", "version"] }, ["docbook2txt"]),
+  ...documentTable({ mode: "builder", buildSubs: ["build"], defaultDir: "public", dirs: ["o", "output-dir"], values: ["config", "base-url", "theme", "port", "interface"], query: ["help", "version", "h", "V"] }, ["zola"]),
+  ...documentTable({ mode: "builder", defaultDir: "_site", dirs: ["output"], values: ["input", "config", "format", "pathprefix", "port"], query: ["help", "version", "dryrun"] }, ["eleventy"]),
+  ...documentTable({ mode: "builder", buildSubs: ["build"], defaultDir: "dist", dirs: ["outDir"], values: ["config", "root", "site", "base", "mode"], query: ["help", "version", "h"] }, ["astro"]),
+  ...documentTable({ mode: "builder", buildSubs: ["build"], defaultDir: "build", dirs: ["out-dir"], values: ["config", "locale", "bundle"], query: ["help", "version", "h"] }, ["docusaurus"]),
+  ...documentTable({ mode: "option", dirs: ["d"], values: ["classpath", "sourcepath", "encoding", "charset", "docencoding", "windowtitle", "doctitle", "header", "footer", "link", "tag", "bottom", "top", "overview", "exclude", "subpackages", "source", "bootclasspath", "extdirs"], values2: ["group", "linkoffline"], query: ["help", "version"] }, ["javadoc"]),
+  ...documentTable({ mode: "option", writes: ["out", "json"], values: ["tsconfig", "theme", "name", "readme", "exclude", "plugin", "entryPointStrategy", "sort", "defaultCategory", "categoryOrder"], query: ["help", "version", "h"] }, ["typedoc"]),
+  ...documentTable({ mode: "option", dirs: ["d", "destination"], values: ["c", "configure", "t", "template", "u", "tutorials", "P", "package", "R", "readme", "a", "access", "e", "encoding"], query: ["help", "version", "h"] }, ["jsdoc"]),
+  ...documentTable({ mode: "option", writes: ["o", "output-dir", "output-directory"], values: ["format", "template-directory", "docformat", "favicon", "logo"], query: ["help", "version", "h"] }, ["pdoc"]),
+  ...documentTable({ mode: "option", writes: ["o", "output"], dirs: ["out-dir"], values: ["crate-name", "edition", "extern", "L", "html-in-header", "html-before-content", "html-after-content", "markdown-css", "theme", "default-theme", "crate-version"], query: ["help", "version", "h"] }, ["rustdoc"]),
+  ...documentTable({ mode: "option", writes: ["o", "output-dir"], values: ["template", "format", "markup", "title", "readme", "files", "exclude"], query: ["help", "version", "h"] }, ["yard"]),
+  ...documentTable({ mode: "option", writes: ["o", "op", "output"], values: ["title", "main", "format", "template", "encoding", "exclude", "charset", "visibility"], query: ["help", "version", "h"] }, ["rdoc"]),
+});
+
+interface DocumentScan {
+  operands: string[];
+  written: string[];
+  dirs: string[];
+  flags: Set<string>;
+  options: Map<string, string[]>;
+}
+
+function scanDocument(args: string[], spec: DocumentSpec): DocumentScan {
+  const operands: string[] = [], written: string[] = [], dirs: string[] = [];
+  const flags = new Set<string>(), options = new Map<string, string[]>();
+  const record = (name: string, value: string | undefined) => {
+    if (value === undefined) return;
+    options.set(name, [...(options.get(name) ?? []), value]);
+    if (spec.writes?.includes(name)) written.push(value);
+    if (spec.dirs?.includes(name)) dirs.push(value);
+  };
+  const valued = (name: string) => spec.writes?.includes(name) || spec.dirs?.includes(name) || spec.values?.includes(name) || spec.values2?.includes(name);
+  let ended = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (!ended && word === "--") { ended = true; continue; }
+    if (ended || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const body = word.slice(2), eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      flags.add(name);
+      if (valued(name)) {
+        record(name, eq === -1 ? args[++i] : body.slice(eq + 1));
+        if (spec.values2?.includes(name) && eq === -1) i++;
+      }
+      continue;
+    }
+    const body = word.slice(1);
+    if (spec.flagWords?.includes(body)) { flags.add(body); continue; }
+    const eq = body.indexOf("=");
+    const longName = eq === -1 ? body : body.slice(0, eq);
+    if (body.length > 1 && valued(longName)) {
+      flags.add(longName);
+      record(longName, eq === -1 ? args[++i] : body.slice(eq + 1));
+      if (spec.values2?.includes(longName) && eq === -1) i++;
+      continue;
+    }
+    for (let at = 0; at < body.length; at++) {
+      const letter = body[at]!;
+      flags.add(letter);
+      if (valued(letter)) {
+        const attached = body.slice(at + 1).replace(/^=/, "");
+        record(letter, attached === "" ? args[++i] : attached);
+        if (spec.values2?.includes(letter) && attached === "") i++;
+        break;
+      }
+    }
+  }
+  return { operands, written, dirs, flags, options };
+}
+
+function documentWrites(words: string[], dir: string): string[] {
+  let at = 0;
+  for (;;) {
+    if (words[at] === "timeout") {
+      at++;
+      const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        if (words[at] === "--") { at++; break; }
+        if (!words[at]!.includes("=") && values.has(words[at]!)) at++;
+      }
+      if (/^[\d.]+[smhd]?$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    if (words[at] === "npx") {
+      at++;
+      const values = new Set(["-p", "--package", "-w", "--workspace", "--prefix", "--cache", "--registry", "--userconfig", "--globalconfig"]);
+      let call: string | undefined;
+      for (; words[at]?.startsWith("-") && words[at] !== "-"; at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (name === "-c" || name === "--call") { call = eq === -1 ? words[++at] : word.slice(eq + 1); continue; }
+        if (eq === -1 && values.has(name)) at++;
+      }
+      if (call !== undefined) {
+        if (/[;|&<>$`]/.test(call)) return [];
+        return documentWrites(call.split(/\s+/).filter(Boolean), dir);
+      }
+      if (words[at] === undefined) return [];
+      const named = words[at]!;
+      const stripped = named.startsWith("@") ? named.replace(/^(@[^/]+\/[^@/]+)@.*$/, "$1") : named.replace(/@.*$/, "");
+      return documentWrites([stripped, ...words.slice(at + 1)], dir);
+    }
+    break;
+  }
+  const verb = path.basename(words[at] ?? "");
+  const spec = DOCUMENT[verb];
+  if (!spec || spec.mode === "never") return [];
+  const args = words.slice(at + 1);
+  const clean = (target: string) => target.replace(/^~(?=$|\/)/, os.homedir());
+  const usable = (target: string | undefined): target is string =>
+    target !== undefined && target !== "" && target !== "-" && target !== "/dev/null" && !/[$`]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target);
+  const finish = (targets: (string | undefined)[]) =>
+    [...new Set(targets.filter(usable).map((target) => path.resolve(dir, clean(target))))];
+  const scan = scanDocument(args, spec);
+  const { operands, written, dirs, flags, options } = scan;
+  const option = (...names: string[]) => names.flatMap((name) => options.get(name) ?? []).at(-1);
+  const queried = (spec.query ?? []).some((name) => flags.has(name));
+  const toStdout = (spec.stdout ?? []).some((name) => flags.has(name));
+  if (queried && spec.mode !== "latexmk") return [];
+  const derivedName = (file: string, ext: string) => {
+    const base = path.basename(file);
+    const stem = base.replace(/\.[^/.]+$/, "");
+    return `${stem}${spec.suffix ?? ""}${ext}`;
+  };
+  const derived = (file: string, ext: string) => {
+    const name = derivedName(file, ext);
+    if (dirs.length) return path.join(dirs.at(-1)!, name);
+    if (spec.cwdDerived) return name;
+    const parent = path.dirname(file);
+    return parent === "." ? name : path.join(parent, name);
+  };
+  const inOutputDir = (targets: string[]) =>
+    dirs.length ? targets.map((target) => usable(target) && !path.isAbsolute(target) && !target.startsWith("~") ? path.join(dirs.at(-1)!, target) : target) : targets;
+  const formatExt = () => {
+    const format = spec.formatOption ? option(spec.formatOption, spec.formatOption === "backend" ? "b" : spec.formatOption === "f" ? "format" : spec.formatOption) : undefined;
+    return (format && spec.formatExt?.[format]) || spec.ext || "";
+  };
+  switch (spec.mode) {
+    case "option":
+      return finish([...written, ...dirs, ...((spec.modifyFlags ?? []).some((name) => flags.has(name)) ? operands : [])]);
+    case "pair":
+      return finish([operands[1], ...written]);
+    case "last":
+      return operands.length >= (spec.lastMin ?? 2) ? finish([operands.at(-1)]) : [];
+    case "derived": {
+      if (toStdout) return [];
+      if (written.length) return finish(written);
+      const files = operands.filter(usable);
+      if (!files.length) return [];
+      if (spec.pairOptional && operands[1] === "-") return [];
+      if (spec.pairOptional && files.length >= 2) return finish([files[1]]);
+      if (spec.requireFlags && !spec.requireFlags.some((name) => flags.has(name))) return [];
+      const ext = verb === "marp" && flags.has("pdf") ? ".pdf" : verb === "marp" && flags.has("pptx") ? ".pptx" : formatExt();
+      return finish(files.map((file) => derived(file, ext)));
+    }
+    case "convert": {
+      const format = option("convert-to");
+      if (!format || !operands.length) return [];
+      const ext = `.${format.split(":")[0]!}`;
+      return finish(operands.filter(usable).map((file) => derived(file, ext)));
+    }
+    case "typst": {
+      const sub = operands[0];
+      if (sub !== "compile" && sub !== "watch") return [];
+      if (operands[2] !== undefined) return finish([operands[2]]);
+      if (!usable(operands[1])) return [];
+      const format = option("f", "format");
+      return finish([derived(operands[1]!, format ? `.${format}` : ".pdf")]);
+    }
+    case "sphinx":
+      return finish([operands[1], ...written]);
+    case "quickstart":
+      return finish([operands[0] ?? "."]);
+    case "mkdocs": {
+      const sub = operands[0];
+      if (sub === "build") return finish([dirs.at(-1) ?? "site"]);
+      if (sub === "new") return finish([operands[1]]);
+      return [];
+    }
+    case "hugo": {
+      const sub = operands[0];
+      if (sub === "new") return finish([operands[1] === "site" || operands[1] === "theme" ? operands[2] : operands[1]]);
+      if (sub !== undefined && sub !== "build") return [];
+      return finish([dirs.at(-1) ?? "public"]);
+    }
+    case "jekyll": {
+      const sub = operands[0];
+      if (sub === "build" || sub === "serve") return finish([dirs.at(-1) ?? "_site"]);
+      if (sub === "new") return finish([operands[1]]);
+      return [];
+    }
+    case "mdbook": {
+      const sub = operands[0];
+      if (sub === "build" || sub === "watch" || sub === "serve") {
+        if (dirs.length) return finish(dirs);
+        return finish([operands[1] ? path.join(operands[1], "book") : "book"]);
+      }
+      if (sub === "init") return finish([operands[1] ?? "."]);
+      return [];
+    }
+    case "mutool": {
+      const sub = operands[0];
+      if (["draw", "convert", "merge", "create"].includes(sub ?? "")) return finish(written);
+      if (["clean", "poster"].includes(sub ?? "")) return finish([operands[2]]);
+      return [];
+    }
+    case "pdftk": {
+      const atOutput = operands.indexOf("output");
+      return atOutput === -1 ? [] : finish([operands[atOutput + 1]]);
+    }
+    case "tesseract": {
+      const base = operands[1];
+      if (!usable(base) || base === "stdout") return [];
+      const config = operands[2];
+      const ext = config && ["pdf", "hocr", "tsv", "alto", "txt", "makebox"].includes(config) ? `.${config}` : ".txt";
+      return finish([`${base}${ext}`]);
+    }
+    case "graphviz": {
+      if (written.length) return finish(written);
+      if (flags.has("O") && usable(operands[0])) {
+        const format = option("T") ?? "dot";
+        return finish([`${operands[0]}.${format}`]);
+      }
+      return [];
+    }
+    case "plantuml": {
+      if (toStdout || !operands.length) return [];
+      const format = option("t") ?? "png";
+      const ext = format === "jpg" ? ".jpg" : `.${format}`;
+      return finish(operands.filter(usable).map((file) => derived(file, ext)));
+    }
+    case "d2": {
+      if (operands.length >= 2) return finish([operands[1]]);
+      if (!usable(operands[0])) return [];
+      return finish([derived(operands[0]!, ".svg")]);
+    }
+    case "quarto": {
+      if (operands[0] !== "render") return [];
+      if (written.length) return finish(inOutputDir(written));
+      const file = operands[1];
+      if (!usable(file)) return [];
+      const format = option("to", "t");
+      const ext = format ? `.${format.split(":")[0]!}` : ".html";
+      return finish([derived(file, ext)]);
+    }
+    case "nbconvert": {
+      const rest = verb === "jupyter" ? (operands[0] === "nbconvert" ? operands.slice(1) : undefined) : operands;
+      if (!rest || toStdout || flags.has("inplace")) return finish(rest && flags.has("inplace") ? rest : []);
+      if (written.length) return finish(inOutputDir(written));
+      const file = rest[0];
+      if (!usable(file)) return [];
+      const format = option("to") ?? "html";
+      const ext = format === "pdf" ? ".pdf" : format === "latex" ? ".tex" : format === "markdown" ? ".md" : format === "script" ? ".py" : format === "slides" ? ".slides.html" : format === "rst" ? ".rst" : format === "asciidoc" ? ".asciidoc" : ".html";
+      return finish([derived(file, ext)]);
+    }
+    case "unoconv": {
+      if (toStdout) return [];
+      if (written.length) return finish(written);
+      const format = option("f", "format");
+      if (!format || !operands.length) return [];
+      return finish(operands.filter(usable).map((file) => derived(file, `.${format}`)));
+    }
+    case "textutil": {
+      if (toStdout) return [];
+      if (written.length) return finish(written);
+      const format = option("convert");
+      if (!format || !operands.length) return [];
+      return finish(operands.filter(usable).map((file) => derived(file, `.${format}`)));
+    }
+    case "latex": {
+      const file = operands[0];
+      if (!file) return [];
+      const job = option("jobname");
+      const name = job ?? (file.startsWith("\\") ? "texput" : path.basename(file).replace(/\.[^/.]+$/, ""));
+      const ext = option("output-format") === "dvi" ? ".dvi" : spec.ext ?? ".pdf";
+      return finish([dirs.length ? path.join(dirs.at(-1)!, `${name}${ext}`) : `${name}${ext}`]);
+    }
+    case "latexmk": {
+      if (queried || flags.has("c") || flags.has("C")) return [];
+      const file = operands[0];
+      if (!usable(file)) return [];
+      const job = option("jobname");
+      const name = job ?? path.basename(file).replace(/\.[^/.]+$/, "");
+      const ext = ["pdf", "pdfxe", "pdflua", "pdfdvi", "pdfps"].some((name2) => flags.has(name2)) ? ".pdf" : flags.has("ps") ? ".ps" : ".dvi";
+      return finish([dirs.length ? path.join(dirs.at(-1)!, `${name}${ext}`) : `${name}${ext}`]);
+    }
+    case "ebookmeta":
+      return flags.size ? finish([operands[0]]) : [];
+    case "qpdf": {
+      if (flags.has("replace-input") || flags.has("empty")) return finish([operands[0]]);
+      return finish([operands[1]]);
+    }
+    case "pdfdetach":
+      if (!flags.has("save") && !flags.has("savefile") && !flags.has("saveall")) return [];
+      return written.length ? finish(written) : finish(["."]);
+    case "builder": {
+      if (spec.buildSubs && (operands[0] === "init" || operands[0] === "new")) return finish([operands[1]]);
+      if (spec.buildSubs && !spec.buildSubs.includes(operands[0] ?? "")) return [];
+      return finish([dirs.at(-1) ?? spec.defaultDir]);
+    }
+    default:
+      return [];
+  }
+}
+
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a document conversion, typesetting or PDF tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...documentWrites(words, dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
