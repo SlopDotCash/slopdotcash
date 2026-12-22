@@ -16,6 +16,7 @@ interface SlotRecord {
 }
 
 const probeKey = "slop:wallet-attempt:probe";
+const recordedText = (value: string) => value.trim();
 const empty: Attempt = { identity: "", bytesId: "", hash: "", candidate: "" };
 
 /** @throws {never} */
@@ -38,7 +39,9 @@ export function slotWritable(storage: SlotStorage | undefined): boolean {
 /** @throws {never} */
 function recordOf(value: unknown): SlotRecord | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const record = value as Record<string, unknown>;
+  const raw = value as Record<string, unknown>;
+  const record: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(raw)) record[recordedText(key)] = typeof entry === "string" ? recordedText(entry) : entry;
   const keys = Object.keys(record);
   const allowed = ["attemptId", "request", "hash", "candidate"];
   if (!keys.every((key) => allowed.includes(key))) return undefined;
@@ -55,34 +58,34 @@ export function attemptOfText(text: string | null): Attempt {
   try {
     parsed = JSON.parse(text);
   } catch {
-    return { ...empty, bytesId: text };
+    return { ...empty, bytesId: recordedText(text) };
   }
   const record = recordOf(parsed);
-  if (record === undefined) return { ...empty, bytesId: text };
+  if (record === undefined) return { ...empty, bytesId: recordedText(text) };
   return { identity: record.attemptId, bytesId: record.request, hash: record.hash ?? "", candidate: record.candidate ?? "" };
 }
 
 /** @throws {never} */
 export function textOfAttempt(attempt: Attempt): string {
   const record: SlotRecord = {
-    attemptId: attempt.identity,
-    request: attempt.bytesId,
-    ...(attempt.hash === "" ? {} : { hash: attempt.hash }),
-    ...(attempt.candidate === "" ? {} : { candidate: attempt.candidate }),
+    attemptId: recordedText(attempt.identity),
+    request: recordedText(attempt.bytesId),
+    ...(recordedText(attempt.hash) === "" ? {} : { hash: recordedText(attempt.hash) }),
+    ...(recordedText(attempt.candidate) === "" ? {} : { candidate: recordedText(attempt.candidate) }),
   };
   return JSON.stringify(record);
 }
 
 /** @throws {never} */
 export function unreadableSlot(attempt: Attempt): boolean {
-  return attempt.identity === "" && attempt.bytesId !== "";
+  return recordedText(attempt.identity) === "" && recordedText(attempt.bytesId) !== "";
 }
 
 /** @throws {never} */
 export function readSlotText(storage: SlotStorage | undefined, key: string): string | null {
   if (storage === undefined) return null;
   try {
-    return storage.getItem(key);
+    return storage.getItem(recordedText(key));
   } catch {
     return null;
   }
@@ -91,16 +94,16 @@ export function readSlotText(storage: SlotStorage | undefined, key: string): str
 /** @throws {Error} */
 export function writeSlotText(storage: SlotStorage | undefined, key: string, text: string | null): void {
   if (storage === undefined) throw new Error("Browser storage is unavailable.");
-  if (text === null) storage.removeItem(key);
-  else storage.setItem(key, text);
+  if (text === null) storage.removeItem(recordedText(key));
+  else storage.setItem(recordedText(key), text);
 }
 
 /** @throws {never} */
 export function clearUnreadableText(storage: SlotStorage | undefined, key: string, raw: string): boolean {
   if (storage === undefined) return false;
   try {
-    if (storage.getItem(key) !== raw) return false;
-    storage.removeItem(key);
+    if (storage.getItem(recordedText(key)) !== raw) return false;
+    storage.removeItem(recordedText(key));
     return true;
   } catch {
     return false;
