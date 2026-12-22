@@ -45,15 +45,17 @@ export function withinNetworkRange(value: bigint, family: Family): boolean {
 
 /** @throws {never} */
 export function parseBaseUnits(text: string, maximum: bigint = MAX_BASE_UNITS): bigint | undefined {
-  if (text.length > maximum.toString().length || !CANONICAL.test(text)) return undefined;
-  const value = BigInt(text);
+  const recorded = text.trim();
+  if (recorded.length > maximum.toString().length || !CANONICAL.test(recorded)) return undefined;
+  const value = BigInt(recorded);
   return value <= maximum ? value : undefined;
 }
 
 /** @throws {never} */
 export function parseNativeCostLimit(text: string): bigint | undefined {
-  if (!NATIVE_COST.test(text)) return undefined;
-  const value = BigInt(text);
+  const recorded = text.trim();
+  if (!NATIVE_COST.test(recorded)) return undefined;
+  const value = BigInt(recorded);
   return value <= MAX_UINT256 ? value : undefined;
 }
 
@@ -65,7 +67,7 @@ const decimalsValid = (decimals: number) => Number.isInteger(decimals) && decima
 
 /** @throws {never} */
 export function parseDecimalAmount({ text, decimals, maximum = MAX_BASE_UNITS }: { text: string; decimals: number; maximum?: bigint }): ParsedDecimal {
-  const match = DECIMAL.exec(text);
+  const match = DECIMAL.exec(text.trim());
   if (!match || !decimalsValid(decimals)) return { kind: "Refused", reason: "NotDecimal" };
   const whole = match[1] ?? "";
   const fraction = (match[2] ?? ".").slice(1);
