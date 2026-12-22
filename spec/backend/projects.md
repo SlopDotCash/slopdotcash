@@ -30,7 +30,9 @@ setup form's lookups (`GET /project-github/owned-repositories` and
 are cached for 300 seconds (owned repositories per actor, repository facts
 for every caller) and are shell reads with no state here: a lookup grants no
 authority, a failed or partial lookup fills no fact, and every fact is read
-again when the event commits.
+again when the event commits. The owned list follows every page GitHub
+returns, up to 2,000 repositories, and is read by the account's permanent
+GitHub id.
 Administrators (`ADMIN_GITHUB_IDS`) are a configuration snapshot held in the
 state. The actor `-1` is the project API's own scheduled jobs (the UTC month
 clock); the shell supplies it only for work it starts itself, never for an
@@ -154,7 +156,10 @@ Funding readiness never controls creation. A creation request may carry a
 site takes from a `src` address parameter seen earlier in the browser tab, such
 as an ad link; it is written to `project_arrivals` after the creation commits,
 best effort, and never changes, delays or refuses the creation; a malformed tag
-is ignored (operator decision, 12 December 2026). The operator reads the
+is ignored (operator decision, 12 December 2026). Creating a
+project and running its setup check read GitHub before they answer, so the
+site's project forms wait 60 seconds for an answer where other requests wait 15; a request that times out may
+still have been carried out. The operator reads the
 recorded tags, newest 500, through `GET /api/v1/operator/project-arrivals`
 with the operator feed secret; any other request answers 404.
 
