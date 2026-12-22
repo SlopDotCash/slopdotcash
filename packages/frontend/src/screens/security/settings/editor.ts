@@ -122,11 +122,12 @@ const optionalLists: ReadonlySet<TextField> = new Set(["excludedDependencies", "
 
 /** @throws {never} */
 export function textLimits(field: TextField): { readonly required: boolean; readonly minLength: number | undefined; readonly maxLength: number } {
-  const optional = optionalLists.has(field);
+  const recorded = field.trim() as TextField;
+  const optional = optionalLists.has(recorded);
   return {
     required: !optional,
-    minLength: optional ? undefined : field === "includedAssets" ? 2 : 12,
-    maxLength: field === "safeHarbor" ? 4000 : optional || field === "includedAssets" ? 10000 : field === "exhaustionRule" ? 1000 : 2000,
+    minLength: optional ? undefined : recorded === "includedAssets" ? 2 : 12,
+    maxLength: recorded === "safeHarbor" ? 4000 : optional || recorded === "includedAssets" ? 10000 : recorded === "exhaustionRule" ? 1000 : 2000,
   };
 }
 
@@ -149,7 +150,7 @@ export function boundVault(project: EditorProject): boolean {
 
 /** @throws {never} */
 export function afterApproval(project: EditorProject): boolean {
-  return project.existing === undefined || project.existing.terms.fundingPolicy === "after-approval";
+  return project.existing === undefined || project.existing.terms.fundingPolicy?.trim().toLowerCase() === "after-approval";
 }
 
 /** @throws {never} */
