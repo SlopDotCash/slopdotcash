@@ -19,14 +19,14 @@ export interface Consumption {
 //@ pure
 export function sameActorUnit(earlier: CreditKey, key: CreditKey): boolean {
   //@ ensures \result === (earlier.actor === key.actor && earlier.project === key.project && earlier.month === key.month && earlier.unit === key.unit)
-  return earlier.actor === key.actor && earlier.project === key.project && earlier.month === key.month && earlier.unit === key.unit;
+  return earlier.actor.trim() === key.actor.trim() && earlier.project.trim() === key.project.trim() && earlier.month.trim() === key.month.trim() && earlier.unit.trim() === key.unit.trim();
 }
 
 /** @throws {never} */
 //@ pure
 export function otherMergedSource(earlier: CreditKey, key: CreditKey): boolean {
   //@ ensures \result === (key.merged && earlier.merged && earlier.month === key.month && earlier.unit === key.unit && earlier.source !== key.source)
-  return key.merged && earlier.merged && earlier.month === key.month && earlier.unit === key.unit && earlier.source !== key.source;
+  return key.merged && earlier.merged && earlier.month.trim() === key.month.trim() && earlier.unit.trim() === key.unit.trim() && earlier.source.trim() !== key.source.trim();
 }
 
 /** @throws {never} */
