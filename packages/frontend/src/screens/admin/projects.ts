@@ -98,10 +98,12 @@ export function adminHref(projectId: string | null, section: ProjectSection | "f
 /** @throws {never} */
 export function projectPresentation(project: AdminProject): Presentation {
   const { state, decisionRequired } = project.enforcement;
-  const restricted = state !== "clear";
-  const label = decisionRequired ? "Decision needed" : restricted ? state : project.status;
-  const tone = decisionRequired || state === "banned" ? "Negative" : restricted || project.status !== "active" ? "Caution" : "Positive";
-  const icon = decisionRequired || restricted ? "Alert" : project.status === "active" ? "Check" : "Pause";
+  const recordedState = state.trim().toLowerCase();
+  const status = project.status.trim().toLowerCase();
+  const restricted = recordedState !== "clear";
+  const label = decisionRequired ? "Decision needed" : restricted ? recordedState || "Unknown status" : status || "Unknown status";
+  const tone = decisionRequired || recordedState === "banned" ? "Negative" : restricted || status !== "active" ? "Caution" : "Positive";
+  const icon = decisionRequired || restricted ? "Alert" : status === "active" ? "Check" : "Pause";
   return { tone, icon, label };
 }
 
