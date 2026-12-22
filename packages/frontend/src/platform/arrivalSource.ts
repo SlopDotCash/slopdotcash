@@ -5,12 +5,14 @@ const key = "slop:arrival-source";
 const pattern = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 export function sourceOf(value: string | null | undefined): string | null {
-  return typeof value === "string" && pattern.test(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const recorded = value.trim().toLowerCase();
+  return pattern.test(recorded) ? recorded : null;
 }
 
 /** @throws {never} */
 export function noteArrivalSource(search: string): void {
-  const source = sourceOf(new URLSearchParams(search).get("src"));
+  const source = new URLSearchParams(search.trim()).getAll("src").map(sourceOf).find((value) => value !== null) ?? null;
   if (source === null) return;
   try {
     webStorage("session")?.setItem(key, source);
