@@ -162,7 +162,7 @@ export function UpdateForm({ review, manifest, shown, open, onOpen, onChange, on
             ))}
           </ul>
           <IntegrationBranch stored={review.primary} choices={branch.choices} name={branch.name} error={review.errors.integrationBranch} disabled={publishing} onLoad={branch.load} onChoose={branch.choose} />
-          <TextField label="GitHub repository" name="addRepository" placeholder="owner/repository or GitHub URL" value={repository} error={addition.state === "error" ? addition.message : undefined} onChange={onRepository} />
+          <TextField label="GitHub repository" name="addRepository" placeholder="owner/repository or GitHub URL" value={repository} error={addition.state === "error" ? addition.message : shown("addRepository")} onChange={onRepository} />
           <Button variant="secondary" className="self-start" loading={addition.state === "loading"} disabled={repository.trim() === "" || publishing} onClick={onAdd}>
             Add
           </Button>

@@ -10,6 +10,8 @@ const docs: PendingRepository = {
   entry: { id: "octo-org/engine-docs", displayName: "octo-org/engine-docs", githubUrl: "https://github.com/octo-org/engine-docs", description: "Documentation for the engine project.", integrationBranch: "main", githubId: "4242", nodeId: "R_kgDOdocs" },
   ownDescription: false,
 };
+const manyDocs = (count: number): ReadonlyArray<PendingRepository> =>
+  Array.from({ length: count }, (_, index) => ({ ...docs, entry: { ...docs.entry, id: `octo-org/engine-docs-${index}`, displayName: `octo-org/engine-docs-${index}`, githubUrl: `https://github.com/octo-org/engine-docs-${index}`, githubId: `${4242 + index}`, nodeId: `R_kgDOdocs${index}` } }));
 const edited = (fields: Partial<Record<UpdateField, string>>, base: Record<string, unknown> = manifest): ReturnType<typeof reviewOf> | undefined => {
   const managed = managedOf(revision, base);
   return managed && reviewOf(managed, { fields, baseRevision: revision }, now);
@@ -93,6 +95,17 @@ export const anAppendedRepositoryCountsFromTheNextUtcMonth =vectors<string, unkn
   },
 );
 
+export const anOverLimitRepositoryDraftStaysListedAndCannotPublish = vectors<number, readonly [number, string | undefined]>(
+  [
+    [19, [19, undefined]],
+    [20, [20, "A project lists at most 20 repositories. Remove one before adding another."]],
+  ],
+  (count) => {
+    const review = edited({ repositories: pendingText(manyDocs(count)) });
+    return [review?.added.length ?? -1, review?.errors.addRepository] as const;
+  },
+);
+
 export const aSavedDraftIsStaleUnlessItsBaseIsTheCurrentRevision = vectors<string | null, readonly [boolean, number | null]>(
   [
     [null, [false, null]],
@@ -111,6 +124,7 @@ export const aSavedDraftIsStaleUnlessItsBaseIsTheCurrentRevision = vectors<strin
 export const onlyExactlyAddedRepositoriesSurviveTheSavedDraft = vectors<string, number>(
   [
     [pendingText([docs]), 1],
+    [pendingText(manyDocs(20)), 20],
     [JSON.stringify([{ ...docs, entry: { ...docs.entry, displayName: "other" } }]), 0],
     [JSON.stringify([{ ...docs, entry: { ...docs.entry, extra: true } }]), 0],
     [JSON.stringify([docs, { ...docs, entry: { ...docs.entry, githubId: "01" } }]), 0],
