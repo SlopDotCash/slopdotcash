@@ -464,6 +464,70 @@ lemma advanceClock_ensures(p: Pool, now: int, by_: fees__runtime_Sender)
   }
 }
 
+lemma CreditArrivalKeeps(p: Pool, arrival: ArrivalCredit, by_: fees__runtime_Sender)
+  requires inv(p) && canCreditArrival(p, arrival, by_)
+  ensures alwaysArrivalsOnce(creditArrival(p, arrival, by_))
+  ensures alwaysLocalShareBounded(creditArrival(p, arrival, by_))
+  ensures alwaysRuntimeSound(creditArrival(p, arrival, by_))
+  ensures alwaysPoolBounded(creditArrival(p, arrival, by_))
+  ensures alwaysBurnBounded(creditArrival(p, arrival, by_))
+  ensures alwaysDecisionsSignNothing(creditArrival(p, arrival, by_))
+{
+  var after := creditArrival(p, arrival, by_);
+  var c0 := creditOf(p, usdg);
+  var c1 := c0.(credit := c0.credit + arrival.takeAmount);
+  ArrivalsOnceAppend(p, after, arrival);
+  CreditOfUnique(p, usdg);
+  CreditBounded(p, usdg);
+  ZeroValidAndHalf();
+  BurnBoundedUnchanged(p, after);
+  WithCreditPreserves(p, after, c1);
+  settlement__money_lawEqualReflexive_ensures(p.purchased);
+  settlement__money_lawEqualReflexive_ensures(p.burned);
+  settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+  forall c | c in p.credits
+    ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+  {
+    if c.asset == usdg {
+      assert c == c0;
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    } else {
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  }
+}
+
+lemma CreditArrivalSteps(p: Pool, arrival: ArrivalCredit, by_: fees__runtime_Sender)
+  requires inv(p) && canCreditArrival(p, arrival, by_)
+  ensures stepBurnsWithinShare(p, "creditArrival", creditArrival(p, arrival, by_))
+  ensures stepTotalsMonotonic(p, creditArrival(p, arrival, by_))
+  ensures stepSignaturesNeedLiveBuyback(p, "creditArrival", creditArrival(p, arrival, by_))
+  ensures stepRetained(p, creditArrival(p, arrival, by_))
+{
+  var after := creditArrival(p, arrival, by_);
+  var c0 := creditOf(p, usdg);
+  var c1 := c0.(credit := c0.credit + arrival.takeAmount);
+  ArrivalsOnceAppend(p, after, arrival);
+  CreditOfUnique(p, usdg);
+  CreditBounded(p, usdg);
+  ZeroValidAndHalf();
+  BurnBoundedUnchanged(p, after);
+  WithCreditPreserves(p, after, c1);
+  settlement__money_lawEqualReflexive_ensures(p.purchased);
+  settlement__money_lawEqualReflexive_ensures(p.burned);
+  settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+  forall c | c in p.credits
+    ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+  {
+    if c.asset == usdg {
+      assert c == c0;
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    } else {
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  }
+}
+
 lemma creditArrival_ensures(p: Pool, arrival: ArrivalCredit, by_: fees__runtime_Sender)
   ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> alwaysArrivalsOnce(creditArrival(p, arrival, by_)))
   ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> alwaysLocalShareBounded(creditArrival(p, arrival, by_)))
@@ -477,28 +541,8 @@ lemma creditArrival_ensures(p: Pool, arrival: ArrivalCredit, by_: fees__runtime_
   ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> stepRetained(p, creditArrival(p, arrival, by_)))
 {
   if inv(p) && canCreditArrival(p, arrival, by_) {
-    var after := creditArrival(p, arrival, by_);
-    var c0 := creditOf(p, usdg);
-    var c1 := c0.(credit := c0.credit + arrival.takeAmount);
-    ArrivalsOnceAppend(p, after, arrival);
-    CreditOfUnique(p, usdg);
-    CreditBounded(p, usdg);
-    ZeroValidAndHalf();
-    BurnBoundedUnchanged(p, after);
-    WithCreditPreserves(p, after, c1);
-    settlement__money_lawEqualReflexive_ensures(p.purchased);
-    settlement__money_lawEqualReflexive_ensures(p.burned);
-    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
-    forall c | c in p.credits
-      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
-    {
-      if c.asset == usdg {
-        assert c == c0;
-        settlement__money_lawEqualReflexive_ensures(c.income);
-      } else {
-        settlement__money_lawEqualReflexive_ensures(c.income);
-      }
-    }
+    CreditArrivalKeeps(p, arrival, by_);
+    CreditArrivalSteps(p, arrival, by_);
   }
 }
 
@@ -540,6 +584,213 @@ lemma recordRobinhoodFee_ensures(p: Pool, robinhoodFee: RobinhoodFee, by_: fees_
   }
 }
 
+lemma ReserveLocalShareArrivalsOnce(p: Pool, asset: int, amount: int, by_: fees__runtime_Sender)
+  requires inv(p) && canReserveLocalShare(p, asset, amount, by_)
+  ensures alwaysArrivalsOnce(reserveLocalShare(p, asset, amount, by_))
+{
+  var after := reserveLocalShare(p, asset, amount, by_);
+  var c0 := creditOf(p, asset);
+  var inc := settlement__money_smallAmount(amount);
+  var c1 := c0.(committed := settlement__money_addAmounts(c0.committed, inc), credit := c0.credit + amount);
+  CreditOfUnique(p, asset);
+  CreditBounded(p, asset);
+  ZeroValidAndHalf();
+  BurnBoundedUnchanged(p, after);
+  SmallAmountNonnegativeValid(amount);
+  Grows(c0.committed, inc);
+  WithCreditPreserves(p, after, c1);
+  settlement__money_lawEqualReflexive_ensures(p.purchased);
+  settlement__money_lawEqualReflexive_ensures(p.burned);
+  settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+  forall c | c in p.credits
+    ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+  {
+    if c.asset == asset {
+      assert c == c0;
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    } else {
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  }
+}
+
+lemma ReserveLocalShareLocalShareBounded(p: Pool, asset: int, amount: int, by_: fees__runtime_Sender)
+  requires inv(p) && canReserveLocalShare(p, asset, amount, by_)
+  ensures alwaysLocalShareBounded(reserveLocalShare(p, asset, amount, by_))
+{
+  var after := reserveLocalShare(p, asset, amount, by_);
+  var c0 := creditOf(p, asset);
+  var inc := settlement__money_smallAmount(amount);
+  var c1 := c0.(committed := settlement__money_addAmounts(c0.committed, inc), credit := c0.credit + amount);
+  CreditOfUnique(p, asset);
+  CreditBounded(p, asset);
+  ZeroValidAndHalf();
+  BurnBoundedUnchanged(p, after);
+  SmallAmountNonnegativeValid(amount);
+  Grows(c0.committed, inc);
+  WithCreditPreserves(p, after, c1);
+  settlement__money_lawEqualReflexive_ensures(p.purchased);
+  settlement__money_lawEqualReflexive_ensures(p.burned);
+  settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+  forall c | c in p.credits
+    ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+  {
+    if c.asset == asset {
+      assert c == c0;
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    } else {
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  }
+}
+
+lemma ReserveLocalShareRuntimeSound(p: Pool, asset: int, amount: int, by_: fees__runtime_Sender)
+  requires inv(p) && canReserveLocalShare(p, asset, amount, by_)
+  ensures alwaysRuntimeSound(reserveLocalShare(p, asset, amount, by_))
+{
+  assert reserveLocalShare(p, asset, amount, by_).runtime == p.runtime;
+}
+
+lemma ReserveLocalSharePoolBounded(p: Pool, asset: int, amount: int, by_: fees__runtime_Sender)
+  requires inv(p) && canReserveLocalShare(p, asset, amount, by_)
+  ensures alwaysPoolBounded(reserveLocalShare(p, asset, amount, by_))
+{
+  var after := reserveLocalShare(p, asset, amount, by_);
+  var c0 := creditOf(p, asset);
+  var inc := settlement__money_smallAmount(amount);
+  var c1 := c0.(committed := settlement__money_addAmounts(c0.committed, inc), credit := c0.credit + amount);
+  CreditOfUnique(p, asset);
+  CreditBounded(p, asset);
+  ZeroValidAndHalf();
+  BurnBoundedUnchanged(p, after);
+  SmallAmountNonnegativeValid(amount);
+  Grows(c0.committed, inc);
+  WithCreditPreserves(p, after, c1);
+  settlement__money_lawEqualReflexive_ensures(p.purchased);
+  settlement__money_lawEqualReflexive_ensures(p.burned);
+  settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+  forall c | c in p.credits
+    ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+  {
+    if c.asset == asset {
+      assert c == c0;
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    } else {
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  }
+}
+
+lemma ReserveLocalShareBurnBounded(p: Pool, asset: int, amount: int, by_: fees__runtime_Sender)
+  requires inv(p) && canReserveLocalShare(p, asset, amount, by_)
+  ensures alwaysBurnBounded(reserveLocalShare(p, asset, amount, by_))
+{
+  var after := reserveLocalShare(p, asset, amount, by_);
+  var c0 := creditOf(p, asset);
+  var inc := settlement__money_smallAmount(amount);
+  var c1 := c0.(committed := settlement__money_addAmounts(c0.committed, inc), credit := c0.credit + amount);
+  CreditOfUnique(p, asset);
+  CreditBounded(p, asset);
+  ZeroValidAndHalf();
+  BurnBoundedUnchanged(p, after);
+  SmallAmountNonnegativeValid(amount);
+  Grows(c0.committed, inc);
+  WithCreditPreserves(p, after, c1);
+  settlement__money_lawEqualReflexive_ensures(p.purchased);
+  settlement__money_lawEqualReflexive_ensures(p.burned);
+  settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+  forall c | c in p.credits
+    ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+  {
+    if c.asset == asset {
+      assert c == c0;
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    } else {
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  }
+}
+
+lemma ReserveLocalShareDecisionsSignNothing(p: Pool, asset: int, amount: int, by_: fees__runtime_Sender)
+  requires inv(p) && canReserveLocalShare(p, asset, amount, by_)
+  ensures alwaysDecisionsSignNothing(reserveLocalShare(p, asset, amount, by_))
+{
+  var after := reserveLocalShare(p, asset, amount, by_);
+  var c0 := creditOf(p, asset);
+  var inc := settlement__money_smallAmount(amount);
+  var c1 := c0.(committed := settlement__money_addAmounts(c0.committed, inc), credit := c0.credit + amount);
+  CreditOfUnique(p, asset);
+  CreditBounded(p, asset);
+  ZeroValidAndHalf();
+  BurnBoundedUnchanged(p, after);
+  SmallAmountNonnegativeValid(amount);
+  Grows(c0.committed, inc);
+  WithCreditPreserves(p, after, c1);
+  settlement__money_lawEqualReflexive_ensures(p.purchased);
+  settlement__money_lawEqualReflexive_ensures(p.burned);
+  settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+  forall c | c in p.credits
+    ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+  {
+    if c.asset == asset {
+      assert c == c0;
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    } else {
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  }
+}
+
+lemma ReserveLocalShareKeeps(p: Pool, asset: int, amount: int, by_: fees__runtime_Sender)
+  requires inv(p) && canReserveLocalShare(p, asset, amount, by_)
+  ensures alwaysArrivalsOnce(reserveLocalShare(p, asset, amount, by_))
+  ensures alwaysLocalShareBounded(reserveLocalShare(p, asset, amount, by_))
+  ensures alwaysRuntimeSound(reserveLocalShare(p, asset, amount, by_))
+  ensures alwaysPoolBounded(reserveLocalShare(p, asset, amount, by_))
+  ensures alwaysBurnBounded(reserveLocalShare(p, asset, amount, by_))
+  ensures alwaysDecisionsSignNothing(reserveLocalShare(p, asset, amount, by_))
+{
+  ReserveLocalShareArrivalsOnce(p, asset, amount, by_);
+  ReserveLocalShareLocalShareBounded(p, asset, amount, by_);
+  ReserveLocalShareRuntimeSound(p, asset, amount, by_);
+  ReserveLocalSharePoolBounded(p, asset, amount, by_);
+  ReserveLocalShareBurnBounded(p, asset, amount, by_);
+  ReserveLocalShareDecisionsSignNothing(p, asset, amount, by_);
+}
+
+lemma ReserveLocalShareSteps(p: Pool, asset: int, amount: int, by_: fees__runtime_Sender)
+  requires inv(p) && canReserveLocalShare(p, asset, amount, by_)
+  ensures stepBurnsWithinShare(p, "reserveLocalShare", reserveLocalShare(p, asset, amount, by_))
+  ensures stepTotalsMonotonic(p, reserveLocalShare(p, asset, amount, by_))
+  ensures stepSignaturesNeedLiveBuyback(p, "reserveLocalShare", reserveLocalShare(p, asset, amount, by_))
+  ensures stepRetained(p, reserveLocalShare(p, asset, amount, by_))
+{
+  var after := reserveLocalShare(p, asset, amount, by_);
+  var c0 := creditOf(p, asset);
+  var inc := settlement__money_smallAmount(amount);
+  var c1 := c0.(committed := settlement__money_addAmounts(c0.committed, inc), credit := c0.credit + amount);
+  CreditOfUnique(p, asset);
+  CreditBounded(p, asset);
+  ZeroValidAndHalf();
+  BurnBoundedUnchanged(p, after);
+  SmallAmountNonnegativeValid(amount);
+  Grows(c0.committed, inc);
+  WithCreditPreserves(p, after, c1);
+  settlement__money_lawEqualReflexive_ensures(p.purchased);
+  settlement__money_lawEqualReflexive_ensures(p.burned);
+  settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+  forall c | c in p.credits
+    ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+  {
+    if c.asset == asset {
+      assert c == c0;
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    } else {
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  }
+}
+
 lemma reserveLocalShare_ensures(p: Pool, asset: int, amount: int, by_: fees__runtime_Sender)
   ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> alwaysArrivalsOnce(reserveLocalShare(p, asset, amount, by_)))
   ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> alwaysLocalShareBounded(reserveLocalShare(p, asset, amount, by_)))
@@ -553,30 +804,8 @@ lemma reserveLocalShare_ensures(p: Pool, asset: int, amount: int, by_: fees__run
   ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> stepRetained(p, reserveLocalShare(p, asset, amount, by_)))
 {
   if inv(p) && canReserveLocalShare(p, asset, amount, by_) {
-    var after := reserveLocalShare(p, asset, amount, by_);
-    var c0 := creditOf(p, asset);
-    var inc := settlement__money_smallAmount(amount);
-    var c1 := c0.(committed := settlement__money_addAmounts(c0.committed, inc), credit := c0.credit + amount);
-    CreditOfUnique(p, asset);
-    CreditBounded(p, asset);
-    ZeroValidAndHalf();
-    BurnBoundedUnchanged(p, after);
-    SmallAmountNonnegativeValid(amount);
-    Grows(c0.committed, inc);
-    WithCreditPreserves(p, after, c1);
-    settlement__money_lawEqualReflexive_ensures(p.purchased);
-    settlement__money_lawEqualReflexive_ensures(p.burned);
-    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
-    forall c | c in p.credits
-      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
-    {
-      if c.asset == asset {
-        assert c == c0;
-        settlement__money_lawEqualReflexive_ensures(c.income);
-      } else {
-        settlement__money_lawEqualReflexive_ensures(c.income);
-      }
-    }
+    ReserveLocalShareKeeps(p, asset, amount, by_);
+    ReserveLocalShareSteps(p, asset, amount, by_);
   }
 }
 
@@ -722,6 +951,367 @@ lemma loseSend_ensures(p: Pool, tx: int, by_: fees__runtime_Sender)
   }
 }
 
+lemma SettlePurchaseAlwaysArrivalsOnce(p: Pool, swap: SwapReceipt, by_: fees__runtime_Sender)
+  requires inv(p) && canSettlePurchase(p, swap, by_)
+  ensures alwaysArrivalsOnce(settlePurchase(p, swap, by_))
+{
+  var after := settlePurchase(p, swap, by_);
+  if swap.succeeded {
+    Grows(p.purchased, swap.output);
+    settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
+    settlement__money_lawAdditionValid_ensures(after.purchased, p.localSlopCommitted);
+    settlement__money_lawAddOrder_ensures(p.purchased, after.purchased, p.localSlopCommitted);
+    BurnShareProperties(acquired(after));
+    BurnShareGrows(p.burnCommitted, acquired(p), acquired(after));
+    ZeroValidAndHalf();
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      CreditOfUnique(p, c.asset);
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  } else {
+    var c0 := creditOf(p, p.purchaseAsset);
+    var c1 := c0.(credit := c0.credit + p.purchase.amount);
+    CreditOfUnique(p, p.purchaseAsset);
+    CreditBounded(p, p.purchaseAsset);
+    ZeroValidAndHalf();
+    BurnBoundedUnchanged(p, after);
+    WithCreditPreserves(p, after, c1);
+    WindowRelease(p.purchaseSpends, p.purchase.tx, p.clock);
+    settlement__money_lawEqualReflexive_ensures(p.purchased);
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      if c.asset == p.purchaseAsset {
+        assert c == c0;
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      } else {
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      }
+    }
+  }
+}
+
+lemma SettlePurchaseAlwaysLocalShareBounded(p: Pool, swap: SwapReceipt, by_: fees__runtime_Sender)
+  requires inv(p) && canSettlePurchase(p, swap, by_)
+  ensures alwaysLocalShareBounded(settlePurchase(p, swap, by_))
+{
+  var after := settlePurchase(p, swap, by_);
+  if swap.succeeded {
+    assert after.credits == p.credits;
+  } else {
+    var c0 := creditOf(p, p.purchaseAsset);
+    CreditBounded(p, p.purchaseAsset);
+    CreditOfUnique(p, p.purchaseAsset);
+    WithCreditPreserves(p, after, c0.(credit := c0.credit + p.purchase.amount));
+  }
+}
+
+lemma SettlePurchaseAlwaysRuntimeSound(p: Pool, swap: SwapReceipt, by_: fees__runtime_Sender)
+  requires inv(p) && canSettlePurchase(p, swap, by_)
+  ensures alwaysRuntimeSound(settlePurchase(p, swap, by_))
+{
+  assert settlePurchase(p, swap, by_).runtime == p.runtime;
+}
+
+lemma SettlePurchaseAlwaysPoolBounded(p: Pool, swap: SwapReceipt, by_: fees__runtime_Sender)
+  requires inv(p) && canSettlePurchase(p, swap, by_)
+  ensures alwaysPoolBounded(settlePurchase(p, swap, by_))
+{
+  var after := settlePurchase(p, swap, by_);
+  if swap.succeeded {
+    Grows(p.purchased, swap.output);
+    settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
+    settlement__money_lawAdditionValid_ensures(after.purchased, p.localSlopCommitted);
+    settlement__money_lawAddOrder_ensures(p.purchased, after.purchased, p.localSlopCommitted);
+    BurnShareProperties(acquired(after));
+    BurnShareGrows(p.burnCommitted, acquired(p), acquired(after));
+    ZeroValidAndHalf();
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      CreditOfUnique(p, c.asset);
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  } else {
+    var c0 := creditOf(p, p.purchaseAsset);
+    var c1 := c0.(credit := c0.credit + p.purchase.amount);
+    CreditOfUnique(p, p.purchaseAsset);
+    CreditBounded(p, p.purchaseAsset);
+    ZeroValidAndHalf();
+    BurnBoundedUnchanged(p, after);
+    WithCreditPreserves(p, after, c1);
+    WindowRelease(p.purchaseSpends, p.purchase.tx, p.clock);
+    settlement__money_lawEqualReflexive_ensures(p.purchased);
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      if c.asset == p.purchaseAsset {
+        assert c == c0;
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      } else {
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      }
+    }
+  }
+}
+
+lemma SettlePurchaseAlwaysBurnBounded(p: Pool, swap: SwapReceipt, by_: fees__runtime_Sender)
+  requires inv(p) && canSettlePurchase(p, swap, by_)
+  ensures alwaysBurnBounded(settlePurchase(p, swap, by_))
+{
+  var after := settlePurchase(p, swap, by_);
+  if swap.succeeded {
+    Grows(p.purchased, swap.output);
+    settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
+    settlement__money_lawAdditionValid_ensures(after.purchased, p.localSlopCommitted);
+    settlement__money_lawAddOrder_ensures(p.purchased, after.purchased, p.localSlopCommitted);
+    BurnShareProperties(acquired(after));
+    BurnShareGrows(p.burnCommitted, acquired(p), acquired(after));
+  } else {
+    BurnBoundedUnchanged(p, after);
+  }
+}
+
+lemma SettlePurchaseAlwaysDecisionsSignNothing(p: Pool, swap: SwapReceipt, by_: fees__runtime_Sender)
+  requires inv(p) && canSettlePurchase(p, swap, by_)
+  ensures alwaysDecisionsSignNothing(settlePurchase(p, swap, by_))
+{
+  var after := settlePurchase(p, swap, by_);
+  if swap.succeeded {
+    Grows(p.purchased, swap.output);
+    settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
+    settlement__money_lawAdditionValid_ensures(after.purchased, p.localSlopCommitted);
+    settlement__money_lawAddOrder_ensures(p.purchased, after.purchased, p.localSlopCommitted);
+    BurnShareProperties(acquired(after));
+    BurnShareGrows(p.burnCommitted, acquired(p), acquired(after));
+    ZeroValidAndHalf();
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      CreditOfUnique(p, c.asset);
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  } else {
+    var c0 := creditOf(p, p.purchaseAsset);
+    var c1 := c0.(credit := c0.credit + p.purchase.amount);
+    CreditOfUnique(p, p.purchaseAsset);
+    CreditBounded(p, p.purchaseAsset);
+    ZeroValidAndHalf();
+    BurnBoundedUnchanged(p, after);
+    WithCreditPreserves(p, after, c1);
+    WindowRelease(p.purchaseSpends, p.purchase.tx, p.clock);
+    settlement__money_lawEqualReflexive_ensures(p.purchased);
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      if c.asset == p.purchaseAsset {
+        assert c == c0;
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      } else {
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      }
+    }
+  }
+}
+
+lemma SettlePurchaseStepBurnsWithinShare(p: Pool, swap: SwapReceipt, by_: fees__runtime_Sender)
+  requires inv(p) && canSettlePurchase(p, swap, by_)
+  ensures stepBurnsWithinShare(p, "settlePurchase", settlePurchase(p, swap, by_))
+{
+  var after := settlePurchase(p, swap, by_);
+  if swap.succeeded {
+    Grows(p.purchased, swap.output);
+    settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
+    settlement__money_lawAdditionValid_ensures(after.purchased, p.localSlopCommitted);
+    settlement__money_lawAddOrder_ensures(p.purchased, after.purchased, p.localSlopCommitted);
+    BurnShareProperties(acquired(after));
+    BurnShareGrows(p.burnCommitted, acquired(p), acquired(after));
+    ZeroValidAndHalf();
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      CreditOfUnique(p, c.asset);
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  } else {
+    var c0 := creditOf(p, p.purchaseAsset);
+    var c1 := c0.(credit := c0.credit + p.purchase.amount);
+    CreditOfUnique(p, p.purchaseAsset);
+    CreditBounded(p, p.purchaseAsset);
+    ZeroValidAndHalf();
+    BurnBoundedUnchanged(p, after);
+    WithCreditPreserves(p, after, c1);
+    WindowRelease(p.purchaseSpends, p.purchase.tx, p.clock);
+    settlement__money_lawEqualReflexive_ensures(p.purchased);
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      if c.asset == p.purchaseAsset {
+        assert c == c0;
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      } else {
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      }
+    }
+  }
+}
+
+lemma SettlePurchaseStepTotalsMonotonic(p: Pool, swap: SwapReceipt, by_: fees__runtime_Sender)
+  requires inv(p) && canSettlePurchase(p, swap, by_)
+  ensures stepTotalsMonotonic(p, settlePurchase(p, swap, by_))
+{
+  var after := settlePurchase(p, swap, by_);
+  if swap.succeeded {
+    Grows(p.purchased, swap.output);
+    settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
+    settlement__money_lawAdditionValid_ensures(after.purchased, p.localSlopCommitted);
+    settlement__money_lawAddOrder_ensures(p.purchased, after.purchased, p.localSlopCommitted);
+    BurnShareProperties(acquired(after));
+    BurnShareGrows(p.burnCommitted, acquired(p), acquired(after));
+    ZeroValidAndHalf();
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      CreditOfUnique(p, c.asset);
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  } else {
+    var c0 := creditOf(p, p.purchaseAsset);
+    var c1 := c0.(credit := c0.credit + p.purchase.amount);
+    CreditOfUnique(p, p.purchaseAsset);
+    CreditBounded(p, p.purchaseAsset);
+    ZeroValidAndHalf();
+    BurnBoundedUnchanged(p, after);
+    WithCreditPreserves(p, after, c1);
+    WindowRelease(p.purchaseSpends, p.purchase.tx, p.clock);
+    settlement__money_lawEqualReflexive_ensures(p.purchased);
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      if c.asset == p.purchaseAsset {
+        assert c == c0;
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      } else {
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      }
+    }
+  }
+}
+
+lemma SettlePurchaseStepSignaturesNeedLiveBuyback(p: Pool, swap: SwapReceipt, by_: fees__runtime_Sender)
+  requires inv(p) && canSettlePurchase(p, swap, by_)
+  ensures stepSignaturesNeedLiveBuyback(p, "settlePurchase", settlePurchase(p, swap, by_))
+{
+  var after := settlePurchase(p, swap, by_);
+  if swap.succeeded {
+    Grows(p.purchased, swap.output);
+    settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
+    settlement__money_lawAdditionValid_ensures(after.purchased, p.localSlopCommitted);
+    settlement__money_lawAddOrder_ensures(p.purchased, after.purchased, p.localSlopCommitted);
+    BurnShareProperties(acquired(after));
+    BurnShareGrows(p.burnCommitted, acquired(p), acquired(after));
+    ZeroValidAndHalf();
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      CreditOfUnique(p, c.asset);
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  } else {
+    var c0 := creditOf(p, p.purchaseAsset);
+    var c1 := c0.(credit := c0.credit + p.purchase.amount);
+    CreditOfUnique(p, p.purchaseAsset);
+    CreditBounded(p, p.purchaseAsset);
+    ZeroValidAndHalf();
+    BurnBoundedUnchanged(p, after);
+    WithCreditPreserves(p, after, c1);
+    WindowRelease(p.purchaseSpends, p.purchase.tx, p.clock);
+    settlement__money_lawEqualReflexive_ensures(p.purchased);
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      if c.asset == p.purchaseAsset {
+        assert c == c0;
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      } else {
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      }
+    }
+  }
+}
+
+lemma SettlePurchaseStepRetained(p: Pool, swap: SwapReceipt, by_: fees__runtime_Sender)
+  requires inv(p) && canSettlePurchase(p, swap, by_)
+  ensures stepRetained(p, settlePurchase(p, swap, by_))
+{
+  var after := settlePurchase(p, swap, by_);
+  if swap.succeeded {
+    Grows(p.purchased, swap.output);
+    settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
+    settlement__money_lawAdditionValid_ensures(after.purchased, p.localSlopCommitted);
+    settlement__money_lawAddOrder_ensures(p.purchased, after.purchased, p.localSlopCommitted);
+    BurnShareProperties(acquired(after));
+    BurnShareGrows(p.burnCommitted, acquired(p), acquired(after));
+    ZeroValidAndHalf();
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      CreditOfUnique(p, c.asset);
+      settlement__money_lawEqualReflexive_ensures(c.income);
+    }
+  } else {
+    var c0 := creditOf(p, p.purchaseAsset);
+    var c1 := c0.(credit := c0.credit + p.purchase.amount);
+    CreditOfUnique(p, p.purchaseAsset);
+    CreditBounded(p, p.purchaseAsset);
+    ZeroValidAndHalf();
+    BurnBoundedUnchanged(p, after);
+    WithCreditPreserves(p, after, c1);
+    WindowRelease(p.purchaseSpends, p.purchase.tx, p.clock);
+    settlement__money_lawEqualReflexive_ensures(p.purchased);
+    settlement__money_lawEqualReflexive_ensures(p.burned);
+    settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
+    forall c | c in p.credits
+      ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
+    {
+      if c.asset == p.purchaseAsset {
+        assert c == c0;
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      } else {
+        settlement__money_lawEqualReflexive_ensures(c.income);
+      }
+    }
+  }
+}
+
 lemma settlePurchase_ensures(p: Pool, swap: SwapReceipt, by_: fees__runtime_Sender)
   ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> alwaysArrivalsOnce(settlePurchase(p, swap, by_)))
   ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> alwaysLocalShareBounded(settlePurchase(p, swap, by_)))
@@ -735,46 +1325,16 @@ lemma settlePurchase_ensures(p: Pool, swap: SwapReceipt, by_: fees__runtime_Send
   ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> stepRetained(p, settlePurchase(p, swap, by_)))
 {
   if inv(p) && canSettlePurchase(p, swap, by_) {
-    var after := settlePurchase(p, swap, by_);
-    if swap.succeeded {
-      Grows(p.purchased, swap.output);
-      settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
-      settlement__money_lawAdditionValid_ensures(after.purchased, p.localSlopCommitted);
-      settlement__money_lawAddOrder_ensures(p.purchased, after.purchased, p.localSlopCommitted);
-      BurnShareProperties(acquired(after));
-      BurnShareGrows(p.burnCommitted, acquired(p), acquired(after));
-      ZeroValidAndHalf();
-      settlement__money_lawEqualReflexive_ensures(p.burned);
-      settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
-      forall c | c in p.credits
-        ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
-      {
-        CreditOfUnique(p, c.asset);
-        settlement__money_lawEqualReflexive_ensures(c.income);
-      }
-    } else {
-      var c0 := creditOf(p, p.purchaseAsset);
-      var c1 := c0.(credit := c0.credit + p.purchase.amount);
-      CreditOfUnique(p, p.purchaseAsset);
-      CreditBounded(p, p.purchaseAsset);
-      ZeroValidAndHalf();
-      BurnBoundedUnchanged(p, after);
-      WithCreditPreserves(p, after, c1);
-      WindowRelease(p.purchaseSpends, p.purchase.tx, p.clock);
-      settlement__money_lawEqualReflexive_ensures(p.purchased);
-      settlement__money_lawEqualReflexive_ensures(p.burned);
-      settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
-      forall c | c in p.credits
-        ensures settlement__money_compareAmounts(creditOf(after, c.asset).income, c.income) >= 0
-      {
-        if c.asset == p.purchaseAsset {
-          assert c == c0;
-          settlement__money_lawEqualReflexive_ensures(c.income);
-        } else {
-          settlement__money_lawEqualReflexive_ensures(c.income);
-        }
-      }
-    }
+    SettlePurchaseAlwaysArrivalsOnce(p, swap, by_);
+    SettlePurchaseAlwaysLocalShareBounded(p, swap, by_);
+    SettlePurchaseAlwaysRuntimeSound(p, swap, by_);
+    SettlePurchaseAlwaysPoolBounded(p, swap, by_);
+    SettlePurchaseAlwaysBurnBounded(p, swap, by_);
+    SettlePurchaseAlwaysDecisionsSignNothing(p, swap, by_);
+    SettlePurchaseStepBurnsWithinShare(p, swap, by_);
+    SettlePurchaseStepTotalsMonotonic(p, swap, by_);
+    SettlePurchaseStepSignaturesNeedLiveBuyback(p, swap, by_);
+    SettlePurchaseStepRetained(p, swap, by_);
   }
 }
 
@@ -898,8 +1458,28 @@ lemma decideBurn_ensures(p: Pool, burnRequest: BurnRequest, by_: fees__runtime_S
   }
 }
 
-lemma initialHolds_ensures()
-  ensures inv(initialHolds())
+lemma InitialHoldsArrivalsOnce()
+  ensures alwaysArrivalsOnce(initialHolds())
+{
+}
+
+lemma InitialHoldsLocalShareBounded()
+  ensures alwaysLocalShareBounded(initialHolds())
+{
+}
+
+lemma InitialHoldsRuntimeSound()
+  ensures alwaysRuntimeSound(initialHolds())
+{
+}
+
+lemma InitialHoldsPoolBounded()
+  ensures alwaysPoolBounded(initialHolds())
+{
+}
+
+lemma InitialHoldsBurnBounded()
+  ensures alwaysBurnBounded(initialHolds())
 {
   var p := initialHolds();
   var z := settlement__money_zero;
@@ -908,5 +1488,20 @@ lemma initialHolds_ensures()
   settlement__money_lawZeroOrder_ensures(z);
   settlement__money_lawZeroOrder_ensures(burnShare(acquired(p)));
   ZeroValidAndHalf();
-  ZeroValidAndHalf();
+}
+
+lemma InitialHoldsDecisionsSignNothing()
+  ensures alwaysDecisionsSignNothing(initialHolds())
+{
+}
+
+lemma initialHolds_ensures()
+  ensures inv(initialHolds())
+{
+  InitialHoldsArrivalsOnce();
+  InitialHoldsLocalShareBounded();
+  InitialHoldsRuntimeSound();
+  InitialHoldsPoolBounded();
+  InitialHoldsBurnBounded();
+  InitialHoldsDecisionsSignNothing();
 }
