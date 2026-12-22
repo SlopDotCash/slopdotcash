@@ -11680,7 +11680,7 @@
     },
     {
       "path": "spec/fees/conversion.md",
-      "sha256": "ac003f987e79124ab947d95da40297f6bee166c6bc1e3878049db2aa9f313ffc",
+      "sha256": "49bbd25df5fb866056d8a33adf8df3653b090be0ee569117219b48c9acf24a29",
       "module": "fees__conversion",
       "stories": [
         {
@@ -11693,23 +11693,23 @@
         },
         {
           "heading": "Story: Evaluate each wallet token once per run and record why it waits",
-          "line": 261
+          "line": 262
         },
         {
           "heading": "Story: Sign only a reserved, inspected, same-wallet send",
-          "line": 347
+          "line": 360
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts",
-          "line": 591
+          "line": 604
         },
         {
           "heading": "Story: Claim only accrued fees from reviewed vaults",
-          "line": 815
+          "line": 830
         },
         {
           "heading": "Story: Keep every journal record and its evidence",
-          "line": 872
+          "line": 888
         }
       ],
       "rules": [
@@ -11825,7 +11825,7 @@
         },
         {
           "heading": "Story: Evaluate each wallet token once per run and record why it waits / Each evaluation records one outcome from the pinned order of checks",
-          "line": 263,
+          "line": 264,
           "definitions": [
             "RouteResult",
             "Quote",
@@ -11847,6 +11847,8 @@
             "repeatsWaiting",
             "evaluate",
             "alwaysNotConvertedRetained",
+            "lawUnlistedNeverMoves",
+            "sometimesUnlistedRetained",
             "alwaysRunValueBounded",
             "sometimesDust",
             "sometimesSkippedForCap",
@@ -11858,7 +11860,7 @@
         },
         {
           "heading": "Story: Sign only a reserved, inspected, same-wallet send / Native gas is reserved before signing and committed atomically with the signed row",
-          "line": 349,
+          "line": 362,
           "definitions": [
             "EvmFees",
             "RouteInspection",
@@ -11903,7 +11905,7 @@
         },
         {
           "heading": "Story: Sign only a reserved, inspected, same-wallet send / A recorded send without a reservation is imported at its own worst case",
-          "line": 515,
+          "line": 528,
           "definitions": [
             "RecordedSend",
             "recordedMaximum",
@@ -11918,7 +11920,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / Only a finalized receipt of one of the row's own attempts settles it",
-          "line": 593,
+          "line": 606,
           "definitions": [
             "SendReceipt",
             "landedIn",
@@ -11937,7 +11939,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / An unknown send is rebroadcast unchanged; only proven expiry retires it",
-          "line": 658,
+          "line": 673,
           "definitions": [
             "DeadlineEvidence",
             "Coverage",
@@ -11969,7 +11971,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / A same-nonce EVM replacement changes only its fees, in bounded steps",
-          "line": 756,
+          "line": 771,
           "definitions": [
             "NetworkFeeObservation",
             "replacementDeadlineMarginMs",
@@ -11987,7 +11989,7 @@
         },
         {
           "heading": "Story: Claim only accrued fees from reviewed vaults / A claim delivers the accrued amount to the configured fee wallet and shares the native budget",
-          "line": 817,
+          "line": 832,
           "definitions": [
             "VaultClaim",
             "claimAdmitted",
@@ -11998,7 +12000,7 @@
         },
         {
           "heading": "Story: Keep every journal record and its evidence / Rows and reservations are append-only and settled records never change",
-          "line": 874,
+          "line": 890,
           "definitions": [
             "settledState",
             "rowFrozen",
@@ -12097,7 +12099,7 @@
         },
         {
           "target": "../settlement/feeReplacement.md",
-          "line": 769
+          "line": 784
         }
       ]
     },
