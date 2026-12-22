@@ -67,20 +67,29 @@ const NETWORK_LABELS: Readonly<Record<string, string>> = Object.freeze({
   anvil: "Local EVM test",
 });
 
+const recordedName = (name: string): string => name.trim().toLowerCase().replace(/[ _]/gu, "-");
+const recordedText = (text: string): string => text.trim();
+const recordedKind = (kind: string): AssetKind => {
+  const recorded = recordedName(kind);
+  return recorded === "native" || recorded === "stablecoin" ? recorded : "token";
+};
+
 /** @throws {never} */
 export function networkLabel(network: string): string {
-  return Object.hasOwn(NETWORK_LABELS, network) ? NETWORK_LABELS[network] : network;
+  const recorded = recordedName(network);
+  return Object.hasOwn(NETWORK_LABELS, recorded) ? NETWORK_LABELS[recorded] : recordedText(network);
 }
 
 /** @throws {never} */
-export function decodedTicker(symbol: string): DecodedTicker {
+export function decodedTicker(rawSymbol: string): DecodedTicker {
+  const symbol = recordedText(rawSymbol);
   const body = symbol.replace(/^\$+/u, "");
   return { canonicalSymbol: symbol, leadingDollars: symbol.length - body.length, body: Array.from(body) };
 }
 
 /** @throws {never} */
 export function tickerOf({ kind, symbol }: AssetTicker): TickerView {
-  return displayTicker(tickerKinds[kind], decodedTicker(symbol));
+  return displayTicker(tickerKinds[recordedKind(kind)], decodedTicker(symbol));
 }
 
 /** @throws {never} */
@@ -96,22 +105,22 @@ export function assetSymbol(asset: AssetTicker): string | undefined {
 /** @throws {RangeError} */
 export function formatRewardMinor(minor: bigint, asset?: RewardAmountAsset): string {
   const amount = formatBaseUnits({ value: minor, decimals: asset?.decimals ?? 6 });
-  if (!asset || asset.kind === "stablecoin") return `$${amount}`;
+  if (!asset || recordedKind(asset.kind) === "stablecoin") return `$${amount}`;
   const ticker = assetSymbol(asset);
   return ticker === undefined ? amount : `${amount} ${ticker}`;
 }
 
 /** @throws {never} */
 export function formatRewardCapDisplay(display: string, asset?: AssetTicker): string {
-  const ticker = asset && asset.kind !== "stablecoin" ? assetSymbol(asset) : undefined;
-  if (ticker === undefined) return display;
-  const trimmed = display.trimEnd();
-  return /\S\s+\S+$/u.test(trimmed) ? trimmed.replace(/\S+$/u, () => ticker) : display;
+  const ticker = asset && recordedKind(asset.kind) !== "stablecoin" ? assetSymbol(asset) : undefined;
+  const trimmed = recordedText(display);
+  if (ticker === undefined) return trimmed;
+  return /\S\s+\S+$/u.test(trimmed) ? trimmed.replace(/\S+$/u, () => ticker) : trimmed;
 }
 
 /** @throws {never} */
 export function monthlyPoolUnfunded({ committedMinor, fundingState }: Pick<PoolCommitment, "committedMinor" | "fundingState">): boolean {
-  return fundingState !== "committed" || committedMinor === 0n;
+  return recordedName(fundingState) !== "committed" || committedMinor === 0n;
 }
 
 /** @throws {RangeError} */
@@ -133,14 +142,18 @@ function listedAssets(network: NetworkKey, assetAddress: string): readonly Liste
 }
 
 /** @throws {never} */
-export function knownAsset({ network, assetAddress, assetDecimals }: PaymentAsset): AssetTicker | undefined {
+export function knownAsset({ network: rawNetwork, assetAddress, assetDecimals }: PaymentAsset): AssetTicker | undefined {
+  const network = recordedName(rawNetwork);
   if (!isNetworkKey(network)) return undefined;
-  const listed = listedAssets(network, assetAddress).find((asset) => asset.decimals === assetDecimals);
+  const listed = listedAssets(network, recordedText(assetAddress)).find((asset) => asset.decimals === assetDecimals);
   return listed === undefined ? undefined : { kind: listed.kind, symbol: listed.symbol };
 }
 
 /** @throws {never} */
-export function listedAsset(network: NetworkKey, assetAddress: string): PaymentAsset | undefined {
+export function listedAsset(rawNetwork: NetworkKey, rawAssetAddress: string): PaymentAsset | undefined {
+  const network = recordedName(rawNetwork);
+  if (!isNetworkKey(network)) return undefined;
+  const assetAddress = recordedText(rawAssetAddress);
   const [listed] = listedAssets(network, assetAddress);
   return listed === undefined ? undefined : { network, assetAddress, assetDecimals: listed.decimals };
 }
@@ -150,14 +163,18 @@ export function knownAssetSymbol(payment: PaymentAsset): string | undefined {
   return knownAsset(payment)?.symbol;
 }
 
-function sameAssetAddress(network: string, left: string, right: string): boolean {
+function sameAssetAddress(rawNetwork: string, rawLeft: string, rawRight: string): boolean {
+  const network = recordedName(rawNetwork);
+  const left = recordedText(rawLeft);
+  const right = recordedText(rawRight);
   return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
 }
 
 /** @throws {never} */
 export function paymentAssetSymbol(asset: PaymentAsset, named?: NamedRewardAsset): string | undefined {
+  const namedChain = named === undefined ? undefined : recordedName(named.network);
   const namedSymbol =
-    named !== undefined && MAINNETS[named.network] === asset.network && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
+    named !== undefined && namedChain !== undefined && Object.hasOwn(MAINNETS, namedChain) && MAINNETS[namedChain as Chain] === recordedName(asset.network) && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
       ? assetSymbol(named)
       : undefined;
   return knownAssetSymbol(asset) ?? namedSymbol;
@@ -165,6 +182,7 @@ export function paymentAssetSymbol(asset: PaymentAsset, named?: NamedRewardAsset
 
 /** @throws {RangeError} */
 export function formatAssetAmount(value: bigint, asset: PaymentAsset, named?: NamedRewardAsset): string {
-  const label = paymentAssetSymbol(asset, named) ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
+  const recordedAddress = recordedText(asset.assetAddress);
+  const label = paymentAssetSymbol(asset, named) ?? `token ${recordedAddress.slice(0, 6)}…${recordedAddress.slice(-4)}`;
   return `${formatBaseUnits({ value, decimals: asset.assetDecimals })} ${label}`;
 }
