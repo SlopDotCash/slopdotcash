@@ -6,17 +6,22 @@ export interface Address {
   readonly hash: string;
 }
 
+const recordedPath = (path: string) => {
+  const recorded = path.trim();
+  return recorded === "" ? "/" : recorded;
+};
+
 /** @throws {never} */
 export function currentAddress(): Address {
   if (typeof location === "undefined") return { pathname: "/", search: "", hash: "" };
-  return { pathname: location.pathname, search: location.search, hash: location.hash };
+  return { pathname: recordedPath(location.pathname), search: location.search.trim(), hash: location.hash.trim() };
 }
 
 /** @throws {never} */
 export function replaceAddress(path: string, keepState: boolean): void {
   if (typeof history === "undefined") return;
   try {
-    history.replaceState(keepState ? history.state : null, "", path);
+    history.replaceState(keepState ? history.state : null, "", recordedPath(path));
   } catch {
     return;
   }
@@ -25,5 +30,5 @@ export function replaceAddress(path: string, keepState: boolean): void {
 /** @throws {never} */
 export function leaveFor(path: string): void {
   if (typeof location === "undefined") return;
-  location.assign(path);
+  location.assign(recordedPath(path));
 }
