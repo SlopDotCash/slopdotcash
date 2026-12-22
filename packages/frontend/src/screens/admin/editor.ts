@@ -138,8 +138,17 @@ export function withProjectField(fields: JsonRecord, field: string, value: unkno
 }
 
 /** @throws {never} */
+function skillValue(skill: SkillDraft, field: ContributionField): string {
+  const recorded = Object.entries(skill).find(([name]) => {
+    const trimmed = name.trim();
+    return trimmed.charAt(0).toLowerCase() + trimmed.slice(1) === field;
+  });
+  return recorded?.[1] ?? "";
+}
+
+/** @throws {never} */
 export function skillStarted(skill: SkillDraft): boolean {
-  return contributionFields.some((field) => skill[field].trim() !== "");
+  return contributionFields.some((field) => skillValue(skill, field).trim() !== "");
 }
 
 /** @throws {never} */
@@ -147,7 +156,7 @@ export function skillErrors(skill: SkillDraft): Readonly<Record<ContributionFiel
   const started = skillStarted(skill);
   return Object.fromEntries(
     contributionFields.map((field) => {
-      const length = contributionLength(skill[field]);
+      const length = contributionLength(skillValue(skill, field));
       const minimum = field === "approvedScope" ? 6 : 0;
       return [field, started && (length < minimum || length > 2000)];
     }),
@@ -156,7 +165,9 @@ export function skillErrors(skill: SkillDraft): Readonly<Record<ContributionFiel
 
 /** @throws {never} */
 export function skillBound(field: ContributionField): { readonly short: string; readonly full: string } {
-  return field === "approvedScope" ? { short: "6–2000 characters", full: "6 to 2000 characters" } : { short: "Up to 2000 characters", full: "Up to 2000 characters" };
+  const recorded = field.trim();
+  const name = recorded.charAt(0).toLowerCase() + recorded.slice(1);
+  return name === "approvedScope" ? { short: "6–2000 characters", full: "6 to 2000 characters" } : { short: "Up to 2000 characters", full: "Up to 2000 characters" };
 }
 
 /** @throws {never} */
