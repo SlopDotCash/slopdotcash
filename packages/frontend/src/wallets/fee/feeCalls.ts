@@ -254,8 +254,8 @@ export function approveCall(way: FeeWay, value: bigint): Call {
 /** @throws {never} */
 export function coversApproval(way: FeeWay, input: string): boolean {
   try {
-    const { functionName, args } = decodeFunctionData({ abi: tokenAbi, data: input as `0x${string}` });
-    return functionName === "approve" && same(args[0], way.contract) && args[1] >= BigInt(way.amount);
+    const { functionName, args } = decodeFunctionData({ abi: tokenAbi, data: input.trim() as `0x${string}` });
+    return functionName === "approve" && same(args[0], way.contract.trim()) && args[1] >= BigInt(way.amount.trim());
   } catch {
     return false;
   }
