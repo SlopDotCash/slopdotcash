@@ -495,8 +495,12 @@ function exclusionProblem(registry: Registry, exclusion: ReviewExclusion, raw: u
     ?? nonEmpty(exclusion.pullRequestId, `${path}.pullRequestId`) ?? positiveInteger(exclusion.pullRequestNumber, `${path}.pullRequestNumber`) ?? nonEmpty(exclusion.reviewId, `${path}.reviewId`)
   if (shape !== undefined) return shape
   if (exclusion.id !== `${exclusion.pullRequestId}:review-exclusion:${exclusion.reviewId}`) return `${path}.id must bind the pull request and review IDs`
+  const urlProblem = repositoryUrl(registry, exclusion.url, `${path}.url`, "review", exclusion.pullRequestNumber, exclusion.repository)
+  const commentUrlProblem = exclusion.reason === "review-credit-author-limit"
+    ? repositoryUrl(registry, exclusion.url, `${path}.url`, "comment", exclusion.pullRequestNumber, exclusion.repository)
+    : urlProblem
   return oneOf(exclusion.reason, reviewExclusionReasons, `${path}.reason`) ?? oneOf(exclusion.repository, repositoryIds, `${path}.repository`)
-    ?? repositoryUrl(registry, exclusion.url, `${path}.url`, "review", exclusion.pullRequestNumber, exclusion.repository)
+    ?? (urlProblem === undefined || commentUrlProblem === undefined ? undefined : urlProblem)
 }
 
 function penaltiesProblem(registry: Registry, penalties: ReadonlyArray<PublishedPenalty>, raw: unknown, repositoryIds: ReadonlyArray<string>, from: string, to: string): Problem {
