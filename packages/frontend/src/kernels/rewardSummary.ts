@@ -56,26 +56,30 @@ const bountyModes = { separate: "SeparateBounty", "bounty-only": "BountyOnly" } 
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
 
 /** @throws {never} */
+const recorded = (value: string): string => value.trim().toLowerCase();
+
 function compactWhole(value: string): string {
-  return /^[\d,]+$/u.test(value) ? compact.format(BigInt(value.replaceAll(",", ""))).toLowerCase() : value;
+  const shown = value.trim();
+  return /^[\d,]+$/u.test(shown) ? compact.format(BigInt(shown.replaceAll(",", ""))).toLowerCase() : shown;
 }
 
 /** @throws {never} */
 export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "closesAt">, nowMs: number = Date.now()): SecurityProgramStatus {
-  if (bounty.status !== "open" || bounty.closesAt == null) return bounty.status;
-  const closesAtMs = Date.parse(bounty.closesAt);
-  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : bounty.status;
+  const status = recorded(bounty.status) as SecurityProgramStatus;
+  if (status !== "open" || bounty.closesAt == null) return status;
+  const closesAtMs = Date.parse(bounty.closesAt.trim());
+  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : status;
 }
 
 /** @throws {never} */
 export function cardPolicy(project: CardProject, monthlyCapMinor: bigint = project.reward.monthlyCapMinor): CardPolicy {
   const { status, reward, securityBounty } = project;
   return {
-    reward: reward.kind === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
+    reward: recorded(reward.kind) === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
     monthlyCapPositive: monthlyCapMinor > 0n,
-    bounty: securityBounty ? bountyModes[securityBounty.rewardMode] : "NoBounty",
+    bounty: securityBounty ? (bountyModes[recorded(securityBounty.rewardMode) as SecurityBounty["rewardMode"]] ?? "NoBounty") : "NoBounty",
     bountyOpen: securityBounty !== undefined && securityBountyStatusAt(securityBounty) === "open",
-    active: status === "active",
+    active: recorded(status) === "active",
   };
 }
 
@@ -83,15 +87,15 @@ export function cardPolicy(project: CardProject, monthlyCapMinor: bigint = proje
 export function securityBountyAmountLabel({ amount }: Pick<SecurityBounty, "amount">): string {
   const shown = compactWhole(formatBaseUnits({ value: amount.grossMinor, decimals: amount.decimals }));
   if (!amount.asset) return `$${shown}`;
-  const ticker = assetSymbol(amount.asset);
+  const ticker = assetSymbol({ ...amount.asset, kind: recorded(amount.asset.kind) as AssetKind, symbol: amount.asset.symbol.trim() });
   return ticker === undefined ? shown : `${shown} ${ticker}`;
 }
 
 /** @throws {RangeError} */
 function monthlyPoolSummary(capMinor: bigint, asset: RewardAsset | undefined): RewardSummary {
   const amount = formatBaseUnits({ value: capMinor, decimals: asset?.decimals ?? 6 });
-  if (!asset || asset.kind === "stablecoin") return { kind: "monthly-pool", amount: `$${amount}` };
-  const symbol = assetSymbol(asset);
+  if (!asset || recorded(asset.kind) === "stablecoin") return { kind: "monthly-pool", amount: `$${amount}` };
+  const symbol = assetSymbol({ ...asset, kind: recorded(asset.kind) as AssetKind, symbol: asset.symbol.trim() });
   return symbol === undefined
     ? { kind: "monthly-pool", amount: compactWhole(amount) }
     : { kind: "monthly-pool", amount: compactWhole(amount), token: { symbol, url: assetUrl(asset) } };
@@ -100,13 +104,15 @@ function monthlyPoolSummary(capMinor: bigint, asset: RewardAsset | undefined): R
 /** @throws {RangeError} */
 function summariesOf(variant: CardVariant, { reward, rewardAsset, securityBounty }: CardProject): RewardSummary[] {
   switch (variant) {
-    case "ExternalPrizeCard":
-      return [{ kind: "external-prize", amount: reward.externalOpportunity?.advertisedAmountDisplay ?? null }];
+    case "ExternalPrizeCard": {
+      const advertised = reward.externalOpportunity?.advertisedAmountDisplay?.trim();
+      return [{ kind: "external-prize", amount: advertised ? advertised : null }];
+    }
     case "MonthlyPoolCard":
       return [monthlyPoolSummary(reward.monthlyCapMinor, rewardAsset)];
     case "SecurityBountyCard":
       return securityBounty
-        ? [{ kind: "security-bounty", amount: securityBountyAmountLabel(securityBounty), status: securityBountyStatusAt(securityBounty), eligibility: securityBounty.eligibility }]
+        ? [{ kind: "security-bounty", amount: securityBountyAmountLabel(securityBounty), status: securityBountyStatusAt(securityBounty), eligibility: recorded(securityBounty.eligibility) as BountyEligibility }]
         : [];
     case "PointsOnlyCard":
       return [{ kind: "points-only" }];
