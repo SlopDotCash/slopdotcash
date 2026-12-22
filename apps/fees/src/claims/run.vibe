@@ -166,6 +166,7 @@ type Accrual<E, R> = (fact: VaultFact) => (FinalizedAccrual | undefined)!E!R
 type Plan<E, R> = (holding: Holding, fact: VaultFact) => Planning!E!R
 
 effect function oneVault<E, R, F, S>(session: Session, mode: Mode, fact: VaultFact, accrual: Accrual<F, S>, plan: Plan<E, R>) {
+  if (holding(session.state, vaultOf(session.state, session.names.number("vault", fact.vault)).token).asset === "UnlistedToken") return 0
   if (!(try observeAccrual(session, fact, accrual))) return 0
   const held = holding(session.state, vaultOf(session.state, session.names.number("vault", fact.vault)).token)
   if (held.accrued <= 0 || openRows(session.state, held.token) > 0) return 0
