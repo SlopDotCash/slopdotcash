@@ -266,6 +266,10 @@ export function computePayoutSourceDigest(fundId: string, period: string, github
   return sha256Hex(`slop-review-fund-payout-v1\n${fundId}\n${period}\n${githubUserId}\n${grossBase}\n${reportSha256}`);
 }
 
+function reportHeader(report: ReviewFundGivingReportPayload): string {
+  return JSON.stringify({ ...report, receipts: [], nextAfter: null });
+}
+
 export async function walkGivingReport(input: {
   readonly projectId: string;
   readonly fundId: string;
@@ -281,16 +285,7 @@ export async function walkGivingReport(input: {
     pages += 1;
     if (pages > maxReceiptPages) throw new RangeError(`Giving report exceeded ${String(maxReceiptPages)} receipt pages`);
     const page = parseGivingReportPage(await input.read(reviewFundReportPath(input.projectId, input.fundId, input.period, cursor)));
-    if (
-      page.fund.projectId !== first.fund.projectId
-      || page.fund.fundId !== first.fund.fundId
-      || page.period !== first.period
-      || page.reportSha256 !== first.reportSha256
-      || page.termsSequence !== first.termsSequence
-      || page.totalPaidBase !== first.totalPaidBase
-    ) {
-      throw new RangeError("Giving report changed across receipt pages");
-    }
+    if (reportHeader(page) !== reportHeader(first)) throw new RangeError("Giving report changed across receipt pages");
     if (page.nextAfter !== null && page.nextAfter <= cursor) {
       throw new RangeError("Giving report receipt pagination did not advance");
     }
