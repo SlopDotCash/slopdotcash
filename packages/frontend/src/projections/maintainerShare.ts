@@ -37,19 +37,44 @@ function periodName(period: number): string {
 
 /** @throws {RangeError} */
 export function publishedShare(project: RegistryProject, now: Date): ShareShown {
-  const decoded = decodePool(project);
+  const recordedReward = (project as { reward?: unknown }).reward;
+  const recordedProject =
+    recordedReward !== null && typeof recordedReward === "object"
+      ? {
+          ...project,
+          reward: {
+            ...(recordedReward as Record<string, unknown>),
+            kind: typeof (recordedReward as Record<string, unknown>).kind === "string" ? ((recordedReward as Record<string, unknown>).kind as string).trim().toLowerCase() : (recordedReward as Record<string, unknown>).kind,
+            monthlyCapMinor: typeof (recordedReward as Record<string, unknown>).monthlyCapMinor === "string" ? ((recordedReward as Record<string, unknown>).monthlyCapMinor as string).trim() : (recordedReward as Record<string, unknown>).monthlyCapMinor,
+            cycleCaps: Array.isArray((recordedReward as Record<string, unknown>).cycleCaps)
+              ? ((recordedReward as Record<string, unknown>).cycleCaps as Array<Record<string, unknown>>).map((cap) => ({
+                  ...cap,
+                  cycleId: typeof cap.cycleId === "string" ? cap.cycleId.trim() : cap.cycleId,
+                  monthlyCapMinor: typeof cap.monthlyCapMinor === "string" ? cap.monthlyCapMinor.trim() : cap.monthlyCapMinor,
+                }))
+              : (recordedReward as Record<string, unknown>).cycleCaps,
+            maintainerShareHistory: Array.isArray((recordedReward as Record<string, unknown>).maintainerShareHistory)
+              ? ((recordedReward as Record<string, unknown>).maintainerShareHistory as Array<Record<string, unknown>>).map((entry) => ({
+                  ...entry,
+                  throughCycle: typeof entry.throughCycle === "string" ? entry.throughCycle.trim() : entry.throughCycle,
+                }))
+              : (recordedReward as Record<string, unknown>).maintainerShareHistory,
+          },
+        }
+      : project;
+  const decoded = decodePool(recordedProject);
   const month = now.toISOString().slice(0, 7);
   const period = parsePeriod(month);
   if (period === undefined) return { tag: "NoShare" };
   const reward = Result.isSuccess(decoded) ? decoded.success.reward : undefined;
   const setting = reward?.maintainerShare ?? 0;
   const history = (reward?.maintainerShareHistory ?? []).flatMap((entry) => {
-    const throughMonth = parsePeriod(entry.throughCycle);
+    const throughMonth = parsePeriod(entry.throughCycle.trim());
     return throughMonth === undefined ? [] : [{ throughMonth, basisPoints: entry.basisPoints }];
   });
   const thisMonth = monthShareOf(history, setting, period);
-  const capText = reward?.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? reward?.monthlyCapMinor;
-  const amount = capText === undefined ? undefined : parseBaseUnits(capText);
+  const capText = reward?.cycleCaps?.find((cap) => cap.cycleId.trim() === month)?.monthlyCapMinor ?? reward?.monthlyCapMinor;
+  const amount = capText === undefined ? undefined : parseBaseUnits(capText.trim());
   return shareShown(reward !== undefined, amount !== undefined && amount > 0n, thisMonth, setting, period);
 }
 
