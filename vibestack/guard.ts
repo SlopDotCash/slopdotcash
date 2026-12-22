@@ -273,11 +273,441 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface EmbossSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+  slashFileShort?: string;
+  slashFileLong?: string[];
+  unlessLong?: string[];
+  operandParent?: number;
+  operandFallback?: number[];
+  stripFileUrl?: boolean;
+  minOperands?: number;
+  suppressShorts?: string;
+  suppressWords?: string[];
+  suppressSubs?: string[];
+  unlessShorts?: string;
+  filesUnlessLong?: string[];
+  filesUnlessShorts?: string;
+  filesUnlessOperands?: boolean;
+  operandFile?: number;
+  operandFileOptional?: number;
+  operandLast?: boolean;
+  operandFileSkipOps?: boolean;
+  extractOps?: boolean;
+  suppressFirstOperandOps?: string;
+  operandUnlessExplicit?: boolean;
+  slashOut?: string[];
+  requireLong?: string[];
+  derived?: { flag?: string; words?: string[]; ext?: string; exts?: string[]; overrides?: string[]; strip?: boolean; sourceDir?: boolean; lastSegment?: boolean; only?: string[]; single?: boolean };
+  derivedUnlessExplicit?: boolean;
+  derivedUnlessNames?: string[];
+  derivedUnlessLong?: string[];
+  derivedFallback?: string[];
+  operandDirUnlessLong?: string[];
+  alsoFiles?: string[];
+  operandOrLong?: string[];
+  requireWords?: string[];
+  suppressOperands?: string[];
+  conditionalOut?: { name: string; whenLong?: string; whenShort?: string }[];
+  outSuffix?: string[];
+  equalsAfter?: { word: string; prefixes: string[] }[];
+  equalsOut?: string[];
+  inPlaceLong?: string;
+  flagFiles?: Record<string, string[]>;
+}
+
+interface EmbossSpec {
+  subs: Record<string, EmbossSub>;
+  multiOut?: string[];
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const embossTable = (spec: EmbossSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const EMBOSS: Record<string, EmbossSpec> = Object.assign(Object.create(null), {
+  "aligncopy": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "aligncopypair": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "antigenic": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "cai": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "checktrans": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "codcopy": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "compseq": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "cpgreport": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "cusp": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "distmat": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "dreg": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "emowse": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "entret": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "epestfind": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "eprimer32": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "geecee": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "infoalign": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "jaspscan": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "nohtml": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "noreturn": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "nospace": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "notab": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "oddcomp": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "pepdigest": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "psiphi": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "seqcount": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "showalign": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "showpep": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "textsearch": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "tfscan": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "backtranambig": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "backtranseq": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "biosed": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "cons": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "consambig": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "cutseq": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "descseq": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "extractalign": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "extractfeat": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "maskambignuc": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "maskambigprot": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "maskfeat": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "maskseq": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "msbar": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "nthseqset": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "seqretsetall": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "sizeseq": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "skipredundant": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "splitsource": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "trimest": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":1,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "diffseq": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":2,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "est2genome": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":2,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "featreport": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":2,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "listor": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":2,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "needleall": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":2,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "profit": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":2,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "stretcher": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":2,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "supermatcher": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":2,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "pasteseq": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":2,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "cirdna": {"subs":{"":{"multiOut":["goutfile","gout"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"]}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "hmoment": {"subs":{"":{"multiOut":["goutfile","gout"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"]}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "isochore": {"subs":{"":{"multiOut":["goutfile","gout"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"]}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "lindna": {"subs":{"":{"multiOut":["goutfile","gout"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"]}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "plotorf": {"subs":{"":{"multiOut":["goutfile","gout"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"]}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "infoseq": {"subs":{"":{"multiOut":["outfile","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"]}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "edialign": {"subs":{"":{"multiOut":["outfile","outseq"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"]}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "einverted": {"subs":{"":{"multiOut":["outfile","outseq"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"]}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "coderet": {"subs":{"":{"multiOut":["outfile","cdsoutseq","mrnaoutseq","translationoutseq","restoutseq"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"]}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "emma": {"subs":{"":{"multiOut":["outseq","dendoutfile"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"]}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "notseq": {"subs":{"":{"multiOut":["outseq","junkoutseq"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":2,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "makenucseq": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":0,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "makeprotseq": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"],"operandFileOptional":0,"operandUnlessExplicit":true}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+  "newseq": {"subs":{"":{"multiOut":["outseq","out"],"suppressWords":["-stdout","-filter","-version","-helphelp","--helphelp"]}},"multiValues":["sequence","sequences","asequence","bsequence","seqall","seqset","infile","features","firstsequences","secondsequences","graph","format","sformat","osformat","rformat","aformat","fformat","offormat","odirectory","osdirectory","ofdirectory","gdirectory","adirectory","name","description","target","replace","position","exclude","operator","codonfile","amount","length","insert","start","gapopen","gapextend","matrix","datafile","type","source","tag","value","describe","before","after","identity","plurality","setcase","dendfile","gtitle","gsubtitle","gxtitle","gytitle","gdesc","window","shift","minscore","maxscore","sense","join","plurality","weight","threshold","enzyme","sites","minlength","maxlength","step","points","order","mode"]},
+});
+
+const EMBOSS_VALUE_LONGS = new Set([]);
+const EMBOSS_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only", "readonly", "read-only", "no-write", "stdout", "noop", "preview", "draft", "simulate"]);
+
+interface EmbossScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function embossScan(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): EmbossScan {
+  const emboss: EmbossScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = emboss.opts.get(name) ?? [];
+    list.push(value);
+    emboss.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { emboss.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { emboss.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (EMBOSS_VALUE_LONGS.has(name) && args[i + 1] !== undefined && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))) put(name, args[++i]!);
+      else emboss.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].sort((a, b) => b.length - a.length).find((name) =>
+      body === name || body.startsWith(name + "=") || body.startsWith(name + ":") || (name.length >= 2 && body.startsWith(name)));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else emboss.flags.add(letter);
+        break;
+      }
+      emboss.flags.add(letter);
+    }
+  }
+  return emboss;
+}
+
+const embossLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|:memory:|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^:\d+$/.test(target) && !/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function embossFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(embossLiteral).map((target) => target.replace(/^[a-z][a-z0-9_-]*::/i, "").replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function embossWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (args.includes("-help") || args.includes("-h") || args.includes("--help")) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? embossWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(EMBOSS, args[at]!) ? embossWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(EMBOSS, word) || (args[i + 1] !== undefined && Object.hasOwn(EMBOSS, word + " " + args[i + 1]))));
+    return at === -1 ? [] : embossWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(EMBOSS, args[1]) ? embossWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = {};
+    const module = modules[args[1]!];
+    return module ? embossWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(EMBOSS, word) || (args[i + 1] !== undefined && Object.hasOwn(EMBOSS, word + " " + args[i + 1]))));
+    return at === -1 ? [] : embossWrites(args.slice(at));
+  }
+  if (/^(?:yarn|bun)$/.test(verb) && args[0] && Object.hasOwn(EMBOSS, args[0])) {
+    return embossWrites(args.slice(0));
+  }
+  const verbSpec = Object.hasOwn(EMBOSS, verb) ? EMBOSS[verb]! : undefined;
+  const shortsOf = (spec: EmbossSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "") + (sub.slashFileShort ?? "")).join("");
+  const multiOf = (spec: EmbossSpec | undefined) => [...(spec?.multiOut ?? []), ...Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? [])];
+  const first = embossScan(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(EMBOSS, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(EMBOSS, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(EMBOSS, key) ? EMBOSS[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const emboss = embossScan(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = emboss.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...emboss.long].some((name) => EMBOSS_SUPPRESS.has(name))) return [];
+  const values = (name: string) => emboss.opts.get(name) ?? [];
+  const hasShort = (letter: string) => emboss.flags.has(letter) || values(letter).length > 0;
+  const hasLong = (name: string) => emboss.long.has(name) || values(name).length > 0;
+  if ((sub.suppressSubs ?? []).includes(named ?? "")) return [];
+  if ((sub.suppressWords ?? []).some((word) => args.includes(word))) return [];
+  if ([...(sub.suppressShorts ?? "")].some(hasShort)) return [];
+  if ([...(sub.unlessShorts ?? "")].some(hasShort)) return [];
+  if ((sub.unlessLong ?? []).some(hasLong)) return [];
+  if (sub.requireLong && !sub.requireLong.some(hasLong)) return [];
+  if (sub.minOperands !== undefined && operands.length < sub.minOperands) return [];
+  if ((sub.suppressOperands ?? []).includes(operands[0] ?? "")) return [];
+  if (sub.requireWords && !sub.requireWords.some((word) => args.includes(word))) return [];
+  if (sub.operandOrLong && operands.length === 0 && !sub.operandOrLong.some(hasLong)) return [];
+  if ((sub.unlessLong ?? []).some((name) => emboss.long.has(name) || values(name).length)) return [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  const expand = (vals: string[]) => sub.outSuffix ? vals.flatMap((value) => sub.outSuffix!.map((suffix) => value + suffix)) : vals;
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, expand(values(name)));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, expand(values(letter)));
+  for (const name of [...(sub.multiOut ?? []), ...(spec.multiOut ?? [])]) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  for (const letter of sub.slashFileShort ?? "") {
+    for (const value of values(letter)) {
+      const parts = value.split("/");
+      if (parts.length >= 3) addExplicit(letter, [parts.slice(2).join("/")]);
+    }
+  }
+  for (const name of sub.slashFileLong ?? []) {
+    for (const value of values(name)) {
+      const parts = value.split("/");
+      if (parts.length >= 3) addExplicit(name, [parts.slice(2).join("/")]);
+    }
+  }
+  for (const prefix of [...(sub.slashOut ?? [])].sort((a, b) => b.length - a.length)) {
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i]!;
+      if (!word.startsWith(prefix)) continue;
+      if (sub.slashOut!.some((other) => other.length > prefix.length && word.startsWith(other))) continue;
+      const tail = word.slice(prefix.length);
+      if (tail && !/^[:=]/.test(tail)) continue;
+      const rest = tail.replace(/^[:=]/, "");
+      const value = rest || args[i + 1];
+      if (value !== undefined) addExplicit(prefix, [value]);
+    }
+  }
+  for (const spec of sub.equalsAfter ?? []) {
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] !== spec.word) continue;
+      for (let j = i + 1; j < args.length && !args[j]!.startsWith("-"); j++) {
+        const prefix = spec.prefixes.find((name) => args[j]!.startsWith(name));
+        if (prefix) addExplicit(spec.word, [args[j]!.slice(prefix.length)]);
+      }
+    }
+  }
+  for (const name of sub.equalsOut ?? []) {
+    for (const operand of operands) {
+      if (operand.startsWith(name + "=")) addExplicit(name, [operand.slice(name.length + 1)]);
+    }
+  }
+  for (const cond of sub.conditionalOut ?? []) {
+    const active = (cond.whenLong !== undefined && hasLong(cond.whenLong)) ||
+      (cond.whenShort !== undefined && hasShort(cond.whenShort));
+    if (active && values(cond.name).length) addExplicit(cond.name, values(cond.name));
+  }
+  if (sub.inPlaceLong && explicitNames.size === 0 && values(sub.inPlaceLong).length) {
+    addExplicit(sub.inPlaceLong, values(sub.inPlaceLong));
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = explicit.map((target) => sub.stripFileUrl ? target.replace(/^file:\/\//, "") : target);
+  const filesSuppressed = (sub.derived?.flag !== undefined && hasShort(sub.derived.flag)) ||
+    (sub.derived?.words ?? []).some((word) => args.includes(word)) ||
+    (sub.filesUnlessLong ?? []).some(hasLong) ||
+    [...(sub.filesUnlessShorts ?? "")].some(hasShort) ||
+    (sub.filesUnlessOperands === true && operands.length > 0);
+  if (sub.files && !overridden && !filesSuppressed) targets.push(...sub.files);
+  if (sub.alsoFiles) targets.push(...sub.alsoFiles);
+  for (const [letter, files] of Object.entries(sub.flagFiles ?? {})) {
+    if (hasShort(letter)) targets.push(...files);
+  }
+  if (sub.operandFallback) {
+    const operand = sub.operandFallback.map((at) => operands[at]).find((value) => value !== undefined);
+    if (!embossLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandParent !== undefined) {
+    const operand = operands[sub.operandParent];
+    if (!embossLiteral(operand)) return [];
+    const slash = operand.replace(/\/+$/, "").lastIndexOf("/");
+    targets.push(slash === -1 ? "." : operand.slice(0, slash) || "/");
+  }
+  if (sub.operandDir !== undefined && !overridden && !(sub.operandDirUnlessLong ?? []).some(hasLong)) {
+    const operand = operands[sub.operandDir];
+    if (operand !== undefined) {
+      if (!embossLiteral(operand)) return [];
+      for (const file of sub.files ?? []) {
+        const at = targets.indexOf(file);
+        if (at !== -1) targets[at] = file === "." ? operand : operand.replace(/\/+$/, "") + "/" + file;
+      }
+    }
+  }
+  const opsLike = (word: string | undefined): word is string =>
+    word !== undefined && /^[a-zA-Z0-9]+$/.test(word) && /[cdmqp rtu xi]/.test(word.replace(/ /g, ""));
+  if (sub.suppressFirstOperandOps && opsLike(operands[0]) &&
+      [...sub.suppressFirstOperandOps].some((letter) => operands[0]!.includes(letter))) return [];
+  if (!(sub.operandUnlessExplicit && explicitNames.size > 0)) {
+    if (sub.operandFileSkipOps) {
+      if (sub.extractOps && opsLike(operands[0]) && operands[0]!.includes("x")) targets.push(".");
+      else {
+        const operand = operands[opsLike(operands[0]) ? 1 : 0];
+        if (!embossLiteral(operand)) return [];
+        targets.push(operand);
+      }
+    } else if (sub.operandFile !== undefined) {
+      const operand = operands[sub.operandFile];
+      if (!embossLiteral(operand)) return [];
+      targets.push(operand);
+    } else if (sub.operandLast) {
+      const operand = operands.at(-1);
+      if (!embossLiteral(operand)) return [];
+      targets.push(operand);
+    }
+  }
+  if (sub.operandFileOptional !== undefined && explicitNames.size === 0) {
+    const operand = operands[sub.operandFileOptional];
+    if (embossLiteral(operand)) targets.push(operand);
+  }
+  const derivedExplicit = sub.derivedUnlessNames
+    ? sub.derivedUnlessNames.some((name) => explicitNames.has(name))
+    : sub.derivedUnlessExplicit === true && explicitNames.size > 0;
+  if (sub.derived && !derivedExplicit &&
+      !(sub.derivedUnlessLong ?? []).some(hasLong)) {
+    const derived = sub.derived;
+    const active = (derived.flag === undefined && derived.words === undefined) ||
+      (derived.flag !== undefined && hasShort(derived.flag)) ||
+      (derived.words ?? []).some((word) => args.includes(word));
+    if (active && (!derived.single || operands.length === 1)) {
+      const before = targets.length;
+      for (const operand of operands) {
+        if (operand === "..." || operand === "./...") continue;
+        const ext = operand.includes(".") ? operand.split(".").at(-1)! : "";
+        if (derived.only && !derived.only.includes(ext)) continue;
+        let base = derived.lastSegment ? operand.replace(/\/+$/, "").split("/").at(-1)! : operand.split("/").at(-1)!;
+        if (base === "." || base === ".." || base === "") { targets.push("."); continue; }
+        if (derived.strip && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
+        for (const [at, ext] of (derived.exts ?? [derived.ext ?? ""]).entries()) {
+          const override = derived.overrides?.[at];
+          if (override !== undefined && operands.some((word) => word.startsWith(override + "="))) continue;
+          const name = base + ext;
+          if (derived.sourceDir && operand.includes("/")) {
+            const dir = operand.slice(0, operand.lastIndexOf("/"));
+            targets.push(dir === "" ? "/" + name : dir + "/" + name);
+          } else targets.push(name);
+        }
+      }
+      if (targets.length === before && sub.derivedFallback && operands.length === 0) targets.push(...sub.derivedFallback);
+    } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+      targets.push(...sub.derivedFallback);
+    }
+  } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+    targets.push(...sub.derivedFallback);
+  }
+  return embossFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...embossWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
