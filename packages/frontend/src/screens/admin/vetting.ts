@@ -112,14 +112,17 @@ export function resultOf(assessment: Assessment): ReadResult {
 
 /** @throws {never} */
 export function evidenceRunOf(assessment: Assessment, result: AssessmentResult): EvidenceRunLink | undefined {
-  if (result.scan) return { assessmentId: result.reusedAssessmentId ?? assessment.id, runId: result.scan.runId };
-  if (result.environment) return { assessmentId: assessment.id, runId: result.environment.runId };
+  const own = assessment.id.trim();
+  const scanRun = result.scan?.runId.trim();
+  if (scanRun) return { assessmentId: result.reusedAssessmentId?.trim() || own, runId: scanRun };
+  const environmentRun = result.environment?.runId.trim();
+  if (environmentRun) return { assessmentId: own, runId: environmentRun };
   return undefined;
 }
 
 /** @throws {never} */
 export function evidenceHref(run: EvidenceRunLink): string {
-  return `/vetting-evidence?assessmentId=${encodeURIComponent(run.assessmentId)}&runId=${encodeURIComponent(run.runId)}`;
+  return `/vetting-evidence?assessmentId=${encodeURIComponent(run.assessmentId.trim())}&runId=${encodeURIComponent(run.runId.trim())}`;
 }
 
 /** @throws {never} */
