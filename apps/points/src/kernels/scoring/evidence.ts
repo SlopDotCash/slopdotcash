@@ -30,13 +30,13 @@ export const findingOrder: EvidenceCategory[] = ["domain-artifact", "logs", "scr
 export function evidenceWeight(category: EvidenceCategory): number {
   //@ ensures 1 <= \result && \result <= 2
   //@ ensures category === "video" ==> \result === 2
-  return category === "video" ? 2 : 1;
+  return category.trim().toLowerCase() === "video" ? 2 : 1;
 }
 
 /** @throws {never} */
 export function evidenceCategoryRank(category: EvidenceCategory): number {
   //@ ensures 0 <= \result && \result <= 4
-  switch (category) {
+  switch (category.trim().toLowerCase()) {
     case "screenshot":
       return 0;
     case "video":
@@ -56,7 +56,7 @@ export function firstSourceWithId(sources: TextSource[], id: string): number {
   let i = 0;
   while (i < sources.length) {
     //@ invariant 0 <= i && i <= sources.length
-    if (sources[i].id === id) return i;
+    if (sources[i].id.trim() === id.trim()) return i;
     i = i + 1;
   }
   return -1;
@@ -69,9 +69,9 @@ export function verifiedClaims(sources: TextSource[], artifacts: VerifiedArtifac
     const index = firstSourceWithId(sources, artifact.sourceId);
     if (index >= 0) {
       const source = sources[index];
-      const bound = source.kind === "body" && !source.authorBot && source.artifactId === artifact.pullRequestId
-        && source.updatedAt === artifact.sourceUpdatedAt && source.body === artifact.sourceBody && artifact.artifactIdentity.length > 0;
-      if (bound) claims.push({ identity: artifact.artifactIdentity, category: artifact.category, sourceId: source.id });
+      const bound = source.kind.trim().toLowerCase() === "body" && !source.authorBot && source.artifactId.trim() === artifact.pullRequestId.trim()
+        && source.updatedAt === artifact.sourceUpdatedAt && source.body === artifact.sourceBody && artifact.artifactIdentity.trim().length > 0;
+      if (bound) claims.push({ identity: artifact.artifactIdentity.trim(), category: artifact.category.trim().toLowerCase() as EvidenceCategory, sourceId: source.id.trim() });
     }
   }
   return claims;
@@ -80,7 +80,7 @@ export function verifiedClaims(sources: TextSource[], artifacts: VerifiedArtifac
 /** @throws {never} */
 export function identityHasOneCategory(claims: Claim[], identity: string, category: EvidenceCategory): boolean {
   for (const claim of claims) {
-    if (claim.identity === identity && claim.category !== category) return false;
+    if (claim.identity.trim() === identity.trim() && claim.category.trim().toLowerCase() !== category.trim().toLowerCase()) return false;
   }
   return true;
 }
@@ -118,7 +118,7 @@ export function insertSorted(ids: string[], id: string): string[] {
 export function categorySourceIds(claims: Claim[], category: EvidenceCategory): string[] {
   let ids: string[] = [];
   for (const claim of claims) {
-    if (claim.category === category && identityHasOneCategory(claims, claim.identity, category)) {
+    if (claim.category.trim().toLowerCase() === category.trim().toLowerCase() && identityHasOneCategory(claims, claim.identity, category)) {
       ids = insertSorted(ids, claim.sourceId);
     }
   }
