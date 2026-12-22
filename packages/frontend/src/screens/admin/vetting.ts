@@ -140,7 +140,10 @@ export function checkRows(result: AssessmentResult): ReadonlyArray<readonly [str
 
 /** @throws {never} */
 export function visibilityOf(result: AssessmentResult): { readonly tampered: boolean; readonly gaps: ReadonlyArray<string> } {
-  return { tampered: result.telemetry?.tamperDetected === true, gaps: result.telemetry?.visibilityGaps ?? result.visibilityGaps ?? [] };
+  const recorded = (gaps: ReadonlyArray<string> | undefined): ReadonlyArray<string> =>
+    [...new Set((gaps ?? []).map((gap) => gap.trim()).filter((gap) => gap !== ""))];
+  const telemetry = recorded(result.telemetry?.visibilityGaps);
+  return { tampered: result.telemetry?.tamperDetected === true, gaps: telemetry.length > 0 ? telemetry : recorded(result.visibilityGaps) };
 }
 
 /** @throws {never} */
