@@ -1,0 +1,149 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("maven modules discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers Maven modules from pom.xml and ignores commented and profile modules", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-"));
+    try {
+      for (const mod of ["one", "two", "ghost", "profiled"]) {
+        fs.mkdirSync(path.join(root, "libs", mod, "src", "main", "kotlin"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", mod, "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      }
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project>\n  <!-- <modules><module>libs/ghost</module></modules> -->\n  <modules>\n    <module>libs/one</module>\n    <module>libs/two</module>\n  </modules>\n  <profiles><profile><modules><module>libs/profiled</module></modules></profile></profiles>\n</project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.mkdirSync(path.join(root, "libs", "one", "sub", "src", "main", "kotlin"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "sub", "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      fs.writeFileSync(path.join(root, "libs", "one", "pom.xml"), "<project><modules><module>sub</module><module>sub</module></modules></project>\n");
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project>\n  <modules><module><![CDATA[libs/one]]></module></modules>\n  <m:modules><m:module>libs/two</m:module><module>${module.dir}</module><module>/abs/ghost</module><module>../ghost</module></m:modules>\n  <profiles><profile><modules><module>libs/profiled</module></modules></profile></profiles>\n</project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.rmSync(path.join(root, "pom.xml"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads modules tags with whitespace and numeric character references in module paths", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-ws-"));
+    try {
+      for (const mod of ["one", "app"]) {
+        fs.mkdirSync(path.join(root, "libs", mod, "src", "main", "kotlin"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", mod, "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      }
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project><modules ><module >libs/one</module><module>libs/&#97;pp</module></modules></project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      for (const mod of ["a&amp;b", "a&lt;b"]) {
+        fs.mkdirSync(path.join(root, "libs", mod, "src", "main", "kotlin"), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", mod, "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      }
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project><modules><module><![CDATA[libs/a&amp;b]]></module><module>libs/a&amp;lt;b</module></modules></project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("keeps modules from an activeByDefault profile and drops other profiles", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-default-profile-"));
+    try {
+      for (const mod of ["sub", "other"]) {
+        fs.mkdirSync(path.join(root, mod, "src", "main", "kotlin"), { recursive: true });
+        fs.writeFileSync(path.join(root, mod, "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      }
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project><profiles>"
+        + "<profile><activation><activeByDefault>true</activeByDefault></activation><modules><module>sub</module></modules></profile>"
+        + "<profile><modules><module>other</module></modules></profile>"
+        + "</profiles></project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("does not scan a Maven module whose src/main is a symlink outside the root", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-symlink-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-outside-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one", "src", "main", "kotlin"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      fs.mkdirSync(path.join(outside, "kotlin"), { recursive: true });
+      fs.writeFileSync(path.join(outside, "kotlin", "Evil.kt"), "fun evil() {}\n");
+      fs.mkdirSync(path.join(root, "libs", "evil", "src"), { recursive: true });
+      fs.symlinkSync(outside, path.join(root, "libs", "evil", "src", "main"), "dir");
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project><modules><module>libs/one</module><module>libs/evil</module></modules></project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves parent-relative and property modules, ignores plugin modules and an escaping pom symlink", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-parent-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-outside-"));
+    try {
+      for (const pkg of ["libs/one", "libs/two", "libs/three", "libs/pluginonly"]) {
+        fs.mkdirSync(path.join(root, pkg, "src", "main", "kotlin"), { recursive: true });
+        fs.writeFileSync(path.join(root, pkg, "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      }
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project><properties><mod.dir>libs/three</mod.dir></properties><modules><module>libs/one</module><module>${mod.dir}</module></modules><build><plugins><plugin><configuration><modules><module>libs/pluginonly</module></modules></configuration></plugin></plugins></build></project>\n");
+      fs.writeFileSync(path.join(root, "libs", "one", "pom.xml"), "<project><modules><module>../two</module></modules></project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      fs.writeFileSync(path.join(outside, "pom.xml"), "<project><modules><module>libs/pluginonly</module></modules></project>\n");
+      fs.rmSync(path.join(root, "pom.xml"));
+      fs.symlinkSync(path.join(outside, "pom.xml"), path.join(root, "pom.xml"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+  it("resolves chained same-pom properties and skips a property cycle", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-chained-"));
+    try {
+      for (const pkg of ["libs/one", "libs/cycle"]) {
+        fs.mkdirSync(path.join(root, pkg, "src", "main", "kotlin"), { recursive: true });
+        fs.writeFileSync(path.join(root, pkg, "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      }
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project><properties><base.dir>libs</base.dir><mod.dir>${base.dir}/one</mod.dir><loop.a>${loop.b}</loop.a><loop.b>${loop.a}</loop.b></properties><modules><module>${mod.dir}</module><module>${loop.a}</module></modules></project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("keeps base behaviour for a non-Maven symlinked src dir while guarding Maven modules", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-scope-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-scope-outside-"));
+    try {
+      fs.writeFileSync(path.join(outside, "Main.kt"), "fun main() {}\n");
+      fs.symlinkSync(outside, path.join(root, "src"), "dir");
+      fs.mkdirSync(path.join(root, "libs", "one", "src", "main", "kotlin"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project><modules><module>libs/one</module></modules></project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+  it("resolves an explicit pom.xml module and concatenated CDATA, ignoring description CDATA", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-cdata-"));
+    try {
+      for (const pkg of ["libs/app", "libs/other", "docs/sample"]) {
+        fs.mkdirSync(path.join(root, pkg, "src", "main", "kotlin"), { recursive: true });
+        fs.writeFileSync(path.join(root, pkg, "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      }
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project><description><![CDATA[Example: <modules><module>docs/sample</module></modules>]]></description><modules><module>libs/app/pom.xml</module><module>libs/<![CDATA[other]]></module></modules></project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+  it("keeps modules when a CDATA description contains build markup", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-maven-cdata-build-"));
+    try {
+      fs.mkdirSync(path.join(root, "mod-a", "src", "main", "kotlin"), { recursive: true });
+      fs.writeFileSync(path.join(root, "mod-a", "src", "main", "kotlin", "Main.kt"), "fun main() {}\n");
+      fs.writeFileSync(path.join(root, "pom.xml"), "<project><description><![CDATA[<build> example]]></description><modules><module>mod-a</module></modules><build><plugins/></build></project>\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+});
