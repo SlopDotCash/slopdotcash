@@ -854,7 +854,6 @@ describe("Mode-1 Python native emitter and TargetBackend", () => {
     expect(pythonTarget.inputFingerprint!(ownerDir, "tests", "normal")).toBe(tstFp2);
     expect(pythonTarget.inputFingerprint!(ownerDir, "driver", "normal")).not.toBe(drvFp1);
 
-    // a test file under tests/drivers is collected by pytest, so it is a tests input
     fs.writeFileSync(path.join(ownerDir, "tests", "drivers", "test_counter.py"), "def test_counter() -> None:\n    assert True\n", "utf8");
     const tstFp3 = pythonTarget.inputFingerprint!(ownerDir, "tests", "normal");
     expect(tstFp3).not.toBe(tstFp2);
