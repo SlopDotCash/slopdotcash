@@ -115,9 +115,12 @@ function amountOf(value: string): bigint {
 /** @throws {never} */
 function parseDepositId(value: unknown): number | undefined {
   if (typeof value === "number") return Number.isSafeInteger(value) && value >= 1 ? value : undefined;
-  if (typeof value === "string" && /^[1-9][0-9]{0,15}$/u.test(value)) {
-    const parsed = Number(value);
-    return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : undefined;
+  if (typeof value === "string") {
+    const recorded = value.trim();
+    if (/^[1-9][0-9]{0,15}$/u.test(recorded)) {
+      const parsed = Number(recorded);
+      return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : undefined;
+    }
   }
   return undefined;
 }
@@ -257,17 +260,17 @@ function solanaRuleWay(solana: SolanaFeeWay): RuleWay {
 /** @throws {never} */
 function paymentOf(value: unknown, terms: FeeTerms): FeePayment | undefined {
   const paid = recordOf(value);
-  const network = text(paid?.network);
-  const token = text(paid?.token);
+  const network = text(paid?.network).trim().toLowerCase();
+  const token = text(paid?.token).trim();
   const facts = tokenOf(terms, network, token);
   const depositId = parseDepositId(paid?.depositId);
-  const amount = text(paid?.amount);
-  const transaction = text(paid?.transaction);
+  const amount = text(paid?.amount).trim();
+  const transaction = text(paid?.transaction).trim();
   const solana = isSolanaFeeNetwork(network);
   const validTx = solana ? isSolanaTransactionOrAddress(transaction) : hashPattern.test(transaction);
   if (paid === undefined || facts === undefined || depositId === undefined || typeof paid.finalized !== "boolean"
-    || !instant(paid.at) || !amountPattern.test(amount) || !validTx) return undefined;
-  return { at: text(paid.at), network, depositId, token, symbol: facts.symbol, decimals: facts.decimals, amount, transaction, finalized: paid.finalized, kind: facts.kind };
+    || !instant(text(paid.at).trim()) || !amountPattern.test(amount) || !validTx) return undefined;
+  return { at: text(paid.at).trim(), network, depositId, token, symbol: facts.symbol, decimals: facts.decimals, amount, transaction, finalized: paid.finalized, kind: facts.kind };
 }
 
 /** @throws {never} */
