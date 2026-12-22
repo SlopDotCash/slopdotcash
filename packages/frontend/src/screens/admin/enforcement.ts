@@ -27,51 +27,63 @@ const appealLabels: Readonly<Record<string, string>> = {
   denied: "Last appeal denied",
 };
 
+function recordedWord(value: string): string {
+  return value.trim().toLowerCase();
+}
+
 /** @throws {never} */
 export function isEnforcementAction(value: string): value is EnforcementAction {
-  return Object.hasOwn(actionLabels, value);
+  return Object.hasOwn(actionLabels, recordedWord(value));
 }
 
 /** @throws {never} */
 export function actionLabel(action: string, decision: boolean): string {
-  if (!isEnforcementAction(action)) return action;
-  return action === "ban" && decision ? "Ban project and maintainer" : actionLabels[action];
+  const recorded = recordedWord(action);
+  if (!isEnforcementAction(recorded)) return action.trim();
+  return recorded === "ban" && decision ? "Ban project and maintainer" : actionLabels[recorded];
 }
 
 /** @throws {never} */
 export function resultLabel(result: string): string {
-  return Object.hasOwn(resultLabels, result) ? resultLabels[result] : result;
+  const recorded = recordedWord(result);
+  return Object.hasOwn(resultLabels, recorded) ? resultLabels[recorded] : result.trim();
 }
 
 /** @throws {never} */
 export function appealLabel(appeal: string): string {
-  return Object.hasOwn(appealLabels, appeal) ? appealLabels[appeal] : appeal;
+  const recorded = recordedWord(appeal);
+  return Object.hasOwn(appealLabels, recorded) ? appealLabels[recorded] : appeal.trim();
 }
 
 /** @throws {never} */
 export function stateLabel(state: string): string {
-  return state === "clear" ? "No restriction" : state === "quarantined" ? "Quarantined" : state === "banned" ? "Banned" : state;
+  const recorded = recordedWord(state);
+  return recorded === "clear" ? "No restriction" : recorded === "quarantined" ? "Quarantined" : recorded === "banned" ? "Banned" : state.trim();
 }
 
 /** @throws {never} */
 export function restrictionPresentation(state: string): Presentation {
-  return state === "clear" ? { tone: "Positive", icon: "Check", label: stateLabel(state) } : { tone: state === "banned" ? "Negative" : "Caution", icon: state === "banned" ? "Ban" : "Alert", label: stateLabel(state) };
+  const recorded = recordedWord(state);
+  return recorded === "clear" ? { tone: "Positive", icon: "Check", label: stateLabel(state) } : { tone: recorded === "banned" ? "Negative" : "Caution", icon: recorded === "banned" ? "Ban" : "Alert", label: stateLabel(state) };
 }
 
 /** @throws {never} */
 export function availableActions(enforcement: Enforcement): ReadonlyArray<EnforcementAction> {
-  const projectAppeal = enforcement.projectAppeal === "requested";
-  const accountActions: ReadonlyArray<EnforcementAction> = enforcement.bannedMaintainers.length > 0 ? (enforcement.appeal === "requested" ? ["reinstate_accounts"] : ["request_reinstatement"]) : [];
-  if (enforcement.state === "clear") return [...accountActions, "quarantine", "ban"];
+  const state = recordedWord(enforcement.state);
+  const appeal = recordedWord(enforcement.appeal ?? "");
+  const projectAppeal = recordedWord(enforcement.projectAppeal ?? "") === "requested";
+  const accountActions: ReadonlyArray<EnforcementAction> = enforcement.bannedMaintainers.length > 0 ? (appeal === "requested" ? ["reinstate_accounts"] : ["request_reinstatement"]) : [];
+  if (state === "clear") return [...accountActions, "quarantine", "ban"];
   if (enforcement.decisionRequired) return projectAppeal ? ["ban", "reinstate"] : ["ban", "request_reinstatement"];
-  const escalate: ReadonlyArray<EnforcementAction> = enforcement.state === "quarantined" ? ["ban"] : [];
-  const projectActions: ReadonlyArray<EnforcementAction> = [projectAppeal ? "reinstate" : "request_reinstatement", ...(enforcement.appeal === "requested" ? (["deny_reinstatement"] as const) : [])];
+  const escalate: ReadonlyArray<EnforcementAction> = state === "quarantined" ? ["ban"] : [];
+  const projectActions: ReadonlyArray<EnforcementAction> = [projectAppeal ? "reinstate" : "request_reinstatement", ...(appeal === "requested" ? (["deny_reinstatement"] as const) : [])];
   return [...new Set([...accountActions, ...escalate, ...projectActions])];
 }
 
 /** @throws {never} */
 export function namesAccounts(action: EnforcementAction, decisionRequired: boolean): boolean {
-  return (action === "ban" && decisionRequired) || action === "reinstate_accounts";
+  const recorded = recordedWord(action);
+  return (recorded === "ban" && decisionRequired) || recorded === "reinstate_accounts";
 }
 
 /** @throws {never} */
