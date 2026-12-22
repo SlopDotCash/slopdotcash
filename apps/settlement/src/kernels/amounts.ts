@@ -34,24 +34,28 @@ export type Family = "evm" | "solana";
 const limbMaximum = { evm: maxU128, solana: maxU64 } as const satisfies Record<Family, Amount>;
 
 /** @throws {never} */
+const recordedFamily = (family: Family): Family => family.trim().toLowerCase() as Family;
+
 export function maxBaseUnitsFor(family: Family): bigint {
-  return family === "solana" ? MAX_SOLANA_BASE_UNITS : MAX_BASE_UNITS;
+  return recordedFamily(family) === "solana" ? MAX_SOLANA_BASE_UNITS : MAX_BASE_UNITS;
 }
 
 /** @throws {never} */
 export function withinNetworkRange(value: bigint, family: Family): boolean {
-  return value >= 0n && withinMaximum(toAmount(value), limbMaximum[family]);
+  return value >= 0n && withinMaximum(toAmount(value), limbMaximum[recordedFamily(family)]);
 }
 
 /** @throws {never} */
-export function parseBaseUnits(text: string, maximum: bigint = MAX_BASE_UNITS): bigint | undefined {
+export function parseBaseUnits(raw: string, maximum: bigint = MAX_BASE_UNITS): bigint | undefined {
+  const text = raw.trim();
   if (text.length > maximum.toString().length || !CANONICAL.test(text)) return undefined;
   const value = BigInt(text);
   return value <= maximum ? value : undefined;
 }
 
 /** @throws {never} */
-export function parseNativeCostLimit(text: string): bigint | undefined {
+export function parseNativeCostLimit(raw: string): bigint | undefined {
+  const text = raw.trim();
   if (!NATIVE_COST.test(text)) return undefined;
   const value = BigInt(text);
   return value <= MAX_UINT256 ? value : undefined;
@@ -64,8 +68,8 @@ export type ParsedDecimal = { kind: "Parsed"; amount: bigint } | { kind: "Refuse
 const decimalsValid = (decimals: number) => Number.isInteger(decimals) && decimals >= 0 && decimals <= MAX_DECIMALS;
 
 /** @throws {never} */
-export function parseDecimalAmount({ text, decimals, maximum = MAX_BASE_UNITS }: { text: string; decimals: number; maximum?: bigint }): ParsedDecimal {
-  const match = DECIMAL.exec(text);
+export function parseDecimalAmount({ text: raw, decimals, maximum = MAX_BASE_UNITS }: { text: string; decimals: number; maximum?: bigint }): ParsedDecimal {
+  const match = DECIMAL.exec(raw.trim());
   if (!match || !decimalsValid(decimals)) return { kind: "Refused", reason: "NotDecimal" };
   const whole = match[1] ?? "";
   const fraction = (match[2] ?? ".").slice(1);
