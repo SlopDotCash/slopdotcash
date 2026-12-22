@@ -181,10 +181,11 @@ export function feeRatesOf(value: unknown): FeeRates | undefined {
 /** @throws {never} */
 export function publishedSlopAmounts(stableMinor: string, rates: FeeRates): ReadonlyArray<{ readonly amount: string; readonly minimumAccepted: string }> {
   if (rates.current === null) return [];
-  const now = slopFeeBase(stableMinor, rates.current);
+  const recordedStable = stableMinor.trim();
+  const now = slopFeeBase(recordedStable, rates.current.trim());
   if (now === undefined) return [];
   if (rates.previous === null) return [{ amount: now, minimumAccepted: now }];
-  const before = slopFeeBase(stableMinor, rates.previous);
+  const before = slopFeeBase(recordedStable, rates.previous.trim());
   if (before === undefined) return [];
   return [{ amount: now, minimumAccepted: BigInt(before) < BigInt(now) ? before : now }, { amount: before, minimumAccepted: before }];
 }
