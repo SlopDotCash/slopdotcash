@@ -129,61 +129,73 @@ const severityTones: Readonly<Record<string, Tone>> = {
 
 export type RecoveryParty = "Reporter" | "Payer" | "Slop review";
 
+const recordedText = (value: string) => value.trim();
+const recordedWord = (value: string) => value.trim().toLowerCase();
+const recordedName = (value: string) => {
+  const word = recordedWord(value);
+  return word === "" ? word : `${word[0]?.toUpperCase() ?? ""}${word.slice(1)}`;
+};
+
 /** @throws {never} */
 export function caseLabel<T>(labels: Readonly<Record<string, T>>, key: string): T | undefined {
-  return Object.hasOwn(labels, key) ? labels[key] : undefined;
+  const word = recordedWord(key);
+  for (const [recorded, label] of Object.entries(labels)) if (recordedWord(recorded) === word) return label;
+  return undefined;
 }
 
 /** @throws {never} */
 export function badge(label: string, tone: Tone = "Neutral", icon: Presentation["icon"] = "Dot"): Presentation {
-  return { tone, icon, label };
+  return { tone: recordedName(tone) as Tone, icon: recordedName(icon) as Presentation["icon"], label: recordedText(label) };
 }
 
 /** @throws {never} */
 export function money(minor: string, terms: Pick<CaseTerms, "currency" | "decimals" | "asset">): string {
-  return formatSecurityAmount(minor, { currency: terms.currency, decimals: terms.decimals, ...(terms.asset ? { asset: terms.asset } : {}) }) ?? minor;
+  const recorded = recordedText(minor);
+  const asset = terms.asset ? recordedText(terms.asset) : "";
+  return formatSecurityAmount(recorded, { currency: recordedText(terms.currency), decimals: terms.decimals, ...(asset ? { asset } : {}) }) ?? recorded;
 }
 
 /** @throws {never} */
 export function caseTitle(record: Pick<SecurityCase, "id" | "advisory">): string {
-  return record.advisory?.ghsa ?? `Case ${record.id.slice(-8)}`;
+  const ghsa = record.advisory ? recordedText(record.advisory.ghsa) : "";
+  return ghsa === "" ? `Case ${recordedText(record.id).slice(-8)}` : ghsa;
 }
 
 /** @throws {never} */
 export function receiptPresentation(state: string): Presentation {
-  return badge(caseLabel(receiptLabels, state) ?? state, caseLabel(receiptTones, state) ?? "Neutral");
+  return badge(caseLabel(receiptLabels, state) ?? recordedText(state), caseLabel(receiptTones, state) ?? "Neutral");
 }
 
 /** @throws {never} */
 export function ownerResponsePresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource" | "receiptState">): Presentation {
-  if (record.submissionState === "claimed" || record.submissionState === "link-rejected") return submissionPresentation(record);
+  if (["claimed", "link-rejected"].includes(recordedWord(record.submissionState))) return submissionPresentation(record);
   return receiptPresentation(record.receiptState ?? "");
 }
 
 /** @throws {never} */
 export function submissionPresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource">): Presentation {
-  if (record.receivedAtSource === "slop-received") return badge("Slop received", record.submissionState === "verified" ? "Positive" : "Caution", "Check");
-  const [label, tone] = caseLabel(submissionLabels, record.submissionState) ?? [record.submissionState, "Neutral"];
+  if (recordedWord(record.receivedAtSource ?? "") === "slop-received") return badge("Slop received", recordedWord(record.submissionState) === "verified" ? "Positive" : "Caution", "Check");
+  const [label, tone] = caseLabel(submissionLabels, record.submissionState) ?? [recordedText(record.submissionState), "Neutral" as Tone];
   return badge(label, tone, tone === "Positive" ? "Check" : "Clock");
 }
 
 /** @throws {never} */
 export function listPresentation(record: SecurityCase): Presentation {
   const submission = caseLabel(submissionLabels, record.submissionState);
-  if ((record.submissionState === "claimed" || record.submissionState === "link-rejected") && submission !== undefined) return badge(submission[0], submission[1]);
-  if (record.receiptState) return receiptPresentation(record.receiptState);
-  return badge(caseLabel(submissionLabels, record.submissionState)?.[0] ?? record.submissionState, "Neutral");
+  if (["claimed", "link-rejected"].includes(recordedWord(record.submissionState)) && submission !== undefined) return badge(submission[0], submission[1]);
+  if (record.receiptState && recordedText(record.receiptState) !== "") return receiptPresentation(record.receiptState);
+  return badge(caseLabel(submissionLabels, record.submissionState)?.[0] ?? recordedText(record.submissionState), "Neutral");
 }
 
 /** @throws {never} */
 export function relatedPartyPresentation(review: string): Presentation {
-  const [label, tone] = caseLabel(relatedPartyLabels, review) ?? [review, "Neutral"];
+  const [label, tone] = caseLabel(relatedPartyLabels, review) ?? [recordedText(review), "Neutral" as Tone];
   return badge(label, tone);
 }
 
 /** @throws {never} */
 export function severityPresentation(severity: string): Presentation {
-  return badge(severity, caseLabel(severityTones, severity) ?? "Neutral");
+  return badge(recordedWord(severity), caseLabel(severityTones, severity) ?? "Neutral");
 }
 
 /** @throws {never} */
@@ -195,14 +207,14 @@ export function awardAmounts(record: SecurityCase): string | null {
 
 /** @throws {never} */
 export function awardPending(record: SecurityCase): string | null {
-  if (record.award === null || record.awardState !== "pending") return null;
-  return record.relatedPartyReview === "pending" ? "In review" : record.paymentRail === "direct" ? "Awaiting approval" : "Unfunded";
+  if (record.award === null || recordedWord(record.awardState) !== "pending") return null;
+  return recordedWord(record.relatedPartyReview) === "pending" ? "In review" : recordedWord(record.paymentRail) === "direct" ? "Awaiting approval" : "Unfunded";
 }
 
 /** @throws {never} */
 export function awardText(record: SecurityCase): string {
   const amount = awardAmounts(record);
-  if (amount === null) return record.paymentRail === "direct" && record.awardState === "approved" ? "Approved" : (caseLabel(awardLabels, record.awardState) ?? record.awardState);
+  if (amount === null) return recordedWord(record.paymentRail) === "direct" && recordedWord(record.awardState) === "approved" ? "Approved" : (caseLabel(awardLabels, record.awardState) ?? recordedText(record.awardState));
   const pending = awardPending(record);
   return pending ? `${pending} · ${amount}` : amount;
 }
@@ -217,53 +229,54 @@ export function awardShort(record: SecurityCase): string {
 
 /** @throws {never} */
 export function paymentLabel(record: SecurityCase): string {
-  if (record.paymentRail === "direct" && record.settlement?.state === "awaiting-external-payment") {
+  if (recordedWord(record.paymentRail) === "direct" && recordedWord(record.settlement?.state ?? "") === "awaiting-external-payment") {
     const confirmed = record.settlement.confirmedTransactionIds?.length ?? 0;
     return confirmed > 0 ? `${confirmed}/${confirmed + (record.settlement.remainingTransfers?.length ?? 0)} paid` : "Ready";
   }
-  if (record.paymentRail === "direct" && record.paymentState === "awaiting-owner-commitment") return "Payer";
-  if (record.paymentState === "not-applicable" && record.award !== null) return "Pending";
-  return caseLabel(paymentLabels, record.paymentState) ?? record.paymentState;
+  if (recordedWord(record.paymentRail) === "direct" && recordedWord(record.paymentState) === "awaiting-owner-commitment") return "Payer";
+  if (recordedWord(record.paymentState) === "not-applicable" && record.award !== null) return "Pending";
+  return caseLabel(paymentLabels, record.paymentState) ?? recordedText(record.paymentState);
 }
 
 /** @throws {never} */
 export function payoutPresentation(record: SecurityCase): Presentation {
-  if (record.paymentState === "paid") return badge(paymentLabel(record), "Positive", "Check");
-  return badge(paymentLabel(record), record.paymentState === "held" ? "Caution" : "Neutral", record.paymentState === "held" ? "Pause" : "Dot");
+  if (recordedWord(record.paymentState) === "paid") return badge(paymentLabel(record), "Positive", "Check");
+  return badge(paymentLabel(record), recordedWord(record.paymentState) === "held" ? "Caution" : "Neutral", recordedWord(record.paymentState) === "held" ? "Pause" : "Dot");
 }
 
 /** @throws {never} */
 export function eventLabel(kind: string): string {
-  return caseLabel(eventLabels, kind) ?? kind;
+  return caseLabel(eventLabels, kind) ?? recordedText(kind);
 }
 
 /** @throws {never} */
 export function eventActor(kind: string): Actor {
-  return reporterEvents.has(kind) ? "Reporter" : githubEvents.has(kind) ? "GitHub" : "Program team";
+  const word = recordedWord(kind);
+  return reporterEvents.has(word) ? "Reporter" : githubEvents.has(word) ? "GitHub" : "Program team";
 }
 
 /** @throws {never} */
 export function ownerResponse(record: SecurityCase): string | null {
-  const event = [...(record.events ?? [])].reverse().find((entry) => responseKinds.has(entry.kind) && entry.reason);
-  return event?.reason ?? null;
+  const event = [...(record.events ?? [])].reverse().find((entry) => responseKinds.has(recordedWord(entry.kind)) && entry.reason && recordedText(entry.reason) !== "");
+  return event?.reason ? recordedText(event.reason) : null;
 }
 
 /** @throws {never} */
 export function disclosureRelevant(record: SecurityCase): boolean {
-  return ["resolved", "mitigation-verified"].includes(record.remediationState ?? "") || record.disclosureState !== "embargoed";
+  return ["resolved", "mitigation-verified"].includes(recordedWord(record.remediationState ?? "")) || recordedWord(record.disclosureState ?? "") !== "embargoed";
 }
 
 /** @throws {never} */
 export function matchesReport(record: SecurityCase, filter: ReportFilter): boolean {
-  switch (filter) {
+  switch (recordedWord(filter) as ReportFilter) {
     case "review":
-      return record.allowedActions.some((action) => ["decide", "verify-link", "request-information"].includes(action));
+      return record.allowedActions.some((action) => ["decide", "verify-link", "request-information"].includes(recordedWord(action)));
     case "waiting":
-      return record.receiptState === "needs-information";
+      return recordedWord(record.receiptState ?? "") === "needs-information";
     case "award":
-      return record.allowedActions.some((action) => ["award", "prepare-payment"].includes(action)) || (record.award !== null && record.paymentState !== "paid");
+      return record.allowedActions.some((action) => ["award", "prepare-payment"].includes(recordedWord(action))) || (record.award !== null && recordedWord(record.paymentState) !== "paid");
     case "resolved":
-      return record.paymentState === "paid" || ["rejected", "duplicate", "out-of-scope"].includes(record.receiptState ?? "") || record.awardState === "ineligible" || record.submissionState === "link-rejected";
+      return recordedWord(record.paymentState) === "paid" || ["rejected", "duplicate", "out-of-scope"].includes(recordedWord(record.receiptState ?? "")) || recordedWord(record.awardState) === "ineligible" || recordedWord(record.submissionState) === "link-rejected";
     case "all":
       return true;
     default: {
@@ -275,12 +288,13 @@ export function matchesReport(record: SecurityCase, filter: ReportFilter): boole
 
 /** @throws {never} */
 export function filterOption(filter: ReportFilter, label: string, cases: ReadonlyArray<SecurityCase>): string {
-  return filter === "all" ? label : `${label} ${cases.filter((record) => matchesReport(record, filter)).length}`;
+  const recorded = recordedText(label);
+  return recordedWord(filter) === "all" ? recorded : `${recorded} ${cases.filter((record) => matchesReport(record, filter)).length}`;
 }
 
 /** @throws {never} */
 export function recoveryStep(mode: string): readonly [RecoveryParty | null, string] {
-  switch (mode) {
+  switch (recordedWord(mode)) {
     case "wallet-required":
       return ["Reporter", "Confirm wallet"];
     case "consent-required":
@@ -309,9 +323,10 @@ export function recoveryStep(mode: string): readonly [RecoveryParty | null, stri
 
 /** @throws {never} */
 export function canPay(record: SecurityCase): boolean {
-  return record.viewerRoles.includes("financial") || record.viewerRoles.includes("security-maintainer");
+  return record.viewerRoles.some((role) => ["financial", "security-maintainer"].includes(recordedWord(role)));
 }
 
 export function sectionMessage(message: string, embedded: boolean): string {
-  return embedded ? `Private reports: ${message}` : message;
+  const recorded = recordedText(message);
+  return embedded ? `Private reports: ${recorded}` : recorded;
 }
