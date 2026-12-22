@@ -26,7 +26,7 @@ export function replyLength(text: string): ReplyLength {
 
 /** @throws {never} */
 export function blueskyReturnOf(search: string): BlueskyReturn {
-  const raw = new URLSearchParams(search).get(blueskyOutcomeParameter);
-  if (raw === null) return "NoReturn";
+  const raw = new URLSearchParams(search.trim()).getAll(blueskyOutcomeParameter).map((value) => value.trim().toLowerCase()).find((value) => value !== "");
+  if (raw === undefined) return "NoReturn";
   return returns.get(raw) ?? "ReturnFailed";
 }
