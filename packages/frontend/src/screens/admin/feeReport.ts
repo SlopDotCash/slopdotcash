@@ -59,13 +59,16 @@ export function shortAddress(address: string): string {
 
 /** @throws {never} */
 function totalOf(total: FeeConversionTotal): ConversionTotal {
-  return { token: total.token, tokenPreview: shortAddress(total.token), amountIn: total.amountIn, converted: convertedAmount(total.network, total.targetToken, total.amountOut), conversions: total.conversions };
+  const token = total.token.trim();
+  return { token, tokenPreview: shortAddress(token), amountIn: total.amountIn.trim(), converted: convertedAmount(total.network.trim().toLowerCase(), total.targetToken.trim(), total.amountOut.trim()), conversions: total.conversions };
 }
 
 /** @throws {never} */
 export function networkConversions(report: FeeReport): ReadonlyArray<NetworkConversions> {
   return report.routes.map((route) => {
-    const totals = report.totals.filter((total) => total.network === route.network).map(totalOf);
-    return { network: route.network, name: networkName(route.network), target: route.status === "usdc" ? "USDC" : "Not converted", totals, none: totals.length === 0 && route.status === "usdc" };
+    const network = route.network.trim().toLowerCase();
+    const status = route.status.trim().toLowerCase();
+    const totals = report.totals.filter((total) => total.network.trim().toLowerCase() === network).map(totalOf);
+    return { network, name: networkName(network), target: status === "usdc" ? "USDC" : "Not converted", totals, none: totals.length === 0 && status === "usdc" };
   });
 }
