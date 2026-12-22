@@ -21,10 +21,14 @@ function objectOf(value: unknown): Readonly<Record<string, unknown>> | undefined
 export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMap<string, ReadonlyArray<string>> {
   const stewards = new Map<string, string[]>();
   for (const project of projects) {
-    const verified = objectOf(project.authority)?.state === "verified";
+    const state = objectOf(project.authority)?.state;
+    const verified = typeof state === "string" && state.trim().toLowerCase() === "verified";
     const nodeId = objectOf(objectOf(objectOf(project.steward)?.github))?.nodeId;
     if (!verified || typeof nodeId !== "string" || typeof project.name !== "string") continue;
-    stewards.set(nodeId, [...(stewards.get(nodeId) ?? []), project.name]);
+    const recordedId = nodeId.trim();
+    const name = project.name.trim();
+    if (recordedId === "" || name === "") continue;
+    stewards.set(recordedId, [...(stewards.get(recordedId) ?? []), name]);
   }
   return stewards;
 }
@@ -32,10 +36,14 @@ export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMa
 /** @throws {never} */
 export function listedPeople(census: ProfileIndex | undefined, members: ReadonlyArray<Person> | undefined): ReadonlyArray<ListedPerson> {
   const byId = new Map<string, ListedPerson>();
-  for (const person of census?.people ?? []) byId.set(person.id, { id: person.id, login: person.login, merged: profileCounts(person).merged });
+  for (const person of census?.people ?? []) {
+    const id = person.id.trim();
+    byId.set(id, { id, login: person.login.trim(), merged: profileCounts(person).merged });
+  }
   for (const member of members ?? []) {
-    const known = byId.get(member.actor.id);
-    byId.set(member.actor.id, { id: member.actor.id, login: known?.login ?? member.actor.login, merged: known?.merged ?? null, member });
+    const id = member.actor.id.trim();
+    const known = byId.get(id);
+    byId.set(id, { id, login: known?.login ?? member.actor.login.trim(), merged: known?.merged ?? null, member });
   }
   return [...byId.values()].sort((left, right) => left.login.localeCompare(right.login));
 }
