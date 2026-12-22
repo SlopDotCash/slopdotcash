@@ -950,7 +950,6 @@ export function builtDependencyLists(raw: string): string | undefined {
   const eol = raw.includes("\r\n") ? "\r\n" : "\n";
   const lines = raw.split(/\r?\n/);
   if (!lines.some((line) => yamlBlockKey(line) === "allowBuilds")) return undefined;
-  // A #-to-end-of-line comment (outside quotes) inside a flow list is not a package name.
   const stripYamlComment = (text: string): string => {
     let quote = "";
     for (let k = 0; k < text.length; k++) {
