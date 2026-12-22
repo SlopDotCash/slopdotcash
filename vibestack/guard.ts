@@ -273,11 +273,350 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface DiagramSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+  unlessLong?: string[];
+  operandParent?: number;
+  operandFallback?: number[];
+  stripFileUrl?: boolean;
+  minOperands?: number;
+  suppressShorts?: string;
+  suppressWords?: string[];
+  suppressSubs?: string[];
+  unlessShorts?: string;
+  filesUnlessLong?: string[];
+  filesUnlessShorts?: string;
+  filesUnlessOperands?: boolean;
+  operandFile?: number;
+  operandLast?: boolean;
+  operandFileSkipOps?: boolean;
+  extractOps?: boolean;
+  suppressFirstOperandOps?: string;
+  operandUnlessExplicit?: boolean;
+  slashOut?: string[];
+  requireLong?: string[];
+  derived?: { flag?: string; words?: string[]; ext?: string; strip?: boolean; sourceDir?: boolean; lastSegment?: boolean; only?: string[]; single?: boolean };
+  derivedUnlessExplicit?: boolean;
+  derivedUnlessNames?: string[];
+  derivedUnlessLong?: string[];
+  derivedFallback?: string[];
+  operandDirUnlessLong?: string[];
+  alsoFiles?: string[];
+  operandOrLong?: string[];
+  requireWords?: string[];
+  suppressOperands?: string[];
+  conditionalOut?: { name: string; whenLong?: string; whenShort?: string }[];
+  flagFiles?: Record<string, string[]>;
+}
+
+interface DiagramSpec {
+  subs: Record<string, DiagramSub>;
+  multiOut?: string[];
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const diagramTable = (spec: DiagramSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const DIAGRAM: Record<string, DiagramSpec> = Object.assign(Object.create(null), {
+  "drawio": {"subs":{"":{"outLong":["output"],"outShort":"o","requireWords":["-x","--export"]}},"valueShorts":"fbsp"},
+  "draw.io": {"subs":{"":{"outLong":["output"],"outShort":"o","requireWords":["-x","--export"]}},"valueShorts":"fbsp"},
+  "kroki": {"subs":{"convert":{"outLong":["out-file","output"],"outShort":"o","derived":{"ext":".svg","strip":true,"sourceDir":true,"only":["puml","plantuml","pu","iuml","wsd","dot","gv","er","mmd","mermaid","d2","noml","nomnoml","dbml","bytefield","bob","svgbob","excalidraw","dsl","tikz","tex","json","yaml","yml"]},"derivedUnlessExplicit":true,"derivedUnlessLong":["format"]}},"valueShorts":"tfc"},
+  "kroki-cli": {"subs":{"convert":{"outLong":["out-file","output"],"outShort":"o","derived":{"ext":".svg","strip":true,"sourceDir":true,"only":["puml","plantuml","pu","iuml","wsd","dot","gv","er","mmd","mermaid","d2","noml","nomnoml","dbml","bytefield","bob","svgbob","excalidraw","dsl","tikz","tex","json","yaml","yml"]},"derivedUnlessExplicit":true,"derivedUnlessLong":["format"]}},"valueShorts":"tfc"},
+  "structurizr": {"subs":{"export":{"outLong":["output"],"slashOut":["-output"]}}},
+  "structurizr-cli": {"subs":{"export":{"outLong":["output"],"slashOut":["-output"]}}},
+  "likec4": {"subs":{"build":{"outLong":["output"],"outShort":"o"}},"valueShorts":"ptw"},
+  "likec4 export": {"subs":{"png":{"outLong":["output","outdir"],"outShort":"o"},"jpg":{"outLong":["output","outdir"],"outShort":"o"},"jpeg":{"outLong":["output","outdir"],"outShort":"o"},"json":{"outLong":["outfile"],"outShort":"o","files":["likec4.json"],"overrideWith":["outfile","o"]},"drawio":{"outLong":["outdir"],"outShort":"o"},"markdown":{"outLong":["outdir"],"outShort":"o"},"md":{"outLong":["outdir"],"outShort":"o"}},"valueShorts":"pft"},
+  "likec4 gen": {"subs":{"react":{"outLong":["outfile"],"outShort":"o"},"webcomponent":{"outLong":["outfile"],"outShort":"o"},"model":{"outLong":["outfile"],"outShort":"o"},"dot":{"outLong":["outdir"],"outShort":"o"},"d2":{"outLong":["outdir"],"outShort":"o"},"mermaid":{"outLong":["outdir"],"outShort":"o"},"plantuml":{"outLong":["outdir"],"outShort":"o"}},"valueShorts":"p"},
+  "likec4 codegen": {"subs":{"react":{"outLong":["outfile"],"outShort":"o"},"webcomponent":{"outLong":["outfile"],"outShort":"o"},"model":{"outLong":["outfile"],"outShort":"o"},"dot":{"outLong":["outdir"],"outShort":"o"},"d2":{"outLong":["outdir"],"outShort":"o"},"mermaid":{"outLong":["outdir"],"outShort":"o"},"plantuml":{"outLong":["outdir"],"outShort":"o"}},"valueShorts":"p"},
+  "svgbob": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "svgbob_cli": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "dbml2sql": {"subs":{"":{"outLong":["out-file"],"outShort":"o"}}},
+  "sql2dbml": {"subs":{"":{"outLong":["out-file"],"outShort":"o"}}},
+  "db2dbml": {"subs":{"":{"outLong":["out-file"],"outShort":"o"}}},
+  "tbls": {"subs":{"out":{"outLong":["output"],"outShort":"o"}},"valueShorts":"t"},
+  "schemacrawler": {"subs":{"":{"outLong":["output-file"]}}},
+  "vl-convert": {"subs":{"vl2vg":{"outLong":["output"],"outShort":"o"},"vl2svg":{"outLong":["output"],"outShort":"o"},"vl2png":{"outLong":["output"],"outShort":"o"},"vg2svg":{"outLong":["output"],"outShort":"o"},"vg2png":{"outLong":["output"],"outShort":"o"}},"valueShorts":"iscvp"},
+  "vg2png": {"subs":{"":{"operandFile":1}},"valueShorts":"b"},
+  "vg2svg": {"subs":{"":{"operandFile":1}},"valueShorts":"b"},
+  "wavedrom-cli": {"subs":{"":{"outLong":["svg"],"outShort":"s"}},"valueShorts":"i"},
+  "wavedrompy": {"subs":{"":{"outLong":["svg"],"outShort":"s"}},"valueShorts":"i"},
+  "nomnoml": {"subs":{"":{"outLong":["output"],"outShort":"o","operandFile":1,"operandUnlessExplicit":true}},"valueShorts":"if"},
+  "bytefield-svg": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"s"},
+  "dot2tex": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"ft"},
+  "goplantuml": {"subs":{"":{"outLong":["output"],"slashOut":["-output"]}}},
+  "symbolator": {"subs":{"":{"outLong":["output"],"outShort":"os"}},"valueShorts":"ifL"},
+});
+
+const DIAGRAM_VALUE_LONGS = new Set(["base", "border", "children", "command", "config", "config-file", "database", "endpoint", "filter", "font-family", "font-size", "format", "grep-tables", "height", "host", "info-level", "input", "layout", "out-file", "outdir", "outfile", "output", "output-file", "output-format", "page-index", "parents", "password", "port", "project", "scale", "schema", "schemas", "server", "source", "stroke-width", "svg", "template", "templating-language", "timeout", "title", "type", "url", "user", "vl-version", "webcomponent-prefix", "width", "workspace"]);
+const DIAGRAM_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only", "readonly", "read-only", "no-write", "stdout", "noop", "preview", "draft", "simulate"]);
+
+interface DiagramScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function diagramScan(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): DiagramScan {
+  const scan: DiagramScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = scan.opts.get(name) ?? [];
+    list.push(value);
+    scan.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (DIAGRAM_VALUE_LONGS.has(name) && args[i + 1] !== undefined && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].sort((a, b) => b.length - a.length).find((name) =>
+      body === name || body.startsWith(name + "=") || body.startsWith(name + ":") || (name.length >= 2 && body.startsWith(name)));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else scan.flags.add(letter);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const diagramLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|:memory:|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function diagramFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(diagramLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function diagramWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (args.includes("-help") || args.includes("-h") || args.includes("--help")) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? diagramWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(DIAGRAM, args[at]!) ? diagramWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(DIAGRAM, word) || (args[i + 1] !== undefined && Object.hasOwn(DIAGRAM, word + " " + args[i + 1]))));
+    return at === -1 ? [] : diagramWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(DIAGRAM, args[1]) ? diagramWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = {};
+    const module = modules[args[1]!];
+    return module ? diagramWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(DIAGRAM, word) || (args[i + 1] !== undefined && Object.hasOwn(DIAGRAM, word + " " + args[i + 1]))));
+    return at === -1 ? [] : diagramWrites(args.slice(at));
+  }
+  if (/^(?:yarn|bun)$/.test(verb) && args[0] && Object.hasOwn(DIAGRAM, args[0])) {
+    return diagramWrites(args.slice(0));
+  }
+  const verbSpec = Object.hasOwn(DIAGRAM, verb) ? DIAGRAM[verb]! : undefined;
+  const shortsOf = (spec: DiagramSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "")).join("");
+  const multiOf = (spec: DiagramSpec | undefined) => [...(spec?.multiOut ?? []), ...Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? [])];
+  const first = diagramScan(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(DIAGRAM, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(DIAGRAM, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(DIAGRAM, key) ? DIAGRAM[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const scan = diagramScan(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = scan.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...scan.long].some((name) => DIAGRAM_SUPPRESS.has(name))) return [];
+  const values = (name: string) => scan.opts.get(name) ?? [];
+  const hasShort = (letter: string) => scan.flags.has(letter) || values(letter).length > 0;
+  const hasLong = (name: string) => scan.long.has(name) || values(name).length > 0;
+  if ((sub.suppressSubs ?? []).includes(named ?? "")) return [];
+  if ((sub.suppressWords ?? []).some((word) => args.includes(word))) return [];
+  if ([...(sub.suppressShorts ?? "")].some(hasShort)) return [];
+  if ([...(sub.unlessShorts ?? "")].some(hasShort)) return [];
+  if ((sub.unlessLong ?? []).some(hasLong)) return [];
+  if (sub.requireLong && !sub.requireLong.some(hasLong)) return [];
+  if (sub.minOperands !== undefined && operands.length < sub.minOperands) return [];
+  if ((sub.suppressOperands ?? []).includes(operands[0] ?? "")) return [];
+  if (sub.requireWords && !sub.requireWords.some((word) => args.includes(word))) return [];
+  if (sub.operandOrLong && operands.length === 0 && !sub.operandOrLong.some(hasLong)) return [];
+  if ((sub.unlessLong ?? []).some((name) => scan.long.has(name) || values(name).length)) return [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, values(letter));
+  for (const name of [...(sub.multiOut ?? []), ...(spec.multiOut ?? [])]) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  for (const prefix of [...(sub.slashOut ?? [])].sort((a, b) => b.length - a.length)) {
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i]!;
+      if (!word.startsWith(prefix)) continue;
+      if (sub.slashOut!.some((other) => other.length > prefix.length && word.startsWith(other))) continue;
+      const tail = word.slice(prefix.length);
+      if (tail && !/^[:=]/.test(tail)) continue;
+      const rest = tail.replace(/^[:=]/, "");
+      const value = rest || args[i + 1];
+      if (value !== undefined) addExplicit(prefix, [value]);
+    }
+  }
+  for (const cond of sub.conditionalOut ?? []) {
+    const active = (cond.whenLong !== undefined && hasLong(cond.whenLong)) ||
+      (cond.whenShort !== undefined && hasShort(cond.whenShort));
+    if (active && values(cond.name).length) addExplicit(cond.name, values(cond.name));
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = explicit.map((target) => sub.stripFileUrl ? target.replace(/^file:\/\//, "") : target);
+  const filesSuppressed = (sub.derived?.flag !== undefined && hasShort(sub.derived.flag)) ||
+    (sub.derived?.words ?? []).some((word) => args.includes(word)) ||
+    (sub.filesUnlessLong ?? []).some(hasLong) ||
+    [...(sub.filesUnlessShorts ?? "")].some(hasShort) ||
+    (sub.filesUnlessOperands === true && operands.length > 0);
+  if (sub.files && !overridden && !filesSuppressed) targets.push(...sub.files);
+  if (sub.alsoFiles) targets.push(...sub.alsoFiles);
+  for (const [letter, files] of Object.entries(sub.flagFiles ?? {})) {
+    if (hasShort(letter)) targets.push(...files);
+  }
+  if (sub.operandFallback) {
+    const operand = sub.operandFallback.map((at) => operands[at]).find((value) => value !== undefined);
+    if (!diagramLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandParent !== undefined) {
+    const operand = operands[sub.operandParent];
+    if (!diagramLiteral(operand)) return [];
+    const slash = operand.replace(/\/+$/, "").lastIndexOf("/");
+    targets.push(slash === -1 ? "." : operand.slice(0, slash) || "/");
+  }
+  if (sub.operandDir !== undefined && !overridden && !(sub.operandDirUnlessLong ?? []).some(hasLong)) {
+    const operand = operands[sub.operandDir];
+    if (operand !== undefined) {
+      if (!diagramLiteral(operand)) return [];
+      for (const file of sub.files ?? []) {
+        const at = targets.indexOf(file);
+        if (at !== -1) targets[at] = file === "." ? operand : operand.replace(/\/+$/, "") + "/" + file;
+      }
+    }
+  }
+  const opsLike = (word: string | undefined): word is string =>
+    word !== undefined && /^[a-zA-Z0-9]+$/.test(word) && /[cdmqp rtu xi]/.test(word.replace(/ /g, ""));
+  if (sub.suppressFirstOperandOps && opsLike(operands[0]) &&
+      [...sub.suppressFirstOperandOps].some((letter) => operands[0]!.includes(letter))) return [];
+  if (!(sub.operandUnlessExplicit && explicitNames.size > 0)) {
+    if (sub.operandFileSkipOps) {
+      if (sub.extractOps && opsLike(operands[0]) && operands[0]!.includes("x")) targets.push(".");
+      else {
+        const operand = operands[opsLike(operands[0]) ? 1 : 0];
+        if (!diagramLiteral(operand)) return [];
+        targets.push(operand);
+      }
+    } else if (sub.operandFile !== undefined) {
+      const operand = operands[sub.operandFile];
+      if (!diagramLiteral(operand)) return [];
+      targets.push(operand);
+    } else if (sub.operandLast) {
+      const operand = operands.at(-1);
+      if (!diagramLiteral(operand)) return [];
+      targets.push(operand);
+    }
+  }
+  const derivedExplicit = sub.derivedUnlessNames
+    ? sub.derivedUnlessNames.some((name) => explicitNames.has(name))
+    : sub.derivedUnlessExplicit === true && explicitNames.size > 0;
+  if (sub.derived && !derivedExplicit &&
+      !(sub.derivedUnlessLong ?? []).some(hasLong)) {
+    const derived = sub.derived;
+    const active = (derived.flag === undefined && derived.words === undefined) ||
+      (derived.flag !== undefined && hasShort(derived.flag)) ||
+      (derived.words ?? []).some((word) => args.includes(word));
+    if (active && (!derived.single || operands.length === 1)) {
+      const before = targets.length;
+      for (const operand of operands) {
+        if (operand === "..." || operand === "./...") continue;
+        const ext = operand.includes(".") ? operand.split(".").at(-1)! : "";
+        if (derived.only && !derived.only.includes(ext)) continue;
+        let base = derived.lastSegment ? operand.replace(/\/+$/, "").split("/").at(-1)! : operand.split("/").at(-1)!;
+        if (base === "." || base === ".." || base === "") { targets.push("."); continue; }
+        if (derived.strip && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
+        const name = base + (derived.ext ?? "");
+        if (derived.sourceDir && operand.includes("/")) {
+          const dir = operand.slice(0, operand.lastIndexOf("/"));
+          targets.push(dir === "" ? "/" + name : dir + "/" + name);
+        } else targets.push(name);
+      }
+      if (targets.length === before && sub.derivedFallback && operands.length === 0) targets.push(...sub.derivedFallback);
+    } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+      targets.push(...sub.derivedFallback);
+    }
+  } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+    targets.push(...sub.derivedFallback);
+  }
+  return diagramFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...diagramWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
