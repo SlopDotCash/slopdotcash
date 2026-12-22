@@ -124,13 +124,17 @@ function parseDepositId(value: unknown): number | undefined {
 
 /** @throws {never} */
 export function feeRoute(owner: string, repo: string, number: string): FeeRoute | undefined {
-  if (!ownerPattern.test(owner) || !repoPattern.test(repo) || repo === "." || repo === ".." || !numberPattern.test(number)) return undefined;
-  return { owner, repo, number: Number(number) };
+  const recordedOwner = owner.trim();
+  const recordedRepo = repo.trim();
+  const recordedNumber = number.trim();
+  if (!ownerPattern.test(recordedOwner) || !repoPattern.test(recordedRepo) || recordedRepo === "." || recordedRepo === ".." || !numberPattern.test(recordedNumber)) return undefined;
+  return { owner: recordedOwner, repo: recordedRepo, number: Number(recordedNumber) };
 }
 
 /** @throws {never} */
 export function reportCase(caseId: string): string | undefined {
-  return casePattern.test(caseId) ? caseId : undefined;
+  const recorded = caseId.trim();
+  return casePattern.test(recorded) ? recorded : undefined;
 }
 
 /** @throws {never} */
@@ -160,13 +164,15 @@ export function reportSubject(caseId: string): FeeSubject | undefined {
 
 /** @throws {never} */
 export function standingSubject(githubId: string, item: string): FeeSubject | undefined {
-  return githubId !== "" && /^0x[0-9a-fA-F]{64}$/u.test(item) ? { kind: "StandingDeposit", githubId, item: item.toLowerCase() } : undefined;
+  const recordedId = githubId.trim();
+  const recordedItem = item.trim();
+  return recordedId !== "" && /^0x[0-9a-fA-F]{64}$/u.test(recordedItem) ? { kind: "StandingDeposit", githubId: recordedId, item: recordedItem.toLowerCase() } : undefined;
 }
 
 /** @throws {never} */
 export function feeRatesOf(value: unknown): FeeRates | undefined {
   const body = recordOf(value);
-  if (body?.schema !== "slop-submission-fee-rate-v1") return undefined;
+  if (typeof body?.schema !== "string" || body.schema.trim().toLowerCase() !== "slop-submission-fee-rate-v1") return undefined;
   const rate = (entry: unknown): string | null | undefined => {
     if (entry === null) return null;
     const slopPerUsd = recordOf(entry)?.slopPerUsd;
@@ -192,7 +198,7 @@ export function publishedSlopAmounts(stableMinor: string, rates: FeeRates): Read
 /** @throws {never} */
 export function listsSlop(value: unknown): boolean {
   const due = recordOf(value)?.due;
-  return Array.isArray(due) && due.some((entry) => recordOf(entry)?.symbol === "SLOP");
+  return Array.isArray(due) && due.some((entry) => { const symbol = recordOf(entry)?.symbol; return typeof symbol === "string" && symbol.trim().toUpperCase() === "SLOP"; });
 }
 
 interface Listed {
