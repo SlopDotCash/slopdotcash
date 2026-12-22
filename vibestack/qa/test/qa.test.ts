@@ -31,6 +31,7 @@ import {
   type QaPageLike,
   type QaResponseLike,
 } from "../index.ts";
+import { parseFoundryTestJson } from "../runners.ts";
 
 const cite = (specPath: string, title: string): string => `${specPath}, "${title}"`;
 const tempDirs: string[] = [];
@@ -1388,5 +1389,30 @@ describe("qa audit hardening regressions", () => {
     expect(warmPayload.ok).toBe(true);
     expect(warmPayload.skipped).toBe(true);
     expect(warmPayload.ranTestFiles).toEqual([]);
+  });
+
+  it("never records a polyglot file whose tests were all skipped as passed", () => {
+    const skippedOnly = parseFoundryTestJson(JSON.stringify({
+      "test/Vault.t.sol:VaultTest": {
+        duration: { secs: 0, nanos: 1000000 },
+        test_results: {
+          "testWithdraw()": { status: "Skipped", duration: { secs: 0, nanos: 0 } },
+        },
+      },
+    }));
+    const skippedOutcome = skippedOnly.get("test/Vault.t.sol");
+    expect(skippedOutcome?.passed).toBe(false);
+    expect(skippedOutcome?.messages.join("\n")).toContain("skipped or not executed");
+
+    const mixed = parseFoundryTestJson(JSON.stringify({
+      "test/Vault.t.sol:VaultTest": {
+        duration: { secs: 0, nanos: 2000000 },
+        test_results: {
+          "testDeposit()": { status: "Success", duration: { secs: 0, nanos: 1000000 } },
+          "testWithdraw()": { status: "Skipped", duration: { secs: 0, nanos: 0 } },
+        },
+      },
+    }));
+    expect(mixed.get("test/Vault.t.sol")?.passed).toBe(true);
   });
 });
