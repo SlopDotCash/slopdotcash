@@ -104,10 +104,44 @@ export function assessmentPresentation(state: Assessment["state"]): Presentation
 }
 
 /** @throws {never} */
+function readableResult(result: AssessmentResult): AssessmentResult {
+  const gaps = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
+    [...new Set(values.map((value) => value.trim()).filter((value) => value !== ""))];
+  const { environment, telemetry, scan, reusedAssessmentId, coverage, checks, visibilityGaps, artifacts, findings, confirmation } = result;
+  const environmentRun = environment?.runId.trim();
+  const scanRun = scan?.runId.trim();
+  const reused = reusedAssessmentId?.trim();
+  return {
+    ...(environmentRun ? { environment: { runId: environmentRun } } : {}),
+    ...(telemetry ? { telemetry: { visibilityGaps: gaps(telemetry.visibilityGaps), tamperDetected: telemetry.tamperDetected } } : {}),
+    ...(scanRun ? { scan: { runId: scanRun } } : {}),
+    ...(reusedAssessmentId === undefined ? {} : { reusedAssessmentId: reused ? reused : null }),
+    ...(coverage
+      ? { coverage: Object.fromEntries(Object.entries(coverage).map(([name, row]) => [name.trim(), { state: row.state.trim().toLowerCase(), items: row.items }])) }
+      : {}),
+    ...(checks ? { checks: Object.fromEntries(Object.entries(checks).map(([name, state]) => [name.trim(), state.trim().toLowerCase()])) } : {}),
+    ...(visibilityGaps ? { visibilityGaps: gaps(visibilityGaps) } : {}),
+    artifacts: artifacts.map((artifact) => ({
+      sha256: artifact.sha256.trim().toLowerCase(),
+      path: artifact.path.trim(),
+      type: artifact.type.trim().toLowerCase(),
+      state: artifact.state.trim().toLowerCase(),
+      analysis: artifact.analysis.trim(),
+    })),
+    findings: findings.map((finding) => ({
+      severity: finding.severity.trim().toLowerCase(),
+      category: finding.category.trim().toLowerCase(),
+      summary: finding.summary.trim(),
+    })),
+    confirmation: confirmation ? { basis: confirmation.basis.trim(), rule: confirmation.rule.trim() } : null,
+  };
+}
+
+/** @throws {never} */
 export function resultOf(assessment: Assessment): ReadResult {
   if (assessment.result === null || assessment.result === undefined) return { kind: "none" };
   const decoded = decodeResult(assessment.result);
-  return Result.isSuccess(decoded) ? { kind: "read", result: decoded.success } : { kind: "unreadable" };
+  return Result.isSuccess(decoded) ? { kind: "read", result: readableResult(decoded.success) } : { kind: "unreadable" };
 }
 
 /** @throws {never} */
