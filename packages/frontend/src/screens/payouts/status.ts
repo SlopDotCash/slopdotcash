@@ -21,14 +21,20 @@ const unreservedTitles: Readonly<Record<UnreservedAwardState, string>> = {
   conflict: "Approved, conflict: cannot be reserved",
 };
 
+function recordedWord(value: string): string {
+  return value.trim().toLowerCase();
+}
+
 /** @throws {never} */
 export function paymentFacts(payment: Pick<AccountPayment, "deliveryState" | "state" | "transactionId">): AwardFacts {
-  const finalized = payment.deliveryState === "paid" && payment.state === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
+  const deliveryState = recordedWord(payment.deliveryState);
+  const state = recordedWord(payment.state);
+  const finalized = deliveryState === "paid" && state === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
   return {
     ...approved,
-    wallet: payment.deliveryState !== "needs_wallet",
-    held: payment.deliveryState === "held",
-    submitted: payment.deliveryState === "submitted" || (payment.deliveryState === "paid" && !finalized),
+    wallet: deliveryState !== "needs_wallet",
+    held: deliveryState === "held",
+    submitted: deliveryState === "submitted" || (deliveryState === "paid" && !finalized),
     exactFinality: finalized,
   };
 }
@@ -55,7 +61,8 @@ export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccou
 
 /** @throws {never} */
 export function awardStatus(award: Pick<AccountMonthlyAward, "state">): { readonly presentation: Presentation; readonly title: string } {
-  return { presentation: presented(unreserved[award.state]), title: unreservedTitles[award.state] };
+  const state = recordedWord(award.state) as UnreservedAwardState;
+  return { presentation: presented(unreserved[state]), title: unreservedTitles[state] };
 }
 
 export const receivedStatus: Presentation = { tone: "Positive", icon: "Check", label: "Received" };
