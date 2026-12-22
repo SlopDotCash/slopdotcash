@@ -112,7 +112,7 @@ export function ensureClippyConfDir(root: string, ownerDir: string): string | un
   const merged = userContent
     ? `${userContent.trimEnd()}\n${missingLines.length ? `${missingLines.join("\n")}\n` : ""}`
     : `${missingLines.join("\n")}\n`;
-  const confDir = path.join(cacheDirectory(root), "clippy");
+  const confDir = path.join(cacheDirectory(root), "clippy", digest(path.resolve(ownerDir)).slice(0, 16));
   const confFile = path.join(confDir, "clippy.toml");
   const existing = fs.existsSync(confFile) ? fs.readFileSync(confFile, "utf8") : undefined;
   if (existing !== merged) writeWhole(confFile, merged);
