@@ -145,13 +145,15 @@ export function termsOf(terms: FeeTerms, network: string): FeeNetwork | undefine
 
 /** @throws {never} */
 export function tokenOf(terms: FeeTerms, network: string, token: string): { readonly kind: WayKind; readonly symbol: string; readonly decimals: number } | undefined {
-  if (isSolanaFeeNetwork(network)) {
+  const recordedNetwork = network.trim().toLowerCase();
+  const recordedToken = token.trim();
+  if (isSolanaFeeNetwork(recordedNetwork)) {
     const solana = terms.solana;
-    if (solana === undefined || solana.network !== network || !isAddress(token) || solana.token !== token) return undefined;
+    if (solana === undefined || solana.network.trim().toLowerCase() !== recordedNetwork || !isAddress(recordedToken) || solana.token.trim() !== recordedToken) return undefined;
     return { kind: "stable", symbol: solana.symbol, decimals: solana.decimals };
   }
-  if (!addressPattern.test(token)) return undefined;
-  const found = termsOf(terms, network)?.tokens.find((entry) => same(entry.address, token));
+  if (!addressPattern.test(recordedToken)) return undefined;
+  const found = termsOf(terms, recordedNetwork)?.tokens.find((entry) => same(entry.address, recordedToken));
   if (found === undefined || found.kind === "NoToken") return undefined;
   return { kind: found.kind === "SlopToken" ? "slop" : "stable", symbol: found.symbol, decimals: found.decimals };
 }
