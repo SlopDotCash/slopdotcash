@@ -402,6 +402,17 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(workspaceMemberDirs(root)).toEqual(["apps/example", "it's/example"]);
     expect(readPnpmWorkspaceDirs(root)).toEqual(["apps/example", "it's/example"]);
   });
+
+  it("discovers brace-only workspace globs in both readers", () => {
+    const root = makeTempDir("vibestack-workspace-brace-");
+    writeTree(root, {
+      "pnpm-workspace.yaml": "packages: ['modules/{alpha,beta}']\n",
+      "modules/alpha/package.json": "{}",
+      "modules/beta/package.json": "{}",
+    });
+    expect(workspaceMemberDirs(root)).toEqual(["modules/alpha", "modules/beta"]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["modules/alpha", "modules/beta"]);
+  });
 });
 
 describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes", () => {
