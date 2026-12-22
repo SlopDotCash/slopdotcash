@@ -1,6 +1,7 @@
 // spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it"
 import { resumeVerdict } from "../../../gen/points__census.effect.vibe"
 import { millisOf } from "@repo/platform/clock"
+import type { AssemblyHold } from "../../client/snapshot/schema.vibe"
 import type { PullRequestEvidence } from "../evidence/artifacts.vibe"
 import type { ImplementationCollected } from "../implementation/facts.vibe"
 import type { MergedWork } from "../merged/collection.vibe"
@@ -14,6 +15,7 @@ export interface EvidenceRead {
   readonly work: MergedWork<OpenCollection>
   readonly evidence: PullRequestEvidence
   readonly implementation?: ImplementationCollected
+  readonly leftOut?: ReadonlyArray<AssemblyHold>
 }
 
 export interface EverythingRead {

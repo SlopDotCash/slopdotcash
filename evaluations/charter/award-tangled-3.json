@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "1",
+  "kind": "evaluated-contribution",
+  "id": "award_tangled_charter_3",
+  "projectId": "charter",
+  "repository": "drew-dot-com/charter",
+  "actor": {
+    "id": "U_kgDOEZQUcg",
+    "login": "Rebornevo",
+    "avatarUrl": "https://avatars.githubusercontent.com/u/294917234?v=4",
+    "url": "https://github.com/Rebornevo",
+    "kind": "User"
+  },
+  "occurredAt": "2026-12-21T17:44:01.000Z",
+  "points": 1,
+  "source": {
+    "id": "external-6e65587177505079658d790df07ca3a9055ec77bf8709c5ee8506d2cde03ac36",
+    "kind": "external",
+    "platform": "web",
+    "title": "Pull request #3 on Charter's Tangled copy: fix(host): stamp startedAt when restartHome recreates a running home",
+    "url": "https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2Fdid:plc:g4d6talndgqrt5rwhbehx3cs%2Forg.tangled.track.ticket%2F3",
+    "evidence": {
+      "archiveUrl": "https://web.archive.org/web/20261221175720/https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2Fdid:plc:g4d6talndgqrt5rwhbehx3cs%2Forg.tangled.track.ticket%2F3",
+      "contentSha256": "4b1db1574dc8b381c46379fd32fef8860de858833a1949b2c0a28d9db22055cc",
+      "capturedAt": "2026-12-21T17:57:20.000Z"
+    }
+  },
+  "reason": "Pull request #3 on Charter's Tangled copy (https://tangled.org/dpiers1.tngl.sh/charter/pulls/3), opened by the Tangled account rebornevo.tngl.sh (did:plc:smfc6uy6dryktisiv4xq2h4p), which is linked to @Rebornevo; its head commit b9c83b89483519d832ef3d9b635f5b10855b4b28 is in main. Tangled merges are credited through a reviewed award because the daily collection reads GitHub only. Slopbot sized this merge small: 1 Point.",
+  "review": {
+    "decisionUrl": "https://github.com/SlopDotCash/slopdotcash/pull/17921",
+    "reviewedAt": "2026-12-21T20:08:38.000Z",
+    "reviewer": "drew-dot-com"
+  }
+}

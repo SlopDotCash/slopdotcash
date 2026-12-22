@@ -93,9 +93,9 @@ effect function draftPot(key: string, rule: "split" | "picks" = "split") {
     network: "base-mainnet",
     rule,
     statedAmount: "500000000",
-    windowStart: start,
-    windowEnd: start + 30 * DAY,
-    payoutDays: 14,
+    windowStart: start - (start % DAY),
+    windowEnd: start - (start % DAY) + 28 * DAY,
+    payoutDays: 21,
     excludedLogins: [],
     requestKey: key,
   }

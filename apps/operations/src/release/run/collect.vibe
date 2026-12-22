@@ -15,6 +15,7 @@ export const githubDirectory = "github"
 const registryBytesLimit = 4 * 1024 * 1024
 const timeoutMs = 30_000
 const attempts = 3
+const retryWaitSeconds: ReadonlyArray<number> = [2, 10, 30, 60]
 const contractHeader = "x-slop-project-api-contract"
 const origins: Readonly<Record<EnvironmentName, string>> = { production: "https://slop.cash", staging: "https://staging.slop.cash" }
 
@@ -41,6 +42,8 @@ export interface Snapshot {
 
 error SnapshotChanged
 
+error RegistryUnread { message: string }
+
 export effect function originFor(environment: EnvironmentName) {
   const override = try Config.withDefault(Config.String("SLOP_API_ORIGIN"), "")
   if (override === "") return origins[environment]
@@ -51,25 +54,41 @@ export effect function originFor(environment: EnvironmentName) {
   return parsed.origin
 }
 
-effect function answered(origin: string, path: string, key: string | undefined, absentIsEmpty: boolean) {
+effect function answeredOnce(origin: string, path: string, key: string | undefined, absentIsEmpty: boolean) {
   const url = new URL(path, origin)
   if (key !== undefined) url.searchParams.set("snapshot", key)
   const exchange = provideService(effect {
     const response = HttpClient.execute(HttpClientRequest.get(url.toString(), { headers: { accept: "application/json" } })) catch effect () => {
-      throw new RegistryRefused({ message: `${path} is unreachable` })
+      throw new RegistryUnread({ message: `${path} is unreachable` })
     }
     if (response.status === 404 && absentIsEmpty) return undefined
     if (response.status === 404 && response.headers[contractHeader] === undefined) {
       throw new RegistryRefused({ message: `${origin} does not serve the project registry API` })
     }
+    if (response.status === 429 || response.status >= 500) throw new RegistryUnread({ message: `${path} returned HTTP ${response.status}` })
     if (response.status < 200 || response.status > 299) throw new RegistryRefused({ message: `${path} returned HTTP ${response.status}` })
-    return boundedBytes(response, registryBytesLimit, path) catch effect () => {
-      throw new RegistryRefused({ message: `${path} exceeds the size limit or is unreadable` })
+    return boundedBytes(response, registryBytesLimit, path) catch effect (error) => {
+      const message = `${path} exceeds the size limit or is unreadable`
+      throw error._tag === "BodyTooLarge" ? new RegistryRefused({ message }) : new RegistryUnread({ message })
     }
   }, FetchHttpClient.RequestInit, { redirect: "error", cache: "no-store" })
-  const bytes = try Effect.timeoutOrElse(exchange, { duration: timeoutMs, orElse: () => Effect.fail(new RegistryRefused({ message: `${path} timed out` })) })
+  const bytes = try Effect.timeoutOrElse(exchange, { duration: timeoutMs, orElse: () => Effect.fail(new RegistryUnread({ message: `${path} timed out` })) })
   if (bytes === undefined) return undefined
   return try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown, catch: () => new RegistryRefused({ message: `${path} is not JSON` }) })
+}
+
+effect function answered(origin: string, path: string, key: string | undefined, absentIsEmpty: boolean, waits: ReadonlyArray<number>) {
+  for (let attempt = 0; ; attempt += 1) {
+    const read = Effect.map(answeredOnce(origin, path, key, absentIsEmpty), (value) => ({ value })) catch effect (error) => match (error) {
+      when RegistryUnread: { unread: error.message };
+      default: throw error;
+    }
+    if ("value" in read) return read.value
+    const seconds = waits[attempt]
+    if (seconds === undefined) throw new RegistryRefused({ message: read.unread })
+    try Console.error(`${read.unread}; reading it again in ${seconds}s`)
+    try sleep(Duration.seconds(seconds))
+  }
 }
 
 effect function decoded<S extends Schema.ConstraintDecoder<unknown>>(value: unknown, schema: S, excess: "error" | "ignore") {
@@ -78,8 +97,8 @@ effect function decoded<S extends Schema.ConstraintDecoder<unknown>>(value: unkn
   }
 }
 
-effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: string, path: string, key: string | undefined, schema: S) {
-  return try decoded(try answered(origin, path, key, false), schema, "error")
+effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: string, path: string, key: string | undefined, schema: S, waits: ReadonlyArray<number>) {
+  return try decoded(try answered(origin, path, key, false, waits), schema, "error")
 }
 
 function restricted(project: Manifest): Manifest {
@@ -108,9 +127,9 @@ effect function boundRevisions(revisions: ReadonlyArray<Revision>, projects: Rea
   if (latest.size !== projects.length) throw new SnapshotChanged()
 }
 
-effect function pair(origin: string, key: string | undefined) {
-  const registry = try fetched(origin, "/api/v1/projects", key, ProjectList)
-  const history = try fetched(origin, "/api/v1/project-revisions", key, RevisionList)
+effect function pair(origin: string, key: string | undefined, waits: ReadonlyArray<number>) {
+  const registry = try fetched(origin, "/api/v1/projects", key, ProjectList, waits)
+  const history = try fetched(origin, "/api/v1/project-revisions", key, RevisionList, waits)
   const withheld: string[] = []
   for (const restriction of registry.restrictions) {
     const project = registry.projects.find((entry) => entry.id === restriction.projectId)
@@ -121,10 +140,10 @@ effect function pair(origin: string, key: string | undefined) {
   return { projects, revisions: history.revisions, withheld }
 }
 
-export effect function consistentRegistry(origin: string, options: { readonly fresh?: boolean } = {}) {
+export effect function consistentRegistry(origin: string, options: { readonly fresh?: boolean; readonly retryWaitSeconds?: ReadonlyArray<number> } = {}) {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const key = attempt === 0 && options.fresh !== true ? undefined : try randomId()
-    const snapshot = try pair(origin, key)
+    const snapshot = try pair(origin, key, options.retryWaitSeconds ?? [])
     const bound = boundRevisions(snapshot.revisions, snapshot.projects) catch effect (error) => match (error) {
       when SnapshotChanged: false;
       default: throw error;
@@ -135,8 +154,8 @@ export effect function consistentRegistry(origin: string, options: { readonly fr
 }
 
 export effect function releaseRegistry(origin: string) {
-  const registry = try consistentRegistry(origin)
-  const listedValue = try answered(origin, "/api/v1/prizes?all=1", undefined, true)
+  const registry = try consistentRegistry(origin, { retryWaitSeconds })
+  const listedValue = try answered(origin, "/api/v1/prizes?all=1", undefined, true, retryWaitSeconds)
   const listed = listedValue === undefined ? { pots: [] } : try decoded(listedValue, PrizeList, "ignore")
   const prizes = listed.pots.flatMap((pot) => pot.deployment === undefined ? [] : [{ id: pot.id, deployment: pot.deployment }])
   return { ...registry, prizes } satisfies Snapshot

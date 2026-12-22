@@ -3571,7 +3571,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       try (try BrowserSession).observe("load")
       const { slot } = try opened(reporterId)
       try editReport(slot, report)
-      const saved = [try saveReportText(live, report), try saveReportText(settled, report), try saveReportText(terminal, report)]
+      const saved = [try saveReportText(live, proofReport), try saveReportText(settled, report), try saveReportText(terminal, report)]
       try pruneReportTexts([textOwner(live, "failed", "grant-expired"), textOwner(settled, "submitted", null), textOwner(terminal, "failed", "author-mismatch")])
       const pruned = [try loadReportText(live), try loadReportText(settled), try loadReportText(terminal)]
       const stamp = try detailStamp()
@@ -3674,12 +3674,12 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       const prefixed = first.headings.card.startsWith("private-report-card-") && first.headings.summary.startsWith("private-report-summary-") && first.headings.card.slice(20) === first.headings.summary.slice(23)
       try same({ ...first, headings: prefixed, ...reloaded, signedOutLoad }, {
         saved: [true, true, true],
-        pruned: [report, undefined, undefined],
+        pruned: [proofReport, undefined, undefined],
         headings: true,
         mounted: [true, true, false],
         closed: true,
         open: 1,
-        sameAccount: [true, report],
+        sameAccount: [true, proofReport],
         stamp: reporterId,
         kept: [true, true],
         switched: [undefined, undefined, 0],

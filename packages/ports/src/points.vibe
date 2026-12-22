@@ -135,6 +135,7 @@ export schema RetainedCommitCredit {
 }
 
 export const assemblyHoldLimitation = "assembly-refused"
+export const attributionChangedLimitation = "Attribution source changed after the outcome census"
 
 export schema AttributionHold {
   readonly sourceId: string

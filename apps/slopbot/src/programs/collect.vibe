@@ -3,7 +3,7 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { helpedGit } from "@repo/platform/git/helper"
 import { temporaryFailure } from "@repo/platform/program"
-import { type CollectRun, type CollectionMode, type DecodedBase, Graphql, type RateLimitSnapshot, type SavedRead, type Savepoint, type ValueLoad, auditOutcome, baseAfterAudit, verifyBase, startsShort, transportSummary, actionsToken, baseUsable, chainedMemo, collectionRegistryDigest, readRegistry, readSavepoint, restSummary, savepointUsable, writeSavepoint, collectRun, collectionBaseFormat, collectionPlan, collectionRulesDigest, deltaBaseProblem, dirtyList, newestEventSeq, readBaseFromEnv, scoredComparison, writeBaseToEnv, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, finalizedTracesLayer, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, valueRepositories, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
+import { type CollectRun, type CollectionMode, type DecodedBase, Graphql, type RateLimitSnapshot, type SavedRead, type Savepoint, type ValueLoad, type RepositoryRegistry, auditOutcome, baseAfterAudit, verifyBase, startsShort, transportSummary, actionsToken, baseRegistryRelation, baseUsable, chainedMemo, collectionRegistryDigest, readRegistry, readSavepoint, restSummary, savepointUsable, writeSavepoint, collectRun, collectionBaseFormat, collectionPlan, collectionRulesDigest, deltaBaseProblem, dirtyList, newestEventSeq, readBaseFromEnv, scoredComparison, writeBaseToEnv, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, finalizedTracesLayer, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, valueRepositories, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
 import { ValueEvidenceRefused } from "@repo/ports/points"
 import { collectValueInputs, valueLoad } from "../value/collect/inputs.vibe"
 import { jointEvidence } from "../value/collect/jointEvidence.vibe"
@@ -143,7 +143,7 @@ effect function writeRereadList(input: string, producedAt: string, found: Readon
   return path
 }
 
-effect function chosenBase(digests: BaseDigests, nowMs: number, needsAcceptance: boolean, input: string) {
+effect function chosenBase(digests: BaseDigests, registry: RepositoryRegistry, nowMs: number, needsAcceptance: boolean, input: string) {
   const fs = try FileSystem.FileSystem
   const discarded: boolean | undefined = input === "" ? false : fs.exists(discardMarkerOf(input)) catch () => undefined
   if (discarded === undefined) return { reason: "the base's discard marker could not be read" } satisfies BaseChoice
@@ -151,7 +151,7 @@ effect function chosenBase(digests: BaseDigests, nowMs: number, needsAcceptance:
   const read: DecodedBase | string | undefined = readBaseFromEnv() catch (error) => messageOf(error)
   if (typeof read === "string") return { reason: `the base cannot be read: ${read}` } satisfies BaseChoice
   if (read === undefined) return { reason: "there is no base file" } satisfies BaseChoice
-  const use = baseUsable(read, { now: nowMs, ...digests })
+  const use = baseUsable(read, { now: nowMs, ...digests }, try baseRegistryRelation(read, registry))
   if (!use.usable) return { reason: `the base is ${use.reason}` } satisfies BaseChoice
   const problem = deltaBaseProblem(read, needsAcceptance)
   if (problem !== undefined) return { reason: `the base cannot serve a delta: ${problem}` } satisfies BaseChoice
@@ -201,7 +201,8 @@ effect function written(args: ReadonlyArray<string>) {
   const startedAt = try isoAt(startedMs)
   const manifests = registrySnapshotManifests(snapshotPath)
   const codeDigest = try attributionCodeDigest()
-  const digests: BaseDigests = { codeDigest, rulesDigest: try collectionRulesDigest(), registryDigest: try collectionRegistryDigest(try readRegistry(options.registryPath)) }
+  const registry = try readRegistry(options.registryPath)
+  const digests: BaseDigests = { codeDigest, rulesDigest: try collectionRulesDigest(), registryDigest: try collectionRegistryDigest(registry) }
   const resumed = try savedRead(paths.resume, digests, startedMs, requested === "strict")
   const finishing = resumed?.read.stage === "everything"
   if (resumed !== undefined) try Console.error(`[slop.cash] finishing the read started ${resumed.producedAt} (mode ${resumed.mode}, cutoff ${resumed.cutoffAt}): ${finishing ? "everything was read; only the last steps run" : "the listing and evidence were read; value histories run next"}`)
@@ -224,7 +225,7 @@ effect function written(args: ReadonlyArray<string>) {
   if (checkpoint !== undefined) try Console.error(`[slop.cash] GitHub answers are kept for ${repositories.length - kept.unkept.length} of ${repositories.length} collected repositories${kept.unkept.length === 0 ? "" : `; not kept for lack of a usable recorded node ID: ${kept.unkept.join(", ")}`}`)
   const cutoffMs = resumed === undefined ? options.cutoffMs ?? startedMs : millisOf(resumed.cutoffAt)
   const cutoffAt = try isoAt(cutoffMs)
-  const choice: BaseChoice | undefined = resumed !== undefined ? undefined : requested === "delta" || requested === "verify" ? try chosenBase(digests, startedMs, true, paths.input) : undefined
+  const choice: BaseChoice | undefined = resumed !== undefined ? undefined : requested === "delta" || requested === "verify" ? try chosenBase(digests, registry, startedMs, true, paths.input) : undefined
   const plan = collectionPlan(askedAs[requested], choice === undefined ? "BaseMissing" : "base" in choice ? "BaseServes" : "BaseCannotServe")
   if (choice !== undefined && "reason" in choice) try Console.error(`[slop.cash] delta: reading everything instead: ${choice.reason}`)
   const base = choice !== undefined && "base" in choice ? choice.base : undefined

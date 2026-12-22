@@ -277,7 +277,10 @@ export function stillClosedUnmerged(pulls: ReadonlyArray<PullRequestRecord>, dir
   for (const pull of pulls) {
     if (pull.mergedAt === null && pull.closedAt !== null) kept.push(pull)
     else if (dirty === undefined) return undefined
-    else dirty.add(pull.id, "closed without a merge in search but changed during hydration")
+    else {
+      dirty.add(pull.id, "closed without a merge in search but changed during hydration")
+      dirty.left?.leave([pull.id])
+    }
   }
   return kept
 }

@@ -32,14 +32,15 @@ id, project, integration branch, pinned node and aliases, which full evidence
 reads; an entry first recorded in an earlier format has none and matches any,
 and an entry with recorded reads must carry it) and every
 pull, incoming cross-reference list and text reference its answer read, and
-every other changeable read it made (at most 512: a GET path or a GraphQL
+every other changeable read it made (at most 8,192: a GET path or a GraphQL
 query with its variables) with the SHA-256 of that read's answer; the
 model abstracts them into one `version` of the outcome's inputs, which the
 shell compares exactly (equal fence, every recorded dependency re-read and
 equal: pulls 100 per batch, incoming cross-references 20 per batch and
-complete only without a next page, references 25 per batch, and, for entries
-whose other dependencies are equal, each recorded changeable read asked again
-eight at a time; a failed batch or read only makes its own entries not
+read on to the last page when there is a next one, references 25 per batch, and, for entries
+whose other dependencies are equal, the recorded incoming timelines asked again
+20 per batch and each other recorded changeable read asked again eight at a
+time; a failed batch or read only makes its own entries not
 reusable). Times are integer milliseconds.
 
 ## Story: Reach the same collection with fewer reads
@@ -260,7 +261,7 @@ was answered for: a reused answer as it was recorded, and a live
 computation, a hold included, only when every read it made was fenced (pull
 objects by node, update time, state and URL; their reviews, comments, files
 and commits; exact-commit reads; file reads at a 40-hex ref; public reference
-queries; the one-page incoming timeline; and any other JSON read inside the
+queries; the incoming timeline; and any other JSON read inside the
 repository, recorded with the SHA-256 of its canonical answer). Operator
 decision, 1 December 2026: the recorded reads let an answer that needed full
 evidence be saved, since full evidence reads the incoming timeline again and
@@ -274,22 +275,25 @@ by a full commit id is never asked again, so what GitHub attaches to a commit
 afterwards, the account linked to its author above all, is not re-checked: a
 saved answer can be stale on that point until its refresh age (between 3.5
 and 7 days) passes or the audit sample recomputes it. The incoming timeline
-is the answered pull request's own; a timeline read for another pull request
-is a recorded read like any other. A text reference to a number that does not exist in a public
+is the answered pull request's own, read to its last page; a timeline read for
+another pull request is a recorded read like any other. A text reference to a number that does not exist in a public
 repository, confirmed as the evidence code confirms it, is recorded as a read
 of that same question and asked again with it. Evidence collected for an earlier answer of the same collection
 carries the reads it was collected with into every later answer that uses it.
 The closed originals of one answer are collected three at a time, each with its
 own record, and the records join the answer's in the order the references are
-listed, so the record is the one a single reader would keep.
+listed, so the record is the one a single reader would keep. Past 256 closed
+originals, the collection stops at the end of a batch of 32 whose originals
+already hold the answer: a limitation of one original, or of its copied edits,
+stands whatever the later originals show, so reading them could not release the
+hold, and the hold names the limitations found until then.
 A hold whose reads were all fenced follows from those reads alone, so it is
 recorded with its limitations like any other answer. The deferred retained
 attribution follows from the run's settings rather than its reads, and the
 shell treats it as unfenced. So is a read outside the repository, a read that
 fails any other way, a read of bytes or a status at a path that can change, a
 read that answers differently twice within one computation, a text reference to a private, renamed or
-unreadable repository, an incoming timeline of several pages, more than
-512 recorded reads, evidence collected outside a recorded answer, and an
+unreadable repository, more than 8,192 recorded reads, evidence collected outside a recorded answer, and an
 answer whose entry the memo reader would refuse (a path over 2,048
 characters, a query over 8,192, a registered record over 4,096), so a
 collection never writes a memo the next one cannot read. An

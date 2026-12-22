@@ -1,10 +1,10 @@
 import { assert, it } from "@effect/vitest"
-import { type ValueInputsRead, assemblyHoldLimitation } from "@repo/ports/points"
+import { type ValueInputsRead, assemblyHoldLimitation, attributionChangedLimitation } from "@repo/ports/points"
 import { AssemblyRefused, type Collection } from "../src/collect/run/pipeline.vibe"
 import type { ReviewRecord } from "../src/collect/merged/hydrate.vibe"
 import { importStatements } from "../src/publication/import.vibe"
 import { assemblyHoldLimit } from "../gen/points__window.effect.vibe"
-import { assemblyHeldIds, assembleHolding, assemblyHoldsOf } from "../src/score/assemble/holds.vibe"
+import { assemblyHeldIds, assembleHolding, assemblyHoldsOf, withAssemblyHolds } from "../src/score/assemble/holds.vibe"
 import type { AttributionContext } from "../src/score/attribution/markers.vibe"
 import { scoreRatifications } from "../src/score/attribution/ratifications.vibe"
 import { webCrypto } from "@repo/platform/crypto"
@@ -214,7 +214,7 @@ it.effect('A held pull request is listed with the month its qualifying review co
 it.effect('A held pull request closed by its own author is listed only with its close month, because its reviews credit nothing (spec/points/reviews.md, "A pull request closed by its own author credits no review")', () => effect {
   const reviewer = { id: "U_reviewer", login: "reviewer", avatarUrl: "", url: "", kind: "User" }
   const author = { id: "U_author", login: "author", avatarUrl: "", url: "", kind: "User" }
-  const listedHolds = assemblyHoldsOf([{ sourceId: "PR_8", limitations: [assemblyHoldLimitation] }], [
+  const listedHolds = assemblyHoldsOf([{ sourceId: "PR_8", limitations: [attributionChangedLimitation] }], [
     {
       id: "PR_8",
       repository: "SlopDotCash/slop",
@@ -231,6 +231,16 @@ it.effect('A held pull request closed by its own author is listed only with its 
   try Effect.try(() => assert.deepStrictEqual(listedHolds, [
     { pullRequestId: "PR_8", repository: "SlopDotCash/slop", occurredAt: "2026-12-01T01:00:00.000Z" },
   ]))
+})
+
+it.effect('An evaluated award assembly refuses is listed at the time it counts (spec/points/window.md, "The snapshot lists every item a full or delta collection left out, with each month it could count in")', () => effect {
+  const award = (id: string) => ({ path: `${id}.json`, bytes: new Uint8Array(), manifest: { id, repository: "SlopDotCash/slop", occurredAt: "2026-11-30T23:00:00Z" } })
+  const withAwards = { ...collection, openIssues: [], source: { collectionMode: "full", counts: {} }, evaluatedContributions: { value: { awards: [award("award_one"), award("award_two")] } } } as unknown as Collection
+  const held = withAssemblyHolds(withAwards, new Set(["award_one"]))
+  try Effect.try(() => assert.deepStrictEqual({ left: held.leftOut, kept: held.evaluatedContributions?.value.awards.map((kept) => kept.path) }, {
+    left: [{ pullRequestId: "award_one", repository: "SlopDotCash/slop", occurredAt: "2026-11-30T23:00:00.000Z" }],
+    kept: ["award_two.json"],
+  }))
 })
 
 it.effect('The import stores held pull requests in statements within the D1 parameter cap (spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch")', () => effect {

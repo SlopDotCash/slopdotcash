@@ -1,7 +1,6 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
 import type { Person } from "@repo/backend/client";
 import type { ProfileIndex } from "@repo/points/client";
-import type { StandingsSummary } from "../../reads/points.vibe";
 import type { Shown } from "../home/listing.ts";
 import { type JournalRow, type StandingHistory, standingHistory } from "./standings.ts";
 
@@ -56,16 +55,3 @@ export const people: ReadonlyArray<Person> = [
 ];
 
 export const stewards: ReadonlyMap<string, ReadonlyArray<string>> = new Map([[actors.alice.id, ["Slop"]]]);
-
-export const summaryNowMs = Date.parse("2026-12-06T22:00:00.000Z");
-
-export const standingsSummary = (collectedThroughMs: number | undefined): StandingsSummary => ({
-  contributors: [
-    { actor: actors.owner, total: 900 },
-    { actor: { id: "U_kgDOAAAD7g", login: "ShawMakesMagic" }, total: 600 },
-    { actor: actors.alice, total: 300 },
-    { actor: actors.carol, total: 300 },
-    { actor: actors.dave, total: 120 },
-  ],
-  collectedThroughMs,
-});

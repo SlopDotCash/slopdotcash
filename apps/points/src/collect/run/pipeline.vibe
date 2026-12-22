@@ -8,7 +8,7 @@ import { type Census, type ProjectView, changedSinceMs } from "../../../gen/poin
 import { type Identities, NotCollected, type OpenCensus, OpenSetChanged, type Relisting, collectOpen, identities, openEvidenceCurrent, openSource, tolerantPass } from "../../census/collect.vibe"
 import { type CollectedTarget, collectedTargets, defaultRegistryOrigin, fetchRegistry } from "../../census/projects.vibe"
 import { type Recollection, recollectedOnce } from "../../census/reviews.vibe"
-import type { PenaltyHistoryRecord, RepositoryRegistry, SourceMetadata, UnavailableSource } from "../../client/snapshot/schema.vibe"
+import type { AssemblyHold, PenaltyHistoryRecord, RepositoryRegistry, SourceMetadata, UnavailableSource } from "../../client/snapshot/schema.vibe"
 import { validatePublishable } from "../../client/snapshot/validate.vibe"
 import { Graphql, SourceNodeUnavailable, graphqlPageSize, type UnavailableSource as ProbedSource } from "../../ingestion/graphql.vibe"
 import { checkpointMessage } from "../../ingestion/read.vibe"
@@ -39,6 +39,7 @@ import type { EvidenceRead, SavedRead } from "../base/savepoint.vibe"
 import { type ChangedSet, type ChangedSources, changedSince } from "../delta/changed.vibe"
 import { type DeltaAudit, auditSampleOf, auditVerdicts, implementationVerdicts, readingOnly } from "../delta/audit.vibe"
 import { type DirtyList, type Rereads, churnList, dirtyList, rereadsOf } from "../delta/dirty.vibe"
+import { leftOutOf } from "./leftOut.vibe"
 import { deltaWindowOf, deltaWork } from "../delta/merge.vibe"
 import { decisionSummary, sameRecordSummary } from "../delta/decisions.vibe"
 import { sameRecords } from "../delta/sameRecord.vibe"
@@ -125,6 +126,7 @@ export interface Collection {
   readonly evaluationPulls?: ReadonlyArray<EvaluationPull>
   readonly directCommitRecords?: ReadonlyArray<WorkUnitHistoryRow>
   readonly directCommitActors?: ReadonlyArray<Actor>
+  readonly leftOut?: ReadonlyArray<AssemblyHold>
 }
 
 export service SnapshotAssembly {
@@ -478,6 +480,7 @@ effect function generationSetup(request: CollectRequest, bounds: WindowBounds) {
 effect function generation(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection) {
   const setup = try generationSetup(request, bounds)
   const rereads = rereadsOf(request.dirty)
+  request.dirty?.left?.clear()
   const ids = identities()
   if (request.onPhase !== undefined) try request.onPhase("listing merged pull requests, issues and reviews")
   const listed = try collectMergedWork({
@@ -491,6 +494,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     ...(rereads === undefined ? {} : { rereads }),
   }, (repository, reservedCost) => openCollection(repository, reservedCost, bounds, ids, setup.views, rereads), commitLineLoader(undefined, request.memo?.commitLines))
   try confirmReviewCensus(listed, rereads)
+  request.dirty?.left?.leave(rereads?.failed ?? [])
   const collected = withoutItems(listed, rereads?.failed ?? new Set())
   const generated: Generated = try completedGeneration(request, bounds, registry, recollection, setup, ids, collected, (try modeOf(request)) === "strict" ? "strict" : "full")
   return generated
@@ -534,6 +538,7 @@ effect function deltaGeneration(request: CollectRequest, bounds: WindowBounds, r
   const setup = try generationSetup(request, bounds)
   if (request.onPhase !== undefined) try request.onPhase("reading changed pull requests, issues and reviews")
   const rereads = request.dirty === undefined ? undefined : rereadsOf(request.dirty)
+  request.dirty?.left?.clear()
   const delta = try deltaWork({
     base: base.collection,
     changed,
@@ -545,6 +550,7 @@ effect function deltaGeneration(request: CollectRequest, bounds: WindowBounds, r
     commitLines: commitLineLoader(undefined, request.memo?.commitLines),
     ...(rereads === undefined ? {} : { rereads }),
   })
+  request.dirty?.left?.leave(rereads?.failed ?? [])
   const again: ReadAgain = { ids: delta.reread, changed, dirty: new Set([...base.dirty, ...rereads?.failed ?? [], ...rereads?.malformed ?? []]) }
   const generated = try completedGeneration(request, bounds, registry, recollection, setup, delta.ids, delta.work, "delta", deltaReuse(base.collection, delta.reread), changedSinceMs(millisOf(base.producedAt), millisOf(base.cutoffAt)), undefined, again)
   const result: Generated = { ...generated, reread: delta.reread, changed: changed.sources, logSeq: changed.logSeq }
@@ -572,8 +578,11 @@ effect function evidenceRead(request: CollectRequest, implementationRequest: Imp
   const saved = reuse === undefined || acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged: reuse.unchanged } }
   const implementation = implementationRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: implementationRequest, ...saved, ...(mode === "strict" ? {} : { reuseLineProofs: true as const }) })
   if (request.onPhase !== undefined) try request.onPhase("verifying run evidence")
-  const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views, ...(request.dirty === undefined ? {} : { rereads: rereadsOf(request.dirty) }) }, registry.targets.map((target) => target.id), request.evidenceToken)
-  const read: EvidenceRead = { stage: "evidence", work, evidence, ...(implementation === undefined ? {} : { implementation }) }
+  const rereads = rereadsOf(request.dirty)
+  const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views, ...(rereads === undefined ? {} : { rereads }) }, registry.targets.map((target) => target.id), request.evidenceToken)
+  request.dirty?.left?.leave(rereads?.failed ?? [])
+  const leftOut = try leftOutOf(request.dirty, work.collections, bounds)
+  const read: EvidenceRead = { stage: "evidence", work, evidence, ...(implementation === undefined ? {} : { implementation }), ...(leftOut.length === 0 ? {} : { leftOut }) }
   return read
 }
 
@@ -592,8 +601,8 @@ effect function reusedValues(request: CollectRequest, work: MergedWork<OpenColle
 effect function completedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, setup: GenerationSetup, ids: Identities, collected: MergedWork<OpenCollection>, mode: CollectionMode, reuse?: DeltaReuse, auditSinceMs?: number, resumed?: EvidenceRead, again?: ReadAgain) {
   const { origin, historyProjects, targets, views, verificationFromMs } = setup
   const implementationRequest = reuse === undefined ? request.implementation : cachedJournal(request.implementation)
-  const { work, evidence, implementation } = resumed ?? (try evidenceRead(request, implementationRequest, bounds, registry, views, ids, collected, mode, reuse))
-  if (request.onSaved !== undefined && resumed === undefined && mode === "full") try request.onSaved({ stage: "evidence", work, evidence, ...(implementation === undefined ? {} : { implementation }) })
+  const { work, evidence, implementation, leftOut } = resumed ?? (try evidenceRead(request, implementationRequest, bounds, registry, views, ids, collected, mode, reuse))
+  if (request.onSaved !== undefined && resumed === undefined && mode === "full") try request.onSaved({ stage: "evidence", work, evidence, ...(implementation === undefined ? {} : { implementation }), ...(leftOut === undefined ? {} : { leftOut }) })
   if (request.onPhase !== undefined) try request.onPhase("commit attributions and value histories")
   const values = reuse === undefined || again === undefined ? reuse : try reusedValues(request, work, reuse, again)
   const { value, held } = try valueInputs(work, recollection, undefined, values, request.dirty)
@@ -641,6 +650,7 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
     ...(evaluationPulls === undefined ? {} : { evaluationPulls }),
     ...(directCommits.records.length === 0 ? {} : { directCommitRecords: directCommits.records }),
     ...(directCommits.actors.length === 0 ? {} : { directCommitActors: directCommits.actors }),
+    ...(leftOut === undefined ? {} : { leftOut }),
   }
   if (request.onSaved !== undefined) try request.onSaved({ stage: "everything", collection })
   if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")

@@ -12,7 +12,7 @@ on:
         type: boolean
 
 concurrency:
-  group: tangled-awards
+  group: tangled-awards-${{ github.event_name }}
   cancel-in-progress: false
 
 permissions:
@@ -24,8 +24,20 @@ env:
   TURBO_CACHE: "local:rw"
 
 jobs:
+  dispatch:
+    if: github.repository == 'SlopDotCash/slopdotcash' && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run tangled-awards.yml --repo "$GITHUB_REPOSITORY" --ref main
+
   awards:
-    if: github.repository == 'SlopDotCash/slopdotcash'
+    if: github.repository == 'SlopDotCash/slopdotcash' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     name: awards (${{ matrix.project }})
     strategy:
       max-parallel: 1
@@ -40,6 +52,8 @@ jobs:
             copy: https://tangled.org/slop.cash/slopdotcash
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    environment:
+      name: slop-production
     permissions:
       contents: write
       pull-requests: write
@@ -61,9 +75,9 @@ jobs:
           job: tangled-awards
           verification: "false"
           publication: "true"
-      - run: pnpm all build --filter=@repo/points
+      - run: pnpm all build --filter=@repo/points --filter=@repo/slopbot
       - name: Clone the Tangled copy
-        run: git clone --filter=blob:none "$COPY" "$RUNNER_TEMP/copy"
+        run: git clone "$COPY" "$RUNNER_TEMP/copy"
       - name: Collect tickets already handled
         run: |
           set -euo pipefail
@@ -87,6 +101,22 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/awards"
           node apps/points/dist/programs/main.js tangled prepare "$PROJECT" "$RUNNER_TEMP/copy" "$RUNNER_TEMP/awards" "${skip[@]}" | tee "$RUNNER_TEMP/tickets.jsonl"
+      - name: Size each merge
+        env:
+          SURPLUS_API_KEY: ${{ secrets.SURPLUS_API_KEY }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for change in "$RUNNER_TEMP"/awards/change-tangled-*.json; do
+            ticket="$(basename "$change" .json)"
+            ticket="${ticket#change-tangled-}"
+            if ! node apps/slopbot/dist/programs/main.js size-tangled-merge "$change" "$RUNNER_TEMP/size-$ticket.json"; then
+              echo "::warning::Sizing ticket $ticket failed; its award carries the smallest size."
+              printf '{"ticket":%s,"size":"unsized","summary":"The sizing command failed; the run log says why."}\n' "$ticket" > "$RUNNER_TEMP/size-$ticket.json"
+            fi
+            node apps/points/dist/programs/main.js tangled size "$RUNNER_TEMP/awards/award-tangled-$ticket.json" "$RUNNER_TEMP/size-$ticket.json"
+            jq -r '"Ticket \(.ticket): \(.size). \(.summary)"' "$RUNNER_TEMP/size-$ticket.json" | tr -d '\r' | sed 's/^::/: :/'
+          done
       - name: Open one pull request per award
         run: |
           set -euo pipefail
@@ -128,11 +158,22 @@ jobs:
             git add "evaluations/$PROJECT/$name" || return 1
             git commit -m "$DISPLAY award: Tangled pull request #$ticket by $login" || return 1
             git push origin "$branch" || return 1
+            points="$(jq -r '.points' "$source")" || return 1
+            size="$(jq -r '.size' "$RUNNER_TEMP/size-$ticket.json")" || return 1
             printf '%s\n' \
               "Credit for $login's pull request #$ticket on $DISPLAY's Tangled copy, which landed on its target branch." \
               "" \
               "Tangled pull request: $COPY/pulls/$ticket" \
               "" \
+              "Size: $size. Points: $points." \
+              "" \
+              "Slopbot's reason:" \
+              "" \
+              '```text' \
+              "$(jq -r '.summary' "$RUNNER_TEMP/size-$ticket.json" | tr -d '`\r' | fold -s -w 100)" \
+              '```' \
+              "" \
+              "To change the size, edit the points in the file (1 to 8) before merging." \
               "Merge to approve." \
               "Close to refuse (leave the branch)." \
               "To retry this ticket, close and delete the branch." > "$RUNNER_TEMP/body.md"
@@ -226,7 +267,7 @@ jobs:
             echo
             echo "- unlinked: the author's Tangled account is not linked to a GitHub account on slop.cash yet; the merge is credited once they link."
             echo "- not-landed: the pull request's head commit is not in its target branch on $DISPLAY's Tangled copy, so it was marked merged without its commits landing."
-            echo "- capture: the Wayback Machine has not captured the pull request's record since the merge; the next daily run tries again."
+            echo "- capture: the Wayback Machine has not captured the pull request's record since the merge, or the record could not be read; the next daily run tries again."
             echo "- admission: the award file did not pass evaluation admission; the run log names the reason."
             echo "- month-closed: the merge's month passed its cutoff (72 hours after the month ends), so it can no longer be credited."
             echo "- other: a reason this workflow does not know; read the run log."

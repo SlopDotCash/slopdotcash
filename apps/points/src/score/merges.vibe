@@ -935,7 +935,7 @@ function pullGate(
     jointAssessed: decision !== undefined,
     commits: [],
     emptyMarker: pull.emptyAcceptanceMarker === true,
-    unresolved: history.unresolvedImplementationSources.has(pull.id) || (decision === undefined && pull.acceptedLineCountsDiffer === true),
+    unresolved: history.unresolvedImplementationSources.has(pull.id),
     digestScored: acceptanceKey !== "" && scoredDigests.includes(acceptanceKey),
     earlierOverlap: (pull.commits ?? []).some((commit) => {
       const earlier = earlierOwners.get(commitKey(pull, commit.oid))
