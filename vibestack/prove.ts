@@ -459,7 +459,9 @@ export function splice(gen: string, { proof, stepBody, axioms, lib }: Additions,
     ...helpers.map((h, i): [string, Region] => [`${i ? "" : `// ---- helpers from ${proof!.file} ----\n\n`}${h.text}`, { def: h.name, generated: false }]),
     ...(usedLibrary ? [[`// ---- vibestack/proof/lib.dfy ----\n\n${usedLibrary.trimEnd()}`, { def: LIB_MODULE, generated: false }] as [string, Region]] : []),
   ];
-  if ([gen, proof?.text, usedLibrary, ...axioms.map((a) => a.text)].some((text) => text?.includes(`${STD_MODULE}.`)))
+  const usesStd = [gen, proof?.text, usedLibrary, ...axioms.map((a) => a.text)].some((text) =>
+    text?.includes(STD_MODULE) && dottedNames(tokenize(text)).some((d) => d.name === STD_MODULE || d.name.startsWith(`${STD_MODULE}.`)));
+  if (usesStd)
     tail.push([`// ---- Std.Collections.Seq, as Dafny's standard library declares it (added by the tools) ----\n\n${STD_SEQ}`, { def: STD_MODULE, generated: false }]);
   if (tail.length) {
     while (lines.length && !lines.at(-1)!.trim()) { lines.pop(); regions.pop(); }
