@@ -6,12 +6,14 @@ const decimalPattern = /^(?<whole>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?<fraction>\d{1,6
 const minorPattern = /^(?:0|[1-9][0-9]*)$/u;
 
 function parseMinor(minor: string): bigint | undefined {
-  return minorPattern.test(minor) ? BigInt(minor) : undefined;
+  const recorded = minor.trim();
+  return minorPattern.test(recorded) ? BigInt(recorded) : undefined;
 }
 
 export function formatMinorAsset(minor: string, asset: string): string {
   const parsed = parseMinor(minor);
-  return parsed === undefined ? `${minor} ${asset}` : `${formatBaseUnits({ value: parsed, decimals: stableDecimals })} ${asset}`;
+  const recordedAsset = asset.trim();
+  return parsed === undefined ? `${minor.trim()} ${recordedAsset}` : `${formatBaseUnits({ value: parsed, decimals: stableDecimals })} ${recordedAsset}`;
 }
 
 export function formatMinorInput(minor: string): string {
