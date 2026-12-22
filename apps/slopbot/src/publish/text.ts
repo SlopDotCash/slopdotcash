@@ -76,8 +76,21 @@ export function cut(text: string): string {
 
 /** @throws {never} */
 //@ pure
+export function neutralizedWithin(text: string, i: number, room: number): string {
+  //@ requires 0 <= i && i <= text.length
+  //@ decreases text.length - i
+  if (i === text.length || room <= 0) return "";
+  const code = text.charCodeAt(i);
+  if (code >= 0xd800 && code <= 0xdbff && room === 1 && i + 1 < text.length) return "";
+  const shown = piece(text, i);
+  if (shown.length > room) return "";
+  return shown + neutralizedWithin(text, i + 1, room - shown.length);
+}
+
+/** @throws {never} */
+//@ pure
 export function neutralize(text: string): string {
   //@ ensures \result.length <= echoLimit
   //@ ensures isNeutral(\result)
-  return cut(neutralizedFrom(boundedSource(text), 0));
+  return neutralizedWithin(boundedSource(text), 0, echoLimit);
 }
