@@ -148,8 +148,9 @@ export function feeRepository(route: FeeRoute, boot: RegistryBoot): FeeRepositor
 
 /** @throws {never} */
 export function pullRequestSubject(repositoryId: string, pullNumber: number): FeeSubject | undefined {
-  const item = submissionFeeItem(repositoryId, pullNumber);
-  return item === undefined ? undefined : { kind: "PullRequestFee", repositoryId, pullNumber, item };
+  const recorded = repositoryId.trim();
+  const item = submissionFeeItem(recorded, pullNumber);
+  return item === undefined ? undefined : { kind: "PullRequestFee", repositoryId: recorded, pullNumber, item };
 }
 
 /** @throws {never} */
