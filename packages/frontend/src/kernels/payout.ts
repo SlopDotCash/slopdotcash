@@ -4,9 +4,13 @@ import { bountyFeeBase, ordinaryFeeBase, privateSplitPossibleBase } from "@repo/
 
 export type PayoutPolicy = "ordinary" | "security-bounty";
 
+function recordedPolicy(policy: string): string {
+  return policy.trim().toLowerCase();
+}
+
 /** @throws {never} */
 export function payoutFee({ gross, policy, maximum = MAX_BASE_UNITS }: { gross: bigint; policy: PayoutPolicy; maximum?: bigint }): bigint | undefined {
   if (gross <= 0n || gross > maximum) return undefined;
-  if (policy === "ordinary") return ordinaryFeeBase(gross);
+  if (recordedPolicy(policy) === "ordinary") return ordinaryFeeBase(gross);
   return privateSplitPossibleBase(gross) ? bountyFeeBase(gross) : undefined;
 }
