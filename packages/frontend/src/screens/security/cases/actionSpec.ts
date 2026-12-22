@@ -194,8 +194,10 @@ function decideSpec(record: SecurityCase): ActionSpec {
 }
 
 /** @throws {never} */
+const recordedAction = (action: string): string => action.trim().toLowerCase();
+
 export function actionSpec(action: string, record: SecurityCase): ActionSpec | null {
-  switch (action) {
+  switch (recordedAction(action)) {
     case "verify-link":
       return {
         title: "Verify report",
@@ -373,7 +375,7 @@ export function fieldShown(field: FieldSpec, values: FieldValues): boolean {
 
 /** @throws {never} */
 export function orderedActions(record: SecurityCase, disclosureFirst: boolean): ReadonlyArray<string> {
-  const available = record.allowedActions.filter((action) => actionSpec(action, record) !== null);
+  const available = record.allowedActions.map(recordedAction).filter((action) => actionSpec(action, record) !== null);
   const leading = (action: string) => primaryActions.includes(action) || (action === "disclosure" && disclosureFirst);
   return [...available.filter(leading), ...available.filter((action) => !leading(action))];
 }
@@ -384,7 +386,7 @@ export function actionFields(action: string, spec: ActionSpec, values: FieldValu
   for (const field of spec.fields) {
     if (!fieldShown(field, values)) continue;
     const value = values[field.name];
-    if (action === "verify-payment" && field.name === "transactionIds") fields[field.name] = String(value).trim().split(/\s+/u).filter(Boolean);
+    if (recordedAction(action) === "verify-payment" && field.name === "transactionIds") fields[field.name] = String(value).trim().split(/\s+/u).filter(Boolean);
     else if (field.kind === "utc") fields[field.name] = utcInput(String(value));
     else if (field.kind === "amount") {
       const minor = decimalToMinor(String(value), field.decimals);
