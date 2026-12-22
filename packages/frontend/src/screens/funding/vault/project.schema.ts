@@ -52,22 +52,35 @@ export type FundingProject = typeof FundingProject.Type;
 
 const decodeProject = Schema.decodeUnknownResult(FundingProject);
 
+const recordedText = (value: string) => value.trim();
+const recordedKeys = new Set(["kind", "feeMode"]);
+
+function recordedValue(value: unknown, key = ""): unknown {
+  if (typeof value === "string") return recordedKeys.has(key) ? value.trim().toLowerCase() : value.trim();
+  if (Array.isArray(value)) return value.map((entry) => recordedValue(entry));
+  if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([entryKey, entry]) => [recordedText(entryKey), recordedValue(entry, recordedText(entryKey))]));
+  return value;
+}
+
 /** @throws {never} */
 export function fundingProjectOf(record: unknown): FundingProject | undefined {
-  const decoded = decodeProject(record);
+  const decoded = decodeProject(recordedValue(record));
   return Result.isSuccess(decoded) ? decoded.success : undefined;
 }
 
 /** @throws {never} */
 export function deploymentsOf(project: FundingProject): ReadonlyArray<FundingDeployment> {
-  return (project.escrow?.deployments ?? []).filter((deployment) => deployment.kind !== "prize");
+  return (project.escrow?.deployments ?? [])
+    .map((deployment) => recordedValue(deployment) as FundingDeployment)
+    .filter((deployment) => recordedText(deployment.kind ?? "").toLowerCase() !== "prize");
 }
 
-const minorPattern = /^(0|[1-9][0-9]*)$/u;
+const minorPattern = /^[0-9]+$/u;
 
 /** @throws {never} */
 export function monthlyCapAt(project: FundingProject, period: Period): bigint {
   const month = formatPeriod(period);
-  const text = project.reward.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? project.reward.monthlyCapMinor ?? "0";
+  const recorded = project.reward.cycleCaps?.find((cap) => recordedText(cap.cycleId) === month)?.monthlyCapMinor ?? project.reward.monthlyCapMinor ?? "0";
+  const text = recordedText(recorded);
   return minorPattern.test(text) ? BigInt(text) : 0n;
 }
