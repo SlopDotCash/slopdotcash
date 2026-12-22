@@ -207,13 +207,17 @@ export function keptToOf(terms: FeeTerms, kind: WayKind): string {
 
 /** @throws {never} */
 export function publishedWay(terms: FeeTerms, entry: Omit<FeeWay, "kind">): FeeWay | undefined {
-  const network = termsOf(terms, entry.network);
-  const token = tokenOf(terms, entry.network, entry.token);
+  const recordedNetwork = entry.network.trim().toLowerCase();
+  const recordedToken = entry.token.trim();
+  const amount = entry.amount.trim();
+  const minimumAccepted = entry.minimumAccepted.trim();
+  const network = termsOf(terms, recordedNetwork);
+  const token = tokenOf(terms, recordedNetwork, recordedToken);
   if (network === undefined || token === undefined) return undefined;
   const keptTo = keptToOf(terms, token.kind);
-  const published = same(entry.contract, network.contract) && entry.chainId === network.chainId && same(entry.keptTo, keptTo)
-    && entry.symbol === token.symbol && entry.decimals === token.decimals && amountPattern.test(entry.amount) && amountPattern.test(entry.minimumAccepted);
-  return published ? { network: network.network, chainId: network.chainId, contract: network.contract, token: entry.token, symbol: token.symbol, decimals: token.decimals, amount: entry.amount, minimumAccepted: entry.minimumAccepted, keptTo, kind: token.kind } : undefined;
+  const published = same(entry.contract.trim(), network.contract) && entry.chainId === network.chainId && same(entry.keptTo.trim(), keptTo)
+    && entry.symbol.trim() === token.symbol && entry.decimals === token.decimals && amountPattern.test(amount) && amountPattern.test(minimumAccepted);
+  return published ? { network: network.network, chainId: network.chainId, contract: network.contract, token: recordedToken, symbol: token.symbol, decimals: token.decimals, amount, minimumAccepted, keptTo, kind: token.kind } : undefined;
 }
 
 /** @throws {never} */
