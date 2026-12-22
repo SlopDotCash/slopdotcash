@@ -94,25 +94,28 @@ export interface TreasuryReport extends Omit<Report, "month"> {
 
 /** @throws {RangeError} */
 function month(text: string, field: string): Period {
-  const found = parsePeriod(text);
+  const found = parsePeriod(text.trim());
   if (found === undefined) throw new RangeError(`${field} must be a month written YYYY-MM`);
   return found;
 }
 
 /** @throws {RangeError} */
 function micro(text: string, field: string): number {
-  const value = baseUnits.test(text) ? Number(text) : Number.NaN;
+  const recorded = text.trim();
+  const value = baseUnits.test(recorded) ? Number(recorded) : Number.NaN;
   if (!Number.isSafeInteger(value)) throw new RangeError(`${field} must be a whole number of base units below 2^53`);
   return value;
 }
 
 /** @throws {never} */
 function walletKey(address: string): string {
-  return /^0x/iu.test(address) ? address.toLowerCase() : address;
+  const recorded = address.trim();
+  return /^0x/iu.test(recorded) ? recorded.toLowerCase() : recorded;
 }
 
 /** @throws {never} */
-function isValidWallet(address: string): boolean {
+function isValidWallet(raw: string): boolean {
+  const address = raw.trim();
   if (evmWallet.test(address)) return true;
   if (!solanaWallet.test(address)) return false;
   let value = 0n;
@@ -139,11 +142,12 @@ export function reportMonth(text: string): Period {
 export function parseTreasuryRegistry(raw: unknown): Registry {
   const file = Schema.decodeUnknownSync(RegistryFile)(raw);
   const pools = file.pools.map((pool) => {
-    if (!projectId.test(pool.projectId)) throw new RangeError(`pool ${pool.projectId} is not a project id`);
-    const fromMonth = month(pool.fromMonth, `pool ${pool.projectId} fromMonth`);
-    const throughMonth = pool.throughMonth === null ? 0 : month(pool.throughMonth, `pool ${pool.projectId} throughMonth`);
-    if (throughMonth !== 0 && throughMonth < fromMonth) throw new RangeError(`pool ${pool.projectId} ends before it starts`);
-    return { project: pool.projectId, team: pool.team, basis: bases[pool.basis], fromMonth, throughMonth, insiders: wallets(pool.insiders, `pool ${pool.projectId} insider`) };
+    const project = pool.projectId.trim().toLowerCase();
+    if (!projectId.test(project)) throw new RangeError(`pool ${pool.projectId} is not a project id`);
+    const fromMonth = month(pool.fromMonth, `pool ${project} fromMonth`);
+    const throughMonth = pool.throughMonth === null ? 0 : month(pool.throughMonth, `pool ${project} throughMonth`);
+    if (throughMonth !== 0 && throughMonth < fromMonth) throw new RangeError(`pool ${project} ends before it starts`);
+    return { project, team: pool.team, basis: bases[pool.basis], fromMonth, throughMonth, insiders: wallets(pool.insiders, `pool ${project} insider`) };
   });
   if (new Set(pools.map((pool) => pool.project)).size !== pools.length) throw new RangeError("the registry names a pool twice");
   return {
@@ -156,7 +160,7 @@ export function parseTreasuryRegistry(raw: unknown): Registry {
 
 /** @throws {Error} */
 export function reportProjects(registry: Registry, poolFunding: unknown): readonly string[] {
-  const funded = Schema.decodeUnknownSync(PoolFundingFile)(poolFunding).projects.map((project) => project.projectId).filter((id) => projectId.test(id));
+  const funded = Schema.decodeUnknownSync(PoolFundingFile)(poolFunding).projects.map((project) => project.projectId.trim().toLowerCase()).filter((id) => projectId.test(id));
   const projects = [...new Set([...registry.pools.map((pool) => pool.project), ...funded])].sort();
   if (projects.length > maxReportProjects) throw new RangeError(`more than ${maxReportProjects} projects to read`);
   return projects;
