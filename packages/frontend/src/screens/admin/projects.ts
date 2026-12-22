@@ -90,7 +90,8 @@ export function projectSectionOf(view: AdminView): ProjectSection {
 /** @throws {never} */
 export function adminHref(projectId: string | null, section: ProjectSection | "fees" = "overview"): string {
   const params = new URLSearchParams();
-  if (projectId) params.set("project", projectId);
+  const chosen = projectId?.trim();
+  if (chosen) params.set("project", chosen);
   if (section !== "overview") params.set("section", section);
   return `/admin${params.size ? `?${params}` : ""}`;
 }
