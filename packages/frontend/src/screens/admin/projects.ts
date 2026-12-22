@@ -64,7 +64,8 @@ export function adminProjectsOf(listed: ReadonlyArray<ListedProject>): ReadonlyA
   for (const project of listed) {
     const decoded = decodeManifest(project.manifest);
     if (!isRecord(project.manifest) || Result.isFailure(decoded)) return undefined;
-    projects.push({ id: project.id, status: project.status, revision: project.revision, manifestSha256: project.manifestSha256, updatedAt: project.updatedAt, enforcement: project.enforcement, raw: project.manifest, manifest: decoded.success });
+    const manifest = decoded.success;
+    projects.push({ id: project.id.trim(), status: project.status.trim(), revision: project.revision, manifestSha256: project.manifestSha256.trim(), updatedAt: project.updatedAt.trim(), enforcement: project.enforcement, raw: project.manifest, manifest: { ...manifest, name: manifest.name.trim(), slug: manifest.slug.trim(), listingTier: manifest.listingTier.trim(), repositories: manifest.repositories.map((repository) => ({ id: repository.id.trim() })), reward: { ...manifest.reward, kind: manifest.reward.kind.trim(), chain: typeof manifest.reward.chain === "string" ? manifest.reward.chain.trim() : manifest.reward.chain }, ...(manifest.rewardAsset ? { rewardAsset: { ...manifest.rewardAsset, network: manifest.rewardAsset.network.trim(), address: manifest.rewardAsset.address.trim(), symbol: manifest.rewardAsset.symbol.trim() } } : {}) } });
   }
   return projects;
 }
