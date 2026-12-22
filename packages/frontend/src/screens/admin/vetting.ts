@@ -145,23 +145,25 @@ export function visibilityOf(result: AssessmentResult): { readonly tampered: boo
 
 /** @throws {never} */
 export function projectVetting(overview: Overview, projectId: string): ProjectVetting | undefined {
-  const project = overview.projects.find((entry) => entry.id === projectId);
+  const chosen = projectId.trim();
+  const project = overview.projects.find((entry) => entry.id.trim() === chosen);
   if (project === undefined) return undefined;
-  const history = overview.assessments.filter((assessment) => assessment.projectId === projectId);
-  const exemptions = overview.exemptions.filter((exemption) => exemption.projectId === projectId);
+  const history = overview.assessments.filter((assessment) => assessment.projectId.trim() === chosen);
+  const exemptions = overview.exemptions.filter((exemption) => exemption.projectId.trim() === chosen);
   return {
     project,
     history,
-    queued: history[0]?.state === "pending" && history[0].revision === project.revision,
+    queued: history[0]?.state.trim().toLowerCase() === "pending" && history[0].revision === project.revision,
     exemptions,
     activeExemption: exemptions.find((exemption) => exemption.revokedAt === null),
-    flags: overview.flags.filter((flag) => flag.projectId === projectId),
+    flags: overview.flags.filter((flag) => flag.projectId.trim() === chosen),
   };
 }
 
 /** @throws {never} */
 export function activationClearance(overview: Overview, projectId: string, revision: number): { readonly kind: "ready"; readonly clearance: Clearance | null } | { readonly kind: "message"; readonly text: string } {
-  const project = overview.projects.find((entry) => entry.id === projectId);
+  const chosen = projectId.trim();
+  const project = overview.projects.find((entry) => entry.id.trim() === chosen);
   return !project || project.revision !== revision ? { kind: "message", text: "Revision changed. Reload the page." } : { kind: "ready", clearance: project.clearance };
 }
 
