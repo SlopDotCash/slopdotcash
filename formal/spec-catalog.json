@@ -27366,7 +27366,7 @@
     },
     {
       "path": "spec/security/admission.md",
-      "sha256": "b066d3c26a689a67215b2113341adb132388dc90c470f750760bb1af959d611c",
+      "sha256": "be3f6dd412470de43e4e8bd9f9d8475bf573006cbdc47a88dd4aa7ed5c59e652",
       "module": "security__admission",
       "stories": [
         {
@@ -27454,7 +27454,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Risky artifacts run in an isolated sandbox without network or secrets",
-          "line": 230,
+          "line": 234,
           "definitions": [
             "BehaviorAnalysis",
             "ArtifactRun",
@@ -27466,7 +27466,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / The primary review decides and an ambiguous or high-risk finding needs the specialist",
-          "line": 259,
+          "line": 263,
           "definitions": [
             "PrimaryOutcome",
             "SpecialistOutcome",
@@ -27485,7 +27485,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Synthesis decides the repository result and confirmed malice needs trusted evidence",
-          "line": 306,
+          "line": 310,
           "definitions": [
             "reviewsComplete",
             "cleanEvidence",
@@ -27499,7 +27499,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A reused clean result cites one original clean scan of the same repository and commit",
-          "line": 336,
+          "line": 340,
           "definitions": [
             "ReuseOrigin",
             "canReuse",
@@ -27512,7 +27512,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Evidence durability precedes a clean or malicious publication",
-          "line": 374,
+          "line": 378,
           "definitions": [
             "Retention",
             "canRetain",
@@ -27523,7 +27523,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Publication records its intent, sends once, keeps uncertainty and records the result exactly once",
-          "line": 399,
+          "line": 403,
           "definitions": [
             "ReceiptKind",
             "Receipt",
@@ -27555,7 +27555,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window",
-          "line": 470,
+          "line": 474,
           "definitions": [
             "signatureWindowMs",
             "SignedFields",
@@ -27573,7 +27573,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / An explicit later investigation controls admission while it is open",
-          "line": 521,
+          "line": 525,
           "definitions": [
             "canOpenInvestigation",
             "openInvestigation",
@@ -27588,7 +27588,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / The outcome and the per-assessment record are what enforcement reads",
-          "line": 548,
+          "line": 552,
           "definitions": [
             "Outcome",
             "AssessmentRecord",
@@ -27621,7 +27621,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Simulation weights steer runs to each outcome",
-          "line": 609,
+          "line": 613,
           "definitions": [
             "weight_acquire",
             "weight_reviewBatch",
@@ -27656,15 +27656,15 @@
         },
         {
           "target": "./sandbox.md",
-          "line": 232
+          "line": 236
         },
         {
           "target": "./evidence.md",
-          "line": 383
+          "line": 387
         },
         {
           "target": "./enforcement.md",
-          "line": 487
+          "line": 491
         }
       ]
     },
