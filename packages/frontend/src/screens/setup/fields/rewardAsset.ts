@@ -34,18 +34,23 @@ function coinOf(network: Chain, assetKind: "native" | "stablecoin"): RewardCoin 
 }
 
 /** @throws {never} */
+const recordedChain = (chain: Chain): Chain => chain.trim().toLowerCase() as Chain;
+
 export function rewardNetwork(chain: Chain): RewardNetwork | undefined {
-  const native = coinOf(chain, "native");
-  const stablecoin = coinOf(chain, "stablecoin");
-  return native && stablecoin ? { name: CHAIN_NAMES[chain], family: chainFamily(chain), native, stablecoin } : undefined;
+  const recorded = recordedChain(chain);
+  const native = coinOf(recorded, "native");
+  const stablecoin = coinOf(recorded, "stablecoin");
+  return native && stablecoin ? { name: CHAIN_NAMES[recorded], family: chainFamily(recorded), native, stablecoin } : undefined;
 }
 
 export const rewardChains: ReadonlyArray<readonly [Chain, string]> = chainOrder.filter((chain) => rewardNetwork(chain) !== undefined).map((chain) => [chain, CHAIN_NAMES[chain]] as const);
 
 /** @throws {never} */
 export function rewardSymbol(selection: Pick<RewardAssetSelection, "network" | "assetKind" | "tokenSymbol">): string {
-  if (selection.assetKind === "token") return selection.tokenSymbol.trim() || "token";
-  return rewardNetwork(selection.network)?.[selection.assetKind].symbol ?? "token";
+  const assetKind = selection.assetKind.trim().toLowerCase();
+  if (assetKind === "token") return selection.tokenSymbol.trim() || "token";
+  if (assetKind !== "native" && assetKind !== "stablecoin") return "token";
+  return rewardNetwork(selection.network)?.[assetKind].symbol ?? "token";
 }
 
 /** @throws {never} */
