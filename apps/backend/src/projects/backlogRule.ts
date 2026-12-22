@@ -68,12 +68,11 @@ function configuredMonthlyCapMinor(project: BacklogProjectManifest | null | unde
   return reward.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? reward.monthlyCapMinor;
 }
 
-export function securityOnly(project: BacklogProjectManifest | null | undefined, nowMs: number): boolean {
-  const program = project?.securityBounty;
+export function backlogExempt(project: BacklogProjectManifest | null | undefined, nowMs: number): boolean {
+  const cap = configuredMonthlyCapMinor(project, nowMs);
   return (
-    program !== undefined
-    && program !== null
-    && (program.rewardMode === "bounty-only" || configuredMonthlyCapMinor(project, nowMs) === "0")
+    project?.securityBounty?.rewardMode === "bounty-only"
+    || (cap !== undefined && /^(?:0+|-\d+)$/u.test(cap))
   );
 }
 
@@ -84,7 +83,7 @@ export function backlogJudged(project: BacklogProjectManifest | null | undefined
     && project.status === "active"
     && project.listingTier !== "retired"
     && project.reward?.kind === "monthly-pool"
-    && !securityOnly(project, nowMs)
+    && !backlogExempt(project, nowMs)
   );
 }
 
