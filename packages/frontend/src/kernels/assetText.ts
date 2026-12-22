@@ -69,7 +69,8 @@ const NETWORK_LABELS: Readonly<Record<string, string>> = Object.freeze({
 
 /** @throws {never} */
 export function networkLabel(network: string): string {
-  return Object.hasOwn(NETWORK_LABELS, network) ? NETWORK_LABELS[network] : network;
+  const recorded = network.trim().toLowerCase();
+  return Object.hasOwn(NETWORK_LABELS, recorded) ? NETWORK_LABELS[recorded] : network;
 }
 
 /** @throws {never} */
@@ -111,7 +112,7 @@ export function formatRewardCapDisplay(display: string, asset?: AssetTicker): st
 
 /** @throws {never} */
 export function monthlyPoolUnfunded({ committedMinor, fundingState }: Pick<PoolCommitment, "committedMinor" | "fundingState">): boolean {
-  return fundingState !== "committed" || committedMinor === 0n;
+  return fundingState.trim().toLowerCase() !== "committed" || committedMinor === 0n;
 }
 
 /** @throws {RangeError} */
@@ -128,21 +129,24 @@ function listedAssets(network: NetworkKey, assetAddress: string): readonly Liste
       : [EVM_NATIVE_ASSET, EVM_ROUTER_NATIVE_ASSET].map((address) => ({ kind: "native", address, symbol: "ETH", decimals: 18 }));
   const reviewed = policy.assets.map((asset): ListedAsset => ({ kind: "stablecoin", address: asset.address, symbol: asset.symbol, decimals: asset.decimals }));
   const project: readonly ListedAsset[] = network === MAINNETS.robinhood ? [{ kind: "token", address: SLOP_TOKEN, symbol: "SLOP", decimals: 18 }] : [];
-  const same = (address: string) => (policy.family === "evm" ? address.toLowerCase() === assetAddress.toLowerCase() : address === assetAddress);
+  const wanted = assetAddress.trim();
+  const same = (address: string) => (policy.family === "evm" ? address.toLowerCase() === wanted.toLowerCase() : address === wanted);
   return [...natives, ...reviewed, ...project].filter((asset) => same(asset.address));
 }
 
 /** @throws {never} */
 export function knownAsset({ network, assetAddress, assetDecimals }: PaymentAsset): AssetTicker | undefined {
-  if (!isNetworkKey(network)) return undefined;
-  const listed = listedAssets(network, assetAddress).find((asset) => asset.decimals === assetDecimals);
+  const recorded = network.trim().toLowerCase();
+  if (!isNetworkKey(recorded)) return undefined;
+  const listed = listedAssets(recorded, assetAddress).find((asset) => asset.decimals === assetDecimals);
   return listed === undefined ? undefined : { kind: listed.kind, symbol: listed.symbol };
 }
 
 /** @throws {never} */
 export function listedAsset(network: NetworkKey, assetAddress: string): PaymentAsset | undefined {
-  const [listed] = listedAssets(network, assetAddress);
-  return listed === undefined ? undefined : { network, assetAddress, assetDecimals: listed.decimals };
+  const recorded = network.trim().toLowerCase() as NetworkKey;
+  const [listed] = listedAssets(recorded, assetAddress);
+  return listed === undefined ? undefined : { network: recorded, assetAddress: assetAddress.trim(), assetDecimals: listed.decimals };
 }
 
 /** @throws {never} */
