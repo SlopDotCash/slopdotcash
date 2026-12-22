@@ -282,7 +282,7 @@ function validResolveTx(entry: unknown, paid: FeePayment | null | undefined): bo
 function ownRecord(body: Record<string, unknown> | undefined, subject: FeeSubject, payment: FeePayment | null | undefined): boolean {
   if (body === undefined || typeof body.item !== "string" || body.item.toLowerCase() !== subject.item || !Array.isArray(body.due)
     || !optional(body.outcomeAt, instant) || !optional(body.resolveTransaction, (entry) => validResolveTx(entry, payment))
-    || !optional(body.outcome, (entry) => typeof entry === "string" && Object.hasOwn(outcomes, entry))) return false;
+    || !optional(body.outcome, (entry) => typeof entry === "string" && Object.hasOwn(outcomes, entry.trim()))) return false;
   if (subject.kind === "StandingDeposit") {
     return optional(body.askedAt, instant);
   }
@@ -311,7 +311,8 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
   }
   const evmEntries = subject.kind === "PullRequestFee" ? rawDue.filter((entry) => !isSolanaEntry(entry)) : rawDue;
   const listed = evmEntries.map((entry) => listedWay(entry, subject, terms, stableMinor, rates));
-  const outcome = typeof body?.outcome === "string" && Object.hasOwn(outcomes, body.outcome) ? (body.outcome as RecordOutcome) : null;
+  const recordedOutcome = typeof body?.outcome === "string" ? body.outcome.trim() : "";
+  const outcome = Object.hasOwn(outcomes, recordedOutcome) ? (recordedOutcome as RecordOutcome) : null;
   const ratesRead = rates !== undefined;
   const ruleSubject: Subject = subject.kind === "PullRequestFee" ? "PullRequestFee" : "ReportDeposit";
   const ways: RuleWay[] = [
