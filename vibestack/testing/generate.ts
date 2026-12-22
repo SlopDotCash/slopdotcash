@@ -193,7 +193,8 @@ export async function generateTests(packageDir: string, preGlobbedSources?: read
     const source = text.match(/^\/\/ GENERATED from (.+?) by vibestack\/spec\.ts\./m)?.[1];
     const typed = path.join(root, file.replace(/\.effect\.(?:ts|vibe)$/, ".ts"));
     const checks = new Set(fs.existsSync(typed) ? [...fs.readFileSync(typed, "utf8").matchAll(/^export type ([\w$]+) = Checked</gm)].map((found) => found[1]) : []);
-    return listed && (!source || owns(source)) ? [{ file, schemas: listed[1].split(",").map((entry) => entry.split(":")[0]!.trim()).filter((name) => name && !checks.has(name)) }] : [];
+    const schemas = listed ? listed[1].split(",").map((entry) => entry.split(":")[0]!.trim()).filter((name) => name && !checks.has(name)) : [];
+    return schemas.length && (!source || owns(source)) ? [{ file, schemas }] : [];
   });
   const storeFiles = glob("gen/*.store.ts").filter((file) => {
     const text = fs.readFileSync(path.join(root, file), "utf8");

@@ -511,6 +511,20 @@ it("built", () => expect([kit.transformed, shell.transformed, shell.state === st
     }
   });
 
+  it("writes no test file for an adapter whose schemas are all Checked types", async () => {
+    const dir = fs.mkdtempSync(path.join(tmpdir(), "vibestack-checked-only-"));
+    try {
+      fs.mkdirSync(path.join(dir, "gen"), { recursive: true });
+      fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ type: "module" }));
+      fs.writeFileSync(path.join(dir, "gen/order.effect.vibe"), "export const Schemas = { ValidPeriod: adapter_schema_ValidPeriod };\n");
+      fs.writeFileSync(path.join(dir, "gen/order.ts"), 'export type ValidPeriod = Checked<"order.validPeriod", number>;\n');
+      expect(await generateTests(dir)).toEqual({ written: [], unchanged: [], removed: [], skipped: [] });
+      expect(fs.existsSync(path.join(dir, ".cache/generated/tests/gen/order.effect.test.ts"))).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("handles `import { from }`, unclosed parens in JSX, and stdout/stderr separation in testing/check", async () => {
     const dir = fs.mkdtempSync(path.join(tmpdir(), "vibestack-check-audit-"));
     try {
