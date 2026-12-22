@@ -21,19 +21,27 @@ export const exemptionLabels = {
 } as const satisfies Record<NonNullable<ScanCheckState["exemptionKind"]>, string>;
 
 /** @throws {never} */
-export function authorityReadiness({ state }: SetupCheckState): Readiness {
+function recordedWord(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+/** @throws {never} */
+export function authorityReadiness({ state: recorded }: SetupCheckState): Readiness {
+  const state = recordedWord(recorded);
   return state === "verified" ? "SetupReady" : state === "denied" ? "SetupRefused" : "SetupUnavailable";
 }
 
 /** @throws {never} */
-export function installationReadiness({ state }: SetupCheckState): Readiness {
+export function installationReadiness({ state: recorded }: SetupCheckState): Readiness {
+  const state = recordedWord(recorded);
   if (state === "installed") return "SetupReady";
   if (state === "missing") return "SetupMissing";
   return state === "suspended" ? "SetupRefused" : "SetupUnavailable";
 }
 
 /** @throws {never} */
-export function scanReadiness({ state }: ScanCheckState): Readiness {
+export function scanReadiness({ state: recorded }: ScanCheckState): Readiness {
+  const state = recordedWord(recorded);
   if (state === "cleared") return "SetupReady";
   if (state === "queued") return "SetupChecking";
   if (state === "unscanned" || state === "stale") return "SetupMissing";
@@ -43,22 +51,42 @@ export function scanReadiness({ state }: ScanCheckState): Readiness {
 /** @throws {never} */
 export function scanExemption(scan: ScanCheckState): string | undefined {
   if (scan.exempt !== true) return undefined;
-  return scan.exemptionKind === undefined ? exemptionLabels["existing-project"] : exemptionLabels[scan.exemptionKind];
+  if (scan.exemptionKind === undefined) return exemptionLabels["existing-project"];
+  const kind = recordedWord(scan.exemptionKind);
+  return Object.hasOwn(exemptionLabels, kind) ? exemptionLabels[kind as keyof typeof exemptionLabels] : undefined;
 }
 
 /** @throws {never} */
-export function checksAgain({ kind }: NextAction): boolean {
+export function checksAgain({ kind: recorded }: NextAction): boolean {
+  const kind = recordedWord(recorded);
   return kind !== "none" && kind !== "restricted" && kind !== "complete_skill_fields";
 }
 
+function coinsOf(network: string | null | undefined) {
+  const recorded = network?.trim().toLowerCase();
+  const chains = recorded !== undefined && isChain(recorded) ? [recorded] : rewardChains.map(([chain]) => chain);
+  return chains.map((chain) => rewardNetwork(chain)).filter((coin) => coin !== undefined);
+}
+
 function kindOf(network: string | null | undefined, symbol: string): AssetKind {
-  const chains = network !== null && network !== undefined && isChain(network) ? [network] : rewardChains.map(([chain]) => chain);
-  const coins = chains.map((chain) => rewardNetwork(chain)).filter((coin) => coin !== undefined);
-  if (coins.some((coin) => coin.native.symbol === symbol)) return "native";
-  return coins.some((coin) => coin.stablecoin.symbol === symbol) ? "stablecoin" : "token";
+  const coins = coinsOf(network);
+  const recorded = symbol.trim().toLowerCase();
+  if (coins.some((coin) => coin.native.symbol.toLowerCase() === recorded)) return "native";
+  return coins.some((coin) => coin.stablecoin.symbol.toLowerCase() === recorded) ? "stablecoin" : "token";
+}
+
+function symbolOf(network: string | null | undefined, symbol: string): string {
+  const recorded = symbol.trim();
+  for (const coin of coinsOf(network)) {
+    if (coin.native.symbol.toLowerCase() === recorded.toLowerCase()) return coin.native.symbol;
+    if (coin.stablecoin.symbol.toLowerCase() === recorded.toLowerCase()) return coin.stablecoin.symbol;
+  }
+  return recorded;
 }
 
 /** @throws {never} */
 export function fundingAmount(minor: string, decimals: number, symbol: string, network: string | null | undefined): string {
-  return `${baseUnits(minor, decimals) ?? minor} ${assetSymbol({ kind: kindOf(network, symbol), symbol }) ?? symbol}`;
+  const recordedMinor = minor.trim();
+  const recordedSymbol = symbolOf(network, symbol);
+  return `${baseUnits(recordedMinor, decimals) ?? recordedMinor} ${assetSymbol({ kind: kindOf(network, recordedSymbol), symbol: recordedSymbol }) ?? recordedSymbol}`;
 }
