@@ -27,7 +27,7 @@ const unavailableModel = (value: string): boolean => isUnavailableModelIdentifie
 
 /** @throws {never} */
 function instant(iso: string): number {
-  const millis = Date.parse(iso);
+  const millis = Date.parse(iso.trim());
   return Number.isSafeInteger(millis) && millis > 0 ? millis : -1;
 }
 
@@ -65,7 +65,7 @@ function readRows(rows: ReadonlyArray<MergeActivityRow> | undefined): ReadonlyAr
 
 /** @throws {never} */
 function ago(iso: string, nowMs: number): string {
-  const days = Math.floor((nowMs - Date.parse(iso)) / dayMs);
+  const days = Math.floor((nowMs - Date.parse(iso.trim())) / dayMs);
   if (days <= 0) return "today";
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
@@ -82,7 +82,7 @@ function duration(hours: number): string {
 
 /** @throws {RangeError} */
 function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return new Date(iso.trim()).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 interface MergeSummary {
@@ -98,14 +98,18 @@ interface MergeSummary {
 function summary(rows: ReadonlyArray<ReadRow>): MergeSummary | undefined {
   const [first, ...rest] = rows;
   if (first === undefined) return undefined;
-  return rest.reduce<MergeSummary>((found, { row, stale }) => ({
-    last: row.lastMergedAt !== null && (found.last === null || row.lastMergedAt > found.last) ? row.lastMergedAt : found.last,
-    waiting: found.waiting + row.waitingOutside,
-    capped: found.capped || row.waitingCapped,
-    observed: row.observedAt < found.observed ? row.observedAt : found.observed,
-    busiest: row.mergedOutsideLast30Days > found.busiest.mergedOutsideLast30Days ? row : found.busiest,
-    stale: found.stale || stale,
-  }), { last: first.row.lastMergedAt, waiting: first.row.waitingOutside, capped: first.row.waitingCapped, observed: first.row.observedAt, busiest: first.row, stale: first.stale });
+  return rest.reduce<MergeSummary>((found, { row, stale }) => {
+    const lastMergedAt = row.lastMergedAt === null ? null : row.lastMergedAt.trim();
+    const observedAt = row.observedAt.trim();
+    return {
+      last: lastMergedAt !== null && (found.last === null || lastMergedAt > found.last) ? lastMergedAt : found.last,
+      waiting: found.waiting + row.waitingOutside,
+      capped: found.capped || row.waitingCapped,
+      observed: observedAt < found.observed ? observedAt : found.observed,
+      busiest: row.mergedOutsideLast30Days > found.busiest.mergedOutsideLast30Days ? row : found.busiest,
+      stale: found.stale || stale,
+    };
+  }, { last: first.row.lastMergedAt === null ? null : first.row.lastMergedAt.trim(), waiting: first.row.waitingOutside, capped: first.row.waitingCapped, observed: first.row.observedAt.trim(), busiest: first.row, stale: first.stale });
 }
 
 /** @throws {never} */
@@ -402,7 +406,7 @@ function clientOf(attribution: ModelAttribution): string | null {
 /** @throws {never} */
 function monthOfIso(iso: string | null | undefined): string | null {
   if (!iso) return null;
-  const month = iso.slice(0, 7);
+  const month = iso.trim().slice(0, 7);
   return monthPattern.test(month) ? month : null;
 }
 
@@ -417,7 +421,7 @@ function availableMonthsOf(snapshot: ModelOutcomeSnapshot): ReadonlyArray<string
     for (const pull of snapshot.pullRequestOutcomes) record(pull.outcomeAt ?? pull.openedAt);
   } else {
     for (const event of snapshot.ledger) {
-      if (event.category === "merged-pull-request") record(event.occurredAt);
+      if (event.category.trim().toLowerCase() === "merged-pull-request") record(event.occurredAt);
     }
     for (const item of snapshot.workQueue?.pullRequests ?? []) record(item.createdAt);
   }
