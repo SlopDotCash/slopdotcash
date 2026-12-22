@@ -125,6 +125,7 @@ export function chainOf(network: string): Chain | undefined {
 
 /** @throws {never} */
 export function networkName(network: string): string {
-  const chain = chainOf(network);
-  return chain === undefined ? network : CHAIN_NAMES[chain];
+  const recorded = network.trim();
+  const chain = chainOf(recorded.toLowerCase());
+  return chain === undefined ? recorded : CHAIN_NAMES[chain];
 }
