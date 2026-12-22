@@ -1,0 +1,13 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { byId } from "../src/profiles/issues.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Published profile census people and issues order by ID code units, not runtime collation (spec/points/profiles.md, "Publish a profile census that never loses counts")', () => effect {
+    assert.isTrue("U_aBc".localeCompare("U_Bcd") < 0)
+    assert.deepStrictEqual([{ id: "U_aBc" }, { id: "U_Bcd" }].sort(byId).map((row) => row.id), ["U_Bcd", "U_aBc"])
+    assert.deepStrictEqual([{ id: "I_alpha" }, { id: "I_Zeta" }].sort(byId).map((row) => row.id), ["I_Zeta", "I_alpha"])
+    assert.deepStrictEqual([{ id: "U_2" }, { id: "U_10" }].sort(byId).map((row) => row.id), ["U_10", "U_2"])
+    assert.strictEqual(byId({ id: "U_1" }, { id: "U_1" }), 0)
+  })
+})
