@@ -300,8 +300,8 @@ export function reviewedDeposit(way: FeeWay, events: ReadonlyArray<WalletReceipt
   const [event] = events;
   if (events.length !== 1 || event === undefined) return false;
   try {
-    const [token, amount, keptTo] = decodeAbiParameters([{ type: "address" }, { type: "uint128" }, { type: "address" }], event.data);
-    return same(token, way.token) && amount === BigInt(way.amount) && same(keptTo, way.keptTo);
+    const [token, amount, keptTo] = decodeAbiParameters([{ type: "address" }, { type: "uint128" }, { type: "address" }], event.data.trim() as `0x${string}`);
+    return same(token, way.token.trim()) && amount === BigInt(way.amount.trim()) && same(keptTo, way.keptTo.trim());
   } catch {
     return false;
   }
