@@ -159,24 +159,25 @@ export function tokenOf(terms: FeeTerms, network: string, token: string): { read
 /** @throws {never} */
 export function publishedSolanaWay(terms: FeeTerms, stableMinor: string): SolanaFeeWay | null {
   const solana = terms.solana;
+  const amount = stableMinor.trim();
   if (
     solana === undefined
     || !solana.switchedOn
     || solana.programId === null
-    || !isAddress(solana.programId)
-    || !isAddress(solana.token)
-    || !isAddress(solana.keptTo)
-    || !validStableFee(stableMinor)
+    || !isAddress(solana.programId.trim())
+    || !isAddress(solana.token.trim())
+    || !isAddress(solana.keptTo.trim())
+    || !validStableFee(amount)
   ) return null;
   return {
-    network: solana.network,
-    programId: solana.programId,
-    token: solana.token,
-    symbol: solana.symbol,
+    network: solana.network.trim().toLowerCase(),
+    programId: solana.programId.trim(),
+    token: solana.token.trim(),
+    symbol: solana.symbol.trim(),
     decimals: solana.decimals,
-    amount: stableMinor,
-    minimumAccepted: stableMinor,
-    keptTo: solana.keptTo,
+    amount,
+    minimumAccepted: amount,
+    keptTo: solana.keptTo.trim(),
     kind: "stable",
   };
 }
