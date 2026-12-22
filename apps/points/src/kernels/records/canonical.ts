@@ -13,6 +13,9 @@ export interface KeyParts { projectId: string; actorId: string; category: string
 
 const hexDigits = "0123456789abcdef";
 
+const recordedText = (value: string): string => value.trim();
+const recordedKind = (value: string): string => value.trim().toLowerCase();
+
 function hexDigit(value: number): string {
   //@ requires 0 <= value && value < 16
   //@ ensures \result.length === 1
@@ -90,7 +93,7 @@ function numberText(value: number): string {
 
 function nullableText(value: string | null): string {
   if (value === null) return "null";
-  return quoted(value);
+  return quoted(value.trim());
 }
 
 function flagText(value: boolean): string {
@@ -98,37 +101,37 @@ function flagText(value: boolean): string {
 }
 
 function awardText(award: Award): string {
-  return "{\"key\":" + quoted(award.key)
-    + ",\"actor\":{\"id\":" + quoted(award.actor.id) + ",\"login\":" + quoted(award.actor.login)
-    + "},\"projectId\":" + quoted(award.projectId)
-    + ",\"category\":" + quoted(award.category)
+  return "{\"key\":" + quoted(recordedText(award.key))
+    + ",\"actor\":{\"id\":" + quoted(recordedText(award.actor.id)) + ",\"login\":" + quoted(recordedKind(award.actor.login))
+    + "},\"projectId\":" + quoted(recordedText(award.projectId))
+    + ",\"category\":" + quoted(recordedKind(award.category))
     + ",\"amount\":" + numberText(award.amount)
-    + ",\"occurredAt\":" + quoted(award.occurredAt)
-    + ",\"sourceId\":" + quoted(award.sourceId)
-    + ",\"sourceUrl\":" + quoted(award.sourceUrl)
-    + ",\"workUnitId\":" + quoted(award.workUnitId)
+    + ",\"occurredAt\":" + quoted(recordedText(award.occurredAt))
+    + ",\"sourceId\":" + quoted(recordedText(award.sourceId))
+    + ",\"sourceUrl\":" + quoted(recordedText(award.sourceUrl))
+    + ",\"workUnitId\":" + quoted(recordedText(award.workUnitId))
     + ",\"provisional\":" + flagText(award.provisional) + "}";
 }
 
 function penaltyText(penalty: Penalty): string {
-  return "{\"category\":" + quoted(penalty.category)
+  return "{\"category\":" + quoted(recordedKind(penalty.category))
     + ",\"debit\":" + numberText(penalty.debit)
     + ",\"reversedAt\":" + nullableText(penalty.reversedAt)
     + ",\"reversal\":" + nullableText(penalty.reversal) + "}";
 }
 
 function decisionText(decision: Decision): string {
-  return "{\"sourceId\":" + quoted(decision.sourceId)
-    + ",\"effectiveAt\":" + quoted(decision.effectiveAt)
+  return "{\"sourceId\":" + quoted(recordedText(decision.sourceId))
+    + ",\"effectiveAt\":" + quoted(recordedText(decision.effectiveAt))
     + ",\"reason\":" + quoted(decision.reason)
     + ",\"delta\":" + numberText(decision.delta) + "}";
 }
 
 function bodyFields(previous: string | null, recordedAt: string, sourceDigest: string, sourceRule: string, award: Award, penalty: Penalty | undefined, decision: Decision | undefined): string {
   let text = "\"previous\":" + nullableText(previous)
-    + ",\"recordedAt\":" + quoted(recordedAt)
-    + ",\"sourceDigest\":" + quoted(sourceDigest)
-    + ",\"sourceRule\":" + quoted(sourceRule)
+    + ",\"recordedAt\":" + quoted(recordedText(recordedAt))
+    + ",\"sourceDigest\":" + quoted(recordedText(sourceDigest))
+    + ",\"sourceRule\":" + quoted(recordedKind(sourceRule))
     + ",\"award\":" + awardText(award);
   if (penalty !== undefined) text = text + ",\"penalty\":" + penaltyText(penalty);
   if (decision !== undefined) text = text + ",\"decision\":" + decisionText(decision);
@@ -142,15 +145,15 @@ export function revisionBodyText(body: RevisionBody): string {
 
 /** @throws {never} */
 export function revisionText(revision: Revision): string {
-  return "{\"id\":" + quoted(revision.id) + "," + bodyFields(revision.previous, revision.recordedAt, revision.sourceDigest, revision.sourceRule, revision.award, revision.penalty, revision.decision) + "}";
+  return "{\"id\":" + quoted(recordedText(revision.id)) + "," + bodyFields(revision.previous, revision.recordedAt, revision.sourceDigest, revision.sourceRule, revision.award, revision.penalty, revision.decision) + "}";
 }
 
 /** @throws {never} */
 export function coverageText(entry: Coverage): string {
-  return "{\"repository\":" + quoted(entry.repository)
-    + ",\"from\":" + quoted(entry.from)
-    + ",\"to\":" + quoted(entry.to)
-    + ",\"digest\":" + quoted(entry.digest) + "}";
+  return "{\"repository\":" + quoted(recordedKind(entry.repository))
+    + ",\"from\":" + quoted(recordedText(entry.from))
+    + ",\"to\":" + quoted(recordedText(entry.to))
+    + ",\"digest\":" + quoted(recordedText(entry.digest)) + "}";
 }
 
 function coverageListText(entries: readonly Coverage[]): string {
@@ -181,9 +184,9 @@ function revisionListText(revisions: readonly Revision[]): string {
 
 /** @throws {never} */
 export function journalText(journal: Journal): string {
-  return "{\"schemaVersion\":" + quoted(journal.schemaVersion)
-    + ",\"ruleVersion\":" + quoted(journal.ruleVersion)
-    + ",\"generatedAt\":" + quoted(journal.generatedAt)
+  return "{\"schemaVersion\":" + quoted(recordedKind(journal.schemaVersion))
+    + ",\"ruleVersion\":" + quoted(recordedKind(journal.ruleVersion))
+    + ",\"generatedAt\":" + quoted(recordedText(journal.generatedAt))
     + ",\"coverage\":[" + coverageListText(journal.coverage)
     + "],\"revisions\":[" + revisionListText(journal.revisions) + "]}";
 }
@@ -192,6 +195,6 @@ export function journalText(journal: Journal): string {
 export function keyText(parts: KeyParts): string {
   const unit = parts.workUnitId;
   let tail = "";
-  if (unit !== undefined) tail = "," + quoted(unit);
-  return "[" + quoted(parts.projectId) + "," + quoted(parts.actorId) + "," + quoted(parts.category) + "," + quoted(parts.sourceId) + tail + "]";
+  if (unit !== undefined) tail = "," + quoted(recordedText(unit));
+  return "[" + quoted(recordedText(parts.projectId)) + "," + quoted(recordedText(parts.actorId)) + "," + quoted(recordedKind(parts.category)) + "," + quoted(recordedText(parts.sourceId)) + tail + "]";
 }
