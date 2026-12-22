@@ -22,6 +22,39 @@ const SharedPool = Schema.Struct({
 });
 
 const decodePool = Schema.decodeUnknownResult(SharedPool);
+
+function recordedWord(value: unknown): unknown {
+  return typeof value === "string" ? value.trim().toLowerCase() : value;
+}
+
+function recordedText(value: unknown): unknown {
+  return typeof value === "string" ? value.trim() : value;
+}
+
+function recordedProject(project: RegistryProject): unknown {
+  const raw = project as unknown as Record<string, unknown>;
+  const reward = raw.reward;
+  if (typeof reward !== "object" || reward === null) return project;
+  const recorded = reward as Record<string, unknown>;
+  const cycleCaps = Array.isArray(recorded.cycleCaps)
+    ? recorded.cycleCaps.map((cap) =>
+        typeof cap === "object" && cap !== null
+          ? { ...(cap as Record<string, unknown>), cycleId: recordedText((cap as Record<string, unknown>).cycleId), monthlyCapMinor: recordedText((cap as Record<string, unknown>).monthlyCapMinor) }
+          : cap,
+      )
+    : recorded.cycleCaps;
+  const history = Array.isArray(recorded.maintainerShareHistory)
+    ? recorded.maintainerShareHistory.map((entry) =>
+        typeof entry === "object" && entry !== null
+          ? { ...(entry as Record<string, unknown>), throughCycle: recordedText((entry as Record<string, unknown>).throughCycle) }
+          : entry,
+      )
+    : recorded.maintainerShareHistory;
+  return {
+    ...raw,
+    reward: { ...recorded, kind: recordedWord(recorded.kind), monthlyCapMinor: recordedText(recorded.monthlyCapMinor), cycleCaps, maintainerShareHistory: history },
+  };
+}
 const monthName = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" });
 const deciders = "split among the maintainers who merge or close outside pull requests";
 
@@ -37,7 +70,7 @@ function periodName(period: number): string {
 
 /** @throws {RangeError} */
 export function publishedShare(project: RegistryProject, now: Date): ShareShown {
-  const decoded = decodePool(project);
+  const decoded = decodePool(recordedProject(project));
   const month = now.toISOString().slice(0, 7);
   const period = parsePeriod(month);
   if (period === undefined) return { tag: "NoShare" };
