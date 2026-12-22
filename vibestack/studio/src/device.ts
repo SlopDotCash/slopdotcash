@@ -35,7 +35,7 @@ export { parseAppDirResponse };
 interface Served { readonly dir: string; readonly local?: string; readonly network: readonly string[]; readonly reusePort?: number }
 
 const VITE_PORT = 5173;
-const VITE_PORTS_TRIED = 8;
+const VITE_PORTS_TRIED = 20;
 const PYTHON_DEFAULT_PORTS = [8000] as const;
 const API_DEFAULT_PORTS = [3000, 8080] as const;
 const DEFAULT_APP = "apps/app";

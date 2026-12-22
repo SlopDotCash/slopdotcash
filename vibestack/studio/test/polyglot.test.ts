@@ -315,7 +315,7 @@ describe('polyglot Studio deviceView (spec/index.md, "Story: Preview the app")',
       "package.json": JSON.stringify({ name: "web", devDependencies: { vite: "8.3.5" } }),
       "vite.config.ts": "export default {};\n",
     });
-    expect(candidatePortsFor(viteDir)).toEqual([5173, 5174, 5175, 5176, 5177, 5178, 5179, 5180]);
+    expect(candidatePortsFor(viteDir)).toEqual([5173, 5174, 5175, 5176, 5177, 5178, 5179, 5180, 5181, 5182, 5183, 5184, 5185, 5186, 5187, 5188, 5189, 5190, 5191, 5192]);
 
     const configuredDir = makeTempDir("studio-ports-cfg-");
     writeFiles(configuredDir, {
