@@ -40,6 +40,10 @@ export interface DeploymentExpected {
   readonly vault: string;
 }
 
+function receiptWord(status: string): string {
+  return status.trim().toLowerCase();
+}
+
 /** @throws {never} */
 //@ pure
 export function settled(canonical: boolean, final: boolean, finalityRequired: boolean, status: ReceiptStatus): Settled {
@@ -48,10 +52,11 @@ export function settled(canonical: boolean, final: boolean, finalityRequired: bo
   //@ ensures \result === "included" ==> canonical && !final && status === "success"
   //@ ensures \result === "notCanonical" ==> !canonical && finalityRequired && final
   //@ ensures \result === "unknownStatus" ==> canonical && final && status === "other"
+  const recorded = receiptWord(status);
   if (!canonical) return finalityRequired && final ? "notCanonical" : "pending";
-  if (!final) return status === "success" ? "included" : "pending";
-  if (status === "reverted") return "failed";
-  return status === "success" ? "finalized" : "unknownStatus";
+  if (!final) return recorded === "success" ? "included" : "pending";
+  if (recorded === "reverted") return "failed";
+  return recorded === "success" ? "finalized" : "unknownStatus";
 }
 
 /** @throws {never} */
