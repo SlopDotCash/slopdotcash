@@ -66,20 +66,20 @@ const decodeResult = Schema.decodeUnknownResult(AssessmentResult);
 
 /** @throws {never} */
 export function clearanceStateLabel(state: string): string {
-  return stateLabels[state] ?? state;
+  return stateLabels[state.trim().toLowerCase()] ?? state.trim();
 }
 
 /** @throws {never} */
 export function clearanceLabel(clearance: Clearance | null): string {
   if (clearance === null) return "No vetting record";
-  if (clearance.state !== "cleared") return clearanceStateLabel(clearance.state);
-  const bases = [...new Set(clearance.repositories.map((repository) => (repository.basis === admissionBasis ? "Admitted" : repository.basis)))];
+  if (clearance.state.trim().toLowerCase() !== "cleared") return clearanceStateLabel(clearance.state);
+  const bases = [...new Set(clearance.repositories.map((repository) => (repository.basis.trim() === admissionBasis ? "Admitted" : repository.basis.trim())))];
   return bases.length === 0 ? clearanceStateLabel(clearance.state) : bases.join(" · ");
 }
 
 /** @throws {never} */
 export function clearanceTone(clearance: Clearance | null): "Positive" | "Negative" | "Caution" {
-  const state = clearance?.state ?? "unscanned";
+  const state = clearance?.state.trim().toLowerCase() ?? "unscanned";
   return state === "cleared" ? "Positive" : state === "banned" || state === "quarantined" ? "Negative" : "Caution";
 }
 
