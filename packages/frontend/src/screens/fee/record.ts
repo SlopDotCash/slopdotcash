@@ -166,11 +166,12 @@ export function standingSubject(githubId: string, item: string): FeeSubject | un
 /** @throws {never} */
 export function feeRatesOf(value: unknown): FeeRates | undefined {
   const body = recordOf(value);
-  if (body?.schema !== "slop-submission-fee-rate-v1") return undefined;
+  if (typeof body?.schema !== "string" || body.schema.trim() !== "slop-submission-fee-rate-v1") return undefined;
   const rate = (entry: unknown): string | null | undefined => {
     if (entry === null) return null;
     const slopPerUsd = recordOf(entry)?.slopPerUsd;
-    return typeof slopPerUsd === "string" && slopRateScaled(slopPerUsd) !== undefined ? slopPerUsd : undefined;
+    const recorded = typeof slopPerUsd === "string" ? slopPerUsd.trim() : slopPerUsd;
+    return typeof recorded === "string" && slopRateScaled(recorded) !== undefined ? recorded : undefined;
   };
   const current = rate(body.rate);
   const previous = rate(body.previous);
