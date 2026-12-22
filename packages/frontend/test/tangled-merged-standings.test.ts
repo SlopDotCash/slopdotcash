@@ -4,6 +4,7 @@ import { type JournalRow, standingHistory, standingRows } from "../src/screens/p
 
 const at = "2026-12-21T17:44:01.000Z";
 const charterDid = "did:plc:g4d6talndgqrt5rwhbehx3cs";
+const slopDid = "did:plc:zanpqzmsxihrkt4m5cjocoxy";
 const ticket = (did: string, number: number) => `https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2F${did}%2Forg.tangled.track.ticket%2F${number}`;
 const row = (key: string, login: string, category: string, amount: number, extra: Partial<JournalRow["award"]> = {}): JournalRow => ({
   recordedAt: at,
@@ -49,5 +50,23 @@ describe("tangled merged standings", () => {
         row("k-github", "ghdev", "merged-pull-request", 30, { sourceId: "PR_1", sourceUrl: "https://github.com/drew-dot-com/charter/pull/1" }),
       ]),
     ).toEqual([["ghdev", 1]]);
+  });
+
+  it("lists a Tangled merge on Slop's own copy and rejects smuggled ticket parameters", () => {
+    const slop = row("k-slop", "slopdev", "evaluated-contribution", 1, { projectId: "slopdotcash", sourceId: "external-slop", sourceUrl: ticket(slopDid, 1) });
+    expect(standingRows(standingHistory({ generatedAt: at, revisions: [slop] }, "slopdotcash"), "month", Date.parse(at), "merged").map((entry) => [entry.actor.login, entry.points])).toEqual([["slopdev", 1]]);
+    const uri = `at:%2F%2F${charterDid}%2Forg.tangled.track.ticket%2F2`;
+    expect(
+      merged([
+        row("k-duplicate", "dupe", "evaluated-contribution", 3, { sourceId: "external-dupe", sourceUrl: `https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=${uri}&uri=${uri}` }),
+        row("k-extra", "extra", "evaluated-contribution", 3, { sourceId: "external-extra", sourceUrl: `https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=${uri}&x=1` }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("drops a Tangled ticket whose recorded award identity names another ticket", () => {
+    const award = tangled("k-decided", "decided", 3, 2);
+    expect(merged([{ ...award, decision: { sourceId: "award_tangled_charter_2" } }])).toEqual([["decided", 1]]);
+    expect(merged([{ ...award, decision: { sourceId: "award_tangled_charter_9" } }])).toEqual([]);
   });
 });

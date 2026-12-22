@@ -65,17 +65,18 @@ function counted(row: JournalRow): boolean {
 }
 
 const tangledCopies: Readonly<Record<string, string>> = { charter: "did:plc:g4d6talndgqrt5rwhbehx3cs", slopdotcash: "did:plc:zanpqzmsxihrkt4m5cjocoxy" };
-const tangledTicket = /^at:\/\/(did:plc:[a-z2-7]{24})\/org\.tangled\.track\.ticket\/[1-9][0-9]*$/u;
+const tangledTicket = /^at:\/\/(did:plc:[a-z2-7]{24})\/org\.tangled\.track\.ticket\/([1-9][0-9]*)$/u;
 
 /** @throws {never} */
 function tangledMerged(row: JournalRow): boolean {
   const { category, amount, projectId, sourceUrl } = row.award;
   if (category !== "evaluated-contribution" || amount <= 0 || sourceUrl === undefined) return false;
   const parsed = URL.parse(sourceUrl);
-  if (parsed === null || parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== "api.tangled.org" || parsed.username !== "" || parsed.password !== "" || parsed.port !== "" || parsed.pathname !== "/xrpc/org.tangled.track.getTicket" || parsed.hash !== "") return false;
+  if (parsed === null || parsed.protocol !== "https:" || parsed.hostname !== "api.tangled.org" || parsed.username !== "" || parsed.password !== "" || parsed.port !== "" || parsed.pathname !== "/xrpc/org.tangled.track.getTicket" || parsed.hash !== "") return false;
   const params = [...parsed.searchParams.keys()];
   const ticket = tangledTicket.exec(parsed.searchParams.get("uri") ?? "");
-  return params.length === 1 && params[0] === "uri" && ticket !== null && tangledCopies[projectId] === ticket[1];
+  const identity = row.decision?.sourceId;
+  return params.length === 1 && params[0] === "uri" && ticket !== null && tangledCopies[projectId] === ticket[1] && (identity === undefined || !identity.startsWith("award_tangled_") || identity === `award_tangled_${projectId}_${ticket[2]}`);
 }
 
 const reviewPath = /^\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]*)$/iu;
