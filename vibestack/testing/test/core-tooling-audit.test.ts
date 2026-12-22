@@ -315,6 +315,7 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("packages: [-'a/*, apps/*] # comment\n")).toEqual(["-'a/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [a{b}/*, 'x,y/*']\n")).toEqual(["a{b}/*", "x,y/*"]);
     expect(parsePnpmWorkspacePackages("packages: [a[b]/*, 'x,y/*']\n")).toEqual(["a[b]/*", "x,y/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [libs/[ab]c, apps/*]\n")).toEqual(["libs/[ab]c", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [a[b{c]d/*, apps/*]\n")).toEqual(["a[b{c]d/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [\n  a[b{c]d/*, apps/*\n]\n")).toEqual(["a[b{c]d/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [a{b[c}d/*, apps/*]\n")).toEqual(["a{b[c}d/*", "apps/*"]);
@@ -327,6 +328,8 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("packages: [src/[!]a]/*.ts, apps/*]\n")).toEqual(["src/[!]a]/*.ts", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [src/[[]/*.ts, apps/*]\n")).toEqual(["src/[[]/*.ts", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: &x [apps/*, 'a # b/*']\n")).toEqual(["apps/*", "a # b/*"]);
+    expect(parsePnpmWorkspacePackages('packages: &a ["x"]\n')).toEqual(["x"]);
+    expect(parsePnpmWorkspacePackages('packages: &a ["libs/*", apps/*]\n')).toEqual(["libs/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: !!seq [apps/*]\n")).toEqual(["apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: &members !!seq [modules/*]\n")).toEqual(["modules/*"]);
     expect(parsePnpmWorkspacePackages("packages: !!seq &members [modules/*]\n")).toEqual(["modules/*"]);
