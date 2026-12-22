@@ -40,12 +40,13 @@ export function securityExclusions(scope: ExclusionScope | null | undefined): Ar
 
 /** @throws {never} */
 export function exclusionLengths(scope: ExclusionScope | null | undefined): Array<number> {
-  return programExclusions(scope).map((line) => line.length);
+  return programExclusions(scope).map((line) => line.trim().length);
 }
 
 /** @throws {never} */
 export function routineClosingLines(lines: ReadonlyArray<string>): Array<string> {
-  return lines.filter((line) => !ROUTINE_SEPARATE_RULES.includes(line));
+  const separate = new Set(ROUTINE_SEPARATE_RULES.map((line) => line.trim()));
+  return lines.filter((line) => !separate.has(line.trim()));
 }
 
 /** @throws {never} */
