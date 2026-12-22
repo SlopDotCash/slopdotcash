@@ -273,11 +273,367 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface BootSub {
+  files?: string[];
+  outLong?: string[];
+  outShort?: string;
+  multiOut?: string[];
+  overrideWith?: string[];
+  operandDir?: number;
+  colonShort?: string;
+  unlessLong?: string[];
+  operandParent?: number;
+  operandFallback?: number[];
+  stripFileUrl?: boolean;
+  minOperands?: number;
+  suppressShorts?: string;
+  suppressWords?: string[];
+  suppressSubs?: string[];
+  unlessShorts?: string;
+  filesUnlessLong?: string[];
+  filesUnlessShorts?: string;
+  filesUnlessOperands?: boolean;
+  operandFile?: number;
+  operandLast?: boolean;
+  operandFileSkipOps?: boolean;
+  extractOps?: boolean;
+  suppressFirstOperandOps?: string;
+  operandUnlessExplicit?: boolean;
+  slashOut?: string[];
+  requireLong?: string[];
+  derived?: { flag?: string; words?: string[]; ext?: string; strip?: boolean; sourceDir?: boolean; lastSegment?: boolean; only?: string[]; single?: boolean };
+  derivedUnlessExplicit?: boolean;
+  derivedUnlessNames?: string[];
+  derivedUnlessLong?: string[];
+  derivedFallback?: string[];
+  operandDirUnlessLong?: string[];
+  alsoFiles?: string[];
+  operandOrLong?: string[];
+  requireWords?: string[];
+  suppressOperands?: string[];
+  conditionalOut?: { name: string; whenLong?: string; whenShort?: string }[];
+  flagFiles?: Record<string, string[]>;
+}
+
+interface BootSpec {
+  subs: Record<string, BootSub>;
+  multiOut?: string[];
+  valueShorts?: string;
+  multiValues?: string[];
+  knownFlags?: string[];
+}
+
+const bootTable = (spec: BootSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const BOOT: Record<string, BootSpec> = Object.assign(Object.create(null), {
+  "grub-mkconfig": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "grub2-mkconfig": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "grub-mkimage": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"Odpcmk"},
+  "grub-mkrescue": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "grub-mkstandalone": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"Odp"},
+  "grub-mknetdir": {"subs":{"":{"files":["."],"outLong":["net-directory"],"overrideWith":["net-directory"]}}},
+  "grub-install": {"subs":{"":{"outLong":["boot-directory","efi-directory"]}}},
+  "grub2-install": {"subs":{"":{"outLong":["boot-directory","efi-directory"]}}},
+  "grub-editenv": {"subs":{"":{"operandFile":0,"suppressWords":["list"]}}},
+  "grub2-editenv": {"subs":{"":{"operandFile":0,"suppressWords":["list"]}}},
+  "grub-mklayout": {"subs":{"":{"outLong":["output"],"outShort":"o"}}},
+  "grub-mkfont": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"snadr"},
+  "grub-mkdevicemap": {"subs":{"":{"outLong":["device-map"],"outShort":"m"}}},
+  "grub-set-default": {"subs":{"":{"outLong":["boot-directory"]}}},
+  "grub2-set-default": {"subs":{"":{"outLong":["boot-directory"]}}},
+  "grub-reboot": {"subs":{"":{"outLong":["boot-directory"]}}},
+  "grub2-reboot": {"subs":{"":{"outLong":["boot-directory"]}}},
+  "mkinitcpio": {"subs":{"":{"outLong":["generate","uki"],"outShort":"gU","suppressShorts":"HLM"}},"valueShorts":"kcprStAz"},
+  "mkinitramfs": {"subs":{"":{"outShort":"o"}},"valueShorts":"dcr"},
+  "dracut": {"subs":{"":{"operandFile":0,"unlessLong":["list-modules","print-cmdline"]}},"valueShorts":"amocI"},
+  "update-initramfs": {"subs":{"":{"outShort":"b"}},"valueShorts":"k"},
+  "genkernel": {"subs":{"":{"outLong":["bootdir","logfile"]}}},
+  "booster": {"subs":{"build":{"operandFile":0},"unpack":{"operandFile":1}}},
+  "kernel-install": {"subs":{"add":{"outLong":["esp-path","boot-path","root"]},"remove":{"outLong":["esp-path","boot-path","root"]}}},
+  "installkernel": {"subs":{"":{"operandFile":3}}},
+  "ukify": {"subs":{"build":{"outLong":["output"],"outShort":"o"},"genkey":{"outLong":["private-key","certificate"]}}},
+  "bootctl": {"subs":{"install":{"outLong":["esp-path","boot-path","root"]},"update":{"outLong":["esp-path","boot-path","root"]},"random-seed":{"outLong":["esp-path","boot-path","root"]}}},
+  "gummiboot": {"subs":{"install":{"outLong":["path"]}}},
+  "sbctl": {"subs":{"sign":{"outLong":["output"],"outShort":"o"},"create-keys":{"outLong":["export"]},"enroll-keys":{"outLong":["export"]}}},
+  "sbsign": {"subs":{"":{"outLong":["output"],"outShort":"o"}},"valueShorts":"kc"},
+  "pesign": {"subs":{"":{"outLong":["out"],"outShort":"o","suppressShorts":"Sl"}},"valueShorts":"ic"},
+  "cert-to-efi-sig-list": {"subs":{"":{"operandFile":1}},"valueShorts":"go"},
+  "sign-efi-sig-list": {"subs":{"":{"operandFile":2}},"valueShorts":"kct"},
+  "hash-to-efi-sig-list": {"subs":{"":{"operandFile":1}},"valueShorts":"g"},
+  "efi-readvar": {"subs":{"":{"outShort":"o"}},"valueShorts":"v"},
+  "systemd-measure": {"subs":{"sign":{"outLong":["output"],"outShort":"o"}}},
+  "sign-file": {"subs":{"":{"operandFile":3}}},
+  "syslinux": {"subs":{"":{"operandFile":0,"requireWords":["--install","-i","--update","-U"]}},"valueShorts":"dot"},
+  "extlinux": {"subs":{"":{"operandFile":0,"requireWords":["--install","-i","--update","-U"]}},"valueShorts":"dot"},
+  "isohybrid": {"subs":{"":{"operandFile":0}}},
+  "limine": {"subs":{"bios-install":{"operandFile":0},"deploy":{"operandFile":0},"enroll-config":{"operandFile":0}}},
+  "refind-install": {"subs":{"":{"outLong":["root"]}}},
+  "mkenvimage": {"subs":{"":{"outShort":"o"}},"valueShorts":"s"},
+  "dumpimage": {"subs":{"":{"outShort":"o","suppressShorts":"l"}},"valueShorts":"Tp"},
+  "unpackbootimg": {"subs":{"":{"outShort":"o"}},"valueShorts":"ip"},
+  "abootimg": {"subs":{"":{"outLong":["create","update"],"outShort":"cu"}},"valueShorts":"fkrs"},
+});
+
+const BOOT_VALUE_LONGS = new Set(["add", "add-device", "alldrivers", "append", "bank", "basedir", "boot-directory", "boot-path", "bootdir", "bootloader-id", "cachedir", "certificate", "charset", "cmdline", "compress", "compression", "conf", "confdir", "config", "core-compress", "create", "database-path", "device", "device-map", "directory", "disk", "disklabel", "drivers", "dtb", "efi-directory", "engine", "entry", "entry-token", "esp-path", "export", "face", "filesystems", "fonts", "format", "fwdir", "generate", "guid", "id", "include", "initramfs", "initrd", "install-modules", "kernel", "kernel-cmdline", "kernel-config", "kernel-filename", "kernel-image", "kerneldir", "kernelimage", "kver", "label", "libdirs", "linux", "loader", "locales", "logfile", "machine-id", "makeopts", "max-width", "memdisk", "modules", "mount", "name", "net-directory", "offset", "omit", "os-release", "osrel", "osrelease", "out", "output", "part", "path", "pcrs", "phases", "prefix", "preset", "private-key", "pubkey", "public-key", "ramdisk", "real-root", "root", "sbat", "signtool", "size", "skip", "splash", "sshkey", "stub", "subdir", "sysroot", "target", "tempdir", "themes", "tmpdir", "type", "uefi-splash-image", "uefi-stub", "uefistub", "uki", "uname", "usedefault"]);
+const BOOT_SUPPRESS = new Set(["help", "version", "dry-run", "dryrun", "print", "check", "list", "show", "validate-only", "readonly", "read-only", "no-write", "stdout", "noop", "preview", "draft"]);
+
+interface BootScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  long: Set<string>;
+  flags: Set<string>;
+}
+
+function bootScan(args: string[], valueShorts: string, multiOut: string[] = [], multiValues: string[] = [], knownFlags: string[] = []): BootScan {
+  const scan: BootScan = { operands: [], opts: new Map(), long: new Set(), flags: new Set() };
+  const put = (name: string, value: string) => {
+    const list = scan.opts.get(name) ?? [];
+    list.push(value);
+    scan.opts.set(name, list);
+  };
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (BOOT_VALUE_LONGS.has(name) && args[i + 1] !== undefined && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))) put(name, args[++i]!);
+      else scan.long.add(name);
+      continue;
+    }
+    if (knownFlags.includes(word)) continue;
+    const body = word.slice(1);
+    const multi = [...multiOut, ...multiValues].sort((a, b) => b.length - a.length).find((name) =>
+      body === name || body.startsWith(name + "=") || body.startsWith(name + ":") || (name.length >= 2 && body.startsWith(name)));
+    if (multi) {
+      const attached = body.slice(multi.length).replace(/^[:=]/, "");
+      if (attached) put(multi, attached);
+      else if (args[i + 1] !== undefined) put(multi, args[++i]!);
+      continue;
+    }
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (valueShorts.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^[:=]/, "");
+        if (attached) put(letter, attached);
+        else if (args[i + 1] !== undefined) put(letter, args[++i]!);
+        else scan.flags.add(letter);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const bootLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && !/^(?:NONE|none|null|stdout|stderr|:memory:|\/dev\/null|\/dev\/stdout|\/dev\/stderr)$/.test(target) && !/[$`*?[\]]/.test(target) && !/[\u0000-\u001f\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\uff01-\uff5e\uffe0-\uffe6]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^(?:info|null|stdin|stdout|stderr|fd|pipe|clipboard):/i.test(target);
+
+function bootFinish(targets: (string | undefined)[]): string[] {
+  return [...new Set(targets.filter(bootLiteral).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
+
+
+
+function bootWrites(words: string[]): string[] {
+  const [verb, ...args] = words;
+  if (!verb) return [];
+  if (args.includes("-help") || args.includes("-h") || args.includes("--help")) return [];
+  if (verb === "timeout") {
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? bootWrites(args.slice(at + 1)) : [];
+  }
+  if (/^(?:npx|pnpx|bunx)$/.test(verb) || (/^(?:npm|pnpm|yarn|bun)$/.test(verb) && /^(?:exec|dlx|x)$/.test(args[0] ?? ""))) {
+    let at = /^(?:exec|dlx|x)$/.test(args[0] ?? "") ? 1 : 0;
+    for (; args[at]?.startsWith("-"); at++) if (/^(?:--package|-p|--call|-c)$/.test(args[at]!)) at++;
+    return args[at] && Object.hasOwn(BOOT, args[at]!) ? bootWrites(args.slice(at)) : [];
+  }
+  if (/^(?:uv|poetry|pipenv|hatch|pipx)$/.test(verb) && args[0] === "run") {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(BOOT, word) || (args[i + 1] !== undefined && Object.hasOwn(BOOT, word + " " + args[i + 1]))));
+    return at === -1 ? [] : bootWrites(args.slice(at));
+  }
+  if (verb === "bundle" && args[0] === "exec") {
+    return args[1] && Object.hasOwn(BOOT, args[1]) ? bootWrites(args.slice(1)) : [];
+  }
+  if (/^(?:python|python3|py)$/.test(verb) && args[0] === "-m" && args[1]) {
+    const modules: Record<string, string> = {};
+    const module = modules[args[1]!];
+    return module ? bootWrites([module, ...args.slice(2)]) : [];
+  }
+  if (/^(?:volta|mise|asdf|proto|devbox|flox|direnv)$/.test(verb) && /^(?:run|exec|activate)$/.test(args[0] ?? "")) {
+    const at = args.findIndex((word, i) => i > 0 && (Object.hasOwn(BOOT, word) || (args[i + 1] !== undefined && Object.hasOwn(BOOT, word + " " + args[i + 1]))));
+    return at === -1 ? [] : bootWrites(args.slice(at));
+  }
+  if (/^(?:yarn|bun)$/.test(verb) && args[0] && Object.hasOwn(BOOT, args[0])) {
+    return bootWrites(args.slice(0));
+  }
+  const verbSpec = Object.hasOwn(BOOT, verb) ? BOOT[verb]! : undefined;
+  const shortsOf = (spec: BootSpec | undefined) => (spec?.valueShorts ?? "") +
+    Object.values(spec?.subs ?? {}).map((sub) => (sub.outShort ?? "") + (sub.colonShort ?? "")).join("");
+  const multiOf = (spec: BootSpec | undefined) => [...(spec?.multiOut ?? []), ...Object.values(spec?.subs ?? {}).flatMap((sub) => sub.multiOut ?? [])];
+  const first = bootScan(args, shortsOf(verbSpec), multiOf(verbSpec), verbSpec?.multiValues ?? [], verbSpec?.knownFlags ?? []);
+  let key = verb;
+  let subAt = 0;
+  const twoWord = first.operands[0] ? verb + " " + first.operands[0] : "";
+  const threeWord = first.operands[1] ? verb + " " + first.operands[0] + " " + first.operands[1] : "";
+  if (threeWord && Object.hasOwn(BOOT, threeWord)) { key = threeWord; subAt = 2; }
+  else if (twoWord && Object.hasOwn(BOOT, twoWord)) { key = twoWord; subAt = 1; }
+  const spec = Object.hasOwn(BOOT, key) ? BOOT[key]! : undefined;
+  if (!spec) return [];
+  const named = first.operands[subAt];
+  const subName = named !== undefined && Object.hasOwn(spec.subs, named) ? named : Object.hasOwn(spec.subs, "") ? "" : undefined;
+  if (subName === undefined) return [];
+  const sub = spec.subs[subName]!;
+  const scan = bootScan(args, shortsOf(spec), multiOf(spec), spec.multiValues ?? [], spec.knownFlags ?? []);
+  const operands = scan.operands.slice(subAt + (subName === "" ? 0 : 1));
+  if ([...scan.long].some((name) => BOOT_SUPPRESS.has(name))) return [];
+  const values = (name: string) => scan.opts.get(name) ?? [];
+  const hasShort = (letter: string) => scan.flags.has(letter) || values(letter).length > 0;
+  const hasLong = (name: string) => scan.long.has(name) || values(name).length > 0;
+  if ((sub.suppressSubs ?? []).includes(named ?? "")) return [];
+  if ((sub.suppressWords ?? []).some((word) => args.includes(word))) return [];
+  if ([...(sub.suppressShorts ?? "")].some(hasShort)) return [];
+  if ([...(sub.unlessShorts ?? "")].some(hasShort)) return [];
+  if ((sub.unlessLong ?? []).some(hasLong)) return [];
+  if (sub.requireLong && !sub.requireLong.some(hasLong)) return [];
+  if (sub.minOperands !== undefined && operands.length < sub.minOperands) return [];
+  if ((sub.suppressOperands ?? []).includes(operands[0] ?? "")) return [];
+  if (sub.requireWords && !sub.requireWords.some((word) => args.includes(word))) return [];
+  if (sub.operandOrLong && operands.length === 0 && !sub.operandOrLong.some(hasLong)) return [];
+  if ((sub.unlessLong ?? []).some((name) => scan.long.has(name) || values(name).length)) return [];
+  const explicit: string[] = [];
+  const explicitNames = new Set<string>();
+  const addExplicit = (name: string, targets: (string | undefined)[]) => {
+    explicitNames.add(name);
+    explicit.push(...targets.filter((target): target is string => target !== undefined));
+  };
+  for (const name of sub.outLong ?? []) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.outShort ?? "") if (values(letter).length) addExplicit(letter, values(letter));
+  for (const name of [...(sub.multiOut ?? []), ...(spec.multiOut ?? [])]) if (values(name).length) addExplicit(name, values(name));
+  for (const letter of sub.colonShort ?? "") {
+    for (const value of values(letter)) {
+      const colon = value.indexOf(":");
+      if (colon !== -1) addExplicit(letter, [value.slice(colon + 1)]);
+    }
+  }
+  for (const prefix of [...(sub.slashOut ?? [])].sort((a, b) => b.length - a.length)) {
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i]!;
+      if (!word.startsWith(prefix)) continue;
+      if (sub.slashOut!.some((other) => other.length > prefix.length && word.startsWith(other))) continue;
+      const rest = word.slice(prefix.length).replace(/^[:=]/, "");
+      const value = rest || args[i + 1];
+      if (value !== undefined) addExplicit(prefix, [value]);
+    }
+  }
+  for (const cond of sub.conditionalOut ?? []) {
+    const active = (cond.whenLong !== undefined && hasLong(cond.whenLong)) ||
+      (cond.whenShort !== undefined && hasShort(cond.whenShort));
+    if (active && values(cond.name).length) addExplicit(cond.name, values(cond.name));
+  }
+  const overridden = (sub.overrideWith ?? []).some((name) => explicitNames.has(name));
+  const joined = words.join(" ");
+  explicit.sort((a, b) => (joined.indexOf(a) === -1 ? joined.length : joined.indexOf(a)) - (joined.indexOf(b) === -1 ? joined.length : joined.indexOf(b)));
+  const targets: string[] = explicit.map((target) => sub.stripFileUrl ? target.replace(/^file:\/\//, "") : target);
+  const filesSuppressed = (sub.derived?.flag !== undefined && hasShort(sub.derived.flag)) ||
+    (sub.derived?.words ?? []).some((word) => args.includes(word)) ||
+    (sub.filesUnlessLong ?? []).some(hasLong) ||
+    [...(sub.filesUnlessShorts ?? "")].some(hasShort) ||
+    (sub.filesUnlessOperands === true && operands.length > 0);
+  if (sub.files && !overridden && !filesSuppressed) targets.push(...sub.files);
+  if (sub.alsoFiles) targets.push(...sub.alsoFiles);
+  for (const [letter, files] of Object.entries(sub.flagFiles ?? {})) {
+    if (hasShort(letter)) targets.push(...files);
+  }
+  if (sub.operandFallback) {
+    const operand = sub.operandFallback.map((at) => operands[at]).find((value) => value !== undefined);
+    if (!bootLiteral(operand)) return [];
+    targets.push(operand);
+  }
+  if (sub.operandParent !== undefined) {
+    const operand = operands[sub.operandParent];
+    if (!bootLiteral(operand)) return [];
+    const slash = operand.replace(/\/+$/, "").lastIndexOf("/");
+    targets.push(slash === -1 ? "." : operand.slice(0, slash) || "/");
+  }
+  if (sub.operandDir !== undefined && !overridden && !(sub.operandDirUnlessLong ?? []).some(hasLong)) {
+    const operand = operands[sub.operandDir];
+    if (operand !== undefined) {
+      if (!bootLiteral(operand)) return [];
+      for (const file of sub.files ?? []) {
+        const at = targets.indexOf(file);
+        if (at !== -1) targets[at] = file === "." ? operand : operand.replace(/\/+$/, "") + "/" + file;
+      }
+    }
+  }
+  const opsLike = (word: string | undefined): word is string =>
+    word !== undefined && /^[a-zA-Z0-9]+$/.test(word) && /[cdmqp rtu xi]/.test(word.replace(/ /g, ""));
+  if (sub.suppressFirstOperandOps && opsLike(operands[0]) &&
+      [...sub.suppressFirstOperandOps].some((letter) => operands[0]!.includes(letter))) return [];
+  if (!(sub.operandUnlessExplicit && explicitNames.size > 0)) {
+    if (sub.operandFileSkipOps) {
+      if (sub.extractOps && opsLike(operands[0]) && operands[0]!.includes("x")) targets.push(".");
+      else {
+        const operand = operands[opsLike(operands[0]) ? 1 : 0];
+        if (!bootLiteral(operand)) return [];
+        targets.push(operand);
+      }
+    } else if (sub.operandFile !== undefined) {
+      const operand = operands[sub.operandFile];
+      if (!bootLiteral(operand)) return [];
+      targets.push(operand);
+    } else if (sub.operandLast) {
+      const operand = operands.at(-1);
+      if (!bootLiteral(operand)) return [];
+      targets.push(operand);
+    }
+  }
+  const derivedExplicit = sub.derivedUnlessNames
+    ? sub.derivedUnlessNames.some((name) => explicitNames.has(name))
+    : sub.derivedUnlessExplicit === true && explicitNames.size > 0;
+  if (sub.derived && !derivedExplicit &&
+      !(sub.derivedUnlessLong ?? []).some(hasLong)) {
+    const derived = sub.derived;
+    const active = (derived.flag === undefined && derived.words === undefined) ||
+      (derived.flag !== undefined && hasShort(derived.flag)) ||
+      (derived.words ?? []).some((word) => args.includes(word));
+    if (active && (!derived.single || operands.length === 1)) {
+      const before = targets.length;
+      for (const operand of operands) {
+        if (operand === "..." || operand === "./...") continue;
+        const ext = operand.includes(".") ? operand.split(".").at(-1)! : "";
+        if (derived.only && !derived.only.includes(ext)) continue;
+        let base = derived.lastSegment ? operand.replace(/\/+$/, "").split("/").at(-1)! : operand.split("/").at(-1)!;
+        if (base === "." || base === ".." || base === "") { targets.push("."); continue; }
+        if (derived.strip && base.includes(".")) base = base.slice(0, base.lastIndexOf("."));
+        const name = base + (derived.ext ?? "");
+        if (derived.sourceDir && operand.includes("/")) {
+          const dir = operand.slice(0, operand.lastIndexOf("/"));
+          targets.push(dir === "" ? "/" + name : dir + "/" + name);
+        } else targets.push(name);
+      }
+      if (targets.length === before && sub.derivedFallback && operands.length === 0) targets.push(...sub.derivedFallback);
+    } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+      targets.push(...sub.derivedFallback);
+    }
+  } else if (sub.derivedFallback && explicitNames.size === 0 && !sub.files && operands.length === 0) {
+    targets.push(...sub.derivedFallback);
+  }
+  return bootFinish(targets);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...bootWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
