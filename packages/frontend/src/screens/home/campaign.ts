@@ -27,7 +27,8 @@ export function firstFrameOf(campaign: Campaign): CampaignFrame {
 }
 
 /** @throws {never} */
-export function campaignTick(campaign: Campaign, frame: CampaignFrame): CampaignTick {
+export function campaignTick(campaign: Campaign, recorded: CampaignFrame): CampaignTick {
+  const frame = { ...recorded, phase: recorded.phase.trim().toLowerCase() as CampaignPhase };
   switch (frame.phase) {
     case "holding":
       return { delayMs: heroHoldMs, next: { ...frame, phase: "deleting" } };
