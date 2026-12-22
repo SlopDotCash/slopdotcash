@@ -85,22 +85,28 @@ export function clearanceTone(clearance: Clearance | null): "Positive" | "Negati
 
 /** @throws {never} */
 export function decidedBy(project: VettedProject): ReadonlyArray<{ readonly repository: string | null; readonly text: string }> {
-  return (project.clearance?.repositories ?? []).map((entry) => ({
-    repository: project.repositories?.find((repository) => repository.githubId === entry.repositoryId)?.id ?? (project.repositories ? entry.repositoryId : null),
-    text: entry.state === "unscanned" ? "Awaiting admission scan" : entry.state === "stale" ? "Head ≠ scanned" : entry.state === "cleared" ? entry.basis : `${clearanceStateLabel(entry.state)} · ${entry.basis}`,
-  }));
+  return (project.clearance?.repositories ?? []).map((entry) => {
+    const state = entry.state.trim().toLowerCase();
+    const basis = entry.basis.trim();
+    const repository = project.repositories?.find((candidate) => candidate.githubId === entry.repositoryId)?.id.trim();
+    return {
+      repository: repository ?? (project.repositories ? entry.repositoryId.trim() : null),
+      text: state === "unscanned" ? "Awaiting admission scan" : state === "stale" ? "Head ≠ scanned" : state === "cleared" ? basis : `${clearanceStateLabel(state)} · ${basis}`,
+    };
+  });
 }
 
 /** @throws {never} */
 export function decidedByExemption(clearance: Clearance | null): boolean {
-  return clearance !== null && clearance.state === "cleared" && clearance.repositories.length > 0 && clearance.repositories.every((entry) => entry.basis !== admissionBasis);
+  return clearance !== null && clearance.state.trim().toLowerCase() === "cleared" && clearance.repositories.length > 0 && clearance.repositories.every((entry) => entry.basis.trim() !== admissionBasis);
 }
 
 /** @throws {never} */
 export function assessmentPresentation(state: Assessment["state"]): Presentation {
-  const label = assessmentLabels[state];
-  if (state === "clean") return { tone: "Positive", icon: "Check", label };
-  return { tone: state === "malicious" ? "Negative" : "Caution", icon: state === "pending" ? "Clock" : "Alert", label };
+  const recorded = state.trim().toLowerCase() as Assessment["state"];
+  const label = assessmentLabels[recorded] ?? state.trim();
+  if (recorded === "clean") return { tone: "Positive", icon: "Check", label };
+  return { tone: recorded === "malicious" ? "Negative" : "Caution", icon: recorded === "pending" ? "Clock" : "Alert", label };
 }
 
 /** @throws {never} */
@@ -119,7 +125,7 @@ export function evidenceRunOf(assessment: Assessment, result: AssessmentResult):
 
 /** @throws {never} */
 export function evidenceHref(run: EvidenceRunLink): string {
-  return `/vetting-evidence?assessmentId=${encodeURIComponent(run.assessmentId)}&runId=${encodeURIComponent(run.runId)}`;
+  return `/vetting-evidence?assessmentId=${encodeURIComponent(run.assessmentId.trim())}&runId=${encodeURIComponent(run.runId.trim())}`;
 }
 
 /** @throws {never} */
