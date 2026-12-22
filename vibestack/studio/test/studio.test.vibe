@@ -150,6 +150,7 @@ describe.concurrent("Studio through its server, its files and a browser", () => 
     try fs.makeDirectory(`${root}/test`)
     try fs.writeFileString(`${root}/src/app.vibe`, 'import { Machine } from "../gen/door.effect.vibe"\n')
     try fs.writeFileString(`${root}/test/app.test.vibe`, 'import { conformance } from "../gen/door.conformance.ts"\n')
+    try fs.writeFileString(`${root}/src/kinds.ts`, 'import { EVERY_ENDPOINTS } from "../gen/door.kinds.ts"\n')
     const impacted = (try Effect.try(() => manifestOf(root, { [door.file]: door.text }, { [door.file]: text }, {}))).code
     try fs.remove(`${root}/src`, { recursive: true })
     try fs.remove(`${root}/test`, { recursive: true })
@@ -167,7 +168,7 @@ describe.concurrent("Studio through its server, its files and a browser", () => 
       impacted,
       checking: [checking.session.job, checking.session.waiting],
       whileChecking,
-    }, { published: true, prose: true, written: true, impacted: ["src/app.vibe", "test/app.test.vibe"], checking: ["Checking", 1], whileChecking: [409, 409, 409, 409] }))
+    }, { published: true, prose: true, written: true, impacted: ["src/app.vibe", "src/kinds.ts", "test/app.test.vibe"], checking: ["Checking", 1], whileChecking: [409, 409, 409, 409] }))
 
     // spec/index.md, "A finished check gives its verdict": the door's rules are new, so only review is left.
     const checked = try settled()
