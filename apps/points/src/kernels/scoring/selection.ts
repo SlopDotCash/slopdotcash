@@ -258,7 +258,8 @@ export function isEpicIssue(title: string, labels: string[]): boolean {
 }
 
 /** @throws {never} */
-export function isContributorReadyLabel(normalized: string): boolean {
+export function isContributorReadyLabel(raw: string): boolean {
+  const normalized = normalizeLabel(raw);
   return normalized === "bug-confirmed" || normalized === "demo-blocker" || normalized === "good first issue"
     || normalized === "help wanted" || normalized === "launch-qa" || normalized === "mission-ready"
     || normalized === "needs-review" || normalized === "needs testing" || normalized === "p0" || normalized === "p1"
@@ -266,7 +267,8 @@ export function isContributorReadyLabel(normalized: string): boolean {
 }
 
 /** @throws {never} */
-export function isConfirmationLabel(normalized: string): boolean {
+export function isConfirmationLabel(raw: string): boolean {
+  const normalized = normalizeLabel(raw);
   return normalized === "confirmed" || normalized === "status: confirmed" || normalized === "status: triaged"
     || normalized === "triaged" || normalized === "validated";
 }
@@ -454,12 +456,13 @@ export function hasClaimLine(body: string, review: boolean): boolean {
 
 /** @throws {never} */
 export function sameActor(left: Actor, right: Actor): boolean {
-  return left.id === right.id || left.login.toLowerCase() === right.login.toLowerCase();
+  return left.id.trim() === right.id.trim() || left.login.trim().toLowerCase() === right.login.trim().toLowerCase();
 }
 
 /** @throws {never} */
 export function isTrustedClaimAssociation(association: string): boolean {
-  return association === "COLLABORATOR" || association === "MEMBER" || association === "OWNER";
+  const recorded = association.trim().toUpperCase();
+  return recorded === "COLLABORATOR" || recorded === "MEMBER" || recorded === "OWNER";
 }
 
 /** @throws {never} */
@@ -575,8 +578,8 @@ export function claimDecision(item: GitHubItem, referenceTime: number): ClaimDec
 export function authorKind(item: GitHubItem): AuthorKind {
   //@ ensures item.author === null ==> \result === "UnknownAuthor"
   const author = item.author;
-  if (author === null || author.kind === "Unknown") return "UnknownAuthor";
-  if (author.kind === "Bot") return item.slopbot ? "SlopbotAuthor" : "BotAuthor";
+  if (author === null || author.kind.trim().toLowerCase() === "unknown") return "UnknownAuthor";
+  if (author.kind.trim().toLowerCase() === "bot") return item.slopbot ? "SlopbotAuthor" : "BotAuthor";
   return "HumanAuthor";
 }
 
@@ -623,8 +626,8 @@ export function censusItem(item: GitHubItem, referenceTime: number): Item {
     claimed: claimedFrom(claimEvidence(item), referenceTime),
     draft: pullRequest && item.draft,
     reviewRequested: pullRequest && item.activeReviewRequests > 0,
-    approved: pullRequest && item.reviewDecision === "APPROVED",
-    changesRequested: pullRequest && item.reviewDecision === "CHANGES_REQUESTED",
+    approved: pullRequest && item.reviewDecision.trim().toUpperCase() === "APPROVED",
+    changesRequested: pullRequest && item.reviewDecision.trim().toUpperCase() === "CHANGES_REQUESTED",
     securityLabel: hasSecurityLabel(item.labels),
     humanGated: false,
     epic: epic,
