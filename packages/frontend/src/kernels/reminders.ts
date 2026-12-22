@@ -32,10 +32,13 @@ export function cycleSettlementReminder({ closesAtMs, capMinor, kind, nowMs, set
   settled: boolean;
   state: CycleState;
 }): CycleReminder | undefined {
+  const recordedKind = kind.trim().toLowerCase();
+  const recordedState = state.trim().toLowerCase();
+  if (!Object.hasOwn(lifecycles, recordedState)) return undefined;
   const visible = fundingReminderVisible({
-    monthlyPool: kind === "monthly-pool",
+    monthlyPool: recordedKind === "monthly-pool",
     settled,
-    lifecycle: lifecycles[state],
+    lifecycle: lifecycles[recordedState as CycleState],
     msSinceClose: nowMs - closesAtMs,
     capPositive: capMinor > 0n,
   });
