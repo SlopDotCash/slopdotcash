@@ -175,27 +175,34 @@ function decidedInPeriod(periodText: string, decidedAt: string): boolean {
 
 /** @throws {RangeError} */
 export function reviewFundsListPath(projectId: string): string {
-  if (!slugPattern.test(projectId)) throw new RangeError(`Invalid project id "${projectId}"`);
-  return `/api/v1/payments/projects/${projectId}/review-funds`;
+  const recorded = projectId.trim().toLowerCase();
+  if (!slugPattern.test(recorded)) throw new RangeError(`Invalid project id "${projectId}"`);
+  return `/api/v1/payments/projects/${recorded}/review-funds`;
 }
 
 /** @throws {RangeError} */
 export function reviewFundReportPath(projectId: string, fundId: string, period: string, after?: number): string {
-  if (!slugPattern.test(projectId)) throw new RangeError(`Invalid project id "${projectId}"`);
-  if (!slugPattern.test(fundId)) throw new RangeError(`Invalid review fund id "${fundId}"`);
-  if (parsePeriod(period) === undefined) throw new RangeError(`Invalid month "${period}"`);
-  const base = `/api/v1/payments/projects/${projectId}/review-funds/${fundId}/months/${period}`;
+  const project = projectId.trim().toLowerCase();
+  const fund = fundId.trim().toLowerCase();
+  const month = period.trim();
+  if (!slugPattern.test(project)) throw new RangeError(`Invalid project id "${projectId}"`);
+  if (!slugPattern.test(fund)) throw new RangeError(`Invalid review fund id "${fundId}"`);
+  if (parsePeriod(month) === undefined) throw new RangeError(`Invalid month "${period}"`);
+  const base = `/api/v1/payments/projects/${project}/review-funds/${fund}/months/${month}`;
   if (after === undefined || after <= 0) return base;
   return `${base}?after=${String(after)}&limit=100`;
 }
 
 /** @throws {RangeError} */
 export function reviewFundReceiptPath(projectId: string, fundId: string, period: string, sequence: number): string {
-  if (!slugPattern.test(projectId)) throw new RangeError(`Invalid project id "${projectId}"`);
-  if (!slugPattern.test(fundId)) throw new RangeError(`Invalid review fund id "${fundId}"`);
-  if (parsePeriod(period) === undefined) throw new RangeError(`Invalid month "${period}"`);
+  const project = projectId.trim().toLowerCase();
+  const fund = fundId.trim().toLowerCase();
+  const month = period.trim();
+  if (!slugPattern.test(project)) throw new RangeError(`Invalid project id "${projectId}"`);
+  if (!slugPattern.test(fund)) throw new RangeError(`Invalid review fund id "${fundId}"`);
+  if (parsePeriod(month) === undefined) throw new RangeError(`Invalid month "${period}"`);
   if (!Number.isSafeInteger(sequence) || sequence < 1) throw new RangeError(`Invalid sequence "${String(sequence)}"`);
-  return `/api/v1/payments/projects/${projectId}/review-funds/${fundId}/months/${period}/receipts/${String(sequence)}`;
+  return `/api/v1/payments/projects/${project}/review-funds/${fund}/months/${month}/receipts/${String(sequence)}`;
 }
 
 /** @throws {RangeError} */
