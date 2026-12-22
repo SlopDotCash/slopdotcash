@@ -36,73 +36,75 @@ function cycleValid(cycle: string): boolean {
 }
 
 function ruleFits(revision: Revision): boolean {
-  const rule = revision.sourceRule;
-  const category = revision.award.category;
+  const rule = revision.sourceRule.trim().toLowerCase();
+  const category = revision.award.category.trim().toLowerCase();
   if (category === "slopbot-penalty") return rule.length > penaltyRulePrefix.length && rule.slice(0, penaltyRulePrefix.length) === penaltyRulePrefix;
   if (category === "payout-received") return rule === "verified-payout-v1";
   return rule === "slop-score-v1" || rule === "slop-score-v2" || rule === "github-merged-history-v1";
 }
 
 function amountFits(award: Award): boolean {
-  if (award.category === "evaluated-contribution") return award.amount >= 0 && award.amount <= 240 && award.amount % 30 === 0;
-  return award.category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0;
+  const category = award.category.trim().toLowerCase();
+  if (category === "evaluated-contribution") return award.amount >= 0 && award.amount <= 240 && award.amount % 30 === 0;
+  return category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0;
 }
 
 function awardFits(revision: Revision, generatedAt: string): boolean {
   const award = revision.award;
-  return amountFits(award) && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
+  return amountFits(award) && !before(revision.recordedAt.trim(), award.occurredAt.trim()) && !before(generatedAt.trim(), revision.recordedAt.trim()) && ruleFits(revision);
 }
 
 function reversalFits(revision: Revision, penalty: Penalty): boolean {
   const reversedAt = penalty.reversedAt;
   if (reversedAt === null) return penalty.reversal === null;
   return penalty.reversal !== null && revision.award.amount === 0
-    && !before(reversedAt, revision.award.occurredAt) && !before(revision.recordedAt, reversedAt);
+    && !before(reversedAt.trim(), revision.award.occurredAt.trim()) && !before(revision.recordedAt.trim(), reversedAt.trim());
 }
 
 function penaltyFits(revision: Revision): boolean {
   const award = revision.award;
   const penalty = revision.penalty;
   const decision = revision.decision;
-  if (award.category !== "slopbot-penalty") return penalty === undefined;
+  if (award.category.trim().toLowerCase() !== "slopbot-penalty") return penalty === undefined;
   if (penalty === undefined || decision === undefined) return false;
-  return !award.provisional && decision.sourceId === award.sourceId && -award.amount <= penalty.debit
-    && award.workUnitId === award.sourceId + ":penalty" && reversalFits(revision, penalty);
+  return !award.provisional && decision.sourceId.trim() === award.sourceId.trim() && -award.amount <= penalty.debit
+    && award.workUnitId.trim() === award.sourceId.trim() + ":penalty" && reversalFits(revision, penalty);
 }
 
 function payoutFits(award: Award): boolean {
-  if (award.category !== "payout-received") return true;
-  if (award.sourceId.length < 14) return false;
-  const cycle = award.sourceId.slice(7, 14);
+  if (award.category.trim().toLowerCase() !== "payout-received") return true;
+  const sourceId = award.sourceId.trim();
+  if (sourceId.length < 14) return false;
+  const cycle = sourceId.slice(7, 14);
   return (award.amount === 0 || award.amount === 25) && !award.provisional && cycleValid(cycle)
-    && award.sourceId === "payout:" + cycle + ":" + award.actor.id
-    && award.workUnitId === award.sourceId
-    && award.sourceUrl === "https://slop.cash/cycles/" + award.projectId + "/" + cycle;
+    && sourceId === "payout:" + cycle + ":" + award.actor.id.trim()
+    && award.workUnitId.trim() === sourceId
+    && award.sourceUrl.trim() === "https://slop.cash/cycles/" + award.projectId.trim() + "/" + cycle;
 }
 
 function doublingFits(revision: Revision): boolean {
   const award = revision.award;
-  if (award.category !== "trace-doubling") return true;
-  return !award.provisional && revision.decision === undefined && revision.sourceRule === "slop-score-v2" && !before(award.occurredAt, traceDoublingFrom);
+  if (award.category.trim().toLowerCase() !== "trace-doubling") return true;
+  return !award.provisional && revision.decision === undefined && revision.sourceRule.trim().toLowerCase() === "slop-score-v2" && !before(award.occurredAt.trim(), traceDoublingFrom);
 }
 
 function linked(revision: Revision, prior: Revision | null): boolean {
   if (prior === null) return revision.previous === null;
-  return revision.previous === prior.id;
+  return revision.previous !== null && revision.previous.trim() === prior.id.trim();
 }
 
 function decisionFits(revision: Revision, prior: Revision | null): boolean {
   const decision = revision.decision;
   if (decision === undefined) return true;
   const base = prior === null ? 0 : prior.award.amount;
-  return (revision.sourceRule === "slop-score-v2" || revision.award.category === "slopbot-penalty")
-    && !before(revision.recordedAt, decision.effectiveAt)
+  return (revision.sourceRule.trim().toLowerCase() === "slop-score-v2" || revision.award.category.trim().toLowerCase() === "slopbot-penalty")
+    && !before(revision.recordedAt.trim(), decision.effectiveAt.trim())
     && decision.delta === revision.award.amount - base;
 }
 
 function occurrenceKept(revision: Revision, prior: Revision | null): boolean {
   if (prior === null) return true;
-  return prior.award.occurredAt === revision.award.occurredAt && !before(revision.recordedAt, prior.recordedAt);
+  return prior.award.occurredAt.trim() === revision.award.occurredAt.trim() && !before(revision.recordedAt.trim(), prior.recordedAt.trim());
 }
 
 function penaltyKept(revision: Revision, prior: Revision | null): boolean {
@@ -111,8 +113,8 @@ function penaltyKept(revision: Revision, prior: Revision | null): boolean {
   if (kept === undefined) return true;
   const next = revision.penalty;
   if (next === undefined) return false;
-  if (kept.category !== next.category || kept.debit !== next.debit || prior.sourceRule !== revision.sourceRule) return false;
-  return kept.reversedAt === null || (kept.reversedAt === next.reversedAt && kept.reversal === next.reversal);
+  if (kept.category.trim().toLowerCase() !== next.category.trim().toLowerCase() || kept.debit !== next.debit || prior.sourceRule.trim().toLowerCase() !== revision.sourceRule.trim().toLowerCase()) return false;
+  return kept.reversedAt === null || (next.reversedAt !== null && kept.reversedAt.trim() === next.reversedAt.trim() && (kept.reversal === null ? next.reversal === null : next.reversal !== null && kept.reversal.trim() === next.reversal.trim()));
 }
 
 /** @throws {never} */
@@ -130,5 +132,5 @@ export function revisionFault(revision: Revision, prior: Revision | null, genera
 
 /** @throws {never} */
 export function coverageOrdered(entry: Coverage): boolean {
-  return before(entry.from, entry.to);
+  return before(entry.from.trim(), entry.to.trim());
 }
