@@ -400,7 +400,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="Does Slop buy back SLOP?">
               <p>
-                Yes. Half of the verified fee income buys SLOP on Robinhood Chain, and half of the SLOP bought is burned. Half of a fee received in SLOP counts as bought. The other half of the SLOP bought stays in Slop's fee wallet. Nothing about it is guaranteed: it buys only when fees come in. The ledger shows finalized transfers, purchases and burns.{" "}
+                Half of the verified fee income buys SLOP on Robinhood Chain, and half of the SLOP bought is burned. Half of a fee received in SLOP counts as bought. The other half of the SLOP bought stays in Slop's fee wallet. Nothing about it is guaranteed: it buys only when fees come in. The ledger shows every finalized transfer, purchase and burn.{" "}
                 <a className={link} href="/buyback">
                   How the buyback works
                 </a>
