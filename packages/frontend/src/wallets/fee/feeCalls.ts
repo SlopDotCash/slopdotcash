@@ -100,7 +100,7 @@ export function isSolanaRecordAddress(value: string): boolean {
 
 /** @throws {never} */
 export function isSolanaSignature(value: string): boolean {
-  return isSignature(value);
+  return isSignature(value.trim());
 }
 
 /** @throws {never} */
