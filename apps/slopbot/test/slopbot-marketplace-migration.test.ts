@@ -1,54 +1,75 @@
 // spec/slopbot/marketplace.md, "Story: Track GitHub Marketplace plans and purchase webhooks in GitHub's order"
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { Layer, ManagedRuntime } from "effect";
+import { webCrypto } from "@repo/platform/crypto";
+import { d1 } from "@repo/platform/d1";
+import { database, migrate, startWorker } from "@repo/platform/testing";
 import { migrationsDir } from "@repo/platform/testing/paths";
 import { expect, it } from "vitest";
+import { parsePurchase } from "../src/marketplace/payload.vibe";
+import { deliverPurchase } from "../src/marketplace/store.vibe";
 
-it("Backfills the scheduled date for a pending change stored before pending_effective_at existed (spec/slopbot/marketplace.md, \"Story: Track GitHub Marketplace plans and purchase webhooks in GitHub's order\")", () => {
-  const db = new DatabaseSync(":memory:");
+it("Preserves ordering across a pending change migration (spec/slopbot/marketplace.md, \"Story: Track GitHub Marketplace plans and purchase webhooks in GitHub's order\")", async () => {
+  const mf = startWorker({ d1: { SLOPBOT_DB: "marketplace-migration" } });
   try {
-    db.exec(readFileSync(join(migrationsDir, "0234_slopbot_marketplace.sql"), "utf8"));
-    const scheduled = Date.parse("2027-02-01T00:00:00.000Z");
-    const active = Date.parse("2027-01-04T00:00:00.000Z");
-    const cancelledBeforeSchedule = Date.parse("2027-01-15T00:00:00.000Z");
-    const upgradedBeforeSchedule = Date.parse("2027-01-20T00:00:00.000Z");
+    const before = await migrate(mf, "SLOPBOT_DB", migrationsDir, (file) => file < "0274");
+    expect(before.filter((entry) => entry.error !== undefined)).toEqual([]);
+    const db = await database(mf, "SLOPBOT_DB");
+    const active = Date.parse("2027-01-04T00:00:00Z") / 1000;
+    const scheduled = Date.parse("2027-02-01T00:00:00Z") / 1000;
     const add = db.prepare(
-      "INSERT INTO slopbot_marketplace_accounts (account_id, account_login, account_type, plan_tier, pending_plan_tier, effective_at, created_at, updated_at) VALUES (?, ?, 'Organization', ?, ?, ?, '2027-01-04T00:00:00.000Z', '2027-01-04T00:00:00.000Z')",
+      "INSERT INTO slopbot_marketplace_accounts (account_id, account_login, account_type, plan_tier, pending_plan_tier, effective_at, created_at, updated_at) VALUES (?, ?, 'Organization', ?, ?, ?, '2027-01-04T00:00:00Z', '2027-01-04T00:00:00Z')",
     );
-    add.run(1, "pending-org", "paid_org", "free", scheduled);
-    add.run(2, "settled-org", "paid_org", "none", active);
-    add.run(3, "pending-org-without-deliveries", "free", "paid_org", scheduled);
-    const delivered = db.prepare(
-      "INSERT INTO slopbot_marketplace_deliveries (delivery_id, account_id, action, effective_at, processed_at) VALUES (?, ?, ?, ?, '2027-01-04T00:00:00.000Z')",
+    const purchase = db.prepare(
+      "INSERT INTO slopbot_marketplace_deliveries (delivery_id, account_id, action, effective_at, processed_at) VALUES (?, ?, 'purchased', ?, '2027-01-04T00:00:00Z')",
     );
-    delivered.run("mp-purchased", 1, "purchased", active);
-    delivered.run("mp-pending", 1, "pending_change", scheduled);
-
-    db.exec(readFileSync(join(migrationsDir, "0275_slopbot_marketplace_pending_effective_at.sql"), "utf8"));
-
-    const rows = db
-      .prepare("SELECT account_id, effective_at, pending_effective_at FROM slopbot_marketplace_accounts ORDER BY account_id")
-      .all();
-    expect(rows).toEqual([
-      { account_id: 1, effective_at: active, pending_effective_at: scheduled },
-      { account_id: 2, effective_at: active, pending_effective_at: 0 },
-      { account_id: 3, effective_at: 0, pending_effective_at: scheduled },
+    await db.batch([
+      add.bind(1, "org-1", "paid_org", "free", scheduled),
+      add.bind(2, "org-2", "free", "paid_org", scheduled),
+      add.bind(3, "org-3", "paid_org", "free", scheduled),
+      add.bind(4, "org-4", "free", "none", active),
+      purchase.bind("purchase-1", 1, active),
+      purchase.bind("purchase-2", 2, active),
+    ]);
+    const after = await migrate(mf, "SLOPBOT_DB", migrationsDir, (file) => file === "0275_slopbot_marketplace_pending_effective_at.sql");
+    expect(after.map((entry) => entry.error)).toEqual([undefined]);
+    const rows = db.prepare("SELECT plan_tier, pending_plan_tier, effective_at, pending_effective_at FROM slopbot_marketplace_accounts ORDER BY account_id");
+    const read = async () => (await rows.all()).results.map((row) => [row["plan_tier"], row["pending_plan_tier"], row["effective_at"], row["pending_effective_at"]]);
+    expect(await read()).toEqual([
+      ["paid_org", "free", active, scheduled],
+      ["free", "paid_org", active, scheduled],
+      ["paid_org", "free", scheduled, scheduled],
+      ["free", "none", active, 0],
     ]);
 
-    const cancel = db
-      .prepare(
-        "UPDATE slopbot_marketplace_accounts SET pending_plan_tier = 'none', pending_effective_at = 0 WHERE account_id = 1 AND cancelled_at IS NULL AND effective_at <= ? AND pending_plan_tier = 'free'",
-      )
-      .run(cancelledBeforeSchedule);
-    expect(cancel.changes).toBe(1);
-    const upgrade = db
-      .prepare(
-        "UPDATE slopbot_marketplace_accounts SET plan_tier = 'paid_org', pending_plan_tier = 'none', pending_effective_at = 0, effective_at = ? WHERE account_id = 3 AND effective_at < ?",
-      )
-      .run(upgradedBeforeSchedule, upgradedBeforeSchedule);
-    expect(upgrade.changes).toBe(1);
+    const runtime = ManagedRuntime.make(Layer.mergeAll(d1(db), webCrypto));
+    try {
+      const send = async (accountId: number, action: string, date: string, paid: boolean) => {
+        const deliveryId = `delivery-${accountId}`;
+        const parsed = parsePurchase(accountId, {
+          action,
+          effective_date: date,
+          marketplace_purchase: {
+            account: { id: accountId, login: `org-${accountId}`, type: "Organization" },
+            plan: paid
+              ? { id: 102, name: "Organization Gate", monthly_price_in_cents: 4900, yearly_price_in_cents: 49000 }
+              : { id: 101, name: "Free", monthly_price_in_cents: 0, yearly_price_in_cents: 0 },
+          },
+        });
+        await runtime.runPromise(deliverPurchase({ ...parsed, accountId, deliveryId }, [{ deliveryId, number: accountId }]));
+      };
+      await send(1, "pending_change_cancelled", "2027-02-01T00:00:00Z", true);
+      await send(2, "changed", "2027-01-20T00:00:00Z", true);
+      await send(3, "purchased", "2027-01-02T00:00:00Z", false);
+      expect(await read()).toEqual([
+        ["paid_org", "none", active, 0],
+        ["paid_org", "none", Date.parse("2027-01-20T00:00:00Z") / 1000, 0],
+        ["paid_org", "free", scheduled, scheduled],
+        ["free", "none", active, 0],
+      ]);
+    } finally {
+      await runtime.dispose();
+    }
   } finally {
-    db.close();
+    await mf.dispose();
   }
-});
+}, 180_000);

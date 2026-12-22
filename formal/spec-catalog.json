@@ -43081,7 +43081,7 @@
     },
     {
       "path": "spec/slopbot/marketplace.md",
-      "sha256": "b5d2a96a3575e3d61351987b6899f6a1cf9404e0d5e623bcb4a54ff51a863bd8",
+      "sha256": "16d2b7c0fa5ded9834ff2dba2fa3bd1a7bd16342fc31e977314e4df49797d866",
       "module": "slopbot__marketplace",
       "stories": [
         {
@@ -43131,7 +43131,7 @@
             "lawOlderPurchaseIgnored",
             "lawTieCancelWins",
             "lawPendingChangeKeepsActivePlan",
-            "lawPendingCancellationNamesRecordedPlan",
+            "lawPendingCancellationMatchesSchedule",
             "lawOtherPurchaseActionChangesNothing",
             "sometimesFreeActive",
             "sometimesPaidOrgActive",

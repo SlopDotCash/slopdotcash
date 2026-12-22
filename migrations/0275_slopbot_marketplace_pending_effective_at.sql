@@ -11,6 +11,6 @@ UPDATE slopbot_marketplace_accounts
     FROM slopbot_marketplace_deliveries AS d
     WHERE d.account_id = slopbot_marketplace_accounts.account_id
       AND d.action IN ('purchased', 'changed')
-      AND d.effective_at < slopbot_marketplace_accounts.pending_effective_at
-  ), 0)
+      AND d.effective_at <= slopbot_marketplace_accounts.pending_effective_at
+  ), effective_at)
   WHERE pending_plan_tier <> 'none';
