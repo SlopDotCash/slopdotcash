@@ -130,8 +130,11 @@ const severityTones: Readonly<Record<string, Tone>> = {
 export type RecoveryParty = "Reporter" | "Payer" | "Slop review";
 
 /** @throws {never} */
+const recorded = (value: string | undefined): string => (value ?? "").trim().toLowerCase();
+
 export function caseLabel<T>(labels: Readonly<Record<string, T>>, key: string): T | undefined {
-  return Object.hasOwn(labels, key) ? labels[key] : undefined;
+  const wanted = recorded(key);
+  return Object.hasOwn(labels, wanted) ? labels[wanted] : undefined;
 }
 
 /** @throws {never} */
@@ -151,39 +154,39 @@ export function caseTitle(record: Pick<SecurityCase, "id" | "advisory">): string
 
 /** @throws {never} */
 export function receiptPresentation(state: string): Presentation {
-  return badge(caseLabel(receiptLabels, state) ?? state, caseLabel(receiptTones, state) ?? "Neutral");
+  return badge(caseLabel(receiptLabels, state) ?? state.trim(), caseLabel(receiptTones, state) ?? "Neutral");
 }
 
 /** @throws {never} */
 export function ownerResponsePresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource" | "receiptState">): Presentation {
-  if (record.submissionState === "claimed" || record.submissionState === "link-rejected") return submissionPresentation(record);
+  if (recorded(record.submissionState) === "claimed" || recorded(record.submissionState) === "link-rejected") return submissionPresentation(record);
   return receiptPresentation(record.receiptState ?? "");
 }
 
 /** @throws {never} */
 export function submissionPresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource">): Presentation {
-  if (record.receivedAtSource === "slop-received") return badge("Slop received", record.submissionState === "verified" ? "Positive" : "Caution", "Check");
-  const [label, tone] = caseLabel(submissionLabels, record.submissionState) ?? [record.submissionState, "Neutral"];
+  if (recorded(record.receivedAtSource) === "slop-received") return badge("Slop received", recorded(record.submissionState) === "verified" ? "Positive" : "Caution", "Check");
+  const [label, tone] = caseLabel(submissionLabels, record.submissionState) ?? [record.submissionState.trim(), "Neutral"];
   return badge(label, tone, tone === "Positive" ? "Check" : "Clock");
 }
 
 /** @throws {never} */
 export function listPresentation(record: SecurityCase): Presentation {
   const submission = caseLabel(submissionLabels, record.submissionState);
-  if ((record.submissionState === "claimed" || record.submissionState === "link-rejected") && submission !== undefined) return badge(submission[0], submission[1]);
-  if (record.receiptState) return receiptPresentation(record.receiptState);
-  return badge(caseLabel(submissionLabels, record.submissionState)?.[0] ?? record.submissionState, "Neutral");
+  if ((recorded(record.submissionState) === "claimed" || recorded(record.submissionState) === "link-rejected") && submission !== undefined) return badge(submission[0], submission[1]);
+  if (record.receiptState?.trim()) return receiptPresentation(record.receiptState);
+  return badge(caseLabel(submissionLabels, record.submissionState)?.[0] ?? record.submissionState.trim(), "Neutral");
 }
 
 /** @throws {never} */
 export function relatedPartyPresentation(review: string): Presentation {
-  const [label, tone] = caseLabel(relatedPartyLabels, review) ?? [review, "Neutral"];
+  const [label, tone] = caseLabel(relatedPartyLabels, review) ?? [review.trim(), "Neutral"];
   return badge(label, tone);
 }
 
 /** @throws {never} */
 export function severityPresentation(severity: string): Presentation {
-  return badge(severity, caseLabel(severityTones, severity) ?? "Neutral");
+  return badge(severity.trim(), caseLabel(severityTones, severity) ?? "Neutral");
 }
 
 /** @throws {never} */
@@ -234,12 +237,13 @@ export function payoutPresentation(record: SecurityCase): Presentation {
 
 /** @throws {never} */
 export function eventLabel(kind: string): string {
-  return caseLabel(eventLabels, kind) ?? kind;
+  return caseLabel(eventLabels, kind) ?? kind.trim();
 }
 
 /** @throws {never} */
 export function eventActor(kind: string): Actor {
-  return reporterEvents.has(kind) ? "Reporter" : githubEvents.has(kind) ? "GitHub" : "Program team";
+  const wanted = recorded(kind);
+  return reporterEvents.has(wanted) ? "Reporter" : githubEvents.has(wanted) ? "GitHub" : "Program team";
 }
 
 /** @throws {never} */
@@ -280,7 +284,7 @@ export function filterOption(filter: ReportFilter, label: string, cases: Readonl
 
 /** @throws {never} */
 export function recoveryStep(mode: string): readonly [RecoveryParty | null, string] {
-  switch (mode) {
+  switch (recorded(mode)) {
     case "wallet-required":
       return ["Reporter", "Confirm wallet"];
     case "consent-required":
@@ -309,7 +313,7 @@ export function recoveryStep(mode: string): readonly [RecoveryParty | null, stri
 
 /** @throws {never} */
 export function canPay(record: SecurityCase): boolean {
-  return record.viewerRoles.includes("financial") || record.viewerRoles.includes("security-maintainer");
+  return record.viewerRoles.some((role) => recorded(role) === "financial" || recorded(role) === "security-maintainer");
 }
 
 export function sectionMessage(message: string, embedded: boolean): string {
