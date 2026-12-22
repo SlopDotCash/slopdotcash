@@ -202,7 +202,7 @@ export function checkSolanaWay(terms: FeeTerms, entry: unknown, stableMinor: str
 
 /** @throws {never} */
 export function keptToOf(terms: FeeTerms, kind: WayKind): string {
-  return kind === "slop" ? terms.burn : terms.feeWallet;
+  return kind.trim().toLowerCase() === "slop" ? terms.burn : terms.feeWallet;
 }
 
 /** @throws {never} */
