@@ -539,26 +539,60 @@ function writePackages(outDir: string, skills: readonly ValidatedSkill[]): reado
 
 async function readRegistryResponseText(response: Response): Promise<{ readonly text: string; readonly truncated: boolean }> {
   if (!response.body) return { text: "", truncated: false };
-  const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   let truncated = false;
+  // Bound the read itself with a BYOB reader capped at the remaining
+  // allowance (+1 to detect overflow), so one oversized chunk is never
+  // buffered whole before the cap applies. A body that is not a byte
+  // stream cannot take a BYOB reader; there, copy only the kept slice
+  // into a fresh buffer so the oversized chunk's backing buffer is not
+  // retained through a subarray view.
+  let byob: ReadableStreamBYOBReader | undefined;
   try {
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (size + value.length > MAX_REGISTRY_RESPONSE_BYTES) {
-      const keep = value.subarray(0, MAX_REGISTRY_RESPONSE_BYTES - size);
-      truncated = true;
-      if (keep.length > 0) chunks.push(keep);
-      await reader.cancel().catch(() => undefined);
-      break;
-    }
-    size += value.length;
-    chunks.push(value);
+    byob = response.body.getReader({ mode: "byob" });
+  } catch {
+    byob = undefined;
   }
-  } finally {
-    reader.releaseLock();
+  if (byob) {
+    try {
+      for (;;) {
+        const view = new Uint8Array(Math.min(64 * 1024, MAX_REGISTRY_RESPONSE_BYTES - size + 1));
+        const { done, value } = await byob.read(view);
+        if (done) break;
+        if (!value || value.length === 0) continue;
+        if (size + value.length > MAX_REGISTRY_RESPONSE_BYTES) {
+          const keep = value.subarray(0, MAX_REGISTRY_RESPONSE_BYTES - size);
+          truncated = true;
+          if (keep.length > 0) chunks.push(Uint8Array.from(keep));
+          await byob.cancel().catch(() => undefined);
+          break;
+        }
+        size += value.length;
+        chunks.push(value);
+      }
+    } finally {
+      byob.releaseLock();
+    }
+  } else {
+    const reader = response.body.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (size + value.length > MAX_REGISTRY_RESPONSE_BYTES) {
+          truncated = true;
+          const keepLength = MAX_REGISTRY_RESPONSE_BYTES - size;
+          if (keepLength > 0) chunks.push(Uint8Array.from(value.subarray(0, keepLength)));
+          await reader.cancel().catch(() => undefined);
+          break;
+        }
+        size += value.length;
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
   }
   return { text: new TextDecoder().decode(Buffer.concat(chunks)), truncated };
 }
