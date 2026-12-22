@@ -22,13 +22,19 @@ const unreservedTitles: Readonly<Record<UnreservedAwardState, string>> = {
 };
 
 /** @throws {never} */
+function recordedWord(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+/** @throws {never} */
 export function paymentFacts(payment: Pick<AccountPayment, "deliveryState" | "state" | "transactionId">): AwardFacts {
-  const finalized = payment.deliveryState === "paid" && payment.state === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
+  const deliveryState = recordedWord(payment.deliveryState);
+  const finalized = deliveryState === "paid" && recordedWord(payment.state) === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
   return {
     ...approved,
-    wallet: payment.deliveryState !== "needs_wallet",
-    held: payment.deliveryState === "held",
-    submitted: payment.deliveryState === "submitted" || (payment.deliveryState === "paid" && !finalized),
+    wallet: deliveryState !== "needs_wallet",
+    held: deliveryState === "held",
+    submitted: deliveryState === "submitted" || (deliveryState === "paid" && !finalized),
     exactFinality: finalized,
   };
 }
@@ -45,17 +51,24 @@ export function paymentStatus(payment: Pick<AccountPayment, "deliveryState" | "s
 /** @throws {never} */
 export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccount["wallets"]): { status: Presentation; statusTitle?: string; statusHref?: string } {
   const status = paymentStatus(payment);
-  if (payment.deliveryState !== "needs_wallet") return { status };
-  if (payment.walletAuthorization === "automatic-v1" && payment.state === "reserved" && payment.vault !== "" && isNetworkKey(payment.network)) {
-    const claim = wallets.find((wallet) => wallet.chain === payment.chain && wallet.authorized);
+  if (recordedWord(payment.deliveryState) !== "needs_wallet") return { status };
+  const chain = recordedWord(payment.chain);
+  if (recordedWord(payment.walletAuthorization) === "automatic-v1" && recordedWord(payment.state) === "reserved" && payment.vault.trim() !== "" && isNetworkKey(recordedWord(payment.network))) {
+    const claim = wallets.find((wallet) => recordedWord(wallet.chain) === chain && wallet.authorized);
     if (claim) return { status: automaticWalletPresentation(claim.publicReuse === true) };
   }
-  return { status, statusTitle: `Awaiting wallet: add or confirm your ${CHAIN_NAMES[payment.chain]} wallet`, statusHref: "/account#wallets" };
+  const chainName = Object.hasOwn(CHAIN_NAMES, chain) ? CHAIN_NAMES[chain as keyof typeof CHAIN_NAMES] : payment.chain.trim();
+  return { status, statusTitle: `Awaiting wallet: add or confirm your ${chainName} wallet`, statusHref: "/account#wallets" };
 }
 
 /** @throws {never} */
 export function awardStatus(award: Pick<AccountMonthlyAward, "state">): { readonly presentation: Presentation; readonly title: string } {
-  return { presentation: presented(unreserved[award.state]), title: unreservedTitles[award.state] };
+  const state = recordedWord(award.state);
+  const known = Object.hasOwn(unreserved, state);
+  return {
+    presentation: presented(known ? (unreserved[state as UnreservedAwardState] ?? approved) : approved),
+    title: known ? (unreservedTitles[state as UnreservedAwardState] ?? award.state.trim()) : award.state.trim(),
+  };
 }
 
 export const receivedStatus: Presentation = { tone: "Positive", icon: "Check", label: "Received" };
@@ -64,5 +77,5 @@ const cycleMonth = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "
 
 /** @throws {RangeError} */
 export function formatCycleMonth(period: string): string {
-  return cycleMonth.format(new Date(`${period}-01T00:00:00.000Z`));
+  return cycleMonth.format(new Date(`${period.trim()}-01T00:00:00.000Z`));
 }
