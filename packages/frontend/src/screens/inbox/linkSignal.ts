@@ -23,12 +23,14 @@ export function nextAddressChange(signal: AbortSignal): Promise<void> {
   });
 }
 
-const privateQuery = ["case", "submission", "intake", "points", "pointsDispute"] as const;
+const privateQuery = new Set(["case", "submission", "intake", "points", "pointsdispute"]);
 
 /** @throws {never} */
 export function withoutPrivateQuery(search: string): string {
-  const query = new URLSearchParams(search);
-  for (const key of privateQuery) query.delete(key);
+  const query = new URLSearchParams(search.trim());
+  for (const key of [...query.keys()]) {
+    if (privateQuery.has(key.trim().toLowerCase())) query.delete(key);
+  }
   const rest = query.toString();
   return rest === "" ? "" : `?${rest}`;
 }
