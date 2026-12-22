@@ -273,11 +273,509 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const qgisTable = (flags: string, names: string[]) => Object.fromEntries(names.map((name) => [name, flags]));
+
+const QGIS: Record<string, string> = Object.assign(Object.create(null), {
+  ...qgisTable("OUTPUT", [
+    "3d:tessellate", "gdal:aspect", "gdal:buffervectors", "gdal:buildvirtualraster",
+    "gdal:buildvirtualvector", "gdal:cliprasterbyextent", "gdal:cliprasterbymasklayer", "gdal:clipvectorbyextent",
+    "gdal:clipvectorbypolygon", "gdal:colorrelief", "gdal:contour", "gdal:contour_polygon",
+    "gdal:convertformat", "gdal:createcog", "gdal:dataset_identify", "gdal:dissolve",
+    "gdal:executesql", "gdal:fillnodata", "gdal:gdal2tiles", "gdal:gdal2xyz",
+    "gdal:gdalinfo", "gdal:gridaverage", "gdal:griddatametrics", "gdal:gridinversedistance",
+    "gdal:gridinversedistancenearestneighbor", "gdal:gridlinear", "gdal:gridnearestneighbor", "gdal:hillshade",
+    "gdal:merge", "gdal:nearblack", "gdal:offsetcurve", "gdal:ogrinfo",
+    "gdal:ogrinfojson", "gdal:onesidebuffer", "gdal:pansharp", "gdal:pcttorgb",
+    "gdal:pointsalonglines", "gdal:polygonize", "gdal:proximity", "gdal:rastercalculator",
+    "gdal:rasterize", "gdal:rearrange_bands", "gdal:rgbtopct", "gdal:roughness",
+    "gdal:sieve", "gdal:slope", "gdal:tileindex", "gdal:tpitopographicpositionindex",
+    "gdal:translate", "gdal:triterrainruggednessindex", "gdal:viewshed", "gdal:warpreproject",
+    "grass:i.albedo", "grass:i.aster.toar", "grass:i.atcorr", "grass:i.biomass",
+    "grass:i.cca", "grass:i.eb.eta", "grass:i.eb.hsebal01.coords", "grass:i.eb.netrad",
+    "grass:i.eb.soilheatflux", "grass:i.emissivity", "grass:i.evapo.mh", "grass:i.evapo.pm",
+    "grass:i.evapo.pt", "grass:i.evapo.time", "grass:i.ifft", "grass:i.image.mosaic",
+    "grass:i.in.spotvgt", "grass:i.landsat.acca", "grass:i.landsat.toar", "grass:i.modis.qc",
+    "grass:i.oif", "grass:i.pca", "grass:i.tasscap", "grass:i.topo.coor.ill",
+    "grass:i.topo.corr", "grass:i.vi", "grass:i.zc", "grass:m.cogo",
+    "grass:r.basins.fill", "grass:r.blend.combine", "grass:r.buffer", "grass:r.buffer.lowmem",
+    "grass:r.category", "grass:r.circle", "grass:r.clump", "grass:r.colors.stddev",
+    "grass:r.composite", "grass:r.contour", "grass:r.cross", "grass:r.fillnulls",
+    "grass:r.grow", "grass:r.horizon", "grass:r.in.lidar", "grass:r.kappa",
+    "grass:r.latlong", "grass:r.li.cwed", "grass:r.li.dominance", "grass:r.li.edgedensity",
+    "grass:r.li.mpa", "grass:r.li.mps", "grass:r.li.padcv", "grass:r.li.padrange",
+    "grass:r.li.padsd", "grass:r.li.patchdensity", "grass:r.li.patchnum", "grass:r.li.pielou",
+    "grass:r.li.renyi", "grass:r.li.richness", "grass:r.li.shannon", "grass:r.li.shape",
+    "grass:r.li.simpson", "grass:r.mapcalc.simple", "grass:r.mask.rast", "grass:r.mask.vect",
+    "grass:r.mfilter", "grass:r.mode", "grass:r.neighbors", "grass:r.null",
+    "grass:r.out.ascii", "grass:r.out.gridatb", "grass:r.out.mat", "grass:r.out.mpeg",
+    "grass:r.out.png", "grass:r.out.pov", "grass:r.out.ppm", "grass:r.out.ppm3",
+    "grass:r.out.vrml", "grass:r.out.vtk", "grass:r.out.xyz", "grass:r.param.scale",
+    "grass:r.patch", "grass:r.plane", "grass:r.profile", "grass:r.proj",
+    "grass:r.quant", "grass:r.random.cells", "grass:r.random.surface", "grass:r.reclass",
+    "grass:r.reclass.area", "grass:r.recode", "grass:r.relief", "grass:r.relief.scaling",
+    "grass:r.report", "grass:r.resamp.filter", "grass:r.resamp.interp", "grass:r.resamp.stats",
+    "grass:r.resample", "grass:r.rescale", "grass:r.rescale.eq", "grass:r.series",
+    "grass:r.series.accumulate", "grass:r.shade", "grass:r.spreadpath", "grass:r.stats.quantile.rast",
+    "grass:r.stats.zonal", "grass:r.sunmask.datetime", "grass:r.sunmask.position", "grass:r.surf.contour",
+    "grass:r.surf.fractal", "grass:r.surf.gauss", "grass:r.surf.idw", "grass:r.surf.random",
+    "grass:r.texture", "grass:r.thin", "grass:r.tile", "grass:r.to.vect",
+    "grass:r.topidx", "grass:r.topmodel", "grass:r.univar", "grass:r.uslek",
+    "grass:r.usler", "grass:r.viewshed", "grass:r.water.outlet", "grass:r.what.coords",
+    "grass:r.what.points", "grass:v.buffer", "grass:v.build.polylines", "grass:v.cluster",
+    "grass:v.decimate", "grass:v.delaunay", "grass:v.dissolve", "grass:v.drape",
+    "grass:v.edit", "grass:v.extract", "grass:v.extrude", "grass:v.hull",
+    "grass:v.in.ascii", "grass:v.in.dxf", "grass:v.in.e00", "grass:v.in.geonames",
+    "grass:v.in.lidar", "grass:v.in.lines", "grass:v.in.mapgen", "grass:v.in.wfs",
+    "grass:v.kcv", "grass:v.kernel.rast", "grass:v.kernel.vector", "grass:v.lidar.edgedetection",
+    "grass:v.lidar.growing", "grass:v.neighbors", "grass:v.net", "grass:v.net.alloc",
+    "grass:v.net.allpairs", "grass:v.net.bridge", "grass:v.net.centrality", "grass:v.net.connectivity",
+    "grass:v.net.distance", "grass:v.net.iso", "grass:v.net.nreport", "grass:v.net.path",
+    "grass:v.net.spanningtree", "grass:v.net.steiner", "grass:v.net.timetable", "grass:v.net.visibility",
+    "grass:v.out.ascii", "grass:v.out.dxf", "grass:v.out.pov", "grass:v.out.svg",
+    "grass:v.out.vtk", "grass:v.overlay", "grass:v.pack", "grass:v.parallel",
+    "grass:v.perturb", "grass:v.proj", "grass:v.qcount", "grass:v.random",
+    "grass:v.rast.stats", "grass:v.reclass", "grass:v.sample", "grass:v.segment",
+    "grass:v.select", "grass:v.split", "grass:v.surf.idw", "grass:v.to.3d",
+    "grass:v.to.lines", "grass:v.to.points", "grass:v.to.rast", "grass:v.transform",
+    "grass:v.type", "grass:v.vect.stats", "grass:v.voronoi", "grass:v.voronoi.skeleton",
+    "grass:v.what.rast", "grass:v.what.vect", "native:addautoincrementalfield", "native:addfieldtoattributestable",
+    "native:addxyfields", "native:affinetransform", "native:aggregate", "native:alignsingleraster",
+    "native:angletonearest", "native:antimeridiansplit", "native:approximatemedialaxis", "native:arrayoffsetlines",
+    "native:arraytranslatedfeatures", "native:aspect", "native:assignprojection", "native:atlaslayouttopdf",
+    "native:b3dmtogltf", "native:batchnominatimgeocoder", "native:bookmarkstolayer", "native:boundary",
+    "native:boundingboxes", "native:buffer", "native:bufferbym", "native:calculatevectoroverlaps",
+    "native:cellstackpercentile", "native:cellstackpercentrankfromrasterlayer", "native:cellstackpercentrankfromvalue", "native:cellstatistics",
+    "native:centroids", "native:climbalongline", "native:clip", "native:collect",
+    "native:combinestyles", "native:concavehull", "native:concavehullbyfeature", "native:convertgeometrytype",
+    "native:convertgpsdata", "native:convertgpxfeaturetype", "native:converttocurves", "native:convexhull",
+    "native:countpointsinpolygon", "native:coverageclean", "native:coverageedges", "native:coveragesimplify",
+    "native:coverageunion", "native:createconstantrasterlayer", "native:creategrid", "native:createpointslayerfromtable",
+    "native:createrandombinomialrasterlayer", "native:createrandomexponentialrasterlayer", "native:createrandomgammarasterlayer", "native:createrandomgeometricrasterlayer",
+    "native:createrandomnegativebinomialrasterlayer", "native:createrandomnormalrasterlayer", "native:createrandompoissonrasterlayer", "native:createrandomuniformrasterlayer",
+    "native:dbscanclustering", "native:delaunaytriangulation", "native:deletecolumn", "native:deleteholes",
+    "native:densifygeometries", "native:densifygeometriesgivenaninterval", "native:difference", "native:dissolve",
+    "native:distancematrix", "native:downloadgpsdata", "native:downloadvectortiles", "native:dropgeometries",
+    "native:dropmzvalues", "native:dxfexport", "native:equaltofrequency", "native:executesql",
+    "native:explodehstorefield", "native:explodelines", "native:exportaddgeometrycolumns", "native:exportlayermetadata",
+    "native:exportlayersinformation", "native:exportmeshedges", "native:exportmeshfaces", "native:exportmeshongrid",
+    "native:exportmeshvertices", "native:exporttospreadsheet", "native:extendlines", "native:extenttolayer",
+    "native:extractbyextent", "native:extractbylocation", "native:extractlabels", "native:extractmvalues",
+    "native:extractnetworkendpoints", "native:extractspecificvertices", "native:extractvertices", "native:extractwithindistance",
+    "native:extractzvalues", "native:extrude", "native:fieldcalculator", "native:filedownloader",
+    "native:fillnodata", "native:filterverticesbym", "native:filterverticesbyz", "native:findprojection",
+    "native:fixgeometries", "native:flattenrelationships", "native:flowconnectivity", "native:flowdirection",
+    "native:forceccw", "native:forcecw", "native:forcerhr", "native:fuzzifyrastergaussianmembership",
+    "native:fuzzifyrasterlargemembership", "native:fuzzifyrasterlinearmembership", "native:fuzzifyrasternearmembership", "native:fuzzifyrasterpowermembership",
+    "native:fuzzifyrastersmallmembership", "native:generateelevationprofileimage", "native:generatepointspixelcentroidsinsidepolygons", "native:geometrybyexpression",
+    "native:globaltpsinterpolation", "native:greaterthanfrequency", "native:heatmapkerneldensityestimation", "native:highestpositioninrasterstack",
+    "native:hillshade", "native:httprequest", "native:hublines", "native:idwinterpolation",
+    "native:interpolatepoint", "native:intersection", "native:joinbylocationsummary", "native:keepnbiggestparts",
+    "native:kmeansclustering", "native:lessthanfrequency", "native:linedensity", "native:lineintersections",
+    "native:linestopolygons", "native:linesubstring", "native:localtpsinterpolation", "native:lowestpositioninrasterstack",
+    "native:meancoordinates", "native:mergelines", "native:mergevectorlayers", "native:meshexportcrosssection",
+    "native:meshexporttimeseries", "native:minimumboundinggeometry", "native:minimumenclosingcircle", "native:modelerrastercalc",
+    "native:multidifference", "native:multiintersection", "native:multiparttosingleparts", "native:multiringconstantbuffer",
+    "native:multiunion", "native:offsetline", "native:orderbyexpression", "native:orientedminimumboundingbox",
+    "native:orthogonalize", "native:package", "native:pixelstopoints", "native:pixelstopolygons",
+    "native:pointonsurface", "native:pointsalonglines", "native:pointtolayer", "native:poleofinaccessibility",
+    "native:polygonfromlayerextent", "native:polygonize", "native:polygonstolines", "native:printlayoutmapextenttolayer",
+    "native:printlayouttoimage", "native:printlayouttopdf", "native:projectpointcartesian", "native:promotetomulti",
+    "native:randomextract", "native:randomextractwithinsubsets", "native:randompointsinextent", "native:randompointsinlayerbounds",
+    "native:randompointsinpolygons", "native:randompointsonlines", "native:rasterbooleanand", "native:rastercalc",
+    "native:rastercellindex", "native:rasterfeaturepreservingsmoothing", "native:rastergaussianblur", "native:rasterize",
+    "native:rasterlogicalor", "native:rasterminmax", "native:rasterrank", "native:rastersampling",
+    "native:reclassifybylayer", "native:reclassifybytable", "native:rectanglesovalsdiamonds", "native:refactorfields",
+    "native:removeduplicatevertices", "native:removepartsbyarea", "native:removepartsbylength", "native:renametablefield",
+    "native:reprojectlayer", "native:rescaleraster", "native:retainfields", "native:reverselinedirection",
+    "native:rotatefeatures", "native:roundness", "native:roundrastervalues", "native:ruggednessindex",
+    "native:savefeatures", "native:savelog", "native:saveselectedfeatures", "native:segmentizebymaxangle",
+    "native:segmentizebymaxdistance", "native:setmfromraster", "native:setmvalue", "native:setzfromraster",
+    "native:setzvalue", "native:shortestline", "native:shortestpathpointtopoint", "native:simplifygeometries",
+    "native:singlesidedbuffer", "native:slope", "native:smoothgeometry", "native:snapgeometries",
+    "native:snappointstogrid", "native:splitfeaturesbycharacter", "native:splitlinesbylength", "native:splitvectorlayer",
+    "native:splitwithlines", "native:statisticsbycategories", "native:stdbscanclustering", "native:strahlerorderfromdem",
+    "native:strahlerorderfromflowdirection", "native:stylefromproject", "native:subdivide", "native:sumlinelengths",
+    "native:surfacetopolygon", "native:swapxy", "native:symmetricaldifference", "native:taperedbuffer",
+    "native:texttofloat", "native:tightconcavehullofpolygons", "native:topologicalcoloring", "native:totalcurvature",
+    "native:transect", "native:transectfixeddistance", "native:translategeometry", "native:union",
+    "native:upslopeareafromlayer", "native:upslopeareafrompoint", "native:voronoipolygons", "native:wedgebuffers",
+    "native:writevectortiles_mbtiles", "native:zonalhistogram", "native:zonalminmaxpoint", "native:zonalstatisticsfb",
+    "pdal:assignprojection", "pdal:boundary", "pdal:classifyground", "pdal:clip",
+    "pdal:compare", "pdal:convertformat", "pdal:createcopc", "pdal:density",
+    "pdal:exportraster", "pdal:exportrastertin", "pdal:exportvector", "pdal:filter",
+    "pdal:filternoiseradius", "pdal:filternoisestatistical", "pdal:heightabovegroundbynearestneighbor", "pdal:heightabovegroundtriangulation",
+    "pdal:info", "pdal:merge", "pdal:reproject", "pdal:thinbydecimate",
+    "pdal:thinbyradius", "pdal:tile", "pdal:transformpointcloud", "pdal:virtualpointcloud",
+    "qgis:advancedpythonfieldcalculator", "qgis:barplot", "qgis:boxplot", "qgis:buildvirtualvector",
+    "qgis:distancetonearesthublinetohub", "qgis:distancetonearesthubpoints", "qgis:eliminateselectedpolygons", "qgis:generatepointspixelcentroidsalongline",
+    "qgis:knearestconcavehull", "qgis:meanandstandarddeviationplot", "qgis:pointsdisplacement", "qgis:polarplot",
+    "qgis:randompointsalongline", "qgis:randompointsinsidepolygons", "qgis:rastercalculator", "qgis:rasterlayerhistogram",
+    "qgis:rectanglesovalsdiamondsfixed", "qgis:rectanglesovalsdiamondsvariable", "qgis:regularpoints", "qgis:scatter3dplot",
+    "qgis:variabledistancebuffer", "qgis:vectorlayerhistogram", "qgis:vectorlayerscatterplot",
+  ]),
+  ...qgisTable("HTML", [
+    "grass:g.extension.list", "grass:g.version", "grass:r.category.out", "grass:r.coin",
+    "grass:r.covar", "grass:r.describe", "grass:r.distance", "grass:r.horizon.height",
+    "grass:r.in.lidar.info", "grass:r.info", "grass:r.regression.line", "grass:r.stats",
+    "grass:r.surf.area", "grass:r.tileset", "grass:r.transect", "grass:r.what.color",
+    "grass:v.class", "grass:v.info", "grass:v.net.report", "grass:v.normal",
+    "grass:v.report", "grass:v.univar",
+  ]),
+  ...qgisTable("ERRORS OUTPUT", [
+    "native:checkgeometryarea", "native:checkgeometrycontained", "native:checkgeometrydangle", "native:checkgeometrydegeneratepolygon",
+    "native:checkgeometryduplicate", "native:checkgeometryduplicatenodes", "native:checkgeometryfollowboundaries", "native:checkgeometryhole",
+    "native:checkgeometrylineintersection", "native:checkgeometrylinelayerintersection", "native:checkgeometrymissingvertex", "native:checkgeometrymultipart",
+    "native:checkgeometryoverlap", "native:checkgeometrysegmentlength", "native:checkgeometryselfcontact", "native:checkgeometryselfintersection",
+    "native:checkgeometrysliverpolygon",
+  ]),
+  ...qgisTable("OUTPUT_TXT", [
+    "grass:r.li.cwed.ascii", "grass:r.li.dominance.ascii", "grass:r.li.edgedensity.ascii", "grass:r.li.mpa.ascii",
+    "grass:r.li.mps.ascii", "grass:r.li.padcv.ascii", "grass:r.li.padrange.ascii", "grass:r.li.padsd.ascii",
+    "grass:r.li.patchdensity.ascii", "grass:r.li.patchnum.ascii", "grass:r.li.pielou.ascii", "grass:r.li.renyi.ascii",
+    "grass:r.li.richness.ascii", "grass:r.li.shannon.ascii", "grass:r.li.shape.ascii", "grass:r.li.simpson.ascii",
+  ]),
+  ...qgisTable("OUTPUT REPORT", [
+    "native:fixgeometryangle", "native:fixgeometryarea", "native:fixgeometrydeletefeatures", "native:fixgeometryduplicatenodes",
+    "native:fixgeometrygap", "native:fixgeometryhole", "native:fixgeometrymissingvertex", "native:fixgeometrymultipart",
+    "native:fixgeometryoverlap", "native:fixgeometryselfintersection",
+  ]),
+  ...qgisTable("FILE", [
+    "grass:r.quantile", "grass:r.quantile.plain", "grass:r.stats.quantile.out", "grass:v.db.select",
+  ]),
+  ...qgisTable("BLUE GREEN RED", [
+    "grass:i.his.rgb", "grass:r.his", "grass:r.rgb",
+  ]),
+  ...qgisTable("ERRORS", [
+    "native:checkgeometryangle", "native:checkgeometrypointcoveredbyline", "native:checkgeometrypointinpolygon",
+  ]),
+  ...qgisTable("NON_MATCHING OUTPUT", [
+    "native:joinattributesbylocation", "native:joinattributestable", "native:joinbynearest",
+  ]),
+  ...qgisTable("OUTDIR OUTPUT", [
+    "grass:r.walk.coords", "grass:r.walk.points", "grass:r.walk.rast",
+  ]),
+  ...qgisTable("BASINS CHANNELS JUNCTIONS", [
+    "native:channelnetworkfromdem", "native:channelnetworkfromflowdirandorder",
+  ]),
+  ...qgisTable("BLUEOUTPUT GREENOUTPUT REDOUTPUT", [
+    "grass:i.colors.enhance", "grass:i.pansharpen",
+  ]),
+  ...qgisTable("DUPLICATES OUTPUT", [
+    "native:deleteduplicategeometries", "native:removeduplicatesbyattribute",
+  ]),
+  ...qgisTable("ERROR OUTPUT", [
+    "grass:v.clean", "grass:v.generalize",
+  ]),
+  ...qgisTable("FAIL_OUTPUT OUTPUT", [
+    "native:extractbyattribute", "native:extractbyexpression",
+  ]),
+  ...qgisTable("FOLDER", [
+    "native:atlaslayouttoimage", "native:extractbinary",
+  ]),
+  ...qgisTable("GOODNESS OUTPUT", [
+    "grass:i.segment", "grass:i.smap",
+  ]),
+  ...qgisTable("OUTPUT OUTPUT_HTML_FILE", [
+    "native:basicstatisticsforfields", "native:listuniquevalues",
+  ]),
+  ...qgisTable("OUTPUT OUTPUT_NON_ROUTABLE", [
+    "native:shortestpathlayertopoint", "native:shortestpathpointtolayer",
+  ]),
+  ...qgisTable("OUTPUT_DIR", [
+    "grass:r.colors", "grass:r.series.interp",
+  ]),
+  ...qgisTable("OUTPUT_FILE", [
+    "native:tilesxyzgpkg", "native:tilesxyzmbtiles",
+  ]),
+  ...qgisTable("OUTPUT_HTML_FILE", [
+    "native:nearestneighbouranalysis", "native:rasterlayerstatistics",
+  ]),
+  ...qgisTable("OUTPUT_HTML_FILE OUTPUT_TABLE", [
+    "native:rasterlayeruniquevaluesreport", "native:rastersurfacevolume",
+  ]),
+  ...qgisTable("OUTPUT_LINES OUTPUT_POLYGONS", [
+    "native:gltftovector", "native:meshcontours",
+  ]),
+  ...qgisTable("RASTER VECTOR", [
+    "grass:r.random", "native:filterlayersbytype",
+  ]),
+  ...qgisTable("RASTER_PATH VECTOR_PATH", [
+    "grass:r.path", "grass:r.path.coordinate.txt",
+  ]),
+  ...qgisTable("SIGNATUREFILE", [
+    "grass:i.gensig", "grass:i.gensigset",
+  ]),
+  ...qgisTable("ACCUMULATION BASIN DRAINAGE HALF_BASIN LENGTH_SLOPE SLOPE_STEEPNESS SPI STREAM TCI", [
+    "grass:r.watershed",
+  ]),
+  ...qgisTable("ACCUMULATION DIRECTION FILLED STATS SWATERSHED TCI", [
+    "grass:r.terraflow",
+  ]),
+  ...qgisTable("ADDED CHANGED DELETED UNCHANGED", [
+    "native:detectvectorchanges",
+  ]),
+  ...qgisTable("AREAS DIRECTION OUTPUT", [
+    "grass:r.fill.dir",
+  ]),
+  ...qgisTable("ASPECT DEVIATIONS ELEVATION MCURVATURE OVERWIN PCURVATURE SLOPE TCURVATURE TREESEG", [
+    "grass:v.surf.rst",
+  ]),
+  ...qgisTable("ASPECT DX DXX DXY DY DYY PCURVATURE SLOPE TCURVATURE", [
+    "grass:r.slope.aspect",
+  ]),
+  ...qgisTable("ASPECT ELEVATION MCURVATURE PCURVATURE SLOPE TCURVATURE", [
+    "grass:r.resamp.rst",
+  ]),
+  ...qgisTable("AZIMUTH ELEVATION SUNHOUR", [
+    "grass:r.sunhours",
+  ]),
+  ...qgisTable("BASE_ROS DIRECTION_ROS MAX_ROS SPOTTING_DISTANCE", [
+    "grass:r.ros",
+  ]),
+  ...qgisTable("BBOX OUTPUT", [
+    "grass:v.patch",
+  ]),
+  ...qgisTable("BEAM_RAD DIFF_RAD GLOB_RAD INCIDOUT REFL_RAD", [
+    "grass:r.sun.incidout",
+  ]),
+  ...qgisTable("BEAM_RAD DIFF_RAD GLOB_RAD INSOL_TIME REFL_RAD", [
+    "grass:r.sun.insoltime",
+  ]),
+  ...qgisTable("BUDGET OUTPUT VX VY", [
+    "grass:r.gwflow",
+  ]),
+  ...qgisTable("CENTROIDS", [
+    "grass:r.volume",
+  ]),
+  ...qgisTable("CUT OUTPUT", [
+    "grass:v.net.flow",
+  ]),
+  ...qgisTable("CVDEV", [
+    "grass:v.surf.rst.cvdev",
+  ]),
+  ...qgisTable("DEPTH DISCHARGE ERROR LOGFILE WALKERS_OUTPUT", [
+    "grass:r.sim.water",
+  ]),
+  ...qgisTable("DIRECTION STREAM_RASTER STREAM_VECTOR", [
+    "grass:r.stream.extract",
+  ]),
+  ...qgisTable("DISTANCE VALUE", [
+    "grass:r.grow.distance",
+  ]),
+  ...qgisTable("DRAIN OUTPUT", [
+    "grass:r.drain",
+  ]),
+  ...qgisTable("EROSION_DEPOSITION LOGFILE SEDIMENT_CONCENTRATION SEDIMENT_FLUX TLIMIT_EROSION_DEPOSITION TRANSPORT_CAPACITY WALKERS_OUTPUT", [
+    "grass:r.sim.sediment",
+  ]),
+  ...qgisTable("ERROR", [
+    "grass:v.build.check",
+  ]),
+  ...qgisTable("ERRORS NEIGHBORS OUTPUT", [
+    "native:checkgeometrygap",
+  ]),
+  ...qgisTable("ERROR_OUTPUT INVALID_OUTPUT VALID_OUTPUT", [
+    "native:checkvalidity",
+  ]),
+  ...qgisTable("ESTIMATES HTML RESIDUALS", [
+    "grass:r.regression.multi",
+  ]),
+  ...qgisTable("EVAPORATIVEFRACTION SOILMOISTURE", [
+    "grass:i.eb.evapfr",
+  ]),
+  ...qgisTable("FLOWACCUMULATION FLOWLENGTH FLOWLINE", [
+    "grass:r.flow",
+  ]),
+  ...qgisTable("FORMS", [
+    "grass:r.geomorphon",
+  ]),
+  ...qgisTable("FREQUENCY_DISTRIBUTION OUTPUT", [
+    "native:relief",
+  ]),
+  ...qgisTable("FROM_OUTPUT OUTPUT", [
+    "grass:v.distance",
+  ]),
+  ...qgisTable("GRID OUTPUT", [
+    "grass:r.resamp.bspline",
+  ]),
+  ...qgisTable("GROUP", [
+    "grass:i.group",
+  ]),
+  ...qgisTable("HUE INTENSITY SATURATION", [
+    "grass:i.rgb.his",
+  ]),
+  ...qgisTable("IMAGINARY REAL", [
+    "grass:i.fft",
+  ]),
+  ...qgisTable("INVALID OUTPUT", [
+    "native:importphotos",
+  ]),
+  ...qgisTable("INVALID_EDGES", [
+    "native:coveragevalidate",
+  ]),
+  ...qgisTable("LAKE", [
+    "grass:r.lake",
+  ]),
+  ...qgisTable("LINES NO_GEOMETRY POINTS POLYGONS", [
+    "native:filterbygeometry",
+  ]),
+  ...qgisTable("MAP", [
+    "grass:v.mkgrid",
+  ]),
+  ...qgisTable("NEAREST OUTDIR OUTPUT", [
+    "grass:r.cost",
+  ]),
+  ...qgisTable("NON_MATCHING_CATEGORIES NON_MATCHING_SYMBOLS", [
+    "native:categorizeusingstyle",
+  ]),
+  ...qgisTable("NULL_OUTPUT OUTPUT", [
+    "native:removenullgeometries",
+  ]),
+  ...qgisTable("OUTLIER OUTPUT", [
+    "grass:v.outlier",
+  ]),
+  ...qgisTable("OUTPUT OUTPUT_CSV", [
+    "gdal:retile",
+  ]),
+  ...qgisTable("OUTPUT OUTPUT_DIRECTORY", [
+    "native:hypsometriccurves",
+  ]),
+  ...qgisTable("OUTPUT OUTPUT_LINES", [
+    "native:serviceareafrompoint",
+  ]),
+  ...qgisTable("OUTPUT OUTPUT_LINES OUTPUT_NON_ROUTABLE", [
+    "native:serviceareafromlayer",
+  ]),
+  ...qgisTable("OUTPUT OUTPUT_POINT", [
+    "grass:v.net.components",
+  ]),
+  ...qgisTable("OUTPUT OUTPUT_TEXT_DIR", [
+    "native:pointstopath",
+  ]),
+  ...qgisTable("OUTPUT POINTS", [
+    "grass:r.carve",
+  ]),
+  ...qgisTable("OUTPUT RASTER_OUTPUT", [
+    "grass:v.surf.bspline",
+  ]),
+  ...qgisTable("OUTPUT REJECT", [
+    "grass:i.maxlik",
+  ]),
+  ...qgisTable("OUTPUT RMSFILE", [
+    "grass:v.rectify",
+  ]),
+  ...qgisTable("OUTPUT SEQUENCE", [
+    "grass:v.net.salesman",
+  ]),
+  ...qgisTable("OUTPUT SUMMARY_OUTPUT", [
+    "native:adduniquevalueindexfield",
+  ]),
+  ...qgisTable("OUTPUT TERRAIN", [
+    "grass:v.lidar.correction",
+  ]),
+  ...qgisTable("OUTPUT TRIANGULATION", [
+    "native:tininterpolation",
+  ]),
+  ...qgisTable("OUTPUT UNCERTAINTY", [
+    "grass:r.fill.stats",
+  ]),
+  ...qgisTable("OUTPUT VX VY", [
+    "grass:r.solute.transport",
+  ]),
+  ...qgisTable("OUTPUT X_OUTPUT Y_OUTPUT", [
+    "grass:r.spread",
+  ]),
+  ...qgisTable("OUTPUT_BLUE OUTPUT_GREEN OUTPUT_RED", [
+    "grass:r.blend.rgb",
+  ]),
+  ...qgisTable("OUTPUT_DIRECTORY", [
+    "native:writevectortiles_xyz",
+  ]),
+  ...qgisTable("OUTPUT_DIRECTORY OUTPUT_HTML", [
+    "native:tilesxyzdirectory",
+  ]),
+  ...qgisTable("OUTPUT_FILLED_DEM OUTPUT_FLOW_DIRECTIONS OUTPUT_WATERSHED_BASINS", [
+    "native:fillsinkswangliu",
+  ]),
+  ...qgisTable("OUTPUT_FOLDER", [
+    "native:atlaslayouttomultiplepdf",
+  ]),
+  ...qgisTable("OUTPUT_GROUND OUTPUT_NONGROUND", [
+    "native:dtmslopebasedfilter",
+  ]),
+  ...qgisTable("OUTPUT_INVALID_NETWORK OUTPUT_INVALID_NODES", [
+    "native:validatenetwork",
+  ]),
+  ...qgisTable("OUTPUT_LINES OUTPUT_POINTS", [
+    "native:distancetonearesthub",
+  ]),
+  ...qgisTable("OUTPUT_MESH", [
+    "native:tinmeshcreation",
+  ]),
+  ...qgisTable("OUTPUT_TABLE", [
+    "native:rasterlayerzonalstats",
+  ]),
+  ...qgisTable("OUTTOPIDXSTATS", [
+    "grass:r.topmodel.topidxstats",
+  ]),
+  ...qgisTable("PATH", [
+    "native:createdirectory",
+  ]),
+  ...qgisTable("REPORTFILE SIGNATUREFILE", [
+    "grass:i.cluster",
+  ]),
+  ...qgisTable("ROUTPUT", [
+    "grass:r.statistics",
+  ]),
+  ...qgisTable("RULES", [
+    "grass:r.colors.out",
+  ]),
+});
+
+const qgisLiteral = (target: string | undefined): target is string =>
+  !!target && !/[$`*?{}\[\]]/.test(target) && target !== "-" && target !== "/dev/null" && target !== "TEMPORARY_OUTPUT" && !/^[a-z][a-z0-9+.-]*:/i.test(target);
+
+function qgisWrites(words: string[]): string[] {
+  if (!/^qgis_process(\.exe)?$/i.test(words[0] ?? "")) return [];
+  const args = words.slice(1);
+  let noPython = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    if (arg === "--json" || arg === "--verbose") { args.splice(i--, 1); continue; }
+    if (arg === "--no-python" || arg === "--skip-loading-plugins") { noPython = true; args.splice(i--, 1); continue; }
+    if (arg === "--profile" || arg === "--profiles-path" || arg === "-S") { args.splice(i, 2); i--; continue; }
+  }
+  if (args[0] !== "run" || !args[1]) return [];
+  const algorithm = args[1];
+  if (noPython && /^(?:gdal|qgis|grass):/.test(algorithm)) return [];
+  const spec = QGIS[algorithm];
+  if (!spec) return [];
+  const out = new Set(spec.split(" "));
+  const targets: string[] = [];
+  let afterSeparator = false;
+  for (const raw of args.slice(2)) {
+    if (!afterSeparator && raw === "--") { afterSeparator = true; continue; }
+    if (!afterSeparator && raw === "-") return [];
+    const arg = !afterSeparator && raw.startsWith("--") ? raw.slice(2) : raw;
+    const eq = arg.indexOf("=");
+    if (eq === -1) { if (!afterSeparator) return []; continue; }
+    const key = arg.slice(0, eq).toUpperCase();
+    if (!out.has(key)) continue;
+    let value = arg.slice(eq + 1);
+    if (/^file:\/\//i.test(value)) value = value.replace(/^file:\/\//i, "");
+    value = value.split("|")[0]!;
+    if (qgisLiteral(value)) targets.push(value.replace(/^~(?=$|\/)/, os.homedir()));
+  }
+  return [...new Set(targets)];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...qgisWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
