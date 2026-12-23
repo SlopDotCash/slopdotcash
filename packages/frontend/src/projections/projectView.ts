@@ -402,8 +402,8 @@ function usageOf(events: ReadonlyArray<ScoreEvent>, runs: ReadonlyArray<UniqueRu
     if (first === undefined) continue;
     relevantTokens += tokens;
     relevantRunCount += 1;
-    if (run.receipt.usage.confidence === "exact") exact += 1;
-    if (run.receipt.usage.confidence === "bounded") bounded += 1;
+    if (run.receipt.usage.confidence.trim().toLowerCase() === "exact") exact += 1;
+    if (run.receipt.usage.confidence.trim().toLowerCase() === "bounded") bounded += 1;
     credited.set(first.source.id, Math.min(maxCreditedTokensPerOutcome, (credited.get(first.source.id) ?? 0) + tokens));
   }
   return {
