@@ -21,3 +21,20 @@ export const contributionLabels: Readonly<Record<ContributionField, Contribution
   closurePolicy: { label: "Closure policy", hint: "When maintainers close or decline a pull request." },
   maintainerNotes: { label: "Maintainer notes", hint: "Anything else contributors should know." },
 };
+
+const recordedField = (field: string): string => field.trim().toLowerCase().replace(/[ _-]/gu, "");
+const fieldsByRecordedName: Readonly<Record<string, ContributionField>> = Object.fromEntries(
+  (Object.keys(contributionLabels) as ContributionField[]).map((field) => [recordedField(field), field]),
+);
+
+/** @throws {never} */
+export function contributionLabel(field: string): ContributionLabel | undefined {
+  const recorded = fieldsByRecordedName[recordedField(field)];
+  return recorded === undefined ? undefined : contributionLabels[recorded];
+}
+
+/** @throws {never} */
+export function isSkillRuleField(field: string): boolean {
+  const recorded = fieldsByRecordedName[recordedField(field)];
+  return recorded !== undefined && recorded !== "approvedScope";
+}
