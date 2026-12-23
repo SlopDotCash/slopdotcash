@@ -66,6 +66,16 @@ describe("shellWrites copy and move destinations", () => {
     expect(shellWrites("cp -t gen --no-target-directory a.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
     expect(shellWrites("cp -- -draft.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
     expect(shellWrites("cd gen && cp ../draft.ts f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    // --sparse=WHEN takes a required value, given as the next word or abbreviated.
+    expect(shellWrites("cp --sparse always a.ts lemmascript.json", "/repo")).toEqual(["/repo/lemmascript.json"]);
+    expect(shellWrites("cp --spa always a.ts lemmascript.json", "/repo")).toEqual(["/repo/lemmascript.json"]);
+    expect(shellWrites("cp --sparse=always a.ts lemmascript.json", "/repo")).toEqual(["/repo/lemmascript.json"]);
+    // --parents keeps the source's full path under the destination directory.
+    expect(shellWrites("cp --parents a/b.ts gen/", "/repo")).toEqual(["/repo/gen/a/b.ts"]);
+    expect(shellWrites("cp --parents -t gen a/b.ts", "/repo")).toEqual(["/repo/gen/a/b.ts"]);
+    expect(shellWrites("cp --par a/b.ts gen/", "/repo")).toEqual(["/repo/gen/a/b.ts"]);
+    expect(shellWrites("cp --parents /x/a/b.ts gen/", "/repo")).toEqual(["/repo/gen/x/a/b.ts"]);
+    expect(shellWrites("cp a/b.ts gen/", "/repo")).toEqual(["/repo/gen/b.ts"]);
   });
 
   it("counts nothing for a copy with no destination, and leaves other verbs alone", () => {

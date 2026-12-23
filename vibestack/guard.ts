@@ -286,6 +286,7 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
   if (verb !== "cp" && verb !== "mv") return [];
   const operands: string[] = [];
   let targetDir: string | undefined;
+  let parents = false;
   let options = true;
   for (let at = 0; at < rest.length; at++) {
     const word = rest[at]!;
@@ -297,11 +298,15 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
       // --target-directory=gen, and --suf takes the next word as its value just as --suffix does.
       const matches = COPY_LONG_OPTIONS.filter((option) => option.startsWith(given));
       const name = COPY_LONG_OPTIONS.includes(given) ? given : matches.length === 1 ? matches[0] : given;
-      if (name === "target-directory" || name === "suffix" || name === "no-preserve") {
+      // --sparse=WHEN is a required argument in GNU cp (unlike the optional --backup[=CONTROL]),
+      // so a separate value word is consumed too: cp --sparse always a.ts dest writes dest alone.
+      if (name === "target-directory" || name === "suffix" || name === "no-preserve" || (name === "sparse" && verb === "cp")) {
         const value = eq === -1 ? rest[++at] : word.slice(eq + 1);
         if (name === "target-directory") targetDir = value;
       } else if (name === "no-target-directory") {
         targetDir = undefined;
+      } else if (name === "parents" && verb === "cp") {
+        parents = true;
       }
       continue;
     }
@@ -316,12 +321,17 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
     }
     operands.push(word);
   }
-  const inside = (dir: string, sources: string[]) => sources.map((source) => path.join(dir, path.basename(source.replace(/\/+$/, ""))));
+  // cp --parents keeps each source's full path under the destination directory
+  // (a leading / is dropped), where a plain copy keeps only the basename.
+  const inside = (dir: string, sources: string[]) => sources.map((source) => {
+    const name = source.replace(/\/+$/, "");
+    return path.join(dir, parents ? name : path.basename(name));
+  });
   if (targetDir !== undefined) return inside(targetDir, operands);
   if (operands.length < 2) return [];
   const dest = operands.at(-1)!;
   const sources = operands.slice(0, -1);
-  return dest.endsWith("/") || sources.length > 1 ? inside(dest, sources) : [dest];
+  return parents || dest.endsWith("/") || sources.length > 1 ? inside(dest, sources) : [dest];
 }
 
 /** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where `cp` and `mv` put their files, each resolved where it runs. */
