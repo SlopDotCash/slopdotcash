@@ -913,7 +913,9 @@ const yamlPropertyOnlyScalar =
   /^(?:&[^\s[\]{},#]+|!(?:<[^>]*>|![^\s[\]{},!/]*|[\w-]+![^\s[\]{},!/]*|[^\s[\]{},!/]+)?)$/u;
 
 function isYamlPropertyOnly(raw: string): boolean {
-  return yamlPropertyOnlyScalar.test(raw.trim().replace(yamlPropertyPrefix, ""));
+  const scalar = raw.trim().replace(yamlPropertyPrefix, "");
+  if (/^![^\s[\]{},!/]+$/u.test(scalar)) return false;
+  return yamlPropertyOnlyScalar.test(scalar);
 }
 
 function scanYamlUnquoted(

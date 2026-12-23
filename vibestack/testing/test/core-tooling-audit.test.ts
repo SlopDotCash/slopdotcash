@@ -297,13 +297,13 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("packages: [apps/*, &b]\n")).toEqual(["apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [!!str, apps/*]\n")).toEqual(["apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [&b !!str, apps/*]\n")).toEqual(["apps/*"]);
-    expect(parsePnpmWorkspacePackages("packages: [!foo, apps/*]\n")).toEqual(["apps/*"]);
-    expect(parsePnpmWorkspacePackages("packages: [&b !foo, apps/*]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [!foo, apps/*]\n")).toEqual(["!foo", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [&b !foo, apps/*]\n")).toEqual(["!foo", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [!foo &b, apps/*]\n")).toEqual(["apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [!e!foo, apps/*]\n")).toEqual(["apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [!<tag:yaml.org,2002:str>, apps/*]\n")).toEqual(["apps/*"]);
-    expect(parsePnpmWorkspacePackages("packages:\n  - !foo\n  - apps/*\n")).toEqual(["apps/*"]);
-    expect(parsePnpmWorkspacePackages("packages:\n  - &b !foo\n  - apps/*\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - !foo\n  - apps/*\n")).toEqual(["!foo", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - &b !foo\n  - apps/*\n")).toEqual(["!foo", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages:\n  - !<tag:yaml.org,2002:str>\n  - apps/*\n")).toEqual([
       "apps/*",
     ]);
@@ -391,6 +391,8 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("packages:\n  - key:'a/*'\n  - apps/*\n")).toEqual(["key:'a/*'", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [a:'b/*, apps/*]\n")).toEqual(["a:'b/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [!apps/old, apps/*]\n")).toEqual(["!apps/old", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [apps/*, !old]\n")).toEqual(["apps/*", "!old"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - apps/*\n  - !old\n")).toEqual(["apps/*", "!old"]);
     expect(parsePnpmWorkspacePackages("packages:\n  - a&b/*\n  - apps/*\n")).toEqual(["a&b/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [a&b/*, apps/*]\n")).toEqual(["a&b/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages:\n  - a#b/*\n  - apps/*\n")).toEqual(["a#b/*", "apps/*"]);
