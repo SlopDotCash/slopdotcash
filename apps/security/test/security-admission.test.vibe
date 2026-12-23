@@ -3,7 +3,8 @@ import { RegistryLive, RegistryManifestsLive } from "@repo/backend/ports"
 import { d1 } from "@repo/platform/d1"
 import { type ProjectView, Registry } from "@repo/ports/backend"
 import { queueRepositories } from "../src/admission/queue.vibe"
-import { type FlagProject, type World, commit, complete, configuredKeys, fetcher, flagWorld, pending, project, read, rows, signed, signingKeySha256, started, strangerKey, template } from "./support/admission/harness.ts"
+import { refreshQueue } from "../src/admission/refresh.vibe"
+import { type FlagProject, type World, commit, complete, configuredKeys, fetcher, flagWorld, metered, pending, project, read, rows, signed, signingKeySha256, started, strangerKey, template, unflagged } from "./support/admission/harness.ts"
 import { type Env, enforcement } from "./support/admission/worker.vibe"
 
 service Admission { readonly world: World }
@@ -263,7 +264,7 @@ layer(StartedFlagged, { excludeTestServices: true, timeout: "180 seconds" })((it
 
 const movedHead = "f".repeat(40)
 const pinPending: FlagProject = { id: "pin-pending", repositories: [{ path: "slop-test/pin-pending", githubId: 6101 }], scans: [{ repository: "slop-test/pin-pending", state: "clean" }, { repository: "slop-test/pin-pending", state: "pending" }] }
-const pinElsewhere: FlagProject = { id: "pin-elsewhere", repositories: [{ path: "slop-test/pin-elsewhere", githubId: 6201 }], scans: [{ repository: "slop-test/pin-elsewhere", state: "clean" }, { repository: "slop-test/pin-elsewhere", state: "incomplete", commit: "e".repeat(40) }] }
+const pinElsewhere: FlagProject = { id: "pin-elsewhere", repositories: [{ path: "slop-test/pin-elsewhere", githubId: 6201 }], scans: [{ repository: "slop-test/pin-elsewhere", state: "clean" }, { repository: "slop-test/pin-elsewhere", state: "incomplete", commit: "e".repeat(40), outcome: { kind: "decide", reasons: [{ code: "unread-content", detail: "The dependency install did not finish" }, { code: "incomplete-review", detail: "Two checks did not run" }], notes: [] } }] }
 const pinStudied: FlagProject = { id: "pin-studied", repositories: [{ path: "slop-test/pin-studied", githubId: 6301 }], scans: [{ repository: "slop-test/pin-studied", state: "clean" }, { repository: "slop-test/pin-studied", state: "incomplete" }] }
 const pinPair: FlagProject = {
   id: "pin-pair",
@@ -281,7 +282,7 @@ const StartedPinned = Layer.effect(Pinned, effect {
 })
 
 layer(StartedPinned, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('A flag pause lifts on the deciding clean scan at each live pin (spec/security/enforcement.md, "A fresh clean scan of every repository lifts a flag-only pause"; spec/security/vettingComposition.md, "A reused clean scan never lifts a flag pause"; spec/security/enforcement.md, "Reachable outcomes"; spec/security/enforcement.md, "Retained evidence is checked when clearance relies on it")', () => effect {
+  it.effect('A flag pause lifts on the deciding clean scan at each live pin and an administrator reads the outcome of a finished scan (spec/security/admission.md, "A finished scan stops, waits for the operator or passes"; spec/security/enforcement.md, "A fresh clean scan of every repository lifts a flag-only pause"; spec/security/vettingComposition.md, "A reused clean scan never lifts a flag pause"; spec/security/enforcement.md, "Reachable outcomes"; spec/security/enforcement.md, "Retained evidence is checked when clearance relies on it")', () => effect {
     const { world, scans } = try Pinned
     const [pendingClean = ""] = scans.get(pinPending.id) ?? []
     const [elsewhereClean = ""] = scans.get(pinElsewhere.id) ?? []
@@ -298,7 +299,9 @@ layer(StartedPinned, { excludeTestServices: true, timeout: "180 seconds" })((it)
     const paused = try promise(() => rows(world, "SELECT e.project_id FROM project_enforcements e WHERE e.sequence = (SELECT MAX(x.sequence) FROM project_enforcements x WHERE x.project_id = e.project_id) AND e.state_after = 'quarantined' ORDER BY e.project_id"))
     const overview = try promise(() => read(world, "/api/v1/admin/vetting", "801"))
     const projects = (overview.body as { readonly projects?: ReadonlyArray<{ readonly id: string; readonly clearance: unknown }> }).projects ?? []
+    const outcomes = ((overview.body as { readonly assessments?: ReadonlyArray<{ readonly projectId: string; readonly outcome?: unknown }> }).assessments ?? []).flatMap((each) => each.outcome === undefined ? [] : [[each.projectId, each.outcome]])
     try Effect.try(() => assert.deepStrictEqual({
+      outcomes,
       olderApp,
       first,
       second,
@@ -306,6 +309,7 @@ layer(StartedPinned, { excludeTestServices: true, timeout: "180 seconds" })((it)
       paused: paused.map((row) => row.project_id),
       replayed: [overview.status, projects.map((each) => [each.id, each.clearance !== null]).sort()],
     }, {
+      outcomes: [[pinElsewhere.id, { kind: "decide", reasons: [{ code: "unread-content", text: "It holds a program or outside code the scan could not read." }, { code: "incomplete-review", text: "A review did not finish." }] }]],
       olderApp: "refused",
       first: { status: 200, queued: [studiedFresh], reinstated: [elsewhereClean, pairTwo, pendingClean].sort(), skipped: [{ projectId: pinOutage.id, reason: "pin_unavailable" }] },
       second: { status: 200, queued: [], reinstated: [studiedFresh], skipped: [{ projectId: pinOutage.id, reason: "pin_unavailable" }] },
@@ -329,7 +333,7 @@ const StartedStale = Layer.effect(Stale, effect {
   return { world: (try acquireRelease(promise(() => flagWorld([staleQueue])), (running) => promise(() => running.world.mf.dispose()))).world }
 })
 
-function queueServices(world: World) {
+function queueServices(world: Pick<World, "db" | "evidence">) {
   const env: Env = {
     SLOP_DB: world.db,
     VETTING_EVIDENCE: world.evidence,
@@ -361,6 +365,48 @@ layer(StartedStale, { excludeTestServices: true, timeout: "180 seconds" })((it) 
       const current = try queued(try (try Registry).project(staleQueue.id))
       const observed = { viewed: before?.revision, stale, pendingAfterStale, current: current.map((row) => [row.revision, row.state, row.commitSha]) }
       try Effect.try(() => assert.deepStrictEqual(observed, { viewed: 1, stale: [], pendingAfterStale: [], current: [[2, "pending", commit]] }))
+    }
+  })
+})
+
+const settled: ReadonlyArray<FlagProject> = Array.from({ length: 12 }, (_, index) => {
+  const path = `slop-test/settled-${index}`
+  return { id: `settled-${index}`, repositories: [{ path, githubId: 8101 + index }], scans: [{ repository: path, state: index % 2 === 0 ? "clean" : "incomplete" }] }
+})
+const lostEvidence: FlagProject = {
+  id: "lost-evidence",
+  repositories: [{ path: "slop-test/lost-evidence", githubId: 8201 }, { path: "slop-test/lost-evidence-new", githubId: 8202 }],
+  scans: [{ repository: "slop-test/lost-evidence", state: "clean", retained: false }],
+}
+const neverScanned: FlagProject = { id: "never-scanned", repositories: [{ path: "slop-test/never-scanned", githubId: 8301 }], scans: [] }
+
+service Crowded { readonly world: World }
+
+const StartedCrowded = Layer.effect(Crowded, effect {
+  const { world } = try acquireRelease(promise(() => flagWorld([])), (running) => promise(() => running.world.mf.dispose()))
+  for (const fixture of [...settled, lostEvidence, neverScanned]) try promise(() => unflagged(world, fixture))
+  return { world }
+})
+
+layer(StartedCrowded, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('A refresh reads settled projects several at a time, opens no stored evidence for a clear project and still queues every unscanned repository (spec/security/enforcement.md, "Assessments are queued by setup, owner rescan, administrator investigation or flag recovery")', () => effect {
+    const { world } = try Crowded
+    const meter = metered(world)
+    provide queueServices(meter) {
+      const first = try refreshQueue()
+      const queued = try promise(() => rows(world, "SELECT project_id, repository_id FROM vetting_assessments WHERE state = 'pending' ORDER BY project_id"))
+      const { databaseCalls, evidenceReads, mostAtOnce } = meter.counts
+      const second = try refreshQueue()
+      try Effect.try(() => assert.deepStrictEqual({ queued, reported: first.queued.length, skipped: first.skipped, evidenceReads, mostAtOnce, second }, {
+        queued: [{ project_id: lostEvidence.id, repository_id: "slop-test/lost-evidence-new" }, { project_id: neverScanned.id, repository_id: "slop-test/never-scanned" }],
+        reported: 2,
+        skipped: [],
+        evidenceReads: 0,
+        mostAtOnce: 8,
+        second: { queued: [], reinstated: [], skipped: [] },
+      }))
+      const callsPerProject = (meter.counts.databaseCalls - databaseCalls) / (settled.length + 2)
+      try Effect.try(() => assert.isAtMost(callsPerProject, 6))
     }
   })
 })

@@ -86,7 +86,7 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
   const [amount, setAmount] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const [payoutDays, setPayoutDays] = useState(String(minPayoutDaysOf("split")));
+  const [payoutDays, setPayoutDays] = useState(() => String(minPayoutDaysOf("split")));
   const [others, setOthers] = useState("");
   const [problem, setProblem] = useState("");
   const content = () => {

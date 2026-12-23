@@ -19,7 +19,7 @@ contract FeeConverterToken {
         emit Transfer(address(0), to, amount);
     }
 
-    function approve(address spender, uint256 amount) external returns (bool) {
+    function approve(address spender, uint256 amount) external virtual returns (bool) {
         allowance[msg.sender][spender] = amount;
         emit Approval(msg.sender, spender, amount);
         return true;
@@ -48,6 +48,14 @@ contract FeeConverterToken {
 contract FeeConverterUSDC is FeeConverterToken {
     function decimals() external pure override returns (uint8) {
         return 6;
+    }
+}
+
+contract FeeConverterShortAllowanceToken is FeeConverterToken {
+    function approve(address spender, uint256 amount) external override returns (bool) {
+        allowance[msg.sender][spender] = amount - 1;
+        emit Approval(msg.sender, spender, amount - 1);
+        return true;
     }
 }
 

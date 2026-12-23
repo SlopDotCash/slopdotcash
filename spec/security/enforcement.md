@@ -188,6 +188,14 @@ repository's pending assessment (`automaticScans`, `queueAssessment` in
 (`replaces_assessment_id`), through which a grant that covered the retried
 request keeps covering it.
 
+One signed refresh covers every current project inside one request, so it
+reads the records of eight projects at a time and goes on only with a project
+that can queue something: a flag-paused one, or a clear one with a pending
+assessment or an uncleared repository that was never assessed. It reads
+retained evidence only for a flag-paused project. That evidence decides only
+whether a completed clean result still counts, and neither a setup check nor a
+template requeue applies to a repository that has one.
+
 ```quint
 type RequestOrigin = SetupCheck | OwnerRescan | AdminInvestigation | FlagRecovery
 pure def activeFlag(e: Enforcement, f: Flag): bool =

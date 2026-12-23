@@ -44,7 +44,10 @@ the fork the pull request came from (or GitHub names no owner for it), when
 that fork no longer exists, or when the closer deleted the head branch within
 60 seconds of the close, before or after it (development `8660a6121`,
 `scripts/maintainer-decisions.ts` `closedByHeadDeletion`); a merge is
-unaffected. The author's own close, a merge or close by a bot or by an
+unaffected. When GitHub lists only the last deletions of a pull request and they do
+not settle the close, the closer's role is read first, and for a closer who
+holds one the deletions around the close are read; an answer that cannot be
+read refuses the month (operator decision, 21 December 2026). The author's own close, a merge or close by a bot or by an
 account GitHub no longer names, and a pull request whose author is an owner,
 member or collaborator or a bot count for nobody. A
 merge and a close count the same, and a reopened pull request counts once,

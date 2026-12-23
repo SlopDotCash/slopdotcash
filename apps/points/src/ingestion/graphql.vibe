@@ -105,6 +105,11 @@ function executionFailed(payload: unknown) {
   return Array.isArray(errors) && errors.length > 0 && errors.every((error) => sanitizeGraphqlError(error).startsWith(executionFailure))
 }
 
+function serviceUnavailable(payload: unknown) {
+  const errors = record(payload)?.errors
+  return Array.isArray(errors) && errors.length > 0 && errors.every((error) => record(error)?.type === "SERVICE_UNAVAILABLE")
+}
+
 export function narrowedPageSize(variables: Variables): Variables | undefined {
   const current = variables.pageSize
   if (typeof current !== "number" || !Number.isInteger(current) || current <= minimumGraphqlPageSize) return undefined
@@ -365,7 +370,8 @@ export function graphqlClient(options: GraphqlOptions) {
       }
       const payload = try parsedText(body)
       if (payload !== undefined) {
-        if (restPath !== undefined || status !== 200 || !executionFailed(payload)) return { data: try answered(status, payload, variables, options, restPath, sent) } satisfies Attempt
+        const retried = restPath === undefined && status === 200 && (executionFailed(payload) || (options.commitStatistics !== true && serviceUnavailable(payload)))
+        if (!retried) return { data: try answered(status, payload, variables, options, restPath, sent) } satisfies Attempt
         window.failed()
         if (attempt < maxGraphqlRequestAttempts) return { again: "backoff", narrow: true } satisfies Attempt
         throw new GraphqlUpstream({ message: `${label} failed to execute the query (${attempt}/${maxGraphqlRequestAttempts}${describePageSize(variables)})`, status: 502 })

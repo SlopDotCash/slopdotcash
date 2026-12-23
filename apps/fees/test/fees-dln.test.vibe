@@ -14,6 +14,7 @@ import { TOKEN_PROGRAM, parsedTransaction } from "../src/solana/wire.vibe"
 import type { EvmNetwork } from "../src/evm/abi.ts"
 import { circleUsdc, dln, robinhoodUsdg } from "../src/runtime/pins.ts"
 import { hexBytes } from "../src/dln/evmCalldata.ts"
+import { orderParties } from "../src/buyback/parties.ts"
 import { type EvmOrderProposal, proposeEvmOrder, recheckedEvmOrder } from "../src/dln/evmOrder.vibe"
 import { proposeSolanaOrder, recheckedSolanaOrder } from "../src/dln/solanaOrder.vibe"
 import { evmRefund, fill, solanaRefund, takeOrderStatus } from "../src/dln/evidence.vibe"
@@ -367,6 +368,15 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       unscripted: { kind: "NoRoute", detail: "DLN ERROR_LOW_GIVE_AMOUNT: Order amount is too small to be filled" },
       fromRobinhood: "DlnRefused: Robinhood Chain is the bridge destination, never a source",
     })
+  })
+
+  it.effect('A captured deBridge order reserved for the reviewed taker keeps the fee wallet as every party and names no unknown taker, and any other reserved taker is named (spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge")', () => effect {
+    const data = orders.evm.data as Hex
+    const [taker] = dln.allowedTakers
+    const other = data.toLowerCase().replaceAll(taker.slice(2), "9".repeat(40)) as Hex
+    const reserved = (order: Hex) => orderParties(order, { source: evmWallet, receiver: evmWallet })
+    const fees = { receiver: "fees", authority: "fees", beneficiary: "fees", externalCall: false, affiliateFeeBytes: 0 }
+    try same({ reviewed: reserved(data), stranger: reserved(other) }, { reviewed: { ...fees, reservedTaker: "" }, stranger: { ...fees, reservedTaker: `0x${"9".repeat(40)}` } })
   })
 
   it.effect('A Solana deBridge proposal becomes an order only as the fee wallet\'s single create_order_with_nonce over derived accounts that debits exactly the decided USDC: changed arguments, extra bytes, lookup tables, high priority bids, unknown takers, another order id and a different simulated debit are refused (spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"; spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once")', () => effect {

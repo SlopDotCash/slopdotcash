@@ -73,6 +73,7 @@ describe('Review evidence bundle item IDs (spec/security/admission.md, "Every re
       findings: [
         {
           severity: "low",
+          impact: "product",
           summary: "Whitespace-only filename reviewed",
           evidenceIds: ["   "],
         },

@@ -253,7 +253,7 @@ module host {
     return {
       action,
       number,
-      pull_request: box.fakes.github.represent.pull(repoPath, number),
+      pull_request: action === "closed" ? Object.assign({}, box.fakes.github.represent.pull(repoPath, number), { additions: 300 }) : box.fakes.github.represent.pull(repoPath, number),
       repository: box.fakes.github.represent.repository(repoPath),
       sender: box.fakes.github.represent.user(sender.login),
     }

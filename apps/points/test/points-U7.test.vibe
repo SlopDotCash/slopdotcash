@@ -587,6 +587,26 @@ it.effect('A review of a merged pull request that awaits its value assessment ea
   try Effect.try(() => assert.deepStrictEqual(plain(after), [["PR_301:merged", 3], ["PR_301:value-review:PRR_p1", 3]]))
 })
 
+it.effect('Standard size: from 1 December 2026 a merge and its first review are worth the same whether they wait for a size or are sized small, a medium one is worth three times that, and November keeps its bands (spec/points/allocation.md, "From December 2026 every accepted unit is worth the standard size and only a standout is worth more"; spec/points/scoringPolicy.md, "The acceptance instant selects the policy")', () => effect {
+  const landed = (number: number, month: string, tier?: "micro" | "small" | "medium" | "exceptional", band: "standard" | "deep" = "standard") => {
+    const unsized = pull(number, `2026-${month}T12:00:00Z`, vic, [commit(`s${number}`, vic, 10, 2)], { reviews: [review(`PRR_s${number}`, rev1, "APPROVED", `2026-${month}T09:00:00Z`, substantive)] })
+    return tier === undefined ? unsized : { ...unsized, assessment: assessment(tier, `head-${number}`, "f", "Sized change."), reviewValues: [valued(`PRR_s${number}`, band)] }
+  }
+  const scoring = try scoreSnapshot(facts([
+    landed(401, "12-02"), landed(402, "12-02", "micro"), landed(403, "12-02", "small"), landed(404, "12-02", "medium", "deep"), landed(405, "12-02", "exceptional", "deep"),
+    landed(406, "11-28", "small"), landed(407, "11-28", "medium", "deep"),
+  ], { windowFrom: "2026-11-05T00:00:00.000Z", windowTo: "2026-12-10T00:00:00.000Z" }))
+  try Effect.try(() => assert.deepStrictEqual(Object.fromEntries(scoring.ledger.map((event) => [event.id, event.scoreThirds] as const)), {
+    "PR_401:merged": 1, "PR_401:value-review:PRR_s401": 1,
+    "PR_402:merged": 1, "PR_402:value-review:PRR_s402": 1,
+    "PR_403:merged": 1, "PR_403:value-review:PRR_s403": 1,
+    "PR_404:merged": 3, "PR_404:value-review:PRR_s404": 3,
+    "PR_405:merged": 45, "PR_405:value-review:PRR_s405": 3,
+    "PR_406:merged": 3, "PR_406:value-review:PRR_s406": 3,
+    "PR_407:merged": 9, "PR_407:value-review:PRR_s407": 9,
+  }))
+})
+
 it.effect('Author review limit: from January 2027 a reviewer earns credit for the first five reviews of one author on a project in a month, the next reviewer moves up, and December, another author, a new month and merge credit are untouched (spec/points/reviews.md, "At most five reviews of one author earn credit per reviewer, project and month")', () => effect {
   const day = (month: string, date: number, hour: string) => `${month}-${String(date).padStart(2, "0")}T${hour}:00:00Z`
   const change = (number: number, month: string, date: number, author: Actor, second: boolean) => pull(number, day(month, date, "12"), author, [commit(`n${number}`, author, 10, 2)], {

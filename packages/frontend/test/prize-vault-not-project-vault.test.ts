@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"
+// spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/frontend/projections.md, "A month that is not Funded says it is unfunded, and an owner's own text adds no amount"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";

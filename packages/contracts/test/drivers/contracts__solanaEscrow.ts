@@ -609,14 +609,7 @@ export const driver: Driver<Observed> & AsyncDisposable = {
     walk = freshWalk();
     await chain.boot(startOfWalk, merged(chain.base, initialAccounts(), tokenAccounts()));
   },
-  dispatch: async (_key, event, by) => {
-    try {
-      return (await accepted(event, by)) ? "accepted" : "refused";
-    } catch (error) {
-      if (error instanceof Unrepresentable) return "refused";
-      throw error;
-    }
-  },
+  dispatch: async (_key, event, by) => ((await accepted(event, by)) ? "accepted" : "refused"),
   observe: () => observe(ready(), walk, mintsByAddress()),
   [Symbol.asyncDispose]: async () => {
     await chain?.[Symbol.asyncDispose]();
