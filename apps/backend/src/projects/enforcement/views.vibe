@@ -74,8 +74,29 @@ effect function recordViewWith(index: RecordIndex, row: JournalRow, shape: "list
   return shape === "listed" ? { ...base, createdAt: row.created_at, ...decisions } : { ...base, ...decisions, createdAt: row.created_at }
 }
 
+// The single-record response resolves only this decision's bans and
+// releases; prior ban logins are looked up only when it has releases,
+// so a decided view never builds the listing's global index.
+function singleRecordIndex(loaded: Records, row: JournalRow): RecordIndex {
+  const bans = loaded.bans.filter((ban) => ban.enforcement_id === row.id)
+  const releases = loaded.releases.filter((release) => release.enforcement_id === row.id)
+  const loginByBan = new Map<string, string>()
+  if (releases.length > 0) {
+    const needed = new Set(releases.map((release) => `${release.ban_enforcement_id}\u0000${release.github_id}`))
+    for (const ban of loaded.bans) {
+      const key = `${ban.enforcement_id}\u0000${ban.github_id}`
+      if (needed.has(key) && !loginByBan.has(key)) loginByBan.set(key, ban.github_login)
+    }
+  }
+  return {
+    bans: new Map(bans.length > 0 ? [[row.id, bans]] : []),
+    releases: new Map(releases.length > 0 ? [[row.id, releases]] : []),
+    loginByBan,
+  }
+}
+
 export effect function recordView(loaded: Records, row: JournalRow, shape: "listed" | "decided") {
-  return try recordViewWith(recordIndex(loaded), row, shape)
+  return try recordViewWith(singleRecordIndex(loaded, row), row, shape)
 }
 
 export interface ListedManifest {
