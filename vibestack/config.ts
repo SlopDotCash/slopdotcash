@@ -1035,6 +1035,7 @@ function stripYamlComment(
 
 function unquoteYamlScalar(raw: string): string {
   const trimmed = raw.trim().replace(yamlPropertyPrefix, "");
+  if (/^(?:&[^\s\[\]{},#]+|!![^\s\[\]{},!]*)$/u.test(trimmed)) return "";
   if (trimmed.length >= 2) {
     if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
       return trimmed.slice(1, -1).replace(/''/g, "'");
