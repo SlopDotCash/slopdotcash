@@ -89,7 +89,7 @@ export function standingsFor(entries: ReadonlyArray<StandingEntry>, period: numb
 
 /** @throws {never} */
 export function loginKey(login: string): LoginKey {
-  return login.toLowerCase();
+  return login.trim().toLowerCase();
 }
 
 /** @throws {never} */
