@@ -1,0 +1,39 @@
+// spec/backend/slopbotEarlyAccess.md, "A signed-in member joins once per public repository, and joining turns nothing on"
+import { isoNow } from "@repo/platform/clock"
+import { D1, first, sql } from "@repo/platform/d1"
+import { type Actor, Refused, handle } from "@repo/platform/http"
+import { cacheControl } from "@repo/platform/route"
+import { type JoinRead, joinOutcome, ownsRepo } from "../../gen/backend__slopbotEarlyAccess.ts"
+import { parseRepoInput, repoInputRule } from "../client/repoRequests.vibe"
+import { type SlopbotEarlyAccessBody, joinSlopbotEarlyAccess } from "../client/slopbotEarlyAccess.vibe"
+import { readRepository } from "../repoRequests/facts.vibe"
+
+schema HeldRow {
+  readonly held: number
+  readonly already: number
+}
+
+const sourcePattern = /^[a-z0-9][a-z0-9-]{0,31}$/u
+
+function refused(status: number, code: string, message: string) {
+  return new Refused({ status, code, message, headers: { "cache-control": cacheControl(joinSlopbotEarlyAccess.cache) } })
+}
+
+effect function join(actor: Actor, input: typeof SlopbotEarlyAccessBody.Type) {
+  const path = parseRepoInput(input.repo)
+  if (path === undefined) throw refused(422, "invalid_repo", repoInputRule)
+  const { read, repo } = try readRepository(path)
+  const by = actor.githubId
+  const joinRead: JoinRead = repo !== undefined ? "PublicRepo" : read === "RepoUnreachable" || read === "RepoIncomplete" ? "NoAnswer" : "NoPublicRepo"
+  const row = try first(HeldRow, sql`SELECT count(*) AS held, coalesce(max(repo_id = ${repo?.id ?? ""}), 0) AS already FROM slopbot_early_access WHERE github_id = ${by}`)
+  const outcome = joinOutcome(joinRead, row?.held ?? 0, row?.already === 1)
+  if (outcome === "AtLimit") throw refused(409, "limit", "You already have 20 repositories on the list.")
+  if (outcome === "RepoRefused") throw refused(422, "not_found", "Enter a public repository that is not a fork or archived.")
+  if (outcome === "TryAgain" || repo === undefined) throw refused(503, "github_unavailable", "GitHub did not answer. Try again.")
+  const source = typeof input.source === "string" && sourcePattern.test(input.source) ? input.source : null
+  const owns = ownsRepo(Number(repo.ownerId), Number(by)) ? 1 : 0
+  try (try D1).run(sql`INSERT INTO slopbot_early_access (github_id, repo_id, login, full_name, owns_repo, source, created_at) VALUES (${by}, ${repo.id}, ${actor.login}, ${repo.fullName}, ${owns}, ${source}, ${try isoNow()}) ON CONFLICT(github_id, repo_id) DO NOTHING`)
+  return { repo: repo.fullName }
+}
+
+export const SlopbotEarlyAccessRoutes = handle(joinSlopbotEarlyAccess, (input) => join(input.actor, input.body))
