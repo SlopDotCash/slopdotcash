@@ -3,7 +3,7 @@ import { ExternalLink, Status, Table, TableBody, TableCaption, TableCell, TableH
 import { CircleAlert, Eye, FileSearch, Recycle } from "lucide-react";
 import { formatDateTime } from "../../app/format.ts";
 import { Chip, Fact, Facts, Identifier, Subsection } from "./parts.tsx";
-import { type Assessment, type AssessmentResult, assessmentPresentation, checkRows, coverageRows, type EvidenceRunLink, evidenceHref, evidenceRunOf, resultOf, scanLabel, visibilityOf } from "./vetting.ts";
+import { type Assessment, type AssessmentResult, assessmentPresentation, checkRows, coverageRows, type EvidenceRunLink, evidenceHref, evidenceRunOf, outcomeOf, resultOf, scanLabel, visibilityOf } from "./vetting.ts";
 
 const passing = new Set(["passed", "not-found"]);
 
@@ -96,6 +96,39 @@ function Visibility({ result }: { result: AssessmentResult }) {
   );
 }
 
+function Outcome({ outcome }: { outcome: NonNullable<ReturnType<typeof outcomeOf>> }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Status presentation={outcome.presentation} />
+      {outcome.rows.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {outcome.rows.map((row) => (
+            <li key={row.code}>
+              {row.text}
+              <ul className="list-disc pl-5 text-muted-foreground">
+                {row.details.map((detail) => (
+                  <li key={detail} className="break-words">
+                    {detail}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {outcome.notes.length > 0 ? (
+        <ul aria-label="Notes that do not block" className="list-disc pl-5 text-muted-foreground">
+          {outcome.notes.map((note) => (
+            <li key={note} className="break-words">
+              {note}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export type AssessmentDetailsProps = {
   assessment: Assessment;
 };
@@ -104,6 +137,7 @@ export function AssessmentDetails({ assessment }: AssessmentDetailsProps) {
   const read = resultOf(assessment);
   const result = read.kind === "read" ? read.result : undefined;
   const run = result ? evidenceRunOf(assessment, result) : undefined;
+  const outcome = outcomeOf(assessment, result);
   const at = assessment.completedAt ?? assessment.requestedAt;
   return (
     <section className="flex flex-col gap-3 border-t border-border pt-4">
@@ -115,6 +149,11 @@ export function AssessmentDetails({ assessment }: AssessmentDetailsProps) {
         </time>
       </header>
       <Facts>
+        {outcome ? (
+          <Fact term="Outcome">
+            <Outcome outcome={outcome} />
+          </Fact>
+        ) : null}
         <Fact term="Queued by">
           <ExternalLink href={`https://github.com/${encodeURIComponent(assessment.requestedBy.githubLogin)}`}>@{assessment.requestedBy.githubLogin}</ExternalLink> · {assessment.requestReason}
         </Fact>

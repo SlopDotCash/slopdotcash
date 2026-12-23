@@ -20,6 +20,7 @@ export const AssessmentResult = Schema.Struct({
   coverage: Schema.optional(Schema.Record(Schema.String, Schema.Struct({ state: Schema.String, items: Schema.Number }))),
   checks: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   visibilityGaps: Schema.optional(Schema.Array(Schema.String)),
+  outcome: Schema.optional(Schema.Struct({ reasons: Schema.Array(Schema.Struct({ code: Schema.String, detail: Schema.String })), notes: Schema.Array(Schema.String) })),
   artifacts: Schema.Array(Schema.Struct({ sha256: Schema.String, path: Schema.String, type: Schema.String, state: Schema.String, analysis: Schema.String })),
   findings: Schema.Array(Schema.Struct({ severity: Schema.String, category: Schema.String, summary: Schema.String })),
   confirmation: Schema.NullOr(Schema.Struct({ basis: Schema.String, rule: Schema.String })),
@@ -101,6 +102,29 @@ export function assessmentPresentation(state: Assessment["state"]): Presentation
   const label = assessmentLabels[state];
   if (state === "clean") return { tone: "Positive", icon: "Check", label };
   return { tone: state === "malicious" ? "Negative" : "Caution", icon: state === "pending" ? "Clock" : "Alert", label };
+}
+
+const outcomePresentations = {
+  stop: { tone: "Negative", icon: "Alert", label: "Stop" },
+  decide: { tone: "Caution", icon: "Alert", label: "Needs your decision" },
+  pass: { tone: "Positive", icon: "Check", label: "Pass" },
+} as const satisfies Readonly<Record<string, Presentation>>;
+
+export interface OutcomeRow {
+  readonly code: string;
+  readonly text: string;
+  readonly details: ReadonlyArray<string>;
+}
+
+/** @throws {never} */
+export function outcomeOf(assessment: Assessment, result: AssessmentResult | undefined): { readonly presentation: Presentation; readonly rows: ReadonlyArray<OutcomeRow>; readonly notes: ReadonlyArray<string> } | undefined {
+  const outcome = assessment.outcome;
+  if (outcome === undefined) return undefined;
+  return {
+    presentation: outcomePresentations[outcome.kind],
+    rows: outcome.reasons.map(({ code, text }) => ({ code, text, details: (result?.outcome?.reasons ?? []).filter((reason) => reason.code === code).map((reason) => reason.detail) })),
+    notes: result?.outcome?.notes ?? [],
+  };
 }
 
 /** @throws {never} */
