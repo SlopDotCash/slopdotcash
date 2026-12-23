@@ -30,11 +30,12 @@ export interface DatedAward {
 
 /** @throws {never} */
 function asActor(source: ProfileActorSource): ProfileActor {
+  const login = source.login.trim();
   return {
     id: source.id,
-    login: source.login,
-    avatarUrl: source.avatarUrl ?? `https://avatars.githubusercontent.com/${encodeURIComponent(source.login)}?size=160`,
-    url: `https://github.com/${encodeURIComponent(source.login)}`,
+    login,
+    avatarUrl: source.avatarUrl ?? `https://avatars.githubusercontent.com/${encodeURIComponent(login)}?size=160`,
+    url: `https://github.com/${encodeURIComponent(login)}`,
     kind: "User",
   };
 }
@@ -47,7 +48,7 @@ export function resolveProfileActor({ login, actors, people, member, journal }: 
     const id = numbers.get(source.id) ?? numbers.size + 1;
     numbers.set(source.id, id);
     if (!named.has(id)) named.set(id, source);
-    return { id, login: source.login.toLowerCase() };
+    return { id, login: source.login.trim().toLowerCase() };
   };
   const currentActors = actors.map(numbered);
   const directory = people.map(numbered);
@@ -57,7 +58,7 @@ export function resolveProfileActor({ login, actors, people, member, journal }: 
     return { tag: "MemberFound", memberId: found.id, memberLogin: found.login };
   })();
   const journalRecord: JournalRecord = journal === null ? { tag: "JournalPending" } : { tag: "JournalLoaded", entries: journal.map(numbered) };
-  const id = resolved(login.toLowerCase(), currentActors, directory, memberRecord, journalRecord);
+  const id = resolved(login.trim().toLowerCase(), currentActors, directory, memberRecord, journalRecord);
   const source = id > 0 ? named.get(id) : undefined;
   return source === undefined ? undefined : asActor(source);
 }
