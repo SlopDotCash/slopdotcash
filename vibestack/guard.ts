@@ -137,13 +137,15 @@ export function simple(words: string[]): string[] {
   let at = 0;
   for (;;) {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
-    const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
+    const name = path.basename(words[at] ?? "");
+    const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name]! : undefined;
     if (!wrapper) break;
     for (at++; at < words.length; at++) {
       const word = words[at]!;
       if (/^[A-Za-z_]\w*=/.test(word)) continue;
       if (!wrapper.options || !word.startsWith("-")) break;
       if (word === "--") { at++; break; }
+      if (name === "command" && /^-[a-zA-Z]*[vV]/.test(word)) return [];
       if (takesValue(word, wrapper)) at++;
     }
   }
@@ -273,11 +275,636 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface ArchiveSpec {
+  mode: "tar" | "zip" | "unzip" | "seven" | "rar" | "compress" | "never" | "shar" | "uudecode" | "inplace" | "extract" | "cpio" | "pax" | "dar" | "zpaq" | "ditto" | "xar" | "deb" | "iso" | "squash" | "unsquash";
+  ext?: string;
+  strip?: [string, string][];
+  decompress?: boolean;
+  outShort?: string;
+  outLong?: string[];
+  dirShort?: string;
+  dirLong?: string[];
+  shortValues?: string;
+  longValues?: string[];
+  stdoutShort?: string;
+  stdoutLong?: string[];
+  listShort?: string;
+  listLong?: string[];
+  twoOperandOut?: boolean;
+  writeShort?: string;
+  helpShort?: string;
+  helpLong?: string[];
+  longNames?: string[];
+  abbrev?: boolean;
+}
+
+const archiveTable = (spec: ArchiveSpec, names: string[]) => Object.fromEntries(names.map((name) => {
+  const copy: ArchiveSpec = { ...spec, strip: spec.strip?.map((pair) => [...pair] as [string, string]), outLong: spec.outLong && [...spec.outLong], helpLong: spec.helpLong && [...spec.helpLong], dirLong: spec.dirLong && [...spec.dirLong], longValues: spec.longValues && [...spec.longValues], stdoutLong: spec.stdoutLong && [...spec.stdoutLong], listLong: spec.listLong && [...spec.listLong], longNames: spec.longNames && [...spec.longNames] };
+  for (const value of Object.values(copy)) if (Array.isArray(value)) { for (const entry of value) if (Array.isArray(entry)) Object.freeze(entry); Object.freeze(value); }
+  return [name, Object.freeze(copy)];
+}));
+
+const compressor = (ext: string, strip: [string, string][], extra: Partial<ArchiveSpec> = {}): ArchiveSpec => ({
+  mode: "compress", ext, strip, shortValues: "S", longValues: ["suffix"], stdoutShort: "c", stdoutLong: ["stdout", "to-stdout"], listShort: "tl", listLong: ["test", "list"], helpShort: "hV", longNames: ["decompress", "uncompress", "recursive", "keep", "force", "verbose", "quiet", "silent", "fast", "best", "name", "no-name", "ascii", "license", "synchronous", "compress"], ...extra,
+});
+const decompressor = (ext: string, strip: [string, string][], extra: Partial<ArchiveSpec> = {}): ArchiveSpec =>
+  compressor(ext, strip, { decompress: true, ...extra });
+
+const ARCHIVE: Record<string, ArchiveSpec> = Object.freeze(Object.assign(Object.create(null), {
+  ...archiveTable({ mode: "tar", abbrev: true, shortValues: "fCTXbLVFIgHK", longValues: ["file", "directory", "files-from", "exclude-from", "exclude", "use-compress-program", "blocking-factor", "tape-length", "label", "info-script", "new-volume-script", "format", "owner", "group", "mode", "mtime", "sort", "transform", "anchored", "wildcards-match-slash", "listed-incremental", "level", "newer", "newer-mtime", "starting-file", "checkpoint-action", "warning", "strip-components", "occurrence", "to-command"], longNames: ["create", "extract", "get", "list", "append", "update", "delete", "catenate", "concatenate", "compare", "diff", "to-stdout", "one-top-level", "one-file-system", "verbose", "verify", "totals", "checkpoint", "check-device", "check-links", "clamp-mtime", "compress", "confirmation", "delay-directory-restore", "dereference", "hard-dereference", "keep-old-files", "keep-newer-files", "overwrite", "overwrite-dir", "preserve-permissions", "same-permissions", "same-owner", "same-order", "numeric-owner", "sparse", "unlink-first", "wildcards", "no-wildcards", "zero", "null", "absolute-names", "auto-compress", "bzip2", "gzip", "xz", "lzip", "lzma", "zstd", "seek", "no-seek", "multi-volume", "read-full-records", "ignore-zeros", "ignore-failed-read", "remove-files", "restrict", "show-omitted-dirs", "skip-old-files", "no-recursion", "recursion", "pax-option", "acls", "selinux", "xattrs", "no-acls", "no-selinux", "no-xattrs"] }, ["tar", "gtar", "bsdtar"]),
+  ...archiveTable({ mode: "zip", abbrev: true, helpShort: "h", shortValues: "btnPxiOs", longValues: ["out", "exclude", "include", "password", "temp-path", "logfile-path", "log-info", "log-append", "suffixes", "before", "after", "from-crlf", "to-crlf", "split-size", "temp-dir", "compression-method", "method"], longNames: ["test", "show-files", "show-command", "recurse-paths", "delete", "freshen", "update", "copy", "move", "encrypt", "junk-paths", "quiet", "verbose", "fix", "latest-time", "store", "deflate", "bzip2", "lzma", "xz", "zstd", "no-dir-entries", "dir-entries", "symlink", "unicode", "dos-names", "grow", "only-compress", "filesync", "adjust-sfx", "allow-append", "no-extra", "extra-fields", "keep-control", "clear-archive-bit", "set-archive-bit", "archive-bit"] }, ["zip"]),
+  ...archiveTable({ mode: "unzip", dirShort: "d", shortValues: "dPx", longValues: ["password", "exclude"] }, ["unzip"]),
+  ...archiveTable({ mode: "never" }, ["zipinfo", "zipdetails", "lsar", "zcat", "bzcat", "xzcat", "lzcat", "zstdcat", "lz4cat", "isoinfo", "uuencode"]),
+  ...archiveTable({ mode: "shar", abbrev: true, outShort: "o", outLong: ["output-prefix"], shortValues: "onls", longValues: ["output-prefix", "archive-name", "split-size", "submitter", "here-delimiter", "level", "bytes-per-code", "whole-size-limit", "split-size-limit"], longNames: ["quiet", "verbose", "uuencode", "text-files", "net-headers", "compress", "gzip", "bzip2", "xz", "lzip", "lzma", "zstd", "no-i18n", "vanilla-operation", "no-check-md5", "query-user", "no-query-user"] }, ["shar"]),
+  ...archiveTable({ mode: "uudecode", abbrev: true, outShort: "o", outLong: ["output-file"], shortValues: "o", longValues: ["output-file"] }, ["uudecode"]),
+  ...archiveTable({ mode: "inplace", shortValues: "bO", outShort: "O" }, ["zipcloak"]),
+  ...archiveTable({ mode: "inplace", listShort: "lt", listLong: ["list", "test"], shortValues: "i" }, ["advzip"]),
+  ...archiveTable({ mode: "inplace", writeShort: "w" }, ["zipnote"]),
+  ...archiveTable({ mode: "seven", dirShort: "o", shortValues: "opmvwxit" }, ["7z", "7za", "7zr", "7zz"]),
+  ...archiveTable({ mode: "rar", shortValues: "pvxnwmz" }, ["rar", "unrar"]),
+  ...archiveTable(compressor(".gz", [[".tgz", ".tar"], [".taz", ".tar"], [".gz", ""], ["-gz", ""], [".zz", ""], [".z", ""], ["-z", ""], ["_z", ""]]), ["mgzip"]),
+  ...archiveTable(compressor(".gz", [[".tgz", ".tar"], [".taz", ".tar"], [".gz", ""], ["-gz", ""], [".zz", ""], [".z", ""], ["-z", ""], ["_z", ""]], { abbrev: true, helpShort: "hVL", helpLong: ["license"] }), ["gzip"]),
+  ...archiveTable(compressor(".gz", [[".tgz", ".tar"], [".taz", ".tar"], [".gz", ""], ["-gz", ""], [".zz", ""], [".z", ""], ["-z", ""], ["_z", ""]], { shortValues: "SbpIAX", longValues: ["suffix", "processes", "blocksize", "iterations", "alias", "index"] }), ["pigz"]),
+  ...archiveTable(decompressor(".gz", [[".tgz", ".tar"], [".taz", ".tar"], [".gz", ""], ["-gz", ""], [".zz", ""], [".z", ""], ["-z", ""], ["_z", ""]], { abbrev: true, helpShort: "hVL", helpLong: ["license"] }), ["gunzip"]),
+  ...archiveTable(decompressor(".gz", [[".tgz", ".tar"], [".taz", ".tar"], [".gz", ""], ["-gz", ""], [".zz", ""], [".z", ""], ["-z", ""], ["_z", ""]], { shortValues: "Sbp", longValues: ["suffix", "processes", "blocksize"] }), ["unpigz"]),
+  ...archiveTable(compressor(".bz2", [[".tbz2", ".tar"], [".tbz", ".tar"], [".bz2", ""], [".bz", ""]], { helpShort: "hVL", helpLong: ["license"] }), ["bzip2"]),
+  ...archiveTable(compressor(".bz2", [[".tbz2", ".tar"], [".tbz", ".tar"], [".bz2", ""], [".bz", ""]], { shortValues: "Spbm", longValues: ["suffix", "processors", "blockSize", "maxMemory"] }), ["pbzip2"]),
+  ...archiveTable(compressor(".bz2", [[".tbz2", ".tar"], [".tbz", ".tar"], [".bz2", ""], [".bz", ""]], { shortValues: "Sn", longValues: ["suffix", "threads"] }), ["lbzip2"]),
+  ...archiveTable(decompressor(".bz2", [[".tbz2", ".tar"], [".tbz", ".tar"], [".bz2", ""], [".bz", ""]], { helpShort: "hVL", helpLong: ["license"] }), ["bunzip2"]),
+  ...archiveTable(compressor(".xz", [[".txz", ".tar"], [".xz", ""]], { shortValues: "SFTM", longValues: ["suffix", "format", "block-size", "block-list", "filters", "memlimit", "memlimit-compress", "memlimit-decompress", "memlimit-mt-decompress", "threads"] }), ["pixz"]),
+  ...archiveTable(compressor(".xz", [[".txz", ".tar"], [".xz", ""]], { abbrev: true, shortValues: "SFTM", longValues: ["suffix", "format", "block-size", "block-list", "filters", "memlimit", "memlimit-compress", "memlimit-decompress", "memlimit-mt-decompress", "threads"] , helpShort: "hVH", helpLong: ["long-help", "filters-help", "info-memory"] }), ["xz"]),
+  ...archiveTable(decompressor(".xz", [[".txz", ".tar"], [".xz", ""]], { shortValues: "SFTM", longValues: ["suffix", "format", "memlimit", "memlimit-compress", "memlimit-decompress", "memlimit-mt-decompress", "threads"] , abbrev: true , helpShort: "hVH", helpLong: ["long-help", "filters-help", "info-memory"] }), ["unxz"]),
+  ...archiveTable(compressor(".lzma", [[".tlz", ".tar"], [".lzma", ""]], { shortValues: "STM", longValues: ["suffix", "threads", "memlimit", "memlimit-compress", "memlimit-decompress"] , abbrev: true , helpShort: "hVH", helpLong: ["long-help", "filters-help", "info-memory"] }), ["lzma"]),
+  ...archiveTable(decompressor(".lzma", [[".tlz", ".tar"], [".lzma", ""]], { shortValues: "STM", longValues: ["suffix", "threads", "memlimit", "memlimit-decompress"] , abbrev: true , helpShort: "hVH", helpLong: ["long-help", "filters-help", "info-memory"] }), ["unlzma"]),
+  ...archiveTable(compressor(".zst", [[".tzst", ".tar"], [".zst", ""]], { outShort: "o", outLong: ["output"], dirLong: ["output-dir-flat", "output-dir-mirror"], shortValues: "oTBD", longValues: ["output", "output-dir-flat", "output-dir-mirror", "format", "threads", "long", "window-log", "chain-log", "hash-log", "search-log", "min-match", "target-length", "strategy", "compress-level", "job-size", "target-compressed-block-size", "trace", "filelist", "patch-from", "stream-size", "size-hint"] }), ["zstd", "pzstd"]),
+  ...archiveTable(decompressor(".zst", [[".tzst", ".tar"], [".zst", ""]], { outShort: "o", outLong: ["output"], dirLong: ["output-dir-flat", "output-dir-mirror"], shortValues: "oTBD", longValues: ["output", "output-dir-flat", "output-dir-mirror", "format", "threads", "trace", "filelist", "patch-from"] }), ["unzstd"]),
+  ...archiveTable(compressor(".br", [[".br", ""]], { outShort: "o", outLong: ["output"], shortValues: "oqw", longValues: ["output", "quality", "lgwin", "mode", "comment", "dictionary", "size-hint"] }), ["brotli"]),
+  ...archiveTable(compressor(".lz4", [[".lz4", ""]], { twoOperandOut: true, shortValues: "BD", longValues: ["block-size", "block-dependence", "dictionary"] }), ["lz4"]),
+  ...archiveTable(decompressor(".lz4", [[".lz4", ""]], { twoOperandOut: true, shortValues: "BD", longValues: ["block-size", "dictionary"] }), ["unlz4"]),
+  ...archiveTable(compressor(".lz", [[".tlz", ".tar"], [".lz", ""]], { outShort: "o", outLong: ["output"], shortValues: "omsbS", longValues: ["output", "match-length", "match-length-limit", "dictionary-size", "member-size", "volume-size"] , abbrev: true }), ["lzip"]),
+  ...archiveTable(decompressor(".lz", [[".tlz", ".tar"], [".lz", ""]], { outShort: "o", outLong: ["output"], shortValues: "o", longValues: ["output"] , abbrev: true }), ["lunzip"]),
+  ...archiveTable(compressor(".lzo", [[".lzo", ""]], { outShort: "o", shortValues: "op", longValues: ["output", "path"], helpShort: "" }), ["lzop"]),
+  ...archiveTable(compressor(".Z", [[".Z", ""]], { shortValues: "Sb", longValues: ["suffix", "bits"], helpShort: "" }), ["compress"]),
+  ...archiveTable(decompressor(".Z", [[".Z", ""]], { shortValues: "Sb", longValues: ["suffix", "bits"], helpShort: "" }), ["uncompress"]),
+  ...archiveTable({ mode: "compress", ext: ".gz", strip: [[".gz", ""]], stdoutShort: "c" }, ["zopfli"]),
+  ...archiveTable({ mode: "extract", abbrev: true, dirShort: "d", shortValues: "dF", longValues: ["directory", "filter", "encoding"], listShort: "lt", listLong: ["list", "test"], longNames: ["verbose", "quiet", "force", "single", "lowercase", "fix", "keep", "no-verify"] }, ["cabextract"]),
+  ...archiveTable({ mode: "extract", dirShort: "o", dirLong: ["output-directory"], shortValues: "op", longValues: ["output-directory", "password", "encoding"] }, ["unar"]),
+  ...archiveTable({ mode: "cpio", abbrev: true, shortValues: "OIFDHREW", longValues: ["file", "archive", "directory", "format", "owner", "pattern-file", "warning", "block-size", "device", "rsh-command", "io-size", "reproducible", "suffix", "to-stdout-command"], longNames: ["create", "extract", "list", "pass-through", "to-stdout", "verbose", "quiet", "append", "dot", "hard-link", "ignore-devno", "inactive", "link", "make-directories", "nonmatching", "no-absolute-filenames", "no-preserve-owner", "null", "only-verify-crc", "preserve-modification-time", "rename", "reset-access-time", "sparse", "swap", "unconditional", "force-local", "no-verify-crc", "absolute-filenames"] }, ["cpio"]),
+  ...archiveTable({ mode: "pax", shortValues: "fsob", longValues: ["file", "substitution", "options", "blocking-factor"] }, ["pax"]),
+  ...archiveTable({ mode: "dar", shortValues: "ARsmKXIgPBG", longValues: ["create", "extract", "list", "test", "archive", "root", "slice", "min-digits", "key", "exclude", "include", "go-into", "prune", "batch", "multi-thread"] }, ["dar"]),
+  ...archiveTable({ mode: "zpaq" }, ["zpaq"]),
+  ...archiveTable({ mode: "ditto", longValues: ["arch", "rsrc", "extattr"] }, ["ditto"]),
+  ...archiveTable({ mode: "xar", shortValues: "fC", longValues: ["file", "directory", "compression", "exclude", "distribution", "sign-with", "sig-size", "cert-loc", "extract", "create", "list"] }, ["xar"]),
+  ...archiveTable({ mode: "deb", shortValues: "ZzS", longValues: ["compression", "deb-format", "threads", "threads-max", "showformat"] }, ["dpkg-deb"]),
+  ...archiveTable({ mode: "iso", outShort: "o", shortValues: "oVApPbcemx", longValues: ["output", "volid", "appid", "publisher", "preparer", "eltorito-boot", "eltorito-catalog", "efi-boot", "exclude-list", "path-list", "sort", "graft-points", "iso-level", "input-charset", "output-charset"] }, ["genisoimage", "mkisofs", "xorrisofs"]),
+  ...archiveTable({ mode: "iso", outShort: "o", shortValues: "o", longValues: ["output", "outdev", "dev", "volid", "appid"] }, ["xorriso"]),
+  ...archiveTable({ mode: "squash" }, ["mksquashfs"]),
+  ...archiveTable({ mode: "unsquash", dirShort: "d", shortValues: "d", listShort: "ls", listLong: ["list", "stat", "info"] }, ["unsquashfs"]),
+}));
+
+interface ArchiveScan {
+  operands: string[];
+  opts: Map<string, string[]>;
+  order: [string, string][];
+  flags: Set<string>;
+  long: Set<string>;
+  ambiguous: boolean;
+}
+
+const archiveFlagLike = (word: string | undefined) => word !== undefined && /^-[a-zA-Z-]/.test(word);
+
+const archiveValue = (word: string | undefined, suffix: boolean) =>
+  word !== undefined && (!archiveFlagLike(word) || (suffix && /^-[a-zA-Z]/.test(word)) || (/^-[^-]/.test(word) && /[/.]/.test(word)));
+
+function archiveScan(args: string[], spec: ArchiveSpec): ArchiveScan {
+  const scan: ArchiveScan = { operands: [], opts: new Map(), order: [], flags: new Set(), long: new Set(), ambiguous: false };
+  const put = (name: string, value: string) => { scan.opts.set(name, [...(scan.opts.get(name) ?? []), value]); scan.order.push([name, value]); };
+  const longValues = new Set(spec.longValues ?? []);
+  const knownLong = [...new Set([...longValues, ...(spec.outLong ?? []), ...(spec.dirLong ?? []), ...(spec.stdoutLong ?? []), ...(spec.listLong ?? []), ...(spec.longNames ?? []), ...(spec.helpLong ?? []), "help", "version"])];
+  const shortValues = spec.shortValues ?? "";
+  let rest = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (rest || word === "-" || !word.startsWith("-")) { scan.operands.push(word); continue; }
+    if (word === "--") { rest = true; continue; }
+    if (word.startsWith("--")) {
+      const body = word.slice(2);
+      const eq = body.indexOf("=");
+      let name = eq === -1 ? body : body.slice(0, eq);
+      if (spec.abbrev && name && !knownLong.includes(name)) {
+        const hits = knownLong.filter((known) => known.startsWith(name));
+        if (hits.length === 1) name = hits[0]!;
+        else if (hits.length > 1) scan.ambiguous = true;
+      }
+      scan.long.add(name);
+      if (eq !== -1) { if (longValues.has(name)) put(name, body.slice(eq + 1)); }
+      else if (longValues.has(name) && archiveValue(args[i + 1], name === "suffix")) put(name, args[++i]!);
+      continue;
+    }
+    const body = word.slice(1);
+    for (let j = 0; j < body.length; j++) {
+      const letter = body[j]!;
+      if (shortValues.includes(letter)) {
+        const attached = body.slice(j + 1).replace(/^=/, "");
+        if (attached) put(letter, attached);
+        else if (archiveValue(args[i + 1], letter === "S")) put(letter, args[++i]!);
+        break;
+      }
+      scan.flags.add(letter);
+    }
+  }
+  return scan;
+}
+
+const archiveLiteral = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && target !== "/dev/null" && target !== "/dev/stdout" && target !== "/dev/stderr" && target !== "/dev/tty" && !/^\/(?:dev|proc\/self)\/fd\/\d+$/.test(target) && !/^~[^/]/.test(target) && !/[$`*?[\]]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target);
+
+const archiveCounted = (target: string | undefined): string | undefined => {
+  if (archiveLiteral(target)) return target;
+  if (target === undefined || /^~[^/]/.test(target) || /^[a-z][a-z0-9+.-]*:\/\//i.test(target) || /^\/(?:dev|proc)(?:\/|$)/.test(target)) return undefined;
+  const at = target.search(/[$`*?[\]]/);
+  if (at === -1) return undefined;
+  const slash = target.lastIndexOf("/", at);
+  if (slash === -1) return undefined;
+  const dir = target.slice(0, slash) || "/";
+  return archiveLiteral(dir) ? dir : undefined;
+};
+
+function archiveEnvSplit(words: string[]): { value: string; end: number } | undefined {
+  for (let scan = 1; scan < words.length; scan++) {
+    const word = words[scan]!;
+    if (/^[A-Za-z_]\w*=/.test(word)) continue;
+    if (!word.startsWith("-") || word === "-" || word === "--") break;
+    let attached = /^--split-string=(.+)$/.exec(word)?.[1];
+    let separated = word === "--split-string";
+    if (attached === undefined && !separated && /^-[^-]/.test(word)) {
+      for (let i = 1; i < word.length; i++) {
+        if (word[i] === "S") { if (i + 1 < word.length) attached = word.slice(i + 1); else separated = true; break; }
+        if (word[i] === "u" || word[i] === "C") break;
+      }
+    }
+    if (attached !== undefined) return { value: attached, end: scan + 1 };
+    if (separated) return words[scan + 1] === undefined ? undefined : { value: words[scan + 1]!, end: scan + 2 };
+    if (takesValue(word, WRAPPERS.env!)) scan++;
+  }
+  return undefined;
+}
+
+function archiveSplitWords(value: string): string[] {
+  const inner: string[] = [];
+  let current = "", quote = "";
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (quote) { if (c === quote) quote = ""; else current += c; }
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === "\\" && i + 1 < value.length) current += value[++i];
+    else if (/\s/.test(c)) { if (current) inner.push(current); current = ""; }
+    else current += c;
+  }
+  if (current) inner.push(current);
+  return inner;
+}
+
+
+function archiveFindWrites(args: string[], dir: string): string[] {
+  const targets: string[] = [];
+  const values = new Set(["-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-lname", "-ilname", "-printf", "-fprintf", "-fprint", "-fprint0", "-fls", "-newer", "-user", "-group", "-uid", "-gid", "-perm", "-size", "-maxdepth", "-mindepth", "-D", "-files0-from", "-context"]);
+  for (let scan = 0; scan < args.length; scan++) {
+    const word = args[scan]!;
+    if (values.has(word)) { scan += word === "-fprintf" ? 2 : 1; continue; }
+    if (!/^-(?:exec|execdir|ok|okdir)$/.test(word)) continue;
+    const inner: string[] = [];
+    let end = scan + 1;
+    for (; end < args.length; end++) {
+      if (args[end] === ";" || args[end] === "\\;" || (args[end] === "+" && inner.at(-1) === "{}")) break;
+      inner.push(args[end]!);
+    }
+    if (end >= args.length) break;
+    targets.push(...archiveWrites(inner.filter((word) => word !== "{}"), dir));
+    scan = end;
+  }
+  return [...new Set(targets)];
+}
+
+function archivePythonWrites(args: string[], verb: string): string[] {
+  let module = "";
+  let rest: string[] = [];
+  for (let i = 0; i < args.length && !module; i++) {
+    const word = args[i]!;
+    if (!word.startsWith("-") || word === "-" || word === "--") return [];
+    if (/^py(?:\.exe)?$/.test(verb) && /^-\d+(?:\.\d+)?$/.test(word)) continue;
+    if (word.startsWith("--")) {
+      if (word !== "--check-hash-based-pycs" || args[i + 1] === undefined) return [];
+      i++;
+      continue;
+    }
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if ("bBdEiIOPqRsSuvx".includes(letter)) continue;
+      if (letter === "W" || letter === "X") {
+        if (j === word.length - 1) i++;
+        break;
+      }
+      if (letter !== "m") return [];
+      module = word.slice(j + 1) || args[i + 1] || "";
+      rest = args.slice(word.slice(j + 1) ? i + 1 : i + 2);
+      break;
+    }
+  }
+  if (!module) return [];
+  const finish = (targets: (string | undefined)[]) => [...new Set(targets.map(archiveCounted).filter((target): target is string => target !== undefined))];
+  if (module === "gzip") {
+    let decompress = false;
+    const files: string[] = [];
+    for (let i = 0; i < rest.length; i++) {
+      const word = rest[i]!;
+      if (word === "--") { files.push(...rest.slice(i + 1)); break; }
+      if (word === "-d" || (word.startsWith("--") && "decompress".startsWith(word.slice(2)) && word.length > 4)) { decompress = true; continue; }
+      if (word === "--fast" || word === "--best" || (word.startsWith("--") && ("fast".startsWith(word.slice(2)) || "best".startsWith(word.slice(2))) && word.length > 3)) continue;
+      if (word.startsWith("-") && word !== "-") return [];
+      files.push(word);
+    }
+    return finish(files.filter((file) => file !== "-").map((file) => decompress ? (file.endsWith(".gz") ? file.slice(0, -3) : undefined) : `${file}.gz`));
+  }
+  if (module !== "zipfile" && module !== "tarfile") return [];
+  const tar = module === "tarfile";
+  const longs: Record<string, string> = tar
+    ? { help: "h", verbose: "v", filter: "filter", list: "l", extract: "e", create: "c", test: "t" }
+    : { help: "h", list: "l", extract: "e", create: "c", test: "t", "metadata-encoding": "metadata" };
+  let mode = "", filtered = false, metadata = false;
+  const operands: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i]!;
+    if (word === "--") { operands.push(...rest.slice(i + 1)); break; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const given = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const names = Object.keys(longs).filter((name) => name.startsWith(given));
+      if (!given || names.length !== 1) return [];
+      const kind = longs[names[0]!]!;
+      if (kind === "h") return [];
+      if (kind === "v") continue;
+      if (kind === "filter" || kind === "metadata") {
+        if (kind === "filter") filtered = true; else metadata = true;
+        if (eq === -1) i++;
+        continue;
+      }
+      if (mode) return [];
+      mode = kind;
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      for (const letter of word.slice(1)) {
+        if (letter === "h") return [];
+        if (tar && letter === "v") continue;
+        if (!"lect".includes(letter) || mode) return [];
+        mode = letter;
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (!mode || (filtered && mode !== "e") || (metadata && mode === "c")) return [];
+  if (mode === "c") return finish([operands[0]]);
+  if (mode === "e") {
+    if (!operands[0] || (tar && operands.length > 2)) return [];
+    return finish([tar ? operands[1] ?? "." : operands[1]]);
+  }
+  return [];
+}
+
+function archiveTargetWrites(verb: string, args: string[], spec: ArchiveSpec): string[] {
+  const finish = (targets: (string | undefined)[]) => [...new Set(targets.map(archiveCounted).filter((target): target is string => target !== undefined).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+  const withVolumes = (target: string | undefined, size: string | undefined) =>
+    target !== undefined && size !== undefined && !/^0+(?:\.0+)?[a-z]*$/i.test(size) ? [target, path.dirname(target)] : [target];
+  if (spec.mode === "never") return [];
+  if (spec.mode === "squash") {
+    if (args.some((word) => word === "-help" || word === "-version" || word === "--help" || word === "--version")) return [];
+    const valueOptions = new Set(["-comp", "-b", "-block-size", "-processors", "-p", "-ef", "-exclude-file", "-exclude-list", "-root-becomes", "-mkfs-time", "-fstime", "-all-time", "-mem", "-throttle", "-reproducible", "-sort", "-xattrs-exclude", "-xattrs-include", "-Xcompression-level", "-Xdict-size", "-Xblock-size", "-Xlc", "-Xlp", "-Xpb", "-Xmf", "-Xstrategy", "-Xwindow-size", "-Xbcj"]);
+    const operands: string[] = [];
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i]!;
+      if (valueOptions.has(word)) { if (!archiveFlagLike(args[i + 1])) i++; continue; }
+      if (word.startsWith("-")) continue;
+      operands.push(word);
+    }
+    return finish(operands.length >= 2 ? [operands.at(-1)] : []);
+  }
+  if (spec.mode === "zpaq") {
+    const command = args[0] ?? "";
+    if (/^(?:a|add|u|update|d|delete)$/.test(command)) {
+      const operands: string[] = [];
+      for (let i = 1; i < args.length; i++) {
+        if (/^(?:-key|-method|-until|-to)$/.test(args[i]!)) { i++; continue; }
+        if (!args[i]!.startsWith("-")) operands.push(args[i]!);
+      }
+      return finish([operands[0]]);
+    }
+    if (/^(?:x|extract|e)$/.test(command)) {
+      const at = args.lastIndexOf("-to");
+      return finish([at === -1 || archiveFlagLike(args[at + 1]) ? "." : args[at + 1]]);
+    }
+    return [];
+  }
+  let scanArgs = spec.mode === "dar" ? args.filter((word) => !/^-z/.test(word) && !/^--(?:compression|gzip|bzip2)(?:=.*)?$/.test(word))
+    : spec.mode === "seven" ? args.filter((word) => !/^-ao[asut]$/.test(word)) : args;
+  if (spec.mode === "tar" && args[0] !== undefined && /^[a-zA-Z]+$/.test(args[0])) {
+    const letters = args[0];
+    scanArgs = [`-${letters}`];
+    let at = 1;
+    for (const letter of letters) {
+      if ("fCTXbLVFIgHK".includes(letter) && args[at] !== undefined) scanArgs.push(args[at++]!);
+    }
+    scanArgs.push(...args.slice(at));
+  }
+  const scan = archiveScan(scanArgs, spec);
+  if (scan.ambiguous) return [];
+  if (scan.long.has("help") || scan.long.has("version") || (spec.helpLong ?? []).some((name) => scan.long.has(name))) return [];
+  if ([...(spec.helpShort ?? "")].some((letter) => scan.flags.has(letter))) return [];
+  const opt = (...names: (string | undefined)[]) => scan.order.filter(([name]) => names.includes(name)).at(-1)?.[1];
+  const { operands, flags, long } = scan;
+  const archiveName = (target: string | undefined, ext: string) =>
+    archiveLiteral(target) && path.basename(target).lastIndexOf(".") <= 0 ? `${target}${ext}` : target;
+  const sevenExt = () => ({ "7z": ".7z", zip: ".zip", tar: ".tar", gzip: ".gz", bzip2: ".bz2", xz: ".xz", wim: ".wim" } as Record<string, string>)[(opt("t") ?? "7z").toLowerCase()] ?? ".7z";
+  switch (spec.mode) {
+    case "tar": {
+      const file = opt("f", "file");
+      if (flags.has("t") || long.has("list")) return [];
+      if ((flags.has("x") || long.has("extract") || long.has("get")) && (flags.has("O") || long.has("to-stdout"))) return [];
+      if (flags.has("x") || long.has("extract") || long.has("get")) {
+        const top = args.map((word) => /^--one-t(?:o|op|op-|op-l|op-le|op-lev|op-leve|op-level)?=(.+)$/.exec(word)?.[1]).filter(Boolean).at(-1);
+        return finish([top ?? opt("C", "directory") ?? "."]);
+      }
+      if (flags.has("c") || flags.has("r") || flags.has("u") || flags.has("A") || long.has("create") || long.has("append") || long.has("update") || long.has("delete") || long.has("catenate") || long.has("concatenate")) return finish([file, opt("g", "listed-incremental")]);
+      return [];
+    }
+    case "zip": {
+      if (flags.has("T") || long.has("test") || long.has("show-files") || long.has("show-command") || args.some((word) => /^-s[fuUcdo]$/.test(word))) return [];
+      const out = opt("out");
+      if (out) return finish(withVolumes(out, opt("s", "split-size")));
+      const archive = operands[0];
+      if (!archive || archive === "-") return [];
+      return finish(withVolumes(/\.zip$/i.test(archive) ? archive : `${archive}.zip`, opt("s", "split-size")));
+    }
+    case "unzip": {
+      if ([..."lvtzpcZh"].some((letter) => flags.has(letter)) || long.has("list") || long.has("test")) return [];
+      return finish([opt("d") ?? "."]);
+    }
+    case "seven": {
+      const command = operands[0] ?? "";
+      if (/^(?:a|u)$/.test(command)) return finish(withVolumes(archiveName(operands[1], sevenExt()), opt("v")));
+      if (/^(?:d|rn)$/.test(command)) return finish([archiveName(operands[1], sevenExt())]);
+      if (/^(?:x|e)$/.test(command)) return finish([opt("o") ?? "."]);
+      return [];
+    }
+    case "rar": {
+      const command = operands[0] ?? "";
+      if (verb === "rar" && /^(?:a|u|m)$/.test(command)) return finish(withVolumes(archiveName(operands[1], ".rar"), opt("v")));
+      if (verb === "rar" && /^(?:d|rn|f|c|ch|k|rr\d*|cf)$/.test(command)) return finish([archiveName(operands[1], ".rar")]);
+      if (verb === "rar" && /^s.*$/.test(command)) return finish([operands[1]]);
+      if (/^(?:x|e)$/.test(command)) { const last = operands.at(-1); return finish([operands.length > 2 && last !== undefined && /[/\\]$/.test(last) ? last : "."]); }
+      return [];
+    }
+    case "compress": {
+      if ([...(spec.stdoutShort ?? "")].some((letter) => flags.has(letter)) || (spec.stdoutLong ?? []).some((name) => long.has(name))) return [];
+      if ([...(spec.listShort ?? "")].some((letter) => flags.has(letter)) || (spec.listLong ?? []).some((name) => long.has(name))) return [];
+      const out = opt(spec.outShort, ...(spec.outLong ?? []));
+      if (out) return finish(withVolumes(out, opt("volume-size")));
+      const outDir = opt(...(spec.dirLong ?? []));
+      const decompress = spec.decompress || flags.has("d") || long.has("decompress") || long.has("uncompress");
+      const suffix = verb === "lzip" || verb === "lunzip" ? undefined : opt("S", "suffix");
+      const files = operands.filter((word) => word !== "-");
+      if (spec.twoOperandOut && files.length >= 2) return finish([files[1]]);
+      if (!outDir && (flags.has("r") || long.has("recursive"))) return finish(files.map((file) => file.replace(/\/+$/, "") || file));
+      const derived = files.map((file) => {
+        let name: string;
+        if (decompress) {
+          if (suffix && file.endsWith(suffix)) name = file.slice(0, -suffix.length);
+          else {
+            const hit = (spec.strip ?? []).find(([from]) => file.toLowerCase().endsWith(from.toLowerCase()) && file.length > from.length);
+            name = hit ? file.slice(0, file.length - hit[0].length) + hit[1] : file;
+          }
+        } else name = file + (suffix ?? (verb === "pigz" && (flags.has("z") || long.has("zlib")) ? ".zz" : verb === "zopfli" && long.has("zlib") ? ".zz" : verb === "zopfli" && long.has("deflate") ? ".deflate" : spec.ext ?? ""));
+        return outDir ? path.join(outDir, path.basename(name)) : name;
+      });
+      return finish(derived.flatMap((name) => withVolumes(name, opt("volume-size"))));
+    }
+    case "shar": {
+      const prefix = opt(spec.outShort, ...(spec.outLong ?? []));
+      if (archiveLiteral(prefix)) return finish([`${prefix}.01`, path.dirname(prefix)]);
+      const dir = archiveCounted(prefix);
+      return dir ? finish([dir]) : [];
+    }
+    case "uudecode":
+      return finish([opt(spec.outShort, ...(spec.outLong ?? [])) ?? "."]);
+    case "inplace": {
+      if (spec.outShort && opt(spec.outShort)) return finish([opt(spec.outShort)]);
+      if (spec.writeShort && ![...spec.writeShort].some((letter) => flags.has(letter))) return [];
+      if ([...(spec.listShort ?? "")].some((letter) => flags.has(letter)) || (spec.listLong ?? []).some((name) => long.has(name))) return [];
+      return finish(operands.slice(0, 1));
+    }
+    case "extract": {
+      if ([...(spec.listShort ?? "")].some((letter) => flags.has(letter)) || (spec.listLong ?? []).some((name) => long.has(name))) return [];
+      return finish([opt(spec.dirShort, ...(spec.dirLong ?? []), "directory") ?? "."]);
+    }
+    case "unsquash": {
+      if ([...(spec.listShort ?? "")].some((letter) => flags.has(letter)) || (spec.listLong ?? []).some((name) => long.has(name))) return [];
+      return finish([opt("d") ?? "squashfs-root"]);
+    }
+    case "cpio": {
+      if (flags.has("t") || long.has("list")) return [];
+      if (flags.has("o") || long.has("create")) return finish([opt("O", "F", "file", "archive")]);
+      if (flags.has("i") || long.has("extract")) return long.has("to-stdout") ? [] : finish([opt("D", "directory") ?? "."]);
+      if (flags.has("p") || long.has("pass-through")) return finish([operands.at(-1)]);
+      return [];
+    }
+    case "pax": {
+      if (flags.has("r") && flags.has("w")) return finish([operands.at(-1)]);
+      if (flags.has("w")) return finish([opt("f", "file")]);
+      if (flags.has("r")) return finish(["."]);
+      return [];
+    }
+    case "dar": {
+      if (flags.has("l") || flags.has("t") || flags.has("d") || long.has("list") || long.has("test") || long.has("diff")) return [];
+      if (flags.has("c") || long.has("create")) {
+        const base = opt("c", "create") ?? operands[0];
+        return finish(withVolumes(base ? `${base}.1.dar` : undefined, opt("s", "slice")));
+      }
+      if (flags.has("x") || long.has("extract")) return finish([opt("R", "root") ?? "."]);
+      return [];
+    }
+    case "ditto":
+      return finish(operands.length >= 2 ? [operands.at(-1)] : []);
+    case "xar": {
+      if (flags.has("t") || long.has("list")) return [];
+      if (flags.has("c") || long.has("create")) return finish([opt("f", "file")]);
+      if (flags.has("x") || long.has("extract")) return finish([opt("C", "directory") ?? "."]);
+      return [];
+    }
+    case "deb": {
+      const command = operands[0] ?? "";
+      if (flags.has("b") || long.has("build") || command === "build") return finish([command === "build" ? operands[2] ?? (operands[1] ? `${operands[1]}.deb` : undefined) : operands[1] ?? (operands[0] ? `${operands[0]}.deb` : undefined)]);
+      if (flags.has("x") || flags.has("X") || long.has("extract") || long.has("vextract") || command === "extract") return finish([operands[command === "extract" ? 2 : 1] ?? "."]);
+      if (flags.has("e") || long.has("control") || command === "control") return finish([operands[command === "control" ? 2 : 1] ?? "DEBIAN"]);
+      return [];
+    }
+    case "iso": {
+      let target: string | undefined;
+      for (let i = 0; i < args.length; i++) {
+        const word = args[i]!;
+        if (word === "-outdev" || word === "-o" || word === "--output" || word === "--outdev") {
+          if (archiveValue(args[i + 1], false)) target = args[++i];
+        } else if (/^--(?:output|outdev)=/.test(word)) target = word.slice(word.indexOf("=") + 1);
+        else if (/^-o./.test(word)) target = word.slice(2).replace(/^=/, "");
+      }
+      return finish([target]);
+    }
+    default:
+      return [];
+  }
+}
+
+function archiveCallWords(value: string): Array<{ text: string; operator: boolean }> {
+  const words: Array<{ text: string; operator: boolean }> = [];
+  let current = "", quote = "", started = false;
+  const flush = () => { if (started) words.push({ text: current, operator: false }); current = ""; started = false; };
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (quote) { if (c === quote) quote = ""; else current += c; }
+    else if (c === "'" || c === '"') { quote = c; started = true; }
+    else if (c === "\\" && i + 1 < value.length) { current += value[++i]; started = true; }
+    else if (/\s/.test(c)) flush();
+    else if (";|&<>".includes(c)) {
+      flush();
+      if ((c === "&" || c === "|" || c === ">") && value[i + 1] === c) { words.push({ text: c + c, operator: true }); i++; }
+      else words.push({ text: c, operator: true });
+    } else { current += c; started = true; }
+  }
+  flush();
+  return words;
+}
+
+function archiveCallWrites(call: string, dir: string): string[] {
+  const targets: string[] = [];
+  let segment: Array<{ text: string; operator: boolean }> = [];
+  const flush = () => {
+    const words: string[] = [];
+    for (let i = 0; i < segment.length; i++) {
+      const word = segment[i]!;
+      if (word.operator && (word.text === ">" || word.text === ">>")) {
+        const target = archiveCounted(segment[++i]?.text);
+        if (target !== undefined) targets.push(target.replace(/^~(?=$|\/)/, os.homedir()));
+        continue;
+      }
+      if (word.operator && word.text === "<") { i++; continue; }
+      words.push(word.text);
+    }
+    if (words.length) targets.push(...archiveWrites(words, dir));
+    segment = [];
+  };
+  for (const word of archiveCallWords(call)) {
+    if (word.operator && (word.text === ";" || word.text === "&" || word.text === "&&" || word.text === "|" || word.text === "||")) flush();
+    else segment.push(word);
+  }
+  flush();
+  return [...new Set(targets)];
+}
+
+function archiveShellWrites(words: string[], dir: string): string[] {
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "--") return [];
+    if (/^--(?:help|version)(?:=|$)/.test(word)) return [];
+    if (/^--(?:rcfile|init-file|emulate)$/.test(word)) { i++; continue; }
+    if (word.startsWith("--")) continue;
+    if (!/^[+-]./.test(word)) return [];
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "c") return archiveCallWrites(words[i + 1] ?? "", dir);
+      if (letter === "o" || letter === "O") {
+        if (j === word.length - 1) i++;
+        break;
+      }
+    }
+  }
+  return [];
+}
+
+function archiveNpxWrites(words: string[], dir: string): string[] {
+  const values = new Set(["-p", "--package", "-w", "--workspace", "--prefix", "--cache", "--registry", "--userconfig", "--globalconfig"]);
+  let call: string | undefined;
+  for (let at = 1; words[at]?.startsWith("-") && words[at] !== "-"; at++) {
+    const word = words[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (name === "-c" || name === "--call") { call = eq === -1 ? words[++at] : word.slice(eq + 1); continue; }
+    if (eq === -1 && values.has(name)) at++;
+  }
+  return call === undefined ? [] : archiveCallWrites(call, dir);
+}
+
+function archiveWrites(words: string[], dir: string): string[] {
+  let restWords = words;
+  for (;;) {
+    if (/^[A-Za-z_]\w*=/.test(restWords[0] ?? "")) { restWords = restWords.slice(1); continue; }
+    const head = path.basename(restWords[0] ?? "");
+    if (head === "env") {
+      const split = archiveEnvSplit(restWords);
+      if (split) { restWords = [...archiveSplitWords(split.value), ...restWords.slice(split.end)]; continue; }
+    }
+    if (head === "env" || head === "sudo" || head === "nice" || head === "exec" || head === "command" || head === "time" || head === "nohup") {
+      const wrapper = WRAPPERS[head]!;
+      let at = 1;
+      for (; at < restWords.length; at++) {
+        const word = restWords[at]!;
+        if (/^[A-Za-z_]\w*=/.test(word)) continue;
+        if (!word.startsWith("-") || word === "-") break;
+        if (word === "--") { at++; break; }
+        if (/^--(?:help|version)(?:=|$)/.test(word)) return [];
+        if (head === "command" && /^-[a-zA-Z]*[vV]/.test(word)) return [];
+        if (takesValue(word, wrapper)) at++;
+      }
+      if (restWords[at] === undefined) return [];
+      restWords = restWords.slice(at);
+      continue;
+    }
+    if (head === "timeout" || head === "stdbuf" || head === "ionice" || head === "setsid" || head === "xargs") {
+      const values = head === "timeout" ? /^(?:-k|-s|--kill-after|--signal)$/
+        : head === "stdbuf" ? /^(?:-[ioe]|--(?:input|output|error))$/
+        : head === "ionice" ? /^(?:-[cnpu]|--(?:class|classdata|pid|uid))$/
+        : head === "xargs" ? /^(?:-[ILnPsdEa]|--(?:replace|max-lines|max-args|max-procs|max-chars|delimiter|eof|arg-file|process-slot-var))$/
+        : /$^/;
+      let at = 1;
+      for (; restWords[at]?.startsWith("-") && restWords[at] !== "-"; at++) {
+        if (restWords[at] === "--") { at++; break; }
+        if (!restWords[at]!.includes("=") && values.test(restWords[at]!)) at++;
+      }
+      if (head === "timeout" && /^[\d.]+[smhd]?$/.test(restWords[at] ?? "")) at++;
+      if (restWords[at] === undefined) return [];
+      restWords = restWords.slice(at);
+      continue;
+    }
+    if (/^-?(?:sh|bash|dash|ash|ksh|mksh|zsh)$/.test(head)) return archiveShellWrites(restWords, dir);
+    if (head === "npx") return archiveNpxWrites(restWords, dir);
+    break;
+  }
+  const [rawVerb, ...args] = restWords;
+  const verb = path.basename(rawVerb ?? "");
+  if (!verb) return [];
+  if (verb === "find") return archiveFindWrites(args, dir);
+  if (/^(?:pythonw?|pypy|py)(?:\d+(?:\.\d+)*)?(?:\.exe)?$/.test(verb)) return archivePythonWrites(args, verb);
+  const spec = Object.hasOwn(ARCHIVE, verb) ? ARCHIVE[verb]! : undefined;
+  if (!spec) return [];
+  return archiveTargetWrites(verb, args, spec);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...archiveWrites(words, dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
