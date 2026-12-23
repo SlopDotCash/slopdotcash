@@ -539,8 +539,8 @@ function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis 
     leaders: leaders.map((leader, index) => ({ ...leader, simulatedMinor: recipient(simulated[index]), projectedMinor: recipient(projected[index]) })),
     reward: {
       kind: "monthly-pool",
-      currency: terms.currency,
-      chain: escrow?.chain ?? terms.chain,
+      currency: terms.currency.trim(),
+      chain: (escrow?.chain ?? terms.chain).trim(),
       capMinor,
       projectedPrincipalMinor: projected.reduce((total, amount) => total + recipient(amount), 0n),
       platformFeeMinor: escrow === undefined ? (funded * BigInt(terms.escrow === undefined ? terms.feeBasisPoints : unvaultedPoolFeeBasisPoints)) / 10_000n : projected.reduce((total, amount) => total + ordinaryFeeBase(amount), 0n),
