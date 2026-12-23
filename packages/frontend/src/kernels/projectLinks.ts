@@ -68,7 +68,8 @@ export function normalizeXInput(input: string): LinkInput {
   if (xHandlePattern.test(handle)) return { ok: true, value: `https://x.com/${handle}` };
   const parsed = URL.parse(withScheme(text));
   if (parsed === null) return { ok: false, error: xError };
-  const name = parsed.pathname.replace(/\/$/u, "").slice(1);
+  const recorded = parsed.pathname.replace(/\/$/u, "").slice(1);
+  const name = recorded.startsWith("@") ? recorded.slice(1) : recorded;
   const profile =
     (parsed.protocol === "https:" || parsed.protocol === "http:") &&
     xHosts.has(parsed.hostname.toLowerCase()) &&
