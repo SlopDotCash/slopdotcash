@@ -286,8 +286,12 @@ export function projectActivityCollected(snapshot: LeaderboardSnapshot, project:
 
 /** @throws {never} */
 export function payoutExclusionFor(project: ProjectTerms, cycleId: string, actorNodeId: string): ExclusionRelationship | null {
-  const actorId = githubUserIdFromNodeId(actorNodeId).toString();
-  return project.payoutExclusions.find((entry) => entry.actorId === actorId && entry.fromCycle <= cycleId && (entry.untilCycle === null || cycleId < entry.untilCycle))?.relationship ?? null;
+  const actorId = githubUserIdFromNodeId(actorNodeId.trim()).toString();
+  const cycle = cycleId.trim();
+  const found = project.payoutExclusions.find(
+    (entry) => entry.actorId.trim() === actorId && entry.fromCycle.trim() <= cycle && (entry.untilCycle === null || cycle < entry.untilCycle.trim()),
+  );
+  return found === undefined ? null : (found.relationship.trim() as ExclusionRelationship);
 }
 
 /** @throws {never} */
