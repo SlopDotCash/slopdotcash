@@ -50,34 +50,43 @@ const noticeTexts: Readonly<Record<string, string>> = {
 
 const timeFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 
+const recordedId = (value: string): string => value.trim().toLowerCase().replace(/[\s_-]+/gu, "");
+
+function labelOf(labels: Readonly<Record<string, string>>, value: string): string | undefined {
+  const recorded = recordedId(value);
+  const entry = Object.entries(labels).find(([id]) => recordedId(id) === recorded);
+  return entry?.[1];
+}
+
 /** @throws {never} */
 export function kindLabel(kind: string): string {
-  return checkKinds.find(([id]) => id === kind)?.[1] ?? kind;
+  return checkKinds.find(([id]) => recordedId(id) === recordedId(kind))?.[1] ?? kind.trim();
 }
 
 /** @throws {never} */
 export function verdictLabel(verdict: string): string {
-  return verdicts.find(([id]) => id === verdict)?.[1] ?? verdict;
+  return verdicts.find(([id]) => recordedId(id) === recordedId(verdict))?.[1] ?? verdict.trim();
 }
 
 /** @throws {never} */
 export function phaseLabel(phase: string): string {
-  return phaseLabels[phase] ?? phase;
+  return labelOf(phaseLabels, phase) ?? phase.trim();
 }
 
 /** @throws {never} */
 export function deadlineLabel(phase: string): string | undefined {
-  return deadlineLabels[phase];
+  return labelOf(deadlineLabels, phase);
 }
 
 /** @throws {never} */
 export function noticeText(notice: string): string | undefined {
-  return noticeTexts[notice];
+  return labelOf(noticeTexts, notice);
 }
 
 /** @throws {never} */
 export function usdc(minor: string): string {
-  return /^[0-9]{1,30}$/u.test(minor) ? `${formatBaseUnits({ value: BigInt(minor), decimals: 6 })} USDC` : minor;
+  const recorded = minor.trim();
+  return /^[0-9]{1,30}$/u.test(recorded) ? `${formatBaseUnits({ value: BigInt(recorded), decimals: 6 })} USDC` : recorded;
 }
 
 /** @throws {never} */
@@ -87,6 +96,7 @@ export function sharePercent(shareBps: number): string {
 
 /** @throws {never} */
 export function utcTime(iso: string): string {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? iso : `${timeFormat.format(at)} UTC`;
+  const recorded = iso.trim();
+  const at = new Date(recorded);
+  return Number.isNaN(at.getTime()) ? recorded : `${timeFormat.format(at)} UTC`;
 }
