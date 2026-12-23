@@ -880,11 +880,6 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
       const norm = normalizeRelPosix(match);
       if (!norm) continue;
       const segments = norm.split("/");
-      // Keep the previous generated-output exclusions for glob matches, while
-      // still discovering a declared member whose own name is `lib`. A leaf
-      // `lib` only counts as a declared member when it carries its own
-      // package manifest; a manifest-less `lib` is generated output (e.g.
-      // `packages/core/lib` under `packages/**`) and stays excluded.
       const leafLibIsDeclaredMember =
         segments[segments.length - 1] === "lib" &&
         fs.existsSync(path.join(root, norm, "package.json"));

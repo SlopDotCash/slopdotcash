@@ -909,8 +909,6 @@ const yamlPropertyOnly = new RegExp(`(${yamlPropertyPattern})\\s*$`, "uy");
 const yamlPropertyPrefix = new RegExp(`^${yamlPropertyPattern}\\s+`, "u");
 const yamlPropertyBeforeFlow = new RegExp(`^${yamlPropertyPattern}\\s+(?=\\[)`, "u");
 const yamlPropertyBeforeDelimiter = new RegExp(`(${yamlPropertyPattern})(?=\\s*[,\\]])`, "uy");
-// A property with no value: an anchor and/or a tag whose suffix carries no
-// "/", so a negation glob such as "!apps/old" stays a pattern, not a tag.
 const yamlPropertyOnlyScalar =
   /^(?:&[^\s\[\]{},#]+|!(?:<[^>]*>|![^\s\[\]{},!/]*|[\w-]+![^\s\[\]{},!/]*|[^\s\[\]{},!/]+)?)$/u;
 
