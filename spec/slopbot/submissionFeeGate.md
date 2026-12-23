@@ -451,29 +451,30 @@ pure def clearCheck(g: FeeGate, facts: FeeFacts, pull: PullFacts): FeeGate =
 pure def sometimesAskedAgain(g: FeeGate): bool = g.gate == Asked and g.reviewsQueued > 0 and not(g.feeItem.paid)
 ```
 
-### An ask still unpaid an hour later closes the pull request
+### An ask still unpaid at its promised deadline closes the pull request
 
 The fee check of an asked gate whose item is still unpaid closes the pull
-request when the ask is at least an hour old (`unpaidCloseSeconds` after the
-gate was asked), the project's setting is still on, the pull request is
-open, not merged and in the project's contributor scope, and Slopbot has not
+request when the close deadline its comment promised is reached (for a new
+ask, `unpaidCloseSeconds` after the gate was asked), the project's setting
+is still on, the pull request is open, not merged and in the project's contributor scope, and Slopbot has not
 closed it for the fee before. The label `slopbot:fee-needed` stays, so the
 closed pull request is never sized and its reviews earn no credit
 ([reviews](../points/reviews.md), "A pull request closed by its own author
 credits no review"). A pull request that closes a `slop-wanted` issue is
 left open, one whose link cannot be read is checked again a day later, and a
-check that comes before the hour is over keeps the ask's timer. An ask
-without a timer (made before this rule, when its comment promised no close,
+check that comes before the deadline keeps the ask's timer. An ask
+without a deadline (made before this rule, when its comment promised no close,
 or asked again after a withdrawn payment) never closes, and a
 [marketplace](./marketplace.md) gate-only repository is never closed for a
 fee. The close deadline is recorded apart from the scheduling timer
 (`autoCloseAt`, apart from `nextCheckAt`): claiming a due check or deferring
 one that cannot be read moves only the scheduling timer and never gives an
 ask a deadline it did not have. An ask recorded before the deadline was
-kept apart carries the deadline its comment promised, taken from its
-scheduling timer, when it was asked after the hour rule took effect and
-was not asked again after a withdrawn payment; every other such ask
-carries none and never closes. The deposit can still be paid
+kept apart carries the deadline its comment promised, counted from when it
+was asked: a day for an ask made while the one-day rule stood, an hour for
+an ask made after the wait was cut, and none for an ask made before the
+close rule took effect or asked again after a withdrawn payment, which
+never closes. The deposit can still be paid
 afterwards and a maintainer can reopen the pull request; Slopbot never reopens it. The gate stays asked and
 clears its timer; a close GitHub does not confirm keeps the claim's timer,
 so the check runs again (operator decision, 14 December 2026; the wait was cut from a day to an hour by operator decision, 16 December 2026).

@@ -44509,7 +44509,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "fa91f90053a292e2b31cf320b170819710c69f767380047a6f73c934093dbf2d",
+      "sha256": "854951488009f5b8cac36532ccb3fb162940947498cef5d0826644d3b8093b63",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
@@ -44665,7 +44665,7 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / An ask still unpaid an hour later closes the pull request",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / An ask still unpaid at its promised deadline closes the pull request",
           "line": 454,
           "definitions": [
             "timedAsk",
@@ -44682,7 +44682,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Due checks are claimed before they are sent, 20 every five minutes",
-          "line": 504,
+          "line": 505,
           "definitions": [
             "feeDispatchBatch",
             "feeDispatchSeconds",
@@ -44700,7 +44700,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Simulation samples cover every mode, exemption, setting and pull request state",
-          "line": 550,
+          "line": 551,
           "definitions": [
             "liveFacts",
             "factsValues",

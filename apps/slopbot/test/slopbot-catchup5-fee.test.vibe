@@ -423,7 +423,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
     })
   })
 
-  it.effect('An unpaid ask closes its pull request an hour later and not before, a paid or reopened one stays open, work that answers a wanted issue stays open, an unreadable link waits a day, and an ask without a timer never closes (spec/slopbot/submissionFeeGate.md, "An ask still unpaid an hour later closes the pull request")', () => effect {
+  it.effect('An unpaid ask closes its pull request an hour later and not before, a paid or reopened one stays open, work that answers a wanted issue stays open, an unreadable link waits a day, and an ask without a timer never closes (spec/slopbot/submissionFeeGate.md, "An ask still unpaid at its promised deadline closes the pull request")', () => effect {
     const { fees } = try FeeWorld
     const stateOf = effect (number: number) => try Effect.try(() => fees.fake.world.pull(repo, number).state)
     const unpaidOne = try opened("Left unpaid", t0 - 1000)
@@ -461,7 +461,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
     })
   })
 
-  it.effect('An ask without a timer that is claimed while the setting is off and then cannot be read keeps its day-long backoff and never closes, and an ask repeated after a withdrawn payment never closes either (spec/slopbot/submissionFeeGate.md, "An ask still unpaid an hour later closes the pull request"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again")', () => effect {
+  it.effect('An ask without a timer that is claimed while the setting is off and then cannot be read keeps its day-long backoff and never closes, and an ask repeated after a withdrawn payment never closes either (spec/slopbot/submissionFeeGate.md, "An ask still unpaid at its promised deadline closes the pull request"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again")', () => effect {
     const { fees } = try FeeWorld
     const stateOf = effect (number: number) => try Effect.try(() => fees.fake.world.pull(repo, number).state)
     const older = try opened("Asked before the rule, then unreadable", t0 - 1000)
