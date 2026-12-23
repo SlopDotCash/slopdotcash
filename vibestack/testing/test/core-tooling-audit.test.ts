@@ -414,6 +414,30 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(readPnpmWorkspaceDirs(root)).toEqual(["modules/alpha", "modules/beta"]);
   });
 
+  it("does not expand workspace globs into generated build output", () => {
+    const root = makeTempDir("vibestack-workspace-build-");
+    writeTree(root, {
+      "pnpm-workspace.yaml": "packages:\n  - packages/**\n",
+      "packages/core/package.json": "{\"name\":\"core\"}",
+      "packages/core/src/index.ts": "export const value = 1;",
+      "packages/core/build/src/stale.js": "export const stale = true;",
+      "packages/core/coverage/lcov.info": "",
+    });
+    const dirs = readPnpmWorkspaceDirs(root) ?? [];
+    expect(dirs).toContain("packages/core");
+    expect(dirs.some((dir) => dir.split("/").includes("build"))).toBe(false);
+    expect(dirs.some((dir) => dir.split("/").includes("coverage"))).toBe(false);
+  });
+
+  it("treats an unmatched brace in a workspace pattern as a literal path", () => {
+    const root = makeTempDir("vibestack-workspace-literal-brace-");
+    writeTree(root, {
+      "pnpm-workspace.yaml": "packages: ['apps/we{b']\n",
+      "apps/we{b/package.json": "{}",
+    });
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["apps/we{b"]);
+  });
+
   it("keeps a declared workspace member named lib in both readers", () => {
     const root = makeTempDir("vibestack-workspace-lib-");
     writeTree(root, {

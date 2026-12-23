@@ -867,21 +867,10 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   return includes.length > 0 ? { includes, excludes } : undefined;
 }
 
-const WORKSPACE_GLOB_SKIP_SEGMENTS = new Set([
-  "node_modules",
-  ".git",
-  "dist",
-  "gen",
-  ".spec-cache",
-  ".cache",
-  ".turbo",
-  ".worktrees",
-]);
-
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const clean = normalizeRelPosix(pattern);
   if (!clean) return [];
-  if (!clean.includes("*") && !clean.includes("?") && !clean.includes("[") && !clean.includes("{")) {
+  if (!clean.includes("*") && !clean.includes("?") && !clean.includes("[") && !/\{[^}]*\}/.test(clean)) {
     const full = path.join(root, clean);
     return fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() ? [clean] : [];
   }
@@ -891,7 +880,17 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
       const norm = normalizeRelPosix(match);
       if (!norm) continue;
       const segments = norm.split("/");
-      if (segments.some((seg) => WORKSPACE_GLOB_SKIP_SEGMENTS.has(seg))) continue;
+      // Keep the previous generated-output exclusions for glob matches, while
+      // still discovering a declared member whose own name is `lib`.
+      if (
+        segments.some(
+          (seg, i) =>
+            (SKIP_DIR_NAMES.has(seg) && !(seg === "lib" && i === segments.length - 1)) ||
+            seg === ".turbo" ||
+            seg === ".worktrees",
+        )
+      )
+        continue;
       if (segments.some((seg, i) => seg === "test" && segments[i + 1] === "fixtures")) continue;
       if (fs.statSync(path.join(root, norm), { throwIfNoEntry: false })?.isDirectory()) {
         results.push(norm);
