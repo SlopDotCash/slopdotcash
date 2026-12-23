@@ -331,7 +331,6 @@ function configHooks(project: string): boolean {
   return major > 2 || (major === 2 && minor >= 54);
 }
 
-/** Whether git would run `file` as a hook: on Windows the mode carries no executable bit to lose. */
 const executable = (file: string) => process.platform === "win32" || ((fs.statSync(file, { throwIfNoEntry: false })?.mode ?? 0) & 0o111) !== 0;
 
 function writeExecutable(file: string, text: string): boolean {
@@ -478,7 +477,7 @@ export function worktreeHookStatus(project: string): { ok: boolean; detail: stri
   const script = ownScript(place);
   if (script) return executable(script) && executable(path.join(place.hooks, "post-checkout")) && readText(script) === scriptText(script) ? registered : absent;
   const theirs = theirScript(place);
-  if (readText(theirs)?.includes(LAUNCHER)) return registered;
+  if (readText(theirs)?.includes(LAUNCHER) && (path.basename(place.hooks) === "_" || executable(theirs))) return registered;
   return {
     ok: false,
     detail: `${place.inside ? `${theirs} is another tool's` : `core.hooksPath is ${place.hooks}`} and git before 2.54 runs no hook beside it: upgrade git and run \`${vibestackCommand("link")}\`, or add \`${POST_CHECKOUT_LINE}\` to ${place.inside ? "it" : theirs}`,
