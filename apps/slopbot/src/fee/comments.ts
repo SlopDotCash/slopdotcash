@@ -97,7 +97,11 @@ export function feeWays(options: ReadonlyArray<FeeOptionTerms>): FeeWay[] {
 
 /** @throws {SyntaxError | RangeError} */
 export function unitsText(amount: string, decimals: number): string {
-  const value = BigInt(amount);
+  const recorded = amount.trim();
+  if (!/^[0-9]+$/u.test(recorded) || !Number.isInteger(decimals) || decimals < 0 || decimals > 36) {
+    throw new RangeError("a fee amount is a non-negative base-unit count with 0 to 36 decimals");
+  }
+  const value = BigInt(recorded);
   const unit = 10n ** BigInt(decimals);
   const fraction = (value % unit).toString().padStart(decimals, "0").replace(/0+$/u, "");
   return fraction === "" ? `${value / unit}` : `${value / unit}.${fraction}`;
