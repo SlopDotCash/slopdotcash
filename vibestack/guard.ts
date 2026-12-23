@@ -273,7 +273,6 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The long options GNU `cp` and `mv` accept between them, for resolving abbreviations (`--targ` is `--target-directory`). */
 const COPY_LONG_OPTIONS = [
   "archive", "attributes-only", "backup", "context", "copy-contents", "debug", "dereference", "exchange", "force",
   "help", "interactive", "link", "no-clobber", "no-copy", "no-dereference", "no-preserve", "no-target-directory",
@@ -281,7 +280,6 @@ const COPY_LONG_OPTIONS = [
   "strip-trailing-slashes", "suffix", "symbolic-link", "target-directory", "update", "verbose", "version",
 ];
 
-/** Where a `cp` or `mv` puts its files: the last operand, or each source's name inside a `-t` target directory or a destination ending in a slash. */
 function copyDestinations(verb: string | undefined, rest: string[]): string[] {
   if (verb !== "cp" && verb !== "mv") return [];
   const operands: string[] = [];
@@ -326,7 +324,7 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
   if (operands.length < 2) return [];
   const dest = operands.at(-1)!;
   const sources = operands.slice(0, -1);
-  return parents || dest.endsWith("/") || sources.length > 1 ? inside(dest, sources) : [dest];
+  return parents || dest.endsWith("/") || sources.length > 1 ? inside(dest, sources) : [dest, ...inside(dest, sources)];
 }
 
 /** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where `cp` and `mv` put their files, each resolved where it runs. */
