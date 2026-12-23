@@ -156,11 +156,19 @@ function sameAssetAddress(network: string, left: string, right: string): boolean
 
 /** @throws {never} */
 export function paymentAssetSymbol(asset: PaymentAsset, named?: NamedRewardAsset): string | undefined {
+  const network = asset.network.trim().toLowerCase().replace(/[ _]+/gu, "-");
+  const assetAddress = asset.assetAddress.trim();
+  const chain = named?.network.trim().toLowerCase() as Chain | undefined;
   const namedSymbol =
-    named !== undefined && MAINNETS[named.network] === asset.network && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
-      ? assetSymbol(named)
+    named !== undefined &&
+    chain !== undefined &&
+    Object.hasOwn(MAINNETS, chain) &&
+    MAINNETS[chain] === network &&
+    named.decimals === asset.assetDecimals &&
+    sameAssetAddress(network, named.address.trim(), assetAddress)
+      ? assetSymbol({ kind: named.kind.trim().toLowerCase() as AssetKind, symbol: named.symbol.trim() })
       : undefined;
-  return knownAssetSymbol(asset) ?? namedSymbol;
+  return knownAssetSymbol({ ...asset, network, assetAddress }) ?? namedSymbol;
 }
 
 /** @throws {RangeError} */
