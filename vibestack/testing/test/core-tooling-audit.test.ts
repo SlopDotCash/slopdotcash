@@ -15,11 +15,11 @@ import {
 } from "../../alchemy.ts";
 import { chromiumVerificationFiles } from "../../chromium.ts";
 import { loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
-import { auditExternalServices, readPnpmWorkspaceDirs } from "../../emulate/registry.ts";
 import { shelled } from "../../conform.ts";
 import { canonical } from "../../conformance.ts";
 import { appDirAt, APP_DIR_PATH } from "../../device.ts";
 import { installQuintEvaluator } from "../../doctor.ts";
+import { auditExternalServices, readPnpmWorkspaceDirs } from "../../emulate/registry.ts";
 import { machineRules, vibestackConfig, withWorkspaceBarrels } from "../../eslint.ts";
 import { explored, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
