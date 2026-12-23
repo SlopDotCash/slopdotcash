@@ -56,7 +56,8 @@ export function poolFunding({ pool, read, vaults, networkPays, nowMs }: {
 
 /** @throws {never} */
 export function promisedOwed(funding: PoolFunding): bigint | undefined {
-  return funding.display === "PoolFunded" && !lockedByPledges(funding.facts) ? fromAmount(owedNow(funding.facts)) : undefined;
+  const recordedDisplay = funding.display.toLowerCase().replace(/[^a-z]+/gu, "");
+  return recordedDisplay === "poolfunded" && !lockedByPledges(funding.facts) ? fromAmount(owedNow(funding.facts)) : undefined;
 }
 
 /** @throws {never} */
