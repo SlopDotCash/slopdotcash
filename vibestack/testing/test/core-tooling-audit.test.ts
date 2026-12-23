@@ -15,7 +15,7 @@ import {
 } from "../../alchemy.ts";
 import { chromiumVerificationFiles } from "../../chromium.ts";
 import { loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
-import { readPnpmWorkspaceDirs } from "../../emulate/registry.ts";
+import { auditExternalServices, readPnpmWorkspaceDirs } from "../../emulate/registry.ts";
 import { shelled } from "../../conform.ts";
 import { canonical } from "../../conformance.ts";
 import { appDirAt, APP_DIR_PATH } from "../../device.ts";
@@ -427,6 +427,23 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(dirs).toContain("packages/core");
     expect(dirs.some((dir) => dir.split("/").includes("build"))).toBe(false);
     expect(dirs.some((dir) => dir.split("/").includes("coverage"))).toBe(false);
+  });
+
+  it("does not audit generated lib output as another workspace member", () => {
+    const root = makeTempDir("vibestack-workspace-generated-lib-");
+    writeTree(root, {
+      "pnpm-workspace.yaml": "packages:\n  - packages/**\n",
+      "packages/core/package.json": "{\"name\":\"core\"}",
+      "packages/core/src/index.ts": "export const value = 1;",
+      "packages/core/lib/src/stale.js": 'export const endpoint = "https://api.stripe.com/v1";',
+    });
+    expect(workspaceMemberDirs(root)).toEqual(["packages/core"]);
+    expect(readPnpmWorkspaceDirs(root)).not.toContain("packages/core/lib");
+    const { scannedFiles, uncovered } = auditExternalServices(root);
+    expect({ scannedFiles, uncovered: uncovered.map(({ service }) => service) }).toEqual({
+      scannedFiles: 1,
+      uncovered: [],
+    });
   });
 
   it("treats an unmatched brace in a workspace pattern as a literal path", () => {
