@@ -67,10 +67,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     const again = shown(try area.request(path, { json: { repo: "carol/tool", source: "later" }, headers }))
     const team = shown(try area.request(path, { json: { repo: "acme/shared", source: "Not A Tag" }, headers }))
     const after = try stored
-    try area.sql("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 18) INSERT INTO slopbot_early_access SELECT '701', CAST(1000 + i AS TEXT), 'carol', 'carol/r' || i, 1, NULL, '2026-12-22T00:00:00.000Z' FROM n")
+    try area.sql("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 17) INSERT INTO slopbot_early_access SELECT '701', CAST(1000 + i AS TEXT), 'carol', 'carol/r' || i, 1, NULL, '2026-12-22T00:00:00.000Z' FROM n")
     const { github } = try World
     try Effect.try(() => github.world.addRepo({ id: 14, owner: "acme", name: "extra" }))
-    const full = shown(try area.request(path, { json: { repo: "acme/extra" }, headers }))
+    try Effect.try(() => github.world.addRepo({ id: 15, owner: "acme", name: "extra-two" }))
+    const pair = try Effect.all([area.request(path, { json: { repo: "acme/extra" }, headers }), area.request(path, { json: { repo: "acme/extra-two" }, headers })], { concurrency: "unbounded" })
+    const full = pair.map((answer) => answer.status).sort((left, right) => left - right)
     const heldAtLimit = shown(try area.request(path, { json: { repo: "carol/tool" }, headers }))
 
     try Effect.try(() => assert.deepStrictEqual({ refused, before, own, again, team, after, full, heldAtLimit }, {
@@ -83,7 +85,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
         { github_id: "701", repo_id: "11", login: "carol", full_name: "carol/tool", owns_repo: 1, source: "x-slopbot" },
         { github_id: "701", repo_id: "12", login: "carol", full_name: "acme/shared", owns_repo: 0, source: null },
       ],
-      full: [409, "limit"],
+      full: [200, 409],
       heldAtLimit: [200, "carol/tool"],
     }))
   })

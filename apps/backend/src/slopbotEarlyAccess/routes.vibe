@@ -32,7 +32,11 @@ effect function join(actor: Actor, input: typeof SlopbotEarlyAccessBody.Type) {
   if (outcome === "TryAgain" || repo === undefined) throw refused(503, "github_unavailable", "GitHub did not answer. Try again.")
   const source = typeof input.source === "string" && sourcePattern.test(input.source) ? input.source : null
   const owns = ownsRepo(Number(repo.ownerId), Number(by)) ? 1 : 0
-  try (try D1).run(sql`INSERT INTO slopbot_early_access (github_id, repo_id, login, full_name, owns_repo, source, created_at) VALUES (${by}, ${repo.id}, ${actor.login}, ${repo.fullName}, ${owns}, ${source}, ${try isoNow()}) ON CONFLICT(github_id, repo_id) DO NOTHING`)
+  const inserted = try (try D1).run(sql`INSERT INTO slopbot_early_access (github_id, repo_id, login, full_name, owns_repo, source, created_at) SELECT ${by}, ${repo.id}, ${actor.login}, ${repo.fullName}, ${owns}, ${source}, ${try isoNow()} WHERE EXISTS (SELECT 1 FROM slopbot_early_access WHERE github_id = ${by} AND repo_id = ${repo.id}) OR (SELECT count(*) FROM slopbot_early_access WHERE github_id = ${by}) < 20 ON CONFLICT(github_id, repo_id) DO NOTHING`)
+  if (inserted === 0) {
+    const held = try first(HeldRow, sql`SELECT count(*) AS held, coalesce(max(repo_id = ${repo.id}), 0) AS already FROM slopbot_early_access WHERE github_id = ${by}`)
+    if (held?.already !== 1) throw refused(409, "limit", "You already have 20 repositories on the list.")
+  }
   return { repo: repo.fullName }
 }
 
