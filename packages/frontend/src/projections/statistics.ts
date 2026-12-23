@@ -580,7 +580,7 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
   const activeSources = new Set(scopedLedger.filter((event) => event.category === "substantive-review").map((event) => event.source.id));
   const scopedAttributions = selectedMonth === null
     ? snapshot.attributions
-    : snapshot.attributions.filter((attribution) => activeArtifacts.has(attribution.artifactId) || activeSources.has(attribution.sourceId));
+    : snapshot.attributions.filter((attribution) => activeArtifacts.has(attribution.artifactId.trim()) || activeSources.has(attribution.sourceId.trim()));
 
   const actorNumbers = new Map<string, number>();
   const actorNumber = (id: string | null | undefined) => {
@@ -611,8 +611,8 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
       identity = modelIdentityKey(attribution.provider, attribution.model);
       const declared = `${attribution.provider}/${attribution.model}`;
       identities.set(attribution, identity);
-      bucketOf(bySource, attribution.sourceId, () => []).push(attribution);
-      bucketOf(byArtifact, attribution.artifactId, () => []).push(attribution);
+      bucketOf(bySource, attribution.sourceId.trim(), () => []).push(attribution);
+      bucketOf(byArtifact, attribution.artifactId.trim(), () => []).push(attribution);
       declaredIdentifiers.add(declared);
       const bucket = bucketOf(models, identity.key, newModelBucket);
       bucket.declarations += 1;
@@ -669,7 +669,7 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
   const closedWithModel = new Set<string>();
 
   const countOutcome = (event: ScoreEvent, pullRequest: boolean): void => {
-    const candidates = (pullRequest ? byArtifact.get(event.source.id) : bySource.get(event.source.id)) ?? [];
+    const candidates = (pullRequest ? byArtifact.get(event.source.id.trim()) : bySource.get(event.source.id.trim())) ?? [];
     const outcomeActor = actorNumber(event.actor.id);
     const own = candidates.filter((attribution) => declarationCounts({ declarer: actorNumber(attribution.actor?.id), outcomeActor, exactModel: true }));
     const keys = [...new Set(own.flatMap((attribution) => {
