@@ -64,10 +64,19 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
+  let emptyReads = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      if (value.byteLength === 0) {
+        emptyReads += 1;
+        if (emptyReads > 1024) {
+          await reader.cancel().catch(() => undefined);
+          throw new Error(`${pathname} answered with too many empty chunks`);
+        }
+        continue;
+      }
       totalBytes += value.byteLength;
       if (totalBytes > maxBytes) {
         await reader.cancel().catch(() => undefined);
