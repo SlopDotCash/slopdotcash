@@ -3,7 +3,10 @@ import { toAmount } from "@repo/settlement/kernels/amounts";
 import { type Coverage, monthsCovered, type PoolFacts } from "../../../gen/frontend__projections.ts";
 import type { Deployment, FundingVault } from "../../kernels/poolFunding.ts";
 
-const vaultKey = (network: string, vault: string) => `${network}\n${/^0x/iu.test(vault) ? vault.toLowerCase() : vault}`;
+const vaultKey = (network: string, vault: string) => {
+  const recordedVault = vault.trim();
+  return `${network.trim().toLowerCase().replace(/[ _]+/gu, "-")}\n${/^0x/iu.test(recordedVault) ? recordedVault.toLowerCase() : recordedVault}`;
+};
 
 /** @throws {never} */
 export function projectCoverage({ pool, deployments, vaults, networkPays }: {
