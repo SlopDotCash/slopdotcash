@@ -242,11 +242,15 @@ export effect function projected(rows: Loaded, release: Release, now: number) {
     if (held === undefined) byId.set(event.delivery_id, [event])
     else held.push(event)
   }
-  const eventsOf = (delivery: Delivery | undefined) => delivery === undefined ? [] : eventsByDelivery.get(delivery.channel)?.get(delivery.id) ?? []
+  // A copy per call, as the old filter returned: callers may sort or
+  // splice the result without corrupting the shared index.
+  const eventsOf = (delivery: Delivery | undefined) => delivery === undefined ? [] : [...(eventsByDelivery.get(delivery.channel)?.get(delivery.id) ?? [])]
   const securityPosition = new Map<string, number>()
   const escalatedIds = new Set<string>()
   for (const [index, row] of rows.notices.entries()) {
     if (row.channel === "security" && row.outbox_id !== null && !securityPosition.has(row.outbox_id)) securityPosition.set(row.outbox_id, index + 1)
+    // Every channel counts, matching the old some scan: a non-security
+    // row carrying escalation_of still marks its security notice.
     if (row.escalation_of !== null) escalatedIds.add(row.escalation_of)
   }
   const positionOf = (outboxId: string | null) => outboxId === null ? 0 : securityPosition.get(outboxId) ?? 0
