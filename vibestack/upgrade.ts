@@ -409,8 +409,9 @@ function updateGitignore(root: string, dryRun = false, explicitLang?: TargetLang
   const file = path.join(root, ".gitignore");
   const entries = gitignoreEntriesFor(root, explicitLang, explicitMode);
   const previous = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
-  const existingLines = new Set(previous.split(/\r?\n/));
-  if (!previous.includes("# vibestack:start") && entries.every((entry) => existingLines.has(entry))) {
+  const existingLines = previous.split(/\r?\n/);
+  const lastAt = entries.map((entry) => existingLines.lastIndexOf(entry));
+  if (!previous.includes("# vibestack:start") && lastAt.every((at, index) => at >= 0 && (index === 0 || at > lastAt[index - 1]!))) {
     return false;
   }
   return updateMarkedBlock(file, "# vibestack:start", "# vibestack:end", entries.join("\n"), dryRun);

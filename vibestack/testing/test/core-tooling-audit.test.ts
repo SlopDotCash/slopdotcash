@@ -24,7 +24,7 @@ import { explored, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
 import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
-import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
+import { gitignoreEntriesFor, initProject, upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
 import { vibelangHmrGuard } from "../../vite.ts";
 import { worktreesCommand } from "../../worktrees.ts";
@@ -376,6 +376,25 @@ describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes"
     });
     await upgradeProject(root, { from: localPkg });
     expect(fs.readFileSync(victim, "utf8")).toBe("keep-me");
+  });
+
+  it("repairs a .gitignore whose managed entries are present but out of order", () => {
+    const root = makeTempDir("vibestack-gitignore-order-");
+    writeTree(root, { "package.json": JSON.stringify({ name: "gitignore-order", type: "module" }) });
+    const entries = gitignoreEntriesFor(root, "ts");
+    const reordered = ["!.env.example", ...entries.filter((entry) => entry !== "!.env.example")];
+    fs.writeFileSync(path.join(root, ".gitignore"), `${reordered.join("\n")}\n`);
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    fs.writeFileSync(path.join(root, ".env.example"), "KEY=\n");
+    fs.writeFileSync(path.join(root, ".env"), "KEY=secret\n");
+    const ignored = (file: string) => {
+      try { execFileSync("git", ["check-ignore", "-q", file], { cwd: root }); return true; }
+      catch { return false; }
+    };
+    expect(ignored(".env.example")).toBe(true);
+    initProject(root, { lang: "ts", warn: () => {} });
+    expect(ignored(".env.example")).toBe(false);
+    expect(ignored(".env")).toBe(true);
   });
 
   it("rejects flag-like --base values in worktreesCommand", async () => {
