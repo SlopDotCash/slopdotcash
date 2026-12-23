@@ -479,7 +479,7 @@ function contributor(request: {
     categoryPoints,
     acceptedOutcomeCount: events.filter((event) => event.category !== "trace-doubling").length,
     evidenceEventIds: events.map((event) => event.id).sort(),
-    reportedModels: [...new Set(runs.map((run) => `${run.receipt.provider}/${run.receipt.model}`))].sort(),
+    reportedModels: [...new Set(runs.map((run) => `${run.receipt.provider.trim()}/${run.receipt.model.trim()}`))].sort(),
     usage: usageOf(events, runs),
     capUsage: capUsageOf(cycleId, request.monthEvents),
     payoutExclusion,
