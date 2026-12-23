@@ -27408,7 +27408,7 @@
     },
     {
       "path": "spec/security/admission.md",
-      "sha256": "12785d4157e0513abd5c60b19fc2bcb8e837628bdf20a4a14d179e06f1a437de",
+      "sha256": "fa3c73fcb999ad0b02b3327727107e60481e47d90ada8843fe54a93e085eb9d7",
       "module": "security__admission",
       "stories": [
         {
@@ -27458,7 +27458,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Acquisition binds one shallow fetch of the exact commit",
-          "line": 130,
+          "line": 132,
           "definitions": [
             "FetchOutcome",
             "Fetch",
@@ -27471,7 +27471,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A replaced template requeues the pending assessment with its original commit",
-          "line": 175,
+          "line": 177,
           "definitions": [
             "canRequeueWithTemplate",
             "requeueWithTemplate",
@@ -27481,7 +27481,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Every reviewed batch covers the next unreviewed inventory entries",
-          "line": 194,
+          "line": 196,
           "definitions": [
             "canReviewBatch",
             "reviewBatch",
@@ -27496,7 +27496,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Risky artifacts run in an isolated sandbox without network or secrets",
-          "line": 240,
+          "line": 242,
           "definitions": [
             "BehaviorAnalysis",
             "ArtifactRun",
@@ -27508,7 +27508,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / The primary review decides and an ambiguous or high-risk finding needs the specialist",
-          "line": 269,
+          "line": 271,
           "definitions": [
             "PrimaryOutcome",
             "SpecialistOutcome",
@@ -27527,7 +27527,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Synthesis decides the repository result and confirmed malice needs trusted evidence",
-          "line": 321,
+          "line": 323,
           "definitions": [
             "reviewsComplete",
             "cleanEvidence",
@@ -27541,7 +27541,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A finished scan stops, waits for the operator or passes",
-          "line": 351,
+          "line": 353,
           "definitions": [
             "OutcomeKind",
             "OutcomeFacts",
@@ -27558,7 +27558,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A reused clean result cites one original clean scan of the same repository and commit",
-          "line": 406,
+          "line": 408,
           "definitions": [
             "ReuseOrigin",
             "canReuse",
@@ -27571,7 +27571,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Evidence durability precedes a clean or malicious publication",
-          "line": 444,
+          "line": 446,
           "definitions": [
             "Retention",
             "canRetain",
@@ -27582,7 +27582,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Publication records its intent, sends once, keeps uncertainty and records the result exactly once",
-          "line": 469,
+          "line": 471,
           "definitions": [
             "ReceiptKind",
             "Receipt",
@@ -27614,7 +27614,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window",
-          "line": 540,
+          "line": 542,
           "definitions": [
             "signatureWindowMs",
             "SignedFields",
@@ -27632,7 +27632,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / An explicit later investigation controls admission while it is open",
-          "line": 591,
+          "line": 593,
           "definitions": [
             "canOpenInvestigation",
             "openInvestigation",
@@ -27647,7 +27647,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / The outcome and the per-assessment record are what enforcement reads",
-          "line": 618,
+          "line": 620,
           "definitions": [
             "Outcome",
             "AssessmentRecord",
@@ -27680,7 +27680,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Simulation weights steer runs to each outcome",
-          "line": 679,
+          "line": 681,
           "definitions": [
             "weight_acquire",
             "weight_reviewBatch",
@@ -27715,19 +27715,19 @@
         },
         {
           "target": "./sandbox.md",
-          "line": 242
+          "line": 244
         },
         {
           "target": "./enforcement.md",
-          "line": 368
+          "line": 370
         },
         {
           "target": "./evidence.md",
-          "line": 453
+          "line": 455
         },
         {
           "target": "./enforcement.md",
-          "line": 557
+          "line": 559
         }
       ]
     },
@@ -28482,7 +28482,7 @@
     },
     {
       "path": "spec/security/enforcement.md",
-      "sha256": "8ce7f451da7fe326937664d1086d6d8d31ae0137f44d305a569cdfb20e48d389",
+      "sha256": "72104456fabc4e86df6aebfd98db2718ac4258b60f891ffacdf4ef8443e4b7fd",
       "module": "security__enforcement",
       "stories": [
         {
@@ -28491,15 +28491,15 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant",
-          "line": 371
+          "line": 379
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it",
-          "line": 472
+          "line": 480
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently",
-          "line": 654
+          "line": 662
         }
       ],
       "rules": [
@@ -28583,7 +28583,7 @@
         },
         {
           "heading": "Story: Clear each repository by its own admission before work / A recorded result updates its repository once and confirmed malice bans at once",
-          "line": 234,
+          "line": 242,
           "definitions": [
             "RevisionPlan",
             "resultState",
@@ -28602,7 +28602,7 @@
         },
         {
           "heading": "Story: Clear each repository by its own admission before work / Retained evidence is checked when clearance relies on it",
-          "line": 307,
+          "line": 315,
           "definitions": [
             "EvidenceRead",
             "canObserveEvidence",
@@ -28612,7 +28612,7 @@
         },
         {
           "heading": "Story: Clear each repository by its own admission before work / An appended repository needs its own admission and the registry mirror stays current",
-          "line": 334,
+          "line": 342,
           "definitions": [
             "canAppendRepository",
             "appendRepository",
@@ -28630,7 +28630,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / The frozen migration-0075 rows cover only original repositories",
-          "line": 373,
+          "line": 381,
           "definitions": [
             "FrozenRow",
             "canRecognizeFrozen",
@@ -28641,7 +28641,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / An administrator records an audited exemption only for a current authorized steward",
-          "line": 387,
+          "line": 395,
           "definitions": [
             "Access",
             "StewardCheck",
@@ -28658,7 +28658,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / Revocation is its own audited record and restores ordinary admission",
-          "line": 446,
+          "line": 454,
           "definitions": [
             "RevokeRequest",
             "canRevokeExemption",
@@ -28669,7 +28669,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flagger standing is read at filing time and bound to the current revision",
-          "line": 474,
+          "line": 482,
           "definitions": [
             "StandingRead",
             "FlagStanding",
@@ -28681,7 +28681,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / The second distinct active flag quarantines a clear project and later flags only record",
-          "line": 503,
+          "line": 511,
           "definitions": [
             "canFlag",
             "flag",
@@ -28700,7 +28700,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flag evidence text is readable only by its reporter and administrators, and the public sees only the restriction",
-          "line": 543,
+          "line": 551,
           "definitions": [
             "FlagView",
             "flagView",
@@ -28711,7 +28711,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / A fresh clean scan of every repository lifts a flag-only pause",
-          "line": 569,
+          "line": 577,
           "definitions": [
             "PinState",
             "PinRead",
@@ -28735,7 +28735,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / A moderator quarantines a clear project or bans it, and decides a service ban",
-          "line": 656,
+          "line": 664,
           "definitions": [
             "independent",
             "canQuarantine",
@@ -28752,7 +28752,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / The steward, the listing account or a moderator files one open project appeal",
-          "line": 710,
+          "line": 718,
           "definitions": [
             "canRequestAppeal",
             "requestAppeal",
@@ -28762,7 +28762,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Account entries share the project journal without changing its restriction",
-          "line": 741,
+          "line": 749,
           "definitions": [
             "activeAccountBan",
             "accountAppealOpenFor",
@@ -28782,7 +28782,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / An independent moderator reinstates only after fresh clean scans of every repository",
-          "line": 824,
+          "line": 832,
           "definitions": [
             "canObservePins",
             "observePins",
@@ -28796,7 +28796,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Restriction state, appeals and findings stay consistent",
-          "line": 856,
+          "line": 864,
           "definitions": [
             "alwaysClearHoldsNoRestrictionState",
             "alwaysRestrictedEpoch",
@@ -28815,7 +28815,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Journals only append and lifting a human restriction needs its decision",
-          "line": 891,
+          "line": 899,
           "definitions": [
             "keeps",
             "stepJournalsOnlyAppend",
@@ -28827,7 +28827,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Reachable outcomes",
-          "line": 936,
+          "line": 944,
           "definitions": [
             "sometimesFlagPaused",
             "sometimesFlagPauseLifted",
@@ -28898,11 +28898,11 @@
         },
         {
           "target": "../backend/access.md",
-          "line": 668
+          "line": 676
         },
         {
           "target": "../backend/access.md",
-          "line": 778
+          "line": 786
         }
       ]
     },
