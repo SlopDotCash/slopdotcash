@@ -70,12 +70,14 @@ export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "
 /** @throws {never} */
 export function cardPolicy(project: CardProject, monthlyCapMinor: bigint = project.reward.monthlyCapMinor): CardPolicy {
   const { status, reward, securityBounty } = project;
+  const recorded = (value: string) => value.trim().toLowerCase().replace(/[\s_]+/gu, "-");
+  const bountyMode = securityBounty ? recorded(securityBounty.rewardMode) : undefined;
   return {
-    reward: reward.kind === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
+    reward: recorded(reward.kind) === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
     monthlyCapPositive: monthlyCapMinor > 0n,
-    bounty: securityBounty ? bountyModes[securityBounty.rewardMode] : "NoBounty",
+    bounty: bountyMode !== undefined && Object.hasOwn(bountyModes, bountyMode) ? bountyModes[bountyMode as SecurityBounty["rewardMode"]] : "NoBounty",
     bountyOpen: securityBounty !== undefined && securityBountyStatusAt(securityBounty) === "open",
-    active: status === "active",
+    active: recorded(status) === "active",
   };
 }
 
