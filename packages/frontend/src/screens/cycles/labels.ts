@@ -26,32 +26,43 @@ const contributorStates: Readonly<Record<CycleContributorState, string>> = {
   paid: "Paid",
 };
 
+const recordedId = (value: string): string => value.trim().toLowerCase().replace(/[\s_-]+/gu, "");
+
+function labelOf(labels: Readonly<Record<string, string>>, state: string): string {
+  const recorded = recordedId(state);
+  const entry = Object.entries(labels).find(([id]) => recordedId(id) === recorded);
+  return entry?.[1] ?? (state.trim() === "" ? "Unknown state" : state.trim());
+}
+
 /** @throws {never} */
 export function contributorStateLabel(state: CycleContributorState): string {
-  return contributorStates[state];
+  return labelOf(contributorStates, state);
 }
 
 /** @throws {never} */
 export function cycleStateLabel(state: CycleState): string {
-  return cycleStates[state];
+  return labelOf(cycleStates, state);
 }
 
 /** @throws {never} */
 export function awaitingApproval(cycle: Lifecycle, nowMs: number): boolean {
-  return cycle.state === "review" && cycle.approvedAt === null && cycle.reviewEndsAt !== null && Date.parse(cycle.reviewEndsAt) <= nowMs;
+  const approvedAt = cycle.approvedAt?.trim();
+  const reviewEndsAt = cycle.reviewEndsAt?.trim();
+  return recordedId(cycle.state) === "review" && !approvedAt && !!reviewEndsAt && Date.parse(reviewEndsAt) <= nowMs;
 }
 
 /** @throws {never} */
 export function cycleLifecycleLabel(cycle: Lifecycle, nowMs: number): string {
-  return awaitingApproval(cycle, nowMs) ? "Awaiting approval" : cycleStates[cycle.state];
+  return awaitingApproval(cycle, nowMs) ? "Awaiting approval" : cycleStateLabel(cycle.state);
 }
 
 /** @throws {never} */
 export function cycleLifecyclePresentation(cycle: Lifecycle, nowMs: number): StatusProps["presentation"] {
   const label = cycleLifecycleLabel(cycle, nowMs);
-  if (cycle.state === "paid") return { tone: "Positive", icon: "Check", label };
-  if (cycle.state === "wound-up" || awaitingApproval(cycle, nowMs)) return { tone: "Caution", icon: "Clock", label };
-  if (cycle.state === "closed-no-awards") return { tone: "Neutral", icon: "Slash", label };
+  const state = recordedId(cycle.state);
+  if (state === "paid") return { tone: "Positive", icon: "Check", label };
+  if (state === "woundup" || awaitingApproval(cycle, nowMs)) return { tone: "Caution", icon: "Clock", label };
+  if (state === "closednoawards") return { tone: "Neutral", icon: "Slash", label };
   return { tone: "Notice", icon: "Dot", label };
 }
 
