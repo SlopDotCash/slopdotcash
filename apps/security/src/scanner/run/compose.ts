@@ -1,10 +1,11 @@
 // spec/security/admission.md, "Synthesis decides the repository result and confirmed malice needs trusted evidence"; spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"; spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets"; spec/security/admission.md, "Acquisition binds one shallow fetch of the exact commit"
 import { sha256Of } from "@repo/platform/git/bytes";
-import type { PrimaryOutcome, SpecialistOutcome } from "../../../gen/security__admission.ts";
-import { type Execution, type ScanResult, type ScanReview, resultProblems, scanSchema, specialistRequired } from "../../admission/result.ts";
+import { type PrimaryOutcome, type SpecialistOutcome, matchCleared } from "../../../gen/security__admission.ts";
+import { type Execution, type ScanResult, type ScanReview, gapReason, scanSchema, specialistRequired, visibleReasons } from "../../admission/result.ts";
+import { type OutcomeReason, type ReasonCode, type ScanOutcome, outcomeKindOf, reasonCodes } from "../../admission/outcome.ts";
 import { refusalInventory } from "../inspect/inspection.ts";
 import { SCAN_SURFACES, SCAN_THREATS, type RepositoryInspection, sanitizeResultText } from "../inspect/model.ts";
-import { SCAN_PROMPT_REVISION, SCAN_REVIEW_AREAS, type ScannerEvidence } from "../providers/review.ts";
+import { type FindingImpact, SCAN_PROMPT_REVISION, SCAN_REVIEW_AREAS, type ScannerEvidence } from "../providers/review.ts";
 
 export interface QueuedScan {
   readonly assessmentId: string;
@@ -35,9 +36,9 @@ export function scanReview(evidence: ScannerEvidence): ScanReview {
   };
   const risk = !completed
     ? null
-    : evidence.review.verdict === "malicious-suspected" || evidence.findings.some((finding) => finding.severity === "high" || finding.severity === "critical")
+    : evidence.review.verdict === "malicious-suspected" || evidence.findings.some((finding) => finding.severity === "critical" || finding.impact !== "product")
       ? "high"
-      : evidence.coverage === null || SCAN_REVIEW_AREAS.some((area) => !covered(area)) || evidence.findings.some((finding) => finding.severity === "medium")
+      : evidence.coverage === null || SCAN_REVIEW_AREAS.some((area) => !covered(area)) || evidence.findings.some((finding) => finding.severity === "medium" || finding.severity === "high")
         ? "ambiguous"
         : "low";
   return {
@@ -107,6 +108,7 @@ export function composeAcquisitionRefusal(input: { readonly queued: QueuedScan; 
     artifacts: [],
     findings: [],
     confirmation: null,
+    outcome: { kind: "decide", reasons: [{ code: "unread-content", detail: truncateVisibilityGap(visibilityGaps[0] ?? input.reason) }, { code: "incomplete-review", detail: "No review started" }], notes: [] },
   };
   return { result, report, inventory };
 }
@@ -157,6 +159,58 @@ function trustedCleanExecutions(inspection: RepositoryInspection, trustedItemSha
 /** @throws {never} */
 export function deterministicAmbiguity(result: ScanResult): boolean {
   return specialistRequired({ ...result, primaryReview: { ...result.primaryReview, verdict: "no-findings", risk: "low" } });
+}
+
+const impactReasons: Readonly<Record<Exclude<FindingImpact, "product">, ReasonCode>> = {
+  "deliberate-harm": "suspected-malice",
+  "contributor-harm": "contributor-harm",
+  "runs-unverified": "unverified-execution",
+  "bypasses-ai-safety": "safety-bypass",
+  unsure: "unsure",
+};
+const reviewerNames = { opus: "Primary reviewer", astra: "Specialist reviewer" } as const;
+const visibleDetails: Partial<Record<ReasonCode, string>> = {
+  "suspected-malice": "A reviewer's verdict suspects malice",
+  "incomplete-review": "A required review or check did not complete",
+  "unread-content": "Content was not read completely",
+};
+
+/** @throws {never} */
+function outcomeFor(result: ScanResult, inspection: RepositoryInspection, reviews: ReadonlyArray<ScannerEvidence>): ScanOutcome {
+  const reasons: OutcomeReason[] = [];
+  const add = (code: ReasonCode, detail: string) => reasons.push({ code, detail: sanitizeResultText(detail, 300, code) });
+  let ordinary = 0;
+  for (const evidence of reviews) {
+    const name = reviewerNames[evidence.review.reviewer];
+    for (const finding of evidence.findings) {
+      const about = `${name}: ${finding.summary}`;
+      if (finding.impact !== "product") add(impactReasons[finding.impact], about);
+      if (finding.severity === "critical") add("critical-finding", about);
+      if (finding.impact === "product" && finding.severity !== "critical") ordinary += 1;
+    }
+  }
+  const [primary, specialist] = reviews.map((evidence) => new Map((evidence.matches ?? []).map((match) => [match.id, match])));
+  for (const match of inspection.matches) {
+    const answers = [primary?.get(match.id), specialist?.get(match.id)];
+    if (matchCleared(answers[0]?.harmless === "yes", answers[1]?.harmless === "yes", match.template)) continue;
+    const doubt = answers.find((answer) => answer !== undefined && answer.harmless !== "yes");
+    add("uncleared-match", `${match.path}: ${match.summary}${doubt === undefined ? "" : ` (${doubt.reason})`}`);
+  }
+  for (const artifact of result.artifacts) if (artifact.state !== "released") add("unread-content", `Not read: ${artifact.path}`);
+  for (const gap of result.visibilityGaps) {
+    const code = gapReason(gap);
+    if (code !== null) add(code, gap);
+  }
+  for (const code of visibleReasons(result)) if (!reasons.some((reason) => reason.code === code)) add(code, visibleDetails[code] ?? code);
+  const unique = reasons.filter((reason, index) => reasons.findIndex((other) => other.code === reason.code && other.detail === reason.detail) === index);
+  const grouped = reasonCodes.map((code) => unique.filter((reason) => reason.code === code));
+  const shown = grouped.flatMap((group) => (group.length <= 5 ? group : [...group.slice(0, 4), { code: group[0]?.code ?? "unsure", detail: `${group.length - 4} more of the same kind are in the retained report` }]));
+  const notes = [...(ordinary === 0 ? [] : [`${ordinary} ordinary ${ordinary === 1 ? "finding is" : "findings are"} recorded in the retained report`]), ...inspection.notes];
+  return {
+    kind: outcomeKindOf(shown.map((reason) => reason.code)),
+    reasons: shown,
+    notes: (notes.length <= 50 ? notes : [...notes.slice(0, 49), `${notes.length - 49} more notes are in the retained inventory`]).map((note) => sanitizeResultText(note, 300, "note")),
+  };
 }
 
 export class ReviewInventoryMismatch extends Error {
@@ -231,7 +285,8 @@ export function composeScanResult(input: {
   const preReleaseAmbiguous = deterministicAmbiguity(composed);
   const completedReviews = input.primary.review.status === "completed" && (input.specialist === null || input.specialist.review.status === "completed");
   const finalCall = input.specialist !== null || !preReleaseNeedsSpecialist;
-  const releasable = finalCall && completedReviews && composed.primaryReview.risk !== "high" && composed.specialistReview?.risk !== "high";
+  const blockingFinding = [input.primary, input.specialist].some((evidence) => evidence?.findings.some((finding) => finding.severity === "high" || finding.severity === "critical") === true);
+  const releasable = finalCall && completedReviews && !blockingFinding && composed.primaryReview.risk !== "high" && composed.specialistReview?.risk !== "high";
   let released = composed;
   if (releasable) {
     const { clean, dirty } = trustedCleanExecutions(inspection, new Set(input.executionItemSha256s));
@@ -265,7 +320,8 @@ export function composeScanResult(input: {
       released = { ...composed, artifacts };
     }
   }
-  const uncovered = resultProblems(released).length;
-  const result: ScanResult = uncovered > 0 ? { ...released, disposition: "incomplete" } : released;
+  const outcome = outcomeFor(released, inspection, [input.primary, ...(input.specialist === null ? [] : [input.specialist])]);
+  const uncovered = outcome.kind === "pass" ? 0 : outcome.reasons.length;
+  const result: ScanResult = { ...released, disposition: uncovered > 0 ? "incomplete" : "clean", outcome };
   return { result, report, needsSpecialist: preReleaseNeedsSpecialist, ambiguous: preReleaseAmbiguous, uncovered };
 }

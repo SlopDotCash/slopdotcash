@@ -1,4 +1,5 @@
 // spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"; spec/security/admission.md, "The outcome and the per-assessment record are what enforcement reads"; spec/security/enforcement.md, "A fresh clean scan of every repository lifts a flag-only pause"
+import type { ScanOutcome } from "../../../src/admission/outcome.ts";
 import { Effect, Redacted } from "effect";
 import { Response } from "miniflare";
 import type { D1Database, Fetcher, R2Bucket } from "@repo/platform/bindings";
@@ -127,6 +128,7 @@ export interface Scan {
   readonly state: "clean" | "incomplete" | "pending";
   readonly commit?: string;
   readonly retained?: false;
+  readonly outcome?: ScanOutcome;
 }
 
 export interface FlagProject {
@@ -185,6 +187,7 @@ function scanResult(input: { readonly id: string; readonly projectId: string; re
     artifacts: [],
     findings: [],
     confirmation: null,
+    ...(input.scan.outcome === undefined ? {} : { outcome: input.scan.outcome }),
   });
 }
 

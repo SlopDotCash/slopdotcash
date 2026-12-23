@@ -39,6 +39,9 @@ export schema SetupRetry { state: "retry"; message: string }
 
 export const RecordedAssessment = Schema.Struct({ setup: Schema.NullOr(SetupRetry), assessment: Schema.Struct({ ...AssessmentSummary.fields, resultSha256: Schema.NullOr(Schema.String) }) })
 
+export schema OutcomeReasonSummary { code: string; text: string }
+export schema ScanOutcomeSummary { kind: "stop" | "decide" | "pass"; reasons: ReadonlyArray<OutcomeReasonSummary> }
+
 export const AdminAssessment = Schema.Struct({
   ...AssessmentSummary.fields,
   projectId: Schema.String,
@@ -47,6 +50,7 @@ export const AdminAssessment = Schema.Struct({
   requestReason: Schema.String,
   resultSha256: Schema.NullOr(Schema.String),
   signingKeySha256: Schema.NullOr(Schema.String),
+  outcome: Schema.optionalKey(ScanOutcomeSummary),
   result: Schema.Unknown,
 })
 

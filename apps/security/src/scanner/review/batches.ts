@@ -1,7 +1,7 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"; spec/security/admission.md, "Synthesis decides the repository result and confirmed malice needs trusted evidence"
 import { sha256Of } from "@repo/platform/git/bytes";
 import { DETERMINISTIC_COVERAGE_ID, INVENTORY_SCHEMA, MAX_INVENTORY_BYTES, MAX_INVENTORY_ITEMS, textParts } from "../inspect/inspection.ts";
-import type { InventoryItem, RepositoryInspection } from "../inspect/model.ts";
+import { type InventoryItem, MATCH_PREFIX, type RepositoryInspection } from "../inspect/model.ts";
 import { surfacesOf } from "../inspect/surfaces.ts";
 import { type ReviewPass, SCAN_REVIEW_AREAS, type ScanArea, type ScannerEvidence, type VerifiedCoverage } from "../providers/review.ts";
 import { type CoverageScope, referencedPath, worstCoverage } from "./coverage.ts";
@@ -13,6 +13,7 @@ export const MAX_CALL_ATTEMPTS = 3;
 const ITEM_OVERHEAD_BYTES = 160;
 const BATCH_OVERHEAD_BYTES = 2_048;
 const MAX_BUNDLE_GAPS = 100;
+const MAX_CALL_MATCHES = 25;
 const partSuffix = /(?:#(?:part-\d+-of-\d+|signals))+$/u;
 
 export interface PlannedCall {
@@ -90,7 +91,7 @@ function batchParts(item: InventoryItem, limit: number): InventoryItem[] {
 
 function tier(id: string, risky: ReadonlySet<string>): number {
   const path = id.replace(partSuffix, "");
-  if (path === DETERMINISTIC_COVERAGE_ID || id.startsWith("/slop-scan/symlink/") || id.startsWith("execution:") || id.startsWith("slop-skill-template/")) return 0;
+  if (path === DETERMINISTIC_COVERAGE_ID || id.startsWith("/slop-scan/symlink/") || id.startsWith(MATCH_PREFIX) || id.startsWith("execution:") || id.startsWith("slop-skill-template/")) return 0;
   const lower = path.toLowerCase();
   const surfaces = surfacesOf(path);
   if (risky.has(path) || surfaces.includes("installScripts") || surfaces.includes("agentInstructions") || surfaces.includes("manifests") || lower.startsWith(".github/") || /(?:^|\/)(?:dockerfile|containerfile|docker-compose[^/]*\.ya?ml)$/u.test(lower)) return 0;
@@ -103,7 +104,7 @@ export function planReview(inspection: RepositoryInspection, batchTokens = DEFAU
   if (!Number.isSafeInteger(batchTokens) || batchTokens < 100_000) throw new Error("A batch needs at least 100,000 tokens");
   const evidence = new TextDecoder().decode(inspection.inventory);
   const inventory = inventoryOf(inspection);
-  const fits = inspection.inventory.byteLength <= MAX_INVENTORY_BYTES && inventory.items.length <= MAX_INVENTORY_ITEMS && inventory.visibilityGaps.length <= MAX_BUNDLE_GAPS && inventory.visibilityGaps.every((gap) => gap.length <= 1000);
+  const fits = inspection.inventory.byteLength <= MAX_INVENTORY_BYTES && inventory.items.length <= MAX_INVENTORY_ITEMS && inventory.items.filter((item) => item.id.startsWith(MATCH_PREFIX)).length <= MAX_CALL_MATCHES && inventory.visibilityGaps.length <= MAX_BUNDLE_GAPS && inventory.visibilityGaps.every((gap) => gap.length <= 1000);
   if (fits) return { mode: "single", call: planned(evidence, inventory.items.length) };
   const batchEvidence = (index: number, count: number, items: ReadonlyArray<InventoryItem>, aliases: Readonly<Record<string, ReadonlyArray<string>>>) =>
     JSON.stringify({
@@ -135,7 +136,7 @@ export function planReview(inspection: RepositoryInspection, batchTokens = DEFAU
     const base = byteLength(batchEvidence(widest, widest, [item], { [item.id]: [] }));
     const fitted = aliases.slice(0, fittedAliasCount(base, prefixSums(aliases.map((alias) => byteLength(JSON.stringify(alias)))), limit));
     const aliasBytes = fitted.length === 0 ? 0 : byteLength(JSON.stringify({ [item.id]: fitted }));
-    return { item, aliases: fitted, rest: aliases.slice(fitted.length), bytes: itemBytes(item) + aliasBytes };
+    return { item, aliases: fitted, rest: aliases.slice(fitted.length), bytes: Math.max(itemBytes(item) + aliasBytes, item.id.startsWith(MATCH_PREFIX) ? Math.ceil((limit - BATCH_OVERHEAD_BYTES) / (MAX_CALL_MATCHES + 1)) + 1 : 0) };
   });
   const starts = spanStarts(prefixSums(prepared.map((entry) => entry.bytes)), prepared.map((entry) => entry.rest.length > 0), BATCH_OVERHEAD_BYTES, limit, MAX_INVENTORY_ITEMS);
   const groups: (typeof prepared)[] = [];
@@ -179,6 +180,7 @@ export function synthesisCall(inspection: RepositoryInspection, batches: Readonl
     downloads: inspection.downloads,
     riskSignals: inspection.riskSignals,
     visibilityGaps: inspection.visibilityGaps,
+    ...(inspection.notes.length > 0 ? { notes: inspection.notes } : {}),
     batches: batches.map((batch, index) => ({ id: `batch-${index + 1}`, items: full ? (batchInputs[index]?.items ?? []).map((item) => item.id) : batch.items })),
     ...(sameBytesInBatches.length > 0 ? { sameBytesAs: full ? sameBytesInBatches : { ...summarizedAliases(sameBytesInBatches), note: "Paths byte-identical to a reviewed item, supplied beside that item in the retained batch inventories" } } : {}),
     ...(sameBytesOutsideBatches.length > 0 ? { sameBytesOutsideBatches: full ? sameBytesOutsideBatches : { ...summarizedAliases(sameBytesOutsideBatches), note: "Paths byte-identical to a reviewed item, listed in the retained inventory" } } : {}),
@@ -194,7 +196,7 @@ export function synthesisCall(inspection: RepositoryInspection, batches: Readonl
   const bundleGaps = gaps.length > MAX_BUNDLE_GAPS ? [...gaps.slice(0, MAX_BUNDLE_GAPS - 1), `${gaps.length - MAX_BUNDLE_GAPS + 1} further visibility gaps are listed in the prepass item`] : gaps;
   const items = [
     { id: "prepass", text: prepass },
-    ...results.map((result, index) => ({ id: `batch-${index + 1}`, text: JSON.stringify({ verdict: result.review.verdict, confidence: result.confidence, coverage: result.coverage, findings: result.findings, gaps: result.coverageGaps ?? [] }) })),
+    ...results.map((result, index) => ({ id: `batch-${index + 1}`, text: JSON.stringify({ verdict: result.review.verdict, confidence: result.confidence, coverage: result.coverage, findings: result.findings, matches: result.matches ?? [], gaps: result.coverageGaps ?? [] }) })),
   ].map((item) => ({ ...item, sha256: sha256Of(item.text) }));
   return planned(JSON.stringify({ schemaVersion: INVENTORY_SCHEMA, synthesis: { inventorySha256: inspection.inventorySha256 }, items, artifacts: [], visibilityGaps: bundleGaps }), items.length);
 }
@@ -272,6 +274,7 @@ export function combine(inventorySha256: string, batchResults: ReadonlyArray<Sca
     : undefined;
   const verdict = completed ? worstOf(VERDICTS, results.map((result) => result.review.verdict ?? "no-findings")) : null;
   const findings = completed ? results.flatMap((result) => result.findings) : [];
+  const matches = completed ? results.flatMap((result) => result.matches ?? []) : [];
   const usage = results.every((result) => result.usage !== null)
     ? results.reduce(
         (sum, result) => ({
@@ -297,6 +300,7 @@ export function combine(inventorySha256: string, batchResults: ReadonlyArray<Sca
     ...(verifiedCoverage === undefined ? {} : { verifiedCoverage }),
     confidence: completed ? Math.min(...results.map((result) => result.confidence ?? 0)) : null,
     findings,
+    matches,
     usage,
     cost,
     visibilityGaps: [...new Set(results.flatMap((result) => result.visibilityGaps))].filter((gap) => {
