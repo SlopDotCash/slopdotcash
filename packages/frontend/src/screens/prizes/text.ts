@@ -44,6 +44,7 @@ export const refusedText = (refusal: string) => `Slop refused these picks: ${(Ob
 export const dateOf = (seconds: number) => formatDate(new Date(seconds * 1000).toISOString());
 
 export const amountOf = (pot: PrizePot, minor: string | bigint) => {
+  if (typeof minor === "string" && !/^-?(0|[1-9]\d*)$/u.test(minor)) return "an unknown amount";
   const token = prizeTokenOf(pot.network, pot.token);
   return token === undefined || token.stablecoin ? formatAssetAmount(BigInt(minor), { network: pot.network, assetAddress: pot.token, assetDecimals: decimalsOf(pot) }) : `${formatBaseUnits({ value: BigInt(minor), decimals: token.decimals })} ${token.symbol}`;
 };
