@@ -10,7 +10,7 @@ export type ReadyErrors = Readonly<Partial<Record<ReadyField, string>>>;
 
 export const readyFields: ReadonlyArray<ReadyField> = ["readyLabel", "readyApprovals", "readyMaxLines", "readyMaxFiles", "readyProtectedPaths"];
 
-const wholeNumber = /^\d{1,6}$/u;
+const wholeNumber = /^0*\d{1,6}$/u;
 
 /** @throws {never} */
 export function countOf(text: string): number {
