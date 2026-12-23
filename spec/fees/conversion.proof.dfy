@@ -3817,6 +3817,35 @@ lemma ImportRecordedPreservesOpenSignedLiab(before: Fee, after: Fee, row: Row, n
   }
 }
 
+lemma RowIdentityAppend(before: Fee, after: Fee, row: Row, newG: Reservation)
+  requires alwaysRowIdentity(before)
+  requires after.rows == before.rows + [row] && after.gas == before.gas + [newG]
+  requires row.id == |before.rows| + 1 && newG.id == |before.gas| + 1
+  requires row.amountIn > 0 && row.valueMicro >= 0 && row.state.Submitted? && !row.reason.ExpiredUnlanded?
+  ensures alwaysRowIdentity(after)
+{
+  hide *;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
+  RowsIdsEquiv(before.rows, 0);
+  RowsIdsEquiv(after.rows, 0);
+  GasIdsEquiv(before.gas, 0);
+  GasIdsEquiv(after.gas, 0);
+  forall j | 0 <= j < |after.rows| ensures after.rows[j].id == j + 1 {
+    if j < |before.rows| { assert after.rows[j] == before.rows[j]; }
+  }
+  forall j | 0 <= j < |after.gas| ensures after.gas[j].id == j + 1 {
+    if j < |before.gas| { assert after.gas[j] == before.gas[j]; }
+  }
+  forall r | r in after.rows ensures r.id > 0 && nthOr2_fees__conversion(after.rows, r.id - 1, noRow) == r && r.amountIn > 0 && r.valueMicro >= 0
+    && (!r.state.Quoted? || (r.kind.Conversion? && |r.attempts| == 0)) && (!r.reason.ExpiredUnlanded? || r.state.Failed?) {
+    var i :| 0 <= i < |after.rows| && after.rows[i] == r;
+    if i < |before.rows| { assert r in before.rows; }
+  }
+  forall g | g in after.gas ensures g.id > 0 && nthOr0_fees__conversion(after.gas, g.id - 1, noGas).id == g.id {
+    var i :| 0 <= i < |after.gas| && after.gas[i] == g;
+  }
+}
+
 lemma ImportRecordedPreservesAlways(before: Fee, after: Fee, runId: int, recorded: RecordedSend)
   requires inv(before) && canImportRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
   requires after == importRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
@@ -3838,13 +3867,7 @@ lemma ImportRecordedPreservesAlways(before: Fee, after: Fee, runId: int, recorde
   assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
   assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
   assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion; }
-  assert alwaysRowIdentity(after) by {
-    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
-    RowsIdsEquiv(before.rows, 0);
-    RowsIdsEquiv(after.rows, 0);
-    GasIdsEquiv(before.gas, 0);
-    GasIdsEquiv(after.gas, 0);
-  }
+  RowIdentityAppend(before, after, after.rows[|before.rows|], after.gas[|before.gas|]);
   assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
 }
 
