@@ -16,8 +16,11 @@ cannot disagree between areas.
 The PRD row "Clear violation of a quoted project rule" is the verdict
 categories `busywork` and `gaming`; a quoted rule must be found verbatim in
 the reviewed policy before either can act. `empty` closes without a debit,
-like `duplicate`. `none` is the no-findings outcome. `out_of_scope` is
-label-only whatever a repository file configures. Since table
+like `duplicate`. `none` is the no-findings outcome. `out_of_scope` keeps its
+published default of label only and zero debit. The owner requested a narrow
+exception on 23 December 2026 for verified automated submissions. It can be
+qualified for closure only under the separate [repository opt-in and
+participation gates](./closure.md). This change grants no activation. Since table
 `slopbot-penalties-v2` (development `bf73d46fa`, #3063) `missing_evidence`
 may close, but only on the service's deterministic evidence finding
 ([closure](./closure.md)); a model's `missing_evidence` verdict stays a
@@ -36,7 +39,9 @@ pure def permittedAction(category: Category): PermittedAction =
   if (category == NoFinding) NoAction
   else if (category == OutOfScope) LabelOnly
   else CloseAllowed
-pure def neverCloses(category: Category): bool = permittedAction(category) != CloseAllowed
+pure def canQualifyForClose(category: Category): bool =
+  permittedAction(category) == CloseAllowed or category == OutOfScope
+pure def neverCloses(category: Category): bool = not(canQualifyForClose(category))
 pure def universal(category: Category): bool =
   category == Spam or category == Scam or category == EmptyItem or category == Duplicate
 pure def requiresQuotedRule(category: Category): bool = category != NoFinding and not(universal(category))
@@ -46,7 +51,9 @@ pure def securityCategory(category: Category): bool = category == Scam
 pure def lawNoFindingTakesNoAction(category: Category): bool =
   category == NoFinding implies permittedAction(category) == NoAction
 pure def lawLabelOnlyCategoriesNeverClose(category: Category): bool =
-  (category == OutOfScope or category == NoFinding) implies neverCloses(category)
+  (category == OutOfScope or category == NoFinding) implies permittedAction(category) != CloseAllowed
+pure def lawScopeIsTheOnlyOptInException(category: Category): bool =
+  (canQualifyForClose(category) and permittedAction(category) != CloseAllowed) iff category == OutOfScope
 pure def lawOnlyScamIsMalicious(category: Category): bool = confirmedMalicious(category) iff category == Scam
 pure def lawSecurityActsOnlyOnScam(category: Category): bool = securityCategory(category) implies category == Scam
 ```
@@ -82,7 +89,7 @@ pure def lawPublishedDebits(category: Category): bool = {
   d == 0 or d == 10 or d == 30 or d == 240
 }
 pure def lawLabelOnlyHasNoDebit(version: int, category: Category): bool =
-  neverCloses(category) implies debitFor(version, category) == 0
+  permittedAction(category) != CloseAllowed implies debitFor(version, category) == 0
 pure def lawUnknownVersionHasNoDebit(version: int, category: Category): bool =
   not(knownTableVersion(version)) implies debitFor(version, category) == 0
 pure def lawScamDebitEscalates(category: Category): bool =

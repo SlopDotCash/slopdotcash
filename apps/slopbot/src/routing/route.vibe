@@ -2,10 +2,10 @@
 import { active as installActive } from "../../gen/slopbot__installation.effect.vibe"
 import { type RegistryObservation, mayReview } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { ownSlot } from "../../gen/slopbot__reviewLease.effect.vibe"
-import { type AuthorSlots, type Exemption, type MergeHistory, type Route, type RouteInput, apply, route, scopeOf } from "../../gen/slopbot__routing.effect.vibe"
+import { type AuthorSlots, type Exemption, type MergeHistory, type Route, type RouteInput, apply, countsOpenPulls, route, scopeOf } from "../../gen/slopbot__routing.effect.vibe"
 import type { ReviewContext, ReviewTarget } from "../context/load.vibe"
 import { authorScope, authorSlots } from "./capacity.vibe"
-import { Participation, exemptionOf, humanReopened, installationFact, marker, mergeHistory } from "./facts.vibe"
+import { Participation, earlierOpenPulls, exemptionOf, humanReopened, installationFact, marker, mergeHistory } from "./facts.vibe"
 
 export interface RouteRequest {
   readonly target: ReviewTarget
@@ -65,6 +65,8 @@ export effect function routeInput(request: RouteRequest) {
     marker: (issue.body ?? "").includes(marker),
     participant: false,
     closureEligible: request.closureEligible,
+    earlierOpenPulls: 0,
+    verifiedMerges: 0,
   }
   if (skipsBeforeRemote(base)) return base
   const reopened = try humanReopened(issue.node_id, context.revision)
@@ -75,7 +77,9 @@ export effect function routeInput(request: RouteRequest) {
   const participant = withExemption.audience === "Participants" && !withExemption.marker
     ? try (try Participation).member(String(issue.user.id))
     : false
-  return { ...withExemption, participant } satisfies RouteInput
+  const audience = { ...withExemption, participant }
+  if (!countsOpenPulls(audience) || (audience.audience === "Participants" && !audience.marker && !participant)) return audience
+  return { ...audience, earlierOpenPulls: try earlierOpenPulls(context.repository, issue) } satisfies RouteInput
 }
 
 export effect function routeItem(request: RouteRequest) {
@@ -98,11 +102,14 @@ export effect function routeItem(request: RouteRequest) {
   const scope = try authorScope(request.target.repositoryId, input.author, request.reviewKey)
   const slots = try authorSlots(scope, undefined)
   const decided = route(input, slots, ownSlot)
-  const history = decided === "SkipAuthorCap" ? try mergeHistory(request.context.repository, request.context.issue.user) : undefined
+  const history = decided === "SkipAuthorCap" || decided === "SkipOpenPullCap"
+    ? try mergeHistory(request.context.repository, request.context.issue.user)
+    : undefined
+  const checked = { ...input, verifiedMerges: history?.mergedPulls.length ?? 0 }
   const established = history === undefined ? slots : try apply(slots, { type: "observeMerges", history })
   return {
-    route: history === undefined ? decided : route(input, established, ownSlot),
-    input,
+    route: history === undefined ? decided : route(checked, established, ownSlot),
+    input: checked,
     slots: established,
     history,
     exemption: input.exemption,

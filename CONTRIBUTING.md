@@ -27,7 +27,32 @@ Everything is built on [the stack](AGENTS.md#the-stack): Node 26, pnpm, VibeLang
 
 ## Pull requests
 
-Pull requests target `develop`.
+### Before you open a pull request
+
+- Reproduce a defect in a supported flow or cite a requested outcome in the
+  [Slop specification](spec/index.md). Show the result and the checks below.
+  A missing test file, a coverage number or a hypothetical edge case alone
+  does not establish a defect.
+- Search for existing work first. Extend your open PR for the same outcome.
+  If 100 cases expose the same parsing bug, fix the shared parser and cover
+  those cases together. Keep unrelated work separate.
+- Count your open PRs in this repository, including drafts. **At 50, stop
+  opening PRs.** Maintainers, team members and authors with at least 10
+  merged PRs here are exempt from this limit only.
+- Follow the current target branch and the [Slop contributor
+  workflow](https://slop.cash/contribute/SKILL.md) for automated Slop work.
+  Custom submission prompts, scheduled PR loops and parallel submissions
+  that bypass these checks are prohibited. Follow up on CI and feedback on
+  the same PR, or withdraw it if you cannot finish.
+
+Maintainers may close unsupported, duplicate, fragmented, over-limit or
+abandoned submissions. For an eligible, authenticated Slop submission, a
+confirmed spam finding can cost 30 Points and a clear violation of a
+quoted rule can cost 10 under the [penalty table](spec/slopbot/categories.md).
+A delay, volume or a closure alone costs no Points. To challenge a finding,
+comment `/slopbot appeal` followed by the reason and supporting evidence.
+
+### Target and verification
 
 Open every pull request against `develop`, Slop's default
 branch. The proposed merge must fully implement and integrate the top-level

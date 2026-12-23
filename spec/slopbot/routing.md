@@ -28,7 +28,7 @@ author's review slots in one repository.
 The order is: active installation, public repository, registered review
 scope, the issue or pull request switch, open and unmerged, not a draft,
 not a bot or Slopbot itself, no human reopen of this revision, the
-exemption, the audience, the new-author daily cap, and then the review
+exemption, the audience, the open pull request limit, the new-author daily cap, and then the review
 kind. An exempt author is skipped unless the repository asks to review
 exempt authors, and then the review is advisory only. An exemption lookup
 that fails is not an exemption, and it also makes the author ineligible
@@ -39,6 +39,25 @@ author the closure composition found eligible may proceed to the closure
 gates, which apply their own consent, category, confirmation, cap and
 activation checks.
 
+An outside author's first 50 open pull requests in one repository can
+receive ordinary review. Count drafts too, in ascending GitHub number order.
+A new submission at 50 must stop. For a PR already on GitHub, count only
+lower-numbered open PRs from that same actor ID so a burst cannot displace
+the first 50. Check GitHub on each delivery. An incomplete count defers
+review and can be retried. An over-limit item is skipped before monthly
+admission or inference. Neither outcome authorizes closure or a debit.
+No new fee is asked for skipped overflow. Existing fee obligations and
+prior decisions are untouched. A later delivery can qualify once the
+author consolidates or withdraws work. Security-only review is unchanged.
+
+Maintainers, team members and regular contributors are exempt from the
+open-PR limit. A regular has at least ten distinct merged pull requests
+by the same GitHub actor in the same repository. A search total alone
+cannot grant this exception. One verified merge still lifts only the
+separate daily review cap. Neither exception grants authority over
+closure, scoring or payment. All authors must consolidate related work
+and follow the repository's own submission and evidence rules.
+
 ```quint
 import repositoryScope as RS from "./repositoryScope"
 import installation as I from "./installation"
@@ -48,12 +67,18 @@ type Exemption = Exempt | NotExempt | ExemptionUnknown
 type RouteInput = { install: I::Installation, visibility: RS::Visibility, registry: RS::RegistryObservation,
   repository: int, author: int, kind: ItemKind, issuesOn: bool, pullsOn: bool, open: bool, merged: bool,
   draft: bool, authorBot: bool, authorSelf: bool, humanReopenedThisRevision: bool, exemption: Exemption,
-  reviewExempt: bool, audience: Audience, marker: bool, participant: bool, closureEligible: bool }
+  reviewExempt: bool, audience: Audience, marker: bool, participant: bool, closureEligible: bool, earlierOpenPulls: int, verifiedMerges: int }
 type Route = SkipInstallation | SkipPrivate | SkipUnregistered | SkipIssuesOff | SkipPullsOff | SkipNotOpen
-  | SkipDraft | SkipBotAuthor | SkipHumanReopened | SkipExempt | SkipAudience | SkipAuthorCap
+  | SkipDraft | SkipBotAuthor | SkipHumanReopened | SkipExempt | SkipAudience | SkipOpenPullCap | SkipAuthorCap
   | SecurityReviewOnly | AdvisoryReview | MayCloseReview
 pure def scopeOf(i: RouteInput): RS::Scope =
   if (i.registry.observedId == i.repository) RS::slopbotScope(i.registry) else RS::Unregistered
+pure val openPullLimit = 50
+pure val regularMergeCount = 10
+pure def countsOpenPulls(i: RouteInput): bool =
+  scopeOf(i) == RS::Contributor and i.kind == PullItem and i.exemption != Exempt
+pure def overOpenPullLimit(i: RouteInput): bool =
+  countsOpenPulls(i) and i.earlierOpenPulls >= openPullLimit and i.verifiedMerges < regularMergeCount
 pure def route(i: RouteInput, a: AuthorSlots, key: int): Route =
   if (not(I::active(i.install))) SkipInstallation
   else if (i.visibility != RS::PublicRepo) SkipPrivate
@@ -66,6 +91,7 @@ pure def route(i: RouteInput, a: AuthorSlots, key: int): Route =
   else if (i.humanReopenedThisRevision) SkipHumanReopened
   else if (i.exemption == Exempt and not(i.reviewExempt)) SkipExempt
   else if (i.audience == Participants and not(i.marker) and not(i.participant)) SkipAudience
+  else if (overOpenPullLimit(i)) SkipOpenPullCap
   else if (capReached(a, i, key)) SkipAuthorCap
   else if (scopeOf(i) == RS::SecurityOnly) SecurityReviewOnly
   else if (i.exemption == NotExempt and i.kind == PullItem and i.closureEligible) MayCloseReview
@@ -90,6 +116,10 @@ pure def lawUnknownVisibilityIsNotReviewed(i: RouteInput, a: AuthorSlots): bool 
   i.visibility == RS::VisibilityUnknown implies not(reviews(route(i, a, 9)))
 pure def lawOtherRepositoryRegistrationIsUnregistered(i: RouteInput, a: AuthorSlots): bool =
   i.registry.observedId != i.repository implies not(reviews(route(i, a, 9)))
+pure def lawOpenPullLimitPrecedesReview(i: RouteInput, a: AuthorSlots): bool =
+  (countsOpenPulls(i) and i.verifiedMerges < regularMergeCount and i.earlierOpenPulls >= 50) implies not(reviews(route(i, a, 9)))
+pure def lawOpenPullExceptionsOnlyAffectIntake(i: RouteInput, a: AuthorSlots): bool =
+  (i.verifiedMerges >= 10 or i.exemption == Exempt or i.earlierOpenPulls < 50) implies route(i, a, 9) != SkipOpenPullCap
 pure def lawFullSlotsStopNewAuthorReview(i: RouteInput, a: AuthorSlots): bool =
   (a.repository == i.repository and a.author == i.author and not(a.established)
     and occupiedByOthers(a, 9) >= authorDailyCap) implies not(reviews(route(i, a, 9)))
@@ -193,8 +223,10 @@ pure val activeRegistry: RS::RegistryObservation = { lookup: RS::CurrentPath, re
 pure val baseInput: RouteInput = { install: activeInstall, visibility: RS::PublicRepo, registry: activeRegistry,
   repository: 1, author: 1, kind: PullItem, issuesOn: true, pullsOn: true, open: true, merged: false, draft: false,
   authorBot: false, authorSelf: false, humanReopenedThisRevision: false, exemption: NotExempt, reviewExempt: false,
-  audience: Protection, marker: false, participant: false, closureEligible: true }
-pure val iValues = Set(baseInput, { ...baseInput, install: { ...activeInstall, suspended: true } },
+  audience: Protection, marker: false, participant: false, closureEligible: true, earlierOpenPulls: 0, verifiedMerges: 0 }
+pure val iValues = Set(baseInput, { ...baseInput, earlierOpenPulls: 49 }, { ...baseInput, earlierOpenPulls: 50, verifiedMerges: 9 },
+  { ...baseInput, earlierOpenPulls: 50, verifiedMerges: 10 }, { ...baseInput, earlierOpenPulls: 51, exemption: Exempt },
+  { ...baseInput, install: { ...activeInstall, suspended: true } },
   { ...baseInput, visibility: RS::PrivateRepo }, { ...baseInput, visibility: RS::VisibilityUnknown },
   { ...baseInput, registry: { ...activeRegistry, rowActive: false } },
   { ...baseInput, registry: { ...activeRegistry, retirement: RS::OwnerRetired } }, { ...baseInput, repository: 2 },

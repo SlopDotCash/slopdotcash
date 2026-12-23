@@ -1,6 +1,6 @@
 // spec/slopbot/closure.md, "Two independent grounded verdicts with the same category are required before any close"; spec/slopbot/closure.md, "Closing also needs current production activation, a qualified category and every independent gate"; spec/slopbot/closure.md, "A decision is recorded once and keeps its scope, verdicts and outcome"; spec/slopbot/closure.md, "A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label"; spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"; spec/slopbot/closureActivation.md, "The missing-evidence closure has its own reviewed switch, which needs no model qualification"; spec/slopbot/closure.md, "A restricted project permits only an authorized security comment and the confirmed scam label"; spec/slopbot/closure.md, "A maintainer reopen or an author appeal blocks further review actions on that revision"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/closure.md, "The effective policy keeps file opt-outs, category restrictions and the saved project consent"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/slopbot/closureActivation.md, "Objective closure also needs the qualified profile, a shadow proposal under the current key and the 1 November 2026 effective time"
 import { Registry } from "@repo/ports/backend"
-import { confident, permittedAction, requiresObjectiveVerifier } from "../../gen/slopbot__categories.effect.vibe"
+import { canQualifyForClose, confident, requiresObjectiveVerifier } from "../../gen/slopbot__categories.effect.vibe"
 import { type Closure, type GateObservation, type RepositoryScope, type ReviewIdentity, type SourceObservation, authorEligibleToClose, canDecide, canLabelFinding, canLabelSecurityScam, canObserveReopen, Rejected, closePathFor, closesAllPullRequests, confirms, effectiveClosure, evidenceClose, effectiveMode, initiallyUncertain, needsConfirm, penaltyEligibleFor, revisionDisputed } from "../../gen/slopbot__closure.effect.vibe"
 import type { Scope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
@@ -204,12 +204,12 @@ export function blockedReason(judged: Judged, gate: GateObservation, cited: bool
   const objective = requiresObjectiveVerifier(category)
   const closeMode = effectiveMode(source, category) === "ModeClose"
   const evidence = category === "MissingEvidence"
-  if (permittedAction(category) !== "CloseAllowed" || !(closeMode || objective) || (evidence && !evidenceClose(gate, closure.triage))) return null
+  if (!canQualifyForClose(category) || !(closeMode || objective) || (evidence && !evidenceClose(gate, closure.triage))) return null
   if (objective && !cited) return "no trusted verification of the cited objective defect"
   if (!(evidence ? gate.activation.evidenceEnabled : gate.activation.enabled)) return "closure is disabled for Slopbot (pending production activation)"
   if (source.file === "FileInvalid") return "policy file problem: the repository file is not a valid Slopbot policy"
   if (!effectiveClosure(source)) return "maintainer has not enabled closure"
-  if (identity.kind !== "PullRequest" || source.authorRole !== "NonMaintainer" || !authorEligibleToClose(gate, identity)) return "author is not eligible for automatic closure"
+  if (identity.kind !== "PullRequest" || source.authorRole !== "NonMaintainer" || !authorEligibleToClose(gate, identity, category)) return "author is not eligible for automatic closure"
   if (!closeMode) return "objective closure awaits reviewed qualification"
   if (!evidence && !gate.activation.categoryQualified) return "closure is not qualified for this category"
   if (objective && !gate.activation.verifierQualified) return "objective closure awaits reviewed qualification"
@@ -219,7 +219,11 @@ export function blockedReason(judged: Judged, gate: GateObservation, cited: bool
 }
 
 function commentOf(judged: Judged, action: "label" | "hold", blockedClose: string | null): Composed {
-  return commentBody({ verdict: judged.verdict, action, blockedClose, reviewed: reviewDetails(judged.session), triage: judged.triage.call, confirm: judged.confirm?.call })
+  return commentBody({
+    verdict: judged.verdict, action, blockedClose, reviewed: reviewDetails(judged.session),
+    triage: judged.triage.call, confirm: judged.confirm?.call,
+    registeredItem: judged.closure.identity.kind,
+  })
 }
 
 effect function finished(judged: Judged, action: string, result: string) {
@@ -313,7 +317,7 @@ effect function maybeRecordQualityShadow(finding: Finding, record: ClosureRecord
     || source.authorRole !== "NonMaintainer"
     || !effectiveClosure(source)
     || effectiveMode(source, "LowQuality") !== "ModeClose"
-    || !authorEligibleToClose({ ...gate.observation, seq: 1 }, identity)
+    || !authorEligibleToClose({ ...gate.observation, seq: 1 }, identity, "LowQuality")
   ) return confirm
   const nowMillis = try Clock.currentTimeMillis
   if (citedReceipt(triage.verdict, gate.receipts, nowMillis) === undefined) return confirm
@@ -377,7 +381,7 @@ effect function deciding<E, R>(found: Finding, hooks: ClosureHooks<E, R>) {
   if (closure.outcome === "CloseCandidate") {
     const stopped = try labeledFirst(judged, record, null, hooks)
     if (stopped !== undefined) return stopped
-    return { kind: "close", request: { ...judged, confirm, penaltyEligible: penaltyEligibleFor(closure.gate, closure.identity), dailyCap: session.context.config.dailyCloseCap } } satisfies ClosureDecision
+    return { kind: "close", request: { ...judged, confirm, penaltyEligible: penaltyEligibleFor(closure.gate, closure.identity, closure.triage.verdict.category), dailyCap: session.context.config.dailyCloseCap } } satisfies ClosureDecision
   }
   const cited = citedByBoth(triage.verdict, confirm?.verdict, gate.receipts, try Clock.currentTimeMillis) !== undefined
   return try labeled(judged, record, closure.gate, cited, hooks)

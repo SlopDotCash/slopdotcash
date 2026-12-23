@@ -3,7 +3,7 @@ import { randomId } from "@repo/platform/crypto"
 import { first, sql } from "@repo/platform/d1"
 import { Registry } from "@repo/ports/backend"
 import { securityCategory } from "../../gen/slopbot__categories.effect.vibe"
-import { type AssessedVerdict, type GroundingCheck, type RelatedItemCheck, type ReviewIdentity, type Verdict as ClosureVerdict, assess, initiallyUncertain } from "../../gen/slopbot__closure.effect.vibe"
+import { type AssessedVerdict, type GroundingCheck, type RelatedItemCheck, type ReviewIdentity, type Verdict as ClosureVerdict, allowEvidenceReminder, assess, initiallyUncertain } from "../../gen/slopbot__closure.effect.vibe"
 import { mayReview, slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { type CallKind, type Review, type Verdict as ModelVerdict, canAdmitMonthly, canSkipForFee, canSkipForIntake } from "../../gen/slopbot__review.effect.vibe"
 import { monthlyReviewCapReason } from "../../gen/slopbot__reviewCap.effect.vibe"
@@ -34,18 +34,21 @@ import { type CategoryName, type Verdict, explainVerdict, findingOf, hundredths,
 
 module verified {
   import { type PolicyText, type RuleRef, evidenceFound as evidence, rulesFound as rules } from "./grounding.ts"
-  import { type MissingEvidence, type PolicyText as GuideText, missingSubmissionEvidenceForScope as missingForScope } from "./evidence.ts"
+  import { type MissingEvidence, type PolicyText as GuideText, missingEvidenceReminder as reminder, missingSubmissionEvidenceForScope as missingForScope } from "./evidence.ts"
   import { evidenceKeyParts as keyParts } from "../context/reviewKey.ts"
   /** @throws {never} */
   export function evidenceFound(quotes: string[], itemText: string): boolean { return evidence(quotes, itemText) }
   /** @throws {never} */
   export function rulesFound(refs: RuleRef[], policy: PolicyText[]): boolean { return rules(refs, policy) }
   /** @throws {never} */
+  export function missingEvidenceReminder(body: string, policy: readonly GuideText[]): MissingEvidence | null { return reminder(body, policy) }
+  /** @throws {never} */
   export function missingSubmissionEvidenceForScope(body: string, policy: readonly GuideText[], closeAll: boolean): MissingEvidence | null { return missingForScope(body, policy, closeAll) }
   /** @throws {never} */
   export function evidenceKeyParts(found: boolean, evidenceSwitch: string): string[] { return keyParts(found, evidenceSwitch) }
 }
-import { evidenceFound, evidenceKeyParts, missingSubmissionEvidenceForScope, rulesFound } from verified
+import { evidenceFound, evidenceKeyParts, missingEvidenceReminder, missingSubmissionEvidenceForScope, rulesFound } from verified
+import type { MissingEvidence } from "./evidence.ts"
 
 export error ReviewFailed { reason: string }
 
@@ -127,6 +130,7 @@ const skipReasons: Readonly<Record<Exclude<Route, "SecurityReviewOnly" | "Adviso
   SkipHumanReopened: "a human reopened this revision; maintainer decision stands",
   SkipExempt: "maintainer or member is exempt",
   SkipAudience: "not a Slop participant submission",
+  SkipOpenPullCap: "open-pull-limit",
   SkipAuthorCap: "daily review cap for new author reached",
 }
 
@@ -225,7 +229,10 @@ function emptyVerdict(quote: string, summary: string): Verdict {
 export function evidenceVerdictOf(target: ReviewTarget, context: ReviewContext, closeAll: boolean = false): Verdict | undefined {
   if (context.pull === undefined || target.securityOnly || context.limitations.length > 0) return undefined
   const finding = missingSubmissionEvidenceForScope(context.issue.body ?? "", context.policy, closeAll)
-  if (finding === null) return undefined
+  return finding === null ? undefined : evidenceVerdict(finding)
+}
+
+function evidenceVerdict(finding: MissingEvidence): Verdict {
   return {
     category: "missing_evidence",
     confidence: 1,
@@ -420,9 +427,10 @@ effect function publishAdvisory(session: Session, verdict: Verdict, triage: Call
     ? { ...verdict, category: "none", rule_refs: [], evidence: [], limitations: context.limitations, summary: incompleteSummary }
     : verdict
   try upsertComment(commentTargetOf(session), commentBody({ verdict: published, action: "comment", blockedClose: null, reviewed: reviewDetails(session), triage, confirm: undefined }), session.attempt.claim, scopeOf(session))
-  try recordAction({ reviewKey: session.reviewKey, repositoryId: session.target.repositoryId, itemNodeId: context.issue.node_id, action: "comment", detail: limited ? "limited review" : "no finding" })
+  const detail = limited ? "limited review" : verdict.category === "missing_evidence" ? "missing evidence reminder" : "no finding"
+  try recordAction({ reviewKey: session.reviewKey, repositoryId: session.target.repositoryId, itemNodeId: context.issue.node_id, action: "comment", detail })
   try completeReview(session, { verdict, action: "comment" }, triage !== undefined)
-  return settled(limited ? "limited advisory review published" : "review published (no finding)")
+  return settled(limited ? "limited advisory review published" : `review published (${detail})`)
 }
 
 function modeOf(context: ReviewContext, assessed: Assessed, category: CategoryName): ModeName {
@@ -546,6 +554,11 @@ effect function runReview<E, R>(session: Session, onSkip: (session: Session) => 
   const current: Session = duplicate === undefined ? session : { ...session, related: duplicate.related }
   const deterministic = filtered ?? duplicate?.verdict
   if (deterministic !== undefined) return try decided(current, assessVerdict(current, deterministic, "prefilter", undefined, true))
+  const evidenceMode = context.config.categories.missing_evidence
+  if (context.pull !== undefined && !session.target.securityOnly && !limited && allowEvidenceReminder(context.coverage, context.guidance, evidenceMode !== "off", closeAll)) {
+    const missing = missingEvidenceReminder(context.issue.body ?? "", context.policy)
+    if (missing !== null) return try publishAdvisory(current, evidenceVerdict(missing), undefined, evidenceMode)
+  }
   const modelled = try modelReview(current, "Triage")
   if (modelled.kind === "settled") return settled(modelled.result)
   return try decided(current, modelled.assessed)

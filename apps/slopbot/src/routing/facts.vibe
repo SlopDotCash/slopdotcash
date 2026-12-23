@@ -2,8 +2,8 @@
 import { first, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { Members, type ReadFailure } from "@repo/ports/backend"
-import type { Exemption, MergeHistory } from "../../gen/slopbot__routing.effect.vibe"
-import { type Account, absentOn404 } from "../context/load.vibe"
+import { type Exemption, type MergeHistory, openPullLimit, regularMergeCount } from "../../gen/slopbot__routing.effect.vibe"
+import { type Account, ContextUnavailable, type IssueRead, absentOn404 } from "../context/load.vibe"
 import { InstallationRow, installationOf } from "../installation/store.vibe"
 
 export const marker = "Made via @slopdotcash"
@@ -31,8 +31,18 @@ export interface SearchedRepository {
 
 schema PermissionUser { readonly id: number }
 schema PermissionRead { readonly permission: string; readonly user?: PermissionUser | null }
-schema MergedPull { readonly number: number }
-schema MergedSearch { readonly total_count: number; readonly items: ReadonlyArray<MergedPull> }
+schema AuthorItem {
+  readonly number: number
+  readonly node_id: string
+  readonly html_url: string
+  readonly state: string
+  readonly user: PermissionUser
+  readonly pull_request?: { readonly merged_at?: string | null }
+}
+schema MergedSearch { readonly total_count: number; readonly incomplete_results: boolean; readonly items: ReadonlyArray<AuthorItem> }
+const authorItems = Schema.Array(AuthorItem)
+const pageSize = 100
+const itemPageBytes = 16 * 1024 * 1024
 schema Counted { readonly n: number }
 
 effect function membershipStatus(path: string) {
@@ -47,7 +57,7 @@ effect function collaboratorMaintainer(repositoryId: number, actor: Author) {
   const permission = try absentOn404((try GitHub).json(`/repositories/${repositoryId}/collaborators/${encodeURIComponent(actor.login)}/permission`, PermissionRead))
   if (permission === undefined) return false
   if (permission.user?.id !== actor.id) return false
-  return permission.permission === "admin" || permission.permission === "write"
+  return permission.permission === "admin" || permission.permission === "maintain" || permission.permission === "write"
 }
 
 effect function lookedUpExemption(repositoryId: number, owner: Account, author: Author) {
@@ -69,15 +79,47 @@ export effect function maintainerPermissionOf(repositoryId: number, owner: Accou
   return permission
 }
 
+function matchesAuthor(item: typeof AuthorItem.Type, repository: SearchedRepository, author: Author) {
+  const kind = item.pull_request === undefined ? "issues" : "pull"
+  const url = `https://github.com/${repository.full_name}/${kind}/${item.number}`
+  return item.user.id === author.id && Number.isSafeInteger(item.number) && item.number > 0
+    && item.html_url.toLowerCase() === url.toLowerCase()
+}
+
+export effect function earlierOpenPulls(repository: SearchedRepository, issue: typeof IssueRead.Type) {
+  const path = `/repositories/${repository.id}/issues?creator=${encodeURIComponent(issue.user.login)}&state=open&sort=created&direction=asc&per_page=${pageSize}`
+  const seen = new Set<number>()
+  let pulls = 0
+  for (let page = 1; page <= 10; page++) {
+    const items = try (try GitHub).json(`${path}&page=${page}`, authorItems, { limitBytes: itemPageBytes })
+    for (const item of items) {
+      if (!matchesAuthor(item, repository, issue.user) || item.state !== "open" || seen.has(item.number))
+        throw new ContextUnavailable({ reason: "Open pull request author list changed during review" })
+      seen.add(item.number)
+      if (item.pull_request === undefined) continue
+      if (item.number === issue.number && item.node_id === issue.node_id) return pulls
+      if (item.number < issue.number) pulls += 1
+      if (pulls >= openPullLimit) return pulls
+    }
+    if (items.length < pageSize) break
+  }
+  throw new ContextUnavailable({ reason: "Open pull request count could not be verified" })
+}
+
 export effect function mergeHistory(repository: SearchedRepository, author: Author) {
   const query = `repo:${repository.full_name} author:${author.login} is:pr is:merged`
-  const found = (try GitHub).json(`/search/issues?per_page=1&q=${encodeURIComponent(query)}`, MergedSearch) catch effect (error) => {
+  const found = (try GitHub).json(`/search/issues?per_page=${regularMergeCount}&q=${encodeURIComponent(query)}`, MergedSearch, { limitBytes: itemPageBytes }) catch effect (error) => {
     if (error._tag === "NotFound" || (error._tag === "GitHubRefused" && error.status === 422)) return undefined
     throw error
   }
-  if (found === undefined || !Number.isSafeInteger(found.total_count) || found.total_count < 0) return undefined
-  if (found.total_count > 0 && found.items.length === 0) return undefined
-  return { repository: repository.id, author: author.id, mergedPulls: found.total_count === 0 ? [] : found.items.map((item) => item.number) } satisfies MergeHistory
+  if (found === undefined || found.incomplete_results || !Number.isSafeInteger(found.total_count) || found.items.length !== Math.min(regularMergeCount, found.total_count)) return undefined
+  const numbers = new Set<number>()
+  for (const item of found.items) {
+    const merged = item.pull_request?.merged_at
+    if (!matchesAuthor(item, repository, author) || item.state !== "closed" || merged == null || !Number.isFinite(Date.parse(merged)) || numbers.has(item.number)) return undefined
+    numbers.add(item.number)
+  }
+  return { repository: repository.id, author: author.id, mergedPulls: [...numbers] } satisfies MergeHistory
 }
 
 export effect function humanReopened(itemNodeId: string, revision: string) {

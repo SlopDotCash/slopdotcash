@@ -9,9 +9,21 @@
 
 ## Evidence
 
-<!-- Keep every row and its hidden evidence-row marker: Slopbot reads the
-     markers, not the labels. Use N/A - <reason> only when genuinely
-     inapplicable. -->
+<!-- Follow CONTRIBUTING.md on the base branch. Consolidate related work.
+     At 50 open PRs including drafts, only maintainers, team members and
+     authors with at least 10 merges here can open another. Use the project
+     workflow. No custom submission prompts or scheduled PR loops.
+     Fill the applicable fields with verifiable evidence. Preserve the
+     evidence-row markers below, using N/A with a reason when inapplicable. -->
+
+- Change types:
+- Test results:
+- Proof of change:
+- Runtime logs:
+- UI video:
+- UI screenshots:
+- Benchmarks:
+- On-device testing:
 
 - <!-- evidence-row:before-screenshots -->Before screenshots:
 - <!-- evidence-row:after-screenshots -->After screenshots:
