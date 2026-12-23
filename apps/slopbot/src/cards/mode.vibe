@@ -13,8 +13,8 @@ export function cardModeOf(value: string | undefined): CardMode {
 }
 
 function repositoriesOf(text: string) {
-  const ids = text.split(",").filter((part) => part.trim() !== "").map(Number)
-  return ids.every((id) => Number.isSafeInteger(id) && id > 0) ? ids : undefined
+  const parts = text.split(",").map((part) => part.trim()).filter((part) => part !== "")
+  return parts.every((part) => /^[1-9][0-9]{0,15}$/u.test(part) && Number.isSafeInteger(Number(part))) ? [...new Set(parts.map(Number))] : undefined
 }
 
 export function cardGateMode(value: string | undefined, repositories: string | undefined) {
