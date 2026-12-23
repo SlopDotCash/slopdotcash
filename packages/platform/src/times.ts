@@ -6,5 +6,5 @@ export function isoFromMillis(millis: number): string {
 
 /** @throws {never} */
 export function millisFromIso(iso: string): number {
-  return Date.parse(iso);
+  return Date.parse(iso.trim());
 }
