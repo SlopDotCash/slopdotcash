@@ -1,13 +1,14 @@
-// spec/slopbot/landedSize.md, "Story: Size a merge from what landed"
+// spec/slopbot/landedDaily.md, "Story: Size new merges with nobody involved"; spec/slopbot/landedSize.md, "Story: Size a merge from what landed"
 import { systemGit } from "@repo/platform/git"
 import { providers } from "@repo/platform/providers"
+import { sizeNewMerges } from "../value/landed/daily.vibe"
 import { readLanded } from "../value/landed/read.vibe"
 import { sizeOfLanded } from "../value/landed/size.vibe"
 import { AcceptedMerge, LandedChange, LandedSize, MergeToSize } from "../value/landed/types.vibe"
 
 error LandedRefused { message: string }
 
-const usage = "usage: size-landed read <merges.jsonl> <accepted.jsonl> <copies directory> <output directory> | size-landed size <changes directory> <results.jsonl>"
+const usage = "usage: size-landed read <merges.jsonl> <accepted.jsonl> <copies directory> <output directory> | size-landed size <changes directory> <results.jsonl> | size-landed daily <list.json> <copies directory> <sizes directory>"
 const readers = 6
 const sizers = 8
 const refusalLimit = 5
@@ -40,9 +41,32 @@ effect function read(merges: string, accepted: string, copies: string, output: s
   }, { concurrency: readers, discard: true })
 }
 
-effect function size(changes: string, results: string) {
+effect function surplusKey() {
   const key = Option.getOrUndefined(try Config.option(Config.Redacted("SURPLUS_API_KEY")))
   if (key === undefined || Redacted.value(key).trim() === "") throw new LandedRefused({ message: "sizing landed merges needs SURPLUS_API_KEY" })
+  return key
+}
+
+function models(apiKey: Redacted.Redacted<string>) {
+  return providers({ surplus: { apiKey }, timeoutMs: 240_000, maxReplyBytes: 1024 * 1024 })
+}
+
+effect function dollarLimit(name: string) {
+  const dollars = Number((try Config.withDefault(Config.String(name), "")).trim() || Number.NaN)
+  if (!Number.isFinite(dollars) || dollars < 0) throw new LandedRefused({ message: `${name} must be a spending limit in US dollars` })
+  return Math.round(dollars * 1_000_000)
+}
+
+effect function daily(list: string, copies: string, directory: string) {
+  const limits = { dayMicroUsd: try dollarLimit("SLOP_LANDED_DAILY_USD"), monthMicroUsd: try dollarLimit("SLOP_LANDED_MONTHLY_USD") }
+  provide models(try surplusKey()), systemGit {
+    const report = try sizeNewMerges(list, copies, directory, limits)
+    try Console.log(JSON.stringify(report))
+  }
+}
+
+effect function size(changes: string, results: string) {
+  const key = try surplusKey()
   const fs = try FileSystem.FileSystem
   const done = new Set<string>()
   if (try fs.exists(results)) for (const line of rows(try fs.readFileString(results))) {
@@ -51,7 +75,7 @@ effect function size(changes: string, results: string) {
   }
   let refusals = 0
   const names = (try fs.readDirectory(changes)).filter((name) => name.endsWith(".json") && !done.has(name.slice(0, -5)))
-  provide providers({ surplus: { apiKey: key }, timeoutMs: 240_000, maxReplyBytes: 1024 * 1024 }) {
+  provide models(key) {
     try Effect.forEach(names, (name) => effect {
       const change = try Schema.decodeUnknownEffect(Schema.fromJsonString(LandedChange))(try fs.readFileString(`${changes}/${name}`))
       const sized = try sizeOfLanded(change)
@@ -71,5 +95,6 @@ export effect function sizeLandedCommand(args: ReadonlyArray<string>) {
     }
   }
   if (mode === "size" && first !== undefined && second !== undefined && third === undefined) return try size(first, second)
+  if (mode === "daily" && first !== undefined && second !== undefined && third !== undefined && fourth === undefined) return try daily(first, second, third)
   throw new LandedRefused({ message: usage })
 }

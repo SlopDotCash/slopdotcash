@@ -1,4 +1,4 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"; spec/points/census.md, "An optional discussion probe starts only with two available points and never waits for quota to probe"; spec/points/collectorToken.md, "A request carrying the original App token gets a fresh one from ten minutes before expiry"; spec/operations/releaseCoverage.md, "A resumed collection is a fresh manual main collection that revalidates every reused response"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"; spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"; spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"; spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"; spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it"; spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed"
+// spec/slopbot/landedDaily.md, "The list is written while the collection runs, and a list that cannot be written never stops it"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"; spec/points/census.md, "An optional discussion probe starts only with two available points and never waits for quota to probe"; spec/points/collectorToken.md, "A request carrying the original App token gets a fresh one from ten minutes before expiry"; spec/operations/releaseCoverage.md, "A resumed collection is a fresh manual main collection that revalidates every reused response"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"; spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"; spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"; spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"; spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it"; spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { helpedGit } from "@repo/platform/git/helper"
@@ -10,6 +10,7 @@ import { collectValueInputs, valueLoad } from "../value/collect/inputs.vibe"
 import { jointEvidence } from "../value/collect/jointEvidence.vibe"
 import { historyPages, valueJournalCopy } from "../value/collect/journalCopy.vibe"
 import { valueFeedConcurrency } from "../value/collect/warmup.vibe"
+import { writeLandedList } from "../value/landed/list.vibe"
 import { collectRetainedMergeReferences } from "../value/retained/reference.vibe"
 import { acceptanceWith } from "../value/workUnits/acceptance.vibe"
 
@@ -105,7 +106,8 @@ effect function basePaths() {
   if (input !== "" && output !== "" && files.resolve(input) === files.resolve(output)) throw new CollectionModeInvalid({ message: "SLOP_COLLECTION_BASE_OUT may not name the base the run reads" })
   const resume = try setting("SLOP_COLLECTION_RESUME")
   const savepoint = try setting("SLOP_COLLECTION_SAVEPOINT_OUT")
-  return { input, output, resume, savepoint }
+  const landed = try setting("SLOP_LANDED_MERGES_OUT")
+  return { input, output, resume, savepoint, landed }
 }
 
 interface BaseDigests {
@@ -303,6 +305,14 @@ effect function written(args: ReadonlyArray<string>) {
             for (const id of resume?.dirty ?? []) dirty.add(id, "changed while the saved read was made")
             const files = try Effect.context<Experimental.Crypto.Crypto | FileSystem.FileSystem | Path.Path>()
             const onSaved = (read: SavedRead) => Effect.provide(effect {
+              if (paths.landed !== "") {
+                const listed: number | undefined = writeLandedList(paths.landed, read, cutoffAt) catch effect (error) => {
+                  try Console.error(`[slop.cash] list of landed merges not written: ${messageOf(error)}`)
+                  return undefined
+                }
+                if (listed !== undefined) try Console.error(`[slop.cash] list of landed merges written: ${listed} of 300 lines or more`)
+              }
+              if (paths.savepoint === "") return
               const meta = { producedAt: resumed?.producedAt ?? startedAt, cutoffAt, mode, ...digests, eventLogSeq: logSeq, dirty: dirty.ids() }
               const bytes: number | undefined = writeSavepoint(paths.savepoint, read, meta) catch effect (error) => {
                 try Console.error(`[slop.cash] savepoint not written: ${messageOf(error)}`)
@@ -318,7 +328,7 @@ effect function written(args: ReadonlyArray<string>) {
               implementation: { proofs, readLines, journal, memo: lines },
               mode,
               dirty,
-              ...(paths.savepoint === "" || !keptAnswers ? {} : { onSaved }),
+              ...((paths.savepoint === "" && paths.landed === "") || !keptAnswers ? {} : { onSaved }),
               ...(resume === undefined ? {} : { resume: resume.read }),
               ...(from === undefined ? {} : { base: from }),
               ...(output === undefined ? {} : { output }),

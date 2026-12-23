@@ -1,10 +1,11 @@
-// spec/slopbot/landedSize.md, "Every merge ends sized, at the standard size for a stated reason, or waiting for another try"
+// spec/slopbot/landedSize.md, "Every merge ends sized, at the standard size for a stated reason, or waiting for another try"; spec/slopbot/landedSize.md, "A size is bound to its merge commit and a changed row is refused"
+import { isoAt } from "@repo/platform/clock"
 import { type CallRecord, type Output, type Prompt, freeRoute, runStructuredRoute } from "../../route/route.vibe"
 import { contributionTiers, framedPolicyText, framedUntrustedEvidence } from "../inference/assessment.vibe"
 import { valueRoute } from "../inference/run.vibe"
 import { keepsStandard, promotes, standardLines } from "../../../gen/slopbot__landedSize.effect.vibe"
 import { packed } from "./source.ts"
-import type { LandedChange, LandedFile, LandedSize } from "./types.vibe"
+import { type LandedChange, type LandedFile, type LandedSize, landedRubric, sealedLandedSize } from "./types.vibe"
 
 const singleCharacters = 320_000
 const partCharacters = 300_000
@@ -113,17 +114,19 @@ function failuresOf(calls: ReadonlyArray<CallRecord>) {
   return calls.filter((call) => call.outcome === "failed").map((call) => `${call.requestedModel}: ${call.failureDetail ?? call.failure ?? "failed"}`)
 }
 
-function answer(change: LandedChange, calls: ReadonlyArray<CallRecord>, parts: number, end: Pick<LandedSize, "outcome" | "size" | "reason">): LandedSize {
-  return {
-    id: change.merge.id, repository: change.merge.repository, number: change.merge.number, ...end, reason: end.reason.slice(0, summaryLimit),
-    landedLines: change.landedLines, sourceLines: change.sourceLines, carried: change.carried, parts,
-    models: calls.filter((call) => call.outcome === "ok").map((call) => call.requestedModel), failures: failuresOf(calls),
+effect function answer(change: LandedChange, calls: ReadonlyArray<CallRecord>, parts: number, end: Pick<LandedSize, "outcome" | "size" | "reason">) {
+  const { merge } = change
+  const models = calls.filter((call) => call.outcome === "ok").map((call) => call.requestedModel)
+  return try sealedLandedSize({
+    id: merge.id, repository: merge.repository, number: merge.number, head: merge.head, merge: merge.merge, base: change.base, mergedAt: merge.mergedAt,
+    ...end, reason: end.reason.slice(0, summaryLimit), rubric: landedRubric, model: end.outcome === "sized" ? models.at(-1) ?? "" : "", sizedAt: try isoAt(try Clock.currentTimeMillis),
+    landedLines: change.landedLines, sourceLines: change.sourceLines, carried: change.carried, parts, models, failures: failuresOf(calls),
     inputTokens: calls.reduce((sum, call) => sum + call.usage.input + call.usage.cacheRead + call.usage.cacheWrite, 0), outputTokens: calls.reduce((sum, call) => sum + call.usage.output, 0),
     costMicroUsd: calls.reduce((sum, call) => sum + (call.providerCostMicroUsd ?? 0), 0),
-  }
+  })
 }
 
-function standardReason(change: LandedChange) {
+export function standardReason(change: LandedChange) {
   const carried = { earlierMerges: change.carried, ownCommits: change.ownCommits }
   if (!keepsStandard({ carried, sourceLines: change.sourceLines, partsAnswered: false, answered: false })) return undefined
   if (!promotes(carried)) return `It landed ${change.sourceLines} new lines of source, fewer than ${standardLines}.`
@@ -132,7 +135,7 @@ function standardReason(change: LandedChange) {
 
 export effect function sizeOfLanded(change: LandedChange) {
   const standard = standardReason(change)
-  if (standard !== undefined) return answer(change, [], 0, { outcome: "standard", size: "standard", reason: standard })
+  if (standard !== undefined) return try answer(change, [], 0, { outcome: "standard", size: "standard", reason: standard })
   const readable = change.files.filter((file) => file.patch !== undefined)
   const whole = readable.reduce((sum, file) => sum + (file.patch?.length ?? 0), 0) <= singleCharacters
   const parts = whole ? [] : try orDie(Effect.try(() => packed(readable.map((file) => ({ file, text: file.patch ?? "" })), partCharacters)))
@@ -141,12 +144,12 @@ export effect function sizeOfLanded(change: LandedChange) {
   const reads = try Effect.forEach(parts, (part, index) => partNotes(change, part.map(({ file }) => file), index, parts.length), { concurrency: 4 })
   for (const read of reads) {
     calls.push(...read.calls)
-    if (read.verdict === undefined) return answer(change, calls, parts.length, { outcome: "retry", size: "", reason: "A part of the change could not be read." })
+    if (read.verdict === undefined) return try answer(change, calls, parts.length, { outcome: "retry", size: "", reason: "A part of the change could not be read." })
     notes.push(JSON.stringify(read.verdict))
   }
   const item = try orDie(Effect.try(() => itemOf(change, notes)))
   const { verdict, calls: sizing } = try asked({ system: sizeSystem, policy: guideOf(change), item: framedUntrustedEvidence(item) }, "high", { schema: sizeSchema, validate: sizeAnswerOf })
   calls.push(...sizing)
-  if (verdict === undefined) return answer(change, calls, parts.length, { outcome: "retry", size: "", reason: "No model gave a usable answer." })
-  return answer(change, calls, parts.length, { outcome: "sized", size: verdict.tier, reason: verdict.rationale })
+  if (verdict === undefined) return try answer(change, calls, parts.length, { outcome: "retry", size: "", reason: "No model gave a usable answer." })
+  return try answer(change, calls, parts.length, { outcome: "sized", size: verdict.tier, reason: verdict.rationale })
 }
