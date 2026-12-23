@@ -1,0 +1,354 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { auditExternalServices } from "../../emulate/registry.ts";
+
+describe("uv workspace discovery (spec/governance.md, \"Story: Complete the approved MVP with auditable evidence\")", () => {
+  it("discovers uv workspace members and honours the exclude list", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-ws-"));
+    try {
+      for (const member of ["one", "two", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      fs.mkdirSync(path.join(root, "libs", "data"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "data", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv.workspace]\nmembers = [".", "libs/*"]\nexclude = ["libs/skip"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv.workspace]\nmembers = ["libs/*", "libs/one", "libs/o*"]\nexclude = ["libs/skip"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-outside-"));
+      try {
+        fs.writeFileSync(path.join(outside, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(outside, "pyproject.toml"), '[project]\nname = "evil"\n');
+        fs.symlinkSync(outside, path.join(root, "libs", "evil"), "dir");
+        expect(auditExternalServices(root).scannedFiles).toBe(2);
+      } finally {
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("ignores an upper-case workspace table TOML would not recognise", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-case-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "libs", "one", "pyproject.toml"), '[project]\nname = "one"\n');
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[TOOL.UV.WORKSPACE]\nmembers = ["libs/*"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads a spaced and quoted workspace table header with a trailing comment", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-header-"));
+    try {
+      for (const member of ["one", "two", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      for (const header of ["[ tool.uv.workspace ] # workspace", '["tool".uv.workspace]', "[tool . uv . workspace]"]) {
+        fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n' + header + '\nmembers = ["libs/*"]\nexclude = ["libs/skip"]\n');
+        expect(auditExternalServices(root).scannedFiles).toBe(2);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads quoted members and exclude keys under the uv workspace table", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-quoted-keys-"));
+    try {
+      for (const member of ["one", "two", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv.workspace]\n"members" = ["libs/*"]\n\'exclude\' = ["libs/skip"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[TOOL.UV.WORKSPACE]\n"members" = ["libs/*"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads dotted workspace members and exclude under the uv table", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-dotted-"));
+    try {
+      for (const member of ["one", "two", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv]\nworkspace.members = ["libs/*"]\nworkspace.exclude = ["libs/skip"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv]\n"workspace"."members" = ["libs/one"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv]\nworkspace = { members = ["libs/*"], exclude = ["libs/skip"] }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv]\nworkspace = { extra = { note = "x" }, members = ["./libs/one", "libs/one", "libs/two"], exclude = ["libs/skip"] }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv]\nworkspace = { members = ["libs/one]"], exclude = ["libs/skip"] }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads root-level and [tool] dotted uv workspace members", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-dotted-"));
+    try {
+      for (const member of ["one", "two", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      fs.writeFileSync(path.join(root, "pyproject.toml"), 'tool.uv.workspace.members = ["libs/*"]\ntool.uv.workspace.exclude = ["libs/skip"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool]\nuv.workspace.members = ["libs/*"]\nuv.workspace.exclude = ["libs/skip"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.other]\nuv.workspace.members = ["libs/*"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads inline workspace members at table depth one, not a nested table decoy", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-inline-nested-"));
+    try {
+      for (const member of ["one", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      fs.writeFileSync(path.join(root, "libs", "skip", "extra.py"), "VALUE = 2\n");
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv]\nworkspace = { extra = { note = "x", members = ["libs/skip"] }, members = ["libs/one"] }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("ignores members and exclude spelled inside an inline string value", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-inline-string-"));
+    try {
+      for (const member of ["one", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      fs.writeFileSync(path.join(root, "pyproject.toml"), "[tool.uv]\nworkspace = { note = ', members = [\"libs/skip\"]', members = [\"libs/one\"] }\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), "[tool.uv]\nworkspace = { note = ', exclude = [\"libs/one\"]', members = [\"libs/one\", \"libs/skip\"] }\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("skips an excluded uv project nested inside an included member", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-nested-exclude-"));
+    try {
+      for (const [dir, name] of [["libs/one", "one"], ["libs/one/archive", "archive"]]) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.writeFileSync(path.join(root, dir, "pyproject.toml"), `[project]\nname = "${name}"\nversion = "0.1.0"\n`);
+        fs.writeFileSync(path.join(root, dir, "mod.py"), "VALUE = 1\n");
+      }
+      const pyproject = path.join(root, "pyproject.toml");
+      const writeRoot = (exclude: string): void => {
+        fs.writeFileSync(pyproject, [
+          "[project]", 'name = "root"', 'version = "0.1.0"',
+          "[tool.uv.workspace]", 'members = ["libs/one", "libs/one/archive"]',
+          `exclude = ["${exclude}"]`, "",
+        ].join("\n"));
+      };
+      writeRoot("libs/one/archive");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      writeRoot("libs/*/archive");
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      writeRoot("libs/other");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads a fully inline tool table above the workspace level", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-fully-inline-"));
+    try {
+      for (const member of ["one", "two", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      const pyproject = path.join(root, "pyproject.toml");
+      fs.writeFileSync(pyproject, '[tool]\nuv = { workspace = { members = ["libs/*"], exclude = ["libs/skip"] } }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(pyproject, 'tool = { uv = { workspace = { members = ["libs/*"], exclude = ["libs/skip"] } } }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+      fs.writeFileSync(pyproject, '[tool]\nuv = { extra = { workspace = { members = ["libs/skip"] } }, workspace = { members = ["libs/one"] } }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(pyproject, '[tool.other]\nuv = { workspace = { members = ["libs/*"] } }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("keeps a hatch package that uv excludes, and ignores escaping or root excludes", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-exclude-scope-"));
+    try {
+      for (const member of ["one", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      fs.mkdirSync(path.join(root, "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "src", "mod.py"), "VALUE = 1\n");
+      const pyproject = path.join(root, "pyproject.toml");
+      const writeRoot = (exclude: string, extra = ""): void => {
+        fs.writeFileSync(pyproject, [
+          "[project]", 'name = "root"', 'version = "0.1.0"', extra,
+          "[tool.uv.workspace]", 'members = ["libs/*"]',
+          `exclude = ["${exclude}"]`, "",
+        ].join("\n"));
+      };
+      writeRoot("libs/skip", '[tool.hatch.build.targets.wheel]\npackages = ["libs/skip"]');
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      writeRoot("../libs/skip");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      writeRoot(".");
+      expect(auditExternalServices(root).scannedFiles).toBe(3);
+      writeRoot("libs/skip");
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("unescapes member patterns and only unquotes keys inside the uv workspace table", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-unescape-"));
+    try {
+      for (const member of ["one", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      const pyproject = path.join(root, "pyproject.toml");
+      fs.writeFileSync(pyproject, '[tool.uv.workspace]\nmembers = ["libs/\\u006fne"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(pyproject, '[tool.uv.workspace]\nmembers = ["libs/*"]\n[tool.hatch.build.targets.wheel]\n"packages" = ["libs/skip"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("honours the exclude list through a symlink alias", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-exclude-alias-"));
+    try {
+      for (const member of ["one", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      fs.symlinkSync(path.join(root, "libs", "skip"), path.join(root, "libs", "linked"), "dir");
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[tool.uv.workspace]\nmembers = ["libs/*"]\nexclude = ["libs/skip"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("reads dotted-to-inline workspace tables at the root and under [tool]", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-dotted-inline-"));
+    try {
+      for (const member of ["one", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      fs.writeFileSync(path.join(root, "pyproject.toml"), 'tool.uv.workspace = { members = ["libs/*"], exclude = ["libs/skip"] }\n\n[project]\nname = "root"\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool]\nuv.workspace = { members = ["libs/*"], exclude = ["libs/skip"] }\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+
+  it("does not double-decode a literal-string or escaped-backslash member pattern", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-literal-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "libs", "one", "pyproject.toml"), '[project]\nname = "one"\n');
+      const pyproject = path.join(root, "pyproject.toml");
+      fs.writeFileSync(pyproject, "[tool.uv.workspace]\nmembers = ['libs/\\u006fne']\n");
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(pyproject, '[tool.uv.workspace]\nmembers = ["libs/\\\\u006fne"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.writeFileSync(pyproject, '[tool.uv.workspace]\nmembers = ["libs/\\u006fne"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("trims padded member patterns and survives an out-of-range unicode escape", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-pad-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "libs", "one", "pyproject.toml"), '[project]\nname = "one"\n');
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\n\n[tool.uv.workspace]\nnote = "\\U00110000"\nmembers = [" libs/* "]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("does not read a pyproject.toml symlinked outside the root, but reads an in-root symlink", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-manifest-link-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-manifest-outside-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs", "one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs", "one", "mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "libs", "one", "pyproject.toml"), '[project]\nname = "one"\n');
+      const manifest = '[tool.uv.workspace]\nmembers = ["libs/*"]\n';
+      fs.writeFileSync(path.join(outside, "pyproject.toml"), manifest);
+      fs.symlinkSync(path.join(outside, "pyproject.toml"), path.join(root, "pyproject.toml"));
+      expect(auditExternalServices(root).scannedFiles).toBe(0);
+      fs.rmSync(path.join(root, "pyproject.toml"));
+      fs.writeFileSync(path.join(root, "pyproject-real.toml"), manifest);
+      fs.symlinkSync(path.join(root, "pyproject-real.toml"), path.join(root, "pyproject.toml"));
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+  it("discovers the same member from bare and quoted dotted keys with an escaped value", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-quoted-dotted-"));
+    try {
+      fs.mkdirSync(path.join(root, "libs/one"), { recursive: true });
+      fs.writeFileSync(path.join(root, "libs/one/mod.py"), "VALUE = 1\n");
+      fs.writeFileSync(path.join(root, "libs/one/pyproject.toml"), "[project]\nname = \"one\"\nversion = \"0.1.0\"\n");
+      const scan = (key: string) => {
+        fs.writeFileSync(path.join(root, "pyproject.toml"), "[project]\nname = \"root\"\nversion = \"0.1.0\"\n[tool.uv]\n" + key + " = [\"libs/\\u006fne\"]\n");
+        return auditExternalServices(root).scannedFiles;
+      };
+      expect({ bare: scan("workspace.members"), quoted: scan('workspace."members"') }).toEqual({ bare: 1, quoted: 1 });
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+  it("does not read a workspace table inside a multiline description", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-uv-multiline-"));
+    try {
+      for (const member of ["one", "skip"]) {
+        fs.mkdirSync(path.join(root, "libs", member), { recursive: true });
+        fs.writeFileSync(path.join(root, "libs", member, "mod.py"), "VALUE = 1\n");
+        fs.writeFileSync(path.join(root, "libs", member, "pyproject.toml"), '[project]\nname = "' + member + '"\n');
+      }
+      fs.writeFileSync(path.join(root, "pyproject.toml"), '[project]\nname = "root"\ndescription = """\n[tool.uv]\nworkspace = { members = ["libs/skip"] }\n"""\n\n[tool.uv.workspace]\nmembers = ["libs/one"]\n');
+      expect(auditExternalServices(root).scannedFiles).toBe(1);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+});
