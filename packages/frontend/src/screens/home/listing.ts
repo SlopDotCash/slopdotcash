@@ -161,11 +161,22 @@ export function ownerDescription({ description, funding, rewardAsset }: Pick<Lis
   return funding.monthlyPool && fundingTag(funding) === "NoTag" ? withoutAmounts(description, rewardAsset?.symbol) : description;
 }
 
+const descriptionGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 /** @throws {never} */
 export function homeDescription(project: Pick<ListedProject, "description" | "funding" | "rewardAsset">): string {
   const description = ownerDescription(project);
   const characters = Array.from(description);
-  return characters.length > homeDescriptionLimit ? `${characters.slice(0, homeDescriptionLimit).join("").trimEnd()}...` : description;
+  if (characters.length <= homeDescriptionLimit) return description;
+  let shown = "";
+  let count = 0;
+  for (const { segment } of descriptionGraphemes.segment(description)) {
+    const width = Array.from(segment).length;
+    if (count + width > homeDescriptionLimit) break;
+    shown += segment;
+    count += width;
+  }
+  return `${shown.trimEnd()}...`;
 }
 
 /** @throws {RangeError} */
