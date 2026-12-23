@@ -315,7 +315,7 @@ export function allocateByWeight(total: bigint, leaders: ReadonlyArray<WeightedL
 function capUsageOf(month: string, events: ReadonlyArray<ScoreEvent>): CapUsage {
   const used: Record<keyof Omit<CapUsage, "month">, number> = { mergedPullRequests: 0, resolvedIssues: 0, materialTestChanges: 0, evidencePoints: 0, substantiveReviews: 0, evaluatedContributions: 0 };
   for (const event of events) {
-    if (event.occurredAt.slice(0, 7) !== month) continue;
+    if (event.occurredAt.trim().slice(0, 7) !== month) continue;
     const bucket = categoryCap[event.category as ScoreCategory];
     if (bucket === null) continue;
     used[bucket ?? "evaluatedContributions"] += bucket === "evidencePoints" ? event.points : 1;
@@ -568,19 +568,19 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
     repository.countsFrom === undefined ? projectStartsAt : Date.parse(repository.countsFrom),
   ]));
   const standing = (record: { readonly repository: string; readonly occurredAt: string }) => {
-    const at = Date.parse(record.occurredAt);
+    const at = Date.parse(record.occurredAt.trim());
     const startsAt = repositoryStarts.get(record.repository);
     return startsAt !== undefined && repositoryIds.has(record.repository) && at >= from && at < to
       && (prize === undefined || countsForPrize(prize, at, startsAt));
   };
-  const ledger = snapshot.ledger.filter(standing).sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || left.id.localeCompare(right.id));
+  const ledger = snapshot.ledger.filter(standing).sort((left, right) => Date.parse(right.occurredAt.trim()) - Date.parse(left.occurredAt.trim()) || left.id.localeCompare(right.id));
   const { conflicts, runs } = uniqueRuns(snapshot, project);
   const eventsByActor = grouped(ledger, (event) => event.actor.id);
   const monthEventsByActor = grouped(
     snapshot.ledger.filter((record) => {
       const startsAt = repositoryStarts.get(record.repository);
       return startsAt !== undefined && (prize !== undefined || repositoryIds.has(record.repository))
-        && Date.parse(record.occurredAt) >= Math.max(projectStartsAt, startsAt);
+        && Date.parse(record.occurredAt.trim()) >= Math.max(projectStartsAt, startsAt);
     }),
     (event) => event.actor.id,
   );
@@ -614,7 +614,7 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
       const potentialPoints = pointsWithinCap(opportunity, capUsageOf(cycleId, monthEventsByActor.get(opportunity.actor.id) ?? []));
       return potentialPoints === null || potentialPoints > 0 ? [{ ...opportunity, potentialPoints }] : [];
     })
-    .sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || left.source.number - right.source.number || left.id.localeCompare(right.id));
+    .sort((left, right) => Date.parse(right.occurredAt.trim()) - Date.parse(left.occurredAt.trim()) || left.source.number - right.source.number || left.id.localeCompare(right.id));
   return {
     ...rewarded,
     project,
