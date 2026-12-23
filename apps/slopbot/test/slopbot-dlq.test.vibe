@@ -10,12 +10,12 @@ import { settableClock } from "@repo/platform/testing/clock"
 import { readMigrations } from "@repo/platform/testing/paths"
 import { resumeBudgetBlocks } from "../src/budget/store.vibe"
 import { DLQ_INTERNAL_REPLAY_PATH, DLQ_PATH, DLQ_SCHEMA, dlqReplayForwarder, dlqRoutes, handleDeadLetter, internalDlqReplayRoutes, listDeadLetters, recordDeadLetter, replayDeadLetter } from "../src/jobs/dlq.vibe"
-import { type Job, JobQueue, QueueUnavailable } from "../src/jobs/job.vibe"
+import { type QueuedJob, JobQueue, QueueUnavailable } from "../src/jobs/job.vibe"
 import { valueQueueAccess } from "../src/value/requests/operator.vibe"
 
 const operatorToken = "operator-dlq-test-token-secret-0123456789"
 
-const sampleReviewJob: Job = {
+const sampleReviewJob: QueuedJob = {
   kind: "review",
   deliveryId: "dlq-delivery-1",
   installationId: 501,
@@ -42,7 +42,7 @@ function makeMessage(id: string, body: unknown, attempts: number): QueueMessage 
 
 it.effect('Dead-lettered jobs persist idempotently in slopbot_dlq_jobs, stay visible to operator routes, and replay onto SLOPBOT_QUEUE (spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue")', () => effect {
   const memory = try Effect.try(() => openMemoryD1(readMigrations()))
-  const replayedJobs: Array<{ readonly job: Job; readonly delaySeconds: number }> = []
+  const replayedJobs: Array<{ readonly job: QueuedJob; readonly delaySeconds: number }> = []
   const queueLayer = Layer.succeed(JobQueue, {
     send: (job, delaySeconds) => sync(() => {
       replayedJobs.push({ job, delaySeconds })
@@ -162,7 +162,7 @@ it.effect('Dead-lettered jobs persist idempotently in slopbot_dlq_jobs, stay vis
 
 it.effect('Concurrent budget resume claims each due block once without duplicate enqueues (spec/slopbot/budgetBlocks.md, "A due block is sent once while its claim is still the failed current one")', () => effect {
   const memory = try Effect.try(() => openMemoryD1(readMigrations()))
-  const sentJobs: Job[] = []
+  const sentJobs: QueuedJob[] = []
   const queueLayer = Layer.succeed(JobQueue, {
     send: (job) => sync(() => {
       sentJobs.push(job)
@@ -197,7 +197,7 @@ it.effect('Concurrent budget resume claims each due block once without duplicate
 it.effect('A failed queue send during budget resume does not record a dispatch and retries cleanly on the next run (spec/slopbot/budgetBlocks.md, "A due block is sent once while its claim is still the failed current one")', () => effect {
   const memory = try Effect.try(() => openMemoryD1(readMigrations()))
   let failSend = true
-  const sentJobs: Job[] = []
+  const sentJobs: QueuedJob[] = []
   const queueLayer = Layer.succeed(JobQueue, {
     send: (job) => effect {
       if (failSend) throw new QueueUnavailable({ kind: job.kind })

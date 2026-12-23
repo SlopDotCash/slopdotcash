@@ -1,0 +1,45 @@
+// spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else"
+import { cardAuthorized, reviewsCarded } from "../../gen/slopbot__cardGate.effect.vibe"
+import { type GateOnlyReviewOutcome, GateOnlyScopeRefused } from "../fee/gate.vibe"
+import type { PullRef } from "../fee/store.vibe"
+import type { ReviewJob } from "../jobs/job.vibe"
+import { exemptionOf } from "../routing/facts.vibe"
+import { cardRepositoryFacts, coversRepository } from "./gate.vibe"
+import { readCardPull } from "./github.vibe"
+import { currentCardMode, servesRepository } from "./mode.vibe"
+import { activeHolder, askRow, askViewOf, cardRepository } from "./store.vibe"
+
+effect function reviewablePull(pull: PullRef) {
+  const mode = try currentCardMode()
+  if (mode === "CardOff" || mode === "CardRecord") return undefined
+  const [repository, ask] = try.all [cardRepository(pull.repositoryId), askRow(pull)]
+  if (repository === undefined || ask === undefined || ask.state !== "carded") return undefined
+  const read = try readCardPull(pull)
+  if (read === undefined || read.user === null) return undefined
+  const { owner, name, private: hidden } = read.base.repo
+  const target: PullRef = { ...pull, owner: owner.login, repo: name }
+  const authorized = cardAuthorized(mode, try servesRepository(pull.repositoryId, mode), repository.enabled === 1, try cardRepositoryFacts(target, owner.id, hidden)) && try coversRepository(target)
+  const view = {
+    mode,
+    authorized,
+    holder: try activeHolder(read.user.id, mode),
+    sameAuthor: read.user.id === ask.author_id,
+    open: read.state === "open" && !read.merged,
+    draft: read.draft === true,
+  }
+  return reviewsCarded(askViewOf(ask), view) ? { owner, author: read.user } : undefined
+}
+
+export effect function requireCardReview(pull: PullRef) {
+  if ((try reviewablePull(pull)) === undefined) throw new GateOnlyScopeRefused({ repositoryId: pull.repositoryId, scope: "card gate" })
+}
+
+export effect function handleCardReview(job: ReviewJob) {
+  const mode = try currentCardMode()
+  if (mode === "CardOff" || mode === "CardRecord" || job.itemKind !== "pull_request" || (try cardRepository(job.repositoryId)) === undefined) {
+    return { kind: "unregistered" } satisfies GateOnlyReviewOutcome
+  }
+  const found = try reviewablePull({ installationId: job.installationId, repositoryId: job.repositoryId, owner: job.owner, repo: job.repo, number: job.number })
+  if (found === undefined) return { kind: "settled", result: "card gate: no pull request with a saved card" } satisfies GateOnlyReviewOutcome
+  return { kind: "ready", projectId: `card:${job.repositoryId}`, exemption: try exemptionOf(job.repositoryId, found.owner, found.author) } satisfies GateOnlyReviewOutcome
+}

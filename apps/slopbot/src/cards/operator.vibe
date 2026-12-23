@@ -1,0 +1,27 @@
+// spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"
+import { ClearInput } from "@repo/cards/client"
+import { answered, json, requestBytes } from "@repo/platform/http"
+import { CARD_ACCOUNTS_PATH } from "../client/cards.vibe"
+import { ValueQueueAccess } from "../value/requests/operator.vibe"
+import { CardService } from "./service.vibe"
+
+const cacheHeaders = { "cache-control": "no-store" }
+const bodyBytes = 16 * 1024
+
+effect function answer() {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (!(try (try ValueQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, cacheHeaders)
+  const { client } = try CardService
+  if (client === undefined) return json({ error: "cards_not_on" }, 503, cacheHeaders)
+  const bytes = try requestBytes(bodyBytes)
+  const body = Effect.try(() => JSON.parse(new TextDecoder().decode(bytes)) as unknown) catch () => undefined
+  const input = Schema.decodeUnknownEffect(ClearInput)(body) catch () => undefined
+  if (input === undefined) return json({ error: "invalid_request" }, 400, cacheHeaders)
+  return client.clear(input).pipe(Effect.map((done) => json(done, 200, cacheHeaders))) catch (error) => {
+    const refusal = "code" in error && typeof error.code === "string" ? error.code : "cards_unavailable"
+    return json({ error: refusal }, refusal === "invalid_request" ? 400 : 503, cacheHeaders)
+  }
+}
+
+export const cardOperatorRoutes = HttpRouter.add("*", CARD_ACCOUNTS_PATH, answered(answer()))
