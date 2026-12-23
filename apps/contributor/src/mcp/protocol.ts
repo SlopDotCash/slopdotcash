@@ -28,7 +28,8 @@ export const mcpInstructions =
 
 /** @throws {never} */
 export function authenticationRequired(origin: string): string {
-  return `Authentication required: send a personal agent key as Authorization: Bearer <key>. Create one under Settings, Agent access at ${origin}/account#agent-access.`;
+  const base = origin.trim().replace(/\/+$/u, "");
+  return `Authentication required: send a personal agent key as Authorization: Bearer <key>. Create one under Settings, Agent access at ${base}/account#agent-access.`;
 }
 
 const JsonRpcIdSchema = Schema.Union([Schema.String, Schema.Finite]);
