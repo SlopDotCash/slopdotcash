@@ -104,7 +104,7 @@ module node {
 }
 import { type Run, base64, python, removeDirectory, repositoryBytes, runNode, siteDirectory, skillAuthorityPython, treeFiles, urlPath } from node
 
-const frozenTemplateSha256 = "7849b806c9008a57b311b69d081bd96a5795273f467c5468d5533818da86071a"
+const frozenTemplateSha256 = "bf29c92b8bf05566f0c163de4c41f52e848f977ffd29290a52de0e28ce663528"
 const pinnedCommit = "8660a61214a6427a4e66c540c7dc73d50cc7790b"
 const roles: ReadonlyArray<Role> = ["contributor", "reviewer"]
 const encoder = new TextEncoder()
