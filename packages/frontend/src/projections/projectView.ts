@@ -316,7 +316,7 @@ function capUsageOf(month: string, events: ReadonlyArray<ScoreEvent>): CapUsage 
   const used: Record<keyof Omit<CapUsage, "month">, number> = { mergedPullRequests: 0, resolvedIssues: 0, materialTestChanges: 0, evidencePoints: 0, substantiveReviews: 0, evaluatedContributions: 0 };
   for (const event of events) {
     if (event.occurredAt.slice(0, 7) !== month) continue;
-    const bucket = categoryCap[event.category as ScoreCategory];
+    const bucket = categoryCap[event.category.trim().toLowerCase() as ScoreCategory];
     if (bucket === null) continue;
     used[bucket ?? "evaluatedContributions"] += bucket === "evidencePoints" ? event.points : 1;
   }
@@ -332,9 +332,10 @@ function capUsageOf(month: string, events: ReadonlyArray<ScoreEvent>): CapUsage 
 }
 
 function pointsWithinCap(opportunity: ScoreOpportunity, usage: CapUsage): number | null {
-  if (opportunity.category === "evidence" || opportunity.potentialPoints === null) return null;
-  if (opportunity.category === "material-test-change" && usage.materialTestChanges.used >= scoreCaps.materialTestChanges) return 0;
-  if (opportunity.category === "substantive-review" && usage.substantiveReviews.used >= scoreCaps.substantiveReviews) return 0;
+  const category = opportunity.category.trim().toLowerCase();
+  if (category === "evidence" || opportunity.potentialPoints === null) return null;
+  if (category === "material-test-change" && usage.materialTestChanges.used >= scoreCaps.materialTestChanges) return 0;
+  if (category === "substantive-review" && usage.substantiveReviews.used >= scoreCaps.substantiveReviews) return 0;
   return opportunity.potentialPoints;
 }
 
