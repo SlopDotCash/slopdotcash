@@ -178,10 +178,10 @@ The verification event itself does not carry the address, so this check is
 the shell's.
 Readiness is the owner's act, a publication never grants it, and a
 publication that changes a fee wallet drops the readiness of every network
-that wallet serves. Production lists Robinhood Chain first; every other
-network signs nothing until the owner lists its pair for its published
-wallet. The old Worker kept no readiness record: readiness was the operational check of
-#1285.
+that wallet serves. Production lists Robinhood Chain, Base and Solana;
+Ethereum signs nothing until the owner lists its pair for its published
+wallet. The old Worker kept no readiness record: readiness was the operational
+check of #1285.
 
 ```quint
 pure def readinessEntryApplies(r: Runtime, network: Network, listedWallet: int): bool =
