@@ -50,7 +50,7 @@ function decPull(number: number, author: Actor, commits: ReadonlyArray<Commit>, 
     commits,
     reviews: [],
     assessment: {
-      tier: "medium",
+      tier: extra.mergedAt?.startsWith("2026-11") === true ? "medium" : "large",
       source: "PaidApiReceipt",
       digest: `${number}`.padEnd(64, "b"),
       rubric: "slop-value-2026-10-09",
@@ -174,7 +174,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     ])
     const novPull = decPull(3, alice, lockfileHijack.commits ?? [], {
       mergedAt: "2026-11-20T10:00:00.000Z",
-      assessment: { ...lockfileHijack.assessment!, head: "3".padEnd(40, "a"), recordedAt: "2026-11-20T11:00:00.000Z" },
+      assessment: { ...lockfileHijack.assessment!, tier: "medium", head: "3".padEnd(40, "a"), recordedAt: "2026-11-20T11:00:00.000Z" },
     })
     const decMerges = try runCredit([lockfileHijack, churnHijack], decFrom, decTo)
     const novMerges = try runCredit([novPull], Date.parse("2026-11-01T00:00:00.000Z"), Date.parse("2026-12-01T00:00:00.000Z"))
@@ -437,7 +437,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       units: [{
         workUnitId: "wu_direct_dec_1",
         claimIds: ["a".repeat(64), "b".repeat(64), "c".repeat(64)],
-        assessment: { status: "assessed", tier: "small", rationale: "Direct hotfix on develop." },
+        assessment: { status: "assessed", tier: "medium", rationale: "Direct hotfix on develop." },
       }],
       rubricVersion: "slop-value-2026-10-09",
       assessedAt: "2026-12-06T10:05:00.000Z",
@@ -512,7 +512,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
         directCommitPush: { integrationBranch: "develop", baseSha: "0".repeat(40), headSha: directSha, commitShas: [directSha] },
       }],
       claims: [{ id: "1".repeat(64), commitSha: directSha, path: "src/direct.ts", implementationActorNodeIds: [alice.id], additions: 25, deletions: 0 }],
-      units: [{ workUnitId: "wu_direct_asm_1", claimIds: ["1".repeat(64)], assessment: { status: "assessed", tier: "small", rationale: "Direct fix." } }],
+      units: [{ workUnitId: "wu_direct_asm_1", claimIds: ["1".repeat(64)], assessment: { status: "assessed", tier: "medium", rationale: "Direct fix." } }],
       rubricVersion: "slop-value-2026-10-09",
       assessedAt: "2026-12-06T10:05:00.000Z",
       model: { reported: "gpt-6.1-sol" },

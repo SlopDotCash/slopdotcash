@@ -25,5 +25,6 @@ export { pointRevisionId } from "../kernels/records/ids.vibe"
 export type { RevisionBody } from "../kernels/records/canonical.ts"
 export { implementationCreditActors, isCreditEligibleCommitAuthor } from "../kernels/scoring/lines.ts"
 export { type ScoreTier, scoreTiers, scoreTierThirds } from "../kernels/scoring/tiers.ts"
+export { standardPoints } from "../../gen/points__allocation.effect.vibe"
 
 export const api: ReadonlyArray<AnyRoute> = [...journal, ...disputes, ...protectedMonths, ...finalizedTraces, ...eventStandings]

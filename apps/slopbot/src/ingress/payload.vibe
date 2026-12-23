@@ -4,7 +4,7 @@ import { sha256Hex } from "@repo/platform/crypto"
 import type { PullRequestOutcome } from "@repo/ports/contributor"
 import type { InstallEvent, InstallEventKind } from "../../gen/slopbot__installation.effect.vibe"
 import type { ReadyTrigger, TriggerAction, TriggerEvent } from "../../gen/slopbot__readyLabel.effect.vibe"
-import { type Body, type GithubEvent, type JobKind, type ReopenSource, type ValueSource, noBody, noChange, noReopen, noValue } from "../../gen/slopbot__webhookDelivery.effect.vibe"
+import { type Body, type GithubEvent, type JobKind, type ReopenSource, type ValueSource, noBody, noChange, noReopen, noValue, standout } from "../../gen/slopbot__webhookDelivery.effect.vibe"
 import type { Account } from "../installation/store.vibe"
 import { AppealJob, type Job, type ReadyLabelJob, type SubmissionFeeJob, appealCommands, feeJob, readyJob } from "../jobs/job.vibe"
 
@@ -252,8 +252,13 @@ function closedUnpaid(event: string, shape: Shape) {
   return names.includes("slopbot:fee-needed") && !names.includes("slopbot:fee-paid")
 }
 
+function changedLines(shape: Shape) {
+  const { additions, deletions } = shape.pull ?? {}
+  return typeof additions === "number" && typeof deletions === "number" ? positive(additions) + positive(deletions) : 0
+}
+
 function valueRequestOf(event: string, deliveryId: string, shape: Shape): ValueRequest | undefined {
-  if (stillOpen(event, shape) || closedUnpaid(event, shape)) return undefined
+  if (stillOpen(event, shape) || closedUnpaid(event, shape) || !standout({ merged: mergedPull(event, shape), changedLines: changedLines(shape) })) return undefined
   const valueNumber = event === "issue_comment"
     ? shape.issue?.pull_request ? part(Numbered, shape.issue)?.number : undefined
     : shape.pull === undefined ? undefined : part(Numbered, shape.pull)?.number

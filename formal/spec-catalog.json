@@ -21980,7 +21980,7 @@
     },
     {
       "path": "spec/points/allocation.md",
-      "sha256": "498e2228bcafe5def949e2428b90e6baac3914b4c64903c8091a6ec765445408",
+      "sha256": "cfd67f0b18bb6410ab009c12d6c821637af38777de5edef9fb170df2d8438e82",
       "module": "points__allocation",
       "stories": [
         {
@@ -22028,8 +22028,18 @@
           ]
         },
         {
-          "heading": "Story: Divide one work unit's fixed value between its implementation authors / Simulation samples exercise missing, matching and conflicting evidence",
+          "heading": "Story: Divide one work unit's fixed value between its implementation authors / From December 2026 every accepted unit is worth the standard size and only a standout is worth more",
           "line": 101,
+          "definitions": [
+            "standardBand",
+            "standardPoints",
+            "lawStandardBandAgrees",
+            "lawStandardKeepsMinimum"
+          ]
+        },
+        {
+          "heading": "Story: Divide one work unit's fixed value between its implementation authors / Simulation samples exercise missing, matching and conflicting evidence",
+          "line": 123,
           "definitions": [
             "actorValues",
             "bandValues",
@@ -23922,7 +23932,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "b91eb7f1ea435f092d95cd22105329c703c45a818a1c1ccc6c749e429821f5e8",
+      "sha256": "0de3130199a251a4a62fc345ddc18868962d0ce1f9df71acc919cea13db625b1",
       "module": "points__journal",
       "stories": [
         {
@@ -24079,7 +24089,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A reallocation keeps the unit's whole value and changes only its recipients",
-          "line": 479,
+          "line": 480,
           "definitions": [
             "latestValueDecision",
             "canReallocateUnit",
@@ -24089,7 +24099,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A source re-scored by the ingestion producer appends a reassessment",
-          "line": 513,
+          "line": 514,
           "definitions": [
             "canRescoreSource",
             "rescoreSource"
@@ -24097,7 +24107,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An evaluated award changes only by a reviewed manifest decision, an omission zero or the incident recovery",
-          "line": 549,
+          "line": 550,
           "definitions": [
             "canDecideEvaluation",
             "decideEvaluation",
@@ -24110,7 +24120,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A penalty revision records the debit applied against the month's credit",
-          "line": 601,
+          "line": 602,
           "definitions": [
             "PenaltyEvidence",
             "requestOf",
@@ -24124,7 +24134,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A retained-batch award the batch no longer supplies is zeroed once",
-          "line": 650,
+          "line": 651,
           "definitions": [
             "RetainedBatch",
             "batchOwned",
@@ -24135,7 +24145,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A complete newer snapshot zeroes superseded credit inside its window",
-          "line": 680,
+          "line": 681,
           "definitions": [
             "SourceCoverage",
             "ReviewOmission",
@@ -24167,7 +24177,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A later assessment that reaches an October-protected source holds the overlapping work and records each hold",
-          "line": 809,
+          "line": 810,
           "definitions": [
             "octoberOriginalContributorReason",
             "octoberReviewedAcceptedLinesReason",
@@ -24200,7 +24210,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed duplicate retirement zeroes the October pool it covers",
-          "line": 898,
+          "line": 899,
           "definitions": [
             "canRetireDuplicate",
             "retireDuplicate",
@@ -24209,7 +24219,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed recipient correction redivides the October pool it covers",
-          "line": 928,
+          "line": 929,
           "definitions": [
             "canCorrectRecipients",
             "correctRecipients",
@@ -24218,7 +24228,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Payout recognition is appended once per recipient, project and cycle",
-          "line": 960,
+          "line": 961,
           "definitions": [
             "recognitionKey",
             "recognizedIn",
@@ -24232,7 +24242,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A frozen reward period, a removed PR and a ban never rewrite recorded Points",
-          "line": 997,
+          "line": 998,
           "definitions": [
             "canFreeze",
             "freeze",
@@ -24248,7 +24258,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / History is append-only, chained and never moves an occurrence time",
-          "line": 1025,
+          "line": 1026,
           "definitions": [
             "stepAppendOnly",
             "chainsTo",
@@ -24261,7 +24271,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A batch records the collection mode that produced it, and payout readers take only strict batches",
-          "line": 1059,
+          "line": 1060,
           "definitions": [
             "BatchMode",
             "payoutReadable",
@@ -24274,7 +24284,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Only a strict snapshot records repository coverage; a full or delta snapshot records one marker",
-          "line": 1103,
+          "line": 1104,
           "definitions": [
             "rangeCounts",
             "lawRangeBeforeAnOverlappingMarkerNeverCounts",
@@ -24293,7 +24303,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A full snapshot records which repositories it read in full",
-          "line": 1167,
+          "line": 1168,
           "definitions": [
             "fullReadPrefix",
             "recordsFullReads",
@@ -24305,7 +24315,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal",
-          "line": 1195,
+          "line": 1196,
           "definitions": [
             "extendsBy",
             "stagedRevisions",
@@ -24317,7 +24327,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 1233,
+          "line": 1234,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -24345,7 +24355,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 1299,
+          "line": 1300,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -24369,7 +24379,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1325,
+          "line": 1326,
           "definitions": [
             "gValues",
             "unitValues",
@@ -24496,23 +24506,23 @@
         },
         {
           "target": "./reverts.md",
-          "line": 692
+          "line": 693
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 900
+          "line": 901
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 930
+          "line": 931
         },
         {
           "target": "./payoutRecognition.md",
-          "line": 962
+          "line": 963
         },
         {
           "target": "./allocation.md",
-          "line": 968
+          "line": 969
         }
       ]
     },
@@ -25066,7 +25076,7 @@
     },
     {
       "path": "spec/points/periods.md",
-      "sha256": "bd3423339340dab6c3de47fdcf95f37e3923c2ecd435dfef729f948cb1a7af65",
+      "sha256": "38e0b3c83ab6d9a2a8cd8077565fe76c11d3ec2ef0307f121dbbb71a30bd35a7",
       "module": "points__periods",
       "stories": [
         {
@@ -25086,6 +25096,7 @@
             "november2026",
             "september2026Start",
             "november2026Start",
+            "december2026Start",
             "participationEnd",
             "maxSafe",
             "lawPeriodOrdered"
@@ -25093,7 +25104,7 @@
         },
         {
           "heading": "Story: Place every Points record in its UTC month / A period freezes only when settlement has frozen, reserved or completed it, or an obligation exists",
-          "line": 33,
+          "line": 34,
           "definitions": [
             "SettlementPhase",
             "FreezeEvidence",
@@ -25105,7 +25116,7 @@
         },
         {
           "heading": "Story: Place every Points record in its UTC month / Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months",
-          "line": 51,
+          "line": 52,
           "definitions": [
             "SecretProtectionRecords",
             "declassifyProtected",
@@ -25137,7 +25148,7 @@
         },
         {
           "target": "./protectedMonths.md",
-          "line": 68
+          "line": 69
         }
       ]
     },
@@ -26640,7 +26651,7 @@
     },
     {
       "path": "spec/points/scoringPolicy.md",
-      "sha256": "ba2849b124f2858f79c6d9b1f1c30c2c7fac18fa65fa60baaa602e76c556c6df",
+      "sha256": "8375ab582486654b139a6b7f1e113163064da41e35e29667fe16a02c9dd6d8d6",
       "module": "points__scoringPolicy",
       "stories": [
         {
@@ -26656,12 +26667,14 @@
             "Policy",
             "policyFor",
             "lawPolicyBoundaries",
+            "countedBand",
+            "lawNovemberBandUnchanged",
             "acceptedAtValues"
           ]
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A scored source records its provenance and keeps the 10-Point minimum",
-          "line": 49,
+          "line": 58,
           "definitions": [
             "Provenance",
             "AssessmentSource",
@@ -26683,7 +26696,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A November assessment needs a paid API receipt; a historical one needs a subscription declaration",
-          "line": 83,
+          "line": 92,
           "definitions": [
             "validAssessment",
             "canAssess",
@@ -26692,7 +26705,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A released historical import applies the current band to eligible unpaid work",
-          "line": 105,
+          "line": 114,
           "definitions": [
             "Release",
             "canApplyHistorical",
@@ -26702,7 +26715,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A valid ratification takes precedence and a later assessment cannot replace it",
-          "line": 121,
+          "line": 130,
           "definitions": [
             "currentAuthority",
             "canRatify",
@@ -26728,7 +26741,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A joint member that a sibling's ratification withholds keeps the accepted-merge minimum",
-          "line": 165,
+          "line": 174,
           "definitions": [
             "JointMembership",
             "withheldMember",
@@ -26745,7 +26758,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / Simulation samples include receipts, declarations, stale heads and held imports",
-          "line": 207,
+          "line": 216,
           "definitions": [
             "legacyPointsValues",
             "srcValues",
@@ -45983,7 +45996,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "79569b069b8d5c4d7ab088100c7dd3e2e166bc5e47a268d24f5f0d647ccd4bf1",
+      "sha256": "dcdad22e1f44253f0967ce247e3b9459fa97ec184274fb26ebfb7266abdefaa6",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -45996,11 +46009,11 @@
         },
         {
           "heading": "Story: Redeliver the deliveries Slopbot failed to accept",
-          "line": 251
+          "line": 260
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority",
-          "line": 340
+          "line": 349
         }
       ],
       "rules": [
@@ -46058,6 +46071,9 @@
           "heading": "Story: Record the delivery and make independent routing decisions / Current registration determines valuation and queue scope",
           "line": 161,
           "definitions": [
+            "standoutLines",
+            "SizedPull",
+            "standout",
             "validValue",
             "canInspectValue",
             "inspectValue",
@@ -46069,7 +46085,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on",
-          "line": 224,
+          "line": 233,
           "definitions": [
             "receiptDelaySeconds",
             "queueDelaySeconds",
@@ -46079,7 +46095,7 @@
         },
         {
           "heading": "Story: Redeliver the deliveries Slopbot failed to accept / A failed delivery is redelivered at most three times, never once accepted, and at most 100 a run",
-          "line": 260,
+          "line": 269,
           "definitions": [
             "Redelivery",
             "noRedelivery",
@@ -46109,7 +46125,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 342,
+          "line": 351,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -46125,7 +46141,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 392,
+          "line": 401,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -46192,8 +46208,12 @@
           "line": 180
         },
         {
+          "target": "../points/allocation.md",
+          "line": 185
+        },
+        {
           "target": "./jobQueue.md",
-          "line": 503
+          "line": 512
         }
       ]
     },
