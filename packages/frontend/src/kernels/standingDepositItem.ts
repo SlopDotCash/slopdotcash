@@ -30,7 +30,7 @@ export function standingDepositItem(githubId: string, round: number): string {
 /** @throws {never} */
 export function formatSlopAmount(amount: string, decimals = STANDING_DEPOSIT_SLOP_DECIMALS): string {
   try {
-    return `${formatBaseUnits({ value: recordedAmount(amount), decimals })} SLOP`;
+    return `${formatBaseUnits({ value: recordedAmount(amount.trim()), decimals })} SLOP`;
   } catch {
     return `${amount} SLOP`;
   }
