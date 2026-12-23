@@ -77,7 +77,7 @@ const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {
 
 /** @throws {never} */
 export function noticePresentation(notice: Pick<InboxNotice, "kind" | "eventKey" | "subject" | "actionPath" | "pointsDisputeReceipt">): NoticePresentation {
-  return presentations[notice.kind](notice);
+  return presentations[notice.kind.trim().toLowerCase() as NotificationKind](notice);
 }
 
 /** @throws {never} */
