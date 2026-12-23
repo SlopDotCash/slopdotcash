@@ -82,7 +82,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(codes, [no, no, no, no, no, "on", "on", "on"])
     try same(cardModeOf("paused"), "CardPaused")
     const served = []
-    for (const list of [undefined, "", " 5, 7 ", "5,x", "8"]) provide cardGateMode("live", list) { served.push(try servesRepository(7)) }
-    try same(served, [true, true, true, false, false])
+    for (const list of [undefined, "", " 5, 7 ", "5,x", "8", "0x7", "7.0", "+7", "07", "7e0"]) provide cardGateMode("live", list) { served.push(try servesRepository(7)) }
+    try same(served, [true, true, true, false, false, false, false, false, false, false])
   }))
 })
