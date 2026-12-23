@@ -771,6 +771,9 @@ export interface Trusted {
 interface DefinitionOptions {
   readonly trusted: Trusted;
   readonly historical: boolean;
+  // Grandfather only a stored sentinel funding route; every other check
+  // stays strict, unlike the full historical branch.
+  readonly legacyFundingRoutes?: boolean;
   readonly asOfMs?: number;
 }
 
@@ -834,7 +837,7 @@ function assertTrusted(project: Json, trusted: Trusted): void {
   if (project.securityBounty !== undefined && canonical(project.securityBounty) !== canonical(trusted.securityBounty)) fail("project.securityBounty changes only through the security program, which validates its terms");
 }
 
-function validateProjectDefinition(value: unknown, { trusted, historical, asOfMs = Date.now() }: DefinitionOptions): Json {
+function validateProjectDefinition(value: unknown, { trusted, historical, legacyFundingRoutes = false, asOfMs = Date.now() }: DefinitionOptions): Json {
   const project = record(value, "project");
   const legacyListing = historical && !("listingTier" in project);
   exactKeys(project, [...projectKeys.filter((key) => !legacyListing || key !== "listingTier"), ...optionalProjectKeys.filter((key) => Object.hasOwn(project, key))], "project");
@@ -882,7 +885,7 @@ function validateProjectDefinition(value: unknown, { trusted, historical, asOfMs
   const generated = skill.sourcePath === contributorTemplate;
   if (generated !== (reviewSkill.sourcePath === reviewerTemplate) || (generated && project.contribution === undefined)) fail("generated project skills need both templates and project.contribution");
   const validReward = validateReward(project.reward, "project.reward", { allowLegacyExternalPrizeFee: historical, escrow, rewardAsset });
-  validateFunding(project.funding, id, historical, asOfMs);
+  validateFunding(project.funding, id, historical || legacyFundingRoutes, asOfMs);
   const bounty = isRecord(project.securityBounty) ? project.securityBounty : undefined;
   const privateVaults = list(isRecord(bounty?.settlement) ? bounty.settlement.deployments : undefined).filter(isRecord);
   for (const privateVault of escrow === undefined ? [] : privateVaults)
@@ -942,15 +945,20 @@ export function historicalDefinitionProblem(value: unknown, trusted: Trusted, as
   return problemOf(() => validateProjectDefinition(value, { trusted, historical: true, ...(asOfIso === undefined ? {} : { asOfMs: Date.parse(asOfIso) }) }));
 }
 
-function strictStored(value: unknown): Json {
-  return validateProjectDefinition(value, { trusted: ownSections(value), historical: false });
+function strictStored(value: unknown, legacyFundingRoutes = false): Json {
+  return validateProjectDefinition(value, { trusted: ownSections(value), historical: false, legacyFundingRoutes });
 }
 
 /** @throws {never} */
 export function registryProblem(values: ReadonlyArray<unknown>): string | undefined {
   return problemOf(() => {
     if (values.length > 100) fail("project registry must contain 0 to 100 projects");
-    const projects = values.map(strictStored);
+    // Callers append the manifest being published last (owner registryFits,
+    // admin revision); earlier entries are already saved, so a legacy
+    // sentinel funding route there must not block an unrelated publication.
+    // The published manifest itself is still checked strictly, and the
+    // uniqueness checks below still span every entry.
+    const projects = values.map((value, index) => strictStored(value, index < values.length - 1));
     if (projects.filter((project) => isRecord(project.skill) && project.skill.publishAtRoot === true).length > 1) fail("project registry must declare at most one root-published contributor skill");
     const repositories = (project: Json) => list(project.repositories).filter(isRecord).flatMap((repository) => repositoryIdentities(repository).map((path) => path.toLowerCase()));
     const groups: ReadonlyArray<readonly [string, ReadonlyArray<unknown>]> = [

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { definitionProblem, historicalDefinitionProblem, transitionProblem } from "../src/projects/owner/definition.ts";
+import { definitionProblem, historicalDefinitionProblem, registryProblem, transitionProblem } from "../src/projects/owner/definition.ts";
 
 function projectWithAlias(alias: string | undefined) {
   const repository: Record<string, unknown> = {
@@ -297,4 +297,28 @@ it('judges a sentinel rotation at the supplied as-of time, not the wall clock (s
     },
   };
   expect(definitionProblem(duplicateSuccessor, {}, "2026-12-05T00:00:00.000Z")).toMatch(/overlapping active routes/);
+});
+
+it('accepts a new project alongside a saved project with a legacy funding route (spec/backend/projectRegistry.md, "A new or appended repository must be unlisted and unrestricted by id and path")', () => {
+  const original = projectWithAlias(undefined);
+  const listed = {
+    ...original,
+    funding: { ...original.funding, addresses: [{
+      address: "1".repeat(32), asset: "USDC", effectiveAt: "2026-11-01T00:00:00.000Z",
+      network: "solana", replacedAt: null,
+    }] },
+  };
+  const incoming = JSON.parse(JSON.stringify(original).replaceAll("escrow-demo", "unrelated-demo"));
+  expect(definitionProblem(incoming, {})).toBeUndefined();
+  expect(historicalDefinitionProblem(listed, {})).toBeUndefined();
+  expect(registryProblem([original, incoming])).toBeUndefined();
+  // The saved project's still-current sentinel route is grandfathered in
+  // the registry check, so it cannot block the unrelated publication.
+  expect(registryProblem([listed, incoming])).toBeUndefined();
+  // The manifest being published (last entry) is still checked strictly:
+  // a fresh sentinel route there is refused.
+  const sentinelIncoming = JSON.parse(JSON.stringify(listed).replaceAll("escrow-demo", "unrelated-demo"));
+  expect(registryProblem([original, sentinelIncoming])).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  // Uniqueness still spans every entry, legacy route included.
+  expect(registryProblem([listed, original])).toMatch(/duplicate ids/);
 });
