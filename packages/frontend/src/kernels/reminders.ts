@@ -41,3 +41,22 @@ export function cycleSettlementReminder({ closesAtMs, capMinor, kind, nowMs, set
   });
   return visible ? fundingCheck : undefined;
 }
+
+const recordedName = (name: string): string => name.trim().toLowerCase().replace(/[ _]+/gu, "-");
+const cycleStates: ReadonlyArray<CycleState> = ["closed-no-awards", "external-provisional", "live", "paid", "payment-ready", "review", "settlement-planned", "wound-up"];
+const cycleRewardKinds: ReadonlyArray<CycleRewardKind> = ["external-prize-share", "monthly-pool"];
+
+/** @throws {never} */
+export function cycleSettlementReminderForRecorded({ closesAtMs, capMinor, kind, nowMs, settled, state }: {
+  closesAtMs: number;
+  capMinor: bigint;
+  kind: string;
+  nowMs: number;
+  settled: boolean;
+  state: string;
+}): CycleReminder | undefined {
+  const recordedState = cycleStates.find((candidate) => candidate === recordedName(state));
+  const recordedKind = cycleRewardKinds.find((candidate) => candidate === recordedName(kind));
+  if (recordedState === undefined || recordedKind === undefined) return undefined;
+  return cycleSettlementReminder({ closesAtMs, capMinor, kind: recordedKind, nowMs, settled, state: recordedState });
+}
