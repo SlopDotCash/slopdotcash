@@ -83,7 +83,7 @@ export function cardPolicy(project: CardProject, monthlyCapMinor: bigint = proje
 export function securityBountyAmountLabel({ amount }: Pick<SecurityBounty, "amount">): string {
   const shown = compactWhole(formatBaseUnits({ value: amount.grossMinor, decimals: amount.decimals }));
   if (!amount.asset) return `$${shown}`;
-  const ticker = assetSymbol(amount.asset);
+  const ticker = assetSymbol({ kind: amount.asset.kind.trim().toLowerCase() as AssetKind, symbol: amount.asset.symbol.trim() });
   return ticker === undefined ? shown : `${shown} ${ticker}`;
 }
 
