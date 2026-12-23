@@ -1,4 +1,8 @@
-// spec/slopbot/landedSize.md, "Story: Size a merge from what landed"
+// spec/slopbot/landedSize.md, "Story: Size a merge from what landed"; spec/slopbot/landedSize.md, "A size is bound to its merge commit and a changed row is refused"
+import { sha256Hex } from "@repo/platform/crypto"
+
+export const landedRubric = "slop-landed-size:v1"
+
 export schema AcceptedMerge {
   readonly repository: string
   readonly number: number
@@ -52,9 +56,16 @@ export schema LandedSize {
   readonly id: string
   readonly repository: string
   readonly number: number
+  readonly head: string
+  readonly merge: string
+  readonly base: string
+  readonly mergedAt: string
   readonly outcome: "sized" | "standard" | "retry"
   readonly size: string
   readonly reason: string
+  readonly rubric: string
+  readonly model: string
+  readonly sizedAt: string
   readonly landedLines: number
   readonly sourceLines: number
   readonly carried: number
@@ -64,4 +75,18 @@ export schema LandedSize {
   readonly inputTokens: number
   readonly outputTokens: number
   readonly costMicroUsd?: number
+  readonly digest: string
+}
+
+export type LandedSizeFacts = Omit<LandedSize, "digest">
+
+export effect function landedSizeDigest(row: LandedSizeFacts) {
+  return try sha256Hex(JSON.stringify([
+    row.rubric, row.id, row.repository.toLowerCase(), row.number, row.head, row.merge, row.base, row.mergedAt,
+    row.outcome, row.size, row.reason, row.model, row.sizedAt, row.landedLines, row.sourceLines, row.carried,
+  ]))
+}
+
+export effect function sealedLandedSize(row: LandedSizeFacts) {
+  return { ...row, digest: try landedSizeDigest(row) } satisfies LandedSize
 }
