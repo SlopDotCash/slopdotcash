@@ -80,7 +80,7 @@ layer(ExperimentalNodeFileSystem.layer)((it) => {
     const paused: FeeVars = { ...file.vars, FEE_CONVERTER_MODE: "off", BUYBACK_MODE: "off" }
     const approved = { ownerApproval: approvedReadiness(file.vars) }
     const live = try released(file.vars, keys, approved)
-    const unlistedNetwork = try released({ ...file.vars, FEE_READY: `${file.vars.FEE_READY},base:${feeWallet}` }, keys, approved)
+    const unlistedNetwork = try released({ ...file.vars, FEE_READY: `${file.vars.FEE_READY},ethereum:${feeWallet}` }, keys, approved)
     const listedElsewhere = try released({ ...file.vars, FEE_READY: `robinhood:${otherWallet}` }, keys, approved)
     const stagingApproval = approvedReadiness({ ...file.vars, SLOP_ENVIRONMENT: "staging" })
     const liveWithOptional = try released(file.vars, [...keys, ...optionalSecrets], approved)
@@ -139,10 +139,10 @@ layer(ExperimentalNodeFileSystem.layer)((it) => {
         line: "fee-converter mode live; networks base,ethereum,robinhood,solana",
         runs: true,
         modes: ["Live", "Live"],
-        ready: { base: false, ethereum: false, robinhood: true, solana: false },
+        ready: { base: true, ethereum: false, robinhood: true, solana: true },
         replacement: false,
-        readiness: [true],
-        signs: { ...nothingSigns, Robinhood: true },
+        readiness: [true, true, true],
+        signs: { ...nothingSigns, Robinhood: true, Base: true, Solana: true },
         converter: { minValueMicro: 5_000_000n, gasMultiple: 10n, maxSlippageBps: 100, maxPriceImpactBps: 200, runCapMicro: 1_000_000_000n, dailyCapMicro: 5_000_000_000n, solanaFeeMicro: 2_000n },
         buyback: {
           startAt: 1_794_441_600_000,

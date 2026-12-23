@@ -12843,7 +12843,7 @@
     },
     {
       "path": "spec/fees/runtime.md",
-      "sha256": "75a5509a5485b9f3ac84b8efdfb698657ee4853586478d418af269d6ada3a17f",
+      "sha256": "92454d3631012d013cb84c61125d5ebb0baa8c5cdaaedeac8a27295969709394",
       "module": "fees__runtime",
       "stories": [
         {
