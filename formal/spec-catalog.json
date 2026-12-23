@@ -43259,7 +43259,7 @@
     },
     {
       "path": "spec/slopbot/index.md",
-      "sha256": "b833f0e613de41aeb9c5b2f964cb2651125905b4df2ec2c6d79e8e5bdb759a04",
+      "sha256": "a8fb6b09614ea9af8bb5cc40dd4b5aee907c4fa9a1023f2841bba5e29b08ff5d",
       "module": "slopbot",
       "stories": [],
       "rules": [],
@@ -43358,72 +43358,76 @@
           "line": 29
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./landedDaily.md",
           "line": 30
         },
         {
-          "target": "./assessmentInbox.md",
+          "target": "./historicalImport.md",
           "line": 31
         },
         {
-          "target": "./valueEvidence.md",
+          "target": "./assessmentInbox.md",
           "line": 32
         },
         {
-          "target": "./categories.md",
+          "target": "./valueEvidence.md",
           "line": 33
         },
         {
-          "target": "./closure.md",
+          "target": "./categories.md",
           "line": 34
         },
         {
-          "target": "./closureActivation.md",
+          "target": "./closure.md",
           "line": 35
         },
         {
-          "target": "./closeCapacity.md",
+          "target": "./closureActivation.md",
           "line": 36
         },
         {
-          "target": "./closeAttempt.md",
+          "target": "./closeCapacity.md",
           "line": 37
         },
         {
-          "target": "./maintainerHold.md",
+          "target": "./closeAttempt.md",
           "line": 38
         },
         {
-          "target": "./appeals.md",
+          "target": "./maintainerHold.md",
           "line": 39
         },
         {
-          "target": "./composition.md",
+          "target": "./appeals.md",
           "line": 40
         },
         {
-          "target": "./valueDisputes.md",
+          "target": "./composition.md",
           "line": 41
         },
         {
-          "target": "./pointsDisputes.md",
+          "target": "./valueDisputes.md",
           "line": 42
         },
         {
-          "target": "./reportingReadiness.md",
+          "target": "./pointsDisputes.md",
           "line": 43
         },
         {
-          "target": "./publicFeeds.md",
+          "target": "./reportingReadiness.md",
           "line": 44
         },
         {
-          "target": "./intakeHistory.md",
+          "target": "./publicFeeds.md",
           "line": 45
         },
         {
-          "target": "./humanChecks.md",
+          "target": "./intakeHistory.md",
           "line": 46
+        },
+        {
+          "target": "./humanChecks.md",
+          "line": 47
         }
       ]
     },
@@ -43678,8 +43682,91 @@
       ]
     },
     {
+      "path": "spec/slopbot/landedDaily.md",
+      "sha256": "9c305afafe2e8a76bc511bc297cf9b46951b5180d8cacb5f5967211dc7dd6f7f",
+      "module": "slopbot__landedDaily",
+      "stories": [
+        {
+          "heading": "Story: Size new merges with nobody involved",
+          "line": 10
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Size new merges with nobody involved / Only a merge from January 2027 on, of 300 lines or more and without a size, asks for one",
+          "line": 16,
+          "definitions": [
+            "sizingFromMs",
+            "listedLines",
+            "asksForSize",
+            "lawNothingBeforeJanuary",
+            "lawFinalIsNeverAskedAgain",
+            "mergedAtMsValues",
+            "pullLinesValues"
+          ]
+        },
+        {
+          "heading": "Story: Size new merges with nobody involved / The list is written while the collection runs, and a list that cannot be written never stops it",
+          "line": 33,
+          "definitions": [
+            "ListWrite",
+            "collectionGoesOn",
+            "lawListNeverStopsACollection",
+            "writeValues"
+          ]
+        },
+        {
+          "heading": "Story: Size new merges with nobody involved / A spending limit stops new merges, for the day and for the month",
+          "line": 53,
+          "definitions": [
+            "unreportedMicroUsd",
+            "chargedMicroUsd",
+            "maySpend",
+            "lawADayAtItsLimitSpendsNothing",
+            "lawAMonthAtItsLimitSpendsNothing",
+            "lawAnAnswerIsNeverFree",
+            "dayMicroUsdValues",
+            "dayLimitValues",
+            "monthMicroUsdValues",
+            "monthLimitValues",
+            "reportedMicroUsdValues"
+          ]
+        },
+        {
+          "heading": "Story: Size new merges with nobody involved / A merge that keeps failing on its own steps aside and is tried once a day",
+          "line": 81,
+          "definitions": [
+            "ownFailureLimit",
+            "dayMs",
+            "failureIsOwn",
+            "lawAnOutageIsNobodysFailure",
+            "triedNow",
+            "countsAsWaiting",
+            "lawWaitingIsAlwaysTried",
+            "lawNoMergeIsGivenUp",
+            "ownFailuresValues",
+            "sinceLastTryMsValues"
+          ]
+        },
+        {
+          "heading": "Story: Size new merges with nobody involved / Each run says whether sizing works, and why not in the service's own words",
+          "line": 104,
+          "definitions": [
+            "SizingRun",
+            "runOf",
+            "lawBlockedOnlyWhileMergesWait",
+            "lawProgressIsNeverBlocked",
+            "endedValues",
+            "waitingValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": []
+    },
+    {
       "path": "spec/slopbot/landedSize.md",
-      "sha256": "f40dc5ba88de02ced6ddd78c6cbcda98de3a7344bcf6cc50bf5774c16721dbaa",
+      "sha256": "396383e5fc12935672f618108d299b6465891b72b75cc2cf2bbac311fba0ef5e",
       "module": "slopbot__landedSize",
       "stories": [
         {
@@ -43739,6 +43826,19 @@
             "lawFailureIsNeverASize",
             "lawFailureIsNeverStandard",
             "fValues"
+          ]
+        },
+        {
+          "heading": "Story: Size a merge from what landed / A size is bound to its merge commit and a changed row is refused",
+          "line": 119,
+          "definitions": [
+            "SizeRow",
+            "rowUsable",
+            "lawChangedRowIsRefused",
+            "lawOtherMergeIsRefused",
+            "lawWaitingRowIsNoSize",
+            "rowValues",
+            "acceptedMergeValues"
           ]
         }
       ],

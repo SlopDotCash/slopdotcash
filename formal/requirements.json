@@ -2185,6 +2185,12 @@
           ]
         },
         {
+          "spec": "spec/slopbot/landedDaily.md",
+          "rules": [
+            "Story: Size new merges with nobody involved"
+          ]
+        },
+        {
           "spec": "spec/slopbot/valueInference.md",
           "rules": [
             "Story: Retain only a proposal the collected evidence supports"

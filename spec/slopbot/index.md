@@ -27,6 +27,7 @@ Slopbot review remains free.
 - [First history pages read ahead](./historyReadAhead.md)
 - [Work units and the joint journal](./workUnits.md)
 - [Size a merge from what landed](./landedSize.md)
+- [Size new merges after each collection](./landedDaily.md)
 - [Historical subscription import](./historicalImport.md)
 - [Incomplete assessments for maintainers and administrators](./assessmentInbox.md)
 - [Value evidence integrity](./valueEvidence.md)
