@@ -13,7 +13,7 @@ export interface MaintainerShareLines {
 
 const SharedPool = Schema.Struct({
   reward: Schema.Struct({
-    kind: Schema.Literals(["monthly-pool"]),
+    kind: Schema.String,
     monthlyCapMinor: Schema.String,
     cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
     maintainerShare: Schema.optional(Schema.Number),
@@ -41,7 +41,7 @@ export function publishedShare(project: RegistryProject, now: Date): ShareShown 
   const month = now.toISOString().slice(0, 7);
   const period = parsePeriod(month);
   if (period === undefined) return { tag: "NoShare" };
-  const reward = Result.isSuccess(decoded) ? decoded.success.reward : undefined;
+  const reward = Result.isSuccess(decoded) && decoded.success.reward.kind.trim().toLowerCase() === "monthly-pool" ? decoded.success.reward : undefined;
   const setting = reward?.maintainerShare ?? 0;
   const history = (reward?.maintainerShareHistory ?? []).flatMap((entry) => {
     const throughMonth = parsePeriod(entry.throughCycle);
