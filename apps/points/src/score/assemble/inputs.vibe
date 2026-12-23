@@ -607,7 +607,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     for (const outcome of repository.outcomes) {
       if (repositoryOf.has(outcome.id)) continue
       repositoryOf.set(outcome.id, repository.target.id)
-      const landed = !takesLandedSize(landedSizes, outcome.mergedAt) ? undefined : unavailableHeld.has(outcome.id) ? null : landedAssessmentOf(landedSizes, outcome)
+      const landed = !takesLandedSize(landedSizes, outcome.mergedAt) ? undefined : unavailableHeld.has(outcome.id) ? null : landedAssessmentOf(landedSizes, outcome, collection.implementation?.acceptanceNodes?.get(outcome.id))
       const found = landed === undefined && underValuePolicy(outcome.mergedAt) ? decisions.get(outcome.id) : undefined
       const { assessment, reviewValues } = assessmentOf(found, { id: outcome.id, repositories: names, acceptedAt: outcome.mergedAt }, assessmentSourceAt(outcome.mergedAt)) catch effect (error) => { return unassessable(error) }
       if (assessment?.tier === null) refusals.push(new AssemblyRefused({ message: decisionMismatch, pullRequestIds: [outcome.id] }))

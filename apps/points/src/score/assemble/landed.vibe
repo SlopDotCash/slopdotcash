@@ -36,12 +36,19 @@ export function takesLandedSize(rows: ReadonlyMap<string, LandedMergeSize> | und
   return Number.isFinite(at) && sizeSource(rows !== undefined, at) === "LandedSizeOnly"
 }
 
-export function landedAssessmentOf(rows: ReadonlyMap<string, LandedMergeSize> | undefined, outcome: MergedOutcome): LandedAssessment | null {
+const AcceptedMerge = Schema.Struct({ mergeCommit: Schema.Struct({ oid: Schema.String }) })
+
+function mergeCommitOf(outcome: MergedOutcome, acceptance: unknown) {
+  if (outcome.mergeCommitOid !== undefined) return outcome.mergeCommitOid
+  return Option.getOrUndefined(Schema.decodeUnknownOption(AcceptedMerge)(acceptance))?.mergeCommit.oid.toLowerCase()
+}
+
+export function landedAssessmentOf(rows: ReadonlyMap<string, LandedMergeSize> | undefined, outcome: MergedOutcome, acceptance?: unknown): LandedAssessment | null {
   const row = rows?.get(outcome.id)
   if (row === undefined || !landedRowApplies({
     samePull: row.id === outcome.id && row.number === outcome.number,
     sameHead: row.head === outcome.headRefOid,
-    sameMerge: outcome.mergeCommitOid !== undefined && row.merge === outcome.mergeCommitOid,
+    sameMerge: row.merge === mergeCommitOf(outcome, acceptance),
     sameTime: millisOf(row.mergedAt) === millisOf(outcome.mergedAt),
     waiting: row.outcome === "retry",
   })) return null
