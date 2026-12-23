@@ -10,10 +10,11 @@ export interface BuildFlags {
 export function buildFlags(): BuildFlags {
   const env: ImportMetaEnv = import.meta.env;
   const tier: unknown = env.VITE_SLOP_ENVIRONMENT;
+  const localBackend: unknown = env.VITE_SLOP_LOCAL_BACKEND;
   return {
-    tier: typeof tier === "string" ? tier : undefined,
+    tier: typeof tier === "string" ? tier.trim() : undefined,
     development: env.DEV,
-    localBackend: env.VITE_SLOP_LOCAL_BACKEND === "1",
+    localBackend: typeof localBackend === "string" && localBackend.trim() === "1",
   };
 }
 
