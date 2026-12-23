@@ -35,7 +35,10 @@ export function allocationPhase({ recordedTransfer, closed, registeredWallet, be
   return beforeDeadline ? "AwaitingWallet" : "Unclaimed";
 }
 
+const recordedChain = (chain: string): string => chain.trim().toLowerCase().replace(/[ _]/gu, "-");
+
 /** @throws {never} */
 export function walletRegisteredInTime(wallets: ReadonlyArray<AllocationWallet>, chain: string, closesAtMs: number): boolean {
-  return wallets.some((wallet) => wallet.chain === chain && wallet.authorized && wallet.firstAuthorizedAtMs !== undefined && wallet.firstAuthorizedAtMs > 0 && wallet.firstAuthorizedAtMs < closesAtMs);
+  const recorded = recordedChain(chain);
+  return recorded !== "" && wallets.some((wallet) => recordedChain(wallet.chain) === recorded && wallet.authorized && wallet.firstAuthorizedAtMs !== undefined && wallet.firstAuthorizedAtMs > 0 && wallet.firstAuthorizedAtMs < closesAtMs);
 }
