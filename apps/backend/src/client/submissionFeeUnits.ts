@@ -10,5 +10,6 @@ export const slopShareUnits = BigInt(slopShareBps);
 
 /** @throws {never} */
 export function digitUnits(text: string): bigint | undefined {
-  return digits.test(text) ? BigInt(text) : undefined;
+  const trimmed = text.trim();
+  return digits.test(trimmed) ? BigInt(trimmed) : undefined;
 }
