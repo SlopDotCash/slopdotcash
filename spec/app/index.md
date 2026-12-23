@@ -214,6 +214,25 @@ the form is traced to the link that brought its maintainer (operator decision,
 Cloudflare's redirect file fills a placeholder only in a path, never in a query;
 an address that is not one of these shapes falls through to that file.
 
+```quint
+type CountedLink =
+  | ListLink({ owner: str, repo: str })
+  | BetLink({ source: str, owner: str, repo: str })
+  | GoLink({ source: str, path: str })
+type Forward = { path: str, owner: str, repo: str, source: str }
+pure def forward(link: CountedLink): Forward = match link {
+  | ListLink(l) => { path: "projects/new", owner: l.owner, repo: l.repo, source: "list" }
+  | BetLink(l) => { path: "projects/new", owner: l.owner, repo: l.repo, source: l.source }
+  | GoLink(l) => { path: l.path, owner: "", repo: "", source: l.source }
+}
+pure def lawARepositoryLinkOpensTheFormWithItsRepository(source: str, owner: str, repo: str): bool = and {
+  forward(ListLink({ owner: owner, repo: repo })) == { path: "projects/new", owner: owner, repo: repo, source: "list" },
+  forward(BetLink({ source: source, owner: owner, repo: repo })) == { path: "projects/new", owner: owner, repo: repo, source: source },
+}
+pure def lawAPageLinkKeepsItsPageAndSource(source: str, path: str): bool =
+  forward(GoLink({ source: source, path: path })) == { path: path, owner: "", repo: "", source: source }
+```
+
 ### The blog addresses are unknown to the shell
 
 `/blog`, a post at `/blog/<slug>`, and the publishing tools at
