@@ -248,9 +248,9 @@ export function prizeEventIn(project: ProjectTerms, cycleId: string): PrizeLimit
 }
 
 function windowOf(snapshot: LeaderboardSnapshot, project: ProjectTerms, requested: string | undefined): Bounds {
-  const cycleId = requested ?? snapshot.window.to.slice(0, 7);
+  const cycleId = requested ?? snapshot.window.to.trim().slice(0, 7);
   const calendar = cycleBounds(cycleId);
-  const collected = { from: Date.parse(snapshot.window.from), to: Date.parse(snapshot.window.to) };
+  const collected = { from: Date.parse(snapshot.window.from.trim()), to: Date.parse(snapshot.window.to.trim()) };
   const prize = prizeLimitsOf(project);
   if (prize === undefined) {
     return { cycleId, standingCycle: cycleId, repositoriesFrom: calendar.from, endsAt: calendar.to, from: Math.max(calendar.from, Date.parse(project.rewardStartAt), collected.from), to: Math.min(calendar.to, collected.to), prize };
@@ -280,7 +280,7 @@ export function projectCycleHasOpened(snapshot: LeaderboardSnapshot, project: Pr
 /** @throws {RangeError} */
 export function projectActivityCollected(snapshot: LeaderboardSnapshot, project: ProjectTerms, cycleId?: string): boolean {
   const { prize } = windowOf(snapshot, project, cycleId);
-  if (prize !== undefined && Date.parse(snapshot.window.from) > prize.startsAt) return false;
+  if (prize !== undefined && Date.parse(snapshot.window.from.trim()) > prize.startsAt) return false;
   return countedRepositories(snapshot, project, cycleId).every((repository) => snapshot.repositories.some((collected) => collected.id === repository.id));
 }
 
@@ -342,8 +342,8 @@ function uniqueRuns(snapshot: LeaderboardSnapshot, project: ProjectTerms): { rea
   const byRunId = new Map<string, UniqueRun>();
   const rejected = new Set<string>();
   const conflicts: ReceiptConflict[] = [];
-  const from = Date.parse(snapshot.window.from);
-  const to = Date.parse(snapshot.window.to);
+  const from = Date.parse(snapshot.window.from.trim());
+  const to = Date.parse(snapshot.window.to.trim());
   const reject = (runId: string, reason: ReceiptConflictReason) => {
     rejected.add(runId);
     byRunId.delete(runId);
@@ -619,7 +619,7 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
     ...rewarded,
     project,
     generatedAt: snapshot.generatedAt,
-    cycle: { id: cycleId, from: iso(from), to: iso(to), endsAt: iso(bounds.endsAt), status: Date.parse(snapshot.window.to) >= bounds.endsAt ? "closed" : "live" },
+    cycle: { id: cycleId, from: iso(from), to: iso(to), endsAt: iso(bounds.endsAt), status: Date.parse(snapshot.window.to.trim()) >= bounds.endsAt ? "closed" : "live" },
     ledger,
     opportunities,
     workQueue: {
