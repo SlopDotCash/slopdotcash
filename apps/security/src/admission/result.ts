@@ -553,9 +553,13 @@ export function visibleReasons(result: ScanResult): ReadonlySet<ReasonCode> {
   return reasons;
 }
 
+const highRiskReasons: ReadonlyArray<ReasonCode> = ["suspected-malice", "contributor-harm", "critical-finding", "unverified-execution", "safety-bypass", "unsure"];
+
 function outcomeProblems(result: ScanResult, outcome: ScanOutcome): string[] {
   const codes = outcome.reasons.map((reason) => reason.code);
   const problems = [...visibleReasons(result)].filter((code) => !codes.includes(code)).map((code) => `The outcome leaves out ${code}`);
+  const reviews = [result.primaryReview, ...(result.specialistReview === null ? [] : [result.specialistReview])];
+  if (reviews.some((review) => review.risk === "high") && !codes.some((code) => highRiskReasons.includes(code))) problems.push("A high-risk review has no outcome reason");
   if (outcome.kind !== outcomeKindOf(codes)) problems.push("The outcome does not follow from its reasons");
   if (result.confirmation !== null) problems.push("Only a malicious disposition carries a confirmation");
   if (result.disposition === "clean" && outcome.kind !== "pass") problems.push(`The outcome is ${outcome.kind}: ${[...new Set(codes)].join(", ")}`);

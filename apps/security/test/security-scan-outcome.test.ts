@@ -150,9 +150,11 @@ describe('A finished scan stops, waits for the operator or passes (spec/security
     const forged = { ...unread, disposition: "clean" as const, outcome: { kind: "pass" as const, reasons: [], notes: [] } };
     const upgraded = { ...unread, disposition: "clean" as const, outcome: { ...unread.outcome, kind: "pass" as const, reasons: unread.outcome?.reasons ?? [], notes: [] } };
     const denied = { ...pass, disposition: "incomplete" as const };
+    const critical = composed([readme], { findings: [{ severity: "critical" }] }, {}).result;
+    const passed = { ...critical, disposition: "clean" as const, outcome: { kind: "pass" as const, reasons: [], notes: [] } };
     const wire = parseResult(JSON.parse(JSON.stringify(unread)) as unknown);
     assert.isTrue(wire.kind === "parsed" && isScanResult(wire.result) && wire.result.outcome?.kind === "decide");
-    assert.deepStrictEqual([pass, unread, forged, upgraded, denied].map((result) => resultProven(result)), [true, true, false, false, false]);
+    assert.deepStrictEqual([pass, unread, forged, upgraded, denied, critical, passed].map((result) => resultProven(result)), [true, true, false, false, false, true, false]);
   });
 
   it("a result recorded without an outcome keeps the earlier rule", () => {
