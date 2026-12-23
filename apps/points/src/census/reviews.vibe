@@ -3,7 +3,8 @@ import { type RetryCause, recollects } from "../../gen/points__census.effect.vib
 import { type UnavailableSource, ensureEstimatedBudget, executeNodeBatch, reviewDetailBatchSize } from "../ingestion/graphql.vibe"
 import type { Actor } from "../kernels/scoring/selection.ts"
 import { CensusBroken } from "./collect.vibe"
-import type { DirtyList } from "../collect/delta/dirty.vibe"
+import { type DirtyList, type Rereads, goneIds, leaveOutGone } from "../collect/delta/dirty.vibe"
+import { leaveOutMalformed } from "../collect/merged/wire.vibe"
 import type { HeadState, HeadVote } from "./headDecision.ts"
 
 module verified {
@@ -76,22 +77,48 @@ function formalDecisionCount(reviews: ReadonlyArray<{ readonly state: string }>)
   return reviews.filter((review) => formalDecisions.includes(review.state)).length
 }
 
-export effect function collectReviewCensus(references: ReadonlyArray<{ readonly id: string }>, reservedPasses = 1) {
+export effect function presentNodes(document: string, asked: ReadonlyArray<string>, rereads: Rereads | undefined) {
+  let ids = asked
+  while (ids.length > 0) {
+    const sent = ids
+    const data = executeNodeBatch(document, sent) catch effect (error) => {
+      const gone = goneIds(error)
+      const named = sent.filter((id) => gone?.has(id) === true)
+      if (rereads === undefined || named.length === 0) throw error
+      try leaveOutGone(rereads, named)
+      ids = sent.filter((id) => gone?.has(id) !== true)
+      return undefined
+    }
+    if (data !== undefined) return { ids: sent, data }
+  }
+  return { ids, data: undefined }
+}
+
+effect function censusEntry(value: unknown, id: string, path: string) {
+  const node = decodeNode(value) catch effect () => { throw new CensusBroken({ message: `${path} did not match the requested pull request` }) }
+  if (node.__typename !== "PullRequest" || node.id !== id) throw new CensusBroken({ message: `${path} did not match the requested pull request` })
+  if (!Number.isSafeInteger(node.reviews.totalCount) || node.reviews.totalCount < 0) throw new CensusBroken({ message: `${path}.reviews.totalCount must be a non-negative integer` })
+  if (!Number.isFinite(Date.parse(node.updatedAt))) throw new CensusBroken({ message: `${path}.updatedAt must be an ISO timestamp` })
+  return { reviewCount: node.reviews.totalCount, updatedAt: node.updatedAt } satisfies ReviewCensusEntry
+}
+
+export effect function collectReviewCensus(references: ReadonlyArray<{ readonly id: string }>, reservedPasses = 1, rereads?: Rereads) {
   const batches = chunks(references, reviewDetailBatchSize)
   try ensureEstimatedBudget(batches.length * reservedPasses)
   const census = new Map<string, ReviewCensusEntry>()
-  for (const batch of batches) {
-    const data = try executeNodeBatch(reviewedPullRequestReferencesQuery, batch.map((reference) => reference.id))
+  for (const asked of batches) {
+    const { ids: batch, data } = try presentNodes(reviewedPullRequestReferencesQuery, asked.map((reference) => reference.id), rereads)
+    if (data === undefined) continue
     const nodes = data.nodes
     if (!Array.isArray(nodes)) throw new CensusBroken({ message: "data.nodes must be an array" })
     if (nodes.length !== batch.length) throw new CensusBroken({ message: `GitHub returned ${nodes.length} review census nodes for ${batch.length} requested IDs` })
-    for (const [index, reference] of batch.entries()) {
-      const path = `data.nodes[${index}]`
-      const node = decodeNode(nodes[index]) catch effect () => { throw new CensusBroken({ message: `${path} did not match the requested pull request` }) }
-      if (node.__typename !== "PullRequest" || node.id !== reference.id) throw new CensusBroken({ message: `${path} did not match the requested pull request` })
-      if (!Number.isSafeInteger(node.reviews.totalCount) || node.reviews.totalCount < 0) throw new CensusBroken({ message: `${path}.reviews.totalCount must be a non-negative integer` })
-      if (!Number.isFinite(Date.parse(node.updatedAt))) throw new CensusBroken({ message: `${path}.updatedAt must be an ISO timestamp` })
-      census.set(reference.id, { reviewCount: node.reviews.totalCount, updatedAt: node.updatedAt })
+    for (const [index, id] of batch.entries()) {
+      const entry: ReviewCensusEntry | undefined = censusEntry(nodes[index], id, `data.nodes[${index}]`) catch effect (error) => {
+        if (rereads === undefined) throw error
+        try leaveOutMalformed(rereads, id, "review census entry cannot be read", error)
+        return undefined
+      }
+      if (entry !== undefined) census.set(id, entry)
     }
   }
   return census satisfies ReviewCensus
@@ -108,7 +135,7 @@ export effect function assertReviewCensusStable(before: ReviewCensus, after: Rev
   }
 }
 
-export effect function reconcileReviewCensus(census: ReviewCensus, pullRequests: ReadonlyArray<ReviewedPullRequest>, dirty?: DirtyList) {
+export effect function reconcileReviewCensus(census: ReviewCensus, pullRequests: ReadonlyArray<ReviewedPullRequest>, rereads?: Rereads) {
   const changed: ReviewedPullRequest[] = []
   for (const pullRequest of pullRequests) {
     const entry = census.get(pullRequest.id)
@@ -116,15 +143,16 @@ export effect function reconcileReviewCensus(census: ReviewCensus, pullRequests:
     if (formalDecisionCount(pullRequest.reviews) !== entry.reviewCount) changed.push(pullRequest)
   }
   if (changed.length === 0) return census
-  const refreshed = try collectReviewCensus(changed.map(({ id }) => ({ id })))
+  const refreshed = try collectReviewCensus(changed.map(({ id }) => ({ id })), 1, rereads)
   const reconciled = new Map(census)
   for (const pullRequest of changed) {
+    if (rereads?.failed.has(pullRequest.id) === true) continue
     const current = refreshed.get(pullRequest.id)
     if (current === undefined) throw new CensusBroken({ message: `Review census changed for ${pullRequest.id} during detail hydration` })
     const hydrated = formalDecisionCount(pullRequest.reviews)
     if (hydrated !== current.reviewCount) {
-      if (dirty === undefined) throw new CensusBroken({ message: `Review census changed for ${pullRequest.id} during detail hydration` })
-      dirty.add(pullRequest.id, "review census changed during detail hydration")
+      if (rereads === undefined) throw new CensusBroken({ message: `Review census changed for ${pullRequest.id} during detail hydration` })
+      rereads.dirty.add(pullRequest.id, "review census changed during detail hydration")
       reconciled.set(pullRequest.id, { reviewCount: hydrated, updatedAt: pullRequest.updatedAt })
       continue
     }

@@ -68,7 +68,16 @@ ordinary rule. Outside October 2026 or the five projects the carry binding
 changes nothing. An ambiguous claim holds the commit for review. The absence
 of an eligible recipient holds attribution. A retained-copy binding is
 observed only from a [reference discussion](./referenceDiscussion.md) read
-from the census source with complete comment counts.
+from the census source with complete comment counts. Operator decision,
+21 December 2026: when that evidence cannot be read because the files to
+recover exceed the 256 MiB limit or GitHub answers that a diff takes too long
+to generate, and every closed, unmerged pull request the complete discussion
+names has the same permanent author ID as this pull request, whose author is
+eligible, no binding could name anyone else, so the source keeps the ordinary
+fallback instead of being held. It is not recorded for reuse and is read again
+by the next collection. An original by another or unknown author, any other
+failure, a finished read that shows a limitation and a `strict` collection are
+treated as before.
 
 ```quint
 pure def primaryRecipient(o: Observed): int = match o { | Seen(x) => if (x.linked and eligibleKind(x.kind) and x.actor > 0) x.actor else 0 | Unknown => 0 }
@@ -406,11 +415,15 @@ promotion (`CO::unprovedZeroLinePromotion` of its census commits, a commit
 owned when the implementation owners give it to this source); it is an
 unresolved implementation source; or its accepted-implementation digest
 (repository and native delta digest) was already scored in this or an
-earlier window. For a changed two-parent merge without a joint decision,
-a difference between the bound pull request totals and the line counts of
-its accepted first-parent change makes the implementation source unresolved
-until complete native line attribution is available. A fresh collected
-multi-commit source uses that attribution when a complete proof exists. Its
+earlier window. Operator decision, 20 December 2026: for a changed
+two-parent merge, a difference between the bound pull request totals and the
+line counts of its accepted first-parent change adds no hold. Such a
+difference is usual when the merge resolved a conflict, and a one-commit
+source has no line proof that could ever clear it, so its contributor earned
+nothing until the work was sized. The source keeps the ordinary provisional
+credit, and the holds for a merge that lands nothing and for a repeated
+accepted delta still apply. A fresh collected
+multi-commit source uses native line attribution when a complete proof exists. Its
 linked commit authors then share the unchanged value according to the
 text additions and deletions that survive in the accepted first-parent
 change. The pinned Git Myers diff with its indent heuristic supplies the

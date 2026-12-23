@@ -14,7 +14,7 @@ import { graphqlClient } from "@repo/points/collect"
 import { type CensusOutcome, ValueInputs } from "@repo/ports/points"
 import { historyOrigin } from "@repo/ports/slopbot"
 import { collectValueInputs } from "../src/value/collect/inputs.vibe"
-import { copySwitchedOff } from "../src/value/collect/journalCopy.vibe"
+import { type HistoryPages, copySwitchedOff, historyPages } from "../src/value/collect/journalCopy.vibe"
 import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
 import { recordedConsole } from "./support/collectWorld.vibe"
 import { acceptanceRecorder, bindingOf, githubOver, outcomeOf, patchCommitPages, policyOf, recordOf, seeded as evidenceWorld } from "./support/evidenceWorker.vibe"
@@ -570,7 +570,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     const through = try count("SELECT MAX(sequence) AS n FROM slopbot_work_unit_journal")
     const valueThrough = try count("SELECT MAX(sequence) AS n FROM slopbot_value_journal")
     const hundredth = try count(`SELECT sequence AS n FROM slopbot_value_journal WHERE repository_node_id = '${world.repositoryNodeId}' ORDER BY sequence LIMIT 1 OFFSET 99`)
-    const collected = (journalCopy: boolean) => effect {
+    const collected = (journalCopy: boolean, histories?: HistoryPages) => effect {
       try patchCommitPages(world, world.head)
       try patchCommitPages(world, world.merge)
       const asked: string[] = []
@@ -582,7 +582,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       } } })
       const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
       const services = Layer.mergeAll(githubOver(world), Layer.provide(graphqlClient({ token: Redacted.make(world.token) }), outbound), acceptanceRecorder().layer)
-      provide Layer.provide(collectValueInputs({ repositories: [widgets, gadgets], feedConcurrency: 6, journalCopy }), Layer.mergeAll(services, outbound, systemGit, NodeServices.layer)), Console.Console = recordedConsole(errors) {
+      provide Layer.provide(collectValueInputs({ repositories: [widgets, gadgets], feedConcurrency: 6, journalCopy, ...(histories === undefined ? {} : { histories }) }), Layer.mergeAll(services, outbound, systemGit, NodeServices.layer)), Console.Console = recordedConsole(errors) {
         const read = Effect.map((try ValueInputs).load({ value: census, attribution: [] }), (inputs) => ({ kind: "loaded" as const, inputs }))
         const result = read catch (error) => ({ kind: error._tag, message: error.message })
         return { result, asked, lines: errors.filter((line) => line.includes("value_history_journal")) }
@@ -621,5 +621,19 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       pagedLegacy: true,
       pagedLines: [JSON.stringify({ event: "value_history_journal_not_used", reason: copySwitchedOff })],
     })
+
+    const histories = historyPages(true)
+    const firstRead = try collected(true, histories)
+    const laterJson = JSON.stringify({ ...first, sourceDigest: "d".repeat(64), supersedes: [try sha256Hex(successorJson)] })
+    const laterDigest = try sha256Hex(laterJson)
+    const laterKey = try sha256Hex(`key:${laterJson}`)
+    try promise(() => db.prepare("INSERT INTO slopbot_work_unit_journal (record_digest, assessment_key, project_id, source_digest, record_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?)").bind(laterDigest, laterKey, widgets.projectId, "d".repeat(64), laterJson, seededAt).run())
+    const readAgain = try collected(true, histories)
+    const nextCollection = try collected(true)
+    try same({
+      unchanged: JSON.stringify(readAgain.result) === JSON.stringify(firstRead.result),
+      askedAgain: readAgain.asked,
+      next: JSON.stringify(nextCollection.result).includes(laterDigest),
+    }, { unchanged: true, askedAgain: [], next: true })
   })
 })

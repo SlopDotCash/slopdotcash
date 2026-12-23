@@ -266,10 +266,10 @@ function monthMilestone(month: string): Aggregate<MonthLedger, NotAState | RowMi
 function failureScope(callId: number, window: Window): Scope {
   return {
     name: `slopbot provider call ${callId}`,
-    costs: sql`(c.id = ${callId}
-      OR (c.id > ${callId} AND c.review_key IS (SELECT f.review_key FROM slopbot_costs f WHERE f.id = ${callId}) AND c.call_kind IS (SELECT f.call_kind FROM slopbot_costs f WHERE f.id = ${callId}))
-      OR EXISTS (SELECT 1 FROM slopbot_provider_failure_receipts r WHERE r.call_id = c.id AND r.recorded_at >= ${window.repeatSince})
-      OR (c.id < ${callId} AND c.created_at <= ${window.settled} AND EXISTS (SELECT 1 FROM slopbot_provider_failure_notices u WHERE u.call_id = c.id AND u.claimed_at IS NULL)))`,
+    costs: sql`c.id IN (SELECT ${callId}
+      UNION SELECT l.id FROM slopbot_costs f JOIN slopbot_costs l ON l.review_key IS f.review_key AND l.call_kind IS f.call_kind AND l.id > f.id WHERE f.id = ${callId}
+      UNION SELECT r.call_id FROM slopbot_provider_failure_receipts r WHERE r.recorded_at >= ${window.repeatSince}
+      UNION SELECT u.call_id FROM slopbot_provider_failure_notices u JOIN slopbot_costs e ON e.id = u.call_id WHERE u.claimed_at IS NULL AND u.call_id < ${callId} AND e.created_at <= ${window.settled})`,
     alerts: sql`0`,
   }
 }

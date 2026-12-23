@@ -1,0 +1,54 @@
+// spec/cards/charges.md, "Consent is written before Stripe is asked, and only the author of a standing ask may save a card"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"; spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"
+import { type Route, route } from "@repo/platform/route"
+
+export const cardsOrigin = "https://cards.internal"
+
+const Id = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }))
+const ReturnPath = Schema.String.check(Schema.isMaxLength(300), Schema.isPattern(/^\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*)?$/u))
+
+export const PersonQuery = Schema.Struct({ githubId: Id })
+export const AskQuery = Schema.Struct({ githubId: Id, repositoryId: Id, pullNumber: Id })
+export const StartInput = Schema.Struct({ githubId: Id, repositoryId: Id, pullNumber: Id, termsVersion: Schema.String.check(Schema.isMaxLength(100)), returnPath: ReturnPath })
+
+export const StartStatus = Schema.Literals(["ready", "off", "not-asked", "terms-changed", "blocked", "too-many"])
+export const AskAnswer = Schema.Struct({
+  status: StartStatus,
+  repository: Schema.NullOr(Schema.String),
+  closesAt: Schema.NullOr(Schema.String),
+  cardSaved: Schema.Boolean,
+  termsVersion: Schema.String,
+  amountMinor: Schema.Int,
+  testMode: Schema.Boolean,
+})
+export const StartAnswer = Schema.Struct({ url: Schema.String })
+export const CardAnswer = Schema.Struct({
+  mode: Schema.Literals(["off", "record", "test", "live"]),
+  card: Schema.NullOr(Schema.Struct({ state: Schema.Literals(["active", "failed", "blocked", "removed"]), termsVersion: Schema.String, agreedAt: Schema.String })),
+  lastTry: Schema.NullOr(Schema.Literals(["open", "saved", "refused", "withdrawn"])),
+  refund: Schema.Literals(["available", "none", "too-late", "already-asked"]),
+  charges: Schema.Array(Schema.Struct({
+    repositoryId: Id,
+    repository: Schema.NullOr(Schema.String),
+    pullNumber: Id,
+    amountMinor: Schema.Int,
+    state: Schema.Literals(["sending", "paid", "failed", "refunded", "disputed"]),
+    chargedAt: Schema.String,
+  })),
+})
+export const RemoveAnswer = Schema.Struct({ status: Schema.Literals(["removed", "none"]) })
+export const RefundAnswer = Schema.Struct({ status: Schema.Literals(["recorded", "none", "too-late", "already-asked"]) })
+export const ClearInput = Schema.Struct({ githubId: Id, reason: Schema.String.check(Schema.isMaxLength(2000)) })
+export const ClearAnswer = Schema.Struct({ status: Schema.Literals(["cleared", "none"]) })
+export const NoticeAnswer = Schema.Struct({ received: Schema.Literal(true) })
+
+function post<B, A>(path: `/v1/cards/${string}`, request: Schema.ConstraintCodec<B, unknown> | undefined, answer: Schema.ConstraintCodec<A, unknown>, limitKib: number): Route<B, A, "public"> {
+  return route({ method: "POST", path, access: "public", limitKib, request, answer, rejected: "invalid_request", cache: "no-store" })
+}
+
+export const askRoute = post("/v1/cards/ask", AskQuery, AskAnswer, 4)
+export const startRoute = post("/v1/cards/start", StartInput, StartAnswer, 4)
+export const readRoute = post("/v1/cards/read", PersonQuery, CardAnswer, 4)
+export const removeRoute = post("/v1/cards/remove", PersonQuery, RemoveAnswer, 4)
+export const refundRoute = post("/v1/cards/refund", PersonQuery, RefundAnswer, 4)
+export const clearRoute = post("/v1/cards/clear", ClearInput, ClearAnswer, 16)
+export const noticeRoute = post("/v1/cards/stripe", undefined, NoticeAnswer, 256)

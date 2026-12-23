@@ -31,6 +31,11 @@ correction.
 
 ### The acceptance instant selects the policy
 
+Work accepted from 1 December 2026 is worth the [standard
+size](./allocation.md) as it lands, and an assessment or a ratification
+counts one band lower, so only a standout is worth more (operator decision,
+23 December 2026). Work accepted before that date keeps its bands.
+
 ```quint
 import periods as P from "./periods"
 import allocation as A from "./allocation"
@@ -43,7 +48,11 @@ pure def policyFor(acceptedAt: int): Policy =
 pure def lawPolicyBoundaries(acceptedAt: int): bool =
   (acceptedAt >= P::november2026Start implies policyFor(acceptedAt) == ValueV1) and
   (acceptedAt < P::september2026Start implies policyFor(acceptedAt) == LegacyV2)
-pure val acceptedAtValues = Set(2431915, 2432000, 2432130, 2432200, 2432210)
+pure def countedBand(acceptedAt: int, band: int): int =
+  if (acceptedAt >= P::december2026Start) A::standardBand(band) else band
+pure def lawNovemberBandUnchanged(acceptedAt: int, band: int): bool =
+  acceptedAt < P::december2026Start implies countedBand(acceptedAt, band) == band
+pure val acceptedAtValues = Set(2431915, 2432000, 2432130, 2432200, 2432210, 2432305)
 ```
 
 ### A scored source records its provenance and keeps the 10-Point minimum
@@ -97,7 +106,7 @@ pure def canAssess(s: Scored, x: Assessment): bool =
   not(s.frozen) and not(s.held) and not(s.jointWithheld) and validAssessment(s, x)
 pure def assess(s: Scored, x: Assessment): Scored =
   if (s.policy == ValueV1)
-    { ...s, phase: Assessed, points: A::sizePoints(x.band), rubric: x.rubric, model: x.model,
+    { ...s, phase: Assessed, points: A::sizePoints(countedBand(s.acceptedAt, x.band)), rubric: x.rubric, model: x.model,
       billingProven: x.source == PaidApiReceipt }
   else { ...s, pendingBand: x.band, rubric: x.rubric, model: x.model, billingProven: false }
 ```
@@ -137,7 +146,7 @@ pure def canRatify(s: Scored, rat: Ratification): bool =
   s.phase != Unscored and not(s.frozen) and rat.band >= 0 and rat.band <= 5 and rat.maintainer > 0 and
   rat.head != "" and rat.head == s.head and currentAuthority(s, rat) and rat.record != ""
 pure def ratify(s: Scored, rat: Ratification): Scored =
-  { ...s, phase: Ratified, points: A::sizePoints(rat.band), pendingBand: -1, jointWithheld: false }
+  { ...s, phase: Ratified, points: A::sizePoints(countedBand(s.acceptedAt, rat.band)), pendingBand: -1, jointWithheld: false }
 pure def canHold(s: Scored): bool = s.phase != Unscored and s.phase != Ratified and not(s.held)
 pure def hold(s: Scored): Scored = { ...s, held: true }
 pure def canFreeze(s: Scored, f: P::FreezeEvidence): bool =

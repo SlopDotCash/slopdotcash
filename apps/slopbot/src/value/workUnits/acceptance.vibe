@@ -10,7 +10,7 @@ import {
   type PromotionSource,
   noChangePromotionContext,
 } from "../evidence/acceptance.vibe"
-import { type AcceptedRange, type Evidence, EvidenceRefused, Head, type IndirectAcceptance, type NoChangePromotion, type RangeFile } from "../evidence/types.vibe"
+import { type AcceptedRange, type Evidence, Head, type IndirectAcceptance, type NoChangePromotion, type RangeFile } from "../evidence/types.vibe"
 import { verifiedBlobSha } from "../proofs/blob.vibe"
 import { type FileChange, hasCompleteValuePatch, hasVerifiedFullComparison, valueAdditionCount, valueDeletionCount, valuePatch } from "../proofs/changes.vibe"
 import { isSafePath } from "../proofs/gitObject.ts"
@@ -242,6 +242,8 @@ interface Observation {
   readonly run: Run
 }
 
+schema Opened { readonly created_at: string }
+
 function commitHints(source: IndirectSource) {
   const texts = source.comments.filter((comment) => integrationWords.test(comment.body)).map((comment) => comment.body)
   return [...new Set(texts.flatMap((text) => sameRepositoryCommitHints(source.repository, text).filter((sha) => /[a-f]/u.test(sha))))]
@@ -284,8 +286,7 @@ export effect function collectIndirectAcceptance(source: IndirectSource, changes
     if (cached !== undefined) return cached
     const comparison = try answer(`${root}/compare/${key}?per_page=1`, Ancestry)
     const base = comparison?.merge_base_commit?.sha
-    if (comparison === undefined || base === undefined || base === "") throw new EvidenceRefused({ reason: "Indirect acceptance ancestry is unavailable" })
-    const result = ["ahead", "identical"].includes(comparison.status) && base === a
+    const result = comparison !== undefined && ["ahead", "identical"].includes(comparison.status) && base === a
     comparisons.set(key, result)
     return result
   }
@@ -342,6 +343,9 @@ export effect function collectIndirectAcceptance(source: IndirectSource, changes
   const [proof] = proofs
   if (proof === undefined || proofs.length !== 1)
     return unresolved(proofs.length > 0 ? "multiple historical integrations require reconciliation" : "no complete branch observation proves the historical integration")
+  const opened = millisOf((try answer(`${root}/pulls/${source.pull.number}`, Opened))?.created_at ?? "")
+  if (!Number.isFinite(opened)) return unresolved("the pull request's opening time is unavailable")
+  if (opened > millisOf(proof.observedOnBranchAt)) return none
   const retainedFiles = try collectIndirectRetention(source.repository, proof.historicalHeadSha, proof.acceptedTipSha, proof.integrationFiles)
   if (retainedFiles === undefined) return unresolved("complete retained-content comparison is unavailable")
   return { acceptance: { ...proof, retainedFiles }, limitations: [] } satisfies IndirectOutcome

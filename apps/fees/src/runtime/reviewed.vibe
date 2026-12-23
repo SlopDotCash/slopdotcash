@@ -4,6 +4,7 @@ import { isNativeAssetAddress } from "@repo/settlement/kernels/networks"
 import type { HoldingKind } from "../../gen/fees__conversion.ts"
 import type { EnabledNetwork } from "./config.vibe"
 import { isTokenAddress } from "./networks.vibe"
+import { slopToken } from "./pins.ts"
 
 export schema ReviewedVaultEntry { vault: string; projectId: string; payoutPolicy: "ordinary" | "security-bounty"; feeMode?: "deduct-from-gross" | "charged-on-top"; asset: string; deployment: Schema.Unknown }
 export schema ReviewedNetworkEntry { tokens: ReadonlyArray<string>; vaults: ReadonlyArray<ReviewedVaultEntry> }
@@ -32,7 +33,10 @@ export effect function decodeReviewed(input: unknown) {
 
 export function holdingKind(network: EnabledNetwork, address: string): HoldingKind {
   if (network.definition.target.kind === "usdc" && network.definition.target.address === address) return "TargetStable"
-  return isNativeAssetAddress(network.definition.name, address) ? "NativeAsset" : "ProjectToken"
+  if (isNativeAssetAddress(network.definition.name, address)) return "NativeAsset"
+  const listed = [...network.allowlist, network.definition.stable, ...network.network === "Robinhood" ? [slopToken] : []]
+  const same = (entry: string | undefined) => network.network === "Solana" ? entry === address : entry?.toLowerCase() === address.toLowerCase()
+  return listed.some(same) ? "ProjectToken" : "UnlistedToken"
 }
 
 export effect function reviewedFacts(snapshot: ReviewedSnapshot, network: EnabledNetwork) {

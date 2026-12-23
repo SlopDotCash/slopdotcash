@@ -1,0 +1,5 @@
+// spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"
+import { outbound } from "@repo/platform/http"
+import { cardsWorker } from "../service.vibe"
+
+export default cardsWorker(outbound)

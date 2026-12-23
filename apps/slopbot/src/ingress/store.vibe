@@ -6,13 +6,14 @@ import { initial as noInstallation } from "../../gen/slopbot__installation.effec
 import { type Event, NotAState, type ReopenSource, type Request, type Webhook, apply, decodeState, noReopen, noValue, request } from "../../gen/slopbot__webhookDelivery.effect.vibe"
 import { type Change, type Numbered, installationOf, installationReads, installationVersion, installationWrites } from "../installation/store.vibe"
 import { githubEvent } from "./payload.vibe"
-import { ValueRequestRow, sameValue, valueRequestInsert, valueRequestRead, valueRequestVersion, valueSourceOf } from "./valueRequest.vibe"
+import { ValueRequestRow, mergedPullInsert, sameValue, valueRequestInsert, valueRequestRead, valueRequestVersion, valueSourceOf } from "./valueRequest.vibe"
 
 export interface Context {
   readonly deliveryId: string
   readonly eventName: string
   readonly reopen: string | undefined
   readonly installation: Change | undefined
+  readonly merged?: boolean
 }
 
 schema DeliveryRow {
@@ -105,7 +106,7 @@ effect function writesFor(context: Context, current: Webhook, next: Webhook, eve
     case "inspectValue": {
       const inspected = request(next, event.requestId)
       if (inspected.result === "Failed") return release
-      return inspected.valued && sameValue(current.value, noValue) ? [valueRequestInsert(id, inspected.body.value, at)] : []
+      return inspected.valued && sameValue(current.value, noValue) ? [valueRequestInsert(id, inspected.body.value, at), ...context.merged === true ? [mergedPullInsert(id)] : []] : []
     }
     case "bindReopen": {
       const bound = request(next, event.requestId)

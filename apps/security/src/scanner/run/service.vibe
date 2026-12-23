@@ -8,6 +8,7 @@ export service ScanService {
 }
 
 export error ServiceUnavailable { step: string; status: number }
+export error ServiceTimedOut { step: string }
 export error ServiceAnswerInvalid { step: string }
 
 export type Method = "GET" | "POST" | "PUT"
@@ -27,7 +28,8 @@ export effect function signedCall(request: { readonly step: string; readonly met
   const outgoing = request.method === "GET" ? base : HttpClientRequest.bodyUint8Array(base, body, request.contentType ?? "application/octet-stream")
   const client = try HttpClient.HttpClient
   const sent = provideService(client.execute(outgoing), FetchHttpClient.RequestInit, { redirect: "manual" })
-  const response = timeoutOrElse(sent, { duration: Duration.millis(request.timeoutMs), orElse: () => Effect.fail(new ServiceUnavailable({ step: request.step, status: 0 })) }) catch effect () => {
+  const response = timeoutOrElse(sent, { duration: Duration.millis(request.timeoutMs), orElse: () => Effect.fail(new ServiceTimedOut({ step: request.step })) }) catch effect (error) => {
+    if (error._tag === "ServiceTimedOut") throw error
     throw new ServiceUnavailable({ step: request.step, status: 0 })
   }
   const bytes = boundedBytes(response, request.limitBytes, request.step) catch effect () => {

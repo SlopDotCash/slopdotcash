@@ -25,6 +25,7 @@ pure val october2026 = 24321
 pure val november2026 = 24322
 pure val september2026Start = 2432000
 pure val november2026Start = 2432200
+pure val december2026Start = 2432300
 pure val participationEnd = 2432123
 pure val maxSafe = 9007199254740991
 pure def lawPeriodOrdered(first: int, second: int): bool = (first >= 0 and first <= second) implies periodOf(first) <= periodOf(second)

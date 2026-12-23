@@ -1,0 +1,66 @@
+// spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"
+import { assert, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { outboundVia } from "@repo/platform/http"
+import { graphqlClient } from "../src/ingestion/graphql.vibe"
+import { collectSearchReferences } from "../src/collect/merged/census.vibe"
+import { commitLineLoader } from "../src/collect/merged/commits.vibe"
+import { dirtyList, rereadsOf } from "../src/collect/delta/dirty.vibe"
+import * as wire from "../src/collect/merged/wire.vibe"
+import { requestsMatching, start, day } from "./support/u5/github.ts"
+import { coAuthored, queryCost } from "./support/u5/coAuthors.ts"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+it.live('Co-authors come from one small query over the commits whose message names one, and a vanished commit leaves out its pull requests alone (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths")', () => effect {
+  const search = (gone: boolean, tolerant: boolean) => effect {
+    const { world, pair, plain, pull, fetcher, asked } = try Effect.try(() => coAuthored(gone))
+    const rereads = rereadsOf(tolerant ? dirtyList() : undefined)
+    const run = Effect.provide(collectSearchReferences({
+      target: { owner: "ada", name: "widgets", expectedNodeId: world.repositoryNodeId },
+      fromMs: start - 35 * day,
+      toMs: start,
+      qualifier: "merged",
+      kindQualifier: "is:pr is:merged",
+      expectedKind: "PullRequest",
+      stats: { searchSliceCount: 0 },
+      commitLines: commitLineLoader(),
+      repositoryNodeId: world.repositoryNodeId,
+      ...(rereads === undefined ? {} : { rereads }),
+    }), Layer.mergeAll(Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), outboundVia(fetcher)), NodeServices.layer))
+    const references = run catch (error) => error._tag
+    const found = typeof references === "string" ? references : {
+      pulls: references.length,
+      holds: references.some((reference) => reference.id === pull),
+      named: references.find((reference) => reference.id === pull)?.outcome?.commits?.map((commit) => [commit.oid === pair ? "pair" : commit.oid === plain ? "plain" : "other", commit.author?.login ?? null, (commit.coAuthors ?? []).map((author) => `${author.login}:${author.kind}`)]),
+    }
+    return { found, asked: asked.length, dirty: rereads?.dirty.ids().includes(pull) ?? null, batches: requestsMatching(world, "LeaderboardCommitAuthors") }
+  }
+  try same(try search(false, true), {
+    found: { pulls: 4, holds: true, named: [["pair", "linus", ["grace:User", "helper[bot]:Bot"]], ["plain", "linus", []]] },
+    asked: 1,
+    dirty: false,
+    batches: 1,
+  })
+  try same(try search(true, true), { found: { pulls: 3, holds: false, named: undefined }, asked: 1, dirty: true, batches: 1 })
+  try same((try search(true, false)).found, "MergedRecordInvalid")
+})
+
+it.effect('No listing query costs more than five points a page (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+  const batches: ReadonlyArray<readonly [string, string, number]> = [
+    ["merged search", wire.searchReferencesQuery, 100],
+    ["merged by id", wire.reviewedMergedNodesQuery, 100],
+    ["commit authors", wire.commitAuthorsQuery, 100],
+    ["more commits", wire.moreOutcomeCommitsQuery, 1],
+    ["commit lines", wire.outcomeCommitLinesQuery, 100],
+    ["pull details", wire.pullRequestDetailsQuery, 25],
+    ["merged reviews", wire.mergedPullRequestReviewsQuery, 25],
+    ["issue details", wire.issueDetailsQuery, 25],
+    ["inline comments", wire.reviewInlineCommentsQuery, 100],
+  ]
+  const costs = batches.map(([name, query, size]) => [name, queryCost(query, size)] as const)
+  const nested = queryCost("query A { search(first: $pageSize) { nodes { commits(first: 100) { nodes { authors(first: 20) { nodes { id } } } } } } }", 100)
+  try same({ costly: costs.filter(([, cost]) => !(cost >= 1 && cost <= 5)), nested }, { costly: [], nested: 101 })
+})

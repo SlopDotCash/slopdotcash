@@ -2,9 +2,9 @@
 import { assert, layer } from "@effect/vitest"
 import { encodePacked, keccak256 } from "viem"
 import { evmAddress } from "../src/chain/evm/abi.ts"
-import { type PrizeDraft, payoutDeadlineOf, pickSourceDigest, prizeDraftProblem, prizeIdOf } from "../src/prizes/record.ts"
+import { type PrizeDraft, minPayoutDaysOf, payoutDeadlineOf, pickSourceDigest, prizeDraftProblem, prizeIdOf } from "../src/prizes/record.ts"
 
-const now = 1_800_000_000
+const now = 1_800_057_600
 const DAY = 86_400
 
 const good: PrizeDraft = {
@@ -16,8 +16,8 @@ const good: PrizeDraft = {
   token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
   statedAmount: "100000000",
   windowStart: now,
-  windowEnd: now + 30 * DAY,
-  payoutDays: 14,
+  windowEnd: now + 28 * DAY,
+  payoutDays: 21,
   excludedLogins: ["someone"],
 }
 
@@ -98,19 +98,52 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
   })
   it.effect("refuses a window that starts over a day ago, is empty or runs over 366 days", () => effect {
     try Effect.try(() => {
-    assert.strictEqual(problem({ windowStart: now - DAY - 1, windowEnd: now + DAY }), "window")
+    assert.strictEqual(problem({ windowStart: now - DAY - 3600, windowEnd: now + DAY }), "window")
     assert.strictEqual(problem({ windowStart: now - DAY, windowEnd: now + DAY }), null)
     assert.strictEqual(problem({ windowEnd: now }), "window")
-    assert.strictEqual(problem({ windowEnd: now + 366 * DAY }), null)
-    assert.strictEqual(problem({ windowEnd: now + 366 * DAY + 1 }), "window")
+    assert.strictEqual(problem({ rule: "picks", windowEnd: now + 366 * DAY }), null)
+    assert.strictEqual(problem({ rule: "picks", windowEnd: now + 366 * DAY + 1 }), "window")
+    })
+  })
+  it.effect(`a split prize runs at most 28 days, or 31 when it ends on the 1st of a month, unless it is an event window, and takes 21 to 90 payout days, while a picks prize keeps its wider bounds (spec/settlement/prizePots.md, "A draft outside any bound is refused with one fixed code")`, () => effect {
+    try Effect.try(() => {
+    const at = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 1000
+    const window = (from: string, to: string) => ({ windowStart: at(from), windowEnd: at(to), payoutDays: 21 })
+    const later = (change: Partial<PrizeDraft>, base = now) => prizeDraftProblem({ ...good, ...change }, base)
+    const early = at("2027-01-12") - 2 * DAY
+    assert.strictEqual(later(window("2027-01-12", "2027-02-12"), early), "window")
+    assert.strictEqual(later(window("2027-03-01", "2027-04-01"), at("2027-03-01") - DAY), null)
+    assert.strictEqual(later(window("2027-01-12", "2027-02-09"), early), null)
+    assert.strictEqual(later(window("2027-01-12", "2027-02-10"), early), "window")
+    assert.strictEqual(later(window("2027-04-01", "2027-05-01"), at("2027-04-01") - DAY), null)
+    assert.strictEqual(later({ ...window("2027-01-12", "2027-02-12"), rule: "picks" }, early), null)
+    assert.strictEqual(later({ ...window("2027-01-12", "2027-02-12"), windowEnd: at("2027-02-12") + 1 }, early), "window")
+    assert.strictEqual(later(window("2026-12-31", "2027-02-01"), at("2026-12-31") - DAY), "window")
+    assert.strictEqual(later({ ...window("2027-02-01", "2027-03-01"), windowStart: at("2027-02-01") + 12 * 3600 }, at("2027-02-01") - DAY), "window")
+    assert.strictEqual(later({ windowStart: at("2027-02-01"), windowEnd: at("2027-02-08") + 12 * 3600, payoutDays: 21 }, at("2027-02-01") - DAY), "window")
+    assert.strictEqual(later({ windowStart: at("2027-02-01") + 12 * 3600, windowEnd: at("2027-02-08"), payoutDays: 21 }, at("2027-02-01") - DAY), "window")
+    assert.strictEqual(later({ rule: "picks", windowStart: at("2027-02-01") + 12 * 3600, windowEnd: at("2027-02-08") + 12 * 3600, payoutDays: 21 }, at("2027-02-01") - DAY), null)
+    assert.strictEqual(prizeDraftProblem({ ...good, windowStart: at("2027-02-01") + 12 * 3600, windowEnd: at("2027-02-08") + 12 * 3600, payoutDays: 21 }, at("2027-02-01") - DAY, true), null)
+    assert.strictEqual(prizeDraftProblem({ ...good, ...window("2027-01-12", "2027-02-12") }, early, true), null)
+    assert.strictEqual(prizeDraftProblem({ ...good, ...window("2027-01-12", "2027-03-30") }, early, true), null)
+    assert.strictEqual(problem({ windowEnd: now + 28 * DAY, payoutDays: 21 }), null)
+    assert.strictEqual(problem({ windowEnd: now + 28 * DAY + 1, payoutDays: 21 }), "window")
+    assert.strictEqual(prizeDraftProblem({ ...good, windowEnd: now + 31 * DAY + 1, payoutDays: 21 }, now, true), null)
+    assert.strictEqual(prizeDraftProblem({ ...good, windowEnd: now + 366 * DAY + 1, payoutDays: 21 }, now, true), "window")
+    assert.strictEqual(problem({ payoutDays: 20 }), "payout_days")
+    assert.strictEqual(problem({ payoutDays: 90 }), null)
+    assert.strictEqual(problem({ payoutDays: 91 }), "payout_days")
+    assert.strictEqual(problem({ rule: "picks", windowEnd: now + 366 * DAY, payoutDays: 14 }), null)
+    assert.strictEqual(minPayoutDaysOf("split"), 21)
+    assert.strictEqual(minPayoutDaysOf("picks"), 14)
     })
   })
   it.effect("refuses payout days outside 14 to 90", () => effect {
     try Effect.try(() => {
-    assert.strictEqual(problem({ payoutDays: 13 }), "payout_days")
+    assert.strictEqual(problem({ rule: "picks", payoutDays: 13 }), "payout_days")
     assert.strictEqual(problem({ payoutDays: 91 }), "payout_days")
-    assert.strictEqual(problem({ payoutDays: 14 }), null)
-    assert.strictEqual(problem({ payoutDays: 14.5 }), "payout_days")
+    assert.strictEqual(problem({ rule: "picks", payoutDays: 14 }), null)
+    assert.strictEqual(problem({ rule: "picks", payoutDays: 14.5 }), "payout_days")
     })
   })
   it.effect("refuses more than 10 excluded logins or a bad login", () => effect {
@@ -122,7 +155,7 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
   })
   it.effect("computes the payout deadline from the window end", () => effect {
     try Effect.try(() => {
-    assert.strictEqual(payoutDeadlineOf(good), good.windowEnd + 14 * DAY)
+    assert.strictEqual(payoutDeadlineOf(good), good.windowEnd + 21 * DAY)
     })
   })
 })

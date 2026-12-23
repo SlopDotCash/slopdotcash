@@ -9,7 +9,7 @@ import { reviewTierThirds } from "../../kernels/scoring/tiers.ts"
 import {
   type Problem, type Registry, actorCoherence, actorProblem, addThirds, at, compareCodeUnits, exactIdentifier, findRepository, findRepositoryPath,
   githubLogin, has, hasKeys, parsedUrl, iso, isExactProviderModel, isRecord, isScoreThirds, isUnavailableModel, millis,
-  nonEmpty, nonNegativeInteger, nonNegativeNumber, oneOf, pointsOf, positiveInteger, registryOf, repositoryIdFromUrl, repositoryUrl, secureUrl,
+  nonEmpty, nonNegativeInteger, nonNegativeNumber, oneOf, pointsOf, positiveInteger, registryOf, repositoryIdFromUrl, repositoryUrl, sameActor, secureUrl,
   sortedKeys, stringList, uniqueSorted,
 } from "./checks.vibe"
 import { externalEvidenceProblem, externalSourceId, externalUrlProblem } from "./external.vibe"
@@ -30,7 +30,14 @@ module verified {
 }
 import { githubUserIdFromNodeId } from verified
 
-export error SnapshotInvalid { message: string }
+export error SnapshotInvalid { message: string; sourceIds?: ReadonlyArray<string> }
+
+interface Finding {
+  readonly message: string
+  readonly sourceIds: ReadonlyArray<string>
+}
+
+type Found = Problem | Finding
 
 type ExternalIds = ReadonlyMap<string, string>
 
@@ -416,12 +423,12 @@ function omittedReviewCreditProblem(registry: Registry, credit: OmittedReviewCre
   return repositoryUrl(registry, credit.url, `${path}.url`, "review", credit.pullRequestNumber, credit.repository)
 }
 
-function omittedReviewCreditsProblem(registry: Registry, snapshot: LeaderboardSnapshot, raw: unknown, repositoryIds: ReadonlyArray<string>): Problem {
+function omittedReviewCreditsProblem(registry: Registry, snapshot: LeaderboardSnapshot, raw: unknown, repositoryIds: ReadonlyArray<string>): Found {
   const credits = snapshot.omittedReviewCredits
   if (credits === undefined) return undefined
   const shape = each(credits, (credit, index) => omittedReviewCreditProblem(registry, credit, at(raw, "omittedReviewCredits", index), `snapshot.omittedReviewCredits[${index}]`, repositoryIds))
-    ?? (unique(credits, (credit) => credit.id) ? undefined : "snapshot.omittedReviewCredits must contain unique IDs")
-    ?? (unique(credits.filter((credit) => credit.acceptedAt !== undefined), (credit) => credit.reviewId) ? undefined : "Fresh omitted review credits must contain unique review sources")
+    ?? once(credits, (credit) => credit.id, "snapshot.omittedReviewCredits must contain unique IDs")
+    ?? once(credits.filter((credit) => credit.acceptedAt !== undefined), (credit) => credit.reviewId, "Fresh omitted review credits must contain unique review sources")
     ?? (sorted(credits, compareOmittedCredits) ? undefined : "snapshot.omittedReviewCredits must be ordered by pull request and review ID")
   if (shape !== undefined) return shape
   const outsideWindow = new Map(
@@ -434,7 +441,7 @@ function omittedReviewCreditsProblem(registry: Registry, snapshot: LeaderboardSn
   const windowTo = millis(snapshot.window.to)
   const earliest = windowFrom - scoreWindowDays * dayMillis
   const policyFrom = snapshot.valuePolicyEffectiveAt === undefined ? undefined : millis(snapshot.valuePolicyEffectiveAt)
-  for (const credit of credits) {
+  return each(credits, (credit) => {
     if (ledgerIds.has(credit.id)) return "snapshot.omittedReviewCredits cannot duplicate a score event"
     const exclusion = outsideWindow.get(`${credit.pullRequestId}\0${credit.reviewId}\0${credit.repository}\0${credit.url}`)
     if (exclusion === undefined) return "snapshot.omittedReviewCredits must match a published outside-window exclusion"
@@ -443,18 +450,18 @@ function omittedReviewCreditsProblem(registry: Registry, snapshot: LeaderboardSn
     if (policyFrom !== undefined && submitted < policyFrom) return "snapshot.omittedReviewCredits must not predate the value policy"
     if (submitted >= windowFrom) return "snapshot.omittedReviewCredits must predate the scoring window"
     if (submitted < earliest) return "snapshot.omittedReviewCredits predates the earliest possible allocation window"
-    if (credit.acceptedAt === undefined) continue
+    if (credit.acceptedAt === undefined) return undefined
     if (credit.reviewer.kind !== "User" || exclusion.reviewer?.id !== credit.reviewer.id || credit.scoreThirds > reviewTierThirds("specialist") || credit.scoreDecisionAt === undefined) {
       return "Fresh omitted review credit requires its human reviewer, positive share, and assessment time"
     }
     if (policyFrom === undefined || !allocatedBeforeSnapshot({ reviewAt: submitted, outcomeAt: millis(credit.acceptedAt), from: windowFrom, to: windowTo, policyAt: policyFrom })) {
       return "Fresh omitted review credit must fall inside its acceptance-anchored allocation window"
     }
-  }
-  return undefined
+    return undefined
+  })
 }
 
-function valueSupersessionsProblem(snapshot: LeaderboardSnapshot, raw: unknown): Problem {
+function valueSupersessionsProblem(snapshot: LeaderboardSnapshot, raw: unknown): Found {
   const rows = snapshot.valueAssessmentSupersessions
   if (rows === undefined) return undefined
   const predecessors = new Set<string>()
@@ -468,15 +475,15 @@ function valueSupersessionsProblem(snapshot: LeaderboardSnapshot, raw: unknown):
     }
     if (!digest.test(row.predecessorDigest)) return "Value supersession predecessorDigest is invalid"
     if (!digest.test(row.successorDigest)) return "Value supersession successorDigest is invalid"
-    if (row.predecessorDigest === row.successorDigest) return "Value supersession cannot replace itself"
-    if (predecessors.has(row.predecessorDigest)) return "Value supersession repeats a predecessor"
+    if (row.predecessorDigest === row.successorDigest) return about([row.predecessorDigest, row.successorDigest], "Value supersession cannot replace itself")
+    if (predecessors.has(row.predecessorDigest)) return about([row.predecessorDigest, row.successorDigest], "Value supersession repeats a predecessor")
     predecessors.add(row.predecessorDigest)
     if (previous !== undefined && (previous.predecessorDigest.localeCompare(row.predecessorDigest, "en") > 0
       || (previous.predecessorDigest === row.predecessorDigest && previous.successorDigest.localeCompare(row.successorDigest, "en") > 0))) {
       return "snapshot.valueAssessmentSupersessions must be ordered by predecessor and successor digest"
     }
     previous = row
-    if (!assessed.has(row.successorDigest) && !decided.has(`value:${row.successorDigest}`)) return "Value supersession successor is not a published assessment decision"
+    if (!assessed.has(row.successorDigest) && !decided.has(`value:${row.successorDigest}`)) return about([row.predecessorDigest, row.successorDigest], "Value supersession successor is not a published assessment decision")
   }
   return undefined
 }
@@ -741,12 +748,53 @@ function windowProblem(snapshot: LeaderboardSnapshot): Problem {
   return undefined
 }
 
-function each<T>(values: ReadonlyArray<T>, check: (value: T, index: number) => Problem): Problem {
+const nameKeys = ["id", "pullRequestId", "artifactId", "sourceId", "reviewId", "url", "sourceUrl"]
+
+function namesOf(record: unknown): ReadonlyArray<string> {
+  if (!isRecord(record)) return []
+  if (record.category === "evaluated-contribution") return typeof record.id === "string" ? [record.id] : []
+  const names = nameKeys.flatMap((key) => {
+    const value = record[key]
+    return typeof value === "string" ? [value] : []
+  })
+  return [...names, ...namesOf(record.source)]
+}
+
+function about(records: ReadonlyArray<unknown>, message: string): Finding {
+  return { message, sourceIds: [...new Set(records.flatMap((record) => typeof record === "string" ? [record] : namesOf(record)))] }
+}
+
+function aboutActor(snapshot: LeaderboardSnapshot, actorId: string, message: string): Finding {
+  return about(snapshot.ledger.filter((event) => event.actor.id === actorId), message)
+}
+
+function each<T>(values: ReadonlyArray<T>, check: (value: T, index: number) => Found, named: (value: T) => ReadonlyArray<unknown> = (value) => [value]): Finding | undefined {
+  let message: string | undefined = undefined
+  const sourceIds = new Set<string>()
   for (let index = 0; index < values.length; index++) {
-    const problem = check(values[index] as T, index)
-    if (problem !== undefined) return problem
+    const value = values[index] as T
+    const found = check(value, index)
+    if (found === undefined) continue
+    const finding = typeof found === "string" ? about(named(value), found) : found
+    message ??= finding.message
+    for (const id of finding.sourceIds) sourceIds.add(id)
   }
-  return undefined
+  return message === undefined ? undefined : { message, sourceIds: [...sourceIds] }
+}
+
+function repeated<T>(values: ReadonlyArray<T>, key: (value: T) => string): ReadonlyArray<T> {
+  const seen = new Set<string>()
+  return values.filter((value) => {
+    const name = key(value)
+    if (seen.has(name)) return true
+    seen.add(name)
+    return false
+  })
+}
+
+function once<T>(values: ReadonlyArray<T>, key: (value: T) => string, message: string): Finding | undefined {
+  const again = repeated(values, key)
+  return again.length === 0 ? undefined : about(again, message)
 }
 
 function unique<T>(values: ReadonlyArray<T>, key: (value: T) => string): boolean {
@@ -768,7 +816,7 @@ function sorted<T>(values: ReadonlyArray<T>, compare: (left: T, right: T) => num
   return values.every((value, index) => index === 0 || compare(values[index - 1] as T, value) <= 0)
 }
 
-function creditProblem(registry: Registry, ledger: ReadonlyArray<ScoreEvent>): Problem {
+function creditProblem(registry: Registry, ledger: ReadonlyArray<ScoreEvent>): Found {
   const evaluatedSources = new Set<string>()
   const evaluatedReviews = new Set<string>()
   const otherIds = new Set<string>()
@@ -777,7 +825,7 @@ function creditProblem(registry: Registry, ledger: ReadonlyArray<ScoreEvent>): P
   for (const event of ledger) {
     if (event.category === "evaluated-contribution" && event.source.kind === "review") {
       const key = `${event.repository}\0${event.source.number}\0${event.actor.id}`
-      if (evaluatedReviews.has(key)) return "snapshot.ledger repeats evaluated reviewer/pull-request credit"
+      if (evaluatedReviews.has(key)) return about([event], "snapshot.ledger repeats evaluated reviewer/pull-request credit")
       evaluatedReviews.add(key)
     }
     if (event.category !== "evaluated-contribution") {
@@ -792,10 +840,10 @@ function creditProblem(registry: Registry, ledger: ReadonlyArray<ScoreEvent>): P
   const legacyFrom = millis(scoreV2EffectiveAt)
   for (const event of ledger) {
     const repository = findRepository(registry, event.repository)
-    if (repository === undefined) return `snapshot.ledger event ${event.id} has no project`
+    if (repository === undefined) return about([event], `snapshot.ledger event ${event.id} has no project`)
     const key = `${event.actor.id}\0${repository.projectId}\0${event.occurredAt.slice(0, 7)}`
     const counted = usage.get(key) ?? { evidencePoints: 0, evaluatedContributions: 0, materialTestChanges: 0, resolvedIssues: 0, substantiveReviews: 0 }
-    if (event.category === "substantive-review" && evaluatedReviews.has(`${event.repository}\0${event.source.number}\0${event.actor.id}`)) return `snapshot.ledger review event ${event.id} duplicates evaluated reviewer/pull-request credit`
+    if (event.category === "substantive-review" && evaluatedReviews.has(`${event.repository}\0${event.source.number}\0${event.actor.id}`)) return about([event], `snapshot.ledger review event ${event.id} duplicates evaluated reviewer/pull-request credit`)
     if (event.category === "merged-pull-request") merged.set(key, [...(merged.get(key) ?? []), event])
     else if (event.category === "resolved-issue") counted.resolvedIssues += 1
     else if (event.category === "material-test-change") counted.materialTestChanges += 1
@@ -805,7 +853,7 @@ function creditProblem(registry: Registry, ledger: ReadonlyArray<ScoreEvent>): P
       counted.evaluatedContributions += 1
       const source = `${event.repository}\0${event.source.id}`
       const work = githubWorkKey(registry, event.repository, event.source)
-      if (evaluatedSources.has(source) || (work !== undefined && evaluatedSources.has(work))) return "snapshot.ledger repeats evaluated source credit"
+      if (evaluatedSources.has(source) || (work !== undefined && evaluatedSources.has(work))) return about([event], "snapshot.ledger repeats evaluated source credit")
       evaluatedSources.add(source)
       if (work !== undefined) evaluatedSources.add(work)
       if (otherIds.has(source) || otherUrls.has(`${event.repository}\0${event.source.url}`) || (work !== undefined && otherWork.has(work))) return `snapshot.ledger evaluated event ${event.id} duplicates another score source`
@@ -824,11 +872,11 @@ function creditProblem(registry: Registry, ledger: ReadonlyArray<ScoreEvent>): P
   return undefined
 }
 
-function traceDoublingProblem(registry: Registry, snapshot: LeaderboardSnapshot): Problem {
+function traceDoublingProblem(registry: Registry, snapshot: LeaderboardSnapshot): Found {
   const runs = new Map<string, TraceQualificationRecord>()
   for (const row of snapshot.traceQualifications ?? []) {
     if (runs.has(row.runId) || !Number.isFinite(millis(row.finalizedAt)) || !/^[1-9][0-9]{0,19}$/u.test(row.githubUserId) || findRepository(registry, row.repository)?.projectId !== row.projectId) {
-      return "snapshot.traceQualifications has an invalid or repeated qualification"
+      return about([row.pullRequestNodeId], "snapshot.traceQualifications has an invalid or repeated qualification")
     }
     runs.set(row.runId, row)
   }
@@ -840,26 +888,27 @@ function traceDoublingProblem(registry: Registry, snapshot: LeaderboardSnapshot)
     const paired = merged.get(event.id)
     if (paired === undefined || paired.actor.id !== event.actor.id || paired.workUnitId !== event.workUnitId || paired.scoreThirds !== event.scoreThirds || paired.points !== event.points ||
       paired.occurredAt !== event.occurredAt || paired.repository !== event.repository || paired.source.id !== event.source.id || millis(event.occurredAt) < millis(traceDoublingEffectiveAt)) {
-      return `snapshot.ledger trace doubling ${event.id} does not double its author's merged share`
+      return about([event], `snapshot.ledger trace doubling ${event.id} does not double its author's merged share`)
     }
     const unit = `${event.actor.id}\0${event.workUnitId ?? ""}`
-    if (units.has(unit)) return `snapshot.ledger trace doubling ${event.id} repeats a work unit`
+    if (units.has(unit)) return about([event], `snapshot.ledger trace doubling ${event.id} repeats a work unit`)
     const run = runs.get(event.traceRunId ?? "")
     if (run === undefined || run.githubUserId !== String(githubUserIdFromNodeId(event.actor.id)) || millis(run.finalizedAt) > millis(event.occurredAt) ||
       findRepository(registry, run.repository)?.projectId !== findRepository(registry, event.repository)?.projectId || (!event.id.includes(":joint:") && run.pullRequestNodeId !== event.source.id)) {
-      return `snapshot.ledger trace doubling ${event.id} is not bound to its qualifying trace`
+      return about([event], `snapshot.ledger trace doubling ${event.id} is not bound to its qualifying trace`)
     }
     units.add(unit)
     used.add(run.runId)
   }
-  return used.size === runs.size ? undefined : "snapshot.traceQualifications lists a trace that doubles nothing"
+  const unused = [...runs.values()].filter((run) => !used.has(run.runId))
+  return unused.length === 0 ? undefined : about(unused.map((run) => run.pullRequestNodeId), "snapshot.traceQualifications lists a trace that doubles nothing")
 }
 
-function totalsProblem(registry: Registry, snapshot: LeaderboardSnapshot): Problem {
+function totalsProblem(registry: Registry, snapshot: LeaderboardSnapshot): Found {
   const penalties = penaltyDeductions(registry, snapshot.ledger, snapshot.penalties ?? []).byActor
   const leaders = new Set(snapshot.leaders.map((entry) => entry.actor.id))
   const missing = snapshot.ledger.find((event) => !leaders.has(event.actor.id))
-  if (missing !== undefined) return `snapshot.ledger event ${missing.id} has no corresponding leader`
+  if (missing !== undefined) return about([missing], `snapshot.ledger event ${missing.id} has no corresponding leader`)
   const byActor = groupedBy(snapshot.ledger, (event) => event.actor.id)
   const keyOf: Readonly<Record<string, readonly [keyof LeaderboardEntry["pointThirds"], keyof LeaderboardEntry["acceptedOutcomes"] | null]>> = {
     "merged-pull-request": ["mergedPullRequests", "mergedPullRequests"],
@@ -887,23 +936,24 @@ function totalsProblem(registry: Registry, snapshot: LeaderboardSnapshot): Probl
     const mismatch = (leader.penaltyThirds ?? 0) !== applied || Math.floor(ledgerThirds / 3) !== leader.score || ledgerThirds !== leader.scoreThirds
       || Object.entries(thirds).some(([key, value]) => value !== leader.pointThirds[key as keyof LeaderboardEntry["pointThirds"]])
       || Object.entries(outcomes).some(([key, value]) => value !== leader.acceptedOutcomes[key as keyof LeaderboardEntry["acceptedOutcomes"]])
-    if (mismatch) return `snapshot.leaders actor ${leader.actor.login} does not match the public ledger`
+    if (mismatch) return aboutActor(snapshot, leader.actor.id, `snapshot.leaders actor ${leader.actor.login} does not match the public ledger`)
   }
   return undefined
 }
 
-function attributionsProblem(registry: Registry, snapshot: LeaderboardSnapshot, raw: unknown, repositoryIds: ReadonlyArray<string>, actors: Map<string, GitHubActor>): Problem {
+function attributionsProblem(registry: Registry, snapshot: LeaderboardSnapshot, raw: unknown, repositoryIds: ReadonlyArray<string>, actors: Map<string, GitHubActor>): Found {
   const attributions = snapshot.attributions
   const shape = each(attributions, (attribution, index) => attributionProblem(registry, attribution, at(raw, "attributions", index), `snapshot.attributions[${index}]`, actors))
   if (shape !== undefined) return shape
-  if (!unique(attributions, (attribution) => attribution.id)) return "snapshot.attributions must contain unique IDs"
+  const twice = once(attributions, (attribution) => attribution.id, "snapshot.attributions must contain unique IDs")
+  if (twice !== undefined) return twice
   const claims = new Map<string, string>()
   for (const attribution of attributions) {
     const upload = attribution.run?.traceUpload
     if (attribution.run === null || upload === null || upload === undefined) continue
     for (const [kind, value] of [["client run", attribution.run.runId], ["server run", upload.serverRunId], ["trace object", upload.objectId]] as const) {
       const prior = claims.get(`${kind}:${value}`)
-      if (prior !== undefined) return `snapshot attribution ${attribution.id} reuses ${kind} already claimed by ${prior}`
+      if (prior !== undefined) return about([attribution], `snapshot attribution ${attribution.id} reuses ${kind} already claimed by ${prior}`)
       claims.set(`${kind}:${value}`, attribution.id)
     }
   }
@@ -915,12 +965,14 @@ function attributionsProblem(registry: Registry, snapshot: LeaderboardSnapshot, 
     const separator = event.id.lastIndexOf(":resolved-by:")
     if (event.category === "resolved-issue" && separator >= 0) resolved.add(`${event.actor.id}\0${event.id.slice(separator + ":resolved-by:".length)}`)
   }
-  for (const attribution of attributions) {
+  const unlinked = each(attributions, (attribution) => {
     if (!repositoryIds.includes(repositoryIdFromUrl(registry, attribution.sourceUrl) ?? "")) return "snapshot attribution must reference a collected repository"
     const actorId = attribution.actor?.id
     const linked = actorId !== undefined && (causal.has(`${actorId}\0artifact\0${attribution.artifactId}`) || causal.has(`${actorId}\0source\0${attribution.sourceId}`) || resolved.has(`${actorId}\0${attribution.artifactId}`))
     if (!linked) return `snapshot attribution ${attribution.id} is not causally linked to a public ledger event by the same actor`
-  }
+    return undefined
+  })
+  if (unlinked !== undefined) return unlinked
   const legacyUsage = millis(snapshot.generatedAt) < millis(usageNeutralEvidencePolicyAt)
   const runsByActor = groupedBy(attributions.filter((attribution) => attribution.actor !== null && attribution.run !== null), (attribution) => attribution.actor?.id ?? "")
   for (const event of snapshot.ledger) {
@@ -928,7 +980,7 @@ function attributionsProblem(registry: Registry, snapshot: LeaderboardSnapshot, 
     if (published === 0) continue
     const run = runsByActor.get(event.actor.id)?.find((attribution) => attribution.artifactId === event.source.id || attribution.sourceId === event.source.id)?.run ?? null
     const expected = run === null ? 0 : (run.traceUpload !== null && run.traceUpload !== undefined ? 1_500 : 0) + (legacyUsage && ["exact", "bounded"].includes(run.usage.confidence) && run.usage.totalTokens > 0 ? 1_000 : 0)
-    if (published !== expected) return `snapshot.ledger event ${event.id} has no exact receipt for its evidence bonus`
+    if (published !== expected) return about([event], `snapshot.ledger event ${event.id} has no exact receipt for its evidence bonus`)
   }
   const models = new Map<string, Set<string>>()
   for (const attribution of attributions) {
@@ -938,7 +990,7 @@ function attributionsProblem(registry: Registry, snapshot: LeaderboardSnapshot, 
     models.set(attribution.actor.id, identifiers)
   }
   for (const leader of snapshot.leaders) {
-    if (uniqueSorted(models.get(leader.actor.id) ?? []).join("\0") !== leader.reportedModels.join("\0")) return `snapshot.leaders actor ${leader.actor.login} has untraceable reported models`
+    if (uniqueSorted(models.get(leader.actor.id) ?? []).join("\0") !== leader.reportedModels.join("\0")) return aboutActor(snapshot, leader.actor.id, `snapshot.leaders actor ${leader.actor.login} has untraceable reported models`)
   }
   const markers = each(snapshot.invalidAttributionMarkers, (marker, index) => {
     const path = `snapshot.invalidAttributionMarkers[${index}]`
@@ -954,17 +1006,16 @@ function attributionsProblem(registry: Registry, snapshot: LeaderboardSnapshot, 
   return attributed.size > snapshot.attributionCoverage.validSourceCount || invalid.size !== snapshot.attributionCoverage.invalidSourceCount ? "snapshot attribution records do not match attributionCoverage" : undefined
 }
 
-function pullRequestOutcomesProblem(snapshot: LeaderboardSnapshot, raw: unknown, repositoryIds: ReadonlyArray<string>): Problem {
+function pullRequestOutcomesProblem(snapshot: LeaderboardSnapshot, raw: unknown, repositoryIds: ReadonlyArray<string>): Found {
   const outcomes = snapshot.pullRequestOutcomes
   if (outcomes === undefined) return undefined
   let mergedCount = 0
   let closedCount = 0
   let openCount = 0
   let previous = ""
-  for (let index = 0; index < outcomes.length; index++) {
-    const row = outcomes[index]
+  const rows = each(outcomes, (row, index) => {
     const path = `snapshot.pullRequestOutcomes[${index}]`
-    if (row === undefined || !hasKeys(at(raw, "pullRequestOutcomes", index), ["actorId", "clients", "id", "models", "number", "openedAt", "outcomeAt", "repository", "signed", "state"])) {
+    if (!hasKeys(at(raw, "pullRequestOutcomes", index), ["actorId", "clients", "id", "models", "number", "openedAt", "outcomeAt", "repository", "signed", "state"])) {
       return `${path} has unexpected or missing fields`
     }
     const shape = nonEmpty(row.id, `${path}.id`) ?? oneOf(row.repository, repositoryIds, `${path}.repository`)
@@ -991,7 +1042,9 @@ function pullRequestOutcomesProblem(snapshot: LeaderboardSnapshot, raw: unknown,
     if (uniqueSorted(row.clients).join("\0") !== row.clients.join("\0")) return `${path}.clients must contain unique sorted client identifiers`
     const emptyClient = row.clients.findIndex((client) => client.trim() === "")
     if (emptyClient >= 0) return `${path}.clients[${emptyClient}] must be a non-empty client identifier`
-  }
+    return undefined
+  })
+  if (rows !== undefined) return rows
   const counts = snapshot.source.counts
   if (mergedCount !== counts.mergedPullRequests || closedCount !== (counts.closedUnmergedPullRequests ?? 0) || openCount !== counts.openPullRequests) {
     return "snapshot.pullRequestOutcomes counts do not match source.counts"
@@ -999,7 +1052,7 @@ function pullRequestOutcomesProblem(snapshot: LeaderboardSnapshot, raw: unknown,
   return undefined
 }
 
-function workQueueProblem(registry: Registry, snapshot: LeaderboardSnapshot, repositoryIds: ReadonlyArray<string>): Problem {
+function workQueueProblem(registry: Registry, snapshot: LeaderboardSnapshot, repositoryIds: ReadonlyArray<string>): Found {
   const { issues, pullRequests } = snapshot.workQueue
   const items = each(issues, (item, index) => workItemProblem(registry, item, `snapshot.workQueue.issues[${index}]`, "issue", repositoryIds))
     ?? each(pullRequests, (item, index) => workItemProblem(registry, item, `snapshot.workQueue.pullRequests[${index}]`, "pull-request", repositoryIds))
@@ -1008,12 +1061,13 @@ function workQueueProblem(registry: Registry, snapshot: LeaderboardSnapshot, rep
   const numbered = groupedBy(pullRequests, (pull) => `${pull.repository}\0${pull.number}`)
   for (const opportunity of snapshot.opportunities) {
     const pullId = opportunity.source.kind === "pull-request" ? opportunity.source.id : numbered.get(`${opportunity.repository}\0${opportunity.source.number}`)?.[0]?.id
-    if (pullId === undefined || !open.has(pullId)) return `snapshot opportunity ${opportunity.id} has no corresponding open pull request`
+    if (pullId === undefined || !open.has(pullId)) return about([opportunity], `snapshot opportunity ${opportunity.id} has no corresponding open pull request`)
   }
   const generatedAt = millis(snapshot.generatedAt)
   for (const [name, queue] of [["issues", issues], ["pullRequests", pullRequests]] as const) {
     if (!sorted(queue, compareWorkItems)) return `snapshot.workQueue.${name} must prioritize actionable, unclaimed, labeled, recent work`
-    if (queue.some((item) => millis(item.createdAt) > millis(item.updatedAt) || millis(item.updatedAt) > generatedAt)) return `snapshot.workQueue.${name} contains impossible item timestamps`
+    const impossible = queue.filter((item) => millis(item.createdAt) > millis(item.updatedAt) || millis(item.updatedAt) > generatedAt)
+    if (impossible.length > 0) return about(impossible, `snapshot.workQueue.${name} contains impossible item timestamps`)
   }
   return undefined
 }
@@ -1055,7 +1109,7 @@ function allocationProblem(snapshot: LeaderboardSnapshot, raw: unknown, index: n
   return wrong ? "Implementation allocation does not match its score events" : undefined
 }
 
-function reviewedUnitProblem(snapshot: LeaderboardSnapshot, raw: unknown): Problem {
+function reviewedUnitProblem(snapshot: LeaderboardSnapshot, raw: unknown): Found {
   const membership = snapshot.reviewedImplementationUnits
   if (membership === undefined) return undefined
   if (snapshot.valueAssessmentCoverage === undefined) return "Reviewed implementation membership requires assessment coverage"
@@ -1063,7 +1117,7 @@ function reviewedUnitProblem(snapshot: LeaderboardSnapshot, raw: unknown): Probl
   const sources = new Map(snapshot.valueAssessmentCoverage.map((row) => [row.pullRequestId, row.repository]))
   const members = new Set<string>()
   const groups = new Map<string, string>()
-  for (const [index, source] of membership.entries()) {
+  return each(membership, (source, index) => {
     const rawSource = at(raw, "reviewedImplementationUnits", index)
     if (!hasKeys(rawSource, ["repository", "pullRequestId", "units"]) || sources.get(source.pullRequestId) !== source.repository ||
       members.has(source.pullRequestId) || source.units.length === 0) return "Reviewed implementation source binding is invalid"
@@ -1077,11 +1131,11 @@ function reviewedUnitProblem(snapshot: LeaderboardSnapshot, raw: unknown): Probl
       groups.set(id, unit.groupId)
       previous = id
     }
-  }
-  return undefined
+    return undefined
+  })
 }
 
-function valueCoverageProblem(snapshot: LeaderboardSnapshot, raw: unknown, actors: Map<string, GitHubActor>): Problem {
+function valueCoverageProblem(snapshot: LeaderboardSnapshot, raw: unknown, actors: Map<string, GitHubActor>): Found {
   if (snapshot.valueAssessmentCoverage === undefined && snapshot.ledger.some((event) => (event.scoreDecisionSourceId ?? "").startsWith("value:"))) return "Value score events require assessment coverage"
   if (snapshot.valueAssessmentCoverage === undefined && (snapshot.omittedReviewCredits?.length ?? 0) > 0) return "Omitted review credits require assessment coverage"
   if (snapshot.valuePolicyEffectiveAt !== undefined) {
@@ -1102,9 +1156,8 @@ function valueCoverageProblem(snapshot: LeaderboardSnapshot, raw: unknown, actor
   const merged = groupedBy(snapshot.ledger.filter((event) => event.category === "merged-pull-request"), (event) => event.source.id)
   const actorIdsByLogin = new Map([...groupedBy([...actors.values()], (actor) => actor.login.toLowerCase())].map(([lower, owners]) => [lower, owners.map((actor) => actor.id)]))
   const seen = new Set<string>()
-  for (let index = 0; index < coverage.length; index++) {
-    const row = coverage[index]
-    if (row === undefined || !keysAllowed(sortedKeys(at(raw, "valueAssessmentCoverage", index)))) return "Value coverage has unexpected fields"
+  const covered = each(coverage, (row, index) => {
+    if (!keysAllowed(sortedKeys(at(raw, "valueAssessmentCoverage", index)))) return "Value coverage has unexpected fields"
     const shape = nonEmpty(row.pullRequestId, "value coverage pullRequestId") ?? oneOf(row.repository, repositoryIds, "value coverage repository")
       ?? positiveInteger(row.pullRequestNumber, "value coverage pullRequestNumber") ?? oneOf(row.status, valueCoverageStatuses, "value coverage status")
     if (shape !== undefined) return shape
@@ -1127,7 +1180,9 @@ function valueCoverageProblem(snapshot: LeaderboardSnapshot, raw: unknown, actor
         return "Verified implementation attribution is invalid"
       }
     }
-  }
+    return undefined
+  })
+  if (covered !== undefined) return covered
   if (coverage.length !== snapshot.source.counts.mergedPullRequests + (snapshot.source.counts.closedUnmergedPullRequests ?? 0)) return "Value coverage must retain every closed source"
   const rows = new Map(coverage.map((row, index) => [row.pullRequestId, { row, index }]))
   const coverageFor = (eventId: string) => {
@@ -1138,9 +1193,9 @@ function valueCoverageProblem(snapshot: LeaderboardSnapshot, raw: unknown, actor
     }
     return match?.row
   }
-  for (const event of snapshot.ledger) {
+  const bound = each(snapshot.ledger, (event) => {
     if (event.category === "merged-pull-request" && rows.get(event.source.id)?.row.reviewAssessmentDigest !== undefined) return "Held implementation source cannot publish merge credit"
-    if (!(event.scoreDecisionSourceId ?? "").startsWith("value:")) continue
+    if (!(event.scoreDecisionSourceId ?? "").startsWith("value:")) return undefined
     const review = event.category === "substantive-review"
     if (snapshot.valuePolicyEffectiveAt !== undefined && review && millis(event.occurredAt) < millis(snapshot.valuePolicyEffectiveAt)) return "Value review event predates its selected policy"
     if (millis(event.occurredAt) < millis(snapshot.window.from) || millis(event.occurredAt) >= millis(snapshot.window.to)) return "Value score event is outside the scoring window"
@@ -1149,29 +1204,48 @@ function valueCoverageProblem(snapshot: LeaderboardSnapshot, raw: unknown, actor
     if (typeof assessedDigest !== "string" || !digest.test(assessedDigest) || `value:${assessedDigest}` !== event.scoreDecisionSourceId) {
       return "Value score event is not bound to its assessment coverage"
     }
-  }
-  for (const credit of snapshot.omittedReviewCredits ?? []) {
+    return undefined
+  })
+  if (bound !== undefined) return bound
+  return each(snapshot.omittedReviewCredits ?? [], (credit) => {
     const row = rows.get(credit.pullRequestId)?.row
     const assessedDigest = row?.status === "assessed" || row?.status === "human-ratified" ? row.recordDigest : row?.reviewAssessmentDigest
     if (row?.repository !== credit.repository || row.pullRequestNumber !== credit.pullRequestNumber || typeof assessedDigest !== "string" || !digest.test(assessedDigest) || `value:${assessedDigest}` !== credit.scoreDecisionSourceId) {
       return "Omitted review credit is not bound to its assessment coverage"
     }
+    return undefined
+  })
+}
+
+export interface HeldJointOverreach {
+  readonly sourceId: string
+  readonly eventId: string
+  readonly category: string
+}
+
+export function heldJointOverreach(units: ReadonlyArray<{ readonly sourceNodeIds: ReadonlyArray<string> }>, ledger: ReadonlyArray<ScoreEvent>): HeldJointOverreach | undefined {
+  const retained = (event: ScoreEvent) => event.category === "merged-pull-request" && !event.id.includes(":joint:") && !(event.scoreDecisionSourceId ?? "").startsWith("value:") && (event.scoreDecisionSourceId !== undefined || event.scoreThirds === minValueMergeThirds)
+  const kept = (event: ScoreEvent) => retained(event) || (event.category === "trace-doubling" && ledger.some((paired) => `${paired.id}:trace` === event.id && retained(paired)))
+  for (const unit of units) {
+    for (const id of unit.sourceNodeIds) {
+      const event = ledger.find((event) => event.id.startsWith(`${id}:`) && event.category !== "evaluated-contribution" && !kept(event))
+      if (event !== undefined) return { sourceId: id, eventId: event.id, category: event.category }
+    }
   }
   return undefined
 }
 
-function coverageCountsProblem(snapshot: LeaderboardSnapshot): Problem {
+function coverageCountsProblem(snapshot: LeaderboardSnapshot): Found {
   const { source, window, workQueue, ledger } = snapshot
   if (source.fetchedAt !== snapshot.generatedAt || source.cutoffAt !== window.to) return "snapshot source timestamps must match generatedAt and the scoring cutoff"
   for (const unit of source.heldWorkUnits ?? []) {
     for (const id of unit.sourceNodeIds) {
       const coverage = snapshot.valueAssessmentCoverage?.find((row) => row.pullRequestId === id)
-      if (coverage !== undefined && coverage.status !== "reverted" && coverage.status !== "revert" && (coverage.status !== "unresolved" || coverage.recordDigest !== unit.recordDigest)) return "Held source must retain unresolved joint assessment coverage"
-      const retained = (event: ScoreEvent) => event.category === "merged-pull-request" && !event.id.includes(":joint:") && !(event.scoreDecisionSourceId ?? "").startsWith("value:") && (event.scoreDecisionSourceId !== undefined || event.scoreThirds === minValueMergeThirds)
-      const kept = (event: ScoreEvent) => retained(event) || (event.category === "trace-doubling" && ledger.some((paired) => `${paired.id}:trace` === event.id && retained(paired)))
-      if (ledger.some((event) => event.id.startsWith(`${id}:`) && event.category !== "evaluated-contribution" && !kept(event))) return "Held joint source can retain only its independent merge minimum or human ratification"
+      if (coverage !== undefined && coverage.status !== "reverted" && coverage.status !== "revert" && (coverage.status !== "unresolved" || coverage.recordDigest !== unit.recordDigest)) return about(unit.sourceNodeIds, "Held source must retain unresolved joint assessment coverage")
     }
   }
+  const overreach = heldJointOverreach(source.heldWorkUnits ?? [], ledger)
+  if (overreach !== undefined) return about([overreach.sourceId], "Held joint source can retain only its independent merge minimum or human ratification")
   const verification = source.verificationWindow
   if (verification.to !== window.to || millis(verification.to) - millis(verification.from) !== verificationWindowDays * dayMillis || millis(verification.from) < millis(window.from)) {
     return "snapshot.source.verificationWindow must equal the full 35-day rolling window"
@@ -1208,33 +1282,55 @@ function omissionProblem(snapshot: LeaderboardSnapshot, raw: unknown): Problem {
     : undefined
 }
 
-function snapshotProblem(registry: Registry, snapshot: LeaderboardSnapshot, raw: unknown, externalIds: ExternalIds): Problem {
+function identitiesProblem(snapshot: LeaderboardSnapshot): Found {
+  const carried: ReadonlyArray<readonly [GitHubActor, unknown]> = [
+    ...snapshot.leaders.map((entry) => [entry.actor, undefined] as const),
+    ...snapshot.ledger.map((event) => [event.actor, event] as const),
+    ...(snapshot.reviewExclusions ?? []).flatMap((exclusion) => exclusion.reviewer === undefined ? [] : [[exclusion.reviewer, exclusion] as const]),
+    ...(snapshot.omittedReviewCredits ?? []).map((credit) => [credit.reviewer, credit] as const),
+    ...snapshot.attributions.flatMap((attribution) => attribution.actor === null ? [] : [[attribution.actor, attribution] as const]),
+    ...[...snapshot.workQueue.issues, ...snapshot.workQueue.pullRequests].flatMap((item) => [...(item.author === null ? [] : [item.author]), ...item.claim.actors].map((actor) => [actor, item] as const)),
+  ]
+  const problem = actorCoherence(carried.map(([actor]) => actor))
+  if (problem === undefined || snapshot.source.collectionMode === undefined) return problem
+  const first = new Map<string, GitHubActor>()
+  const owner = new Map<string, string>()
+  return about(carried.filter(([actor]) => {
+    const login = actor.login.toLowerCase()
+    if (!first.has(actor.id)) first.set(actor.id, actor)
+    if (!owner.has(login)) owner.set(login, actor.id)
+    return owner.get(login) !== actor.id || !sameActor(first.get(actor.id) ?? actor, actor)
+  }).map(([, record]) => record), problem)
+}
+
+function snapshotProblem(registry: Registry, snapshot: LeaderboardSnapshot, raw: unknown, externalIds: ExternalIds): Found {
   if (snapshot.schemaVersion !== schemaVersion) return `snapshot.schemaVersion must be ${schemaVersion}`
   const head = repositoriesProblem(registry, snapshot, raw) ?? windowProblem(snapshot)
   if (head !== undefined) return head
   const repositoryIds = snapshot.repositories.map((repository) => repository.id)
   const actors = new Map<string, GitHubActor>()
-  const leaders = each(snapshot.leaders, (entry, index) => leaderProblem(entry, `snapshot.leaders[${index}]`, actors))
+  const leaders = each(snapshot.leaders, (entry, index) => leaderProblem(entry, `snapshot.leaders[${index}]`, actors), (entry) => snapshot.ledger.filter((event) => event.actor.id === entry.actor.id))
     ?? (unique(snapshot.leaders, (entry) => entry.actor.id) ? undefined : "snapshot.leaders must contain unique actors")
     ?? orderingProblem(snapshot.leaders, true) ?? ranksProblem(snapshot.leaders, true)
   if (leaders !== undefined) return leaders
   const ledger = each(snapshot.ledger, (event, index) => ledgerProblem(registry, event, at(raw, "ledger", index), `snapshot.ledger[${index}]`, repositoryIds, actors, externalIds))
-    ?? (unique(snapshot.ledger, (event) => event.id) ? undefined : "snapshot.ledger must contain unique score event IDs")
+    ?? once(snapshot.ledger, (event) => event.id, "snapshot.ledger must contain unique score event IDs")
   if (ledger !== undefined) return ledger
   const exclusions = snapshot.reviewExclusions
   if (exclusions !== undefined) {
     const shape = each(exclusions, (exclusion, index) => exclusionProblem(registry, exclusion, at(raw, "reviewExclusions", index), `snapshot.reviewExclusions[${index}]`, repositoryIds))
-      ?? (unique(exclusions, (exclusion) => exclusion.id) ? undefined : "snapshot.reviewExclusions must contain unique IDs")
+      ?? once(exclusions, (exclusion) => exclusion.id, "snapshot.reviewExclusions must contain unique IDs")
     if (shape !== undefined) return shape
     const scoredIds = new Set(snapshot.ledger.map((event) => `${event.repository}\0${event.source.id}`))
     const scoredUrls = new Set(snapshot.ledger.map((event) => `${event.repository}\0${event.source.url}`))
-    if (exclusions.some((exclusion) => scoredIds.has(`${exclusion.repository}\0${exclusion.reviewId}`) || scoredUrls.has(`${exclusion.repository}\0${exclusion.url}`))) return "snapshot.reviewExclusions cannot contain a score-bearing review source"
+    const bearing = exclusions.filter((exclusion) => scoredIds.has(`${exclusion.repository}\0${exclusion.reviewId}`) || scoredUrls.has(`${exclusion.repository}\0${exclusion.url}`))
+    if (bearing.length > 0) return about(bearing, "snapshot.reviewExclusions cannot contain a score-bearing review source")
     if (!sorted(exclusions, compareExclusions)) return "snapshot.reviewExclusions must be ordered by pull request and review ID"
   }
   const omittedCredits = omittedReviewCreditsProblem(registry, snapshot, raw, repositoryIds)
   if (omittedCredits !== undefined) return omittedCredits
   const opportunities = each(snapshot.opportunities, (opportunity, index) => opportunityProblem(registry, opportunity, `snapshot.opportunities[${index}]`, repositoryIds))
-    ?? (unique(snapshot.opportunities, (opportunity) => opportunity.id) ? undefined : "snapshot.opportunities must contain unique IDs")
+    ?? once(snapshot.opportunities, (opportunity) => opportunity.id, "snapshot.opportunities must contain unique IDs")
     ?? (sorted(snapshot.opportunities, compareOpportunities) ? undefined : "snapshot.opportunities must be ordered newest-first by occurredAt")
   if (opportunities !== undefined) return opportunities
   const credit = creditProblem(registry, snapshot.ledger)
@@ -1246,14 +1342,7 @@ function snapshotProblem(registry: Registry, snapshot: LeaderboardSnapshot, raw:
     ?? workQueueProblem(registry, snapshot, repositoryIds)
     ?? pullRequestOutcomesProblem(snapshot, raw, repositoryIds)
   if (credit !== undefined) return credit
-  const identities = actorCoherence([
-    ...snapshot.leaders.map((entry) => entry.actor),
-    ...snapshot.ledger.map((event) => event.actor),
-    ...(exclusions ?? []).flatMap((exclusion) => (exclusion.reviewer === undefined ? [] : [exclusion.reviewer])),
-    ...(snapshot.omittedReviewCredits ?? []).map((credit) => credit.reviewer),
-    ...snapshot.attributions.flatMap((attribution) => (attribution.actor === null ? [] : [attribution.actor])),
-    ...[...snapshot.workQueue.issues, ...snapshot.workQueue.pullRequests].flatMap((item) => [...(item.author === null ? [] : [item.author]), ...item.claim.actors]),
-  ])
+  const identities = identitiesProblem(snapshot)
   if (identities !== undefined) return identities
   const tail = sourceProblem(snapshot, raw) ?? valueCoverageProblem(snapshot, raw, actors) ?? valueSupersessionsProblem(snapshot, raw) ?? reviewedUnitProblem(snapshot, raw) ?? coverageCountsProblem(snapshot) ?? methodologyProblem(snapshot)
   if (tail !== undefined) return tail
@@ -1341,16 +1430,26 @@ effect function externalIdsOf(snapshot: LeaderboardSnapshot) {
   return ids
 }
 
+const recordPath = /at ((?:\["[^"]+"\])+)\[(\d+)\]/u
+
+function misshapenRecord(raw: unknown, problem: string): unknown {
+  const found = recordPath.exec(problem)
+  return found === null ? undefined : at(raw, ...[...(found[1] ?? "").matchAll(/\["([^"]+)"\]/gu)].map((key) => key[1] ?? ""), Number(found[2]))
+}
+
 export effect function decodeSnapshot(raw: unknown) {
-  Schema.decodeUnknownEffect(LeaderboardSnapshot)(raw) catch effect () => {
-    throw new SnapshotInvalid({ message: `snapshot does not match schema ${schemaVersion}` })
+  Schema.decodeUnknownEffect(LeaderboardSnapshot)(raw) catch effect (error) => {
+    const { message, sourceIds } = about([misshapenRecord(raw, String(error))], `snapshot does not match schema ${schemaVersion}`)
+    throw new SnapshotInvalid(sourceIds.length === 0 ? { message } : { message, sourceIds })
   }
   return raw as LeaderboardSnapshot
 }
 
 effect function checked(registry: Registry, snapshot: LeaderboardSnapshot, raw: unknown) {
   const problem = snapshotProblem(registry, snapshot, raw, try externalIdsOf(snapshot))
-  if (problem !== undefined) throw new SnapshotInvalid({ message: problem })
+  if (problem === undefined) return
+  if (typeof problem === "string" || problem.sourceIds.length === 0) throw new SnapshotInvalid({ message: typeof problem === "string" ? problem : problem.message })
+  throw new SnapshotInvalid(problem)
 }
 
 export effect function validateScoreAndPayment(raw: unknown, repositories: RepositoryRegistry) {

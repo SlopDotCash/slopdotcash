@@ -75,9 +75,11 @@ what it read, puts every item that changed on the dirty list for the next
 run, and continues. In those modes an open listing whose count changes
 a second time, or whose last page leaves fewer unique items than its count, is
 listed once more through to its last page whatever the counts say, each item
-it names is hydrated once, the census holds exactly those items, and every
-item listed goes on the dirty list. An item missed by that listing is found by
-the next run, which lists the open set in full again. In `full` and `delta`
+it names is hydrated once, and the census holds exactly those items. They do not
+go on the dirty list: the next run lists the open set in full again and compares
+each item's `updatedAt` and head with the copy this run read, so it finds both a
+changed item and a missed one (operator decision, 16 December 2026: marking them
+made a delta read 18,468 unchanged open pull requests). In `full` and `delta`
 modes a single issue or pull request whose own pages change while it is read
 (its nested totals, its head during review pagination, its references, its
 state, its commits, or a hydration that returns fewer items than were
@@ -85,6 +87,27 @@ listed) is read again from scratch, alone, at most twice; one complete read
 is kept and two reads are never combined. If it still changes, a `delta`
 keeps the base's version when the base holds the item and otherwise leaves it
 out, a `full` read leaves it out, and in both the item goes on the dirty list.
+In `full` and `delta` modes an item GitHub stops resolving while it is read
+(`NOT_FOUND` for its own node, or for a commit it lists, in hydration, paging
+or a review census) is left out in the same way without another read, logged
+by node id and put on the dirty list, and the rest is read with no
+recollection (operator decision, 15 December 2026: one vanished pull request
+had restarted a four-hour listing). In `full` and `delta` modes a search
+result, pull request, issue, review-census entry or commit list that GitHub
+answers but that cannot be read whole (a missing merge time, a wrong type, a
+repeated cursor, totals that do not match) is isolated to that one item, left
+out in the same way, logged with its reason and put on the dirty list. A run
+leaves out at most one hundred such items and then stops, because more than
+that is a change in GitHub's answers and not a bad record (operator decision,
+16 December 2026: one malformed item must not end a thirteen-hour run). A
+merged pull request whose accepted implementation cannot be read stays
+unresolved for the run. That includes one GitHub refuses to answer for when it
+is asked alone, logged by node id and asked again by the next run; after ten of
+them the run stops, because more is an outage (operator decision, 22 December
+2026: one such pull request had ended two runs at the same step). An evidence artifact that stays unavailable leaves only its own
+category unverified and its pull request on the dirty list. A run that left
+any item out confirms, before its evidence is read, that every repository still resolves to the same
+node; a repository that does not stops the run. Strict mode is unchanged.
 
 For the exact Slop historical replay, GitHub Search can omit a merged
 pull request that still belongs to the repository. The canonical census
@@ -352,6 +375,13 @@ decision, 14 December 2026): a joint member it cannot resolve is held on its
 single probe, the run logs its node id, and the collection goes on, because a
 full recollection now takes longer than the run's time limit. A held member
 earns nothing in that run.
+GitHub charges a query by the page sizes it asks for, so no listing query
+nests a third connection under a page of items (operator decision, 15 December
+2026: co-authors nested under the commits of a search page had cost 101
+points a page instead of 1, and the listing waited hours for the reset). The
+co-authors of a merged pull request's listed commits are read apart, 100
+commits a query, only for commits whose message carries a `Co-authored-by`
+line, which is where GitHub takes them from.
 A joint value-record member that GitHub resolves but that is no longer
 closed (its author reopened it) holds its work unit in the same way, with no
 probe and no recollection: the record earns nothing while the member is open,
@@ -362,6 +392,29 @@ installation on an Enterprise organization, less the reserve (operator
 decision, 29 November 2026; it was 4,900 for the 5,000-point limit). On a
 smaller reported limit the reserve keeps each window at that limit less 100,
 so a 5,000-point limit still spends at most 4,900.
+GitHub can answer a query with status 200 and only the error "Something went
+wrong while executing your query". That is a failure of GitHub's own and not a
+refusal (operator decision, 16 December 2026): the client sends the query
+again like a gateway error, at most five times in all with a smaller page each
+time, and a batch that still fails is split like one the gateway cannot build.
+A request that shares the client with others in flight must fit beside them
+(operator decision, 19 December 2026): its own point, 200 points for each
+other one, which is what GitHub has charged a query it gave up on without
+reporting it, and 200 more for each such failure that no later answer has
+accounted for yet. When that does not fit, or no limit has been reported yet,
+it waits for another to finish; alone, it follows the rule above, so only a
+request that is alone waits for a reset. An answer is accounted before its
+place is given up. An answer that another one overtook never raises the
+remaining points of its window and never reopens an earlier window. While one
+request waits out a secondary rate limit none starts, and after it they go one
+at a time until ten minutes have passed without another, then at the usual
+bound again; each further secondary limit doubles that time, and limits that
+overlap count as one. A secondary limit uses up none of the five attempts:
+the client rests as long as GitHub asks, or a minute when it names no time,
+and asks again, until one request has rested ten times or would rest more
+than an hour in all, and only then fails (operator decision, 19 December
+2026: one on the fifth attempt ended a collection). A primary REST limit
+holds only REST.
 Publication is outside the retry. The [ingestion read](./ingestion.md) is a
 separate REST transport with no budget of its own.
 
@@ -455,7 +508,13 @@ count change, every reference read goes on the dirty list, and so does a
 marker naming the repository, the qualifiers and the range. The next delta
 lists every marked range in full again and reads every item it finds that
 the base does not hold, so a reference that slid past a page boundary is
-missing for at most one run; a full read lists every range anyway.
+missing for at most one run; a full read lists every range anyway. In those two
+modes a second disagreement between a split and its parent count, or a
+one-second range whose unique references differ from its count, does not stop
+the run either (operator decision, 16 December 2026: pull requests move between
+the halves while a busy repository is listed, and one reference of 2,304 ended
+a delta): the references read are kept and the range gets the same marker. The
+searches that find what changed since the base follow the same rule.
 
 ```quint
 pure val searchSafeResultLimit = 950
@@ -633,33 +692,67 @@ pure val currentBandPointsValues = Set(10, 20)
 ### A base is used only when its digests match and its last full read is under 8 days old
 
 Operator decision, 12 December 2026. A successful collection may save what it
-read as a base file (`slop-collection-base-v1`) so that the next collection
-re-reads only what changed since it. The base records the time of its last
+read as a base file (`slop-collection-base-v2`) so that the next collection
+re-reads only what changed since it. The file is written and read in
+blocks, so its size is not bound by what one write can carry. The base records the time of its last
 full read, the collection mode that produced it (`strict`, `full` or `delta`),
-and the digests of the collector code, the attribution rules and the project
-registry it was read under. A later run uses the base only when all three
-digests equal the run's own and the base's last full read is not more than
-eight days before the run and not after it; otherwise it reads everything again. A base the
+and the digests of the collector code, the collection rules and the project
+registry it was read under. A later run uses the base only when the rules and
+registry digests equal the run's own and the base's last full read is not more
+than eight days before the run and not after it; otherwise it reads everything
+again. Operator decision, 16 December 2026: the code digest is recorded but a
+different one no longer refuses the base, because every fix to the collector
+then cost a full read of many hours and no delta ever ran. The rules digest
+covers a collection read version, raised by hand when the meaning or shape of
+what a collection stores changes, and the attribution and
+accepted-implementation rule versions, which are raised by hand as they are
+for the collection memo; a re-pinned hash of those rules without a version
+raised refuses nothing. The one-in-fifty audit and the weekly full read
+still catch a saved answer the new code would read differently. The registry
+digest covers each collected repository's id, owner, name, node id,
+integration branch, project and aliases, so an edited description refuses
+nothing. Operator decision, 21 December 2026: when the digests differ and the
+only difference is that repositories were added, the base is still used,
+because listing one repository cost a full read of all of them. The run proves
+it from the registry the base itself holds: that registry's own digest is the
+one recorded for the base, every repository in it is registered now with the
+same id, owner, name, node id, integration branch, project and aliases, and the
+base holds a collection for each. An added repository may share no node id, id,
+name or alias with one the base knows. The order repositories are listed in
+decides nothing. A repository that was removed, renamed, moved to another
+branch or project, or given another node id or alias, alone or beside an
+addition, still reads everything. The file is written and read in parts, with an item held in several
+lists written once, so its size is not bounded by the longest text the runtime
+can hold. A base the
 run cannot decode is not used either, and assembly, scoring, attribution and
 value rules are unchanged by it.
 
 ```quint
 pure val baseMaxAgeMs = 691200000
-type BaseVerdict = BaseFromFuture | BaseUsable | BaseTooOld | BaseCodeChanged | BaseRulesChanged | BaseRegistryChanged
-pure def baseVerdict(ageMs: int, codeSame: bool, rulesSame: bool, registrySame: bool): BaseVerdict =
+type RegistryRelation = RegistrySame | RegistryOnlyAdded | RegistryChanged
+pure def registryRelation(everyBaseRepositoryKept: bool, anyAdded: bool, addedAreNew: bool): RegistryRelation =
+  if (not(everyBaseRepositoryKept)) RegistryChanged
+  else if (not(anyAdded)) RegistrySame
+  else if (addedAreNew) RegistryOnlyAdded
+  else RegistryChanged
+pure def lawAnyOtherRegistryChangeIsAChange(anyAdded: bool, addedAreNew: bool): bool =
+  registryRelation(false, anyAdded, addedAreNew) == RegistryChanged
+pure def lawAddedRepositoryIsNeverOneTheBaseKnows(everyBaseRepositoryKept: bool): bool =
+  registryRelation(everyBaseRepositoryKept, true, false) == RegistryChanged
+type BaseVerdict = BaseFromFuture | BaseUsable | BaseTooOld | BaseRulesChanged | BaseRegistryChanged
+pure def baseVerdict(ageMs: int, rulesSame: bool, registry: RegistryRelation): BaseVerdict =
   if (ageMs < 0) BaseFromFuture
   else if (ageMs > baseMaxAgeMs) BaseTooOld
-  else if (not(codeSame)) BaseCodeChanged
   else if (not(rulesSame)) BaseRulesChanged
-  else if (not(registrySame)) BaseRegistryChanged
+  else if (registry == RegistryChanged) BaseRegistryChanged
   else BaseUsable
-pure def lawBaseUsableOnlyWhenEverythingMatches(ageMs: int, codeSame: bool, rulesSame: bool, registrySame: bool): bool =
-  baseVerdict(ageMs, codeSame, rulesSame, registrySame) == BaseUsable implies
-    (ageMs >= 0 and ageMs <= baseMaxAgeMs and codeSame and rulesSame and registrySame)
-pure def lawMatchingFreshBaseIsUsable(ageMs: int): bool =
-  (ageMs >= 0 and ageMs <= baseMaxAgeMs) implies baseVerdict(ageMs, true, true, true) == BaseUsable
-pure def lawOldBaseIsNeverUsable(ageMs: int, codeSame: bool, rulesSame: bool, registrySame: bool): bool =
-  ageMs > baseMaxAgeMs implies baseVerdict(ageMs, codeSame, rulesSame, registrySame) == BaseTooOld
+pure def lawBaseUsableOnlyWhenEverythingMatches(ageMs: int, rulesSame: bool, registry: RegistryRelation): bool =
+  baseVerdict(ageMs, rulesSame, registry) == BaseUsable implies
+    (ageMs >= 0 and ageMs <= baseMaxAgeMs and rulesSame and registry != RegistryChanged)
+pure def lawMatchingFreshBaseIsUsable(ageMs: int, registry: RegistryRelation): bool =
+  (ageMs >= 0 and ageMs <= baseMaxAgeMs and registry != RegistryChanged) implies baseVerdict(ageMs, true, registry) == BaseUsable
+pure def lawOldBaseIsNeverUsable(ageMs: int, rulesSame: bool, registry: RegistryRelation): bool =
+  ageMs > baseMaxAgeMs implies baseVerdict(ageMs, rulesSame, registry) == BaseTooOld
 pure val ageMsValues = Set(-1000, 0, 691199000, 691200000, 691201000)
 ```
 
@@ -676,7 +769,8 @@ an event-log record after the sequence the base read up to; the open pull
 requests and issues listed in full now, against the base's open records
 (an item whose `updatedAt` or head differs, an item open in the base and not
 now, and an item open now and absent from the base); and every id on the
-base's dirty list. An event log that cannot be read leaves the run on the
+base's dirty list. A page of the event log that fails is asked for twice
+more. An event log that still cannot be read leaves the run on the
 other three sources and is reported as unread; it never stops the run. The
 union is then closed over the relations the base's records hold: every
 member of a joint work unit or held work unit that names a changed item,
@@ -688,7 +782,14 @@ one, and the item that owns a changed review or comment. Every item the
 closure reaches through a group, and every changed item, is followed one
 reference step (what its own text and links name, and what names it); an
 item reached only through a reference is not followed further by
-reference. An event-log record that carries a repository node id is matched
+reference. An item the base holds that the closure reaches only through a
+reference the base's own records already hold is carried from the base and
+not read again: its own update time, head and state did not change, or a
+source above would have named it, and a mention that was already in the
+base is already in its record. A mention a changed item's new text adds, and
+a link to an item the base does not hold, are still read (operator decision,
+17 December 2026: of 38,123 ids one delta read, 13,519 were pull requests
+reached only through such a mention). An event-log record that carries a repository node id is matched
 to a registered repository by that id alone; a record without one is
 matched by the registered name or an alias, because a wrong match can only
 cause more reading. When a relation
@@ -697,16 +798,26 @@ requests merged and items closed since that time and up to the run's
 cutoff are listed as new, and base items merged or closed before the
 window's start leave it. A count that changes while the open list or a
 search is read is read once more; if it changes again, the ids read are
-kept and the repository's open set goes on the dirty list for the next run;
+kept, and an open set needs no mark, because the next run compares it in full;
 a search that changes again also puts a marker for its range on the dirty
 list. Every search-range marker on the base's dirty list is listed again in
 full, and every item it finds that the base does not hold is read (operator
-decision, 12 December 2026).
+decision, 12 December 2026). A repository added to the registry since the base
+is read in full (operator decision, 21 December 2026): its merged and closed
+items are searched from the window's start, as a full read searches them, and
+every open item it lists is read. Those items are changed items like any
+other, so an item of another repository that names one, or that one names, is
+read again too. The run names the added repositories in one line. An added
+repository that GitHub answers with a node the base already holds, or that a
+second added one resolves to, stops the delta and the run reads everything.
 
 ```quint
 pure val deltaLookbackMs = 900000
 pure def changedSinceMs(producedAtMs: int, cutoffAtMs: int): int =
   (if (cutoffAtMs < producedAtMs) cutoffAtMs else producedAtMs) - deltaLookbackMs
+pure def acceptedSearchFromMs(added: bool, sinceMs: int, windowFromMs: int): int = if (added) windowFromMs else sinceMs
+pure def lawAddedRepositoryIsSearchedFromTheWindowStart(sinceMs: int, windowFromMs: int): bool =
+  acceptedSearchFromMs(true, sinceMs, windowFromMs) == windowFromMs
 type ListingOutcome = ListingComplete | ListingRepeated | ListingDirty
 pure def listingOutcome(attempt: int, countChanged: bool): ListingOutcome =
   if (not(countChanged)) ListingComplete else if (attempt < 2) ListingRepeated else ListingDirty
@@ -719,6 +830,8 @@ pure def lawListingRepeatsOnlyOnce(attempt: int, countChanged: bool): bool =
 pure def lawUnchangedCountCompletes(attempt: int): bool = listingOutcome(attempt, false) == ListingComplete
 pure val producedAtMsValues = Set(0, 900000, 1765519200000)
 pure val cutoffAtMsValues = Set(0, 900000, 1765519100000, 1765519200000)
+pure val sinceMsValues = Set(0, 1765519200000)
+pure val windowFromMsValues = Set(0, 1762495200000)
 ```
 
 ### A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window
@@ -727,7 +840,20 @@ Operator decision, 12 December 2026. A delta reads its changed set again with
 the hydration code a full read uses and merges the result into the base. An
 item read again replaces the base's record of the same node id; if the read
 finds it no longer merged, closed or open within the window, it is dropped.
-Every base item not read again is carried unchanged. A merged pull request,
+Every base item not read again is carried unchanged. Merged pull requests are
+read again by id 25 to a query and at most two queries at a time (operator
+decision, 19 December 2026: GitHub gave up on queries of 100 that ask for
+every pull request's line counts, one at a time they took an hour, and four at
+a time met GitHub's secondary limit, which allows GraphQL 60 seconds of server
+time a minute, within five minutes). The
+answers are joined in the order asked, and what a query found gone or
+unreadable is recorded in that order too, so the result does not depend on
+which answer came first. What was accepted for a merged pull request, and for
+an earlier rewarded one, is asked the same way, 25 to a query and at most two
+at a time, joined in the order asked (operator decision, 19 December 2026:
+two of three queries of 100 got no answer within GitHub's ten seconds). Each round says in one line how many ids were
+merged, open or closed pull requests, issues or none of these, and how many
+of the merged ones carry the `updatedAt` the base holds. A merged pull request,
 closed pull request or closed issue whose merge or close time is now before
 the window's start, or not before its end, leaves the merge, exactly as a
 full read at the same cutoff would leave it out. Which merged pull requests
@@ -736,11 +862,16 @@ merged set, with the base's review counts for carried pull requests and new
 counts for those read again; a carried pull request whose kind of record
 changes is read again, and so is a closed issue a merged pull request newly
 closes. The relation closure is applied again to the merged records, and
-every item it newly reaches is read too, until nothing new is reached. Each
+every item it newly reaches is read too, until nothing new is reached; a
+reference the base's records already held still carries an item the base
+holds. Each
 later round reads only the items newly reached, and those read earlier whose
 kind of record changed, and adds them to what was already read. A delta reads
-at most six rounds and at most 5,000 items again; past either limit it stops
-and the run reads everything instead. Which pull requests get full detail is
+at most six rounds and at most 80,000 items again; past either limit it stops
+and the run reads everything instead (operator decision, 16 December 2026: the
+limit was 5,000, and one six-hour delta now meets about 18,000 identifiers,
+4,490 of them new pull requests; 17 December 2026: it was
+40,000, and a delta ten hours after its base met 32,731). Which pull requests get full detail is
 decided from the review counts known at that point, as a full read decides it
 before hydration; the two can differ only when a review count changes while
 the delta reads it, and the pull request whose kind then changes is read
@@ -761,16 +892,16 @@ pure def lawUntouchedInWindowIsCarried(baseHas: bool): bool = presentAfterMerge(
 pure def lawLeftTheWindowIsDropped(baseHas: bool, reread: bool, freshHas: bool): bool =
   not(presentAfterMerge(baseHas, reread, freshHas, false))
 pure val deltaMaxRounds = 6
-pure val deltaMaxItems = 5000
+pure val deltaMaxItems = 80000
 type DeltaRound = DeltaReadOn | DeltaTooManyRounds | DeltaTooManyItems
 pure def deltaRound(deltaRoundNumber: int, rereadCount: int, maxRounds: int, maxItems: int): DeltaRound =
   if (rereadCount > maxItems) DeltaTooManyItems else if (deltaRoundNumber > maxRounds) DeltaTooManyRounds else DeltaReadOn
 pure def lawDeltaReadsAtMostSixRounds(deltaRoundNumber: int, rereadCount: int): bool =
   deltaRound(deltaRoundNumber, rereadCount, deltaMaxRounds, deltaMaxItems) == DeltaReadOn implies deltaRoundNumber <= deltaMaxRounds
-pure def lawDeltaReadsAtMostFiveThousandItems(deltaRoundNumber: int, rereadCount: int): bool =
+pure def lawDeltaReadsAtMostEightyThousandItems(deltaRoundNumber: int, rereadCount: int): bool =
   deltaRound(deltaRoundNumber, rereadCount, deltaMaxRounds, deltaMaxItems) == DeltaReadOn implies rereadCount <= deltaMaxItems
 pure val deltaRoundNumberValues = Set(1, 6, 7)
-pure val rereadCountValues = Set(0, 5000, 5001)
+pure val rereadCountValues = Set(0, 80000, 80001)
 pure def lawMergeIsIdempotent(baseHas: bool, reread: bool, freshHas: bool, inWindow: bool): bool =
   presentAfterMerge(presentAfterMerge(baseHas, reread, freshHas, inWindow), reread, freshHas, inWindow) ==
     presentAfterMerge(baseHas, reread, freshHas, inWindow)
@@ -784,13 +915,19 @@ collection no item is unchanged. For an unchanged merged pull request the
 delta takes from the base the saved acceptance answer of its merge, and its
 value decision while the Slopbot journal rows for it are exactly the base's
 rows and every pull request its evidence relates to, including a carrier
-that merged it, is unchanged too. A decision whose evidence named a reference
+that merged it, is unchanged too. A pull request a saved decision relates
+to, as opposed to the decided pull request or a joint member, counts as
+unchanged when the delta did not read it again, whether or not the base holds
+it (operator decision, 17 December 2026). A decision whose evidence named a reference
 that could not be read, or rests on an observed branch state, is never taken
 from the base. A joint decision is taken from the base only while its own
 journal rows, the latest record of every member's value history and the
 availability of every member outside the window are what the base saw, and
 no member and no pull request a member's evidence relates to was read again;
-one member read again recomputes the decision for every member. A saved
+one member read again recomputes the decision for every member. The newest
+sequence of the whole joint journal is not part of that comparison, because any
+record for any other group advances it; a reused joint decision carries the
+current one (operator decision, 17 December 2026). A saved
 attribution answer is reused without checking its fences again only when its
 pull request, every pull request it read and every reference it resolved in a
 registered repository are unchanged and it recorded no other read; any other
@@ -804,11 +941,18 @@ everything instead. Line proofs, the accepted line counts of a pull request
 with several commits, are kept in the accepted implementation memo under the
 exact commits and trees they read. A `full` or `delta` collection reuses a
 saved proof and saves each proof it reads; a proof that could not be read is
-read again next run. A `strict` collection reads every line proof live and
+read again next run. The memo's audit reads a sampled saved entry live: a line
+proof, an implementation digest or what an earlier pull request was. A live
+read that could not be made (a fetch refused or timed out, Git failed, or
+GitHub gave no answer) is not a difference, and the saved entry is kept. A live
+read that finds another answer, or finds that nothing can be proved, is a
+difference: the run logs the repository and the pull request number, uses the
+live answer from then on and replaces or drops only that entry, and every other
+saved entry stays (operator decision, 18 December 2026). A `strict` collection reads every line proof live and
 neither reuses nor saves one (operator decision, 12 December 2026), so its
 reads and its result are those of a collection from before modes existed,
 whatever the memo holds. A delta can differ from a full read at the same
-cutoff in six known ways, each corrected by the weekly full read: a mention
+cutoff in seven known ways, each corrected by the weekly full read: a mention
 of an unchanged pull request from outside the window that does not change
 its update time; a commit email that GitHub links to another account; an
 item that changed but that search, the event log and the open list all
@@ -816,20 +960,80 @@ missed; a reused value decision whose context file or recovery source, read
 at a pinned commit, would no longer be readable or would read differently;
 an item whose own pages kept changing while the delta read it again, which
 keeps the base's version for that run and is on the dirty list for the next;
-and an acceptance answer, saved in the base or reused on the value side,
+an acceptance answer, saved in the base or reused on the value side,
 for an unchanged pull request whose base branch history was rewritten
-afterwards, which a full read would read again.
+afterwards, which a full read would read again; and a reused value decision
+that relates to a pull request the base does not hold and that changed
+without search, the event log or the open list finding it.
 
 ```quint
 pure def reusesSaved(delta: bool, inBase: bool, readAgain: bool): bool = delta and inBase and not(readAgain)
 pure def lawStrictAndFullNeverReuse(inBase: bool, readAgain: bool): bool = not(reusesSaved(false, inBase, readAgain))
 pure def lawReadAgainIsNeverReused(delta: bool, inBase: bool): bool = not(reusesSaved(delta, inBase, true))
+pure def relatedUnchanged(delta: bool, readAgain: bool): bool = delta and not(readAgain)
+pure def lawStrictAndFullNeverTrustRelated(readAgain: bool): bool = not(relatedUnchanged(false, readAgain))
+pure def lawRelatedReadAgainIsNeverUnchanged(delta: bool): bool = not(relatedUnchanged(delta, true))
 pure def decisionReused(unchangedItem: bool, sameRows: bool, memberReadAgain: bool): bool =
   unchangedItem and sameRows and not(memberReadAgain)
 pure def lawChangedRowsRecompute(unchangedItem: bool, memberReadAgain: bool): bool =
   not(decisionReused(unchangedItem, false, memberReadAgain))
 pure def lawMemberReadAgainRecomputes(unchangedItem: bool, sameRows: bool): bool =
   not(decisionReused(unchangedItem, sameRows, true))
+type AuditedEntry = KeepSavedEntry | TakeLiveEntry | DropEntry
+pure def auditedEntry(read: bool, provable: bool, same: bool): AuditedEntry =
+  if (not(read) or (provable and same)) KeepSavedEntry else if (provable) TakeLiveEntry else DropEntry
+pure def lawUnreadAuditKeepsTheEntry(provable: bool, same: bool): bool = auditedEntry(false, provable, same) == KeepSavedEntry
+pure def lawADifferenceNeverKeepsTheEntry(provable: bool): bool = auditedEntry(true, provable, false) != KeepSavedEntry
+pure def lawUnprovableEntryIsDropped(same: bool): bool = auditedEntry(true, false, same) == DropEntry
+```
+
+### A pull request read again whose record is the base's keeps its saved value decision
+
+Operator decision, 19 December 2026. A delta reads again many pull requests
+that did not change: an event from while the base was being read names them,
+or they share a group with one that did. For value decisions and the saved
+attribution answers checked with them, a pull request read again counts as
+unchanged when everything the delta collected about it is what the base holds:
+its census outcome with every commit, and its merged, closed unmerged or open
+record with its text, files, reviews and comments where that record has them.
+An equal `updatedAt` is part of that comparison and is never enough alone. It
+still counts as changed when the base does not hold it, when it was left out,
+failed or arrived malformed, when it is on the base's dirty list, the reread
+list or this run's dirty list, when the event log was not read to its end, and
+when an event logged since the base names it with a kind whose fields its
+record does not hold, such as an inline review comment. It also counts as
+changed when any collected item mentions it, or it mentions one, that the base
+did not relate to it, and when a pull request the base did not hold with that
+commit now shares one of its commits. A new Slopbot record for it or its group,
+and a pull request its saved decision relates to that did change, stop the
+reuse as they do for an unchanged pull request. Everything else reads the
+fresh record, the one in fifty live check samples these pull requests with the
+unchanged ones, and a `strict` or `full` collection is not affected.
+
+A value decision also rests on things no collected record holds: the text of
+inline review comments, the diffs and merge commit at the recorded commits,
+the base branch's commit and protection, the incoming references GitHub lists
+from outside the window or from a repository that is not collected, and the
+state of a related pull request outside the window. They are trusted as they
+are for an unchanged pull request, with the same corrections. The run logs how
+many pull requests kept their decision this way and why the rest did not, how
+many single decisions and joint groups were reused or made again and why, how
+many pull requests needed evidence, and how many REST requests counted against
+the hourly limit beside the ones GitHub answered 304.
+
+```quint
+pure def recordUnchanged(equal: bool, dirty: bool, eventsShown: bool, newReference: bool): bool =
+  equal and not(dirty) and eventsShown and not(newReference)
+pure def readDifferently(readAgain: bool, sameRecord: bool): bool = readAgain and not(sameRecord)
+pure def lawDifferentRecordIsChanged(dirty: bool, eventsShown: bool, newReference: bool): bool =
+  not(recordUnchanged(false, dirty, eventsShown, newReference))
+pure def lawDirtyRecordIsChanged(equal: bool, eventsShown: bool, newReference: bool): bool =
+  not(recordUnchanged(equal, true, eventsShown, newReference))
+pure def lawUnshownEventIsChanged(equal: bool, dirty: bool, newReference: bool): bool =
+  not(recordUnchanged(equal, dirty, false, newReference))
+pure def lawNewReferenceIsChanged(equal: bool, dirty: bool, eventsShown: bool): bool =
+  not(recordUnchanged(equal, dirty, eventsShown, true))
+pure def lawUnreadIsNeverDifferent(sameRecord: bool): bool = not(readDifferently(false, sameRecord))
 ```
 
 ### A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded
@@ -847,21 +1051,24 @@ the base named by `SLOP_COLLECTION_BASE` and reads everything instead, in
 base cannot be decoded, when the run cannot tell whether a discard marker
 lies beside it (it says "the base's discard marker could not be read"), when
 one does (the file named
-like the base with `.discard` appended, which a run writes after an audit
-mismatch; the run says "discarded after an audit mismatch" and never removes
-the marker itself, the runner does when it makes a new base current), when
+like the base with `.discard` appended, which the runner writes when a run
+could not write its reread list; the run says "discarded after an audit
+mismatch" and never removes the marker itself, the runner does when it makes a
+new base current), when the base's reread list cannot be read, when
 the base is not usable (older than 8 days, a
-last full read in the future, or another code, rules or registry digest),
+last full read in the future, another rules digest, or a registry that
+changed in any way but added repositories),
 when the base lacks a section the delta needs (its saved acceptance answers,
 or a saved decision in an older shape, which is then simply not reused), and
-when the delta stops itself (more than six rounds or 5,000 items read again,
+when the delta stops itself (more than six rounds or 80,000 items read again,
 or a repository whose node id on GitHub is not the one the registry records,
-which a full read does not compare unless the repository was renamed).
+which a full read does not compare unless the repository was renamed, or an
+added repository whose node the base already holds).
 A delta or verify run that read everything records `full` everywhere it
 records a mode. The
 code digest of a base is the collection memo's code digest, and its rules
-digest covers the pinned attribution and accepted-implementation rule
-digests. The run writes a base only after its snapshot was written, and only
+digest covers the collection read version and the pinned attribution and
+accepted-implementation rule digests. The run writes a base only after its snapshot was written, and only
 to `SLOP_COLLECTION_BASE_OUT`, which may not name the base it read: the runner
 makes it the current base after the batch is imported and published, so a
 base saved by a run that never published is never used. The new base records
@@ -888,13 +1095,62 @@ pure def collectionPlan(requested: RequestedMode, base: BaseStatus): CollectionP
   else if (base != BaseServes) PlanFull
   else if (requested == AskDelta) PlanDelta
   else PlanVerify
-pure def baseSaved(succeeded: bool, auditMismatch: bool): bool = succeeded and not(auditMismatch)
+pure def baseSaved(succeeded: bool, auditFinished: bool): bool = succeeded and auditFinished
 pure def lawOnlyDeltaOrVerifyUsesABase(requested: RequestedMode, base: BaseStatus): bool =
   (collectionPlan(requested, base) == PlanDelta or collectionPlan(requested, base) == PlanVerify) implies
     ((requested == AskDelta or requested == AskVerify) and base == BaseServes)
 pure def lawUnusableBaseReadsEverything(requested: RequestedMode, base: BaseStatus): bool =
   (base != BaseServes and requested != AskStrict) implies collectionPlan(requested, base) == PlanFull
-pure def lawFailedRunSavesNoBase(auditMismatch: bool): bool = not(baseSaved(false, auditMismatch))
+pure def lawFailedRunSavesNoBase(auditFinished: bool): bool = not(baseSaved(false, auditFinished))
+```
+
+### A full read is saved before its last steps, and a later run finishes from it
+
+Operator decision, 16 December 2026. From 11 to 16 December every full read
+ended on one refused record after 5 to 13 hours, and each failure threw away
+everything it had read. A `full` or `strict` run given
+`SLOP_COLLECTION_SAVEPOINT_OUT` now writes what it has read to that file
+(`slop-collection-savepoint-v1`, the base file's encoding): a `full` run once
+after the listing, accepted-implementation evidence and run evidence, and
+both modes once more when everything is read and only assembly and
+publication checks remain, replacing the first. A savepoint that cannot be
+written is said in one line and never stops the run. A run given
+`SLOP_COLLECTION_RESUME` finishes that read instead of starting one, with the
+code it now has: from the second savepoint it runs assembly and the
+publication checks and reads nothing from GitHub again; from the first it
+reads the value histories and what follows. It keeps the saved read's cutoff,
+mode, event-log sequence, start time and dirty list, so its snapshot and its
+base are the ones the first run would have written, and the next delta looks
+back to the first run's start. The saved read is used only when it is at most
+three days old and not from the future, was read under the run's own rules and
+registry digests, and, when the run is asked to be `strict`, was itself
+`strict`; otherwise the run says why in one line and reads as asked. A
+`strict` run saves no first savepoint, because its value histories must be
+read against the census of the same run. Operator decision, 17 December 2026:
+a delta saves the second savepoint too, before it assembles and before its
+audit, because a delta of 30,000 items reads for hours. A run that finishes a
+delta publishes it as a `delta`, runs no audit, since the first pass's reuse is
+not in the file, and therefore saves no base and writes no marker: the old base
+stays and the next delta looks back to it. A delta saves no first savepoint,
+and the delta half of a `verify` run saves none.
+
+```quint
+pure val savedReadMaxAgeMs = 259200000
+type ResumeVerdict = ResumeUsable | ResumeFromFuture | ResumeTooOld | ResumeRulesChanged | ResumeRegistryChanged | ResumeNotStrict
+pure def resumeVerdict(ageMs: int, rulesSame: bool, registrySame: bool, strictAsked: bool, strictSaved: bool): ResumeVerdict =
+  if (ageMs < 0) ResumeFromFuture
+  else if (ageMs > savedReadMaxAgeMs) ResumeTooOld
+  else if (not(rulesSame)) ResumeRulesChanged
+  else if (not(registrySame)) ResumeRegistryChanged
+  else if (strictAsked and not(strictSaved)) ResumeNotStrict
+  else ResumeUsable
+pure def lawStrictFinishesOnlyAStrictRead(ageMs: int, rulesSame: bool, registrySame: bool): bool =
+  resumeVerdict(ageMs, rulesSame, registrySame, true, false) != ResumeUsable
+pure def lawSavedReadIsFreshAndUnderTheSameRules(ageMs: int, rulesSame: bool, registrySame: bool, strictAsked: bool, strictSaved: bool): bool =
+  resumeVerdict(ageMs, rulesSame, registrySame, strictAsked, strictSaved) == ResumeUsable implies
+    (ageMs >= 0 and ageMs <= savedReadMaxAgeMs and rulesSame and registrySame)
+pure def lawFreshSavedReadIsFinished(ageMs: int, strictSaved: bool): bool =
+  (ageMs >= 0 and ageMs <= savedReadMaxAgeMs) implies resumeVerdict(ageMs, true, true, strictSaved, strictSaved) == ResumeUsable
 ```
 
 ### A verify run compares a delta with a full read at the same cutoff and publishes the full read
@@ -936,7 +1192,7 @@ pure def lawOnlyACleanComparisonChainsTheDelta(compared: bool, differs: bool): b
   (verifyBase(compared, differs) == BaseFromDeltaHalf) == (compared and not(differs))
 ```
 
-### A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently
+### A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently
 
 Operator decision, 12 December 2026. A delta samples one in fifty of the
 unchanged merged pull requests it carries, by a hash of the node id and the
@@ -944,41 +1200,89 @@ cutoff, so the sample moves from run to run. After the delta's own answers
 are gathered it gathers them a second time, taking every answer from the
 first pass except the sample's, which it reads live through every path that
 reuses a saved answer: the saved acceptance answer, the attribution memo
-entry, the single and joint value decisions and the saved line proof. It
+entry, the single and joint value decisions, the saved line proof and the saved
+implementation digest, the last two of which stand when their live read could
+not be made (operator decision, 18 December 2026). The first pass's
+answers include the ones that proved nothing: an implementation digest, a line
+proof or an earlier pull request that could not be proved, and, kept apart from
+it, one that could not be read, so an unsampled pull request is never computed
+again. What a sampled pull request needs is read live with it and is never
+carried: every pull request of the window with the same counts of files, added
+and deleted lines, which duplicate checking compares it with, and every
+earlier pull request with those counts or that owns one of its commits
+(operator decision, 19 December 2026). Values are read again only for the
+sample and for every pull request in a joint group with a sampled one, from
+the first pass's copy of the value journals
+([history read-ahead](../slopbot/historyReadAhead.md), "A collection answers
+every history page from one copy of each repository's journals when the feed
+serves them"). Every other decision, hold, credit, held group and context pull
+request, and the source facts of the snapshot, are the first pass's own, so a
+record published while the collection ran cannot change what the second pass
+assembles outside the sample. A pull request the second pass finds
+unavailable is added to the ones the first pass found
+(operator decision, 19 December 2026). It
 assembles both and compares each sampled item's scored result. A difference
 on an item GitHub reports updated since the time the delta looked back to is
-excused; any other difference is an audit mismatch: the run logs the node id
-and the paths whose answers differ, publishes the first pass as usual, saves
-no base and writes a discard marker beside the base it read, holding the node
-ids, the paths and the time, so the next run refuses that base and reads
-everything. When the second pass itself cannot finish (a read failed), the
-run logs `delta audit: could not finish (<error>)`, publishes the first pass,
+excused, and so is a difference on an item whose value history has other rows
+in the second pass, because Slopbot recorded a value between the two passes,
+which can happen only when the journals could not be copied
+(operator decision, 17 December 2026); any other difference is an audit mismatch: the run logs the node id
+and the paths whose answers differ and publishes the first pass as usual.
+Operator decision, 17 December 2026, replacing the one of 12 December that
+discarded the base and read everything: the next delta reads again only the
+mismatched pull requests and everything a base record relates to them. The
+run puts the mismatched node ids on the dirty list of the base it saves,
+drops their entries from the attribution memo it writes, and writes a reread
+list beside the base it read (the base's name with `.reread` appended: that
+base's `producedAt` and the node ids, joined to the ones already listed for
+it), so a base that is never made current is not used without them. A delta
+adds the list's node ids to its base's dirty list when the list names that
+base's `producedAt`, and ignores a list for another base. When a list cannot
+be read, the run says so and reads everything; when one cannot be written, the
+run says "the reread list could not be written" and the runner marks the base
+discarded. A wider fault than the sample showed can stay published until the
+next full read; a month's payouts read only a `strict` batch, which reuses no
+base. When the second pass itself cannot finish (a read failed), the
+run logs `delta audit: could not finish (<error>)` and what stopped it, and
+so does an assembly that stops (operator decision, 19 December 2026),
+publishes the first pass,
 saves no base and writes no marker, so the old base stays and the next run is
 a larger delta. Operator decision, 12 December 2026: a pass that fails after
 its live read of the sample's acceptance answers, line proofs and
 implementation digests has already found one that differs from the saved
 answer, on an item not updated since the delta looked back, keeps that
-finding: it is an audit mismatch, with the marker and no base, even though
-the scored comparison was never reached. The run logs one line,
+finding: it is an audit mismatch, with the reread list, even though
+the scored comparison was never reached. Because that pass did not finish, the
+run saves no base, and the old one stays with its list. The run logs one line,
 `delta audit: sampled N, mismatches M, excused K`. The memos' own one-in-fifty
 audits are unchanged.
 
 ```quint
 pure val deltaAuditOneIn = 50
 pure def auditSampled(sample: int): bool = sample % deltaAuditOneIn == 0
-pure def lawAuditMismatchSavesNoBase(succeeded: bool): bool = not(baseSaved(succeeded, true))
+pure def answerCarried(neededBySample: bool, answered: bool): bool = answered and not(neededBySample)
+pure def lawSampledEvidenceIsNeverCarried(answered: bool): bool = not(answerCarried(true, answered))
+pure def lawAnsweredUnsampledIsCarried(answered: bool): bool = answerCarried(false, answered) == answered
+pure def lawUnfinishedAuditSavesNoBase(succeeded: bool): bool = not(baseSaved(succeeded, false))
 pure def lawUpdatedItemIsExcused(differs: bool): bool = differenceVerdict(differs, true) != Differs
 pure val sampleValues = Set(0, 1, 49, 50, 100)
-type AuditOutcome = AuditClean | AuditMismatched | AuditUnfinished
-type BaseAfterRun = SaveNewBase | KeepOldBase | DiscardOldBase
+type AuditOutcome = AuditClean | AuditMismatched | AuditMismatchedUnfinished | AuditUnfinished
+type BaseAfterRun = SaveNewBase | SaveNewBaseRereading | KeepOldBase | KeepOldBaseRereading
 pure def baseAfterAudit(audit: AuditOutcome): BaseAfterRun =
-  if (audit == AuditClean) SaveNewBase else if (audit == AuditMismatched) DiscardOldBase else KeepOldBase
+  if (audit == AuditClean) SaveNewBase
+  else if (audit == AuditMismatched) SaveNewBaseRereading
+  else if (audit == AuditMismatchedUnfinished) KeepOldBaseRereading
+  else KeepOldBase
 pure def lawUnfinishedAuditKeepsTheOldBase(audit: AuditOutcome): bool = (audit == AuditUnfinished) implies baseAfterAudit(audit) == KeepOldBase
 pure def auditOutcome(finished: bool, mismatched: bool): AuditOutcome =
-  if (mismatched) AuditMismatched else if (finished) AuditClean else AuditUnfinished
-pure def lawMismatchFoundBeforeAFailureDiscards(finished: bool): bool =
-  baseAfterAudit(auditOutcome(finished, true)) == DiscardOldBase
+  if (mismatched and finished) AuditMismatched
+  else if (mismatched) AuditMismatchedUnfinished
+  else if (finished) AuditClean
+  else AuditUnfinished
+pure def lawAMismatchIsAlwaysReadAgain(finished: bool): bool =
+  baseAfterAudit(auditOutcome(finished, true)) == (if (finished) SaveNewBaseRereading else KeepOldBaseRereading)
 pure def lawFailureWithoutAMismatchKeepsTheOldBase(mismatched: bool): bool =
   not(mismatched) implies baseAfterAudit(auditOutcome(false, mismatched)) == KeepOldBase
-pure def lawMismatchDiscardsTheOldBase(audit: AuditOutcome): bool = (audit == AuditMismatched) implies baseAfterAudit(audit) == DiscardOldBase
+pure def lawOnlyAFinishedAuditSavesABase(audit: AuditOutcome): bool =
+  (baseAfterAudit(audit) == SaveNewBase or baseAfterAudit(audit) == SaveNewBaseRereading) implies (audit == AuditClean or audit == AuditMismatched)
 ```

@@ -1,0 +1,250 @@
+// spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, describe, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { systemGit } from "@repo/platform/git"
+import { github } from "@repo/platform/github"
+import { outboundVia } from "@repo/platform/http"
+import { type ValueCensus, type ValueInputsRead, ValueInputs, assemblyHoldLimitation } from "@repo/ports/points"
+import { assemblyHoldLimit } from "../gen/points__window.effect.vibe"
+import { validatePublishable } from "../src/client/snapshot/validate.vibe"
+import { verifyPullRequestEvidence } from "../src/collect/evidence/artifacts.vibe"
+import type { PullRequestRecord } from "../src/collect/merged/hydrate.vibe"
+import { AssemblyRefused, type Collection, type CollectRequest, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
+import { graphqlClient } from "../src/ingestion/graphql.vibe"
+import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
+import { assembleHolding } from "../src/score/assemble/holds.vibe"
+import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
+import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
+import { replayingFeeds, serviceDown } from "./support/delta/churn.ts"
+import { deltaWorld } from "./support/delta/world.ts"
+import { type Seeded, seeded, start } from "./support/u5/github.ts"
+
+const rule = 'spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"'
+const missing = { status: "missing", history: [], latestDigest: null, implementationActorNodeIds: [] }
+
+error NoCollection { message: string }
+
+interface Run {
+  readonly collection: Collection
+  readonly raw: unknown
+}
+
+interface Snapshot {
+  readonly assemblyHolds?: ReadonlyArray<{ readonly pullRequestId: string }>
+  readonly ledger: ReadonlyArray<{ readonly id: string; readonly category: string; readonly source: { readonly id: string } }>
+}
+
+effect function collected(world: Seeded, answer: (census: ValueCensus) => Partial<ValueInputsRead>, extra: Partial<CollectRequest> = {}) {
+  const fs = try FileSystem.FileSystem
+  const directory = try fs.makeTempDirectoryScoped()
+  try fs.makeDirectory(`${directory}/data`, { recursive: true })
+  try fs.writeFileString(`${directory}/data/accepted-review-history.json`, acceptedReviewHistoryJson)
+  try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(repositoryRegistry(world)))
+  const runs: Run[] = []
+  const via = outboundVia(replayingFeeds(deltaWorld(world).fetcher))
+  const services = Layer.mergeAll(
+    via,
+    Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), via),
+    Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot" }), via),
+    Layer.succeed(ValueInputs, {
+      load: (census: ValueCensus) => effect {
+        return { valueDecisions: census.value.map((outcome) => ({ sourceId: outcome.id, decision: missing })), jointValueDecisions: [], valueActors: [], retainedCommitCredits: [], attributionHolds: [], heldWorkUnits: [], ...answer(census) }
+      },
+    }),
+    Layer.provide(Layer.effect(SnapshotAssembly, effect {
+      const real = try SnapshotAssembly
+      return { assemble: (collection: Collection) => effect {
+        const raw = try real.assemble(collection)
+        runs.push({ collection, raw })
+        return raw
+      } }
+    }), snapshotAssembly),
+  )
+  provide services {
+    try collectSnapshot({ registryPath: `${directory}/registry.json`, cutoffMs: start, dataRoot: directory, output: `${directory}/leaderboard.json`, ...extra })
+  }
+  const run = runs.at(-1)
+  if (run === undefined) throw new NoCollection({ message: "the run assembled no collection" })
+  return run
+}
+
+function layers(world: Seeded) {
+  return Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world))
+}
+
+function dirtied() {
+  const ids: string[] = []
+  return { ids: () => ids, add: (id: string) => { ids.push(id) } }
+}
+
+function recording(errors: string[]): Console.Console {
+  const ignore = () => undefined
+  return {
+    assert: ignore, clear: ignore, count: ignore, countReset: ignore, debug: ignore, dir: ignore, dirxml: ignore,
+    group: ignore, groupCollapsed: ignore, groupEnd: ignore, info: ignore, table: ignore, time: ignore, timeEnd: ignore,
+    timeLog: ignore, trace: ignore, warn: ignore, log: ignore,
+    error: (...args: ReadonlyArray<unknown>) => { errors.push(args.join(" ")) },
+  }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+const pulls = Array.from({ length: 60 }, (_, index) => ({ id: `PR_${index + 1}`, url: `https://github.com/ada/widgets/pull/${index + 1}`, reviews: index === 4 ? [{ id: "PRR_five" }] : [], comments: index === 5 ? [{ id: "IC_six" }] : [] }))
+const digest = "d".repeat(64)
+
+function collectionOf(mode: "full" | undefined) {
+  return {
+    work: { outcomes: pulls, mergedPullRequests: [], reviewedMergedPullRequests: [], closedUnmergedPullRequests: [] },
+    valueContextPullRequests: [],
+    openPullRequests: [{ id: "PR_open", url: "https://github.com/ada/widgets/pull/900" }, { id: "PR_kept", url: "https://github.com/ada/widgets/pull/901" }],
+    openIssues: [{ id: "I_one", url: "https://github.com/ada/widgets/issues/800" }, { id: "I_two", url: "https://github.com/ada/widgets/issues/801" }],
+    evaluatedContributions: { value: { awards: [{ path: "evaluations/widgets/one.json", manifest: { id: "award_one" } }, { path: "evaluations/widgets/two.json", manifest: { id: "award_two" } }] } },
+    source: { ...(mode === undefined ? {} : { collectionMode: mode }), counts: { openIssues: 2, openPullRequests: 2 } },
+    value: { valueDecisions: [], jointValueDecisions: [{ sourceId: "PR_7", decision: { latestDigest: digest, members: ["PR_7", "PR_8"] } }, { sourceId: "PR_8", decision: { latestDigest: digest, members: ["PR_7", "PR_8"] } }, { sourceId: "PR_70", decision: { members: ["PR_70"] } }], valueActors: [], retainedCommitCredits: [], attributionHolds: [], heldWorkUnits: [] },
+  } as unknown as Collection
+}
+
+effect function held(refusals: ReadonlyArray<AssemblyRefused>, mode: "full" | undefined, before: ReadonlyArray<string> = []) {
+  const seen: Collection[] = []
+  const given = collectionOf(mode)
+  const collection: Collection = { ...given, value: { ...given.value, attributionHolds: before.map((sourceId) => ({ sourceId, limitations: [assemblyHoldLimitation] })) } }
+  const exit = try Effect.exit(assembleHolding(collection, (input) => effect {
+    seen.push(input)
+    const refusal = refusals[seen.length - 1]
+    if (refusal !== undefined) throw refusal
+    return "snapshot"
+  }))
+  const last = seen.at(-1)
+  return {
+    assembled: Exit.isSuccess(exit),
+    passes: seen.length,
+    holds: last?.value.attributionHolds.map((hold) => hold.sourceId),
+    joint: last?.value.jointValueDecisions.map((row) => row.sourceId),
+    issues: last?.openIssues.map((issue) => issue.id),
+    open: last?.openPullRequests.map((pull) => pull.id),
+    counts: last?.source.counts,
+    awards: last?.evaluatedContributions?.value.awards.map((award) => award.path),
+  }
+}
+
+describe(`A refusal about one record is held whatever it names it by (${rule})`, () => {
+  it.effect("a review, a comment, a record digest, an open pull request and an open issue resolve to their item, and the queue counts follow", () => effect {
+    const found = try held([
+      new AssemblyRefused({ message: "ledger event is invalid (PRR_five)" }),
+      new AssemblyRefused({ message: "trace source IC_six repeats" }),
+      new AssemblyRefused({ message: `joint record ${digest} disagrees` }),
+      new AssemblyRefused({ message: "queue item https://github.com/ada/widgets/pull/900 is invalid" }),
+      new AssemblyRefused({ message: "queue item I_one is invalid" }),
+    ], "full")
+    try same(found, {
+      assembled: true,
+      passes: 6,
+      holds: ["PR_5", "PR_6", "PR_7", "PR_8", "PR_open"],
+      joint: ["PR_70"],
+      issues: ["I_two"],
+      open: ["PR_kept"],
+      counts: { openIssues: 1, openPullRequests: 1 },
+      awards: ["evaluations/widgets/one.json", "evaluations/widgets/two.json"],
+    })
+  })
+
+  it.effect("an evaluated award or an open issue is left out of a full run and stops a strict one", () => effect {
+    const refusal = new AssemblyRefused({ message: "Evaluated contribution evaluations/widgets/one.json has no source" })
+    const full = try held([refusal], "full")
+    const strict = try held([refusal], undefined)
+    const strictIssue = try held([new AssemblyRefused({ message: "queue item I_one is invalid" })], undefined)
+    try same([full.assembled, full.awards, full.holds, strict.assembled, strictIssue.assembled], [true, ["evaluations/widgets/two.json"], [], false, false])
+  })
+
+  it.effect("one refusal that names many items holds them all in one pass, and one that names more than half of the accepted pull requests stops the run, as do that many holds made while collecting", () => effect {
+    const many = try held([new AssemblyRefused({ message: "refused", pullRequestIds: pulls.slice(20, 49).map((pull) => pull.id) })], "full")
+    const most = try held([new AssemblyRefused({ message: "refused", pullRequestIds: pulls.slice(20, 51).map((pull) => pull.id) })], "full")
+    const early = try held([], "full", ["PR_7"])
+    const flood = try held([], "full", pulls.slice(20, 51).map((pull) => pull.id))
+    try same([early.assembled, early.holds, flood.assembled, flood.passes], [true, ["PR_7", "PR_8"], false, 0])
+    try same([many.assembled, many.passes, many.holds?.length, most.assembled, assemblyHoldLimit(60), assemblyHoldLimit(16_000)], [true, 2, 29, false, 30, 320])
+  })
+})
+
+describe(`Assembly names every refused item of a pass and validation runs inside it (${rule})`, () => {
+  it.live("two malformed decisions and a repeated one are held together, the snapshot lists them, and nobody gains credit", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const clean = (try collected(world, () => ({}))).raw as Snapshot
+        const broken = (census: ValueCensus) => ({
+          valueDecisions: census.value.flatMap((outcome) => outcome.id === world.ids.stacked ? [{ sourceId: outcome.id, decision: missing }, { sourceId: outcome.id, decision: missing }] : [{ sourceId: outcome.id, decision: outcome.id === world.ids.bulk ? { status: "nonsense" } : missing }]),
+        })
+        const strict = (try collected(world, broken)).raw as Snapshot
+        const errors: string[] = []
+        const recorded = effect {
+          provide Console.Console = recording(errors) {
+            return (try collected(world, broken, { mode: "full", dirty: dirtied() })).raw as Snapshot
+          }
+        }
+        const full = try recorded
+        const listed = (snapshot: Snapshot) => [...new Set((snapshot.assemblyHolds ?? []).map((hold) => hold.pullRequestId))].sort()
+        const others = (snapshot: Snapshot) => snapshot.ledger.filter((event) => ![world.ids.stacked, world.ids.bulk].some((id) => event.id.includes(id) || event.source.id === id)).map((event) => event.id).sort()
+        try same({ reruns: errors.filter((line) => line.includes("assembly held")).length, strict: listed(strict), full: listed(full), gained: full.ledger.filter((event) => !clean.ledger.some((kept) => kept.id === event.id)).length, others: others(full) }, {
+          reruns: 1,
+          strict: [world.ids.stacked, world.ids.bulk].sort(),
+          full: [world.ids.stacked, world.ids.bulk].sort(),
+          gained: 0,
+          others: others(clean),
+        })
+      })
+    }
+  })
+
+  it.live("every per-item snapshot check names the item it refuses", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const { raw, collection } = try collected(world, () => ({}))
+        const id = world.ids.stacked
+        type Row = Record<string, unknown>
+        const rows = (key: string, change: (row: Row) => Row) => {
+          const snapshot = structuredClone(raw) as Row
+          let changed = 0
+          snapshot[key] = (snapshot[key] as ReadonlyArray<Row>).map((row) => {
+            if (changed > 0 || !JSON.stringify(row).includes(id)) return row
+            changed += 1
+            return change(row)
+          })
+          return { snapshot, changed }
+        }
+        const cases = {
+          ledger: rows("ledger", (row) => ({ ...row, scoreThirds: 9_999 })),
+          ledgerShape: rows("ledger", (row) => ({ ...row, occurredAt: 7 })),
+          coverage: rows("valueAssessmentCoverage", (row) => ({ ...row, status: "assessed" })),
+          outcomeState: rows("pullRequestOutcomes", (row) => ({ ...row, state: "lost" })),
+          outcome: rows("pullRequestOutcomes", (row) => ({ ...row, number: -4 })),
+        }
+        const named: Record<string, boolean> = {}
+        for (const [name, { snapshot, changed }] of Object.entries(cases)) {
+          const refusal = try Effect.flip(validatePublishable(snapshot, collection.registry, start))
+          named[name] = changed === 1 && (refusal.sourceIds ?? []).some((source) => source.includes(id) || source.includes(`/pull/${world.pulls.stacked}`))
+        }
+        try same(named, { ledger: true, ledgerShape: true, coverage: true, outcomeState: true, outcome: true })
+      })
+    }
+  })
+})
+
+describe(`An evidence artifact that stays unavailable costs only its own category (${'spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"'})`, () => {
+  it.live("a full run leaves it unverified and dirties the pull request; a strict run stops", () => effect {
+    const head = "a".repeat(40)
+    const at = "2026-11-10T00:00:00.000Z"
+    const body = `<!-- evidence-head:${head} -->\n<!-- evidence-row:before-screenshots -->\n![Before](https://github.com/user-attachments/assets/11111111-2222-4333-8444-555555555555)`
+    const pull = { id: "PR_evidence", number: 3, title: "Evidence", url: "https://github.com/ada/widgets/pull/3", body, createdAt: at, updatedAt: at, lastEditedAt: null, editor: null, mergedAt: at, headRefOid: head, author: { id: "U_ada", login: "ada", avatarUrl: "", url: "", kind: "User" }, comments: [], reviews: [] } as unknown as PullRequestRecord
+    const dirty = dirtied()
+    provide outboundVia(serviceDown), webCrypto {
+      const strict = try Effect.exit(verifyPullRequestEvidence([pull], { repositories: ["ada/widgets"] }))
+      const full = try verifyPullRequestEvidence([pull], { repositories: ["ada/widgets"], dirty })
+      try same([Exit.isFailure(strict), full.artifacts, full.artifactCount, dirty.ids()], [true, [], 1, ["PR_evidence"]])
+    }
+  })
+})

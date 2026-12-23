@@ -1,0 +1,82 @@
+// spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"
+import { answerCarried } from "../../../gen/points__census.effect.vibe"
+import type { AcceptedImplementationPredecessor } from "../../score/history.vibe"
+import type { MergedRepository } from "../merged/collection.vibe"
+import { type PreviousImplementationObservation, digestKey, lineKey, previousKey } from "./memo.vibe"
+import type { AcceptedLineProof } from "./native.vibe"
+import { type AcceptedImplementationSource, type AcceptedLineSource, type CurrentAcceptance, acceptedOrdinaryCommitOid, currentAcceptance, implementationShape } from "./sources.vibe"
+
+export type PreviousImplementationMetadata = PreviousImplementationObservation | { readonly kind: "unresolved"; readonly shape: string; readonly headSha: string }
+
+export type Unproved = "unprovable" | "unavailable"
+
+interface EarlierAnswer {
+  readonly id: string
+  readonly repositoryNodeId: string
+  readonly observation: PreviousImplementationMetadata | "unavailable"
+}
+
+export interface ImplementationAnswers {
+  readonly digests: Map<string, string | Unproved>
+  readonly lines: Map<string, AcceptedLineProof | Unproved>
+  readonly earlier: Map<string, EarlierAnswer>
+}
+
+export interface CarriedAnswers {
+  readonly answers: ImplementationAnswers
+  readonly live: ReadonlySet<string>
+}
+
+export function implementationAnswers(): ImplementationAnswers {
+  return { digests: new Map(), lines: new Map(), earlier: new Map() }
+}
+
+function carriedAnswer<T>(carried: CarriedAnswers | undefined, id: string, answer: (answers: ImplementationAnswers) => T | undefined) {
+  if (carried === undefined) return undefined
+  const found = answer(carried.answers)
+  return answerCarried(carried.live.has(id), found !== undefined) ? found : undefined
+}
+
+export function carriedDigest(carried: CarriedAnswers | undefined, repositoryNodeId: string, source: AcceptedImplementationSource) {
+  return carriedAnswer(carried, source.id, ({ digests }) => digests.get(digestKey(repositoryNodeId, source)))
+}
+
+export function carriedLineProof(carried: CarriedAnswers | undefined, repositoryNodeId: string, source: AcceptedLineSource) {
+  return carriedAnswer(carried, source.id, ({ lines }) => lines.get(lineKey(repositoryNodeId, source)))
+}
+
+export function carriedEarlier(carried: CarriedAnswers | undefined, repositoryNodeId: string, prior: AcceptedImplementationPredecessor) {
+  return carriedAnswer(carried, prior.id, ({ earlier }) => earlier.get(previousKey(repositoryNodeId, prior))?.observation)
+}
+
+function shapesOf({ implementationSource, lineSourceShape, outcome }: CurrentAcceptance) {
+  return [
+    ...(implementationSource === undefined ? [] : [implementationShape(implementationSource.changedFiles, outcome.additions, outcome.deletions)]),
+    ...(lineSourceShape === undefined ? [] : [lineSourceShape]),
+  ]
+}
+
+function bearsOn(observation: EarlierAnswer["observation"], shapes: ReadonlySet<string>, oids: ReadonlySet<string>) {
+  if (observation === "unavailable" || observation.kind === "ineligible") return false
+  if (observation.kind === "unresolved") return shapes.has(observation.shape) || oids.has(observation.headSha)
+  const accepted = acceptedOrdinaryCommitOid(observation.source)
+  return (accepted !== undefined && oids.has(accepted)) || (observation.kind === "candidate" && (shapes.has(observation.shape) || oids.has(observation.source.headSha)))
+}
+
+export effect function sampledEvidence(repositories: ReadonlyArray<MergedRepository>, nodes: ReadonlyMap<string, unknown>, answers: ImplementationAnswers, sample: ReadonlySet<string>) {
+  const live = new Set(sample)
+  for (const { preflight, outcomes } of repositories) {
+    const sampled = outcomes.filter(({ id }) => sample.has(id))
+    if (sampled.length === 0) continue
+    const oids = new Set(sampled.flatMap(({ commits }) => (commits ?? []).filter(({ parentCount }) => parentCount === 1).map(({ oid }) => oid)))
+    const acceptances: CurrentAcceptance[] = []
+    for (const outcome of outcomes) {
+      const read: CurrentAcceptance | undefined = currentAcceptance(nodes.get(outcome.id), outcome, "sampled evidence") catch () => undefined
+      if (read !== undefined) acceptances.push(read)
+    }
+    const shapes = new Set(acceptances.filter(({ outcome }) => sample.has(outcome.id)).flatMap(shapesOf))
+    for (const acceptance of acceptances) if (shapesOf(acceptance).some((shape) => shapes.has(shape))) live.add(acceptance.outcome.id)
+    for (const { id, repositoryNodeId, observation } of answers.earlier.values()) if (repositoryNodeId === preflight.id && bearsOn(observation, shapes, oids)) live.add(id)
+  }
+  return live
+}

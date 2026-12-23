@@ -99,7 +99,9 @@ without consuming it, and the next pass retries it (legacy
 `serviceFailureMayRecoverTest`;
 `vetting_acquisition.acquisitionFailureDoesNotConsumeQueueTest`). A service
 failure never produces an incomplete result. Once the publication intent is
-recorded, an interruption leaves the attempt unknown instead.
+recorded, an interruption leaves the attempt unknown instead. A pass whose
+queue refresh fails still scans what is pending and ends unsuccessful, and its
+log names only the timeout or the HTTP status of that call.
 
 ```quint
 type ServiceFailure = ProcessKilled | SourceUnavailable | ReuseLookupFailed | ReadinessUnavailable
@@ -197,7 +199,16 @@ The review plan orders entries risky-first; the adapter maps that permutation
 onto manifest positions, so a batch is the next contiguous range of positions
 and no entry is counted twice. Batch size follows the provider token budget.
 Deterministic checks run over every file and every match goes to contextual
-model review; a match the checks cannot resolve is ambiguous. Executable
+model review; a match the checks cannot resolve is ambiguous, and one that
+both reviewers do not call harmless is uncovered. A document, video or icon
+whose name and complete byte structure agree is listed by digest like an
+image or a font: PDF without a script, launch action, embedded file or
+encryption, MP4, MOV, WebM, ICO and ICNS (operator decision, 22 December
+2026). In the queued
+canonical skill template only, a short list of exact reviewed lines, such as
+the credential file names the session exporter reads to redact them, matches
+no rule; the same line anywhere else and any other line still match (operator
+decision, 22 December 2026). Executable
 content that no check, isolated execution or specialist review covers is
 counted and prevents a pass. Install-time shell helpers are followed through
 ordinary shell syntax: the commands inside substitutions, subshells,
@@ -206,7 +217,8 @@ conditionals, loops and braces are read as if they run, and `cd "$(dirname
 run leaves the directory unknown, so a later local launch stays uncovered;
 `eval`, `case`, `select`, dynamic commands, arithmetic that runs a command
 and unclosed substitutions keep install coverage partial (operator decision,
-23 November 2026).
+23 November 2026) when the script runs by itself; in a script only a person
+starts they are notes.
 
 ```quint
 pure def canReviewBatch(s: Scan, count: int): bool = s.phase == Reviewing and count > 0 and count <= s.inventory - s.reviewed
@@ -263,15 +275,20 @@ inventory; the specialist is Surplus GPT-6.1 Terra, and no other profile
 reviews a scan. A high-risk result, or an ambiguous deterministic match, escalates
 to the specialist review before any clean or malicious decision. A declined
 review is incomplete. A provider outage returns the assessment to the queue.
-A model label never confirms malice. Any primary finding or risk above low
-escalates (`scanNeedsSpecialist` in `workers/verified-policy.ts`). A review
-that reports a high or critical finding or suspects malice is blocking: it
-escalates, and the scan can no longer be clean, whatever the specialist finds
-(`scanProblems` in `backend/vetting/scan-result.ts`, operator decision of
-19 November 2026, development commit `ec2e04a96`). Info, low and medium
-findings are advisory: they escalate and a completed specialist review clears
-them. A verified reviewer gap for content outside the acquired revision is
-advisory too and keeps no scan from being clean.
+A model label never confirms malice. Any primary finding, any deterministic
+match and any risk above low escalates (`scanNeedsSpecialist` in
+`apps/security/src/admission/specialist.ts`). Every finding names its impact:
+deliberate harm, contributor harm, something unverified that runs by itself,
+a bypass of AI safety rules, unsure, or an ordinary product bug. `critical`
+means a stranger could steal users' money or take over a server. A review
+that suspects malice, reports a critical finding or reports any impact other
+than an ordinary product bug is blocking: it escalates, and the scan can no
+longer be clean, whatever the specialist finds (operator decision,
+22 December 2026; it replaces the 19 November 2026 rule under which every
+high finding blocked). Info, low, medium and high product findings are
+advisory: they escalate and a completed specialist review clears them. A
+verified reviewer gap for content outside the acquired revision is advisory
+too and keeps no scan from being clean.
 
 ```quint
 type PrimaryOutcome = PrimaryClean | PrimaryEscalate | PrimaryBlocking | PrimaryDeclined | PrimaryUnavailable
@@ -306,9 +323,9 @@ pure val reasonValues = Set(Ambiguous, HighRisk)
 ### Synthesis decides the repository result and confirmed malice needs trusted evidence
 
 The repository synthesis yields clean only when every entry was reviewed, the
-deterministic checks ran, no executable content is uncovered, the primary
-review completed, every required specialist review completed and neither
-review was blocking. Anything else is incomplete. Malice requires a confirmation with basis
+deterministic checks ran, no executable content or deterministic match is
+uncovered, the primary review completed, every required specialist review
+completed and neither review was blocking. Anything else is incomplete. Malice requires a confirmation with basis
 `reproducible-behavior` or `verified-source-evidence` from the separate
 trusted reviewer outside the guest and model context (`PUBLICATION.md`), and
 an ambiguous or high-risk finding first needs the completed specialist review.
@@ -331,6 +348,61 @@ pure def alwaysMaliceConfirmed(s: Scan): bool =
   s.disposition == DMalicious implies s.confirmation != NoConfirmation and specialistSettled(s)
 pure def alwaysCleanComplete(s: Scan): bool =
   s.disposition == DClean implies (s.reused and s.reuseOrigin.assessment > 0) or cleanEvidence(s)
+```
+
+### A finished scan stops, waits for the operator or passes
+
+Every finished scan has one of three outcomes (operator decision,
+22 December 2026). It stops when a reviewer suspects deliberate harm (theft,
+concealed upload, a drainer, a backdoor, hidden instructions or code that
+lies about what it does), or when installing, building, testing or having a
+coding agent read the contributor instructions would hurt a contributor. It
+waits for the operator when a review did not complete, when a stranger could
+steal users' money or take over a server, when the repository holds content
+the scan could not read, when something unverified runs by itself on install
+or build, when the project is built to bypass AI safety rules, when either
+reviewer is unsure, and when a deterministic match was not called harmless,
+with a reason, by both reviewers. Otherwise it passes: an ordinary product
+bug is recorded and never blocks. A stop outranks everything, and only a pass
+is a clean result. A stop and a wait are both recorded as incomplete with
+their reasons, because only confirmed malice is recorded as malicious; the
+operator's yes is the audited exemption of
+[enforcement](./enforcement.md), never a passed scan. A result recorded
+before this decision carries no outcome and keeps its meaning.
+
+Repository text is untrusted, so a match cannot argue for itself: the
+scanner quotes every occurrence with its context and writes invisible
+characters out. A match in Slop's own template is never sent to a reviewer,
+so no reviewer can clear it. An unpinned download or an unresolved helper in
+a script or a container recipe that only a person starts is a note; the same
+thing in an install hook, a package build script, a Git hook, an editor or
+development-container task, or a script
+that a package build or test command calls is unverified execution.
+
+```quint
+type OutcomeKind = OutcomeStop | OutcomeDecide | OutcomePass
+type OutcomeFacts = { suspectedMalice: bool, contributorHarm: bool, incompleteReview: bool, criticalFinding: bool,
+  unreadContent: bool, unverifiedExecution: bool, safetyBypass: bool, unsure: bool, unclearedMatch: bool }
+pure def stops(facts: OutcomeFacts): bool = facts.suspectedMalice or facts.contributorHarm
+pure def needsOperator(facts: OutcomeFacts): bool =
+  facts.incompleteReview or facts.criticalFinding or facts.unreadContent or facts.unverifiedExecution or
+  facts.safetyBypass or facts.unsure or facts.unclearedMatch
+pure def scanOutcome(facts: OutcomeFacts): OutcomeKind =
+  if (stops(facts)) OutcomeStop else if (needsOperator(facts)) OutcomeDecide else OutcomePass
+pure def matchCleared(primaryHarmless: bool, specialistHarmless: bool, slopTemplate: bool): bool =
+  primaryHarmless and specialistHarmless and not(slopTemplate)
+pure def lawSuspicionAlwaysStops(facts: OutcomeFacts): bool = stops(facts) implies scanOutcome(facts) == OutcomeStop
+pure def lawPassHasNoOpenFact(facts: OutcomeFacts): bool =
+  scanOutcome(facts) == OutcomePass iff (not(stops(facts)) and not(needsOperator(facts)))
+pure def lawOneReviewerNeverClears(primaryHarmless: bool, specialistHarmless: bool, slopTemplate: bool): bool =
+  not(primaryHarmless and specialistHarmless) implies not(matchCleared(primaryHarmless, specialistHarmless, slopTemplate))
+pure val noOpenFact: OutcomeFacts = { suspectedMalice: false, contributorHarm: false, incompleteReview: false,
+  criticalFinding: false, unreadContent: false, unverifiedExecution: false, safetyBypass: false, unsure: false,
+  unclearedMatch: false }
+pure val factsValues = Set(noOpenFact, { ...noOpenFact, suspectedMalice: true }, { ...noOpenFact, contributorHarm: true },
+  { ...noOpenFact, incompleteReview: true }, { ...noOpenFact, criticalFinding: true }, { ...noOpenFact, unreadContent: true },
+  { ...noOpenFact, unverifiedExecution: true }, { ...noOpenFact, safetyBypass: true }, { ...noOpenFact, unsure: true },
+  { ...noOpenFact, unclearedMatch: true }, { ...noOpenFact, suspectedMalice: true, unsure: true })
 ```
 
 ### A reused clean result cites one original clean scan of the same repository and commit

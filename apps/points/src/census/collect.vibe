@@ -227,7 +227,6 @@ export effect function censusPass<E, R>(input: CensusInput, source: CensusSource
 }
 
 export interface Relisting {
-  readonly dirty: DirtyList
   reset(kind: ItemKind): void
 }
 
@@ -254,7 +253,6 @@ effect function relistedPass<E, R>(input: CensusInput, source: CensusSource<E, R
   for (let start = 0; start < listed.length; start += graphqlPageSize) {
     for (const entry of try source.hydrate(listed.slice(start, start + graphqlPageSize))) if (entry.facts.kind === source.kind) hydrated.set(entry.nodeId, entry)
   }
-  for (const reference of listed) relisting.dirty.add(reference.nodeId, `open ${source.label} of ${input.projectId} changed while listing`)
   const kept = listed.filter((reference) => hydrated.has(reference.nodeId))
   const recorded: CensusSource<never, never> = {
     label: source.label,

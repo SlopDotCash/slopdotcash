@@ -569,6 +569,12 @@ function editSets(evidence: Evidence) {
   return { edits, manifests }
 }
 
+export function editsReappear(original: Evidence, accepted: Evidence) {
+  const { edits, manifests } = editSets(original)
+  const reappearing = editSets(accepted)
+  return [...edits].some((edit) => reappearing.edits.has(edit)) || [...manifests].some((manifest) => reappearing.manifests.has(manifest))
+}
+
 function carriedByIntegration(integrations: ReadonlyArray<Integration>, sha: string, edit: string | null, manifest: string | null) {
   return integrations.some(({ source: { evidence: accepted } }) =>
     accepted.commitAttribution.some((retained) => {

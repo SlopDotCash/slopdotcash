@@ -111,7 +111,10 @@ a verified merged pull request in the repository, is not limited, but
 their reviews still occupy slots. The merge history is GitHub's search of
 merged pull requests by this author in this repository, read through the
 installation token by the shell, and it must name this unit's repository
-and author. A skipped routing decision is not limited. A failed review frees its slot unless a close attempt remains
+and author. A skipped routing decision is not limited. The cap never skips the
+submission fee: an outside pull request held back by it is still asked the
+fee of a project that has it on, and the review records the unpaid fee as
+its reason (operator decision, 16 December 2026). A failed review frees its slot unless a close attempt remains
 pending. An expired claim frees its slot unless a close attempt remains
 pending. A definitive close refusal frees it. Elapsed time never frees a
 pending close. The author-slot clock stays positive, so every recorded

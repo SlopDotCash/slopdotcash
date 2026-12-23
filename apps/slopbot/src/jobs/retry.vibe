@@ -2,7 +2,7 @@
 import type { QueueMessage } from "@repo/platform/bindings"
 import type { Redelivery } from "@repo/platform/worker"
 import { type HandlerResult, maxDeliveries, retryDelay } from "../../gen/slopbot__jobQueue.effect.vibe"
-import { type Job, decodeJob } from "./job.vibe"
+import { type QueuedJob, decodeJob } from "./job.vibe"
 
 export const maxRetries = maxDeliveries - 1
 
@@ -30,7 +30,7 @@ effect function outcomeOf<E, R>(handled: Handled!E!R) {
   return Exit.isSuccess(outcome) ? settledAs(outcome.value) : failedWith(Cause.squash(outcome.cause))
 }
 
-export effect function settle<E, R>(message: QueueMessage, handle: (job: Job) => Handled!E!R) {
+export effect function settle<E, R>(message: QueueMessage, handle: (job: QueuedJob) => Handled!E!R) {
   const job = decodeJob(message.body) catch () => undefined
   const redelivered = job?.kind === "value" && message.attempts > 1
   const settled = job === undefined ? failedWith(undefined) : redelivered ? settledAs("Done") : try outcomeOf(handle(job))

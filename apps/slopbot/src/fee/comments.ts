@@ -127,7 +127,7 @@ export function feeNeededComment(facts: CommentFacts): string {
   return [
     feeMarker,
     "**Submission fee needed before Slopbot reviews this pull request**",
-    `This project asks outside contributors for a refundable submission fee: **${amount} ${stableNames(facts.ways)}**${slop ? ", or SLOP at half that price" : ""}. Slopbot's review is free and starts once a deposit for this pull request is seen. ${facts.closes === true ? `If the fee is still unpaid ${unpaidCloseSeconds / 3600} hours after this comment, Slopbot closes this pull request; to go on after that, ask a maintainer to reopen it first, then pay. A maintainer can review and merge it without the fee.` : "Slopbot never closes a pull request for an unpaid fee, and a maintainer can review and merge this one without it."}`,
+    `This project asks outside contributors for a refundable submission fee: **${amount} ${stableNames(facts.ways)}**${slop ? ", or SLOP at half that price" : ""}. Slopbot's review is free and starts once a deposit for this pull request is seen. ${facts.closes === true ? `If the fee is still unpaid ${unpaidCloseSeconds / 3600} hour${unpaidCloseSeconds === 3600 ? "" : "s"} after this comment, Slopbot closes this pull request; to go on after that, ask a maintainer to reopen it first, then pay. A maintainer can review and merge it without the fee.` : "Slopbot never closes a pull request for an unpaid fee, and a maintainer can review and merge this one without it."}`,
     "**What happens to a deposit**",
     [...outcomeRules(facts.ways), "- A deposit that names another item, token or destination, or a lower amount than listed here, does not count and goes back."].join("\n"),
     "**How to pay**",

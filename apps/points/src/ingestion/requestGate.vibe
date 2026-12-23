@@ -1,0 +1,70 @@
+// spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"
+export type Transmission = "graphql" | "rest"
+export type Limit = "secondary" | "discussion" | "primaryRest"
+
+export const firstNarrowMs = 600_000
+
+interface Admission {
+  readonly alone: boolean
+}
+
+export function requestGate(fits: (others: number) => boolean) {
+  const active = { graphql: 0, rest: 0 }
+  const held = { graphql: 0, rest: 0 }
+  let secondaryHeld = 0
+  let narrowMs = 0
+  let narrowUntil = 0
+  let waiting: Deferred.Deferred<void>[] = []
+
+  function admission(kind: Transmission, turn: Deferred.Deferred<void>, now: number): Admission | undefined {
+    const crowded = now < narrowUntil && active.graphql + active.rest > 0
+    if (held[kind] > 0 || crowded || (kind === "graphql" && active.graphql > 0 && !fits(active.graphql))) {
+      waiting.push(turn)
+      return undefined
+    }
+    active[kind] += 1
+    return { alone: active[kind] === 1 }
+  }
+
+  effect function enter(kind: Transmission) {
+    while (true) {
+      const turn = try Deferred.make<void>()
+      const admitted = admission(kind, turn, try Clock.currentTimeMillis)
+      if (admitted !== undefined) return admitted
+      try Deferred.await(turn)
+    }
+  }
+
+  effect function wake() {
+    const turns = waiting
+    waiting = []
+    for (const turn of turns) try Deferred.succeed(turn, undefined)
+  }
+
+  function leave(kind: Transmission) {
+    return effect {
+      active[kind] -= 1
+      try wake()
+    }
+  }
+
+  return {
+    during: <A, E, R>(kind: Transmission, use: (admitted: Admission) => A!E!R): A!E!R => Effect.acquireUseRelease(enter(kind), use, () => leave(kind)),
+    joined: <A, E, R>(use: A!E!R): A!E!R => Effect.acquireUseRelease(Effect.sync(() => { active.graphql += 1 }), () => use, () => leave("graphql")),
+    holding: <A, E, R>(limit: Limit, use: A!E!R): A!E!R => Effect.acquireUseRelease(Effect.sync(() => {
+      held.rest += 1
+      if (limit !== "primaryRest") held.graphql += 1
+      if (limit !== "secondary") return
+      if (secondaryHeld === 0) narrowMs = narrowMs === 0 ? firstNarrowMs : narrowMs * 2
+      secondaryHeld += 1
+    }), () => use, () => effect {
+      held.rest -= 1
+      if (limit !== "primaryRest") held.graphql -= 1
+      if (limit === "secondary") {
+        secondaryHeld -= 1
+        narrowUntil = (try Clock.currentTimeMillis) + narrowMs
+      }
+      try wake()
+    }),
+  }
+}

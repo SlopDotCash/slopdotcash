@@ -149,6 +149,7 @@ export interface MergedPull extends AcceptanceMarkers {
   readonly url: string
   readonly title: string
   readonly body?: string
+  readonly bodyEditedAt?: string | null | undefined
   readonly mergedAt: string
   readonly author: Actor | null
   readonly headRefOid: string
@@ -392,6 +393,7 @@ export type ReviewExclusionReason =
   | "unchanged-outcome"
   | "pull-request-review-awarded"
   | "review-credit-reviewer-limit"
+  | "review-credit-author-limit"
   | "review-credit-zero-share"
   | "review-credit-outside-window"
   | "review-credit-before-policy"

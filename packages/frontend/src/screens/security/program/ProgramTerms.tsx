@@ -1,4 +1,5 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/routineDecisions.md, "Story: Decide routine reports with an audit record and leave the rest to the owner"; spec/security/program.md, "Receipt terms come only from the open published revision"
+import { pledgedBountyText } from "../../../../gen/frontend__projections.ts";
 import { CopyButton, cn, ExternalLink, focusRing, Status, target } from "@repo/ui";
 import { SECURITY_ROUTINE_DECISION_NOTICE, splitLabels } from "@repo/security/client";
 import { ChevronDown } from "lucide-react";
@@ -69,7 +70,7 @@ export function AwardTerms({ terms }: { terms: ProgramTerms }) {
         </Fact>
         <Fact term="Funding">
           {terms.funding.state === "pledged" ? (
-            <Status presentation={{ tone: "Caution", icon: "Clock", label: "Pledged" }} />
+            <Status presentation={{ tone: "Caution", icon: "Clock", label: pledgedBountyText }} />
           ) : (
             <>
               <Status presentation={{ tone: "Positive", icon: "Check", label: `Verified ${utc(terms.funding.verifiedAt)}` }} /> {terms.funding.evidence}

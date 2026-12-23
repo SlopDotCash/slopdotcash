@@ -454,7 +454,9 @@ snapshot's value coverage, in phase `Assessed` (a reassessment), `Ratified`
 (a ratification) or `LegacyScored` (the legacy v2 score of a later
 snapshot). An assessed or ratified score carries the value decision
 `value:<record digest>`; a legacy score carries no decision. A provisional
-minimum never replaces a recorded value. Only a current unit is rescored:
+minimum never replaces a recorded value; an award for work
+accepted from 1 December 2026 that names its value decision is assessed, not
+such a minimum, so it does (operator decision, 23 December 2026). Only a current unit is rescored:
 a unit a joint unit superseded stays zero. The new value is divided between
 the unit's existing recipients. A frozen reward period refuses the change.
 
@@ -1077,11 +1079,16 @@ batch is stored, so a correction applied over a `full` or `delta` head is
 never recorded as strict and reaches a payout only with the next strict
 collection. Every reader that feeds money or a payout decision
 takes the newest `strict` batch and only the revisions inside that batch's
-prefix: the closed-month ledger, the closeout ledger, a complete prize or
-event window, and the closeout and October guards. A newer `full` or `delta`
-batch and the revisions it appended never reach them, so a month with only a
-non-strict batch after its end has no closed ledger and waits. The site's
-display readers keep the newest batch of any mode.
+prefix: the closeout and October guards and the closeout ledger. A newer
+`full` or `delta` batch and the revisions it appended never reach them.
+Operator decision, 20 December 2026: the closed-month ledger is an exception.
+Operator decision, 21 December 2026 (Drew): so is every finished split-prize
+window, event pool windows included, which reads exactly as the closed-month
+ledger does. Each takes the newest batch of any mode once a full read made
+after the month or window ended stands behind it
+("A full snapshot records which repositories it read in full"), and the newest
+`strict` batch otherwise. The site's display readers keep the newest batch of
+any mode.
 
 ```quint
 type BatchMode = StrictBatch | FullBatch | DeltaBatch
@@ -1103,12 +1110,12 @@ and a complete prize or event window are only as good as that reading. A
 snapshot a `strict` collection produced adds one range for each of its
 repositories, exactly as before modes existed, so a history of strict
 snapshots alone is the same journal, byte for byte. A snapshot a `full` or
-`delta` collection produced adds no repository range. It adds a single
+`delta` collection produced adds no repository range. It adds one
 entry whose repository is the marker `_collection/full` or
 `_collection/delta`, with the snapshot's window and digest. The marker
-records that the snapshot was applied, so it is never applied twice, and it
-is the only growth of the list a non-strict run causes: one entry a run,
-where a strict run adds one for each repository it collected. No registered
+records that the snapshot was applied, so it is never applied twice. It is the
+only growth of the list a `delta` run causes; a `full` run also adds the
+entries of the next rule. No registered
 repository can carry a marker's name, because a GitHub owner name never
 starts with an underscore, and every reader that decides whether a
 repository is covered leaves the markers out. Days that only non-strict
@@ -1157,6 +1164,34 @@ pure def lawNonStrictSnapshotCoversNoRepository(mode: BatchMode): bool =
   mode != StrictBatch implies
     (coverageRepositories(mode, coverageSample).length() == 1 and
      coverageRepositories(mode, coverageSample).every(r => not(coverageCounts(r))))
+```
+
+### A full snapshot records which repositories it read in full
+
+Operator decision, 20 December 2026: after its marker, a `full` snapshot adds
+one entry for each repository it collected, named `_full.` followed
+by the repository, with the snapshot's window and digest. Only the closed-month
+ledger and a prize window read these entries (spec/settlement/monthly.md, "A
+month is proposed only from a full read made after it ended, or from a strict
+batch"; spec/settlement/prizePots.md, "A list is written only once the window
+is over and its data is complete"); no other reader counts them, because a GitHub owner name never starts with an underscore. An
+entry stands for a whole month when its window starts no later than the
+month's first counted moment and ends no earlier than the month's end, so it
+was read after the month ended. It stops standing when a later `full` snapshot
+read days of the month without that repository. A later `delta` never undoes
+it: a delta reads again whatever changed or was left out since its own base, and
+its batch carries its own list of what is still left out.
+
+```quint
+pure val fullReadPrefix = "_full."
+pure def recordsFullReads(mode: BatchMode): bool = mode == FullBatch
+pure def lawOnlyAFullSnapshotRecordsFullReads(mode: BatchMode): bool = recordsFullReads(mode) == (mode == FullBatch)
+pure def fullReadStands(startsBy: bool, endsAfter: bool, laterFullWithoutIt: bool): bool =
+  startsBy and endsAfter and not(laterFullWithoutIt)
+pure def lawAReadBeforeTheMonthEndedNeverStands(startsBy: bool, laterFullWithoutIt: bool): bool =
+  not(fullReadStands(startsBy, false, laterFullWithoutIt))
+pure def lawALaterFullReadWithoutTheRepositoryUndoesIt(startsBy: bool, endsAfter: bool): bool =
+  not(fullReadStands(startsBy, endsAfter, true))
 ```
 
 ### An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal

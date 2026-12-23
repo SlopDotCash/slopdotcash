@@ -2,7 +2,7 @@
 import { expect } from "vitest";
 import { commands } from "vitest/browser";
 import { loginPath } from "../../../src/platform/environment.ts";
-import type { Bucket, Diagnostics, InstallationSetup, LeaderboardTransport, Method, Op, Permission, RepositorySetup, Result, Role, Roles, Target, Upload, VaultPurpose, WalletSetup } from "./protocol.ts";
+import type { Bucket, CardService, Diagnostics, InstallationSetup, LeaderboardTransport, Method, Op, Permission, RepositorySetup, Result, Role, Roles, Target, Upload, VaultPurpose, WalletSetup } from "./protocol.ts";
 
 export const origin = "https://slop.cash";
 const journeyMs = 30_000;
@@ -31,6 +31,9 @@ export const site = {
   vault: ({ projectId, purpose = "ordinary", ...protocol }: { readonly projectId: string; readonly purpose?: VaultPurpose; readonly walletAuthorization?: "automatic-v1" }) => ask({ kind: "vault", projectId, purpose, ...protocol }),
   backendRpc: (enabled = true) => ask({ kind: "backendRpc", enabled }),
   bindPayout: (githubId: string, vault: string) => ask({ kind: "bindPayout", githubId, vault }),
+  cards: (service: CardService) => ask({ kind: "cards", service }),
+  finishCard: (fingerprint: string) => ask({ kind: "finishCard", fingerprint }),
+  picture: (path: string) => ask({ kind: "picture", path }),
   finalize: (chainId = 8453) => ask({ kind: "finalize", chainId }),
   branch: (repository: string, name: string, files: Readonly<Record<string, string | null>> = {}) => ask({ kind: "branch", repository, name, files }),
   github: (login: string) => ask({ kind: "github", login }),

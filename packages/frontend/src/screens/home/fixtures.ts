@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"
+// spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"
 import { toAmount } from "@repo/settlement/kernels/amounts";
 import type { PoolFacts } from "../../../gen/frontend__projections.ts";
 import type { ListedProject, Shown } from "./listing.ts";
@@ -92,22 +92,19 @@ export const community: ListedProject[] = Array.from({ length: 4 }, (_, index) =
   reward: { kind: "monthly-pool", monthlyCapMinor: 0n, monthlyCapDisplay: "0 USDC" },
 }));
 
-const promisedMonth: PoolFacts = { ...pointsOnly, amount: toAmount(250_000_000n) };
+const unfundedMonth: PoolFacts = { ...pointsOnly, amount: toAmount(250_000_000n) };
 
-export const promised: ListedProject = {
+const unfundedPool: ListedProject = {
   ...pool,
   listingTier: "community",
-  id: "promised-pool",
-  slug: "promised-pool",
-  name: "Promised Pool",
-  funding: promisedMonth,
-  promise: { pool: promisedMonth, honorSystem: true, vaultUnread: false },
+  id: "unfunded-pool",
+  slug: "unfunded-pool",
+  name: "Unfunded Pool",
+  funding: unfundedMonth,
   reward: { ...pool.reward, monthlyCapMinor: 250_000_000n, monthlyCapDisplay: "250 USDC" },
 };
 
-export const unverified: ListedProject = { ...promised, id: "unverified-pool", slug: "unverified-pool", name: "Unverified Pool", promise: { pool: promisedMonth, honorSystem: true, vaultUnread: true } };
-
-export const configured: ListedProject = { ...promised, id: "configured-pool", slug: "configured-pool", name: "Configured Pool", promise: { pool: promisedMonth, honorSystem: false, vaultUnread: false } };
+export const configured: ListedProject = { ...unfundedPool, id: "configured-pool", slug: "configured-pool", name: "Configured Pool" };
 
 export const held: ListedProject = { ...pool, id: "held-pool", slug: "held-pool", name: "Held Pool", held: true };
 
@@ -129,7 +126,7 @@ export const reviewed: ListedProject = {
   reward: { ...pool.reward, reviewBudget: { committedMinor: 300_000_000n, fundingState: "committed", monthlyCapDisplay: "$500" } },
 };
 
-export const listed: ReadonlyArray<ListedProject> = [prize, bounty, ...community, tokenPool, pool, promised, unverified, configured, reviewed, held, longDescription];
+export const listed: ReadonlyArray<ListedProject> = [prize, bounty, ...community, tokenPool, pool, configured, reviewed, held, longDescription];
 
 export const current = <T>(value: T): Shown<T> => ({ status: "Current", value });
 

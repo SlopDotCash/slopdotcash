@@ -528,7 +528,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     const filesDecember14 = ["docs/migration.md", "apps/points/src/collect/memo/memo.vibe", "apps/operations/test/operations-evidence.test.vibe", "apps/operations/src/release/evidence/agentClients.vibe"]
     const both = ["slop-skill", "contributor-skill"] as const
     served.revision = liveDecember14
-    const differentRelease = try gate(head)
+    const skippedDecember14 = try gate(head)
     try Effect.try(() => assert.deepStrictEqual([
       coveredByDecember14(liveDecember14, parentDecember14, both, filesDecember14, memoDecember14),
       coveredByDecember14(liveDecember14, "69bf4ec8056d4d6dfcfba8e920e32b56b372226d", both, filesDecember14, memoDecember14),
@@ -543,8 +543,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       coveredByDecember14(liveDecember14, parentDecember14, both, filesDecember14.slice(1), memoDecember14),
       coveredByDecember14(liveDecember14, parentDecember14, both, [...filesDecember14.slice(1), "README.md"], memoDecember14),
       coveredByDecember14(liveDecember14, parentDecember14, both, [...filesDecember14, "skills/slop/SKILL.md"], memoDecember14),
-      differentRelease,
-    ], [true, false, false, false, false, false, false, false, false, false, false, false, false, "the agent-client records must be a non-empty regular file within 1 MiB"]))
+      skippedDecember14,
+    ], [true, false, false, false, false, false, false, false, false, false, false, false, false, "ok"]))
     served.revision = head
     const nothingChanged = try gate(unrelated)
     const dependencyChanged = try gate(dependencyOnly)

@@ -1,0 +1,121 @@
+// spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"
+import { millisOf } from "@repo/platform/clock"
+import { type Budget, availableCost, budgetDecision, maxGenerationCost, rateLimitReserve } from "../../gen/points__census.effect.vibe"
+import { Transport } from "./transport.vibe"
+
+export const gatewayFailureCharge = 200
+
+export interface RateLimitSnapshot {
+  readonly cost: number
+  readonly consumedDuringRun: number
+  readonly limit: number
+  readonly remaining: number
+  readonly resetAt: string
+}
+
+export error GraphqlFailed { message: string; goneNodeId?: string }
+export error BudgetExceeded { message: string }
+
+export interface BudgetWindowOptions {
+  readonly sleeping: (millis: number) => void!!
+  readonly onBudgetWait: (message: string) => void!!
+}
+
+export function budgetWindow({ sleeping, onBudgetWait }: BudgetWindowOptions) {
+  let rateLimit: RateLimitSnapshot | undefined = undefined
+  let consumedCost = 0
+  let windowConsumedCost = 0
+  let startingRemaining: number | undefined = undefined
+  let waitedResetAt: number | undefined = undefined
+  let accountedReplies = 0
+  let unreportedCharge = 0
+  let failures = 0
+
+  function effectiveMaxGenerationCost() {
+    return rateLimit === undefined ? maxGenerationCost : Math.min(maxGenerationCost, Math.max(0, rateLimit.limit - rateLimitReserve))
+  }
+
+  function budgetOf(current: RateLimitSnapshot): Budget {
+    return {
+      windowSpent: windowConsumedCost,
+      windowDrain: startingRemaining === undefined ? 0 : startingRemaining - current.remaining,
+      remaining: current.remaining,
+      waitedForReset: waitedResetAt !== undefined && waitedResetAt === millisOf(current.resetAt),
+    }
+  }
+
+  effect function ensureBudget(requiredCost: number) {
+    if (!Number.isInteger(requiredCost) || requiredCost < 0) throw new GraphqlFailed({ message: "requiredCost must be a non-negative integer" })
+    const current = rateLimit
+    if (current === undefined) return
+    const resetAt = millisOf(current.resetAt)
+    const budget = budgetOf(current)
+    const summary = `${windowConsumedCost}/${effectiveMaxGenerationCost()} points consumed in the current window, ${current.remaining} remaining; reserve ${rateLimitReserve}`
+    const decision = budgetDecision(budget, requiredCost)
+    if (decision === "SpendNow") return
+    if (decision === "StopCollection") {
+      throw new BudgetExceeded({ message: budget.waitedForReset ? `GitHub GraphQL safety budget exceeded after waiting for the reset at ${current.resetAt} (${summary})` : `Required GitHub GraphQL cost ${requiredCost} exceeds the safe per-window budget ${maxGenerationCost}` })
+    }
+    if (!Number.isFinite(resetAt)) throw new GraphqlFailed({ message: "GitHub GraphQL returned an invalid rate-limit resetAt" })
+    const now = try Clock.currentTimeMillis
+    const waitMs = Math.max(0, resetAt - now + 1_000)
+    waitedResetAt = resetAt
+    try onBudgetWait(`waiting ${waitMs} ms for the GitHub GraphQL budget reset at ${current.resetAt}; required ${requiredCost} points (${summary})`)
+    const transport = try Transport
+    transport.sleptMs += waitMs
+    try sleeping(waitMs)
+    if (rateLimit !== undefined && millisOf(rateLimit.resetAt) > resetAt) return
+    windowConsumedCost = 0
+    startingRemaining = undefined
+    unreportedCharge = 0
+    rateLimit = { ...current, cost: 0, consumedDuringRun: consumedCost, remaining: current.limit }
+  }
+
+  effect function accounted(reported: Omit<RateLimitSnapshot, "consumedDuringRun">, label: string, sent: Sent) {
+    const previous = rateLimit
+    const overtaken = accountedReplies !== sent.accountedReplies
+    accountedReplies += 1
+    if (failures === sent.failures) unreportedCharge = 0
+    consumedCost += reported.cost
+    const resetAt = millisOf(reported.resetAt)
+    const previousResetAt = previous === undefined ? Number.NaN : millisOf(previous.resetAt)
+    if (overtaken && previous !== undefined && resetAt < previousResetAt) {
+      rateLimit = { ...previous, consumedDuringRun: consumedCost }
+      return
+    }
+    if (Number.isFinite(resetAt) && Number.isFinite(previousResetAt) && resetAt !== previousResetAt) {
+      windowConsumedCost = 0
+      startingRemaining = undefined
+      waitedResetAt = undefined
+    }
+    const before = reported.remaining + reported.cost
+    startingRemaining = startingRemaining === undefined ? before : overtaken ? Math.max(startingRemaining, before) : startingRemaining
+    windowConsumedCost += reported.cost
+    const remaining = overtaken && previous !== undefined && resetAt === previousResetAt ? Math.min(previous.remaining, reported.remaining) : reported.remaining
+    rateLimit = { ...reported, remaining, consumedDuringRun: consumedCost }
+    const effective = effectiveMaxGenerationCost()
+    if (windowConsumedCost > effective) throw new BudgetExceeded({ message: `${label} safety budget exceeded (${windowConsumedCost}/${effective} points consumed in the current window, ${remaining} remaining; reserve ${rateLimitReserve})` })
+  }
+
+  return {
+    ensureBudget,
+    accounted,
+    sent: (): Sent => ({ accountedReplies, failures }),
+    failed: () => {
+      failures += 1
+      unreportedCharge += gatewayFailureCharge
+    },
+    budget: () => rateLimit === undefined ? undefined : budgetOf(rateLimit),
+    available: () => rateLimit === undefined ? 0 : availableCost(budgetOf(rateLimit)),
+    fitsBeside: (others: number) => rateLimit !== undefined && budgetDecision(budgetOf(rateLimit), 1 + others * gatewayFailureCharge + unreportedCharge) === "SpendNow",
+    rateLimit: () => effect {
+      if (rateLimit === undefined) throw new GraphqlFailed({ message: "GitHub rate-limit metadata was not loaded" })
+      return rateLimit
+    },
+  }
+}
+
+interface Sent {
+  readonly accountedReplies: number
+  readonly failures: number
+}

@@ -2,7 +2,7 @@
 import { sha256Hex, utf8 } from "@repo/platform/crypto"
 import { type Part, type PartsManifest, type ReadPart, accepted } from "../../../gen/points__ingestion.effect.vibe"
 
-export const maxSnapshotBytes = 64 * 1024 * 1024
+export const maxSnapshotBytes = 256 * 1024 * 1024
 export const maxPartBytes = 8 * 1024 * 1024
 export const maxFileBytes = 25 * 1024 * 1024
 export const maxIndexBytes = 64 * 1024

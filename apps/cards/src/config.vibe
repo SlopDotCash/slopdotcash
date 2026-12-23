@@ -1,0 +1,69 @@
+// spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"
+import { type CardMode, repositoryServed } from "../gen/slopbot__cardGate.effect.vibe"
+import { type KeyKind, type Money, type Readiness, moneyOf, readiness } from "../gen/cards__charges.effect.vibe"
+
+export interface CardVars {
+  readonly CARD_MODE?: string
+  readonly CARD_PILOT_REPOSITORIES?: string
+  readonly CARD_RETURN_ORIGIN?: string
+  readonly STRIPE_API_KEY?: string
+  readonly STRIPE_WEBHOOK_SECRET?: string
+}
+
+export type PaidMode = "test" | "live"
+
+export service CardSettings {
+  readonly mode: CardMode
+  readonly paid: PaidMode | undefined
+  readonly readiness: Readiness
+  readonly repositories: ReadonlyArray<number>
+  readonly returnOrigin: string
+  readonly apiKey: Redacted.Redacted<string>
+  readonly webhookSecret: Redacted.Redacted<string>
+}
+
+export error CardServiceMisconfigured { message: string }
+
+const modes: ReadonlyMap<string | undefined, CardMode> = new Map([["live", "CardLive"], ["test", "CardTest"], ["record", "CardRecord"], ["paused", "CardPaused"]])
+const paidModes: Readonly<Record<Money, PaidMode | undefined>> = { LiveMoney: "live", TestMoney: "test", NoMoney: undefined }
+
+export function cardModeOf(value: string | undefined): CardMode {
+  return modes.get(value) ?? "CardOff"
+}
+
+export function keyKindOf(key: string): KeyKind {
+  if (key === "") return "NoKey"
+  if (/^(?:sk|rk)_test_[A-Za-z0-9]+$/u.test(key)) return "TestKey"
+  return /^(?:sk|rk)_live_[A-Za-z0-9]+$/u.test(key) ? "LiveKey" : "OtherKey"
+}
+
+function repositoriesOf(text: string) {
+  const parts = text.split(",").map((part) => part.trim()).filter((part) => part !== "")
+  return parts.every((part) => /^[1-9][0-9]{0,15}$/u.test(part) && Number.isSafeInteger(Number(part))) ? [...new Set(parts.map(Number))] : undefined
+}
+
+export function cardSettings(vars: CardVars) {
+  const mode = cardModeOf(vars.CARD_MODE)
+  const key = vars.STRIPE_API_KEY ?? ""
+  const secret = vars.STRIPE_WEBHOOK_SECRET ?? ""
+  const repositories = repositoriesOf(vars.CARD_PILOT_REPOSITORIES ?? "")
+  const returnOrigin = vars.CARD_RETURN_ORIGIN ?? ""
+  const originReadable = /^https:\/\/[a-z0-9.-]+$/u.test(returnOrigin)
+  return Layer.succeed(CardSettings, {
+    mode,
+    paid: paidModes[moneyOf(mode, keyKindOf(key))],
+    readiness: readiness(mode, keyKindOf(key), secret !== "", repositories !== undefined && originReadable, repositories?.length ?? 0),
+    repositories: repositories ?? [],
+    returnOrigin,
+    apiKey: Redacted.make(key),
+    webhookSecret: Redacted.make(secret),
+  })
+}
+
+export function allows(settings: typeof CardSettings.Service, repositoryId: number) {
+  return repositoryServed(settings.mode, settings.repositories.length, settings.repositories.includes(repositoryId))
+}
+
+export function misconfigured() {
+  return new CardServiceMisconfigured({ message: "CARD_MODE, CARD_PILOT_REPOSITORIES, CARD_RETURN_ORIGIN and the Stripe secrets do not agree" })
+}

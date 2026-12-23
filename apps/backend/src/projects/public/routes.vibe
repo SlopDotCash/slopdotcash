@@ -2,7 +2,7 @@
 import { sha256Hex } from "@repo/platform/crypto"
 import { handleRaw, json } from "@repo/platform/http"
 import { type Cache, cacheControl } from "@repo/platform/route"
-import { publicProject, publicProjects, publicRevisions, revisionReceipt } from "../../client/projects.vibe"
+import { type FundingSource, publicProject, publicProjects, publicRevisions, revisionReceipt } from "../../client/projects.vibe"
 import { getProjectRevisionsByIdByRevision, getProjects, getProjectsById } from "../../client/refusals.vibe"
 import { PublicSecurity } from "@repo/ports/security"
 import { publicReadOf, publicRestrictions, restrictedMessage, restrictionOf, skillsPublished, sourceOf, standing } from "../../listing/view.vibe"
@@ -22,6 +22,15 @@ interface Refusal {
 const projectId = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u
 const revisionNumber = /^[1-9][0-9]{0,8}$/u
 const contract = { "x-slop-project-api-contract": getProjects.notFound.headers["x-slop-project-api-contract"] }
+
+function fundingSource(id: string): FundingSource {
+  return {
+    note: "The legacy fields below do not say whether a month is funded or whether payments are on. Read the project vault instead.",
+    legacyFields: ["reward.fundingState", "reward.committedMinor", "reward.paymentMode", "funding.mode", "funding.disclosure"],
+    poolFunding: "/api/v1/pool-funding",
+    vault: `/api/v1/payments/projects/${id}/vault`,
+  }
+}
 
 function published(body: unknown, cache: Cache) {
   return json(body, 200, { ...contract, "cache-control": cacheControl(cache) })
@@ -60,6 +69,7 @@ effect function readProject(id: string) {
   const vetting = try (try PublicSecurity).vetting({ projectId: id, revision: project.revision })
   return published({
     schemaVersion: "1",
+    fundingSource: fundingSource(id),
     project: try manifestJson(project.manifest, `project ${id}`),
     revision: project.revision,
     manifestSha256: project.manifestSha256,

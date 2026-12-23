@@ -175,7 +175,16 @@ states no pull request state stays a candidate. A delivery whose payload
 states that its pull request was closed without a merge while it still
 carries `slopbot:fee-needed` and not `slopbot:fee-paid` is not a value
 candidate either: a pull request whose submission fee was never paid is
-never sized (operator decision, 14 December 2026).
+never sized (operator decision, 14 December 2026). A payload that states
+its pull request is merged also lists the pull request for the value queue's
+[merged-first order](./valueRequests.md#merged-pull-requests-are-the-first-never-started-requests-of-a-run),
+in the same write as its request (operator decision, 21 December 2026).
+Only a standout is a value candidate: a delivery whose payload states that
+its pull request is merged and changes at least 300 lines, added and deleted
+together. Every other accepted merge is worth the
+[standard size](../points/allocation.md) as it lands and never waits for a
+size, a delivery that states no line counts asks for none, and a pull request
+closed without a merge is not sized (operator decision, 23 December 2026).
 The guarded write compares installation, repository ID, owner/name and PR
 number for the same delivery. It independently rechecks registration. A
 paused, flagged or quarantined project can queue security-only review.
@@ -184,6 +193,9 @@ reopen for reversal only. Registration lookup errors are recoverable
 failures. An absent job may finish as ignored or valuation pending.
 
 ```quint
+pure val standoutLines = 300
+type SizedPull = { merged: bool, changedLines: int }
+pure def standout(pull: SizedPull): bool = pull.merged and pull.changedLines >= standoutLines
 pure def validValue(v: ValueSource): bool = v.installation > 0 and v.repository > 0 and v.pull > 0
   and v.owner != "" and v.repo != ""
 pure def canInspectValue(w: Webhook, requestId: int): bool = request(w, requestId).phase == InspectValue
@@ -243,6 +255,95 @@ pure def lawDelayIsZeroOrOneMinute(evidenceSwitch: bool, job: JobKind, openedPul
   carriesFooter: bool): bool =
   queueDelaySeconds(evidenceSwitch, job, openedPullRequest, carriesFooter) == 0
     or queueDelaySeconds(evidenceSwitch, job, openedPullRequest, carriesFooter) == receiptDelaySeconds
+```
+
+## Story: Redeliver the deliveries Slopbot failed to accept
+
+GitHub never resends a webhook by itself, so a delivery the route answered
+with a server error (for example a 503 while the database is overloaded) is
+lost unless something asks for it again (operator decision, 16 December
+2026). Slopbot's five-minute cron does that. Each GitHub delivery entry has a
+numeric id, the delivery GUID shared by the original and every redelivery of
+it, its status code, its delivery time and whether it is a redelivery.
+
+### A failed delivery is redelivered at most three times, never once accepted, and at most 100 a run
+
+With the App's own JWT the job reads `GET /app/hook/deliveries`, 100 entries
+a page and newest first, following GitHub's next-page cursor, at most 50
+pages a run (raised from 10 by operator decision, 17 December 2026). GitHub's numeric delivery ids are larger than a JavaScript number holds
+exactly, so the job reads each id as exact text from the raw answer and uses
+it only to name the entry it asks for, and it orders entries by their
+delivery time in milliseconds; an entry with an unreadable id or time is
+skipped. One stored scan row keeps the latest delivery time already
+examined and an unfinished walk: its newest delivery time and the cursor of
+the page to read next. A walk starts at the newest entry that is at least five minutes
+old, so an attempt still in flight is not judged, and ends at the examined
+time, at an entry older than 70 hours (GitHub keeps three days) or at the end
+of the list; its newest time then becomes the examined time. A walk longer than one run
+resumes from its saved cursor, and a cursor GitHub refuses starts a new walk.
+
+An entry is failed when its status code is 0 or at least 500; a 4xx answer
+is a refusal that a resend would repeat. An accepted redelivery (status 2xx)
+marks its GUID accepted. A failed entry is redelivered only when its GUID
+has no accepted redelivery, no later entry of the same GUID in this run was
+accepted, fewer than three redeliveries were asked for that GUID, it was
+delivered after the last entry redelivered for that GUID, and fewer than 100 were
+redelivered in this run. The GUID's row is claimed in one statement before
+`POST /app/hook/deliveries/{id}/attempts` is sent, so overlapping runs never
+ask twice for one entry, and a send that fails still counts as an attempt.
+When a run reaches 100 it saves the current page as its cursor and the next
+run reads it again; entries already asked for are skipped. Rows older than
+the window are removed. The job reads and writes only the scan row and the
+rows of the GUIDs on the page it holds, by key. It logs one summary line
+`slopbot webhook redelivery` with the entries seen, failed, redelivered and
+skipped, and any failure only by its tag; it never fails another cron job.
+
+```quint
+type Redelivery = { attempts: int, lastRedelivered: int, accepted: bool }
+pure val noRedelivery: Redelivery = { attempts: 0, lastRedelivered: 0, accepted: false }
+pure val redeliveryAttemptsPerGuid = 3
+pure val redeliveriesPerRun = 100
+pure val redeliveryPagesPerRun = 50
+pure val redeliverySettleSeconds = 300
+pure val redeliveryWindowSeconds = 252000
+pure def failedDeliveryStatus(status: int): bool = status == 0 or status >= 500
+pure def acceptedDeliveryStatus(status: int): bool = status >= 200 and status < 300
+pure def inRedeliveryWindow(ageSeconds: int): bool =
+  ageSeconds >= redeliverySettleSeconds and ageSeconds <= redeliveryWindowSeconds
+pure def redelivers(status: int, delivery: int, ageSeconds: int, record: Redelivery, laterAccepted: bool,
+  sentThisRun: int): bool =
+  failedDeliveryStatus(status) and inRedeliveryWindow(ageSeconds) and not(laterAccepted) and not(record.accepted)
+    and record.attempts < redeliveryAttemptsPerGuid and delivery > record.lastRedelivered
+    and sentThisRun < redeliveriesPerRun
+pure def afterRedelivery(record: Redelivery, delivery: int): Redelivery =
+  { ...record, attempts: record.attempts + 1, lastRedelivered: delivery }
+pure def afterAccepted(record: Redelivery): Redelivery = { ...record, accepted: true }
+pure def lawRedeliversOnlyAFailedDelivery(status: int, delivery: int, ageSeconds: int, record: Redelivery,
+  laterAccepted: bool, sentThisRun: int): bool =
+  redelivers(status, delivery, ageSeconds, record, laterAccepted, sentThisRun) implies failedDeliveryStatus(status)
+pure def lawNeverRedeliversAnAcceptedGuid(status: int, delivery: int, ageSeconds: int, record: Redelivery,
+  laterAccepted: bool, sentThisRun: int): bool =
+  (laterAccepted or record.accepted) implies not(redelivers(status, delivery, ageSeconds, record, laterAccepted, sentThisRun))
+pure def lawAtMostThreeRedeliveriesPerGuid(status: int, delivery: int, ageSeconds: int, record: Redelivery,
+  laterAccepted: bool, sentThisRun: int): bool =
+  redelivers(status, delivery, ageSeconds, record, laterAccepted, sentThisRun)
+    implies afterRedelivery(record, delivery).attempts <= redeliveryAttemptsPerGuid
+pure def lawRunIsBounded(status: int, delivery: int, ageSeconds: int, record: Redelivery, laterAccepted: bool,
+  sentThisRun: int): bool =
+  sentThisRun >= redeliveriesPerRun implies not(redelivers(status, delivery, ageSeconds, record, laterAccepted, sentThisRun))
+pure def lawAnEntryIsAskedForOnce(status: int, delivery: int, ageSeconds: int, record: Redelivery,
+  laterAccepted: bool, sentThisRun: int): bool =
+  redelivers(status, delivery, ageSeconds, record, laterAccepted, sentThisRun)
+    implies not(redelivers(status, delivery, ageSeconds, afterRedelivery(record, delivery), laterAccepted, 0))
+pure def lawAcceptedStaysAccepted(status: int, delivery: int, ageSeconds: int, record: Redelivery, sentThisRun: int): bool =
+  not(redelivers(status, delivery, ageSeconds, afterAccepted(record), false, sentThisRun))
+pure val statusValues = Set(0, 200, 204, 404, 500, 503)
+pure val deliveryValues = Set(1, 2, 3)
+pure val ageSecondsValues = Set(0, 299, 300, 252000, 252001)
+pure val recordValues = Set(noRedelivery, { attempts: 1, lastRedelivered: 2, accepted: false },
+  { attempts: 2, lastRedelivered: 1, accepted: false }, { attempts: 3, lastRedelivered: 1, accepted: false },
+  { attempts: 1, lastRedelivered: 1, accepted: true })
+pure val sentThisRunValues = Set(0, 99, 100, 101)
 ```
 
 ## Story: Recover an uncertain queue submission without changing source authority

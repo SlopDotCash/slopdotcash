@@ -24,6 +24,7 @@ type PublicationPhase = Idle | Staged | Rejected | Interrupted | Published
 type Publication = { phase: PublicationPhase, canonical: List[PublishedRecord], visible: List[PublishedRecord], staged: List[PublishedRecord],
   revision: int, preparedAt: int }
 type PrefixCheck = { offset: int, exact: bool }
+type OrderCheck = { last: int, unique: bool }
 pure val firstRecord: PublishedRecord = { id: 1, digest: "first" }
 pure val secondRecord: PublishedRecord = { id: 2, digest: "second" }
 pure val thirdRecord: PublishedRecord = { id: 3, digest: "third" }
@@ -41,14 +42,24 @@ A shorter, reordered, duplicate or changed public history is rejected. A
 candidate must also be an exact prefix of the observed canonical journal.
 The same already-published bytes are a valid no-op. A candidate that races an
 intervening publication must prepare again against the current revision.
+Stored revisions are never updated or deleted and each new one takes the
+next row number, so the record at position N is row N: a journal page and a
+batch's last revision are read by row number, never by skipping earlier rows
+(operator decision, 17 December 2026). A record's number is given in the
+order its revision first appears in the journal, so a history with no
+repeated revision numbers its records in strictly increasing order; a
+repeated or moved revision breaks that order, and the check reads each record
+once (operator decision, 17 December 2026).
 
 ```quint
 pure def exactPrefix(prefix: List[PublishedRecord], full: List[PublishedRecord]): bool =
   val checked = prefix.foldl({ offset: 0, exact: true }, (acc, row) =>
     { offset: acc.offset + 1, exact: acc.exact and row == full.nthOr(acc.offset, absentRecord) })
   prefix.length() <= full.length() and checked.exact
-pure def uniqueRecords(records: List[PublishedRecord]): bool = records.every(record =>
-  record.id > 0 and record.digest != "" and records.select(other => other.id == record.id).length() == 1)
+pure def uniqueRecords(records: List[PublishedRecord]): bool =
+  val checked = records.foldl({ last: 0, unique: true }, (acc, record) =>
+    { last: record.id, unique: acc.unique and record.id > acc.last and record.digest != "" })
+  checked.unique
 pure def admissiblePublication(p: Publication, candidate: List[PublishedRecord]): bool =
   exactPrefix(p.visible, candidate) and exactPrefix(candidate, p.canonical) and uniqueRecords(candidate)
 pure def canObserveCanonical(p: Publication, snapshot: List[PublishedRecord], verified: bool): bool =

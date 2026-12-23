@@ -321,6 +321,33 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
     )
   }))
 
+  it.effect('Immutable file recovery reads only the requested paths, so a repository whose full listing passes the output limit still recovers its files (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => scoped(effect {
+    const repository = try fixture("wide")
+    const ids = try orDie(Effect.try(() => {
+      const filler = repository.blob("filler\n")
+      const fix = repository.blob("wide repair\n")
+      const rows = Array.from({ length: 40000 }, (_, index) => `100644 blob ${filler}\t${String(index).padStart(6, "0")}-${"x".repeat(200)}.ts\n`)
+      const tree = repository.git(["mktree"], `${rows.join("")}100644 blob ${fix}\tfix.ts\n`)
+      return { head: repository.commit(tree, [], "wide"), tree }
+    }))
+    const requests: ReadonlyArray<FileRequest> = [
+      { repository: repositoryName, repositoryNodeId, ref: ids.head, path: "fix.ts" },
+      { repository: repositoryName, repositoryNodeId, ref: ids.head, path: "absent.ts" },
+    ]
+    const recovery = try recoverFiles(repository.path, requests)
+    const content = try orDie(Effect.try(() => gunzipBase64(recovery.blobs[0]?.gzipBase64 ?? "")))
+    try same(
+      { entries: recovery.entries.map(({ path, mode, treeSha }) => ({ path, mode, treeSha })), content },
+      {
+        entries: [
+          { path: "fix.ts", mode: "100644", treeSha: ids.tree },
+          { path: "absent.ts", mode: null, treeSha: ids.tree },
+        ],
+        content: hexOfBytes(textBytes("wide repair\n")),
+      },
+    )
+  }))
+
   it.effect('Accepted-patch replay: each retained resolution patch replays onto the automatic merge and reproduces the accepted tree, binary files included (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => scoped(effect {
     const repository = try fixture("replay")
     const { binary } = try Git
