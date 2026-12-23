@@ -281,7 +281,7 @@ export function projectCycleHasOpened(snapshot: LeaderboardSnapshot, project: Pr
 export function projectActivityCollected(snapshot: LeaderboardSnapshot, project: ProjectTerms, cycleId?: string): boolean {
   const { prize } = windowOf(snapshot, project, cycleId);
   if (prize !== undefined && Date.parse(snapshot.window.from) > prize.startsAt) return false;
-  return countedRepositories(snapshot, project, cycleId).every((repository) => snapshot.repositories.some((collected) => collected.id === repository.id));
+  return countedRepositories(snapshot, project, cycleId).every((repository) => snapshot.repositories.some((collected) => collected.id.trim().toLowerCase() === repository.id.trim().toLowerCase()));
 }
 
 /** @throws {never} */
@@ -561,16 +561,17 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   const bounds = windowOf(snapshot, project, request.cycleId);
   const { cycleId, standingCycle, from, to, prize } = bounds;
   if (to < from) throw new RangeError(`Cycle ${cycleId} does not overlap the available snapshot for ${project.id}`);
-  const repositoryIds = new Set(countedRepositories(snapshot, project, request.cycleId).map((repository) => repository.id));
+  const repositoryIds = new Set(countedRepositories(snapshot, project, request.cycleId).map((repository) => repository.id.trim().toLowerCase()));
   const projectStartsAt = Date.parse(project.rewardStartAt);
   const repositoryStarts = new Map(project.repositories.map((repository) => [
-    repository.id,
+    repository.id.trim().toLowerCase(),
     repository.countsFrom === undefined ? projectStartsAt : Date.parse(repository.countsFrom),
   ]));
   const standing = (record: { readonly repository: string; readonly occurredAt: string }) => {
     const at = Date.parse(record.occurredAt);
-    const startsAt = repositoryStarts.get(record.repository);
-    return startsAt !== undefined && repositoryIds.has(record.repository) && at >= from && at < to
+    const repository = record.repository.trim().toLowerCase();
+    const startsAt = repositoryStarts.get(repository);
+    return startsAt !== undefined && repositoryIds.has(repository) && at >= from && at < to
       && (prize === undefined || countsForPrize(prize, at, startsAt));
   };
   const ledger = snapshot.ledger.filter(standing).sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || left.id.localeCompare(right.id));
@@ -578,8 +579,9 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   const eventsByActor = grouped(ledger, (event) => event.actor.id);
   const monthEventsByActor = grouped(
     snapshot.ledger.filter((record) => {
-      const startsAt = repositoryStarts.get(record.repository);
-      return startsAt !== undefined && (prize !== undefined || repositoryIds.has(record.repository))
+      const repository = record.repository.trim().toLowerCase();
+      const startsAt = repositoryStarts.get(repository);
+      return startsAt !== undefined && (prize !== undefined || repositoryIds.has(repository))
         && Date.parse(record.occurredAt) >= Math.max(projectStartsAt, startsAt);
     }),
     (event) => event.actor.id,
@@ -609,7 +611,7 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   const ranked = unranked.map((leader) => ({ ...leader, rank: rankAt(totals, leader.points), weight: paymentWeights === undefined ? leader.weight : (paymentWeights.get(leader.actor.id) ?? 0n) }));
   const rewarded = rewardOf(project, cycleId, request.funding, ranked);
   const opportunities = snapshot.opportunities
-    .filter((opportunity) => repositoryIds.has(opportunity.repository))
+    .filter((opportunity) => repositoryIds.has(opportunity.repository.trim().toLowerCase()))
     .flatMap((opportunity) => {
       const potentialPoints = pointsWithinCap(opportunity, capUsageOf(cycleId, monthEventsByActor.get(opportunity.actor.id) ?? []));
       return potentialPoints === null || potentialPoints > 0 ? [{ ...opportunity, potentialPoints }] : [];
@@ -623,8 +625,8 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
     ledger,
     opportunities,
     workQueue: {
-      issues: snapshot.workQueue.issues.filter((item) => repositoryIds.has(item.repository)),
-      pullRequests: snapshot.workQueue.pullRequests.filter((item) => repositoryIds.has(item.repository)),
+      issues: snapshot.workQueue.issues.filter((item) => repositoryIds.has(item.repository.trim().toLowerCase())),
+      pullRequests: snapshot.workQueue.pullRequests.filter((item) => repositoryIds.has(item.repository.trim().toLowerCase())),
     },
     usage: totalUsage(rewarded.leaders),
     receiptConflicts: conflicts,
