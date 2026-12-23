@@ -605,8 +605,8 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
     )
     .sort((left, right) => (left.weight === right.weight ? 0 : left.weight < right.weight ? 1 : -1) || Math.floor(right.points / 30) - Math.floor(left.points / 30) || compareActors(left.actor, right.actor));
   const totals = unranked.map((leader) => leader.points);
-  const paymentWeights = paymentView === undefined ? undefined : new Map(paymentView.leaders.map((leader) => [leader.actor.id, leader.weight]));
-  const ranked = unranked.map((leader) => ({ ...leader, rank: rankAt(totals, leader.points), weight: paymentWeights === undefined ? leader.weight : (paymentWeights.get(leader.actor.id) ?? 0n) }));
+  const paymentWeights = paymentView === undefined ? undefined : new Map(paymentView.leaders.map((leader) => [leader.actor.id.trim(), leader.weight]));
+  const ranked = unranked.map((leader) => ({ ...leader, rank: rankAt(totals, leader.points), weight: paymentWeights === undefined ? leader.weight : (paymentWeights.get(leader.actor.id.trim()) ?? 0n) }));
   const rewarded = rewardOf(project, cycleId, request.funding, ranked);
   const opportunities = snapshot.opportunities
     .filter((opportunity) => repositoryIds.has(opportunity.repository))
