@@ -351,29 +351,33 @@ function uniqueRuns(snapshot: LeaderboardSnapshot, project: ProjectTerms): { rea
   };
   for (const attribution of snapshot.attributions) {
     const receipt = attribution.run;
-    if (receipt === null || receipt.projectId !== project.id || rejected.has(receipt.runId)) continue;
+    if (receipt === null || receipt.projectId.trim().toLowerCase() !== project.id.trim().toLowerCase()) continue;
+    const runId = receipt.runId.trim();
+    if (rejected.has(runId)) continue;
     const completedAt = Date.parse(receipt.completedAt);
     if (completedAt < from || completedAt >= to) {
-      reject(receipt.runId, "outside-snapshot-window");
+      reject(runId, "outside-snapshot-window");
       continue;
     }
-    const existing = byRunId.get(receipt.runId);
+    const existing = byRunId.get(runId);
     if (existing === undefined) {
-      byRunId.set(receipt.runId, { attribution, receipt });
+      byRunId.set(runId, { attribution, receipt });
       continue;
     }
     const copied = existing.attribution.actor?.id !== attribution.actor?.id;
-    if (copied || JSON.stringify(existing.receipt) !== JSON.stringify(receipt)) reject(receipt.runId, copied ? "marker-copied-between-actors" : "conflicting-receipt-bytes");
+    const comparable = (candidate: RunReceipt) => JSON.stringify({ ...candidate, runId, projectId: candidate.projectId.trim().toLowerCase() });
+    if (copied || comparable(existing.receipt) !== comparable(receipt)) reject(runId, copied ? "marker-copied-between-actors" : "conflicting-receipt-bytes");
   }
   const actorsByKey = new Map<string, Set<string>>();
   for (const attribution of snapshot.attributions) {
     if (attribution.actor === null || attribution.run === null) continue;
-    const actors = actorsByKey.get(attribution.run.deviceKeyId) ?? new Set<string>();
+    const deviceKeyId = attribution.run.deviceKeyId.trim();
+    const actors = actorsByKey.get(deviceKeyId) ?? new Set<string>();
     actors.add(attribution.actor.id);
-    actorsByKey.set(attribution.run.deviceKeyId, actors);
+    actorsByKey.set(deviceKeyId, actors);
   }
   for (const [runId, run] of [...byRunId]) {
-    if ((actorsByKey.get(run.receipt.deviceKeyId)?.size ?? 0) <= 1) continue;
+    if ((actorsByKey.get(run.receipt.deviceKeyId.trim())?.size ?? 0) <= 1) continue;
     byRunId.delete(runId);
     conflicts.push({ runId, reason: "device-key-shared-between-actors" });
   }
