@@ -1,7 +1,7 @@
-// spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/points/reviews.md, "A review of a merged pull request that awaits its value assessment earns provisional credit"; spec/points/reviews.md, "At most five reviews of one author earn credit per reviewer, project and month"
+// spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/points/reviews.md, "A review of a merged pull request that awaits its value assessment earns provisional credit"; spec/points/reviews.md, "At most five reviews of one author earn credit per reviewer, project and month"; spec/points/reviews.md, "Reviews of a merge sized from what it landed share a pool of that size"
 import { millisOf } from "@repo/platform/clock"
 import { sizePoints, standardPoints } from "../../gen/points__allocation.effect.vibe"
-import { type Event as ReviewEvent, type ReviewEvidence, authorReviewCounts, authorReviewLimited, closedReviewsCredit, enabled, poolPoints, provisionalBand, provisionalReviewSize, reviewPoolSize, reviewShare } from "../../gen/points__reviews.effect.vibe"
+import { type Event as ReviewEvent, type ReviewEvidence, authorReviewCounts, authorReviewLimited, closedReviewsCredit, enabled, landedPool, landedReviewBand, poolPoints, provisionalBand, provisionalReviewSize, reviewPoolSize, reviewShare } from "../../gen/points__reviews.effect.vibe"
 import { changedAcceptedOutcome, outcomeReviewWinner, reviewAwardPoints, reviewTiming, valuePolicyAt } from "../kernels/scoring/legacyV2.ts"
 import { reviewContent, reviewExclusionReason } from "../kernels/scoring/reviewBody.ts"
 import { reviewTierPoints, valueTierBand } from "../kernels/scoring/tiers.ts"
@@ -121,6 +121,22 @@ effect function valuedReview(pull: Source, review: Review, context: ReviewContex
   return { value, sizePoints: counted(sizeOf(assessment.tier), pull), digest: assessment.digest, recordedAt: assessment.recordedAt, actors: new Set<string>(), band: counted(reviewTierPoints(value.tier), pull), provisional: false } satisfies Valued
 }
 
+function landedReview(pull: MergedPull, review: Review, submitted: number, mergedAt: number) {
+  const reason = qualifies(pull, review, submitted, mergedAt)
+  if (reason !== "qualifies") return reason
+  const landed = pull.landed ?? null
+  const sized = landed?.assessment
+  return {
+    value: { reviewId: review.id, tier: "triage", finding: "", outcome: "" },
+    sizePoints: landedPool(sized !== undefined, counted(sizeOf(sized?.tier ?? null), pull)),
+    digest: sized?.digest ?? "",
+    recordedAt: sized?.recordedAt ?? "",
+    actors: new Set<string>(),
+    band: landedReviewBand(reviewContent({ author: review.author, state: review.state, submittedAt: submitted, body: review.body, inlineCommentCount: review.inlineCommentCount })),
+    provisional: sized === undefined,
+  } satisfies Valued
+}
+
 function awaitsAssessment(pull: Source, context: ReviewContext): pull is MergedPull {
   return "mergedAt" in pull && pull.assessment === null && pull.ratification === null && !context.merges.joint.has(pull.id) && !context.merges.implementationHeld.has(pull.id)
 }
@@ -139,7 +155,8 @@ effect function valueCandidate(pull: Source, review: Review, acceptedAt: number,
   if (review.submittedAt === null) return exclude(review, "missing-submission-time")
   const submitted = try millisAt(review.submittedAt, review.id)
   if (submitted >= acceptedAt) return exclude(review, "post-merge")
-  const valued = awaitsAssessment(pull, context) ? provisionalReview(pull, review, submitted, acceptedAt) : try valuedReview(pull, review, context)
+  const valued = "landed" in pull && pull.landed !== undefined && pull.ratification === null && !context.merges.implementationHeld.has(pull.id) ? landedReview(pull, review, submitted, acceptedAt)
+    : awaitsAssessment(pull, context) ? provisionalReview(pull, review, submitted, acceptedAt) : try valuedReview(pull, review, context)
   if (valued === null) return null
   if (typeof valued === "string") return exclude(review, valued)
   if (submitted < valuePolicyAt) return exclude(review, "review-credit-before-policy")
@@ -227,7 +244,9 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
     const key = authorReviewKey(pull, source)
     if (key !== null) authorReviews.set(key, (authorReviews.get(key) ?? 0) + 1)
     for (const candidate of repeats) exclude(candidate.review, "already-awarded-reviewer")
-    const reason = source.valued.provisional
+    const reason = "landed" in pull && pull.landed !== undefined && !source.valued.provisional
+      ? `Useful review of a merge sized from what it landed; reviewer ${index + 1} of ${record.reviewers.length} credited, ${shareThirds} of ${poolThirds} review-credit thirds.`
+      : source.valued.provisional
       ? `Provisional review credit while the pull request awaits its value assessment; reviewer ${index + 1} of ${record.reviewers.length} credited, ${shareThirds} of ${poolThirds} review-credit thirds.`
       : `Provisional ${source.valued.value.tier} review value; reviewer ${index + 1} of ${record.reviewers.length} credited, ${shareThirds} of ${poolThirds} review-credit thirds: ${source.valued.value.finding} ${source.valued.value.outcome}`
     if (source.at < context.windowFrom) {
