@@ -134,8 +134,9 @@ function listedAssets(network: NetworkKey, assetAddress: string): readonly Liste
 
 /** @throws {never} */
 export function knownAsset({ network, assetAddress, assetDecimals }: PaymentAsset): AssetTicker | undefined {
-  if (!isNetworkKey(network)) return undefined;
-  const listed = listedAssets(network, assetAddress).find((asset) => asset.decimals === assetDecimals);
+  const recorded = network.trim().toLowerCase();
+  if (!isNetworkKey(recorded)) return undefined;
+  const listed = listedAssets(recorded, assetAddress.trim()).find((asset) => asset.decimals === assetDecimals);
   return listed === undefined ? undefined : { kind: listed.kind, symbol: listed.symbol };
 }
 
