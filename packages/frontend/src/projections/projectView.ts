@@ -225,7 +225,13 @@ const iso = (millis: number) => new Date(millis).toISOString();
 
 /** @throws {never} */
 export function compareActors(left: Pick<GitHubActor, "id" | "login">, right: Pick<GitHubActor, "id" | "login">): number {
-  return left.login.toLocaleLowerCase("en").localeCompare(right.login.toLocaleLowerCase("en"), "en") || left.login.localeCompare(right.login, "en") || left.id.localeCompare(right.id, "en");
+  const leftLogin = left.login.trim();
+  const rightLogin = right.login.trim();
+  return (
+    leftLogin.toLocaleLowerCase("en").localeCompare(rightLogin.toLocaleLowerCase("en"), "en") ||
+    leftLogin.localeCompare(rightLogin, "en") ||
+    left.id.trim().localeCompare(right.id.trim(), "en")
+  );
 }
 
 /** @throws {RangeError} */
