@@ -59,4 +59,24 @@ describe("publicRead byte limit enforcement", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(body, { status: 200 }))));
     await expect(readText("https://slop.cash", "/ok.json", exactBytes)).resolves.toBe(body);
   });
+
+  test("stops a streaming response that answers with endless empty chunks", async () => {
+    let chunksPulled = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        controller.enqueue(new Uint8Array(0));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(stream, { status: 200 }))));
+    await expect(readText("https://slop.cash", "/empty.ndjson", 100)).rejects.toThrow(
+      "/empty.ndjson answered with too many empty chunks",
+    );
+    expect(chunksPulled).toBeLessThan(1100);
+    expect(cancelled).toBe(true);
+  });
 });
