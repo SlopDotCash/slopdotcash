@@ -26587,7 +26587,7 @@
     },
     {
       "path": "spec/points/reviews.md",
-      "sha256": "5ddf1bc2874d5a62e8b7ddafaa5199ccb7e7aefb89abdd3a89e0e62346cd2528",
+      "sha256": "f021924b86c60e0e3a55f5f113d8228a3b9aa1adbd49d3edee8abff36cc4588c",
       "module": "points__reviews",
       "stories": [
         {
@@ -26709,8 +26709,20 @@
           ]
         },
         {
-          "heading": "Story: Credit the first five distinct useful reviewers / At most five reviews of one author earn credit per reviewer, project and month",
+          "heading": "Story: Credit the first five distinct useful reviewers / Reviews of a merge sized from what it landed share a pool of that size",
           "line": 279,
+          "definitions": [
+            "landedReviewBand",
+            "landedPool",
+            "lawLandedBandIsLowest",
+            "lawEmptyReviewOfASizedMergeEarnsNothing",
+            "lawUnsizedMergeHasTheStandardPool",
+            "lawLandedPoolIsNeverUnsized"
+          ]
+        },
+        {
+          "heading": "Story: Credit the first five distinct useful reviewers / At most five reviews of one author earn credit per reviewer, project and month",
+          "line": 303,
           "definitions": [
             "authorReviewLimit",
             "authorReviewLimitFrom",
@@ -26722,7 +26734,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 311,
+          "line": 335,
           "definitions": [
             "review1",
             "evidenceValues",
@@ -26753,6 +26765,10 @@
         {
           "target": "./window.md",
           "line": 268
+        },
+        {
+          "target": "./scoringPolicy.md",
+          "line": 281
         }
       ]
     },
@@ -26901,7 +26917,7 @@
     },
     {
       "path": "spec/points/scoringPolicy.md",
-      "sha256": "8375ab582486654b139a6b7f1e113163064da41e35e29667fe16a02c9dd6d8d6",
+      "sha256": "d57f951760aead6482c4487db8b96f6a6c4f1b97e59b68f0267a79b6c3ed0a38",
       "module": "points__scoringPolicy",
       "stories": [
         {
@@ -26923,8 +26939,25 @@
           ]
         },
         {
-          "heading": "Story: Score each accepted source under the policy of its acceptance time / A scored source records its provenance and keeps the 10-Point minimum",
+          "heading": "Story: Score each accepted source under the policy of its acceptance time / From January 2027 a merge takes its size only from what it landed",
           "line": 58,
+          "definitions": [
+            "landedSizesFrom",
+            "SizeSource",
+            "LandedRow",
+            "sizeSource",
+            "landedRowApplies",
+            "lawOffChangesNothing",
+            "lawEarlierWorkKeepsItsSizes",
+            "lawAnotherMergesRowIsIgnored",
+            "lawWaitingRowKeepsTheStandardSize",
+            "matchingRow",
+            "rowValues"
+          ]
+        },
+        {
+          "heading": "Story: Score each accepted source under the policy of its acceptance time / A scored source records its provenance and keeps the 10-Point minimum",
+          "line": 96,
           "definitions": [
             "Provenance",
             "AssessmentSource",
@@ -26946,7 +26979,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A November assessment needs a paid API receipt; a historical one needs a subscription declaration",
-          "line": 92,
+          "line": 130,
           "definitions": [
             "validAssessment",
             "canAssess",
@@ -26955,7 +26988,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A released historical import applies the current band to eligible unpaid work",
-          "line": 114,
+          "line": 152,
           "definitions": [
             "Release",
             "canApplyHistorical",
@@ -26965,7 +26998,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A valid ratification takes precedence and a later assessment cannot replace it",
-          "line": 130,
+          "line": 168,
           "definitions": [
             "currentAuthority",
             "canRatify",
@@ -26991,7 +27024,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A joint member that a sibling's ratification withholds keeps the accepted-merge minimum",
-          "line": 174,
+          "line": 212,
           "definitions": [
             "JointMembership",
             "withheldMember",
@@ -27008,7 +27041,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / Simulation samples include receipts, declarations, stale heads and held imports",
-          "line": 216,
+          "line": 254,
           "definitions": [
             "legacyPointsValues",
             "srcValues",
@@ -27045,6 +27078,10 @@
         {
           "target": "./journal.md",
           "line": 26
+        },
+        {
+          "target": "../slopbot/landedSize.md",
+          "line": 61
         }
       ]
     },
