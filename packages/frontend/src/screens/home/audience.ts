@@ -7,7 +7,11 @@ export const journeys: ReadonlyArray<HomeAudience> = ["Contributor", "Maintainer
 
 /** @throws {never} */
 export function journeyOf(address: URL): HomeAudience {
-  return audienceOf(address.searchParams.get(audienceParameter) ?? "");
+  const recorded = address.searchParams.get(audienceParameter) ?? "";
+  const journey = recorded.trim().toLowerCase();
+  if (journey === "maintainer") return "Maintainer";
+  if (journey === "contributor") return "Contributor";
+  return audienceOf(recorded);
 }
 
 /** @throws {never} */
