@@ -636,7 +636,7 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
     if (countedRuns.has(runKey)) continue;
     countedRuns.add(runKey);
     clientBucket.signedRuns += 1;
-    if (run.usage.confidence === "exact") clientBucket.outputTokens.push(run.usage.outputTokens);
+    if (run.usage.confidence.trim().toLowerCase() === "exact") clientBucket.outputTokens.push(run.usage.outputTokens);
   }
 
   const totals: ModelOutcomeTotals = {
