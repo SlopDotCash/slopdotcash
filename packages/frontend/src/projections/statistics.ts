@@ -216,7 +216,10 @@ export interface WhoBuildsSummary {
 /** @throws {never} */
 export function summarizeWhoBuilds(snapshot: Pick<LeaderboardSnapshot, "ledger" | "leaders" | "window">, describe: (repositoryId: string) => RepositoryLabel | undefined): WhoBuildsSummary {
   const counts = new Map<string, number>();
-  for (const event of snapshot.ledger) counts.set(event.repository, (counts.get(event.repository) ?? 0) + 1);
+  for (const event of snapshot.ledger) {
+    const repositoryId = event.repository.trim().toLowerCase();
+    counts.set(repositoryId, (counts.get(repositoryId) ?? 0) + 1);
+  }
   const scoredEvents = snapshot.ledger.length;
   const repositories = [...counts.entries()]
     .map(([repositoryId, events]) => ({
