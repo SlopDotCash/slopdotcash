@@ -141,8 +141,9 @@ export function knownAsset({ network, assetAddress, assetDecimals }: PaymentAsse
 
 /** @throws {never} */
 export function listedAsset(network: NetworkKey, assetAddress: string): PaymentAsset | undefined {
-  const [listed] = listedAssets(network, assetAddress);
-  return listed === undefined ? undefined : { network, assetAddress, assetDecimals: listed.decimals };
+  const recordedAddress = assetAddress.trim();
+  const [listed] = listedAssets(network, recordedAddress);
+  return listed === undefined ? undefined : { network, assetAddress: recordedAddress, assetDecimals: listed.decimals };
 }
 
 /** @throws {never} */
