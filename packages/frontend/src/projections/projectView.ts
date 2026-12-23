@@ -352,7 +352,7 @@ function uniqueRuns(snapshot: LeaderboardSnapshot, project: ProjectTerms): { rea
   for (const attribution of snapshot.attributions) {
     const receipt = attribution.run;
     if (receipt === null || receipt.projectId !== project.id || rejected.has(receipt.runId)) continue;
-    const completedAt = Date.parse(receipt.completedAt);
+    const completedAt = Date.parse(receipt.completedAt.trim());
     if (completedAt < from || completedAt >= to) {
       reject(receipt.runId, "outside-snapshot-window");
       continue;
