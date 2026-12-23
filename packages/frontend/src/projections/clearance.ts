@@ -65,11 +65,12 @@ function checksOf(facts: ScanClearanceFacts, assessment: ScannedAssessment): { r
   const passed = badge("success", "pass", "No check flagged");
   const slopSide = repositoryClear && (location === undefined || location === "template");
   const clear = !repositoryClear ? [] : slopSide ? [passed] : location === "repository" || location === "both" ? [passed, badge("warning", "note", location === "both" ? "Findings: repository + template" : "Findings: repository")] : [];
+  const categoryKey = (category: string) => category.trim().toLowerCase();
   const flagged = facts.flaggedChecks.map((threat) => {
-    const open = facts.openFindings.find((finding) => finding.category === threat)?.count ?? 0;
-    return badge("danger", "fail", `${words(threat)} flagged${open > 0 ? ` · ${open} high` : ""}`);
+    const open = facts.openFindings.find((finding) => categoryKey(finding.category) === categoryKey(threat))?.count ?? 0;
+    return badge("danger", "fail", `${words(threat.trim())} flagged${open > 0 ? ` · ${open} high` : ""}`);
   });
-  const findings = facts.openFindings.filter((finding) => !facts.flaggedChecks.includes(finding.category)).map((finding) => badge("danger", "fail", `${words(finding.category)} · ${finding.count} high`));
+  const findings = facts.openFindings.filter((finding) => !facts.flaggedChecks.some((threat) => categoryKey(threat) === categoryKey(finding.category))).map((finding) => badge("danger", "fail", `${words(finding.category.trim())} · ${finding.count} high`));
   const notRun = facts.checksNotRun.map((threat) => badge("neutral", "skip", `${words(threat)} not run`));
   return { checks: [...clear, ...flagged, ...findings, ...notRun], slopSide };
 }
@@ -87,7 +88,7 @@ function coverageOf(facts: ScanClearanceFacts, heldArtifacts: number): ReadonlyA
 /** @throws {never} */
 export function scanClearanceView(assessment: ScannedAssessment): ClearanceView | null {
   const facts = assessment.scan;
-  if (facts === undefined || assessment.state !== "incomplete") return null;
+  if (facts === undefined || assessment.state.trim().toLowerCase() !== "incomplete") return null;
   const { checks, slopSide } = checksOf(facts, assessment);
   const specialist = facts.review.specialist !== null ? [reviewBadge("Specialist", facts.review.specialist)] : facts.review.escalated ? [badge("danger", "skip", "Specialist not run")] : [];
   const review = [reviewBadge("Primary", facts.review.primary), ...specialist, ...(slopSide ? [badge("info", "note", "Slop-side block")] : [])];
