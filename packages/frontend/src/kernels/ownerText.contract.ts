@@ -17,6 +17,8 @@ export const anUnfundedProjectsOwnTextLosesEachSentenceThatStatesAnAmount = vect
     [["USD: 2100 roadmap. Keep this.", undefined], "USD: 2100 roadmap. Keep this."],
     [["We pay 500-USD a month. Keep this.", undefined], "Keep this."],
     [["USD 500-600 roadmap. Keep this.", undefined], "USD 500-600 roadmap. Keep this."],
+    [["USD 500+ per task. Keep this.", undefined], "Keep this."],
+    [["500+ USD per task. Keep this.", undefined], "Keep this."],
     [["Earn EPYH-500. Keep this.", "EPYH"], "Keep this."],
     [["Earn 500-EPYH. Keep this.", "EPYH"], "Keep this."],
     [["Build rooms. We pay 2,500$ a month. Pick a task.", undefined], "Build rooms. Pick a task."],
