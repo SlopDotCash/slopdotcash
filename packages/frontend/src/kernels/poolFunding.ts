@@ -65,8 +65,11 @@ export function zeroedPoolCap({ monthlyPool, monthlyCapMinor, hasCycleCaps, asse
   return { monthlyCapMinor: 0n, monthlyCapDisplay: assetKind !== undefined && assetKind !== "stablecoin" ? "0 TOKEN" : "$0" };
 }
 
-const canonicalVault = (vault: string) => (vault.startsWith("0x") ? vault.toLowerCase() : vault);
-const vaultKey = (network: string, vault: string) => `${network}\n${canonicalVault(vault)}`;
+const canonicalVault = (vault: string) => {
+  const recordedVault = vault.trim();
+  return /^0x/iu.test(recordedVault) ? recordedVault.toLowerCase() : recordedVault;
+};
+const vaultKey = (network: string, vault: string) => `${network.trim().toLowerCase().replace(/[ _]+/gu, "-")}\n${canonicalVault(vault)}`;
 
 /** @throws {never} */
 export function payingVaultFreeMinor(
