@@ -392,6 +392,45 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     }))
   })
 
+  it.effect('A card alert mails every administrator once and an alert of another shape mails nobody (spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day")', () => effect {
+    const env = try blogEnv()
+    const before = blogMail.messages().length
+    effect function told(alert: unknown) {
+      const request = try orDie(Effect.try(() => new WebRequest("https://notify.internal/v1/card-alert", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(alert) })))
+      return (try promise(() => blogApp.fetch(request as unknown as globalThis.Request, env, context))).status
+    }
+    const alert = { kind: "daily-limit", mode: "live", day: "2027-01-11", count: 2 }
+    const answers = [try told(alert), try told({ ...alert, kind: "records-differ" }), try told({ ...alert, card: "4242" }), try told({ ...alert, count: 0 })]
+    const mails = blogMail.messages().slice(before)
+    try Effect.try(() => assert.deepStrictEqual([answers, mails.map((mail) => mail.headers.subject), textOf(mails[0]?.raw).split("\r\n").slice(0, 2)], [
+      [202, 202, 400, 400],
+      ["Slopbot cards: charges stopped at today's limit", "Slopbot cards: charges stopped at today's limit", "Slopbot cards: our records and Stripe's differ", "Slopbot cards: our records and Stripe's differ"],
+      ["Card charges reached the daily limit of $100 on 2027-01-11 (UTC), in live mode.", "Rejections still waiting: 2."],
+    ]))
+  })
+
+  it.effect('A refund that waits or fails, and a day full of card pages, each mail their own letter that says how to stop charging (spec/cards/charges.md, "A refund that fails or waits a day is told to an administrator")', () => effect {
+    const env = try blogEnv()
+    const before = blogMail.messages().length
+    effect function told(kind: string) {
+      const request = try orDie(Effect.try(() => new WebRequest("https://notify.internal/v1/card-alert", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, mode: "live", day: "2027-01-11", count: 3 }) })))
+      return (try promise(() => blogApp.fetch(request as unknown as globalThis.Request, env, context))).status
+    }
+    const answers = [try told("refunds-waiting"), try told("refund-failed"), try told("page-limit"), try told("daily-limit")]
+    const mails = blogMail.messages().slice(before)
+    const letters = mails.map((mail) => ({ subject: mail.headers.subject, lines: textOf(mail.raw).split("\r\n") })).filter((_, index) => index % 2 === 0)
+    try Effect.try(() => assert.deepStrictEqual([answers, letters.map((letter) => [letter.subject, letter.lines[0], letter.lines[1]]), letters.every((letter) => letter.lines[3] === "To stop new cards and charges, set CARD_MODE to paused in Slopbot, the card service and the site and release. Refunds go on.")], [
+      [202, 202, 202, 202],
+      [
+        ["Slopbot cards: refunds have waited a day", "Card refunds have waited more than a day on 2027-01-11 (UTC), in live mode.", "Refunds waiting: 3."],
+        ["Slopbot cards: a refund failed", "A card refund failed at Stripe on 2027-01-11 (UTC), in live mode, and the money is back in our balance.", "Refunds failed in the last day: 3."],
+        ["Slopbot cards: card pages stopped at today's limit", "Card pages reached the limit of 500 on 2027-01-11 (UTC), in live mode.", "Pages opened: 3."],
+        ["Slopbot cards: charges stopped at today's limit", "Card charges reached the daily limit of $100 on 2027-01-11 (UTC), in live mode.", "Rejections still waiting: 3."],
+      ],
+      true,
+    ]))
+  })
+
   it.effect('The hourly watches only read and alert after three hours (spec/operations/intakeHealth.md, "The hourly watch only reads and alerts after three hours"; spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it")', () => effect {
     const hourAgo = try hoursAgo(1)
     const pastAlert = try isoAt(now - 10_800_001)

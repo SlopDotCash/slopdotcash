@@ -61,6 +61,7 @@ export interface GitHubFake {
     installation(id: number): unknown;
   };
   failNext(match: string | RegExp, failure: ScriptedFailure): void;
+  forgetFailures(): void;
   alterNext(match: string | RegExp, alter: (response: Response) => Response | Promise<Response>): void;
   deliver(event: string, payload: object, delivery?: Delivery): Request;
   emitWebhook(target: (request: Request) => Promise<Response> | Response, event: string, payload: object, delivery?: Delivery): Promise<Response>;
@@ -285,6 +286,9 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
     },
     failNext: (match, scriptedFailure) => {
       failures.push({ match, failure: scriptedFailure });
+    },
+    forgetFailures: () => {
+      failures.length = 0;
     },
     alterNext: (match, alter) => {
       alterations.push({ match, alter });

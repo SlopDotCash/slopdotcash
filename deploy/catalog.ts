@@ -16,7 +16,8 @@ export type SlopService =
   | "VettingBackup"
   | "VettingRetention"
   | "Referral"
-  | "SubmissionFee";
+  | "SubmissionFee"
+  | "CardService";
 
 export const PUBLICATION_ORDER: readonly SlopService[] = [
   "PaymentAttesters",
@@ -30,6 +31,7 @@ export const PUBLICATION_ORDER: readonly SlopService[] = [
   "VettingRetention",
   "Referral",
   "SubmissionFee",
+  "CardService",
 ];
 
 export const SITE_ORIGINS: Readonly<Record<SlopEnvironment, string>> = {
@@ -673,6 +675,8 @@ export function isServiceReleaseEnabled(
       return tier === "Production"
         ? env.SLOP_VETTING_RETENTION_RELEASE === "enabled"
         : env.SLOP_VETTING_RETENTION_STAGING_RELEASE === "enabled" || env.SLOP_VETTING_RETENTION_RELEASE === "enabled";
+    case "CardService":
+      return tier === "Production" && env.SLOP_CARDS_RELEASE === "enabled" && env.SLOP_NOTIFY_RELEASE === "enabled";
     case "SubmissionFee":
     case "Referral":
       return tier === "Production";

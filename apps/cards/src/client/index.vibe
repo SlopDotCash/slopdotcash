@@ -1,0 +1,27 @@
+// spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"
+import type { Fetcher } from "@repo/platform/bindings"
+import { type ServiceClient, serviceClient } from "@repo/platform/binding"
+import type { Route } from "@repo/platform/route"
+import { type AskQuery, type ClearInput, type PersonQuery, type StartInput, askRoute, cardsOrigin, clearRoute, readRoute, refundRoute, removeRoute, startRoute } from "./contract.schema.vibe"
+
+export * from "./contract.schema.vibe"
+
+const answerBytes = 256 * 1024
+
+function calling<B, A>(client: ServiceClient, route: Route<B, A, "public">) {
+  return (input: B) => client.call(route.method, route.path, input, route.answer, answerBytes)
+}
+
+export function cardService(fetcher: Fetcher) {
+  const client = serviceClient(fetcher, { binding: "SLOP_CARDS", origin: cardsOrigin })
+  return {
+    ask: calling<typeof AskQuery.Type, typeof askRoute.answer.Type>(client, askRoute),
+    start: calling<typeof StartInput.Type, typeof startRoute.answer.Type>(client, startRoute),
+    read: calling<typeof PersonQuery.Type, typeof readRoute.answer.Type>(client, readRoute),
+    remove: calling<typeof PersonQuery.Type, typeof removeRoute.answer.Type>(client, removeRoute),
+    refund: calling<typeof PersonQuery.Type, typeof refundRoute.answer.Type>(client, refundRoute),
+    clear: calling<typeof ClearInput.Type, typeof clearRoute.answer.Type>(client, clearRoute),
+  }
+}
+
+export type CardServiceClient = ReturnType<typeof cardService>

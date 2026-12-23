@@ -1022,6 +1022,42 @@
           ]
         },
         {
+          "spec": "spec/cards/charges.md",
+          "rules": [
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Off is inert, record writes only a note, and a key works only in its own mode",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Consent is written before Stripe is asked, and only the author of a standing ask may save a card",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A card is saved from Stripe's own record, and backs at most three GitHub accounts",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A claimed charge is looked up at Stripe before every send, and never sent blindly",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day"
+          ]
+        },
+        {
+          "spec": "spec/slopbot/cardPages.md",
+          "rules": [
+            "Story: Save a card, see what it paid, and run the gate from the site",
+            "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
+            "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
+            "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
+            "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"
+          ]
+        },
+        {
+          "spec": "spec/slopbot/cardGate.md",
+          "rules": [
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / The gate runs only on an enabled public repository with no Slop project",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / Only a new contributor's new pull request is asked, and at most five undecided ones a person",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / An ask without a card closes the pull request once, a day later, and a saved card lifts it",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / A close counts as a rejection only when someone with write access closed carded work that did not land",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access"
+          ]
+        },
+        {
           "spec": "spec/backend/submissionFeeSettings.md",
           "rules": [
             "Story: Owners turn the submission fee on within fixed bounds / Submission fee settings are exact, bounded and off unless enabled with a valid amount"

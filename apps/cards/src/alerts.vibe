@@ -1,0 +1,42 @@
+// spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"; spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"
+import type { Fetcher } from "@repo/platform/bindings"
+import { isoNow } from "@repo/platform/clock"
+import { D1, sql } from "@repo/platform/d1"
+import { outboundVia } from "@repo/platform/http"
+import type { PaidMode } from "./config.vibe"
+
+export interface CardAlert {
+  readonly kind: "daily-limit" | "records-differ" | "refunds-waiting" | "refund-failed" | "page-limit"
+  readonly mode: PaidMode
+  readonly day: string
+  readonly count: number
+}
+
+export service Administrator {
+  tell(alert: CardAlert): boolean!!
+}
+
+export error AlertNotDelivered { kind: string }
+
+export function administrator(fetcher: Fetcher) {
+  return Layer.provide(Layer.effect(Administrator, effect {
+    const client = try HttpClient.HttpClient
+    return {
+      tell: (alert) => effect {
+        const response = client.execute(HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post("https://notify.internal/v1/card-alert"), alert)) catch () => undefined
+        return response?.status === 202
+      },
+    }
+  }), outboundVia(fetcher))
+}
+
+export effect function alertOnce(kind: CardAlert["kind"], mode: PaidMode, count: number) {
+  const database = try D1
+  const at = try isoNow()
+  const day = at.slice(0, 10)
+  const claimed = try database.run(sql`INSERT INTO card_alerts (day, kind, mode, sent_at) VALUES (${day}, ${kind}, ${mode}, ${at}) ON CONFLICT(day, kind, mode) DO NOTHING`)
+  if (claimed !== 1) return
+  if (try (try Administrator).tell({ kind, mode, day, count })) return
+  try database.run(sql`DELETE FROM card_alerts WHERE day = ${day} AND kind = ${kind} AND mode = ${mode}`)
+  throw new AlertNotDelivered({ kind })
+}

@@ -1,4 +1,4 @@
-// spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"; spec/slopbot/review.md, "A closure needs a second, agreeing review, and limited coverage stays advisory"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
+// spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"; spec/slopbot/review.md, "A closure needs a second, agreeing review, and limited coverage stays advisory"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"; spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else"
 import { first, sql, D1 } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { holdSeconds } from "../../gen/slopbot__maintainerHold.effect.vibe"
@@ -59,6 +59,7 @@ export interface CommentInput {
   readonly triage: CallRecord | undefined
   readonly confirm: CallRecord | undefined
   readonly penalty?: PenaltyNotice
+  readonly cardGate?: { readonly uncertain: boolean }
 }
 
 export interface Composed {
@@ -94,6 +95,10 @@ export function disclosure(call: CallRecord | undefined) {
 
 function headline(input: CommentInput) {
   const { verdict, reviewed } = input
+  if (input.cardGate !== undefined) {
+    if (reviewed.limitations.length > 0) return "**Slopbot could not read all of this pull request**"
+    return verdict.category === "none" ? "**Slopbot review: nothing to flag**" : "**Slopbot review: something for the maintainer to check**"
+  }
   if (input.action === "comment") return reviewed.limitations.length > 0 ? "**Slopbot limited review — maintainer review needed**" : "**Slopbot review complete — no finding**"
   if (input.action === "close") return `**Slopbot closed this item** under the repository's \`${verdict.category}\` rule.`
   if (input.action === "hold") return `**Slopbot review (uncertain, maintainer decides):** \`${verdict.category}\``
@@ -101,6 +106,10 @@ function headline(input: CommentInput) {
 }
 
 function blockedLine(input: CommentInput) {
+  if (input.cardGate !== undefined) {
+    if (input.action === "comment") return ""
+    return `_This review is advisory. It adds no label and never closes the pull request.${input.cardGate.uncertain ? " Slopbot is not certain about this one." : ""}_`
+  }
   const reason = input.blockedClose ?? "uncertain result"
   if (input.action === "hold" && input.reviewed.scope === "security") return `_Slopbot is not certain about this finding (${reason}), so a maintainer decides. This project is restricted: Slopbot adds no label and never closes this item._`
   if (input.action === "hold") return `_Slopbot is not certain about this finding (${reason}), so a maintainer decides first. If no maintainer acts within ${holdDays} days, Slopbot adds the \`${uncertainLabel}\` label only and keeps this verdict here. An uncertain finding never closes this item._`
@@ -120,7 +129,7 @@ export function commentBody(input: CommentInput): Composed {
     echoes.push(neutral)
     return neutral
   }
-  const rules = verdict.rule_refs.map((ref) => `> ${echo(ref.quote)}\n> — ${echo(ref.source)}`).join("\n\n")
+  const rules = verdict.rule_refs.map((ref) => `> ${echo(ref.quote)}\n> ${input.cardGate === undefined ? "—" : "From"} ${echo(ref.source)}`).join("\n\n")
   const defects = reviewed.defects.filter((defect) => defect.id === verdict.objective_defect)
   const lines = [
     reviewCommentMarker,
@@ -153,7 +162,7 @@ export function commentBody(input: CommentInput): Composed {
     "",
     "</details>",
     "",
-    appealInvitation,
+    ...(input.cardGate === undefined ? [appealInvitation] : []),
   ]
   return { body: lines.filter((line, index, all) => !(line === "" && all[index - 1] === "")).join("\n"), echoes }
 }
