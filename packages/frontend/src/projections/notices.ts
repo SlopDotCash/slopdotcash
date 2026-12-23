@@ -91,5 +91,5 @@ export function caseRevision(notice: Pick<InboxNotice, "kind" | "eventKey">): st
 }
 
 export function emailDeliveryLabel(delivery: EmailDelivery): string {
-  return deliveryLabels[delivery];
+  return deliveryLabels[delivery.trim().toLowerCase() as EmailDelivery];
 }
