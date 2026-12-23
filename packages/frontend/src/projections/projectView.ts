@@ -362,14 +362,14 @@ function uniqueRuns(snapshot: LeaderboardSnapshot, project: ProjectTerms): { rea
       byRunId.set(receipt.runId, { attribution, receipt });
       continue;
     }
-    const copied = existing.attribution.actor?.id !== attribution.actor?.id;
+    const copied = existing.attribution.actor?.id?.trim() !== attribution.actor?.id?.trim();
     if (copied || JSON.stringify(existing.receipt) !== JSON.stringify(receipt)) reject(receipt.runId, copied ? "marker-copied-between-actors" : "conflicting-receipt-bytes");
   }
   const actorsByKey = new Map<string, Set<string>>();
   for (const attribution of snapshot.attributions) {
     if (attribution.actor === null || attribution.run === null) continue;
     const actors = actorsByKey.get(attribution.run.deviceKeyId) ?? new Set<string>();
-    actors.add(attribution.actor.id);
+    actors.add(attribution.actor.id.trim());
     actorsByKey.set(attribution.run.deviceKeyId, actors);
   }
   for (const [runId, run] of [...byRunId]) {
@@ -437,7 +437,7 @@ function totalUsage(leaders: ReadonlyArray<ProjectContributor>): UsageSummary {
 function grouped<T>(rows: ReadonlyArray<T>, keyOf: (row: T) => string | undefined): ReadonlyMap<string, ReadonlyArray<T>> {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
-    const key = keyOf(row);
+    const key = keyOf(row)?.trim();
     if (key === undefined) continue;
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
@@ -586,8 +586,8 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   );
   const runsByActor = grouped(runs, (run) => run.attribution.actor?.id);
   const paymentView = snapshot.paymentReviewBasis !== undefined && cycleId >= paymentBasisFromCycle && project.reward.kind === "monthly-pool" ? paymentViewOf(request) : undefined;
-  const actors = new Map<string, GitHubActor>(ledger.map((event) => [event.actor.id, event.actor]));
-  for (const leader of paymentView?.leaders ?? []) actors.set(leader.actor.id, leader.actor);
+  const actors = new Map<string, GitHubActor>(ledger.map((event) => [event.actor.id.trim(), event.actor]));
+  for (const leader of paymentView?.leaders ?? []) actors.set(leader.actor.id.trim(), leader.actor);
   const deductions = penaltyDeductions(registryOf(registry), ledger, (snapshot.penalties ?? []).filter(standing)).byActor;
   const unranked = [...actors.values()]
     .map((actor) =>
@@ -596,9 +596,9 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
         cycleId,
         standingCycle,
         actor,
-        events: eventsByActor.get(actor.id) ?? [],
-        monthEvents: monthEventsByActor.get(actor.id) ?? [],
-        runs: runsByActor.get(actor.id) ?? [],
+        events: eventsByActor.get(actor.id.trim()) ?? [],
+        monthEvents: monthEventsByActor.get(actor.id.trim()) ?? [],
+        runs: runsByActor.get(actor.id.trim()) ?? [],
         penaltyThirds: deductions.get(actor.id) ?? 0,
         prize,
       }),
@@ -611,7 +611,7 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   const opportunities = snapshot.opportunities
     .filter((opportunity) => repositoryIds.has(opportunity.repository))
     .flatMap((opportunity) => {
-      const potentialPoints = pointsWithinCap(opportunity, capUsageOf(cycleId, monthEventsByActor.get(opportunity.actor.id) ?? []));
+      const potentialPoints = pointsWithinCap(opportunity, capUsageOf(cycleId, monthEventsByActor.get(opportunity.actor.id.trim()) ?? []));
       return potentialPoints === null || potentialPoints > 0 ? [{ ...opportunity, potentialPoints }] : [];
     })
     .sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || left.source.number - right.source.number || left.id.localeCompare(right.id));
