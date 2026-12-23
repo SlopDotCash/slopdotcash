@@ -70,7 +70,17 @@ effect function history(root: string) {
   const outer = { number: 4, lines: 1560, commits: 3, ...(try merge("feature", "Merge pull request #4")) }
   try git("checkout", "-q", "-b", "release", `${outer.merge}^1`)
   const promotion = { number: 5, lines: 1560, commits: 4, ...(try merge("main", "Merge pull request #5")) }
-  return [plain, small, inner, outer, promotion]
+  try git("checkout", "-q", "-b", "twice", "main")
+  try commit({ "twice.ts": code("twice", 420) }, "twice")
+  try git("checkout", "-q", "main")
+  try git("merge", "-q", "--squash", "twice")
+  try git("commit", "-q", "-m", "Merge #6: landed by hand")
+  const twice = { number: 6, lines: 420, commits: 1, ...(try merge("twice", "Merge pull request #6")) }
+  try git("checkout", "-q", "-b", "scripts")
+  try commit({ "notes.ipynb": code("note", 1200) }, "notebook")
+  try git("checkout", "-q", "main")
+  const notebook = { number: 7, lines: 1200, commits: 1, ...(try merge("scripts", "Merge pull request #7")) }
+  return [plain, small, inner, outer, promotion, twice, notebook]
 }
 
 it.live('A merge is read as what it added, without generated files or work an earlier merge landed, and always ends sized, standard with a reason, or waiting (spec/slopbot/landedSize.md, "Every merge ends sized, at the standard size for a stated reason, or waiting for another try")', () => effect {
@@ -94,7 +104,7 @@ it.live('A merge is read as what it added, without generated files or work an ea
       try fs.writeFileString(`${root}/accepted.jsonl`, rows.map((row, index) => JSON.stringify({ repository, number: row.number, merge: row.merge, parents: row.parents, mergedAt: `2027-01-0${index + 1}T00:00:00.000Z` })).join("\n"))
       try command("read", `${root}/merges.jsonl`, `${root}/accepted.jsonl`, `${root}/copies`, `${root}/changes`)
       const changeOf = (number: number) => Effect.flatMap(fs.readFileString(`${root}/changes/PR_${number}.json`), (text) => Effect.try(() => JSON.parse(text) as LandedChange))
-      const changes = try Effect.forEach([1, 2, 3, 4, 5], changeOf)
+      const changes = try Effect.forEach([1, 2, 3, 4, 5, 6, 7], changeOf)
       const answer = (number: number, replies: ReadonlyArray<ProviderAnswer>) => effect {
         const only = `${root}/only-${number}`
         try fs.makeDirectory(only, { recursive: true })
@@ -102,11 +112,11 @@ it.live('A merge is read as what it added, without generated files or work an ea
         for (const reply of replies) try Effect.try(() => fake.reply(() => true, reply))
         try command("size", only, `${root}/results.jsonl`)
       }
-      try answer(1, [{ failure: "unavailable" }, { failure: "unavailable" }])
+      try answer(1, [verdict("unresolved"), verdict("unresolved")])
       try answer(1, [verdict("unresolved"), verdict("large")])
       try answer(1, [])
       try answer(2, [])
-      try answer(4, [verdict("medium")])
+      try answer(4, [{ failure: "unavailable" }, { failure: "unavailable" }, verdict("medium")])
       try answer(5, [])
       const results = (try fs.readFileString(`${root}/results.jsonl`)).trim().split("\n")
       const sizes = try Effect.forEach(results, (line) => Effect.try(() => JSON.parse(line) as LandedSize))
@@ -118,11 +128,11 @@ it.live('A merge is read as what it added, without generated files or work an ea
         sizes: sizes.map((size) => [size.number, size.outcome, size.size]),
         calls: fake.calls.length,
       }, {
-        read: [[0, 1300, 400], [0, 5040, 40], [0, 1200, 1200], [1, 360, 360], [2, 0, 0]],
+        read: [[0, 1300, 400], [0, 5040, 40], [0, 1200, 1200], [1, 360, 360], [2, 0, 0], [0, 420, 420], [0, 1200, 1200]],
         omitted: [["logo.bin", "binary"], ["plain.ts", "read"], ["pnpm-lock.yaml", "lock file"]],
         fourth: [["own.ts", 350], ["shared.ts", 10]],
         sizes: [[1, "retry", ""], [1, "sized", "large"], [2, "standard", "standard"], [4, "sized", "medium"], [5, "standard", "standard"]],
-        calls: 5,
+        calls: 7,
       }))
     })
   }

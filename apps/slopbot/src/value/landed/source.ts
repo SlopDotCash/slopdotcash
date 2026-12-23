@@ -1,10 +1,10 @@
 // spec/slopbot/landedSize.md, "Generated, vendored, data and binary files are listed and never read"
 import { type FileKind, countsAsSource } from "../../../gen/slopbot__landedSize.effect.vibe"
 
-const generatedPath = /(^|\/)(node_modules|vendor|vendored|third_party|dist|build|out|gen|generated|__generated__|__snapshots__|\.next|target|coverage|\.yarn|Pods)\//iu
+const generatedPath = /(^|\/)(node_modules|vendor|vendored|third_party|dist|out|gen|generated|__generated__|__snapshots__|\.next|target|coverage|\.yarn|Pods)\//iu
 const lockFile = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|cargo\.lock|poetry\.lock|uv\.lock|pipfile\.lock|gemfile\.lock|composer\.lock|go\.sum|flake\.lock|podfile\.lock)$/iu
 const generatedName = /(\.min\.(js|css)|\.map|\.snap|\.pb\.go|_pb2?\.(py|js|ts)|\.generated\.\w+|\.g\.dart|\.lock)$/iu
-const dataName = /\.(json|jsonl|ndjson|csv|tsv|xml|svg|geojson|sql|txt|log|yaml|yml|ipynb|hex|dat|parquet|patch|diff|html)$/iu
+const dataName = /\.(json|jsonl|ndjson|csv|tsv|xml|svg|geojson|sql|txt|log|yaml|yml|hex|dat|parquet|patch|diff|html)$/iu
 
 const reasons: Readonly<Record<FileKind, string>> = { SourceFile: "", LockFile: "lock file", GeneratedFile: "generated or vendored", DataFile: "large data file", BinaryFile: "binary" }
 

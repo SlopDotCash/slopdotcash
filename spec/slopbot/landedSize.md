@@ -28,7 +28,10 @@ when its last commits carry the pull request's own commit subjects in order,
 the change starts before the first of them. When a merge shows more changed
 lines than the pull request holds, because it was made in the other direction,
 the pull request's own change from the shared ancestor is used instead, so a
-size never exceeds the pull request.
+size never exceeds the pull request. When the target branch already holds a
+commit whose subject says it merged this same pull request, a maintainer landed
+the work by hand first, and the pull request's own change is used, so landing
+it twice never leaves the author with nothing.
 
 ```quint
 pure def countedLines(landed: int, own: int): int = if (landed > own) own else landed
@@ -64,7 +67,8 @@ Lock files, build output, vendored and generated code, data files past 1,000
 changed lines and binary files are named with their line counts. They never
 stop the source beside them from being sized and never count toward the 300
 lines. Reading stops at 6,000 changed lines a file and 20,000 a merge, shortest
-files first; a file past that is listed as not read.
+files first; a file past that is listed as not read. Notebooks and files in a
+folder named build are source, because people write them by hand.
 
 ```quint
 type FileKind = SourceFile | LockFile | GeneratedFile | DataFile | BinaryFile

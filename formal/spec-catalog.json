@@ -43685,7 +43685,7 @@
     },
     {
       "path": "spec/slopbot/landedSize.md",
-      "sha256": "a5a290da857169522b0be6141af9af849f0245e21f1f90bac203ef035746ba4f",
+      "sha256": "8f60801968781aae1bcc05b8341ab04f49ff2a86c6c835e5a7c0e51151a0ef5a",
       "module": "slopbot__landedSize",
       "stories": [
         {
@@ -43707,7 +43707,7 @@
         },
         {
           "heading": "Story: Size a merge from what landed / Work an earlier accepted merge already landed is left out",
-          "line": 41,
+          "line": 44,
           "definitions": [
             "promotionLimit",
             "Carried",
@@ -43720,7 +43720,7 @@
         },
         {
           "heading": "Story: Size a merge from what landed / Generated, vendored, data and binary files are listed and never read",
-          "line": 61,
+          "line": 64,
           "definitions": [
             "FileKind",
             "dataLineLimit",
@@ -43735,7 +43735,7 @@
         },
         {
           "heading": "Story: Size a merge from what landed / Every merge ends sized, at the standard size for a stated reason, or waiting for another try",
-          "line": 83,
+          "line": 87,
           "definitions": [
             "standardLines",
             "LandedOutcome",
