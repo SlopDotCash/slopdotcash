@@ -46,12 +46,15 @@ function words(value: string): string {
 }
 
 function reviewBadge(name: "Primary" | "Specialist", review: ScanReviewOutcome): ClearanceBadge {
-  if (review.status !== "completed") return badge("neutral", "skip", `${name} ${review.status === "not-started" ? "not run" : review.status}`);
-  if (review.verdict === "malicious-suspected") return badge("danger", "fail", `${name}: suspected malicious`);
-  if (review.risk === "high") return badge("danger", "fail", `${name}: high risk`);
-  if (review.risk === "ambiguous") return badge("warning", "review", `${name}: ambiguous`);
-  if (review.verdict === "findings") return badge("warning", "review", `${name}: findings`);
-  if (review.verdict === null) return badge("warning", "review", `${name}: no verdict`);
+  const status = review.status.trim().toLowerCase();
+  const verdict = review.verdict?.trim().toLowerCase() ?? null;
+  const risk = review.risk?.trim().toLowerCase() ?? null;
+  if (status !== "completed") return badge("neutral", "skip", `${name} ${status === "not-started" ? "not run" : status}`);
+  if (verdict === "malicious-suspected") return badge("danger", "fail", `${name}: suspected malicious`);
+  if (risk === "high") return badge("danger", "fail", `${name}: high risk`);
+  if (risk === "ambiguous") return badge("warning", "review", `${name}: ambiguous`);
+  if (verdict === "findings") return badge("warning", "review", `${name}: findings`);
+  if (verdict === null) return badge("warning", "review", `${name}: no verdict`);
   return badge("success", "pass", `${name}: clear`);
 }
 
@@ -61,7 +64,7 @@ function unique(badges: ReadonlyArray<ClearanceBadge>): ReadonlyArray<ClearanceB
 
 function checksOf(facts: ScanClearanceFacts, assessment: ScannedAssessment): { readonly checks: ReadonlyArray<ClearanceBadge>; readonly slopSide: boolean } {
   const repositoryClear = facts.flaggedChecks.length === 0 && facts.checksNotRun.length === 0 && facts.incompleteSurfaces.length === 0 && facts.openFindings.length === 0 && assessment.heldArtifacts === 0;
-  const location = assessment.findingsLocation;
+  const location = assessment.findingsLocation?.trim().toLowerCase();
   const passed = badge("success", "pass", "No check flagged");
   const slopSide = repositoryClear && (location === undefined || location === "template");
   const clear = !repositoryClear ? [] : slopSide ? [passed] : location === "repository" || location === "both" ? [passed, badge("warning", "note", location === "both" ? "Findings: repository + template" : "Findings: repository")] : [];
@@ -87,7 +90,7 @@ function coverageOf(facts: ScanClearanceFacts, heldArtifacts: number): ReadonlyA
 /** @throws {never} */
 export function scanClearanceView(assessment: ScannedAssessment): ClearanceView | null {
   const facts = assessment.scan;
-  if (facts === undefined || assessment.state !== "incomplete") return null;
+  if (facts === undefined || assessment.state.trim().toLowerCase() !== "incomplete") return null;
   const { checks, slopSide } = checksOf(facts, assessment);
   const specialist = facts.review.specialist !== null ? [reviewBadge("Specialist", facts.review.specialist)] : facts.review.escalated ? [badge("danger", "skip", "Specialist not run")] : [];
   const review = [reviewBadge("Primary", facts.review.primary), ...specialist, ...(slopSide ? [badge("info", "note", "Slop-side block")] : [])];
