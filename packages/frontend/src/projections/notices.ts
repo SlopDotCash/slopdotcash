@@ -82,12 +82,12 @@ export function noticePresentation(notice: Pick<InboxNotice, "kind" | "eventKey"
 
 /** @throws {never} */
 export function reviewReminder(notice: Pick<InboxNotice, "kind" | "eventKey">): boolean {
-  return notice.kind === "project_revision" && notice.eventKey.startsWith(reportQueueKey);
+  return notice.kind.trim() === "project_revision" && notice.eventKey.trim().startsWith(reportQueueKey);
 }
 
 /** @throws {never} */
 export function caseRevision(notice: Pick<InboxNotice, "kind" | "eventKey">): string | null {
-  return notice.kind === "security_case" ? (/^security-case:[^:]+:(\d+)$/u.exec(notice.eventKey)?.[1] ?? null) : null;
+  return notice.kind.trim() === "security_case" ? (/^security-case:[^:]+:(\d+)$/u.exec(notice.eventKey.trim())?.[1] ?? null) : null;
 }
 
 export function emailDeliveryLabel(delivery: EmailDelivery): string {
