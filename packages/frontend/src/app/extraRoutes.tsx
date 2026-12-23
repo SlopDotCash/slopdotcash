@@ -1,4 +1,4 @@
-// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/blog.md, "Story: Read the blog"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/slopbot/humanChecks.md, "Story: Ask for a hands-on check that only a person can do"
+// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/blog.md, "Story: Read the blog"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/backend/slopbotEarlyAccess.md, "Story: Ask for Slopbot early access"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/slopbot/humanChecks.md, "Story: Ask for a hands-on check that only a person can do"
 import { BlogPage } from "../screens/blog/BlogPage.tsx";
 import { ChecksPage } from "../screens/checks/ChecksPage.tsx";
 import { StandingDepositPage } from "../screens/fee/StandingDepositPage.tsx";
@@ -9,12 +9,18 @@ import { ReceiptsPage } from "../screens/public/ReceiptsPage.tsx";
 import { RecordTermsPage } from "../screens/public/RecordTermsPage.tsx";
 import { RecruitingDirectoryPage } from "../screens/public/RecruitingDirectoryPage.tsx";
 import { SeasonsPage } from "../screens/public/SeasonsPage.tsx";
+import { SlopbotEarlyAccess } from "../screens/public/SlopbotEarlyAccess.tsx";
 import { SponsorProgrammePage } from "../screens/public/SponsorProgrammePage.tsx";
-import { type ExtraRoute } from "./extraRouteHead.ts";
+import { type ExtraRoute, type TermsPageName } from "./extraRouteHead.ts";
 import { RecordRoute } from "./publicPages.tsx";
 import type { PageRuntime } from "./runtime.vibe";
 
 export { extraRouteHead, extraRouteOf, type ExtraHead, type ExtraRoute } from "./extraRouteHead.ts";
+
+function termsLive(name: TermsPageName, runtime: PageRuntime, burnLedgerCursor: string | undefined) {
+  if (name === "buyback") return <BurnLedger runtime={runtime} cursor={burnLedgerCursor} />;
+  return name === "slopbot" ? <SlopbotEarlyAccess runtime={runtime} /> : undefined;
+}
 
 export function ExtraRoutePage({ route, runtime, burnLedgerCursor }: { route: ExtraRoute; runtime: PageRuntime; burnLedgerCursor: string | undefined }) {
   switch (route.kind) {
@@ -37,7 +43,7 @@ export function ExtraRoutePage({ route, runtime, burnLedgerCursor }: { route: Ex
     case "Checks":
       return <ChecksPage runtime={runtime} />;
     case "Terms":
-      return <RecordTermsPage name={route.name} live={route.name === "buyback" ? <BurnLedger runtime={runtime} cursor={burnLedgerCursor} /> : undefined} />;
+      return <RecordTermsPage name={route.name} live={termsLive(route.name, runtime, burnLedgerCursor)} />;
     case "Blog":
       return <BlogPage runtime={runtime} target={route.target} />;
     default: {
