@@ -57,7 +57,7 @@ export const lockText = (pot: PrizePot) => `Locked until ${dateOf(pot.payoutDead
 export const stakeText = (pot: PrizePot) => `${amountOf(pot, pot.statedAmount)} on ${networkLabel(pot.network)}`;
 
 export function fundingText(pot: PrizePot): string | undefined {
-  if (pot.status !== "registered" || pot.chain?.funded === true) return undefined;
+  if (pot.status.trim().toLowerCase() !== "registered" || pot.chain?.funded === true) return undefined;
   if (pot.chain === undefined) return "Not funded yet";
   return `Not funded yet: ${amountOf(pot, pot.chain.totalDeposited)} of ${amountOf(pot, pot.statedAmount)}`;
 }
