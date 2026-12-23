@@ -112,7 +112,10 @@ export function maxBaseUnitsForChain(chain: Chain): bigint {
 
 /** @throws {never} */
 export function isNativeAssetAddress(chain: Chain, address: string): boolean {
-  return chain === "solana" ? address === SOLANA_NATIVE_ASSET : address === EVM_NATIVE_ASSET;
+  const recordedAddress = address.trim();
+  return chain.trim().toLowerCase() === "solana"
+    ? recordedAddress === SOLANA_NATIVE_ASSET
+    : recordedAddress.toLowerCase() === EVM_NATIVE_ASSET;
 }
 
 /** @throws {never} */
