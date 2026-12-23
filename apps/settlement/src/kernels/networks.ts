@@ -97,7 +97,8 @@ export const CHAINS: readonly Chain[] = [...new Set(keys.map((key) => NETWORKS[k
 
 /** @throws {never} */
 export function isChain(value: string): value is Chain {
-  return CHAINS.some((chain) => chain === value);
+  const recorded = value.trim().toLowerCase();
+  return CHAINS.some((chain) => chain === recorded);
 }
 
 /** @throws {never} */
