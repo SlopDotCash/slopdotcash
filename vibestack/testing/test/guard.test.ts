@@ -51,3 +51,23 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites copy and move destinations", () => {
+  it("counts where cp and mv put their files, as it counts a redirect", () => {
+    expect(shellWrites("cp draft.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("mv draft.json spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("cp a.ts b.ts gen/", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/gen/b.ts"]);
+    expect(shellWrites("cp -r src gen/", "/repo")).toEqual(["/repo/gen/src"]);
+    expect(shellWrites("cp -t gen a.ts b.ts", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/gen/b.ts"]);
+    expect(shellWrites("mv --target-directory=gen a.ts", "/repo")).toEqual(["/repo/gen/a.ts"]);
+    expect(shellWrites("cp -- -draft.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("cd gen && cp ../draft.ts f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+  });
+
+  it("counts nothing for a copy with no destination, and leaves other verbs alone", () => {
+    expect(shellWrites("cp draft.ts", "/repo")).toEqual([]);
+    expect(shellWrites("mv", "/repo")).toEqual([]);
+    expect(shellWrites("echo cp draft.ts gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("cp draft.ts docs/f.ts > notes.txt", "/repo")).toEqual(["/repo/notes.txt", "/repo/docs/f.ts"]);
+  });
+});
