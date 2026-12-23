@@ -230,7 +230,7 @@ export function compareActors(left: Pick<GitHubActor, "id" | "login">, right: Pi
 
 /** @throws {RangeError} */
 export function cycleBounds(cycleId: string): { readonly from: number; readonly to: number } {
-  const period = parsePeriod(cycleId);
+  const period = parsePeriod(cycleId.trim());
   if (period === undefined) throw new RangeError(`Invalid reward cycle id: ${cycleId}`);
   return { from: periodStartSeconds(period) * 1000, to: periodEndSeconds(period) * 1000 };
 }
@@ -488,7 +488,7 @@ function contributor(request: {
 
 /** @throws {RangeError} */
 export function shareBasisPoints(terms: Pick<MonthlyPoolTerms, "maintainerShare">, cycleId: string): number {
-  const period = parsePeriod(cycleId);
+  const period = parsePeriod(cycleId.trim());
   if (period === undefined) throw new RangeError("The cycle is not a UTC month");
   return monthShareOf([...terms.maintainerShare.history], terms.maintainerShare.setting, period);
 }
