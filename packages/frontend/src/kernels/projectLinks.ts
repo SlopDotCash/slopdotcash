@@ -109,8 +109,14 @@ export function xInputValue(url: string | undefined): string {
 
 /** @throws {never} */
 export function withOwnerLinks(links: Readonly<Record<string, string>>, website: string | null, x: string | null): Record<string, string> {
-  const rest = Object.entries(links).filter(([name]) => name !== "website" && name !== "x");
-  return Object.fromEntries<string>([...rest, ...(website ? ([["website", website]] as const) : []), ...(x ? ([["x", x]] as const) : [])]);
+  const rest = Object.entries(links).flatMap(([name, value]) => {
+    const recordedName = name.trim().toLowerCase();
+    const recordedValue = value.trim();
+    return recordedName === "" || recordedName === "website" || recordedName === "x" || recordedValue === "" ? [] : [[recordedName, recordedValue] as const];
+  });
+  const recordedWebsite = website?.trim();
+  const recordedX = x?.trim();
+  return Object.fromEntries<string>([...rest, ...(recordedWebsite ? ([["website", recordedWebsite]] as const) : []), ...(recordedX ? ([["x", recordedX]] as const) : [])]);
 }
 
 function sameAddress(family: "evm" | "solana", left: string, right: string): boolean {
