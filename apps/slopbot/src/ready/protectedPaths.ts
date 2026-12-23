@@ -10,6 +10,7 @@ const policy = "a skill, agent or policy file";
 const vibestack = "a Vibestack specification, proof or generated file";
 const manifest = "the Slop project manifest";
 const security = "SECURITY.md";
+const direnv = "a direnv environment file";
 const binary = "a binary file or a file without a text diff";
 const deleted = "a deleted file";
 const owner = "a path this project protects";
@@ -49,6 +50,7 @@ const fileNames: ReadonlyMap<string, string> = new Map([
   ["slop-project.json", manifest],
   ["slopbot.json", manifest],
   ["security.md", security],
+  [".envrc", direnv],
 ]);
 
 const filePatterns: ReadonlyArray<readonly [RegExp, string]> = [
