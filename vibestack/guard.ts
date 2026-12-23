@@ -280,7 +280,7 @@ const COPY_LONG_OPTIONS = [
   "strip-trailing-slashes", "suffix", "symbolic-link", "target-directory", "update", "verbose", "version",
 ];
 
-function copyDestinations(verb: string | undefined, rest: string[]): string[] {
+function copyDestinations(verb: string | undefined, rest: string[], dir: string): string[] {
   if (verb !== "cp" && verb !== "mv") return [];
   const operands: string[] = [];
   let targetDir: string | undefined;
@@ -327,9 +327,17 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
     const name = source.replace(/\/+$/, "");
     return path.join(dir, parents ? name : path.basename(name));
   });
+  /* GNU picks the next free number for a numbered backup (`.~2~` when `.~1~` is already
+     there, and so on), and `existing`/`nil` continues that numbering once a numbered
+     backup exists, so count the number it would actually write, not always `.~1~`. */
+  const numbered = (file: string) => {
+    let n = 1;
+    while (fs.existsSync(path.resolve(dir, `${file}.~${n}~`))) n++;
+    return `${file}.~${n}~`;
+  };
   const backups = (put: string[]) => backup === undefined || backup === "none" || backup === "off" ? []
-    : put.flatMap((file) => backup === "numbered" || backup === "t" ? [`${file}.~1~`]
-      : backup === "existing" || backup === "nil" ? [`${file}${suffix}`, `${file}.~1~`] : [`${file}${suffix}`]);
+    : put.flatMap((file) => backup === "numbered" || backup === "t" ? [numbered(file)]
+      : backup === "existing" || backup === "nil" ? [`${file}${suffix}`, numbered(file)] : [`${file}${suffix}`]);
   if (targetDir !== undefined) {
     const put = inside(targetDir, operands);
     return [...put, ...backups(put), ...(verb === "mv" ? operands : [])];
@@ -345,7 +353,7 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...copyDestinations(verb, rest)].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...copyDestinations(verb, rest, dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 

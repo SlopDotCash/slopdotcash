@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { decide, shellWrites } from "../../guard.ts";
 
@@ -90,6 +93,23 @@ describe("shellWrites copy and move destinations", () => {
     expect(shellWrites("cp --backup=numbered a.ts gen/", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/gen/a.ts.~1~"]);
     expect(shellWrites("cp --backup=none -S .bak a.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts", "/repo/gen/f.ts/a.ts"]);
     expect(shellWrites("cp -t gen --backup a.ts", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/gen/a.ts~", "/repo/gen/a.ts.~1~"]);
+  });
+
+  it("counts the next free numbered backup, not always .~1~", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-backup-"));
+    try {
+      fs.mkdirSync(path.join(root, "gen"));
+      fs.writeFileSync(path.join(root, "gen/f.ts"), "old");
+      fs.writeFileSync(path.join(root, "gen/f.ts.~1~"), "first backup");
+      // GNU cp --backup=numbered writes gen/f.ts.~2~ here, and --backup=existing
+      // continues the numbering instead of using the simple suffix.
+      expect(shellWrites("cp --backup=numbered a.ts gen/f.ts", root)).toContain(path.join(root, "gen/f.ts.~2~"));
+      expect(shellWrites("cp --backup=numbered a.ts gen/f.ts", root)).not.toContain(path.join(root, "gen/f.ts.~1~"));
+      fs.writeFileSync(path.join(root, "gen/f.ts.~2~"), "second backup");
+      expect(shellWrites("cp --backup=existing a.ts gen/f.ts", root)).toContain(path.join(root, "gen/f.ts.~3~"));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("counts nothing for a copy with no destination, and leaves other verbs alone", () => {
