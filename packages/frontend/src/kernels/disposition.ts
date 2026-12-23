@@ -27,6 +27,17 @@ export const allocationDisplays = Object.freeze({
   Unclaimed: { presentation: { tone: "Neutral", icon: "Alert", label: "Unclaimed" } },
 } as const satisfies Record<AllocationPhase, AllocationDisplay>);
 
+const recordedPhase = (phase: string): string => phase.trim().toLowerCase().replace(/[ _-]/gu, "");
+const phasesByRecordedName: Readonly<Record<string, AllocationPhase>> = Object.fromEntries(
+  (Object.keys(allocationDisplays) as AllocationPhase[]).map((phase) => [recordedPhase(phase), phase]),
+);
+
+/** @throws {never} */
+export function allocationDisplayFor(phase: string): AllocationDisplay | undefined {
+  const recorded = phasesByRecordedName[recordedPhase(phase)];
+  return recorded === undefined ? undefined : allocationDisplays[recorded];
+}
+
 /** @throws {never} */
 export function allocationPhase({ recordedTransfer, closed, registeredWallet, beforeDeadline }: AllocationFacts): AllocationPhase {
   if (recordedTransfer) return "Sent";
