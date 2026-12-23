@@ -96,8 +96,11 @@ export function assetSymbol(asset: AssetTicker): string | undefined {
 /** @throws {RangeError} */
 export function formatRewardMinor(minor: bigint, asset?: RewardAmountAsset): string {
   const amount = formatBaseUnits({ value: minor, decimals: asset?.decimals ?? 6 });
-  if (!asset || asset.kind === "stablecoin") return `$${amount}`;
-  const ticker = assetSymbol(asset);
+  if (!asset) return `$${amount}`;
+  const recordedKind = asset.kind.trim().toLowerCase().replace(/[\s_-]+/gu, "");
+  if (recordedKind === "stablecoin") return `$${amount}`;
+  if (recordedKind !== "native" && recordedKind !== "token") return amount;
+  const ticker = assetSymbol({ kind: recordedKind as AssetKind, symbol: asset.symbol.trim() });
   return ticker === undefined ? amount : `${amount} ${ticker}`;
 }
 
