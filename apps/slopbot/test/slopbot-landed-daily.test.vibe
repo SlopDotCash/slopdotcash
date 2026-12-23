@@ -1,0 +1,202 @@
+// spec/slopbot/landedDaily.md, "Story: Size new merges with nobody involved"
+import { assert, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import type { Fetcher } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { gitText, systemGit } from "@repo/platform/git"
+import { outboundVia } from "@repo/platform/http"
+import { type ProviderAnswer, providerFake } from "@repo/platform/testing/providers"
+import { sizeLandedCommand } from "../src/programs/sizeLanded.vibe"
+import type { SizingReport } from "../src/value/landed/daily.vibe"
+import { type LandedSize, landedSizeDigest } from "../src/value/landed/types.vibe"
+
+type Handled = Parameters<ReturnType<typeof providerFake>["handler"]>[0]
+type Tries = Readonly<Record<string, { readonly ownFailures: number; readonly triedAt: string }>>
+
+const identity = { GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.com" }
+const longAgo = "2026-01-01T00:00:00.000Z"
+
+function code(name: string, count: number) {
+  return Array.from({ length: count }, (_, line) => `export const ${name}${line} = ${line}`).join("\n") + "\n"
+}
+
+function verdict(tier: string): ProviderAnswer {
+  return { text: JSON.stringify({ outcome: "A feature.", counterfactual: "It would be missing.", complexity: "Ordinary.", verification: "None shown.", weaknesses: "None.", tier, rationale: "It adds a working feature." }) }
+}
+
+function refusal(message: string): ProviderAnswer {
+  return { raw: { status: 400, body: { type: "error", error: { type: "invalid_request_error", message } } } }
+}
+
+interface Merged { readonly number: number; readonly merge: string; readonly mergedAt: string; readonly lines: number; readonly name?: string }
+
+function listOf(merges: ReadonlyArray<Merged>) {
+  const row = ({ number, merge, mergedAt }: Merged) => ({ repository: "first/name", number, merge, mergedAt })
+  return JSON.stringify({
+    format: "slop-landed-merges-v1",
+    cutoffAt: "2027-01-09T00:00:00.000Z",
+    accepted: merges.map(row),
+    merges: merges.map((merged) => ({ ...row(merged), id: `PR_${merged.number}`, url: `https://github.com/${merged.name ?? "o/r"}/pull/${merged.number}`, title: `Change ${merged.number}`, body: "", author: "someone", branch: "main", head: merged.merge, lines: merged.lines, commits: 1 })),
+  })
+}
+
+effect function history(root: string) {
+  const fs = try FileSystem.FileSystem
+  const work = `${root}/work`
+  try fs.makeDirectory(work, { recursive: true })
+  const git = (...args: ReadonlyArray<string>) => Effect.map(gitText({ args: ["-C", work, ...args], env: identity, limit: 1024 * 1024, seconds: 30 }, `git ${args[0] ?? ""} failed`), (text) => text.trim())
+  const landed = (name: string, files: Readonly<Record<string, string>>) => effect {
+    try git("checkout", "-q", "-b", name)
+    for (const [path, text] of Object.entries(files)) try fs.writeFileString(`${work}/${path}`, text)
+    try git("add", "-A")
+    try git("commit", "-q", "-m", name)
+    try git("checkout", "-q", "main")
+    try git("merge", "-q", "--no-ff", "-m", `Merge ${name}`, name)
+    return try git("rev-parse", "HEAD")
+  }
+  try git("init", "-q", "-b", "main")
+  try fs.writeFileString(`${work}/readme.ts`, "export {}\n")
+  try git("add", "-A")
+  try git("commit", "-q", "-m", "start")
+  const large = try landed("large", { "large.ts": code("large", 400) })
+  const small = try landed("small", { "small.ts": code("small", 40), "package-lock.json": code("lock", 900) })
+  const other = try landed("other", { "other.ts": code("other", 350) })
+  try fs.makeDirectory(`${root}/copies/o`, { recursive: true })
+  try fs.rename(`${work}/.git`, `${root}/copies/o/r.git`)
+  return { large, small, other }
+}
+
+effect function sizing(root: string) {
+  const fs = try FileSystem.FileSystem
+  const shas = try history(root)
+  const fake = providerFake({ holdMs: 10 })
+  const network: Fetcher = { fetch: (sent) => fake.handler(sent as unknown as Handled) as unknown as ReturnType<Fetcher["fetch"]> }
+  const directory = `${root}/sizes`
+  const env = (monthly: string) => ConfigProvider.layer(ConfigProvider.fromEnvRecord({ SURPLUS_API_KEY: "surplus-test-credential", SLOP_LANDED_DAILY_USD: "5", SLOP_LANDED_MONTHLY_USD: monthly }))
+  const parsed = <T>(text: string) => Effect.try(() => JSON.parse(text) as T)
+  const run = (merges: ReadonlyArray<Merged>, replies: ReadonlyArray<ProviderAnswer> = [], monthly = "60") => effect {
+    try fs.writeFileString(`${root}/list.json`, listOf(merges))
+    for (const reply of replies) try Effect.try(() => fake.reply(() => true, reply, { costMicro: 20_000 }))
+    const before = fake.calls.length
+    provide env(monthly), outboundVia(network) {
+      try sizeLandedCommand(["daily", `${root}/list.json`, `${root}/copies`, directory])
+    }
+    const { run: outcome, ended, waiting, problem, spentTodayUsd } = try parsed<SizingReport>(try fs.readFileString(`${directory}/report.json`))
+    return { run: outcome, ended, waiting, problem, spentTodayUsd, calls: fake.calls.length - before }
+  }
+  const sizes = effect {
+    const lines = (try fs.readFileString(`${directory}/sizes.jsonl`)).split("\n").filter((line) => line !== "")
+    return (try Effect.forEach(lines, (line) => parsed<LandedSize>(line))).sort((left, right) => left.number - right.number)
+  }
+  const state = Effect.flatMap(fs.readFileString(`${directory}/state.json`), (text) => parsed<{ readonly tries: Tries }>(text))
+  const remember = (spent: Readonly<Record<string, number>>, tries: Tries = {}) => effect {
+    try fs.makeDirectory(directory, { recursive: true })
+    try fs.writeFileString(`${directory}/state.json`, JSON.stringify({ spent, tries }))
+  }
+  return {
+    fake, run, sizes, state, remember,
+    large: { number: 1, merge: shas.large, mergedAt: "2027-01-01T00:00:00.000Z", lines: 400 },
+    small: { number: 2, merge: shas.small, mergedAt: "2027-01-02T00:00:00.000Z", lines: 940 },
+    other: { number: 3, merge: shas.other, mergedAt: "2027-01-03T00:00:00.000Z", lines: 350 },
+  }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+it.live('New merges are sized from the list and the local copies, a December merge is left alone, and a final size is never asked for again (spec/slopbot/landedDaily.md, "Only a merge from January 2027 on, of 300 lines or more and without a size, asks for one")', () => effect {
+  provide NodeServices.layer, systemGit, webCrypto {
+    try scoped(effect {
+      const world = try sizing(try (try FileSystem.FileSystem).makeTempDirectoryScoped())
+      const december = { ...world.other, mergedAt: "2026-12-31T23:59:59.999Z" }
+      const short = { ...world.small, number: 4, lines: 299 }
+      const merges = [december, world.large, world.small, short]
+      const first = try world.run(merges, [verdict("large")])
+      const again = try world.run(merges)
+      const sizes = try world.sizes
+      const digests = try Effect.forEach(sizes, landedSizeDigest)
+      try same({
+        first, again,
+        sizes: sizes.map((size) => [size.id, size.repository, size.outcome, size.size, size.merge]),
+        sealed: sizes.map((size, index) => size.digest === digests[index]),
+      }, {
+        first: { run: "works", ended: 2, waiting: 0, problem: "", spentTodayUsd: 0.02, calls: 1 },
+        again: { run: "idle", ended: 0, waiting: 0, problem: "", spentTodayUsd: 0.02, calls: 0 },
+        sizes: [["PR_1", "first/name", "sized", "large", world.large.merge], ["PR_2", "first/name", "standard", "standard", world.small.merge]],
+        sealed: [true, true],
+      })
+    })
+  }
+}, 60_000)
+
+it.live("A refusal is reported in the words the service sent, without anything like a key, and the merge is sized once the service answers (spec/slopbot/landedDaily.md, \"Each run says whether sizing works, and why not in the service's own words\")", () => effect {
+  provide NodeServices.layer, systemGit, webCrypto {
+    try scoped(effect {
+      const world = try sizing(try (try FileSystem.FileSystem).makeTempDirectoryScoped())
+      const said = refusal("Your API key inf_0123456789abcdef has reached its limit of $100.\n Add credit to continue.")
+      const refused = try world.run([world.large], [said, said])
+      const tries = (try world.state).tries
+      const answered = try world.run([world.large], [verdict("medium")])
+      try same({ run: refused.run, problem: refused.problem, waiting: refused.waiting, own: tries["PR_1"]?.ownFailures, answered: answered.run, sizes: (try world.sizes).map((size) => size.size) }, {
+        run: "blocked", problem: "gpt-6.1-terra answered HTTP 400: Your API key [removed] has reached its limit of $100. Add credit to continue.", waiting: 1, own: 0, answered: "works", sizes: ["medium"],
+      })
+    })
+  }
+}, 60_000)
+
+it.live('At the day limit or the month limit no merge is sent to a model, one that needs no model still ends, and an answer without a price is counted (spec/slopbot/landedDaily.md, "A spending limit stops new merges, for the day and for the month")', () => effect {
+  provide NodeServices.layer, systemGit, webCrypto {
+    try scoped(effect {
+      const world = try sizing(try (try FileSystem.FileSystem).makeTempDirectoryScoped())
+      const today = (try DateTime.now).pipe(DateTime.formatIsoDateUtc)
+      try world.remember({ [today]: 5_000_000 })
+      const day = try world.run([world.large, world.small])
+      const still = try world.run([world.large, world.small])
+      try world.remember({ [`${today.slice(0, 7)}-00`]: 7_000_000 })
+      const month = try world.run([world.large, world.small], [], "7")
+      try Effect.try(() => world.fake.reply(() => true, verdict("small")))
+      const unpriced = try world.run([world.large, world.small])
+      try same({ day: [day.run, day.ended, day.waiting, day.calls], still: [still.run, still.problem], month: [month.run, month.problem, month.calls], unpriced: [unpriced.run, unpriced.spentTodayUsd] }, {
+        day: ["works", 1, 1, 0],
+        still: ["blocked", "The sizing limit of $5.00 a day is reached, so sizing waits for the next day."],
+        month: ["blocked", "The sizing limit of $7.00 a month is reached, so sizing waits for the next month.", 0],
+        unpriced: ["works", 0.2],
+      })
+    })
+  }
+}, 60_000)
+
+it.live('A merge that keeps failing on its own is tried once a day and stops counting as waiting (spec/slopbot/landedDaily.md, "A merge that keeps failing on its own steps aside and is tried once a day")', () => effect {
+  provide NodeServices.layer, systemGit, webCrypto {
+    try scoped(effect {
+      const world = try sizing(try (try FileSystem.FileSystem).makeTempDirectoryScoped())
+      const now = DateTime.formatIso(try DateTime.now)
+      try world.remember({}, { PR_1: { ownFailures: 5, triedAt: longAgo } })
+      const sixth = try world.run([world.large], [verdict("unsure"), verdict("unsure")])
+      const own = (try world.state).tries["PR_1"]?.ownFailures
+      const aside = try world.run([world.large])
+      try world.remember({}, { PR_1: { ownFailures: 6, triedAt: longAgo }, PR_3: { ownFailures: 6, triedAt: now } })
+      const nextDay = try world.run([world.large, world.other], [verdict("medium")])
+      try same({ sixth: [sixth.run, sixth.waiting, sixth.calls], own, aside: [aside.run, aside.calls], nextDay: [nextDay.run, nextDay.ended, nextDay.calls] }, {
+        sixth: ["idle", 0, 2], own: 6, aside: ["idle", 0], nextDay: ["works", 1, 1],
+      })
+    })
+  }
+}, 60_000)
+
+it.live('A merge the local copy does not hold fails on its own, and a missing copy blocks sizing without blaming the merge (spec/slopbot/landedDaily.md, "A merge that keeps failing on its own steps aside and is tried once a day")', () => effect {
+  provide NodeServices.layer, systemGit, webCrypto {
+    try scoped(effect {
+      const world = try sizing(try (try FileSystem.FileSystem).makeTempDirectoryScoped())
+      const gone = { ...world.other, merge: "f".repeat(40) }
+      const elsewhere = { ...world.large, number: 5, name: "o/missing" }
+      const absent = try world.run([gone])
+      const missing = try world.run([elsewhere])
+      const tries = (try world.state).tries
+      try same({ absent: [absent.run, absent.problem], missing: [missing.run, /^first\/name: git rev-list failed/u.test(missing.problem)], own: tries["PR_5"]?.ownFailures }, {
+        absent: ["blocked", "first/name#3: its merge commit is not in the local Git copy"], missing: ["blocked", true], own: 0,
+      })
+    })
+  }
+}, 60_000)

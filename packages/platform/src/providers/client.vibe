@@ -1,4 +1,4 @@
-// spec/slopbot/review.md, "Every call is free, attributed and accounted"; spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route"; spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable"
+// spec/slopbot/landedDaily.md, "Each run says whether sizing works, and why not in the service's own words"; spec/slopbot/review.md, "Every call is free, attributed and accounted"; spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route"; spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable"
 import * as Hex from "effect/encoding/Hex"
 import { boundedBytes } from "../browser.vibe"
 import { utf8 } from "../crypto.vibe"
@@ -84,6 +84,7 @@ export error ProviderFailure {
   errorCode?: string
   retryAfterSeconds?: number
   resetAt?: number
+  said?: string
   receipt: Receipt
 }
 
@@ -191,6 +192,16 @@ function errorDetail(body: unknown): string | undefined {
   return typeof error.type === "string" && /^[a-z][a-z_]{0,47}$/u.test(error.type) ? error.type : undefined
 }
 
+const messageLimit = 300
+const keyLike = /\b(?:bearer\s+\S+|(?:sk|pk|inf|key)[-_][\w-]{6,}|[\w-]{40,})/giu
+
+function saidIn(body: unknown) {
+  const message = recordOf(recordOf(body)?.error)?.message
+  if (typeof message !== "string") return {}
+  const said = message.replace(/[\p{C}\s]+/gu, " ").replace(keyLike, "[removed]").trim().slice(0, messageLimit)
+  return said === "" ? {} : { said }
+}
+
 function errorCodeOf(body: unknown) {
   const code = recordOf(recordOf(body)?.error)?.code
   return typeof code === "string" && /^[a-z][a-z_]{0,47}$/u.test(code) ? { errorCode: code } : {}
@@ -198,12 +209,12 @@ function errorCodeOf(body: unknown) {
 
 function refusedByStatus(route: Route, status: number, headers: Headers, body: unknown, receipt: Receipt) {
   const resetAt = route === "surplus-anthropic" ? spendResetAt(status, body) : undefined
-  if (resetAt !== undefined) return new ProviderFailure({ route, category: "SpendDenied", reason: "spend-denied", status, resetAt, receipt })
+  if (resetAt !== undefined) return new ProviderFailure({ route, category: "SpendDenied", reason: "spend-denied", status, resetAt, ...saidIn(body), receipt })
   const detail = errorDetail(body)
   const reason = detail === undefined ? `provider-http-${status}` : `provider-http-${status}-${detail}`
   const seconds = retryAfter(headers)
-  if (status === 429) return new ProviderFailure({ route, category: "RateLimited", reason, status, ...errorCodeOf(body), ...(seconds === undefined ? {} : { retryAfterSeconds: seconds }), receipt })
-  return new ProviderFailure({ route, category: "Unavailable", reason, status, ...errorCodeOf(body), receipt })
+  if (status === 429) return new ProviderFailure({ route, category: "RateLimited", reason, status, ...errorCodeOf(body), ...saidIn(body), ...(seconds === undefined ? {} : { retryAfterSeconds: seconds }), receipt })
+  return new ProviderFailure({ route, category: "Unavailable", reason, status, ...errorCodeOf(body), ...saidIn(body), receipt })
 }
 
 effect function readText(response: HttpClientResponse.HttpClientResponse, limit: number) {
