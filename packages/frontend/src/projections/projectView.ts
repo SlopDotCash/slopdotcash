@@ -478,7 +478,7 @@ function contributor(request: {
     computeBonusBasisPoints: earnedPoints === 0 ? 0 : Number((exactWeight * 10n) / BigInt(earnedPoints)) - 10_000,
     categoryPoints,
     acceptedOutcomeCount: events.filter((event) => event.category !== "trace-doubling").length,
-    evidenceEventIds: events.map((event) => event.id).sort(),
+    evidenceEventIds: [...new Set(events.map((event) => event.id.trim()))].sort(),
     reportedModels: [...new Set(runs.map((run) => `${run.receipt.provider}/${run.receipt.model}`))].sort(),
     usage: usageOf(events, runs),
     capUsage: capUsageOf(cycleId, request.monthEvents),
