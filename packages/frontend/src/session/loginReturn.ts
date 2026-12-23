@@ -22,7 +22,8 @@ function unsafe(path: string): boolean {
 
 /** @throws {never} */
 export function parseNext(search: string, origin: string): ParsedNext {
-  const next = new URLSearchParams(search).get("next");
+  const recorded = new URLSearchParams(search).get("next");
+  const next = recorded?.trim();
   if (!next) return foreign;
   if (next === "earnings") return { tag: "SameOriginPath", path: "/earnings" };
   if (unsafe(next)) return foreign;
