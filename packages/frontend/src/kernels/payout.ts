@@ -10,3 +10,12 @@ export function payoutFee({ gross, policy, maximum = MAX_BASE_UNITS }: { gross: 
   if (policy === "ordinary") return ordinaryFeeBase(gross);
   return privateSplitPossibleBase(gross) ? bountyFeeBase(gross) : undefined;
 }
+
+const recordedPolicy = (policy: string): string => policy.trim().toLowerCase().replace(/[ _]+/gu, "-");
+
+/** @throws {never} */
+export function payoutFeeForRecorded({ gross, policy, maximum }: { gross: bigint; policy: string; maximum?: bigint }): bigint | undefined {
+  const recorded = recordedPolicy(policy);
+  if (recorded !== "ordinary" && recorded !== "security-bounty") return undefined;
+  return payoutFee({ gross, policy: recorded, ...(maximum === undefined ? {} : { maximum }) });
+}
