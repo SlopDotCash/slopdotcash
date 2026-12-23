@@ -8,10 +8,18 @@ export type ValueTier = "none" | ScoreTier;
 export type ReviewTier = "none" | "triage" | "standard" | "deep" | "specialist";
 
 export const scoreTiers: ScoreTier[] = ["micro", "small", "medium", "large", "xl", "exceptional"];
+
+/** @throws {never} */
+//@ pure
+function recordedTier(tier: string): string {
+  return tier.trim().toLowerCase();
+}
+
 /** @throws {never} */
 //@ pure
 export function scoreTierThirds(tier: ScoreTier): number {
-  return tier === "micro" ? 1 : tier === "small" ? 3 : tier === "medium" ? 9 : tier === "large" ? 24 : tier === "xl" ? 45 : 75;
+  const recorded = recordedTier(tier);
+  return recorded === "micro" ? 1 : recorded === "small" ? 3 : recorded === "medium" ? 9 : recorded === "large" ? 24 : recorded === "xl" ? 45 : 75;
 }
 
 /** @throws {never} */
@@ -30,7 +38,7 @@ export function reviewTierThirds(tier: ReviewTier): number {
 export function scoreTierBand(tier: ScoreTier): number {
   //@ ensures \result >= 0 && \result <= 5
   //@ ensures sizePoints(\result) === 10 * scoreTierThirds(tier)
-  switch (tier) {
+  switch (recordedTier(tier)) {
     case "micro":
       return 0;
     case "small":
