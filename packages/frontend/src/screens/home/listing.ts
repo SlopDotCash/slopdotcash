@@ -148,7 +148,9 @@ export function cardNote(project: ListedProject): string | undefined {
 
 /** @throws {never} */
 export function cardShare(project: ListedProject): string | undefined {
-  return shownMonth(project).tag === "Vaulted" || fundingUnverified(project.funding) ? project.shareLine : undefined;
+  if (shownMonth(project).tag !== "Vaulted" && !fundingUnverified(project.funding)) return undefined;
+  const line = project.shareLine?.trim();
+  return line ? line : undefined;
 }
 
 /** @throws {RangeError} */
