@@ -908,6 +908,15 @@ const yamlPropertyBeforeValue = new RegExp(`(${yamlPropertyPattern})\\s+(?=\\S)`
 const yamlPropertyOnly = new RegExp(`(${yamlPropertyPattern})\\s*$`, "uy");
 const yamlPropertyPrefix = new RegExp(`^${yamlPropertyPattern}\\s+`, "u");
 const yamlPropertyBeforeFlow = new RegExp(`^${yamlPropertyPattern}\\s+(?=\\[)`, "u");
+const yamlPropertyBeforeDelimiter = new RegExp(`(${yamlPropertyPattern})(?=\\s*[,\\]])`, "uy");
+// A property with no value: an anchor and/or a tag whose suffix carries no
+// "/", so a negation glob such as "!apps/old" stays a pattern, not a tag.
+const yamlPropertyOnlyScalar =
+  /^(?:&[^\s\[\]{},#]+|!(?:<[^>]*>|![^\s\[\]{},!/]*|[\w-]+![^\s\[\]{},!/]*|[^\s\[\]{},!/]+)?)$/u;
+
+function isYamlPropertyOnly(raw: string): boolean {
+  return yamlPropertyOnlyScalar.test(raw.trim().replace(yamlPropertyPrefix, ""));
+}
 
 function scanYamlUnquoted(
   text: string,
@@ -996,10 +1005,16 @@ function scanYamlUnquoted(
       if (property) {
         i += property[1]!.length - 1;
       } else {
-        yamlPropertyOnly.lastIndex = i;
-        const only = yamlPropertyOnly.exec(text);
-        if (only) i += only[1]!.length - 1;
-        else scalarStart = false;
+        yamlPropertyBeforeDelimiter.lastIndex = i;
+        const beforeDelimiter = yamlPropertyBeforeDelimiter.exec(text);
+        if (beforeDelimiter) {
+          i += beforeDelimiter[1]!.length - 1;
+        } else {
+          yamlPropertyOnly.lastIndex = i;
+          const only = yamlPropertyOnly.exec(text);
+          if (only) i += only[1]!.length - 1;
+          else scalarStart = false;
+        }
       }
     } else if (
       !/\s/u.test(ch) &&
@@ -1035,7 +1050,7 @@ function stripYamlComment(
 
 function unquoteYamlScalar(raw: string): string {
   const trimmed = raw.trim().replace(yamlPropertyPrefix, "");
-  if (/^(?:&[^\s\[\]{},#]+|!![^\s\[\]{},!]*)$/u.test(trimmed)) return "";
+  if (isYamlPropertyOnly(raw)) return "";
   if (trimmed.length >= 2) {
     if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
       return trimmed.slice(1, -1).replace(/''/g, "'");
@@ -1094,7 +1109,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     if (blockItem === undefined) return;
     const raw = blockItem;
     blockItem = undefined;
-    if (/^(?:&[^\s\[\]{},#]+|!![^\s\[\]{},!]*)$/u.test(raw.trim())) return;
+    if (isYamlPropertyOnly(raw)) return;
     const scalar = unquoteYamlScalar(raw);
     if (scalar) patterns.push(scalar);
   };
