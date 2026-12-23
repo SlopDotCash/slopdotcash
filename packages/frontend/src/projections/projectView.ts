@@ -266,7 +266,7 @@ export function countedRepositories(snapshot: LeaderboardSnapshot, project: Proj
   const { prize, repositoriesFrom, to } = windowOf(snapshot, project, cycleId);
   return project.repositories.filter((repository) => {
     if (repository.countsFrom === undefined) return true;
-    const startsAt = Date.parse(repository.countsFrom);
+    const startsAt = Date.parse(repository.countsFrom.trim());
     return prize === undefined ? startsAt <= repositoriesFrom : startsAt < to;
   });
 }
@@ -565,7 +565,7 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   const projectStartsAt = Date.parse(project.rewardStartAt);
   const repositoryStarts = new Map(project.repositories.map((repository) => [
     repository.id,
-    repository.countsFrom === undefined ? projectStartsAt : Date.parse(repository.countsFrom),
+    repository.countsFrom === undefined ? projectStartsAt : Date.parse(repository.countsFrom.trim()),
   ]));
   const standing = (record: { readonly repository: string; readonly occurredAt: string }) => {
     const at = Date.parse(record.occurredAt);
