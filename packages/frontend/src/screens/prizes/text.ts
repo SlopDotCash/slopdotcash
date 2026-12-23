@@ -78,7 +78,7 @@ export const inReview = (pot: PrizePot, now: number) => {
 };
 
 export const withdrawable = (pot: PrizePot, now: number) =>
-  pot.chain !== undefined && BigInt(pot.chain.freeBalance) > 0n
+  pot.chain !== undefined && /^(0|[1-9]\d*)$/u.test(pot.chain.freeBalance) && BigInt(pot.chain.freeBalance) > 0n
   && (now >= pot.windowEnd + backstopSeconds || (now >= pot.payoutDeadline && (pot.rule === "picks" || splitCommitted(pot))));
 
 export const missedText = (backstopAt: number) => `No split was proposed in time. The money stays locked until ${dateOf(backstopAt)}, then returns to the sponsor less 2%.`;
