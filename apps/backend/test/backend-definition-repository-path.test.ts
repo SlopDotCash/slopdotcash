@@ -158,9 +158,6 @@ it('allows a saved EVM router sentinel funding route to rotate to a valid succes
   expect(definitionProblem(next, {})).toBeUndefined();
   const closedOnly = { ...project, funding: { ...project.funding, addresses: [{ ...priorRoute, replacedAt: rotationAt }] } };
   expect(definitionProblem(closedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
-  // A rotation scheduled far in the future does not grandfather the
-  // sentinel: it is still the live funding address until the successor
-  // actually takes effect.
   const futureRotationAt = "2099-01-01T00:00:00.000Z";
   const futureRotation = {
     ...project,
@@ -207,9 +204,6 @@ it('allows a saved Solana sentinel funding route to rotate to a valid successor 
     },
   };
   expect(definitionProblem(twiceRotated, {})).toBeUndefined();
-  // The successor chain must reach a live route: a sentinel closed by a
-  // successor that is itself closed, with no current route after it,
-  // does not grandfather the sentinel.
   const successorClosedOnly = {
     ...project,
     funding: {
@@ -223,9 +217,6 @@ it('allows a saved Solana sentinel funding route to rotate to a valid successor 
   expect(definitionProblem(successorClosedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
   const closedOnly = { ...project, funding: { ...project.funding, addresses: [{ ...priorRoute, replacedAt: rotationAt }] } };
   expect(definitionProblem(closedOnly, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
-  // A rotation scheduled far in the future does not grandfather the
-  // sentinel: it is still the live funding address until the successor
-  // actually takes effect.
   const futureRotationAt = "2099-01-01T00:00:00.000Z";
   const futureRotation = {
     ...project,
@@ -238,9 +229,6 @@ it('allows a saved Solana sentinel funding route to rotate to a valid successor 
     },
   };
   expect(definitionProblem(futureRotation, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
-  // A successor effective at the same instant in another serialisation
-  // still closes the sentinel; the successor's own non-canonical
-  // timestamp is then refused on its own field, not as a bad address.
   const respelled = {
     ...project,
     funding: {
@@ -252,8 +240,6 @@ it('allows a saved Solana sentinel funding route to rotate to a valid successor 
     },
   };
   expect(definitionProblem(respelled, {})).toMatch(/project\.funding\.addresses\[1\]\.effectiveAt is invalid/);
-  // The historical branch grandfathers a still-active stored sentinel
-  // route, while a fresh definition refuses it.
   expect(historicalDefinitionProblem(previous, {})).toBeUndefined();
   expect(definitionProblem(previous, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
 });
@@ -312,13 +298,45 @@ it('accepts a new project alongside a saved project with a legacy funding route 
   expect(definitionProblem(incoming, {})).toBeUndefined();
   expect(historicalDefinitionProblem(listed, {})).toBeUndefined();
   expect(registryProblem([original, incoming])).toBeUndefined();
-  // The saved project's still-current sentinel route is grandfathered in
-  // the registry check, so it cannot block the unrelated publication.
   expect(registryProblem([listed, incoming])).toBeUndefined();
-  // The manifest being published (last entry) is still checked strictly:
-  // a fresh sentinel route there is refused.
   const sentinelIncoming = JSON.parse(JSON.stringify(listed).replaceAll("escrow-demo", "unrelated-demo"));
   expect(registryProblem([original, sentinelIncoming])).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
-  // Uniqueness still spans every entry, legacy route included.
   expect(registryProblem([listed, original])).toMatch(/duplicate ids/);
+});
+
+it('allows one repair at a time when two legacy routes were saved (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const project = projectWithAlias(undefined);
+  const effectiveAt = "2026-11-01T00:00:00.000Z";
+  const rotationAt = "2026-12-01T00:00:00.000Z";
+  const sol = { network: "solana", asset: "USDC", address: "1".repeat(32), effectiveAt, replacedAt: null };
+  const evm = { ...sol, network: "base", address: "0x" + "e".repeat(40) };
+  const withRoutes = (addresses: unknown[]) => ({ ...project, funding: { ...project.funding, addresses } });
+  const previous = withRoutes([sol, evm]);
+  const solFirst = withRoutes([
+    { ...sol, replacedAt: rotationAt }, evm,
+    { ...sol, address: "1".repeat(31) + "2", effectiveAt: rotationAt },
+  ]);
+  const evmFirst = withRoutes([
+    sol, { ...evm, replacedAt: rotationAt },
+    { ...evm, address: "0x" + "1".repeat(40), effectiveAt: rotationAt },
+  ]);
+  expect(historicalDefinitionProblem(previous, {})).toBeUndefined();
+  expect([
+    transitionProblem(previous, solFirst, rotationAt, {}),
+    transitionProblem(previous, evmFirst, rotationAt, {}),
+  ]).toEqual([undefined, undefined]);
+  expect(definitionProblem(solFirst, {}, undefined, previous)).toBeUndefined();
+  expect(definitionProblem(evmFirst, {}, undefined, previous)).toBeUndefined();
+  const incoming = JSON.parse(JSON.stringify(project).replaceAll("escrow-demo", "unrelated-demo"));
+  expect(registryProblem([incoming, solFirst], previous)).toBeUndefined();
+  expect(definitionProblem(solFirst, {})).toMatch(/project\.funding\.addresses\[1\]\.address is invalid/);
+  expect(registryProblem([incoming, solFirst])).toMatch(/project\.funding\.addresses\[1\]\.address is invalid/);
+  expect(definitionProblem(previous, {}, undefined, previous)).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(transitionProblem(previous, previous, rotationAt, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  const tampered = withRoutes([
+    { ...sol, replacedAt: rotationAt },
+    { ...evm, effectiveAt: "2026-11-02T00:00:00.000Z" },
+    { ...sol, address: "1".repeat(31) + "2", effectiveAt: rotationAt },
+  ]);
+  expect(definitionProblem(tampered, {}, undefined, previous)).toMatch(/project\.funding\.addresses\[1\]\.address is invalid/);
 });
