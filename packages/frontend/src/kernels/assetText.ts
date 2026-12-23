@@ -111,7 +111,7 @@ export function formatRewardCapDisplay(display: string, asset?: AssetTicker): st
 
 /** @throws {never} */
 export function monthlyPoolUnfunded({ committedMinor, fundingState }: Pick<PoolCommitment, "committedMinor" | "fundingState">): boolean {
-  return fundingState !== "committed" || committedMinor === 0n;
+  return fundingState !== "committed" || committedMinor <= 0n;
 }
 
 /** @throws {RangeError} */
