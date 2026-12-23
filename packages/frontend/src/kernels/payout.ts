@@ -7,6 +7,8 @@ export type PayoutPolicy = "ordinary" | "security-bounty";
 /** @throws {never} */
 export function payoutFee({ gross, policy, maximum = MAX_BASE_UNITS }: { gross: bigint; policy: PayoutPolicy; maximum?: bigint }): bigint | undefined {
   if (gross <= 0n || gross > maximum) return undefined;
-  if (policy === "ordinary") return ordinaryFeeBase(gross);
+  const recorded = policy.trim().toLowerCase().replace(/[\s_]+/gu, "-");
+  if (recorded === "ordinary") return ordinaryFeeBase(gross);
+  if (recorded !== "security-bounty") return undefined;
   return privateSplitPossibleBase(gross) ? bountyFeeBase(gross) : undefined;
 }
