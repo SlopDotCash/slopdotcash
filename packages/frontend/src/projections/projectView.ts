@@ -292,7 +292,7 @@ export function payoutExclusionFor(project: ProjectTerms, cycleId: string, actor
 
 /** @throws {never} */
 export function fundedMinor(basis: FundingBasis): bigint {
-  if (basis.fundingState !== "committed") return 0n;
+  if (basis.fundingState.trim().toLowerCase() !== "committed") return 0n;
   return basis.committedMinor < basis.monthlyCapMinor ? basis.committedMinor : basis.monthlyCapMinor;
 }
 
