@@ -298,7 +298,8 @@ export function fundedMinor(basis: FundingBasis): bigint {
 
 /** @throws {never} */
 export function capFor(terms: MonthlyPoolTerms, cycleId: string): bigint {
-  return terms.cycleCaps.find((cap) => cap.cycleId === cycleId)?.monthlyCapMinor ?? terms.monthlyCapMinor;
+  const wanted = cycleId.trim();
+  return terms.cycleCaps.find((cap) => cap.cycleId.trim() === wanted)?.monthlyCapMinor ?? terms.monthlyCapMinor;
 }
 
 /** @throws {RangeError} */
