@@ -11,8 +11,9 @@ const printableFields: Readonly<Record<string, ReadonlyArray<string>>> = {
 };
 
 function tagOf(error: unknown): string {
-  if (typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string") return error._tag;
-  return error instanceof Error ? error.name : "Defect";
+  if (typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" && error._tag.trim() !== "") return error._tag.trim();
+  const name = error instanceof Error ? error.name.trim() : "";
+  return name === "" ? "Defect" : name;
 }
 
 function messageOf(tag: string, error: unknown): string {
@@ -22,7 +23,7 @@ function messageOf(tag: string, error: unknown): string {
     return fields
       .flatMap((field) => {
         const value: unknown = Reflect.get(error, field);
-        return typeof value === "string" ? [`${field}=${value}`] : [];
+        return typeof value === "string" && value.trim() !== "" ? [`${field}=${value.trim()}`] : [];
       })
       .join(", ");
   }
@@ -33,7 +34,8 @@ function messageOf(tag: string, error: unknown): string {
 export function failureLine(cause: Cause.Cause<unknown>): string {
   const error = Cause.squash(cause);
   const tag = tagOf(error);
-  const capped = (messageOf(tag, error) || (stepRefusal(error) ?? "")).slice(0, messageLimit);
+  const own = messageOf(tag, error);
+  const capped = (own.trim() === "" ? (stepRefusal(error) ?? "") : own).trim().slice(0, messageLimit);
   const last = capped.charCodeAt(capped.length - 1);
   const message = last >= 0xd800 && last <= 0xdbff ? capped.slice(0, -1) : capped;
   return message === "" ? tag : `${tag}: ${message}`;
