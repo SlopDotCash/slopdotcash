@@ -10,6 +10,7 @@ const policy = "a skill, agent or policy file";
 const vibestack = "a Vibestack specification, proof or generated file";
 const manifest = "the Slop project manifest";
 const security = "SECURITY.md";
+const hooks = "a git hook definition";
 const binary = "a binary file or a file without a text diff";
 const deleted = "a deleted file";
 const owner = "a path this project protects";
@@ -23,6 +24,7 @@ const anyDirectories: ReadonlyMap<string, string> = new Map([
   ...["contracts", "contract", "payments", "payment", "escrow", "billing", "wallet", "wallets"].map((name) => [name, payments] as const),
   ...["skills", ".agents", ".claude", ".cursor", ".windsurf"].map((name) => [name, policy] as const),
   ...["gen", ".spec-cache", ".studio"].map((name) => [name, vibestack] as const),
+  ...[".husky", ".githooks"].map((name) => [name, hooks] as const),
 ]);
 
 const fileNames: ReadonlyMap<string, string> = new Map([
