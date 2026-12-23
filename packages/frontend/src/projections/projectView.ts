@@ -468,7 +468,10 @@ function contributor(request: {
   const payoutExclusion = prize !== undefined && !earnsFromPrize(prize, githubUserIdFromNodeId(actor.id).toString()) ? "owner" : payoutExclusionFor(project, standingCycle, actor.id);
   const weighted = penaltyPoints === 0 ? exactWeight : (exactWeight * BigInt(points)) / BigInt(earnedPoints);
   const categoryPoints: Record<ScoreCategory, number> = { "merged-pull-request": 0, "trace-doubling": 0, "resolved-issue": 0, "material-test-change": 0, evidence: 0, "substantive-review": 0, "evaluated-contribution": 0 };
-  for (const event of events) categoryPoints[event.category as ScoreCategory] += event.points;
+  for (const event of events) {
+    const category = event.category.trim().toLowerCase() as ScoreCategory;
+    if (Object.hasOwn(categoryPoints, category)) categoryPoints[category] += event.points;
+  }
   return {
     rank: 0,
     actor,
@@ -477,7 +480,7 @@ function contributor(request: {
     weight: payoutExclusion === null ? weighted : 0n,
     computeBonusBasisPoints: earnedPoints === 0 ? 0 : Number((exactWeight * 10n) / BigInt(earnedPoints)) - 10_000,
     categoryPoints,
-    acceptedOutcomeCount: events.filter((event) => event.category !== "trace-doubling").length,
+    acceptedOutcomeCount: events.filter((event) => event.category.trim().toLowerCase() !== "trace-doubling").length,
     evidenceEventIds: events.map((event) => event.id).sort(),
     reportedModels: [...new Set(runs.map((run) => `${run.receipt.provider}/${run.receipt.model}`))].sort(),
     usage: usageOf(events, runs),
