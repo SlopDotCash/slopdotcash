@@ -8,7 +8,9 @@ function field(value: unknown, key: string): unknown {
 }
 
 function named(value: unknown): string | undefined {
-  return typeof value === "string" && namePattern.test(value) ? value : undefined;
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return namePattern.test(trimmed) ? trimmed : undefined;
 }
 
 function stateOf(state: unknown): string {
@@ -33,10 +35,10 @@ export function refusalDuring(error: unknown, stage: string): string | undefined
 export function failureText(error: unknown, fields: ReadonlyArray<string> = messageFields): string {
   for (const key of fields) {
     const value = field(error, key);
-    if (typeof value === "string" && value !== "") return value;
+    if (typeof value === "string" && value.trim() !== "") return value;
   }
   const tag = field(error, "_tag");
-  const name = typeof tag === "string" && tag !== "" ? tag : "Failure";
+  const name = typeof tag === "string" && tag.trim() !== "" ? tag.trim() : "Failure";
   const refusal = stepRefusal(error);
   return refusal === undefined ? name : `${name}: ${refusal}`;
 }
