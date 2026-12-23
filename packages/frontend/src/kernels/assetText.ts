@@ -74,13 +74,15 @@ export function networkLabel(network: string): string {
 
 /** @throws {never} */
 export function decodedTicker(symbol: string): DecodedTicker {
-  const body = symbol.replace(/^\$+/u, "");
-  return { canonicalSymbol: symbol, leadingDollars: symbol.length - body.length, body: Array.from(body) };
+  const recorded = symbol.trim();
+  const body = recorded.replace(/^\$+/u, "");
+  return { canonicalSymbol: recorded, leadingDollars: recorded.length - body.length, body: Array.from(body) };
 }
 
 /** @throws {never} */
 export function tickerOf({ kind, symbol }: AssetTicker): TickerView {
-  return displayTicker(tickerKinds[kind], decodedTicker(symbol));
+  const recordedKind = kind.trim().toLowerCase() as AssetKind;
+  return displayTicker(tickerKinds[recordedKind], decodedTicker(symbol));
 }
 
 /** @throws {never} */
