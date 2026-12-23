@@ -1614,7 +1614,7 @@ describe("Every part reads the same published fee terms", () => {
       "when a contributor run opens exactly one new pull request",
       "permanent private storage",
       "Slop does not convert it or give it a dollar value",
-      "Slopbot sizes each merged pull request",
+      "Every merged pull request gets the same standard size as soon as it lands",
       "then press Authorize on the award in",
       "it never lapses for a missing wallet",
     ];
