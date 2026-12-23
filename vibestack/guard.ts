@@ -153,7 +153,7 @@ export function simple(words: string[]): string[] {
 }
 
 /** One simple command of a shell line: its words with quotes taken off, where it runs, and the files its redirections write. */
-export interface Segment { words: string[]; dir: string; writes: string[] }
+export interface Segment { words: string[]; dir: string; writes: string[]; backupSuffix?: string }
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
@@ -162,6 +162,7 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
+  let exportedBackupSuffix: string | undefined;   // SIMPLE_BACKUP_SUFFIX from an earlier `export …` segment
   const subshells: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
@@ -171,8 +172,25 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
+    // GNU cp/mv honour SIMPLE_BACKUP_SUFFIX when -b is given without -S.
+    // It can arrive as a leading assignment (`SIMPLE_BACKUP_SUFFIX=.bak cp -b …`),
+    // through `env`, or from an earlier `export` in the same line; simple()
+    // strips assignments, so read it off the raw words first.
+    let backupSuffix = exportedBackupSuffix;
+    for (const raw of words) {
+      const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
+      if (assigned) { backupSuffix = assigned[1] || undefined; continue; }
+      if (/^[A-Za-z_]\w*=/.test(raw) || /^(?:env|sudo|command|time|nohup|export|declare|local|typeset)$/.test(path.basename(raw)) || raw.startsWith("-")) continue;
+      break;
+    }
     words = simple(words);
-    if (words.length || writes.length) out.push({ words, dir, writes });
+    if (words[0] === "export" || words[0] === "declare" || words[0] === "local" || words[0] === "typeset") {
+      for (const raw of words.slice(1)) {
+        const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
+        if (assigned) exportedBackupSuffix = assigned[1] || undefined;
+      }
+    }
+    if (words.length || writes.length) out.push({ words, dir, writes, backupSuffix });
     if (words[0] === "cd") {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
@@ -280,13 +298,13 @@ const COPY_LONG_OPTIONS = [
   "strip-trailing-slashes", "suffix", "symbolic-link", "target-directory", "update", "verbose", "version",
 ];
 
-function copyDestinations(verb: string | undefined, rest: string[], dir: string): string[] {
+function copyDestinations(verb: string | undefined, rest: string[], dir: string, envSuffix?: string): string[] {
   if (verb !== "cp" && verb !== "mv") return [];
   const operands: string[] = [];
   let targetDir: string | undefined;
   let parents = false;
   let backup: string | undefined;
-  let suffix = "~";
+  let suffix = envSuffix || process.env.SIMPLE_BACKUP_SUFFIX || "~";   // GNU: empty means the ~ default
   let options = true;
   for (let at = 0; at < rest.length; at++) {
     const word = rest[at]!;
@@ -351,9 +369,9 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string)
 
 /** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, where `cp` and `mv` put their files and the files `mv` takes them from, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes, backupSuffix }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...copyDestinations(verb, rest, dir)].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...copyDestinations(verb, rest, dir, backupSuffix)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 

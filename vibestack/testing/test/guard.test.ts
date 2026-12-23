@@ -112,6 +112,17 @@ describe("shellWrites copy and move destinations", () => {
     }
   });
 
+  it("counts the SIMPLE_BACKUP_SUFFIX backup GNU cp writes without -S", () => {
+    // GNU cp/mv honour SIMPLE_BACKUP_SUFFIX for a simple backup when no
+    // -S/--suffix is given; the counted name used to stay ~ (and .~1~).
+    expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
+    expect(shellWrites("env SIMPLE_BACKUP_SUFFIX=.bak cp --backup=simple a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
+    expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
+    // An explicit -S still wins over the environment.
+    expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b -S .old a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.old");
+    expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b -S .old a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts.bak");
+  });
+
   it("counts nothing for a copy with no destination, and leaves other verbs alone", () => {
     expect(shellWrites("cp draft.ts", "/repo")).toEqual([]);
     expect(shellWrites("mv", "/repo")).toEqual([]);
