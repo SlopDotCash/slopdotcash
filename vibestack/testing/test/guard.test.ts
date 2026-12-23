@@ -64,6 +64,8 @@ describe("shellWrites copy and move destinations", () => {
     expect(shellWrites("cp --targ gen a.ts", "/repo")).toEqual(["/repo/gen/a.ts"]);
     expect(shellWrites("cp --suf .bak a.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
     expect(shellWrites("cp -t gen --no-target-directory a.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("cp -t gen -T draft.ts protected/f.ts", "/repo")).toEqual(["/repo/protected/f.ts"]);
+    expect(shellWrites("cp -T -t gen draft.ts", "/repo")).toEqual(["/repo/gen/draft.ts"]);
     expect(shellWrites("cp -- -draft.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
     expect(shellWrites("cd gen && cp ../draft.ts f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
     // --sparse=WHEN takes a required value, given as the next word or abbreviated.

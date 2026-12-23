@@ -294,12 +294,8 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
     if (options && word.startsWith("--")) {
       const eq = word.indexOf("=");
       const given = eq === -1 ? word.slice(2) : word.slice(2, eq);
-      // GNU cp/mv accept any unambiguous abbreviation of a long option: --target=gen is
-      // --target-directory=gen, and --suf takes the next word as its value just as --suffix does.
       const matches = COPY_LONG_OPTIONS.filter((option) => option.startsWith(given));
       const name = COPY_LONG_OPTIONS.includes(given) ? given : matches.length === 1 ? matches[0] : given;
-      // --sparse=WHEN is a required argument in GNU cp (unlike the optional --backup[=CONTROL]),
-      // so a separate value word is consumed too: cp --sparse always a.ts dest writes dest alone.
       if (name === "target-directory" || name === "suffix" || name === "no-preserve" || (name === "sparse" && verb === "cp")) {
         const value = eq === -1 ? rest[++at] : word.slice(eq + 1);
         if (name === "target-directory") targetDir = value;
@@ -312,6 +308,7 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
     }
     if (options && word.startsWith("-") && word !== "-") {
       for (let i = 1; i < word.length; i++) {
+        if (word[i] === "T") { targetDir = undefined; continue; }
         if (word[i] !== "t" && word[i] !== "S") continue;
         const value = i + 1 < word.length ? word.slice(i + 1) : rest[++at];
         if (word[i] === "t") targetDir = value;
@@ -321,8 +318,6 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
     }
     operands.push(word);
   }
-  // cp --parents keeps each source's full path under the destination directory
-  // (a leading / is dropped), where a plain copy keeps only the basename.
   const inside = (dir: string, sources: string[]) => sources.map((source) => {
     const name = source.replace(/\/+$/, "");
     return path.join(dir, parents ? name : path.basename(name));
