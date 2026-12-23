@@ -394,7 +394,11 @@ function usageOf(events: ReadonlyArray<ScoreEvent>, runs: ReadonlyArray<UniqueRu
   let cost = 0n;
   for (const run of runs) {
     const tokens = run.receipt.usage.totalTokens;
-    const matching = events.filter((event) => run.receipt.repositoryId === event.repository && (run.attribution.artifactId === event.source.id || run.attribution.sourceId === event.source.id));
+    const matching = events.filter(
+      (event) =>
+        run.receipt.repositoryId.trim().toLowerCase() === event.repository.trim().toLowerCase() &&
+        (run.attribution.artifactId.trim() === event.source.id.trim() || run.attribution.sourceId.trim() === event.source.id.trim()),
+    );
     reportedTokens += tokens;
     runCount += 1;
     cost += BigInt(run.receipt.usage.costMicroUsd);
@@ -404,7 +408,8 @@ function usageOf(events: ReadonlyArray<ScoreEvent>, runs: ReadonlyArray<UniqueRu
     relevantRunCount += 1;
     if (run.receipt.usage.confidence === "exact") exact += 1;
     if (run.receipt.usage.confidence === "bounded") bounded += 1;
-    credited.set(first.source.id, Math.min(maxCreditedTokensPerOutcome, (credited.get(first.source.id) ?? 0) + tokens));
+    const outcomeId = first.source.id.trim();
+    credited.set(outcomeId, Math.min(maxCreditedTokensPerOutcome, (credited.get(outcomeId) ?? 0) + tokens));
   }
   return {
     reportedTokens,
