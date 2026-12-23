@@ -320,14 +320,16 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
     const name = source.replace(/\/+$/, "");
     return path.join(dir, parents ? name : path.basename(name));
   });
-  if (targetDir !== undefined) return inside(targetDir, operands);
+  // A move also takes its sources away, so they count too; a copy leaves its sources alone.
+  if (targetDir !== undefined) return [...inside(targetDir, operands), ...(verb === "mv" ? operands : [])];
   if (operands.length < 2) return [];
   const dest = operands.at(-1)!;
   const sources = operands.slice(0, -1);
-  return parents || dest.endsWith("/") || sources.length > 1 ? inside(dest, sources) : [dest, ...inside(dest, sources)];
+  const put = parents || dest.endsWith("/") || sources.length > 1 ? inside(dest, sources) : [dest, ...inside(dest, sources)];
+  return verb === "mv" ? [...put, ...sources] : put;
 }
 
-/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where `cp` and `mv` put their files, each resolved where it runs. */
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, where `cp` and `mv` put their files and the files `mv` takes them from, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));

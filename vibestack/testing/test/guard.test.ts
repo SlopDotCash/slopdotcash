@@ -55,11 +55,11 @@ describe("shell comments", () => {
 describe("shellWrites copy and move destinations", () => {
   it("counts where cp and mv put their files, as it counts a redirect", () => {
     expect(shellWrites("cp draft.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts", "/repo/gen/f.ts/draft.ts"]);
-    expect(shellWrites("mv draft.json spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json/draft.json"]);
+    expect(shellWrites("mv draft.json spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json/draft.json", "/repo/draft.json"]);
     expect(shellWrites("cp a.ts b.ts gen/", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/gen/b.ts"]);
     expect(shellWrites("cp -r src gen/", "/repo")).toEqual(["/repo/gen/src"]);
     expect(shellWrites("cp -t gen a.ts b.ts", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/gen/b.ts"]);
-    expect(shellWrites("mv --target-directory=gen a.ts", "/repo")).toEqual(["/repo/gen/a.ts"]);
+    expect(shellWrites("mv --target-directory=gen a.ts", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/a.ts"]);
     expect(shellWrites("cp --target=gen a.ts", "/repo")).toEqual(["/repo/gen/a.ts"]);
     expect(shellWrites("cp --targ gen a.ts", "/repo")).toEqual(["/repo/gen/a.ts"]);
     expect(shellWrites("cp --suf .bak a.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts", "/repo/gen/f.ts/a.ts"]);
@@ -77,7 +77,10 @@ describe("shellWrites copy and move destinations", () => {
     expect(shellWrites("cp --parents /x/a/b.ts gen/", "/repo")).toEqual(["/repo/gen/x/a/b.ts"]);
     expect(shellWrites("cp a/b.ts gen/", "/repo")).toEqual(["/repo/gen/b.ts"]);
     expect(shellWrites("cp lock.json spec", "/repo")).toEqual(["/repo/spec", "/repo/spec/lock.json"]);
-    expect(shellWrites("mv draft.ts gen", "/repo")).toEqual(["/repo/gen", "/repo/gen/draft.ts"]);
+    expect(shellWrites("mv draft.ts gen", "/repo")).toEqual(["/repo/gen", "/repo/gen/draft.ts", "/repo/draft.ts"]);
+    expect(shellWrites("mv gen/f.ts elsewhere", "/repo")).toEqual(["/repo/elsewhere", "/repo/elsewhere/f.ts", "/repo/gen/f.ts"]);
+    expect(shellWrites("mv a.ts b.ts gen/", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/gen/b.ts", "/repo/a.ts", "/repo/b.ts"]);
+    expect(shellWrites("cp gen/f.ts elsewhere", "/repo")).toEqual(["/repo/elsewhere", "/repo/elsewhere/f.ts"]);
   });
 
   it("counts nothing for a copy with no destination, and leaves other verbs alone", () => {
