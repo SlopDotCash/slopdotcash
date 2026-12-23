@@ -77,6 +77,7 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
         }
         continue;
       }
+      emptyReads = 0;
       totalBytes += value.byteLength;
       if (totalBytes > maxBytes) {
         await reader.cancel().catch(() => undefined);
