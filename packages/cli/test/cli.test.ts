@@ -129,6 +129,11 @@ describe("project CLI", () => {
     expect(unknownBeforeMarker.err()).toContain('Unknown command "extra"');
     expect(unknownBeforeMarker.err()).not.toContain('Unexpected positional argument "status"');
 
+    const unknownBeforeSecondMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "stauts", "--", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: unknownBeforeSecondMarker.io })).toBe(2);
+    expect(unknownBeforeSecondMarker.err()).toContain('Unknown command "stauts"');
+    expect(unknownBeforeSecondMarker.err()).not.toContain('Unexpected "--" after the passthrough marker');
+
     const helpFlagBeforeTarget = createRecorder();
     expect(await runCli({ argv: ["help", "--help", "status"], commands, rootDir: templateRoot, cwd: templateRoot, io: helpFlagBeforeTarget.io })).toBe(0);
     expect(helpFlagBeforeTarget.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");

@@ -300,6 +300,10 @@ export async function runCli(options: RunCliOptions): Promise<number> {
       emitFailure(options.io, json, "help", `Unexpected positional argument "${helpTail[1]}". Pass one command name to "help".`);
       return 2;
     }
+    if (!target && targetName !== "--") {
+      emitFailure(options.io, json, "help", `Unknown command "${targetName}". Run "pnpm cli --help" to list commands.`);
+      return 2;
+    }
     if (markerIndex >= 0) {
       emitFailure(options.io, json, "help", `Unexpected "--" after the passthrough marker. Pass one command name to "help".`);
       return 2;
