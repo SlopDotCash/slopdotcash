@@ -901,8 +901,8 @@ export interface WorkspaceGlobs {
   readonly exclude: readonly string[];
 }
 
-const yamlAnchorPattern = String.raw`&[^\s\[\]{},#]+`;
-const yamlTagPattern = String.raw`!(?:<[^>]*>|![^\s\[\]{},!]*|[\w-]+![^\s\[\]{},!]*|[^\s\[\]{},!]+)?`;
+const yamlAnchorPattern = String.raw`&[^\s[\]{},#]+`;
+const yamlTagPattern = String.raw`!(?:<[^>]*>|![^\s[\]{},!]*|[\w-]+![^\s[\]{},!]*|[^\s[\]{},!]+)?`;
 const yamlPropertyPattern = `(?:${yamlAnchorPattern}\\s+${yamlTagPattern}|${yamlTagPattern}\\s+${yamlAnchorPattern}|${yamlAnchorPattern}|${yamlTagPattern})`;
 const yamlPropertyBeforeValue = new RegExp(`(${yamlPropertyPattern})\\s+(?=\\S)`, "uy");
 const yamlPropertyOnly = new RegExp(`(${yamlPropertyPattern})\\s*$`, "uy");
@@ -910,7 +910,7 @@ const yamlPropertyPrefix = new RegExp(`^${yamlPropertyPattern}\\s+`, "u");
 const yamlPropertyBeforeFlow = new RegExp(`^${yamlPropertyPattern}\\s+(?=\\[)`, "u");
 const yamlPropertyBeforeDelimiter = new RegExp(`(${yamlPropertyPattern})(?=\\s*[,\\]])`, "uy");
 const yamlPropertyOnlyScalar =
-  /^(?:&[^\s\[\]{},#]+|!(?:<[^>]*>|![^\s\[\]{},!/]*|[\w-]+![^\s\[\]{},!/]*|[^\s\[\]{},!/]+)?)$/u;
+  /^(?:&[^\s[\]{},#]+|!(?:<[^>]*>|![^\s[\]{},!/]*|[\w-]+![^\s[\]{},!/]*|[^\s[\]{},!/]+)?)$/u;
 
 function isYamlPropertyOnly(raw: string): boolean {
   return yamlPropertyOnlyScalar.test(raw.trim().replace(yamlPropertyPrefix, ""));
