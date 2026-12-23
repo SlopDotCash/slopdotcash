@@ -182,8 +182,11 @@ layer(Routing, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       fake.world.addPull({ repo, author, title: "Already withdrawn", state: "closed" })
       const first = fake.world.addPull({ repo, author, title: "In progress", draft: true })
       for (let n = 0; n < 48; n++) fake.world.addPull({ repo, author, title: `Pending ${n}` })
-      const last = fake.world.addPull({ repo, author, title: "Last available slot" })
-      const excess = fake.world.addPull({ repo, author, title: "One too many", body: "Made via @slopdotcash" })
+      const base = fake.world.addCommit(repo, { message: "Target tip" })
+      const lastHead = fake.world.addCommit(repo, { branch: "last", parents: [base], files: { "last.txt": "Last change" } })
+      const excessHead = fake.world.addCommit(repo, { branch: "excess", parents: [base], files: { "excess.txt": "Further change" } })
+      const last = fake.world.addPull({ repo, author, title: "Last available slot", headRef: "last", headSha: lastHead })
+      const excess = fake.world.addPull({ repo, author, title: "One too many", headRef: "excess", headSha: excessHead, body: "Made via @slopdotcash" })
       return { first, last, excess }
     })
     const ask = { repositoryId: repositories.intake, kind: "pull_request" as const, number: numbers.excess }

@@ -27,6 +27,8 @@ Everything is built on [the stack](AGENTS.md#the-stack): Node 26, pnpm, VibeLang
 
 ## Pull requests
 
+Pull requests target `develop`.
+
 ### Before you open a pull request
 
 - Reproduce a defect in a supported flow or cite a requested outcome in the
@@ -54,8 +56,7 @@ comment `/slopbot appeal` followed by the reason and supporting evidence.
 
 ### Target and verification
 
-Open every pull request against `develop`, Slop's default
-branch. The proposed merge must fully implement and integrate the top-level
+The proposed merge must fully implement and integrate the top-level
 stories and models in [spec/index.md](spec/index.md) and its linked specs.
 Match each change to the exact behavior defined by its owning stories, rules
 and models. Cite those headings in the pull request and verify the behavior
