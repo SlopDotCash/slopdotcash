@@ -19,7 +19,7 @@ import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { type LandedMergeSize, LandedSizes } from "../src/score/assemble/landed.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry, served, withoutTraces } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
+import { type Seeded, day, repository, seeded } from "./support/u5/github.ts"
 
 const rule = 'spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed"'
 const reviewRule = 'spec/points/reviews.md, "Reviews of a merge sized from what it landed share a pool of that size"'
