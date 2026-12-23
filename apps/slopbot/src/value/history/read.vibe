@@ -41,12 +41,16 @@ function paged(found: ReadonlyArray<JournalRow>) {
   return { records: page, nextAfter: hasNextPage(found.length) ? page[page.length - 1]?.sequence ?? null : null }
 }
 
-export effect function valueHistoryPage(repository: HistoryRepository, pullRequestNumber: number, after: number) {
+export function valueHistoryRead(repository: HistoryRepository, pullRequestNumber: number, after: number) {
   const identity = repository.nodeId === null ? sql`json_extract(record_json, '$.repository')` : sql`repository_node_id`
-  const found = try first(PageJson, sql`SELECT json_group_array(json_object('sequence', sequence, 'record_digest', record_digest, 'record_json', record_json, 'recorded_at', recorded_at)) AS records_json
+  return sql`SELECT json_group_array(json_object('sequence', sequence, 'record_digest', record_digest, 'record_json', record_json, 'recorded_at', recorded_at)) AS records_json
     FROM (SELECT sequence, record_digest, record_json, recorded_at FROM slopbot_value_journal
       WHERE ${identity} = ${repository.nodeId ?? repository.id} AND json_extract(record_json, '$.pullRequestNumber') = ${pullRequestNumber} AND sequence > ${after}
-      ORDER BY sequence LIMIT ${feedPageSize + 1})`)
+      ORDER BY sequence LIMIT ${feedPageSize + 1})`
+}
+
+export effect function valueHistoryPage(repository: HistoryRepository, pullRequestNumber: number, after: number) {
+  const found = try first(PageJson, valueHistoryRead(repository, pullRequestNumber, after))
   if (found === undefined) throw new HistoryUnreadable({ issue: "value history read returned no row" })
   return paged(try journalRows(found.records_json))
 }
