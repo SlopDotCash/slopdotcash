@@ -115,3 +115,30 @@ pure val fValues: Set[LandedFacts] = Set(
   { carried: { earlierMerges: 2, ownCommits: 0 }, sourceLines: 9000, partsAnswered: true, answered: true },
   { carried: { earlierMerges: 201, ownCommits: 5 }, sourceLines: 9000, partsAnswered: true, answered: true })
 ```
+
+### A size is bound to its merge commit and a changed row is refused
+
+A result row names the pull request, its head, its merge commit, the commit
+the change starts from and the merge time, with the size, the reason, the
+rubric version, the model that answered and when. Its digest is the SHA-256
+of those facts. A reader recomputes the digest and refuses a row that does
+not match, so a size edited by hand, cut short or copied to another merge is
+never used. When several rows of one merge are valid, the last one that is
+not waiting counts.
+
+```quint
+type SizeRow = { merge: str, digest: str, recomputed: str, waiting: bool }
+pure def rowUsable(row: SizeRow, acceptedMerge: str): bool =
+  not(row.waiting) and row.digest != "" and row.digest == row.recomputed and row.merge != "" and row.merge == acceptedMerge
+pure def lawChangedRowIsRefused(row: SizeRow, acceptedMerge: str): bool =
+  row.digest != row.recomputed implies not(rowUsable(row, acceptedMerge))
+pure def lawOtherMergeIsRefused(row: SizeRow, acceptedMerge: str): bool =
+  row.merge != acceptedMerge implies not(rowUsable(row, acceptedMerge))
+pure def lawWaitingRowIsNoSize(row: SizeRow, acceptedMerge: str): bool = row.waiting implies not(rowUsable(row, acceptedMerge))
+pure val rowValues: Set[SizeRow] = Set(
+  { merge: "m1", digest: "d1", recomputed: "d1", waiting: false },
+  { merge: "m1", digest: "d1", recomputed: "d2", waiting: false },
+  { merge: "m1", digest: "d1", recomputed: "d1", waiting: true },
+  { merge: "", digest: "", recomputed: "", waiting: false })
+pure val acceptedMergeValues = Set("m1", "m2", "")
+```
