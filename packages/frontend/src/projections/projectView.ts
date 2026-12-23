@@ -511,15 +511,16 @@ export function eventStandingRows(project: ProjectTerms, contributors: ReadonlyA
 
 function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis | undefined, leaders: ReadonlyArray<ProjectContributor>): RewardedLeaders {
   const terms = project.reward;
-  if (terms.kind === "external-prize-share") {
-    const { platformSharePartsPerMillion, shares } = prizeSharesOf(terms, leaders);
+  if (terms.kind.trim().toLowerCase() === "external-prize-share") {
+    const external = terms as ExternalPrizeTerms;
+    const { platformSharePartsPerMillion, shares } = prizeSharesOf(external, leaders);
     return {
       kind: "external-prize-share",
       leaders: leaders.map((leader, index) => ({ ...leader, projectedSharePartsPerMillion: shares[index] })),
       reward: {
         kind: "external-prize-share",
-        opportunityName: terms.opportunityName ?? "External opportunity",
-        advertisedAmountDisplay: terms.advertisedAmountDisplay ?? "Undisclosed",
+        opportunityName: external.opportunityName ?? "External opportunity",
+        advertisedAmountDisplay: external.advertisedAmountDisplay ?? "Undisclosed",
         totalSharePartsPerMillion: shares.reduce((total, share) => total + share, 0n),
         platformSharePartsPerMillion,
         status: "provisional-share-only",
