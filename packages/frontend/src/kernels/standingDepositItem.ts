@@ -12,8 +12,9 @@ function recordedAmount(amount: string): bigint {
 /** @throws {never} */
 export function standingDepositItem(githubId: string, round: number): string {
   try {
-    if (!/^[0-9]+$/u.test(githubId) || !Number.isSafeInteger(round) || round <= 0) return "";
-    const id = BigInt(githubId);
+    const recordedId = githubId.trim();
+    if (!/^[0-9]+$/u.test(recordedId) || !Number.isSafeInteger(round) || round <= 0) return "";
+    const id = BigInt(recordedId);
     if (id === 0n || id > 0xffffffffffffffffn) return "";
     const tag = new TextEncoder().encode("slop-standing-v1");
     const packed = new Uint8Array(tag.length + 16);
