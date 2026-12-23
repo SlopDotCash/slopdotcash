@@ -88,7 +88,9 @@ pure val changedValues = Set(1, 1000, 1001, 6000, 6001)
 
 A merge that lands fewer than 300 lines of source, or that is a promotion, has
 the standard size without a model. Any other is read whole in one call, or in
-parts whose notes one last call judges together. The answer always names one band: this route offers no unresolved answer,
+parts whose notes one last call judges together. A service that refuses five merges in a row, as it does when an account runs
+out of credit, ends the run with that message; the rest wait for the next run.
+The answer always names one band: this route offers no unresolved answer,
 because acceptance and overlap are settled before the model reads, and doubt
 lowers the band. A malformed answer is refused and the next model is asked. A merge no model answered waits and is tried again by the next
 run; it is never recorded as sized or standard.

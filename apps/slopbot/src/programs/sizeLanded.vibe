@@ -10,6 +10,7 @@ error LandedRefused { message: string }
 const usage = "usage: size-landed read <merges.jsonl> <accepted.jsonl> <copies directory> <output directory> | size-landed size <changes directory> <results.jsonl>"
 const readers = 6
 const sizers = 8
+const refusalLimit = 5
 
 function rows(text: string) {
   return text.split("\n").filter((line) => line.trim() !== "")
@@ -48,12 +49,15 @@ effect function size(changes: string, results: string) {
     const row = try Schema.decodeUnknownEffect(Schema.fromJsonString(LandedSize))(line)
     if (row.outcome !== "retry") done.add(row.id)
   }
+  let refusals = 0
   const names = (try fs.readDirectory(changes)).filter((name) => name.endsWith(".json") && !done.has(name.slice(0, -5)))
   provide providers({ surplus: { apiKey: key }, timeoutMs: 240_000, maxReplyBytes: 1024 * 1024 }) {
     try Effect.forEach(names, (name) => effect {
       const change = try Schema.decodeUnknownEffect(Schema.fromJsonString(LandedChange))(try fs.readFileString(`${changes}/${name}`))
       const sized = try sizeOfLanded(change)
       try fs.writeFileString(results, `${JSON.stringify(sized)}\n`, { flag: "a" })
+      refusals = sized.outcome === "retry" && sized.failures.some((failure) => /HTTP 40[0-3]$/u.test(failure)) ? refusals + 1 : 0
+      if (refusals >= refusalLimit) throw new LandedRefused({ message: `the model service refused ${refusals} merges in a row; check the account's credit, then run again to size the rest` })
       try Console.log(JSON.stringify({ repository: sized.repository, number: sized.number, outcome: sized.outcome, size: sized.size, parts: sized.parts }))
     }, { concurrency: sizers, discard: true })
   }

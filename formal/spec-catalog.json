@@ -43685,7 +43685,7 @@
     },
     {
       "path": "spec/slopbot/landedSize.md",
-      "sha256": "8f60801968781aae1bcc05b8341ab04f49ff2a86c6c835e5a7c0e51151a0ef5a",
+      "sha256": "f40dc5ba88de02ced6ddd78c6cbcda98de3a7344bcf6cc50bf5774c16721dbaa",
       "module": "slopbot__landedSize",
       "stories": [
         {
