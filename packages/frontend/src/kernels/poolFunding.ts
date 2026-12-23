@@ -61,8 +61,9 @@ export function promisedOwed(funding: PoolFunding): bigint | undefined {
 
 /** @throws {never} */
 export function zeroedPoolCap({ monthlyPool, monthlyCapMinor, hasCycleCaps, assetKind }: PoolCap, funding: PoolFunding): ZeroedPoolCap | undefined {
-  if (!monthlyPool || funding.display === "PoolFunded" || (monthlyCapMinor === 0n && !hasCycleCaps)) return undefined;
-  return { monthlyCapMinor: 0n, monthlyCapDisplay: assetKind !== undefined && assetKind !== "stablecoin" ? "0 TOKEN" : "$0" };
+  const recordedKind = assetKind?.trim().toLowerCase().replace(/[\s_-]+/gu, "");
+  if (!monthlyPool || funding.display.trim().toLowerCase() === "poolfunded" || (monthlyCapMinor === 0n && !hasCycleCaps)) return undefined;
+  return { monthlyCapMinor: 0n, monthlyCapDisplay: recordedKind === "token" || recordedKind === "native" ? "0 TOKEN" : "$0" };
 }
 
 const canonicalVault = (vault: string) => (vault.startsWith("0x") ? vault.toLowerCase() : vault);
