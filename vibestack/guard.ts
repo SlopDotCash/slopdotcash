@@ -273,11 +273,359 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const gatkTable = (flags: string, names: string[]) => Object.fromEntries(names.map((name) => [name, flags]));
+
+const GATK: Record<string, string> = Object.assign(Object.create(null), {
+  ...gatkTable("O output", [
+    "ASEReadCounter", "AddFlowBaseQuality", "AddOriginalAlignmentTags", "AnnotateIntervals", "AnnotateVcfWithBamDepth", "AnnotateVcfWithExpectedAlleleFraction",
+    "ApplyBQSR", "ApplyBQSRSpark", "ApplyVQSR", "BQSRPipelineSpark", "BaseRecalibrator", "BaseRecalibratorSpark",
+    "BwaAndMarkDuplicatesPipelineSpark", "BwaMemIndexImageCreator", "BwaSpark", "CalcMetadataSpark", "CalculateAverageCombinedAnnotations", "CalculateGenotypePosteriors",
+    "CalculateMixingFractions", "CallCopyRatioSegments", "CheckPileup", "CheckReferenceCompatibility", "CollectAllelicCounts", "CollectAllelicCountsSpark",
+    "CollectF1R2Counts", "CollectQualityYieldMetricsSpark", "CollectReadCounts", "CollectSTRSlippageCounts", "CombineGVCFs", "CombineSegmentBreakpoints",
+    "CompareBaseQualities", "ComposeSTRTableFile", "CondenseDepthEvidence", "ConvertCountsToDepthFile", "ConvertHeaderlessHadoopBamShardToBam", "CountBases",
+    "CountBasesInReference", "CountBasesSpark", "CountFalsePositives", "CountReads", "CountReadsSpark", "CountVariants",
+    "CountVariantsSpark", "CreateHadoopBamSplittingIndex", "CreateReadCountPanelOfNormals", "CreateSomaticPanelOfNormals", "DetermineGermlineContigPloidy", "DownsampleByDuplicateSet",
+    "DumpTabixIndex", "ExampleAssemblyRegionWalkerSpark", "ExampleCollectMultiMetricsSpark", "ExampleCollectSingleMetricsSpark", "ExampleFeatureWalker", "ExampleIntervalWalker",
+    "ExampleIntervalWalkerSpark", "ExampleLocusWalker", "ExampleLocusWalkerSpark", "ExamplePartialReadWalker", "ExampleReadWalkerWithReference", "ExampleReadWalkerWithReferenceSpark",
+    "ExampleReadWalkerWithVariants", "ExampleReadWalkerWithVariantsSpark", "ExampleStreamingPythonExecutor", "ExampleTwoPassVariantWalker", "ExampleVariantWalker", "ExampleVariantWalkerSpark",
+    "ExtractOriginalAlignmentRecordsByNameSpark", "FastaAlternateReferenceMaker", "FastaReferenceMaker", "FilterFuncotations", "FilterIntervals", "FilterVariantTranches",
+    "FindBadGenomicKmersSpark", "FixMisencodedBaseQualityReads", "FlagStat", "FlagStatSpark", "FlowFeatureMapper", "FuncotateSegments",
+    "Funcotator", "FuncotatorDataSourceDownloader", "GatherBQSRReports", "GatherNormalArtifactData", "GatherTranches", "GatherVcfsCloud",
+    "GeneExpressionEvaluation", "GenotypeGVCFs", "GermlineCNVCaller", "GetNormalArtifactData", "GetPileupSummaries", "GetSampleName",
+    "GroupedSVCluster", "HtsgetReader", "IndexFeatureFile", "JointGermlineCNVSegmentation", "LearnReadOrientationModel", "LeftAlignAndTrimVariants",
+    "LeftAlignIndels", "MTLowHeteroplasmyFilterTool", "MergeAnnotatedRegions", "MergeAnnotatedRegionsByAnnotation", "MergeMutect2CallsWithMC3", "MergeMutectStats",
+    "MethylationTypeCaller", "ModelSegments", "NVScoreVariants", "NuMTFilterTool", "PathSeqBuildKmers", "PathSeqBuildReferenceTaxonomy",
+    "Pileup", "PileupSpark", "PlotDenoisedCopyRatios", "PlotModeledSegments", "PostProcessReadsForRSEM", "PreprocessIntervals",
+    "PrintBGZFBlockInformation", "PrintDistantMates", "PrintFileDiagnostics", "PrintReads", "PrintReadsHeader", "PrintReadsSpark",
+    "PrintSVEvidence", "PrintVariantsSpark", "ReadAnonymizer", "ReblockGVCF", "RemoveNearbyIndels", "RevertBaseQualityScores",
+    "RevertSamSpark", "SVAnnotate", "SVCluster", "SVConcordance", "SVStratify", "SelectVariants",
+    "SortSamSpark", "SplitIntervals", "SplitReads", "TagGermlineEvents", "TransferReadTags", "UnmarkDuplicates",
+    "UpdateVCFSequenceDictionary", "VariantAnnotator", "VariantEval", "VariantFiltration", "VariantsToTable",
+  ]),
+  ...gatkTable("O OUTPUT", [
+    "AccumulateQualityYieldMetrics", "AddCommentsToBam", "AddOATag", "AddOrReplaceReadGroups", "BedToIntervalList", "BpmToNormalizationManifestCsv",
+    "BuildBamIndex", "CalculateFingerprintMetrics", "CalculateReadGroupChecksum", "CheckDuplicateMarking", "CleanSam", "ClusterCrosscheckMetrics",
+    "CollectIlluminaBasecallingMetrics", "CollectJumpingLibraryMetrics", "CollectOxoGMetrics", "CollectQualityYieldMetrics", "CollectQualityYieldMetricsFlow", "CollectQualityYieldMetricsSNVQ",
+    "CollectUmiPrevalenceMetrics", "CombineGenotypingArrayVcfs", "CompareSAMs", "ConvertHaplotypeDatabaseToVcf", "CreateSequenceDictionary", "EstimateLibraryComplexity",
+    "ExtractFingerprint", "ExtractSequences", "FastqToSam", "FilterSamReads", "FilterVcf", "FixMateInformation",
+    "FixVcfHeader", "GatherBamFiles", "GatherVcfs", "GtcToVcf", "IdentifyContaminant", "IntervalListToBed",
+    "LiftOverHaplotypeMap", "MakeSitesOnlyVcf", "MakeVcfSampleNameMap", "MergeBamAlignment", "MergePedIntoVcf", "MergeSamFiles",
+    "MergeVcfs", "NonNFastaSize", "NormalizeFasta", "PositionBasedDownsampleSam", "RenameSampleInVcf", "ReorderSam",
+    "ReplaceSamHeader", "RevertOriginalBaseQualitiesAndAddMateCigar", "RevertSam", "SamFormatConverter", "ScatterIntervalsByNs", "SetNmAndUqTags",
+    "SetNmMdAndUqTags", "SortGff", "SortSam", "SortVcf", "SplitSamByLibrary", "SplitSamByNumberOfReads",
+    "UpdateVcfSequenceDictionary", "ValidateSamFile", "VcfFormatConverter", "VcfToIntervalList",
+  ]),
+  ...gatkTable("M METRICS_FILE O OUTPUT", [
+    "DownsampleSam", "IlluminaBasecallsToSam", "MarkDuplicates", "MarkDuplicatesWithMateCigar", "SimpleMarkDuplicatesWithMateCigar",
+  ]),
+  ...gatkTable("CHART CHART_OUTPUT O OUTPUT", [
+    "CollectBaseDistributionByCycle", "CollectRnaSeqMetrics", "MeanQualityByCycle", "QualityScoreDistribution",
+  ]),
+  ...gatkTable("C O chart output", [
+    "CollectBaseDistributionByCycleSpark", "MeanQualityByCycleSpark", "QualityScoreDistributionSpark",
+  ]),
+  ...gatkTable("MATRIX_OUTPUT MO O OUTPUT", [
+    "CollectIndependentReplicateMetrics", "CrosscheckFingerprints", "CrosscheckReadGroupFingerprints",
+  ]),
+  ...gatkTable("F F2 FASTQ FU ODIR OUTPUT_DIR SECOND_END_FASTQ UNPAIRED_FASTQ", [
+    "SamToFastq", "SamToFastqWithTags",
+  ]),
+  ...gatkTable("M METRICS_FILE", [
+    "CollectDuplicateMetrics", "IlluminaBasecallsToFastq",
+  ]),
+  ...gatkTable("O OUTPUT PER_BASE_COVERAGE PER_TARGET_COVERAGE THEORETICAL_SENSITIVITY_OUTPUT", [
+    "CollectHsMetrics", "CollectTargetedPcrMetrics",
+  ]),
+  ...gatkTable("O OUTPUT REJECT", [
+    "LiftOverIntervalList", "LiftoverVcf",
+  ]),
+  ...gatkTable("O OUTPUT THEORETICAL_SENSITIVITY_OUTPUT", [
+    "CollectRawWgsMetrics", "CollectWgsMetrics",
+  ]),
+  ...gatkTable("O breakpoint-evidence-dir breakpoint-intervals fastq-dir high-coverage-intervals kmer-intervals output read-metadata target-link-file unfiltered-breakpoint-evidence-dir", [
+    "ExtractSVEvidenceSpark", "FindBreakpointEvidenceSpark",
+  ]),
+  ...gatkTable("ANALYSIS_DIR", [
+    "BamToBfq",
+  ]),
+  ...gatkTable("CHART CHART_OUTPUT O OUTPUT S SUMMARY_OUTPUT", [
+    "CollectGcBiasMetrics",
+  ]),
+  ...gatkTable("CHART CHART_OUTPUT O OUTPUT THEORETICAL_SENSITIVITY_OUTPUT", [
+    "CollectWgsMetricsWithNonZeroCoverage",
+  ]),
+  ...gatkTable("COUNT_OUTPUT O OUTPUT", [
+    "IntervalListTools",
+  ]),
+  ...gatkTable("D DETAIL_OUTPUT S SUMMARY_OUTPUT", [
+    "CheckFingerprint",
+  ]),
+  ...gatkTable("DS PE RD SD SR depth-evidence-file depth-summary-file pe-file sd-file sr-file", [
+    "CollectSVEvidence",
+  ]),
+  ...gatkTable("H HISTOGRAM_FILE O OUTPUT", [
+    "CollectAlignmentSummaryMetrics",
+  ]),
+  ...gatkTable("H Histogram_FILE O OUTPUT", [
+    "CollectInsertSizeMetrics",
+  ]),
+  ...gatkTable("H O histogram-plot-file output", [
+    "CollectInsertSizeMetricsSpark",
+  ]),
+  ...gatkTable("INDEL_OUTPUT SNP_OUTPUT", [
+    "SplitVcfs",
+  ]),
+  ...gatkTable("M METRICS O OUTPUT", [
+    "MarkIlluminaAdapters",
+  ]),
+  ...gatkTable("M METRICS_FILE O OUTPUT UMI_METRICS UMI_METRICS_FILE", [
+    "UmiAwareMarkDuplicatesWithMateCigar",
+  ]),
+  ...gatkTable("M METRICS_FILE OUTPUT_DIR", [
+    "ExtractIlluminaBarcodes",
+  ]),
+  ...gatkTable("M O metrics-file output", [
+    "MarkDuplicatesSpark",
+  ]),
+  ...gatkTable("NMF NUM_MARKERS_FILE O OUTPUT SAMPLES_FILE SF", [
+    "VcfToAdpc",
+  ]),
+  ...gatkTable("O", [
+    "GatherPileupSummaries",
+  ]),
+  ...gatkTable("O O2 output output2", [
+    "CompareDuplicatesSpark",
+  ]),
+  ...gatkTable("O OA output output-accuracy output-accuracy-ac output-accuracy-af output-gp-calibration", [
+    "EvaluateGenotypingPerformance",
+  ]),
+  ...gatkTable("O OUTPUT OUTPUT_TABLE", [
+    "CompareMetrics",
+  ]),
+  ...gatkTable("O OUTPUT REPORT_FILE RF", [
+    "CreateExtendedIlluminaManifest",
+  ]),
+  ...gatkTable("O OUTPUT VCF_DIR", [
+    "FindMendelianViolations",
+  ]),
+  ...gatkTable("O OUTPUT_DIRECTORY", [
+    "BaitDesigner",
+  ]),
+  ...gatkTable("O P output pythonOutputFile", [
+    "ExamplePostTraversalPythonExecutor",
+  ]),
+  ...gatkTable("O SM SO SW filter-metrics output score-metrics score-warnings scores-output", [
+    "PathSeqPipelineSpark",
+  ]),
+  ...gatkTable("O SM SO SW output score-metrics score-warnings scores-output", [
+    "PathSeqScoreSpark",
+  ]),
+  ...gatkTable("O alm-path assembly-region-out bam-output bamout debug-assembly-region-state debug-genotyper-output graph graph-output haplotype-debug-histogram-output offRampFile output pair-hmm-results-file pdhmm-results-file", [
+    "RampedHaplotypeCaller",
+  ]),
+  ...gatkTable("O alm-path assembly-region-out bam-output bamout debug-assembly-region-state debug-genotyper-output graph graph-output haplotype-debug-histogram-output output pair-hmm-results-file pdhmm-results-file", [
+    "HaplotypeCaller",
+  ]),
+  ...gatkTable("O alm-path assembly-region-out bam-output bamout f1r2-tar-gz graph graph-output haplotype-debug-histogram-output normal-pileup-summaries output pair-hmm-results-file pdhmm-results-file tumor-pileup-summaries", [
+    "Mutect2",
+  ]),
+  ...gatkTable("O alm-path bam-output bamout debug-assembly-region-state debug-genotyper-output graph graph-output haplotype-debug-histogram-output output output-bam pair-hmm-results-file pdhmm-results-file", [
+    "ReadsPipelineSpark",
+  ]),
+  ...gatkTable("O alm-path bam-output bamout debug-assembly-region-state debug-genotyper-output graph graph-output haplotype-debug-histogram-output output pair-hmm-results-file pdhmm-results-file", [
+    "HaplotypeCallerSpark",
+  ]),
+  ...gatkTable("O annotated-vcf output summary", [
+    "ValidateBasicSomaticShortMutations",
+  ]),
+  ...gatkTable("O assembly-region-out output", [
+    "ExampleAssemblyRegionWalker",
+  ]),
+  ...gatkTable("O baf-evidence-output", [
+    "SiteDepthtoBAF",
+  ]),
+  ...gatkTable("O bam-output bamout output", [
+    "FilterAlignmentArtifacts",
+  ]),
+  ...gatkTable("O base-comparison-output output", [
+    "CompareReferences",
+  ]),
+  ...gatkTable("O breakpoint-evidence-dir breakpoint-intervals contig-sam-file fastq-dir high-coverage-intervals kmer-intervals output read-metadata target-link-file unfiltered-breakpoint-evidence-dir", [
+    "StructuralVariationDiscoveryPipelineSpark",
+  ]),
+  ...gatkTable("O debug-collect-stats-into output", [
+    "AddFlowSNVQuality",
+  ]),
+  ...gatkTable("O debug-sites-output output", [
+    "CalibrateDragstrModel",
+  ]),
+  ...gatkTable("O filtering-stats output", [
+    "FilterMutectCalls",
+  ]),
+  ...gatkTable("O os output output-statistics", [
+    "ClipReads",
+  ]),
+  ...gatkTable("O output output-database-name output-db", [
+    "GnarlyGenotyper",
+  ]),
+  ...gatkTable("O output output-model rscript-file tranches-file", [
+    "VariantRecalibrator",
+  ]),
+  ...gatkTable("O output output-tsv", [
+    "CRAMIssue8768Detector",
+  ]),
+  ...gatkTable("O output pair-hmm-results-file", [
+    "FlowPairHMMAlignReadsToHaplotypes",
+  ]),
+  ...gatkTable("O output segments tumor-segmentation", [
+    "CalculateContamination",
+  ]),
+  ...gatkTable("O output shift-back-output", [
+    "ShiftFasta",
+  ]),
+  ...gatkTable("O output summary", [
+    "CallableLoci",
+  ]),
+  ...gatkTable("O output-file-list", [
+    "PrintReadCounts",
+  ]),
+  ...gatkTable("O outputVCFName", [
+    "StructuralVariantDiscoverer",
+  ]),
+  ...gatkTable("OUTPUT", [
+    "SplitNCigarReads",
+  ]),
+  ...gatkTable("OUTPUT_DIRECTORY", [
+    "CollectIlluminaLaneMetrics",
+  ]),
+  ...gatkTable("OXOG_OUT", [
+    "ConvertSequencingArtifactToOxoG",
+  ]),
+  ...gatkTable("S filtered-true-negatives-and-false-negatives ftnfn summary tpfn tpfp true-positives-and-false-negatives true-positives-and-false-positives", [
+    "Concordance",
+  ]),
+  ...gatkTable("S summary", [
+    "EvaluateInfoFieldConcordance",
+  ]),
+  ...gatkTable("alm-path bam-output bamout debug-assembly-region-state debug-genotyper-output graph graph-output haplotype-debug-histogram-output matrix-file-csv pair-hmm-results-file pdhmm-results-file", [
+    "HaplotypeBasedVariantRecaller",
+  ]),
+  ...gatkTable("cch confidence-concordance-histogram ebh eval-block-histogram tbh truth-block-histogram", [
+    "ReferenceBlockConcordance",
+  ]),
+  ...gatkTable("denoised-copy-ratios standardized-copy-ratios", [
+    "DenoiseReadCounts",
+  ]),
+  ...gatkTable("filter-metrics paired-output unpaired-output", [
+    "PathSeqFilterSpark",
+  ]),
+  ...gatkTable("genomicsdb-update-workspace-path genomicsdb-workspace-path output-interval-list-to-file", [
+    "GenomicsDBImport",
+  ]),
+  ...gatkTable("gfa-file", [
+    "LocalAssembler",
+  ]),
+  ...gatkTable("output", [
+    "GtfToBed",
+  ]),
+  ...gatkTable("output-csv pair-hmm-results-file", [
+    "GroundTruthReadsBuilder",
+  ]),
+  ...gatkTable("output-csv pair-hmm-results-file report-file", [
+    "GroundTruthScorer",
+  ]),
+  ...gatkTable("output-denoised-copy-ratios output-genotyped-intervals output-genotyped-segments", [
+    "PostprocessGermlineCNVCalls",
+  ]),
+  ...gatkTable("output-hdfs-directory", [
+    "ParallelCopyGCSDirectoryIntoHDFSSpark",
+  ]),
+  ...gatkTable("output-warnings", [
+    "VCFComparator",
+  ]),
+  ...gatkTable("paired-output unpaired-output", [
+    "PathSeqBwaSpark",
+  ]),
+  ...gatkTable("plots plots-report-file", [
+    "AnalyzeCovariates",
+  ]),
+});
+
+const gatkTarget = (target: string | undefined): string | undefined => {
+  if (!target || /[$`*?{}\[\]]/.test(target) || /^~[^/]/.test(target) || target === "-" || target === "null") return undefined;
+  if (/^\/(?:dev\/(?:null|stdout|stderr|tty|fd\/\d+)|proc\/self\/fd\/\d+)$/.test(target)) return undefined;
+  const file = /^file:\/\/(?:localhost)?(\/.*)$/i.exec(target) ?? /^file:(\/.*)$/i.exec(target);
+  if (file) { try { return decodeURIComponent(file[1]!); } catch { return file[1]; } }
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(target) ? undefined : target;
+};
+
+function gatkWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  if (head === "stdbuf" || head === "ionice" || head === "setsid" || head === "xargs") {
+    const values = head === "stdbuf" ? /^(?:-[ioe]|--(?:input|output|error))$/
+      : head === "ionice" ? /^(?:-[cnpu]|--(?:class|classdata|pid|uid))$/
+      : head === "xargs" ? /^(?:-[ILnPsdEa]|--(?:replace|max-lines|max-args|max-procs|max-chars|delimiter|eof|arg-file|process-slot-var))$/ : /$^/;
+    const args = words.slice(1);
+    let at = 0;
+    while (args[at]?.startsWith("-") && args[at] !== "--") at += values.test(args[at]!) ? 2 : 1;
+    if (args[at] === "--") at++;
+    return args[at] ? gatkWrites(args.slice(at)) : [];
+  }
+  if (head === "timeout") {
+    const args = words.slice(1);
+    let at = 0;
+    while (args[at]?.startsWith("-")) at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    return args[at + 1] ? gatkWrites(args.slice(at + 1)) : [];
+  }
+  if (!/^gatk(\.exe)?$/i.test(head)) return [];
+  const args = words.slice(1);
+  let at = 0;
+  while (at < args.length) {
+    const arg = args[at]!;
+    if (arg === "--dry-run") return [];
+    if (arg === "--debug-suspend") { at++; continue; }
+    if (/^--(java-options|debug-port|spark-runner|spark-submit-command)(=|$)/.test(arg)) {
+      at += arg.includes("=") ? 1 : 2;
+      continue;
+    }
+    break;
+  }
+  const tool = args[at];
+  if (!tool || tool.startsWith("-")) return [];
+  const spec = GATK[tool];
+  if (!spec) return [];
+  const out = spec.split(" ");
+  const rest = args.slice(at + 1);
+  if (rest.slice(0, rest.indexOf("--") === -1 ? rest.length : rest.indexOf("--")).some((arg) => /^-{1,2}(?:h|help|version|showHidden)(?:=(?!false$).*)?$/.test(arg))) return [];
+  const targets: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]!;
+    if (arg === "--") break;
+    if (!arg.startsWith("-") || arg === "-") continue;
+    const eq = arg.indexOf("=");
+    const name = (eq === -1 ? arg : arg.slice(0, eq)).replace(/^--?/, "");
+    let target: string | undefined;
+    if (out.includes(name)) {
+      const next = rest[i + 1];
+      target = eq === -1 ? (next !== undefined && (!next.startsWith("-") || (/^-[^-]/.test(next) && /[/.]/.test(next))) ? next : undefined) : arg.slice(eq + 1);
+    } else if (eq === -1 && !arg.startsWith("--") && name.length > 1 && out.includes(name[0]!) && name[0] === name[0]!.toUpperCase()) {
+      target = name.slice(1);
+    } else {
+      continue;
+    }
+    const counted = gatkTarget(target);
+    if (counted === undefined) continue;
+    targets.push(counted);
+  }
+  return [...new Set(targets.map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...gatkWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
