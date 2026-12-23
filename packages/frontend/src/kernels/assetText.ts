@@ -151,13 +151,20 @@ export function knownAssetSymbol(payment: PaymentAsset): string | undefined {
 }
 
 function sameAssetAddress(network: string, left: string, right: string): boolean {
-  return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
+  const recordedNetwork = network.trim().toLowerCase();
+  const recordedLeft = left.trim();
+  const recordedRight = right.trim();
+  return isNetworkKey(recordedNetwork) && NETWORKS[recordedNetwork].family === "evm"
+    ? recordedLeft.toLowerCase() === recordedRight.toLowerCase()
+    : recordedLeft === recordedRight;
 }
 
 /** @throws {never} */
 export function paymentAssetSymbol(asset: PaymentAsset, named?: NamedRewardAsset): string | undefined {
+  const namedChain = named?.network.trim().toLowerCase() as Chain | undefined;
+  const namedMainnet = namedChain !== undefined && Object.hasOwn(MAINNETS, namedChain) ? MAINNETS[namedChain] : undefined;
   const namedSymbol =
-    named !== undefined && MAINNETS[named.network] === asset.network && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
+    named !== undefined && namedMainnet !== undefined && namedMainnet === asset.network.trim().toLowerCase() && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
       ? assetSymbol(named)
       : undefined;
   return knownAssetSymbol(asset) ?? namedSymbol;
