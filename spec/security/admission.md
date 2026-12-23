@@ -99,7 +99,9 @@ without consuming it, and the next pass retries it (legacy
 `serviceFailureMayRecoverTest`;
 `vetting_acquisition.acquisitionFailureDoesNotConsumeQueueTest`). A service
 failure never produces an incomplete result. Once the publication intent is
-recorded, an interruption leaves the attempt unknown instead.
+recorded, an interruption leaves the attempt unknown instead. A pass whose
+queue refresh fails still scans what is pending and ends unsuccessful, and its
+log names only the timeout or the HTTP status of that call.
 
 ```quint
 type ServiceFailure = ProcessKilled | SourceUnavailable | ReuseLookupFailed | ReadinessUnavailable

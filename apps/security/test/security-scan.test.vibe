@@ -3,12 +3,12 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
 import { providers } from "@repo/platform/providers"
-import { policyVersion, pinnedProfiles } from "../src/programs/scan.vibe"
+import { passSucceeded, policyVersion, pinnedProfiles } from "../src/programs/scan.vibe"
 import { surfacesOf } from "../src/scanner/inspect/surfaces.ts"
 import { maxReplyBytes } from "../src/scanner/providers/route.vibe"
 import { ScanSettings, runScanPass } from "../src/scanner/run/pass.vibe"
-import { ScanAcquisition } from "../src/scanner/run/queue.vibe"
-import { ScanService } from "../src/scanner/run/service.vibe"
+import { ScanAcquisition, failureLabel } from "../src/scanner/run/queue.vibe"
+import { ScanService, signedCall } from "../src/scanner/run/service.vibe"
 import { type Workspace, entriesOf, workspace } from "./support/git/fixtures.ts"
 import { type ScanWorld, assessmentId, cleanReview, largeSourceFixture, origin, reviewedItemIds, scanWorld, smallFixture } from "./support/scan/world.ts"
 
@@ -34,6 +34,15 @@ effect function pass(world: ScanWorld, space: Workspace) {
   provide FetchHttpClient.Fetch = world.fetch {
     provide services {
       return try runScanPass()
+    }
+  }
+}
+
+effect function lateRefresh(world: ScanWorld, fetch: typeof globalThis.fetch) {
+  provide FetchHttpClient.Fetch = fetch {
+    provide Layer.merge(Layer.succeed(ScanService, { origin, key: Redacted.make(world.key) }), FetchHttpClient.layer) {
+      const answered = try exit(signedCall({ step: "refresh", method: "POST", path: "/api/v1/vetting/refresh", timeoutMs: 50, limitBytes: 1024 }))
+      return Exit.isFailure(answered) ? failureLabel(Cause.squash(answered.cause)) : "answered"
     }
   }
 }
@@ -111,6 +120,34 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit, webCrypto), { excludeTestSer
     const second = try pass(world, space)
     const outcome = second.assessments[0]
     try same({ state: outcome?.state, outcome: outcome?.state === "published" ? outcome.outcome : undefined, results: publishedPaths(world), journal: world.journal.get(assessmentId) }, { state: "published", outcome: "accepted", results: 1, journal: ["reserve", "complete"] })
+  }))
+
+  it.effect('A failed queue refresh is named by its status or its timeout, never by the answer, and pending scans still run (spec/security/admission.md, "Each attempt starts from nothing and a service failure leaves the assessment pending")', () => scoped(effect {
+    const space = try opened()
+    const fixture = try orDie(Effect.try(() => smallFixture(space.root)))
+    const world = try orDie(Effect.try(() => scanWorld({ repositoryPath: fixture.repository.path, commit: fixture.commit })))
+    world.provider.reply((call) => call.route === "surplus-anthropic", { text: cleanReview() })
+    world.provider.reply((call) => call.route === "surplus-openai", { text: cleanReview() })
+    world.refresh(503)
+    const failed = try pass(world, space)
+    world.refresh(200)
+    const recovered = try pass(world, space)
+    const hanging: typeof globalThis.fetch = () => new Promise<Response>(() => undefined)
+    const late = try lateRefresh(world, hanging)
+    try same(
+      {
+        failed: { refreshed: failed.refreshed, refreshFailure: failed.refreshFailure, scanned: failed.assessments.map((each) => each.state) },
+        succeeded: passSucceeded(failed),
+        recovered,
+        late,
+      },
+      {
+        failed: { refreshed: false, refreshFailure: "refresh-http-503", scanned: ["published"] },
+        succeeded: false,
+        recovered: { refreshed: true, assessments: [] },
+        late: "refresh-timed-out",
+      },
+    )
   }))
 
   it.effect('A declined review never passes, and a lost publication response stays uncertain and is never resent (spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"; spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once")', () => scoped(effect {

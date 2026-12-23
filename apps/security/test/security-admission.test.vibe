@@ -3,7 +3,8 @@ import { RegistryLive, RegistryManifestsLive } from "@repo/backend/ports"
 import { d1 } from "@repo/platform/d1"
 import { type ProjectView, Registry } from "@repo/ports/backend"
 import { queueRepositories } from "../src/admission/queue.vibe"
-import { type FlagProject, type World, commit, complete, configuredKeys, fetcher, flagWorld, pending, project, read, rows, signed, signingKeySha256, started, strangerKey, template } from "./support/admission/harness.ts"
+import { refreshQueue } from "../src/admission/refresh.vibe"
+import { type FlagProject, type World, commit, complete, configuredKeys, fetcher, flagWorld, metered, pending, project, read, rows, signed, signingKeySha256, started, strangerKey, template, unflagged } from "./support/admission/harness.ts"
 import { type Env, enforcement } from "./support/admission/worker.vibe"
 
 service Admission { readonly world: World }
@@ -332,7 +333,7 @@ const StartedStale = Layer.effect(Stale, effect {
   return { world: (try acquireRelease(promise(() => flagWorld([staleQueue])), (running) => promise(() => running.world.mf.dispose()))).world }
 })
 
-function queueServices(world: World) {
+function queueServices(world: Pick<World, "db" | "evidence">) {
   const env: Env = {
     SLOP_DB: world.db,
     VETTING_EVIDENCE: world.evidence,
@@ -364,6 +365,48 @@ layer(StartedStale, { excludeTestServices: true, timeout: "180 seconds" })((it) 
       const current = try queued(try (try Registry).project(staleQueue.id))
       const observed = { viewed: before?.revision, stale, pendingAfterStale, current: current.map((row) => [row.revision, row.state, row.commitSha]) }
       try Effect.try(() => assert.deepStrictEqual(observed, { viewed: 1, stale: [], pendingAfterStale: [], current: [[2, "pending", commit]] }))
+    }
+  })
+})
+
+const settled: ReadonlyArray<FlagProject> = Array.from({ length: 12 }, (_, index) => {
+  const path = `slop-test/settled-${index}`
+  return { id: `settled-${index}`, repositories: [{ path, githubId: 8101 + index }], scans: [{ repository: path, state: index % 2 === 0 ? "clean" : "incomplete" }] }
+})
+const lostEvidence: FlagProject = {
+  id: "lost-evidence",
+  repositories: [{ path: "slop-test/lost-evidence", githubId: 8201 }, { path: "slop-test/lost-evidence-new", githubId: 8202 }],
+  scans: [{ repository: "slop-test/lost-evidence", state: "clean", retained: false }],
+}
+const neverScanned: FlagProject = { id: "never-scanned", repositories: [{ path: "slop-test/never-scanned", githubId: 8301 }], scans: [] }
+
+service Crowded { readonly world: World }
+
+const StartedCrowded = Layer.effect(Crowded, effect {
+  const { world } = try acquireRelease(promise(() => flagWorld([])), (running) => promise(() => running.world.mf.dispose()))
+  for (const fixture of [...settled, lostEvidence, neverScanned]) try promise(() => unflagged(world, fixture))
+  return { world }
+})
+
+layer(StartedCrowded, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('A refresh reads settled projects several at a time, opens no stored evidence for a clear project and still queues every unscanned repository (spec/security/enforcement.md, "Assessments are queued by setup, owner rescan, administrator investigation or flag recovery")', () => effect {
+    const { world } = try Crowded
+    const meter = metered(world)
+    provide queueServices(meter) {
+      const first = try refreshQueue()
+      const queued = try promise(() => rows(world, "SELECT project_id, repository_id FROM vetting_assessments WHERE state = 'pending' ORDER BY project_id"))
+      const { databaseCalls, evidenceReads, mostAtOnce } = meter.counts
+      const second = try refreshQueue()
+      try Effect.try(() => assert.deepStrictEqual({ queued, reported: first.queued.length, skipped: first.skipped, evidenceReads, mostAtOnce, second }, {
+        queued: [{ project_id: lostEvidence.id, repository_id: "slop-test/lost-evidence-new" }, { project_id: neverScanned.id, repository_id: "slop-test/never-scanned" }],
+        reported: 2,
+        skipped: [],
+        evidenceReads: 0,
+        mostAtOnce: 8,
+        second: { queued: [], reinstated: [], skipped: [] },
+      }))
+      const callsPerProject = (meter.counts.databaseCalls - databaseCalls) / (settled.length + 2)
+      try Effect.try(() => assert.isAtMost(callsPerProject, 6))
     }
   })
 })
