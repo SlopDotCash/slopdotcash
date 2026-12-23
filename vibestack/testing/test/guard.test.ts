@@ -60,6 +60,10 @@ describe("shellWrites copy and move destinations", () => {
     expect(shellWrites("cp -r src gen/", "/repo")).toEqual(["/repo/gen/src"]);
     expect(shellWrites("cp -t gen a.ts b.ts", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/gen/b.ts"]);
     expect(shellWrites("mv --target-directory=gen a.ts", "/repo")).toEqual(["/repo/gen/a.ts"]);
+    expect(shellWrites("cp --target=gen a.ts", "/repo")).toEqual(["/repo/gen/a.ts"]);
+    expect(shellWrites("cp --targ gen a.ts", "/repo")).toEqual(["/repo/gen/a.ts"]);
+    expect(shellWrites("cp --suf .bak a.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("cp -t gen --no-target-directory a.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
     expect(shellWrites("cp -- -draft.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
     expect(shellWrites("cd gen && cp ../draft.ts f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
   });

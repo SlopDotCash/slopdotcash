@@ -273,6 +273,14 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** The long options GNU `cp` and `mv` accept between them, for resolving abbreviations (`--targ` is `--target-directory`). */
+const COPY_LONG_OPTIONS = [
+  "archive", "attributes-only", "backup", "context", "copy-contents", "debug", "dereference", "exchange", "force",
+  "help", "interactive", "link", "no-clobber", "no-copy", "no-dereference", "no-preserve", "no-target-directory",
+  "one-file-system", "parents", "preserve", "recursive", "reflink", "remove-destination", "sparse",
+  "strip-trailing-slashes", "suffix", "symbolic-link", "target-directory", "update", "verbose", "version",
+];
+
 /** Where a `cp` or `mv` puts its files: the last operand, or each source's name inside a `-t` target directory or a destination ending in a slash. */
 function copyDestinations(verb: string | undefined, rest: string[]): string[] {
   if (verb !== "cp" && verb !== "mv") return [];
@@ -284,10 +292,16 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
     if (options && word === "--") { options = false; continue; }
     if (options && word.startsWith("--")) {
       const eq = word.indexOf("=");
-      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const given = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      // GNU cp/mv accept any unambiguous abbreviation of a long option: --target=gen is
+      // --target-directory=gen, and --suf takes the next word as its value just as --suffix does.
+      const matches = COPY_LONG_OPTIONS.filter((option) => option.startsWith(given));
+      const name = COPY_LONG_OPTIONS.includes(given) ? given : matches.length === 1 ? matches[0] : given;
       if (name === "target-directory" || name === "suffix" || name === "no-preserve") {
         const value = eq === -1 ? rest[++at] : word.slice(eq + 1);
         if (name === "target-directory") targetDir = value;
+      } else if (name === "no-target-directory") {
+        targetDir = undefined;
       }
       continue;
     }
