@@ -571,7 +571,7 @@ function recordPullRequestOutcomes(
 /** @throws {never} */
 export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: ModelOutcomeOptions = {}): ModelOutcomeSummary {
   const availableMonths = availableMonthsOf(snapshot);
-  const chosenMonth = options.month === undefined ? null : selectedOutcomeMonth([...availableMonths], options.month);
+  const chosenMonth = options.month === undefined ? null : selectedOutcomeMonth([...availableMonths], options.month.trim());
   const selectedMonth = chosenMonth === null || chosenMonth === "" ? null : chosenMonth;
   const inMonth = (iso: string | null | undefined): boolean => selectedMonth === null || monthOfIso(iso) === selectedMonth;
   const hasPullOutcomes = snapshot.pullRequestOutcomes !== undefined;
