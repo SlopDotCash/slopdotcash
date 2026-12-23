@@ -62,3 +62,13 @@ export const intentOperation = {
   SolanaBindingHalf: "Bind",
   TestRelayerPay: "Pay",
 } as const satisfies Record<IntentKind, Operation>;
+
+const recordedKind = (kind: string): string => kind.trim().toLowerCase().replace(/[ _-]/gu, "");
+const operationsByRecordedKind: Readonly<Record<string, Operation>> = Object.fromEntries(
+  Object.entries(intentOperation).map(([kind, operation]) => [recordedKind(kind), operation]),
+);
+
+/** @throws {never} */
+export function intentOperationFor(kind: string): Operation | undefined {
+  return operationsByRecordedKind[recordedKind(kind)];
+}
