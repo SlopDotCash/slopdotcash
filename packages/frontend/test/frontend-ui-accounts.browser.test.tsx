@@ -796,7 +796,7 @@ describe("Show a member's own SLOP distribution on Payouts", () => {
     await shown({ text: "No SLOP was filed for your account.", within: distribution }).toMatchObject({ visible: true });
     await site.click(named("link", "Buyback terms", { within: distribution }));
     await at("/buyback");
-    await shown({ text: "each member sees their part on Payouts as computed, not yet claimable", exact: false }).toMatchObject({ visible: true });
+    await shown({ text: "No SLOP the buyback buys goes to contributors.", exact: false }).toMatchObject({ visible: true });
   });
 
   // spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"
