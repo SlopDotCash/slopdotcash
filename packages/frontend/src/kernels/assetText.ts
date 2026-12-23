@@ -74,8 +74,9 @@ export function networkLabel(network: string): string {
 
 /** @throws {never} */
 export function decodedTicker(symbol: string): DecodedTicker {
-  const body = symbol.replace(/^\$+/u, "");
-  return { canonicalSymbol: symbol, leadingDollars: symbol.length - body.length, body: Array.from(body) };
+  const recordedSymbol = symbol.trim();
+  const body = recordedSymbol.replace(/^\$+/u, "");
+  return { canonicalSymbol: recordedSymbol, leadingDollars: recordedSymbol.length - body.length, body: Array.from(body) };
 }
 
 /** @throws {never} */
