@@ -6,8 +6,17 @@ export const prizeNetworks = ["base-mainnet", "robinhood-mainnet", "solana-mainn
 
 export type PrizeNetwork = (typeof prizeNetworks)[number];
 
-export const prizeReviewed = (network: string): boolean =>
-  network === "solana-mainnet" ? reviewedSolanaPrizeProgram(network) !== undefined : reviewedPrizeFactory(network) !== undefined;
+/** @throws {never} */
+export function prizeNetworkOf(network: string): PrizeNetwork | undefined {
+  const recorded = network.trim().toLowerCase().replace(/[ _]+/gu, "-");
+  return prizeNetworks.find((candidate) => candidate === recorded);
+}
+
+export const prizeReviewed = (network: string): boolean => {
+  const recorded = prizeNetworkOf(network);
+  if (recorded === undefined) return false;
+  return recorded === "solana-mainnet" ? reviewedSolanaPrizeProgram(recorded) !== undefined : reviewedPrizeFactory(recorded) !== undefined;
+};
 
 export function openPrizeNetworks(): ReadonlyArray<PrizeNetwork> {
   return prizeNetworks.filter(prizeReviewed);
