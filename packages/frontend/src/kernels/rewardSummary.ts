@@ -62,9 +62,11 @@ function compactWhole(value: string): string {
 
 /** @throws {never} */
 export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "closesAt">, nowMs: number = Date.now()): SecurityProgramStatus {
-  if (bounty.status !== "open" || bounty.closesAt == null) return bounty.status;
+  const recorded = bounty.status.trim().toLowerCase().replace(/[\s_]+/gu, "-");
+  const status = (["draft", "pending-approval", "open", "paused", "closed"] as const).find((known) => known === recorded) ?? bounty.status;
+  if (status !== "open" || bounty.closesAt == null) return status;
   const closesAtMs = Date.parse(bounty.closesAt);
-  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : bounty.status;
+  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : status;
 }
 
 /** @throws {never} */
