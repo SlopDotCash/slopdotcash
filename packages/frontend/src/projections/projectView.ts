@@ -528,7 +528,7 @@ function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis 
   }
   const capMinor = funding?.monthlyCapMinor ?? capFor(terms, cycleId);
   const funded = fundedMinor(funding ?? { fundingState: terms.fundingState, committedMinor: 0n, monthlyCapMinor: capMinor });
-  const escrow = terms.escrow !== undefined && cycleId >= terms.escrow.effectiveCycle ? terms.escrow : undefined;
+  const escrow = terms.escrow !== undefined && cycleId >= terms.escrow.effectiveCycle.trim() ? terms.escrow : undefined;
   const recipient = (gross: bigint) => (escrow === undefined ? gross : gross - ordinaryFeeBase(gross));
   const basisPoints = shareBasisPoints(terms, cycleId);
   const afterShare = (amount: bigint) => fromAmount(contributorPool(toAmount(amount), basisPoints));
