@@ -94,7 +94,7 @@ export function loginKey(login: string): LoginKey {
 
 /** @throws {never} */
 export function isOwnerAccount(actor: RankedActor, logins: ReadonlyArray<string> = [actor.login]): boolean {
-  return ownerAccount(Number(githubUserIdFromNodeId(actor.id)), logins.map(loginKey));
+  return ownerAccount(Number(githubUserIdFromNodeId(actor.id)), logins.map((login) => loginKey(login.trim())));
 }
 
 /** @throws {never} */
