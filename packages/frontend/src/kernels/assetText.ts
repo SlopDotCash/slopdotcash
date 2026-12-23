@@ -80,7 +80,9 @@ export function decodedTicker(symbol: string): DecodedTicker {
 
 /** @throws {never} */
 export function tickerOf({ kind, symbol }: AssetTicker): TickerView {
-  return displayTicker(tickerKinds[kind], decodedTicker(symbol));
+  const recorded = kind.trim().toLowerCase().replace(/[\s_-]+/gu, "");
+  if (!Object.hasOwn(tickerKinds, recorded)) return displayTicker(tickerKinds.token, decodedTicker(""));
+  return displayTicker(tickerKinds[recorded as AssetKind], decodedTicker(symbol.trim()));
 }
 
 /** @throws {never} */
