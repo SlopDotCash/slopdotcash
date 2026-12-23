@@ -9,6 +9,7 @@ import { inspectValueIntakeCommand } from "./inspectValueIntake.vibe"
 import { inspectValueIntakeHistoryCommand } from "./inspectValueIntakeHistory.vibe"
 import { qualifyValueModelsCommand } from "./qualify.vibe"
 import { readyAutoMergeCommand } from "./readyAutoMerge.vibe"
+import { sizeLandedCommand } from "./sizeLanded.vibe"
 import { sizeTangledMergeCommand } from "./sizeTangledMerge.vibe"
 import { reviewedReplay } from "./replay.vibe"
 import { reviewedHistoricalPublication } from "./reviewedPublication.vibe"
@@ -31,5 +32,6 @@ program({
     corrections: command(correctionsCommand),
     "ready-auto-merge": command(readyAutoMergeCommand),
     "size-tangled-merge": command(sizeTangledMergeCommand),
+    "size-landed": command(sizeLandedCommand),
   },
 }).runMain()

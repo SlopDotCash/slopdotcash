@@ -43265,7 +43265,7 @@
     },
     {
       "path": "spec/slopbot/index.md",
-      "sha256": "b928c286eff911db43dade995ad95a26ba2c42c00954aa06559fcc52785c889b",
+      "sha256": "b833f0e613de41aeb9c5b2f964cb2651125905b4df2ec2c6d79e8e5bdb759a04",
       "module": "slopbot",
       "stories": [],
       "rules": [],
@@ -43360,72 +43360,76 @@
           "line": 28
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./landedSize.md",
           "line": 29
         },
         {
-          "target": "./assessmentInbox.md",
+          "target": "./historicalImport.md",
           "line": 30
         },
         {
-          "target": "./valueEvidence.md",
+          "target": "./assessmentInbox.md",
           "line": 31
         },
         {
-          "target": "./categories.md",
+          "target": "./valueEvidence.md",
           "line": 32
         },
         {
-          "target": "./closure.md",
+          "target": "./categories.md",
           "line": 33
         },
         {
-          "target": "./closureActivation.md",
+          "target": "./closure.md",
           "line": 34
         },
         {
-          "target": "./closeCapacity.md",
+          "target": "./closureActivation.md",
           "line": 35
         },
         {
-          "target": "./closeAttempt.md",
+          "target": "./closeCapacity.md",
           "line": 36
         },
         {
-          "target": "./maintainerHold.md",
+          "target": "./closeAttempt.md",
           "line": 37
         },
         {
-          "target": "./appeals.md",
+          "target": "./maintainerHold.md",
           "line": 38
         },
         {
-          "target": "./composition.md",
+          "target": "./appeals.md",
           "line": 39
         },
         {
-          "target": "./valueDisputes.md",
+          "target": "./composition.md",
           "line": 40
         },
         {
-          "target": "./pointsDisputes.md",
+          "target": "./valueDisputes.md",
           "line": 41
         },
         {
-          "target": "./reportingReadiness.md",
+          "target": "./pointsDisputes.md",
           "line": 42
         },
         {
-          "target": "./publicFeeds.md",
+          "target": "./reportingReadiness.md",
           "line": 43
         },
         {
-          "target": "./intakeHistory.md",
+          "target": "./publicFeeds.md",
           "line": 44
         },
         {
-          "target": "./humanChecks.md",
+          "target": "./intakeHistory.md",
           "line": 45
+        },
+        {
+          "target": "./humanChecks.md",
+          "line": 46
         }
       ]
     },
@@ -43678,6 +43682,74 @@
           "line": 125
         }
       ]
+    },
+    {
+      "path": "spec/slopbot/landedSize.md",
+      "sha256": "a5a290da857169522b0be6141af9af849f0245e21f1f90bac203ef035746ba4f",
+      "module": "slopbot__landedSize",
+      "stories": [
+        {
+          "heading": "Story: Size a merge from what landed",
+          "line": 17
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Size a merge from what landed / The change is what the merge added to its target branch",
+          "line": 23,
+          "definitions": [
+            "countedLines",
+            "lawNeverMoreThanThePullRequest",
+            "lawNeverMoreThanLanded",
+            "landedValues",
+            "ownValues"
+          ]
+        },
+        {
+          "heading": "Story: Size a merge from what landed / Work an earlier accepted merge already landed is left out",
+          "line": 41,
+          "definitions": [
+            "promotionLimit",
+            "Carried",
+            "promotes",
+            "lawNothingCarriedIsNoPromotion",
+            "lawRepeatedWorkIsPromotion",
+            "earlierMergesValues",
+            "ownCommitsValues"
+          ]
+        },
+        {
+          "heading": "Story: Size a merge from what landed / Generated, vendored, data and binary files are listed and never read",
+          "line": 61,
+          "definitions": [
+            "FileKind",
+            "dataLineLimit",
+            "fileLineLimit",
+            "countsAsSource",
+            "readsFile",
+            "lawOnlySourceIsRead",
+            "lawGeneratedNeverCounts",
+            "kindValues",
+            "changedValues"
+          ]
+        },
+        {
+          "heading": "Story: Size a merge from what landed / Every merge ends sized, at the standard size for a stated reason, or waiting for another try",
+          "line": 83,
+          "definitions": [
+            "standardLines",
+            "LandedOutcome",
+            "LandedFacts",
+            "keepsStandard",
+            "outcomeOf",
+            "lawFailureIsNeverASize",
+            "lawFailureIsNeverStandard",
+            "fValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": []
     },
     {
       "path": "spec/slopbot/maintainerHold.md",
