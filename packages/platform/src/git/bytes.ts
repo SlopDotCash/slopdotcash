@@ -48,7 +48,8 @@ export function sha256Of(data: string | Uint8Array): string {
 
 /** @throws {never} */
 export function gitObjectId(kind: "blob" | "tree" | "commit", body: Uint8Array): string {
-  return bytesToHex(sha1.create().update(utf8ToBytes(`${kind} ${body.length}\0`)).update(body).digest());
+  const recorded = kind.trim().toLowerCase();
+  return bytesToHex(sha1.create().update(utf8ToBytes(`${recorded} ${body.length}\0`)).update(body).digest());
 }
 
 /** @throws {never} */
