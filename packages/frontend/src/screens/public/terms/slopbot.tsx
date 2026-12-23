@@ -23,7 +23,7 @@ export const slopbot: TermsPage = {
         </li>
         <li>
           <strong>No card, no review.</strong> The pull request is labeled, then
-          closed if they do not respond. They can come back later.
+          closed after 24 hours. They can come back later.
         </li>
         <li>
           <strong>Card saved? You review as usual.</strong> Slopbot adds its own
@@ -31,7 +31,7 @@ export const slopbot: TermsPage = {
         </li>
         <li>
           <strong>You decide.</strong> Merge it and they pay nothing. Reject it
-          and they pay $2, which goes to Slop Cash.
+          and they pay $2 after 3 days&apos; notice. It goes to Slop Cash.
         </li>
       </ol>
 
@@ -58,6 +58,11 @@ export const slopbot: TermsPage = {
         </li>
         <li>
           <strong>You can waive it</strong> on any pull request.
+        </li>
+        <li>
+          <strong>
+            Contributors who close their own pull request pay nothing.
+          </strong>
         </li>
         <li>
           <strong>You make every merge decision.</strong>
