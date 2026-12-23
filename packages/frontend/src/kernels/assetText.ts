@@ -165,6 +165,12 @@ export function paymentAssetSymbol(asset: PaymentAsset, named?: NamedRewardAsset
 
 /** @throws {RangeError} */
 export function formatAssetAmount(value: bigint, asset: PaymentAsset, named?: NamedRewardAsset): string {
-  const label = paymentAssetSymbol(asset, named) ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
+  const recordedAsset: PaymentAsset = { network: asset.network.trim().toLowerCase(), assetAddress: asset.assetAddress.trim(), assetDecimals: asset.assetDecimals };
+  const recordedKind = named?.kind.trim().toLowerCase().replace(/[\s_-]+/gu, "");
+  const recordedNamed: NamedRewardAsset | undefined =
+    named !== undefined && (recordedKind === "native" || recordedKind === "stablecoin" || recordedKind === "token")
+      ? { ...named, kind: recordedKind as AssetKind, network: named.network.trim().toLowerCase() as Chain, address: named.address.trim(), symbol: named.symbol.trim() }
+      : undefined;
+  const label = paymentAssetSymbol(recordedAsset, recordedNamed) ?? `token ${recordedAsset.assetAddress.slice(0, 6)}…${recordedAsset.assetAddress.slice(-4)}`;
   return `${formatBaseUnits({ value, decimals: asset.assetDecimals })} ${label}`;
 }
