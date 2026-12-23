@@ -74,9 +74,6 @@ effect function recordViewWith(index: RecordIndex, row: JournalRow, shape: "list
   return shape === "listed" ? { ...base, createdAt: row.created_at, ...decisions } : { ...base, ...decisions, createdAt: row.created_at }
 }
 
-// The single-record response resolves only this decision's bans and
-// releases; prior ban logins are looked up only when it has releases,
-// so a decided view never builds the listing's global index.
 function singleRecordIndex(loaded: Records, row: JournalRow): RecordIndex {
   const bans = loaded.bans.filter((ban) => ban.enforcement_id === row.id)
   const releases = loaded.releases.filter((release) => release.enforcement_id === row.id)
