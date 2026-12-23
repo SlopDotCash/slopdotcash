@@ -11714,7 +11714,7 @@
     },
     {
       "path": "spec/fees/conversion.md",
-      "sha256": "1a88da35257c8b414455c49211dcda7deae119ab57b720cd2c197c1a0163c76b",
+      "sha256": "c76b16299c7c99426530f34e2674717513243b58e32b805320d4c3aa2c46bc26",
       "module": "fees__conversion",
       "stories": [
         {
@@ -11735,15 +11735,15 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts",
-          "line": 606
+          "line": 609
         },
         {
           "heading": "Story: Claim only accrued fees from reviewed vaults",
-          "line": 832
+          "line": 835
         },
         {
           "heading": "Story: Keep every journal record and its evidence",
-          "line": 898
+          "line": 901
         }
       ],
       "rules": [
@@ -11954,7 +11954,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / Only a finalized receipt of one of the row's own attempts settles it",
-          "line": 608,
+          "line": 611,
           "definitions": [
             "SendReceipt",
             "landedIn",
@@ -11973,7 +11973,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / An unknown send is rebroadcast unchanged; only proven expiry retires it",
-          "line": 675,
+          "line": 678,
           "definitions": [
             "DeadlineEvidence",
             "Coverage",
@@ -12005,7 +12005,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / A same-nonce EVM replacement changes only its fees, in bounded steps",
-          "line": 773,
+          "line": 776,
           "definitions": [
             "NetworkFeeObservation",
             "replacementDeadlineMarginMs",
@@ -12023,7 +12023,7 @@
         },
         {
           "heading": "Story: Claim only accrued fees from reviewed vaults / A claim delivers the accrued amount to the configured fee wallet and shares the native budget",
-          "line": 834,
+          "line": 837,
           "definitions": [
             "VaultClaim",
             "claimAdmitted",
@@ -12034,7 +12034,7 @@
         },
         {
           "heading": "Story: Keep every journal record and its evidence / Rows and reservations are append-only and settled records never change",
-          "line": 900,
+          "line": 903,
           "definitions": [
             "settledState",
             "rowFrozen",
@@ -12133,7 +12133,7 @@
         },
         {
           "target": "../settlement/feeReplacement.md",
-          "line": 786
+          "line": 789
         }
       ]
     },
