@@ -59,6 +59,8 @@ export const stakeText = (pot: PrizePot) => `${amountOf(pot, pot.statedAmount)} 
 export function fundingText(pot: PrizePot): string | undefined {
   if (pot.status !== "registered" || pot.chain?.funded === true) return undefined;
   if (pot.chain === undefined) return "Not funded yet";
+  const canonical = /^(?:0|[1-9][0-9]*)$/u;
+  if (canonical.test(pot.chain.totalDeposited) && canonical.test(pot.statedAmount) && BigInt(pot.statedAmount) > 0n && BigInt(pot.chain.totalDeposited) >= BigInt(pot.statedAmount)) return undefined;
   return `Not funded yet: ${amountOf(pot, pot.chain.totalDeposited)} of ${amountOf(pot, pot.statedAmount)}`;
 }
 
