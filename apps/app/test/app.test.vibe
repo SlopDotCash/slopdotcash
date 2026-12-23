@@ -2,6 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import type { D1Database } from "@repo/platform/bindings"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir } from "@repo/platform/testing/paths"
+import { forward, type CountedLink } from "../gen/app.ts"
 import { openingOf, pathTo } from "../src/address.ts"
 import { current, opened, routes } from "../src/routes.vibe"
 import { documentHead } from "../src/head.ts"
@@ -116,6 +117,17 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
   for (const path of ["/list/Octo-Org/repo.js", "/list/octo/repo/", "/bet/spons-pool/octo/repo", "/go/tg-group/prizes", "/go/li", "/go/o12/projects/new?x=1&src=forged", "/go/li//evil.example/a", "/list/octo", "/go/BAD%20SRC/prizes"]) {
     const answer = (try blogFile(path, "local")).response
     links.push(`${answer.status} ${answer.headers.get("location") ?? "shell"}`)
+  }
+  const ruled: ReadonlyArray<readonly [string, CountedLink]> = [
+    ["/list/octo/repo.js", { tag: "ListLink", owner: "octo", repo: "repo.js" }],
+    ["/bet/li/octo/repo", { tag: "BetLink", source: "li", owner: "octo", repo: "repo" }],
+    ["/go/tg-group/prizes", { tag: "GoLink", source: "tg-group", path: "prizes" }],
+  ]
+  for (const [address, link] of ruled) {
+    const { headers } = (try blogFile(address, "local")).response
+    const target = try Effect.try(() => new URL(headers.get("location") ?? ""))
+    const [owner = "", repo = ""] = (target.searchParams.get("repo") ?? "").split("/")
+    try Effect.try(() => assert.deepStrictEqual({ path: target.pathname.slice(1), owner, repo, source: target.searchParams.get("src") }, forward(link)))
   }
   const posted = (try blogFile("/go/li", "local", { method: "POST" })).response.headers.get("location")
   const pageRoutes = try Effect.try(() => JSON.parse(publicFile("_routes.json")) as { readonly include: ReadonlyArray<string> })
