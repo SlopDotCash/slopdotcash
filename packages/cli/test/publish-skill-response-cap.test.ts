@@ -94,6 +94,55 @@ describe("publish-skill registry response cap", () => {
     }
   });
 
+  test("stops a one-byte-at-a-time registry answer at 1 MiB without retaining whole views", async () => {
+    const scratch = committedSkillScratch();
+    try {
+      process.env.SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN = "test-token";
+      let chunksPulled = 0;
+      let cancelled = false;
+      const stream = new ReadableStream<Uint8Array>({
+        type: "bytes",
+        pull(controller) {
+          chunksPulled += 1;
+          controller.enqueue(new Uint8Array([97]));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(stream, { status: 201 }))));
+      const recorder = createRecorder();
+      expect(
+        await runCli({
+          argv: [
+            "publish-skill",
+            "publish",
+            "--skill",
+            "slop-contributor",
+            "--registry",
+            "https://registry.example.test/v1/skills",
+            "--token-env",
+            "SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN",
+            "--json",
+          ],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: recorder.io,
+        }),
+      ).toBe(0);
+      expect(cancelled).toBe(true);
+      expect(chunksPulled).toBeLessThanOrEqual(1024 * 1024 + 20);
+      const parsed = JSON.parse(recorder.out()) as {
+        data: { receipts: readonly { published: boolean; httpStatus: number; response: unknown }[] };
+      };
+      expect(parsed.data.receipts[0]?.published).toBe(true);
+      expect((parsed.data.receipts[0]?.response as string).length).toBe(500);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   test("a small registry answer still parses as JSON unchanged", async () => {
     const scratch = committedSkillScratch();
     try {
