@@ -54,7 +54,10 @@ export const windowText = (pot: PrizePot, now: number) => (now < pot.windowEnd ?
 
 export const lockText = (pot: PrizePot) => `Locked until ${dateOf(pot.payoutDeadline)}: nobody, Slop included, can take this money out before then except as awards.`;
 
-export const stakeText = (pot: PrizePot) => `${amountOf(pot, pot.statedAmount)} on ${networkLabel(pot.network)}`;
+export const stakeText = (pot: PrizePot) => {
+  const network = pot.network.trim().toLowerCase();
+  return `${amountOf(pot, pot.statedAmount)} on ${network === "" ? "an unknown network" : networkLabel(network)}`;
+};
 
 export function fundingText(pot: PrizePot): string | undefined {
   if (pot.status !== "registered" || pot.chain?.funded === true) return undefined;
