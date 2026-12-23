@@ -44,11 +44,11 @@ export function publishedShare(project: RegistryProject, now: Date): ShareShown 
   const reward = Result.isSuccess(decoded) ? decoded.success.reward : undefined;
   const setting = reward?.maintainerShare ?? 0;
   const history = (reward?.maintainerShareHistory ?? []).flatMap((entry) => {
-    const throughMonth = parsePeriod(entry.throughCycle);
+    const throughMonth = parsePeriod(entry.throughCycle.trim());
     return throughMonth === undefined ? [] : [{ throughMonth, basisPoints: entry.basisPoints }];
   });
   const thisMonth = monthShareOf(history, setting, period);
-  const capText = reward?.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? reward?.monthlyCapMinor;
+  const capText = reward?.cycleCaps?.find((cap) => cap.cycleId.trim() === month)?.monthlyCapMinor ?? reward?.monthlyCapMinor;
   const amount = capText === undefined ? undefined : parseBaseUnits(capText);
   return shareShown(reward !== undefined, amount !== undefined && amount > 0n, thisMonth, setting, period);
 }
