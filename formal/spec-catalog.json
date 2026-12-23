@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "3b623a980ebf3e68adc74b18b506ef7a7d0ee0d537aeb3f277d425b767d9beab",
+      "sha256": "abf2ec1cbd62c58068b3be6077532da0a4d1952c1eb72ef7175182a501f7f0dc",
       "module": "app",
       "stories": [
         {
@@ -4196,18 +4196,18 @@
     },
     {
       "path": "spec/backend/slopbotEarlyAccess.md",
-      "sha256": "8ca1cdfb422e8aade12a09c2267c7d7334d7295e34a3d0bb139f6020510ad6e7",
+      "sha256": "b14b269f76e7003d9a0e756a9de8347fdd63e0e149635eaab8ffe2121cb1c91a",
       "module": "backend__slopbotEarlyAccess",
       "stories": [
         {
           "heading": "Story: Ask for Slopbot early access",
-          "line": 10
+          "line": 12
         }
       ],
       "rules": [
         {
           "heading": "Story: Ask for Slopbot early access / A signed-in member joins once per public repository, and joining turns nothing on",
-          "line": 16,
+          "line": 18,
           "definitions": [
             "JoinRead",
             "JoinOutcome",
@@ -4228,8 +4228,12 @@
       "imports": [],
       "references": [
         {
+          "target": "../slopbot/cardPages.md",
+          "line": 6
+        },
+        {
           "target": "./projects.md",
-          "line": 8
+          "line": 10
         }
       ]
     },
@@ -41271,18 +41275,18 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "67b5f01481d8f5f81f8daff3a26d2f7cdaf414f88b7a3e581e0ea91942bf488b",
+      "sha256": "7c0dc246d17710e1b9b20336ca9ab4e287bb565a2f71f52a69236f7bf641086a",
       "module": "slopbot__cardPages",
       "stories": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site",
-          "line": 20
+          "line": 24
         }
       ],
       "rules": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
-          "line": 26,
+          "line": 30,
           "definitions": [
             "SiteCards",
             "siteCards",
@@ -41292,7 +41296,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
-          "line": 51,
+          "line": 55,
           "definitions": [
             "SavingTry",
             "CardPage",
@@ -41305,7 +41309,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A person with a saved card can replace it without removing it first",
-          "line": 90,
+          "line": 94,
           "definitions": [
             "offersReplacement",
             "lawOnlyASavedCardIsReplaced"
@@ -41313,7 +41317,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-          "line": 107,
+          "line": 111,
           "definitions": [
             "HolderState",
             "cardHeld",
@@ -41323,7 +41327,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 125,
+          "line": 129,
           "definitions": [
             "setupPerWindow",
             "setupWindowSeconds",
@@ -41342,7 +41346,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 184,
+          "line": 188,
           "definitions": [
             "recentValues",
             "startSamples",
@@ -41368,7 +41372,7 @@
         },
         {
           "target": "../cards/charges.md",
-          "line": 142
+          "line": 146
         }
       ]
     },

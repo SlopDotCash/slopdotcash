@@ -184,7 +184,7 @@ pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 `/recruiting`, the human checks page `/checks` and the terms pages `/referrals`,
 `/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy`,
 `/secure-your-repo` and `/learn`, the beginner's page (operator decision,
-21 December 2026), and `/slopbot`, the Slopbot early access page (operator
+21 December 2026), and `/slopbot`, which offers Slopbot to maintainers (operator
 decision, 22 December 2026), with its card terms at `/slopbot/terms` and its card pages
 `/slopbot/card/<owner>/<repo>/<number>` and `/slopbot/setup` (operator decision,
 23 December 2026), name no route kind. `/prize-pots`, the
