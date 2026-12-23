@@ -143,7 +143,7 @@ export function cardReward(project: ListedProject): CardReward {
 /** @throws {RangeError} */
 export function cardNote(project: ListedProject): string | undefined {
   const budget = project.reward.reviewBudget;
-  return budget && reviewBudgetShown(budget.fundingState === "committed") ? `+${formatRewardMinor(budget.committedMinor)} reviews` : undefined;
+  return budget && budget.committedMinor > 0n && reviewBudgetShown(budget.fundingState === "committed") ? `+${formatRewardMinor(budget.committedMinor)} reviews` : undefined;
 }
 
 /** @throws {never} */
