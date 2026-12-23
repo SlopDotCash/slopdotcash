@@ -210,7 +210,11 @@ effect function landedRange(directory: string, merge: MergeToSize, base: string)
   const landed = merged(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, base, merge.merge])))
   if (merge.parents.length > 1 && total(landed) * 2 < merge.lines) {
     const start = try landedByHand(directory, merge, base)
-    if (start !== undefined) return { range: [start, merge.head], counted: merged(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, start, merge.head]))) }
+    const whole = start === undefined ? [] : merged(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, start, merge.head])))
+    if (start !== undefined && total(whole) > 0 && countedLines(total(whole), merge.lines) === total(whole)) return { range: [start, merge.head], counted: whole }
+    const ancestor = (try git(directory, ["merge-base", base, merge.head])).trim()
+    const own = start === undefined ? [] : merged(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, ancestor, merge.head])))
+    if (total(own) > total(landed) && countedLines(total(own), merge.lines) === total(own)) return { range: [ancestor, merge.head], counted: own }
   }
   if (merge.parents.length < 2 || countedLines(total(landed), merge.lines) === total(landed)) return { range: [base, merge.merge], counted: landed }
   const ancestor = (try git(directory, ["merge-base", base, merge.head])).trim()
