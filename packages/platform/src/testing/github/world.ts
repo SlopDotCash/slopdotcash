@@ -380,6 +380,7 @@ export interface CommitInput {
   readonly parents?: ReadonlyArray<string>;
   readonly message?: string;
   readonly author?: string;
+  readonly unlinkedAuthor?: { readonly name: string; readonly email: string };
   readonly date?: string;
   readonly files?: Readonly<Record<string, string | Uint8Array | null>>;
   readonly symlinks?: Readonly<Record<string, string | null>>;
@@ -788,8 +789,8 @@ export class GitHubWorld {
     const author = input.author === undefined ? undefined : this.account(input.author);
     const date = this.#at(input.date);
     const message = input.message ?? `Commit ${this.#next()}`;
-    const authorName = author?.login ?? "GitHub";
-    const authorEmail = author === undefined ? "noreply@github.com" : `${author.id}+${author.login}@users.noreply.github.com`;
+    const authorName = input.unlinkedAuthor?.name ?? author?.login ?? "GitHub";
+    const authorEmail = input.unlinkedAuthor !== undefined ? input.unlinkedAuthor.email : author === undefined ? "noreply@github.com" : `${author.id}+${author.login}@users.noreply.github.com`;
     const tree = treeSha(files, symlinks);
     const stamp = `${authorName} <${authorEmail}> ${epochSeconds(date)} +0000`;
     const text = [`tree ${tree}`, ...parents.map((parent) => `parent ${parent}`), `author ${stamp}`, `committer ${stamp}`, "", message].join("\n");

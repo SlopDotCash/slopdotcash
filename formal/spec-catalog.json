@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "91e35fe05229ff98897efdbc57f174b3ef46403bc9848200a89f70115ebadb02",
+      "sha256": "ebf3c31a408541d288b2e7d8bf5cc64f3877792e885211ca8a16e261452bd751",
       "module": "app",
       "stories": [
         {
@@ -73,19 +73,19 @@
         },
         {
           "heading": "Story: Open a page by its address / A counted link forwards to its page and passes its source on",
-          "line": 204,
+          "line": 206,
           "definitions": []
         },
         {
           "heading": "Story: Open a page by its address / The blog addresses are unknown to the shell",
-          "line": 215,
+          "line": 217,
           "definitions": [
             "lawBlogAddressesAreUnknownToTheShell"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 228,
+          "line": 230,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -124,7 +124,7 @@
         },
         {
           "target": "../frontend/blog.md",
-          "line": 220
+          "line": 222
         }
       ]
     },
@@ -5074,6 +5074,234 @@
         {
           "target": "./accounts.md",
           "line": 19
+        }
+      ]
+    },
+    {
+      "path": "spec/cards/charges.md",
+      "sha256": "ba1c1889334cd62ef17b04ddfde71310aac716311220ec83967e04407a2d30fa",
+      "module": "cards__charges",
+      "stories": [
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due",
+          "line": 12
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Off is inert, record writes only a note, and a key works only in its own mode",
+          "line": 18,
+          "definitions": [
+            "KeyKind",
+            "Readiness",
+            "Money",
+            "readiness",
+            "moneyOf",
+            "lawATestKeyNeverServesLive",
+            "lawAKeyMovesOnlyItsOwnMoney",
+            "lawTestModeWorksOnlyWhereNamed"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Paused stops new cards and charges, and money still goes back",
+          "line": 59,
+          "definitions": [
+            "takesNewWork",
+            "returnsMoney",
+            "lawPausedTakesNothingNew",
+            "lawPausedStillReturnsMoney"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Consent is written before Stripe is asked, and only the author of a standing ask may save a card",
+          "line": 78,
+          "definitions": [
+            "StartAnswer",
+            "StartFacts",
+            "termsVersion",
+            "startsPerDay",
+            "pagesPerDay",
+            "startAnswer",
+            "lawOnlyTheAuthorOfAStandingAskStarts",
+            "lawTheDayOpensAtMost500Pages"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A card is saved from Stripe's own record, and backs at most three GitHub accounts",
+          "line": 112,
+          "definitions": [
+            "SaveFacts",
+            "accountsPerCard",
+            "savesCard",
+            "lawAFourthAccountIsRefused",
+            "lawAUsedConsentSavesNothing"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode",
+          "line": 144,
+          "definitions": [
+            "ClaimFacts",
+            "dailyLimitCents",
+            "claimEverySeconds",
+            "freshlyConfirmed",
+            "withinLimit",
+            "claimsCharge",
+            "lawASecondChargeIsNeverClaimed",
+            "lawAStaleConfirmationIsNeverCharged",
+            "lawTheDayNeverPassesTheLimit"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A claimed charge is looked up at Stripe before every send, and never sent blindly",
+          "line": 178,
+          "definitions": [
+            "Seen",
+            "SendStep",
+            "SendLedger",
+            "claimSeconds",
+            "resendSeconds",
+            "keySeconds",
+            "maySend",
+            "afterSend",
+            "oneAtMost",
+            "sendStep",
+            "lawOneRejectionNeverHasTwoPayments",
+            "lawNeverSentUnlessStripeHasNothing",
+            "lawAChargeStripeNeverTookIsNotFailed",
+            "lawAMovedPaymentIsNeverReleased",
+            "lawAnUnreadableStripeWaits"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it",
+          "line": 255,
+          "definitions": [
+            "CardState",
+            "afterRefusal",
+            "keepsLock",
+            "afterSettling",
+            "reasonAtLeast",
+            "reasonAtMost",
+            "readableReason",
+            "clearsAccount",
+            "afterRemoval",
+            "locksPerRun",
+            "afterLateNotice",
+            "lawALateNoticeLocksLikeARemoval",
+            "lawARemovalBeforeTheCloseLocksNobody",
+            "lawRemovalNeverUnlocks",
+            "lawANewerCardIsNotFailed",
+            "lawApprovalLocksNobody",
+            "lawARefusalLockNeverClearsItself",
+            "lawAnExpiredRejectionKeepsTheLock"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
+          "line": 315,
+          "definitions": [
+            "ChargeState",
+            "RefundAnswer",
+            "refundSeconds",
+            "goesBack",
+            "refundsNow",
+            "refundAnswer",
+            "lawOnlyPaidMoneyGoesBack",
+            "lawOnlyAStandingRejectionKeepsTheMoney",
+            "lawOneRequestAPerson"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A refund that fails or waits a day is told to an administrator",
+          "line": 348,
+          "definitions": [
+            "refundAlertSeconds",
+            "refundPatience",
+            "refundOverdue",
+            "lawAFailedRefundIsNotSentAgain"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
+          "line": 369,
+          "definitions": [
+            "Notice",
+            "toleranceSeconds",
+            "signedInTime",
+            "showsPayment",
+            "afterNotice",
+            "blocksPerson",
+            "lawADisputeBlocksOnce",
+            "lawADisputeStands",
+            "lawAnInquiryIsNoDispute",
+            "lawARepeatedNoticeChangesNothing",
+            "lawAPaymentIsNeverForgotten"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day",
+          "line": 414,
+          "definitions": [
+            "compareSeconds",
+            "stuckSeconds",
+            "agrees",
+            "lawAMissedDisputeDiffers",
+            "lawAPaymentWeCallFailedDiffers"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Samples cover each mode, answer and edge",
+          "line": 444,
+          "definitions": [
+            "listedValues",
+            "startBase",
+            "saveBase",
+            "claimBase",
+            "firstSentAtValues",
+            "ledgerValues",
+            "unsettledValues",
+            "writtenValues",
+            "removedAtValues",
+            "closeTimeValues",
+            "markValues",
+            "chargedAtValues",
+            "confirmedAtValues",
+            "dueSinceValues",
+            "signedAtValues",
+            "claimedTodayValues",
+            "nowValues",
+            "startValues",
+            "saveValues",
+            "claimValues"
+          ]
+        }
+      ],
+      "imports": [
+        "slopbot__cardGate"
+      ],
+      "references": [
+        {
+          "target": "../slopbot/cardGate.md",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "path": "spec/cards/index.md",
+      "sha256": "0e24522502b184b02bedf6b02a0bba07bda7533a970585de8b20e2d4f8e26c65",
+      "module": "cards",
+      "stories": [],
+      "rules": [],
+      "imports": [],
+      "references": [
+        {
+          "target": "../slopbot/cardGate.md",
+          "line": 4
+        },
+        {
+          "target": "./charges.md",
+          "line": 6
         }
       ]
     },
@@ -18930,7 +19158,7 @@
     },
     {
       "path": "spec/index.md",
-      "sha256": "f2ec836653911d4e2b1fed06b29149d5c5e493fabbdd30b49a26062ade495af4",
+      "sha256": "712c5fc9eb0b69552e9882f84b8c73f5ab1da63dcfea2502496e92f6310b241f",
       "module": "index",
       "stories": [],
       "rules": [],
@@ -18965,32 +19193,36 @@
           "line": 20
         },
         {
-          "target": "./points/",
+          "target": "./cards/",
           "line": 21
         },
         {
-          "target": "./security/",
+          "target": "./points/",
           "line": 22
         },
         {
-          "target": "./settlement/",
+          "target": "./security/",
           "line": 23
         },
         {
-          "target": "./contracts/",
+          "target": "./settlement/",
           "line": 24
         },
         {
-          "target": "./fees/",
+          "target": "./contracts/",
           "line": 25
         },
         {
-          "target": "./operations/",
+          "target": "./fees/",
           "line": 26
         },
         {
+          "target": "./operations/",
+          "line": 27
+        },
+        {
           "target": "./app/",
-          "line": 40
+          "line": 41
         }
       ]
     },
@@ -20935,7 +21167,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "20694b111ed39fa94c744dea43e762813b8e4101264bcdbaa6e3ec4dfadbc764",
+      "sha256": "5a504eddf271186190261973a4a33305de443ac7f013be78fb4ed91abb6bf093",
       "module": "operations__release",
       "stories": [
         {
@@ -20944,7 +21176,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed",
-          "line": 318
+          "line": 320
         }
       ],
       "rules": [
@@ -20996,7 +21228,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / Normal releases need verified registry and GitHub collections for this environment",
-          "line": 140,
+          "line": 142,
           "definitions": [
             "canCollectData",
             "collectData",
@@ -21016,7 +21248,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / A fresh manual main release may resume discussion reads only through live revalidation",
-          "line": 216,
+          "line": 218,
           "definitions": [
             "CheckpointAttempt",
             "checkpointMaxAgeHours",
@@ -21038,7 +21270,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / Every required check binds the same source and built artifact",
-          "line": 261,
+          "line": 263,
           "definitions": [
             "canBuild",
             "build",
@@ -21057,7 +21289,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / One holder at a time: a release run or another workflow that writes the environment's data",
-          "line": 320,
+          "line": 322,
           "definitions": [
             "lockWorkflow",
             "canWorkflowTakeLock",
@@ -21077,7 +21309,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Production publishes only the current main head; staging publishes a checked ancestor and never rolls back",
-          "line": 367,
+          "line": 369,
           "definitions": [
             "ancestorOrEqual",
             "noRollback",
@@ -21113,7 +21345,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Workers publish before the static site, each only when its own release variable is enabled",
-          "line": 454,
+          "line": 456,
           "definitions": [
             "escrowOptionalSecretsAllowed",
             "lawEscrowRecoveryOnlyOnProductionSolana",
@@ -21140,7 +21372,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 570,
+          "line": 583,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -21153,8 +21385,18 @@
           ]
         },
         {
+          "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Slopbot, the card service and the site release with one card mode and one list of repositories",
+          "line": 637,
+          "definitions": [
+            "CardsRelease",
+            "cardsPublishable",
+            "lawCardSettingsNeverDisagree",
+            "cardsValues"
+          ]
+        },
+        {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published",
-          "line": 624,
+          "line": 659,
           "definitions": [
             "ChecksMode",
             "HumanChecksRelease",
@@ -21179,7 +21421,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 700,
+          "line": 735,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -21194,7 +21436,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 742,
+          "line": 777,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -21214,7 +21456,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 777,
+          "line": 812,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -21229,7 +21471,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 807,
+          "line": 842,
           "definitions": [
             "goodRef",
             "refValues",
@@ -21315,23 +21557,31 @@
         },
         {
           "target": "../points/journal.md",
-          "line": 169
+          "line": 171
         },
         {
           "target": "./releaseCoverage.md",
-          "line": 267
+          "line": 269
         },
         {
           "target": "./intakeHealth.md",
-          "line": 331
+          "line": 333
         },
         {
           "target": "../backend/blog.md",
-          "line": 467
+          "line": 469
+        },
+        {
+          "target": "../cards/charges.md",
+          "line": 484
+        },
+        {
+          "target": "../cards/charges.md",
+          "line": 640
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 785
+          "line": 820
         }
       ]
     },
@@ -40766,6 +41016,309 @@
       ]
     },
     {
+      "path": "spec/slopbot/cardGate.md",
+      "sha256": "528731d4ac3c9a52b67b466efd53bca02d0a083cdf8e5ec9e752d06eddcc84da",
+      "module": "slopbot__cardGate",
+      "stories": [
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided",
+          "line": 35
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / The gate runs only on an enabled public repository with no Slop project",
+          "line": 42,
+          "definitions": [
+            "CardMode",
+            "Fact",
+            "CardRepository",
+            "EnableOutcome",
+            "gateRuns",
+            "commandMode",
+            "repositoryServed",
+            "cardEligible",
+            "cardAuthorized",
+            "enableOutcome",
+            "lawOffAuthorizesNothing",
+            "lawPausedAuthorizesNothing",
+            "lawARepositoryOffTheListStops",
+            "lawEnablingNeedsWriteAccess",
+            "lawAProjectNeverUsesCards",
+            "lawAPrivateRepositoryNeverUsesCards"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Only a new contributor's new pull request is asked, and at most five undecided ones a person",
+          "line": 94,
+          "definitions": [
+            "Standing",
+            "AuthorFacts",
+            "AskState",
+            "AskView",
+            "AskFacts",
+            "OpenStep",
+            "daySeconds",
+            "cardCloseSeconds",
+            "noticeSeconds",
+            "undecidedSeconds",
+            "recheckSeconds",
+            "claimSeconds",
+            "undecidedLimit",
+            "rejectionCents",
+            "standingOf",
+            "belongsTo",
+            "stillUndecided",
+            "asksFor",
+            "firstStep",
+            "resumeStep"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / An ask without a card closes the pull request once, a day later, and a saved card lifts it",
+          "line": 152,
+          "definitions": [
+            "olderThanGate",
+            "cardedStep",
+            "openStep",
+            "lawOnlyANewcomerIsAsked",
+            "lawOffChangesNothing",
+            "lawRecordWritesNothingToGithub",
+            "lawTheSixthIsRefused",
+            "lawASavedCardIsNotAskedForAgain",
+            "lawALostCardIsAskedForAgain",
+            "lawClosesOnlyAStandingAskAfterADay",
+            "lawAReopenAfterTheCloseStands",
+            "lawUnknownStandingIsNotAsked"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A saved card brings the advisory review, and the review changes nothing else",
+          "line": 213,
+          "definitions": [
+            "ReviewFacts",
+            "reviewsCarded",
+            "lawNoCardNoReview",
+            "lawOffAndRecordReviewNothing",
+            "lawOnlyAnAuthorizedOpenPullIsReviewed"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A close counts as a rejection only when someone with write access closed carded work that did not land",
+          "line": 244,
+          "definitions": [
+            "Closer",
+            "CloserFacts",
+            "CloseFacts",
+            "ClosedStep",
+            "closerOf",
+            "rejects",
+            "closedForCard",
+            "closedStep",
+            "readsLanding",
+            "lawOnlyAMaintainersCloseGivesNotice",
+            "lawNoCardOwesNothing",
+            "lawAMaintainersCloseIsNotReopened",
+            "lawMissingAccessIsNotAMaintainer",
+            "lawAnAppNeverRejects",
+            "lawADeletedBaseBranchNeverRejects"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
+          "line": 337,
+          "definitions": [
+            "Rejection",
+            "RecheckFacts",
+            "RecheckStep",
+            "confirmationSeconds",
+            "soonSeconds",
+            "soonLookSeconds",
+            "strandedSeconds",
+            "lapsed",
+            "recheckStep",
+            "noticeEnd",
+            "nextRecheck",
+            "lawTheNextLookIsLaterAndWithinADay",
+            "lawAListTooLongNeverConfirms",
+            "lawConfirmsOnlyACertainRejection",
+            "lawNoCardAtTheEndIsNeverCharged",
+            "lawAMissingAnswerNeverConfirms",
+            "lawAReopenedPullIsNeverConfirmed"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access",
+          "line": 427,
+          "definitions": [
+            "CommandStep",
+            "RejectionMark",
+            "ChargeHeld",
+            "commandStep",
+            "mayNotice",
+            "mayConfirm",
+            "personEnds",
+            "lawAPersonStopsAChargeNotYetMade",
+            "lawOnlyAMaintainerCommands",
+            "lawAMaintainerCanAlwaysWaive",
+            "lawAWaivedRejectionStays"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A charged rejection is read for a lost waive once a day for a week",
+          "line": 462,
+          "definitions": [
+            "waiveLookSeconds",
+            "lastWaiveLook",
+            "waiveLookDue",
+            "nextWaiveLook",
+            "lawTheWeekEndsWithALook",
+            "lawNoLookAfterTheWeek"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
+          "line": 488,
+          "definitions": [
+            "viewBase",
+            "viewValues",
+            "chargedAtValues",
+            "nowValues",
+            "foundValues",
+            "repoBase",
+            "repoValues",
+            "authorBase",
+            "authorValues",
+            "askBase",
+            "askValues",
+            "askFactsBase",
+            "factsValues",
+            "closerFactsBase",
+            "closeBase",
+            "whoValues",
+            "closedValues",
+            "recheckBase",
+            "seenValues",
+            "rejectionValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "./submissionFeeGate.md",
+          "line": 7
+        },
+        {
+          "target": "./marketplace.md",
+          "line": 9
+        },
+        {
+          "target": "../cards/charges.md",
+          "line": 45
+        },
+        {
+          "target": "./reviewCap.md",
+          "line": 219
+        }
+      ]
+    },
+    {
+      "path": "spec/slopbot/cardPages.md",
+      "sha256": "fdb3dd0d0ee50762b1d6bdcb9fc263d4df9c73280b04b645cda823d16d0ce930",
+      "module": "slopbot__cardPages",
+      "stories": [
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site",
+          "line": 20
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
+          "line": 26,
+          "definitions": [
+            "SiteCards",
+            "siteCards",
+            "lawNothingIsOnWithoutTheService",
+            "lawOffIsNotOn"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
+          "line": 51,
+          "definitions": [
+            "SavingTry",
+            "CardPage",
+            "CardPageFacts",
+            "cardPage",
+            "offersCard",
+            "lawOnlyAStandingAskOffersACard",
+            "lawTheReturnAddressNeverSavesACard"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
+          "line": 88,
+          "definitions": [
+            "HolderState",
+            "cardHeld",
+            "mayRemoveCard",
+            "lawAHeldCardIsNotRemovedHere"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
+          "line": 106,
+          "definitions": [
+            "setupPerWindow",
+            "setupWindowSeconds",
+            "setupAdmitted",
+            "lawTheSixtyFirstWaits",
+            "Outcome",
+            "Money",
+            "PullShown",
+            "isMarked",
+            "forgiven",
+            "pullShown",
+            "mayWaive",
+            "lawMoneyTakenCanBeWaived",
+            "lawANoticeCanBeWaived"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
+          "line": 165,
+          "definitions": [
+            "recentValues",
+            "startSamples",
+            "trySamples",
+            "factsValues",
+            "rulingValues",
+            "moneyValues"
+          ]
+        }
+      ],
+      "imports": [
+        "slopbot__cardGate",
+        "cards__charges"
+      ],
+      "references": [
+        {
+          "target": "./cardGate.md",
+          "line": 4
+        },
+        {
+          "target": "../cards/charges.md",
+          "line": 7
+        },
+        {
+          "target": "../cards/charges.md",
+          "line": 123
+        }
+      ]
+    },
+    {
       "path": "spec/slopbot/categories.md",
       "sha256": "64902fcc9a64277fafc325a320bb1f180a2bb514e20b0337bcf6ffe25a73f2e2",
       "module": "slopbot__categories",
@@ -42706,7 +43259,7 @@
     },
     {
       "path": "spec/slopbot/index.md",
-      "sha256": "6013b4c71cbf44a57caedf09feb19e99f1ca0bda213237c082ea6ee5889f5fd7",
+      "sha256": "b928c286eff911db43dade995ad95a26ba2c42c00954aa06559fcc52785c889b",
       "module": "slopbot",
       "stories": [],
       "rules": [],
@@ -42753,112 +43306,120 @@
           "line": 16
         },
         {
-          "target": "./readyLabel.md",
+          "target": "./cardGate.md",
           "line": 17
         },
         {
-          "target": "./evaluationLabel.md",
+          "target": "./cardPages.md",
           "line": 18
         },
         {
-          "target": "./reviewLease.md",
+          "target": "./readyLabel.md",
           "line": 19
         },
         {
-          "target": "./budgetBlocks.md",
+          "target": "./evaluationLabel.md",
           "line": 20
         },
         {
-          "target": "./spendAlerts.md",
+          "target": "./reviewLease.md",
           "line": 21
         },
         {
-          "target": "./valueRequests.md",
+          "target": "./budgetBlocks.md",
           "line": 22
         },
         {
-          "target": "./valueInference.md",
+          "target": "./spendAlerts.md",
           "line": 23
         },
         {
-          "target": "./valueHistory.md",
+          "target": "./valueRequests.md",
           "line": 24
         },
         {
-          "target": "./historyReadAhead.md",
+          "target": "./valueInference.md",
           "line": 25
         },
         {
-          "target": "./workUnits.md",
+          "target": "./valueHistory.md",
           "line": 26
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./historyReadAhead.md",
           "line": 27
         },
         {
-          "target": "./assessmentInbox.md",
+          "target": "./workUnits.md",
           "line": 28
         },
         {
-          "target": "./valueEvidence.md",
+          "target": "./historicalImport.md",
           "line": 29
         },
         {
-          "target": "./categories.md",
+          "target": "./assessmentInbox.md",
           "line": 30
         },
         {
-          "target": "./closure.md",
+          "target": "./valueEvidence.md",
           "line": 31
         },
         {
-          "target": "./closureActivation.md",
+          "target": "./categories.md",
           "line": 32
         },
         {
-          "target": "./closeCapacity.md",
+          "target": "./closure.md",
           "line": 33
         },
         {
-          "target": "./closeAttempt.md",
+          "target": "./closureActivation.md",
           "line": 34
         },
         {
-          "target": "./maintainerHold.md",
+          "target": "./closeCapacity.md",
           "line": 35
         },
         {
-          "target": "./appeals.md",
+          "target": "./closeAttempt.md",
           "line": 36
         },
         {
-          "target": "./composition.md",
+          "target": "./maintainerHold.md",
           "line": 37
         },
         {
-          "target": "./valueDisputes.md",
+          "target": "./appeals.md",
           "line": 38
         },
         {
-          "target": "./pointsDisputes.md",
+          "target": "./composition.md",
           "line": 39
         },
         {
-          "target": "./reportingReadiness.md",
+          "target": "./valueDisputes.md",
           "line": 40
         },
         {
-          "target": "./publicFeeds.md",
+          "target": "./pointsDisputes.md",
           "line": 41
         },
         {
-          "target": "./intakeHistory.md",
+          "target": "./reportingReadiness.md",
           "line": 42
         },
         {
-          "target": "./humanChecks.md",
+          "target": "./publicFeeds.md",
           "line": 43
+        },
+        {
+          "target": "./intakeHistory.md",
+          "line": 44
+        },
+        {
+          "target": "./humanChecks.md",
+          "line": 45
         }
       ]
     },
@@ -43882,7 +44443,7 @@
     },
     {
       "path": "spec/slopbot/repositoryScope.md",
-      "sha256": "b5520003a1e792751c10c07c5fa869e2de1be09fdc01dddec4af463e5d06ffed",
+      "sha256": "68ed139f442e54abe5be51080dc39c53e56da2ab253b6018affd6d4b54ee6a21",
       "module": "slopbot__repositoryScope",
       "stories": [
         {
@@ -43891,7 +44452,7 @@
         },
         {
           "heading": "Story: A gate-only Marketplace installation enforces the submission deposit without a pool or Points",
-          "line": 149
+          "line": 151
         }
       ],
       "rules": [
@@ -43946,7 +44507,7 @@
         },
         {
           "heading": "Story: A repository answers only to its permanent identity / Samples cover each lookup, retirement and restriction",
-          "line": 127,
+          "line": 129,
           "definitions": [
             "activeObservation",
             "oValues",
@@ -43957,7 +44518,7 @@
         },
         {
           "heading": "Story: A gate-only Marketplace installation enforces the submission deposit without a pool or Points / Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points",
-          "line": 153,
+          "line": 155,
           "definitions": [
             "MarketplacePlan",
             "EffectiveScope",
@@ -44013,6 +44574,10 @@
         {
           "target": "./installation.md",
           "line": 104
+        },
+        {
+          "target": "./cardGate.md",
+          "line": 112
         }
       ]
     },

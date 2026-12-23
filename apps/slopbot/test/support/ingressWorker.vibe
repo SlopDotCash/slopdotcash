@@ -12,19 +12,21 @@ import { Enforcement, Restriction } from "@repo/ports/security"
 import { submissionFeeMode } from "../../src/fee/store.vibe"
 import { eventLogRoutes } from "../../src/events/routes.vibe"
 import { ingressRoutes } from "../../src/ingress/routes.vibe"
+import { cardGateMode } from "../../src/cards/mode.vibe"
 import { webhookSettings } from "../../src/ingress/webhook.vibe"
-import { type Job, JobQueue, QueueUnavailable, jobQueue } from "../../src/jobs/job.vibe"
+import { type QueuedJob, JobQueue, QueueUnavailable, jobQueue } from "../../src/jobs/job.vibe"
 import { type Handled, ReviewBusy, settle } from "../../src/jobs/retry.vibe"
 import { busyNumber, lostQueueNumber } from "./ingressNumbers.vibe"
 
 export interface Env {
   readonly SLOPBOT_DB: D1Database
-  readonly SLOPBOT_QUEUE: Queue<Job>
+  readonly SLOPBOT_QUEUE: Queue<QueuedJob>
   readonly SLOPBOT_WEBHOOK_SECRET: string
   readonly SLOPBOT_APP_USER_ID: string
   readonly TEST_REGISTRY: string
   readonly SLOPBOT_EVIDENCE_CLOSURE_ENABLED?: string
   readonly SUBMISSION_FEE_MODE?: string
+  readonly CARD_MODE?: string
 }
 
 schema TestProject {
@@ -113,11 +115,11 @@ function portsOver(text: string) {
 
 const sentDelays: Array<{ readonly delivery: string; readonly kind: string; readonly delaySeconds: number }> = []
 
-function queueOver(binding: Queue<Job>) {
+function queueOver(binding: Queue<QueuedJob>) {
   return Layer.effect(JobQueue, effect {
     const real = try JobQueue
     return {
-      send: (job: Job, delaySeconds: number) => job.number === lostQueueNumber
+      send: (job: QueuedJob, delaySeconds: number) => job.number === lostQueueNumber
         ? Effect.fail(new QueueUnavailable({ kind: job.kind }))
         : Effect.tap(real.send(job, delaySeconds), () => Effect.sync(() => { sentDelays.push({ delivery: job.deliveryId, kind: job.kind, delaySeconds }) })),
     }
@@ -129,11 +131,11 @@ const delays = HttpRouter.add("POST", "/test/queue-delays", answered(effect { re
 const callerFixture = Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })
 
 function services(env: Env) {
-  return Layer.mergeAll(d1(env.SLOPBOT_DB), webCrypto, queueOver(env.SLOPBOT_QUEUE), webhookSettings(env), Layer.provideMerge(RunEvidenceLive, Layer.merge(d1(env.SLOPBOT_DB), portsOver(env.TEST_REGISTRY))), callerFixture, submissionFeeMode(env.SUBMISSION_FEE_MODE))
+  return Layer.mergeAll(d1(env.SLOPBOT_DB), webCrypto, queueOver(env.SLOPBOT_QUEUE), webhookSettings(env), Layer.provideMerge(RunEvidenceLive, Layer.merge(d1(env.SLOPBOT_DB), portsOver(env.TEST_REGISTRY))), callerFixture, submissionFeeMode(env.SUBMISSION_FEE_MODE), cardGateMode(env.CARD_MODE, undefined))
 }
 
 function recorded(queue: string) {
-  return (job: Job): Handled!(ReviewBusy | D1Error)!D1 => effect {
+  return (job: QueuedJob): Handled!(ReviewBusy | D1Error)!D1 => effect {
     try (try D1).run(sql`INSERT INTO ingress_jobs (queue, delivery, kind, number) VALUES (${queue}, ${job.deliveryId}, ${job.kind}, ${job.number})`)
     if (queue === "slopbot-jobs" && job.number === busyNumber) throw new ReviewBusy({ remainingSeconds: 0 })
     const done: Handled = "Done"

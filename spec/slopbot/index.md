@@ -14,6 +14,8 @@ Slopbot review remains free.
 - [Monthly free-review cap](./reviewCap.md)
 - [Review and provider recovery](./review.md)
 - [Submission fee gate](./submissionFeeGate.md)
+- [Card gate](./cardGate.md)
+- [Card pages](./cardPages.md)
 - [The slopbot:ready label](./readyLabel.md)
 - [The slopbot:evaluation label](./evaluationLabel.md)
 - [Review claims and late-worker fencing](./reviewLease.md)

@@ -1,0 +1,73 @@
+// spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"
+import { type CardJob, cardJob, send } from "../jobs/job.vibe"
+import { currentCardMode } from "./mode.vibe"
+import { cardRepository } from "./store.vibe"
+import { waiveCommand } from "./text.vibe"
+
+schema Account { readonly id: number; readonly login: string }
+schema Common {
+  readonly action: string
+  readonly installation: { readonly id: number }
+  readonly repository: { readonly id: number; readonly name: string; readonly private: boolean; readonly owner: { readonly login: string } }
+  readonly sender: Account
+}
+schema PullPart { readonly pull_request: { readonly number: number } }
+schema CommentPart {
+  readonly issue: { readonly number: number; readonly pull_request?: Schema.Unknown }
+  readonly comment: { readonly id: number; readonly body: string }
+}
+
+schema ReviewPart {
+  readonly pull_request: { readonly number: number }
+  readonly review: { readonly id: number; readonly body: string }
+}
+
+const pullActions: ReadonlySet<string> = new Set(["opened", "reopened", "ready_for_review", "synchronize", "closed"])
+const trustCommand = /(?:^|\r?\n)\s*\/slopbot\s+trust\s+@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?=\s|$)/u
+
+function part<A>(schema: Schema.Decoder<A>, value: unknown): A | undefined {
+  return Option.getOrUndefined(Schema.decodeUnknownOption(schema)(value))
+}
+
+export function cardJobOf(event: string, deliveryId: string, payload: unknown, appUserId: string): CardJob | undefined {
+  if (event !== "pull_request" && event !== "issue_comment" && event !== "pull_request_review") return undefined
+  const common = part(Common, payload)
+  if (common === undefined || String(common.sender.id) === appUserId) return undefined
+  const base = {
+    deliveryId: `${deliveryId}:card`,
+    installationId: common.installation.id,
+    repositoryId: common.repository.id,
+    owner: common.repository.owner.login,
+    repo: common.repository.name,
+    senderId: common.sender.id,
+    senderLogin: common.sender.login,
+  }
+  if (event === "pull_request") {
+    if (common.repository.private) return undefined
+    const found = part(PullPart, payload)
+    if (found === undefined || !pullActions.has(common.action)) return undefined
+    return cardJob({ ...base, task: "check", number: found.pull_request.number, reopened: common.action === "reopened" })
+  }
+  if (event === "pull_request_review") {
+    const review = part(ReviewPart, payload)
+    if (review === undefined || common.action !== "submitted" || !waiveCommand.test(review.review.body)) return undefined
+    return cardJob({ ...base, task: "waive", number: review.pull_request.number })
+  }
+  const found = part(CommentPart, payload)
+  if (found === undefined || common.action !== "created" || !found.issue.pull_request) return undefined
+  const target = { ...base, number: found.issue.number, commentId: found.comment.id }
+  if (waiveCommand.test(found.comment.body)) return cardJob({ ...target, task: "waive" })
+  if (common.repository.private) return undefined
+  const login = trustCommand.exec(found.comment.body)?.[1]
+  return login === undefined ? undefined : cardJob({ ...target, task: "trust", login })
+}
+
+export effect function queueCard(event: string, deliveryId: string, payload: unknown, appUserId: string) {
+  if ((try currentCardMode()) === "CardOff") return false
+  const job = cardJobOf(event, deliveryId, payload, appUserId)
+  if (job === undefined) return false
+  const repository = try cardRepository(job.repositoryId)
+  if (repository === undefined || (repository.enabled !== 1 && job.task !== "waive")) return false
+  try send(job)
+  return true
+}

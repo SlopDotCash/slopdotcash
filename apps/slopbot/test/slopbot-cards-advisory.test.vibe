@@ -1,0 +1,176 @@
+// spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else"
+import { layer } from "@effect/vitest"
+import { FetchHttpClient } from "effect/http"
+import { RunEvidenceLive } from "@repo/contributor/live"
+import { webCrypto } from "@repo/platform/crypto"
+import { providerFake } from "@repo/platform/testing/providers"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { setTrusted, turnOffCards } from "../src/cards/repositories.vibe"
+import type { ReviewJob } from "../src/jobs/job.vibe"
+import { type ReviewHooks, reviewItem } from "../src/review/run.vibe"
+import { routeProviders } from "../src/route/route.vibe"
+import { Participation } from "../src/routing/facts.vibe"
+import { CardWorld, actor, cardWorld, carded, check, inWorld, needed, newPull, newRepo, newUser, onGithub, projectRepoId, read, same, saveCard, saved, ticks, write } from "./support/cards.vibe"
+import type { CardRepo } from "./support/cardWorld.ts"
+import { reviewIntakeGate } from "./support/intakeGate.vibe"
+
+const reviewMarker = "<!-- slopbot:review -->"
+const providers = providerFake()
+
+const noHooks: ReviewHooks<never, never> = {
+  eligibility: () => Effect.succeed(false),
+  quality: () => Effect.succeed([]),
+  closedItem: () => Effect.void,
+  onSkip: () => Effect.void,
+}
+
+const models = Layer.provide(
+  routeProviders({ SURPLUS_API_KEY: "surplus-card-test" }),
+  Layer.merge(Layer.provide(Layer.fresh(FetchHttpClient.layer), Layer.succeed(FetchHttpClient.Fetch, asFetch(providers.handler))), webCrypto),
+)
+
+function answer(title: string, category: string, summary: string, seen: () => void = () => undefined) {
+  providers.reply(
+    (call) => {
+      if (!call.messages.some((message) => message.content.includes(title))) return false
+      seen()
+      return true
+    },
+    { text: JSON.stringify({ category, confidence: 0.95, rule_refs: [], evidence: [], summary, limitations: [], objective_defect: null }) },
+    { input: 100, output: 40 },
+  )
+}
+
+function jobFor(repo: CardRepo, number: number): ReviewJob {
+  return { kind: "review", deliveryId: `direct-${number}`, installationId: 900, repositoryId: repo.repositoryId, owner: "ada", repo: repo.name, itemKind: "pull_request", number }
+}
+
+effect function reviewed(job: ReviewJob) {
+  const { services, world } = try CardWorld
+  const all = Layer.mergeAll(
+    reviewIntakeGate(() => false),
+    Layer.succeed(Participation, { member: () => Effect.succeed(false) }),
+    models,
+    Layer.provide(RunEvidenceLive, services),
+    services,
+  )
+  provide all {
+    const outcome = Effect.map(reviewItem(job, { appUserId: String(world.hub.botId), verifierKey: "" }, noHooks), (done) => done.kind === "settled" ? done.result : done.kind) catch (error) => `failed: ${error._tag}`
+    return outcome
+  }
+}
+
+effect function reviews() {
+  const { world } = try CardWorld
+  const waiting = world.sent.flatMap((job) => job.kind === "review" ? [job] : [])
+  world.sent.length = 0
+  const results: string[] = []
+  for (const job of waiting) results.push(try reviewed(job))
+  return results
+}
+
+effect function reviewComments(repo: CardRepo, number: number) {
+  return (try onGithub(repo, number)).comments.filter((body) => body.includes(reviewMarker))
+}
+
+effect function sideEffects(repo: CardRepo) {
+  const counts: unknown[] = []
+  for (const table of ["slopbot_penalties", "slopbot_close_attempts", "slopbot_value_requests"]) counts.push((try read(`SELECT count(*) AS n FROM ${table} WHERE repository_id = ${repo.repositoryId}`))[0]?.n)
+  return counts
+}
+
+layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`A saved card brings one advisory review of each head, inside the monthly count (spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const repo = try newRepo("reviewed")
+    const id = try newUser("rhea")
+    const number = try newPull(repo, "rhea", "Reviewed once the card is saved")
+    answer("Reviewed once the card is saved", "none", "The change does what it says.")
+    try same([try check(repo, number), try reviews()], ["card:asked", []])
+    try saveCard(id)
+    try same([try ticks(), try reviews()], [["card:carded"], ["card gate review published (no finding)"]])
+    const [body, ...others] = try reviewComments(repo, number)
+    try same([others.length, body?.includes("Slopbot review: nothing to flag"), body?.includes("The change does what it says."), /https?:|slop\.cash|appeal|\u2014/iu.test(body ?? "")], [0, true, true, false])
+    const calls = providers.calls.length
+    try same([try check(repo, number), try reviews(), providers.calls.length], ["card:carded", ["already reviewed at this revision and policy"], calls])
+    hub.push(repo, number, "Second head")
+    answer("Reviewed once the card is saved", "none", "Still fine.")
+    try same([try check(repo, number), try reviews(), providers.calls.length], ["card:carded", ["card gate review published (no finding)"], calls + 1])
+    try same((try reviewComments(repo, number)).length, 1)
+    try same([(try onGithub(repo, number)).state, (try onGithub(repo, number)).labels, try sideEffects(repo)], ["open", [saved], [0, 0, 0]])
+    try same(try read(`SELECT count(*) AS n FROM slopbot_review_month_starts WHERE repository_id = ${repo.repositoryId}`), [{ n: 1 }])
+  }))
+
+  it.effect(`A finding stays a comment that names no category, and the pull request keeps its state and labels (spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else")`, () => inWorld(effect {
+    const { repo, number } = try carded("flagged", "fern")
+    answer("Change by fern", "spam", "This only adds a line of text.")
+    try same(try reviews(), ["card gate uncertain advisory review published (spam)"])
+    const [body] = try reviewComments(repo, number)
+    try same([body?.includes("something for the maintainer to check"), body?.includes("It adds no label and never closes the pull request."), /spam|https?:|slop\.cash|appeal|\u2014/iu.test(body ?? "")], [true, true, false])
+    const pull = try onGithub(repo, number)
+    try same([pull.state, pull.labels, try sideEffects(repo)], ["open", [saved], [0, 0, 0]])
+  }))
+
+  it.effect(`Nobody without a saved card is reviewed, and neither is a draft, a private repository, a repository whose gate is off, or an account that gained access (spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const calls = providers.calls.length
+    const none = "card gate: no pull request with a saved card"
+    const repo = try newRepo("unreviewed")
+    hub.user("wes")
+    hub.permission(repo, "wes", "write")
+    const byWriter = try newPull(repo, "wes", "By a writer")
+    try newUser("ann")
+    const asked = try newPull(repo, "ann", "No card")
+    try same([try check(repo, byWriter), try check(repo, asked), try reviews()], ["card:open", "card:asked", []])
+    try same([try reviewed(jobFor(repo, byWriter)), try reviewed(jobFor(repo, asked)), (try onGithub(repo, asked)).labels], [none, none, [needed]])
+    const removed = try carded("cardgone", "gus")
+    try write(`UPDATE card_holders SET state = 'removed' WHERE github_id = ${removed.id}`)
+    const trusted = try carded("trustedlater", "tom")
+    try setTrusted(actor, { repository: trusted.repo.path, repositoryId: trusted.repo.repositoryId }, { id: trusted.id, login: "friend" }, true)
+    const off = try carded("gateoff", "oda")
+    try turnOffCards(actor, { repository: off.repo.path, repositoryId: off.repo.repositoryId })
+    const hidden = try carded("wentprivate", "pam")
+    hub.hide(hidden.repo)
+    const drafted = try carded("backtodraft", "dot")
+    hub.toDraft(drafted.repo, drafted.number)
+    for (const made of [removed, trusted, off, hidden, drafted]) try same([try reviewed(jobFor(made.repo, made.number)), try reviewComments(made.repo, made.number)], [none, []])
+    const member = try carded("joined", "jon")
+    hub.member(member.repo, "jon")
+    try same(try reviewed(jobFor(member.repo, member.number)), "maintainer or member is exempt")
+    try same(providers.calls.length, calls)
+  }))
+
+  it.effect(`The off and record modes review nothing, and a Slop project never reaches this path (spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const { repo, number } = try carded("modes", "moe")
+    const calls = providers.calls.length
+    const unregistered = "repository is not registered in the Slop registry"
+    world.mode = "CardOff"
+    try same(try reviewed(jobFor(repo, number)), unregistered)
+    world.mode = "CardRecord"
+    world.sent.length = 0
+    const recorded = try newPull(repo, "moe", "Recorded")
+    try same([try check(repo, recorded), try check(repo, recorded), world.sent.length], ["card:recorded", "card:carded", 0])
+    try same([try reviewed(jobFor(repo, number)), try reviewed(jobFor(repo, recorded))], [unregistered, unregistered])
+    world.mode = "CardLive"
+    const other = world.hub.repo("widgets", projectRepoId)
+    try write(`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at) VALUES (${projectRepoId}, 900, 'ada', 'widgets', 1, '2027-01-01T00:00:00.000Z', 501, '2027-01-01T00:00:00.000Z')`)
+    const inProject = try newPull(other, "moe", "In a project")
+    try same([try check(other, inProject), world.sent.length, providers.calls.length], ["card:open", 0, calls])
+  }))
+
+  it.effect(`A full month refuses a new pull request before any model call (spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else")`, () => inWorld(effect {
+    const { repo, number } = try carded("fullmonth", "flo")
+    const calls = providers.calls.length
+    try write(`INSERT INTO slopbot_review_month_starts (repository_id, month, item_kind, item_number, started_at)
+      WITH RECURSIVE n(i) AS (SELECT 100001 UNION ALL SELECT i + 1 FROM n WHERE i < 102000) SELECT ${repo.repositoryId}, substr(asked_at, 1, 7), 'pull_request', i, asked_at FROM n, card_asks WHERE repository_id = ${repo.repositoryId}`)
+    try same([try reviews(), try reviewComments(repo, number), providers.calls.length], [["monthly-review-cap"], [], calls])
+  }))
+
+  it.effect(`A repository that goes private while the model answers gets no comment (spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const { repo, number } = try carded("midway", "max")
+    answer("Change by max", "none", "Too late.", () => hub.hide(repo))
+    try same([try reviews(), try reviewComments(repo, number)], [["failed: ReviewFailed"], []])
+  }))
+})

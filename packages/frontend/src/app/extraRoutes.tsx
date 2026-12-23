@@ -1,5 +1,7 @@
-// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/blog.md, "Story: Read the blog"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/backend/slopbotEarlyAccess.md, "Story: Ask for Slopbot early access"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/slopbot/humanChecks.md, "Story: Ask for a hands-on check that only a person can do"
+// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/blog.md, "Story: Read the blog"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/backend/slopbotEarlyAccess.md, "Story: Ask for Slopbot early access"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/slopbot/humanChecks.md, "Story: Ask for a hands-on check that only a person can do"; spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
 import { BlogPage } from "../screens/blog/BlogPage.tsx";
+import { CardPage } from "../screens/cards/CardPage.tsx";
+import { CardSetupPage } from "../screens/cards/CardSetupPage.tsx";
 import { ChecksPage } from "../screens/checks/ChecksPage.tsx";
 import { StandingDepositPage } from "../screens/fee/StandingDepositPage.tsx";
 import { BurnLedger } from "../screens/public/BurnLedger.tsx";
@@ -42,6 +44,10 @@ export function ExtraRoutePage({ route, runtime, burnLedgerCursor }: { route: Ex
       return <RecruitingDirectoryPage runtime={runtime} />;
     case "Checks":
       return <ChecksPage runtime={runtime} />;
+    case "CardSetup":
+      return <CardSetupPage runtime={runtime} />;
+    case "Card":
+      return <CardPage key={`${route.owner}/${route.repo}/${route.number}`} runtime={runtime} address={route} />;
     case "Terms":
       return <RecordTermsPage name={route.name} live={termsLive(route.name, runtime, burnLedgerCursor)} />;
     case "Blog":

@@ -1,5 +1,5 @@
-// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"
-import type { Environment } from "../../../gen/operations__release.effect.vibe"
+// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/operations/release.md, "Slopbot, the card service and the site release with one card mode and one list of repositories"
+import { type Environment, cardsPublishable } from "../../../gen/operations__release.effect.vibe"
 import { byteOrder } from "../manifest/inventory.vibe"
 
 export error ConfigRefused { message: string }
@@ -281,8 +281,26 @@ function posterKeyIssue(entry: Reviewed) {
   return undefined
 }
 
+const cardModes: ReadonlySet<string> = new Set(["off", "record", "test", "live", "paused"])
+
+function cardVars(reviewed: Reviewed | undefined) {
+  const vars = reviewed?.file.vars
+  const listed = (vars?.CARD_PILOT_REPOSITORIES ?? "").split(",").map((id) => id.trim()).filter((id) => id !== "")
+  return { mode: (vars?.CARD_MODE ?? "off").trim(), repositories: [...new Set(listed)].sort(byteOrder).join(",") }
+}
+
+function cardIssue(reviewed: ReadonlyArray<Reviewed>) {
+  const site = pagesOf(reviewed, "Production")
+  const named = (worker: string) => cardVars(reviewed.find((entry) => entry.file.name === worker))
+  const cards = named("slop-cards")
+  const others = [named("slop-slopbot"), cardVars(typeof site === "string" ? undefined : site)]
+  return cardsPublishable({ knownMode: cardModes.has(cards.mode), sameMode: others.every((other) => other.mode === cards.mode), sameRepositories: others.every((other) => other.repositories === cards.repositories) })
+    ? undefined
+    : "CARD_MODE and CARD_PILOT_REPOSITORIES must be the same in Slopbot, the card service and the site, and CARD_MODE one of off, record, test, live and paused"
+}
+
 export function isolationIssue(reviewed: ReadonlyArray<Reviewed>) {
-  const misplaced = reviewed.map(posterKeyIssue).find((issue) => issue !== undefined)
+  const misplaced = reviewed.map(posterKeyIssue).find((issue) => issue !== undefined) ?? cardIssue(reviewed)
   if (misplaced !== undefined) return misplaced
   const deployable = reviewed.filter((entry) => !entry.template)
   const homeless = deployable.find((entry) => entry.environment === undefined)

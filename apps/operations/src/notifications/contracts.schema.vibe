@@ -1,4 +1,4 @@
-// spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"
+// spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"; spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"
 import type { ProviderResult } from "../../gen/operations__notifications.ts"
 
 export const maxAdminRecipients = 10
@@ -7,6 +7,7 @@ export const notifyInternalHost = "notify.internal"
 export const projectApplicationNoticePath = "/v1/project-applications"
 export const slopbotSpendNoticePath = "/v1/slopbot-spend"
 export const slopbotFailureNoticePath = "/v1/slopbot-failure"
+export const cardAlertNoticePath = "/v1/card-alert"
 export const slopbotSpendIntervalMicroUsd = 500_000_000
 
 export const SenderAddress = Schema.String.check(Schema.isPattern(/^(?=[^@]{1,64}@)[a-z0-9]+(?:[-_.][a-z0-9]+)*@slop\.cash$/u))
@@ -57,6 +58,13 @@ export const SlopbotFailureNotice = Schema.Struct({
   kind: Schema.Literals(["budget-exhausted", "request-failed"]),
   occurredAt: ExactInstant,
   failure: Schema.optionalKey(ProviderFailure),
+})
+
+export const CardAlertNotice = Schema.Struct({
+  kind: Schema.Literals(["daily-limit", "records-differ", "refunds-waiting", "refund-failed", "page-limit"]),
+  mode: Schema.Literals(["test", "live"]),
+  day: Schema.String.check(Schema.isPattern(/^20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/u)),
+  count: PositiveSafeInt,
 })
 
 export function stripHeaderControls(value: string): string {

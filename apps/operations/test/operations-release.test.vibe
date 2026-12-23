@@ -804,7 +804,7 @@ effect function git(directory: string, args: ReadonlyArray<string>) {
   return new TextDecoder().decode(bytes).trim()
 }
 
-const recordedOrder: ReadonlyArray<Service> = ["PaymentAttesters", "IdentityWorker", "VettingSandbox", "Referral", "RepositoryAccess", "FeeConverter", "Notify", "VettingBackup", "VettingRetention", "Slopbot", "SubmissionFee"]
+const recordedOrder: ReadonlyArray<Service> = ["PaymentAttesters", "IdentityWorker", "VettingSandbox", "Referral", "RepositoryAccess", "FeeConverter", "Notify", "VettingBackup", "VettingRetention", "Slopbot", "SubmissionFee", "CardService"]
 
 function recorder(calls: string[], afterFirstWorker?: void!!) {
   effect function refused(stage: string) {
