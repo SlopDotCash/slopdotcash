@@ -10,16 +10,16 @@ export function rateLimited(windowMs: number, refusals: number, retryAfter?: str
   let last = Number.NEGATIVE_INFINITY;
   return {
     starts,
-    fetch: async () => {
+    fetch: () => {
       const now = performance.now();
       const burst = now - last < windowMs;
       last = now;
       starts.push(now);
       if (burst || left > 0) {
         left -= 1;
-        return new Response("", { status: 429, ...(retryAfter === undefined ? {} : { headers: { "retry-after": retryAfter } }) });
+        return Promise.resolve(new Response("", { status: 429, ...(retryAfter === undefined ? {} : { headers: { "retry-after": retryAfter } }) }));
       }
-      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: 7 }), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: 7 }), { status: 200 }));
     },
   };
 }
