@@ -83,6 +83,15 @@ describe("shellWrites copy and move destinations", () => {
     expect(shellWrites("cp gen/f.ts elsewhere", "/repo")).toEqual(["/repo/elsewhere", "/repo/elsewhere/f.ts"]);
   });
 
+  it("counts the backup a cp or mv writes beside its destination", () => {
+    expect(shellWrites("cp --backup -S .bak a.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts", "/repo/gen/f.ts/a.ts", "/repo/gen/f.ts.bak", "/repo/gen/f.ts.~1~", "/repo/gen/f.ts/a.ts.bak", "/repo/gen/f.ts/a.ts.~1~"]);
+    expect(shellWrites("cp -b a.ts b.ts gen/", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/gen/b.ts", "/repo/gen/a.ts~", "/repo/gen/a.ts.~1~", "/repo/gen/b.ts~", "/repo/gen/b.ts.~1~"]);
+    expect(shellWrites("mv --backup=simple --suffix=.bak a.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts", "/repo/gen/f.ts/a.ts", "/repo/gen/f.ts.bak", "/repo/gen/f.ts/a.ts.bak", "/repo/a.ts"]);
+    expect(shellWrites("cp --backup=numbered a.ts gen/", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/gen/a.ts.~1~"]);
+    expect(shellWrites("cp --backup=none -S .bak a.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts", "/repo/gen/f.ts/a.ts"]);
+    expect(shellWrites("cp -t gen --backup a.ts", "/repo")).toEqual(["/repo/gen/a.ts", "/repo/gen/a.ts~", "/repo/gen/a.ts.~1~"]);
+  });
+
   it("counts nothing for a copy with no destination, and leaves other verbs alone", () => {
     expect(shellWrites("cp draft.ts", "/repo")).toEqual([]);
     expect(shellWrites("mv", "/repo")).toEqual([]);

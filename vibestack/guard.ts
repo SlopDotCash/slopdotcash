@@ -285,6 +285,8 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
   const operands: string[] = [];
   let targetDir: string | undefined;
   let parents = false;
+  let backup: string | undefined;
+  let suffix = "~";
   let options = true;
   for (let at = 0; at < rest.length; at++) {
     const word = rest[at]!;
@@ -297,6 +299,9 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
       if (name === "target-directory" || name === "suffix" || name === "no-preserve" || (name === "sparse" && verb === "cp")) {
         const value = eq === -1 ? rest[++at] : word.slice(eq + 1);
         if (name === "target-directory") targetDir = value;
+        if (name === "suffix" && value !== undefined) suffix = value;
+      } else if (name === "backup") {
+        backup = eq === -1 ? "existing" : word.slice(eq + 1);
       } else if (name === "no-target-directory") {
         targetDir = undefined;
       } else if (name === "parents" && verb === "cp") {
@@ -307,9 +312,11 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
     if (options && word.startsWith("-") && word !== "-") {
       for (let i = 1; i < word.length; i++) {
         if (word[i] === "T") { targetDir = undefined; continue; }
+        if (word[i] === "b") { backup = "existing"; continue; }
         if (word[i] !== "t" && word[i] !== "S") continue;
         const value = i + 1 < word.length ? word.slice(i + 1) : rest[++at];
         if (word[i] === "t") targetDir = value;
+        if (word[i] === "S" && value !== undefined) suffix = value;
         break;
       }
       continue;
@@ -320,13 +327,18 @@ function copyDestinations(verb: string | undefined, rest: string[]): string[] {
     const name = source.replace(/\/+$/, "");
     return path.join(dir, parents ? name : path.basename(name));
   });
-  // A move also takes its sources away, so they count too; a copy leaves its sources alone.
-  if (targetDir !== undefined) return [...inside(targetDir, operands), ...(verb === "mv" ? operands : [])];
+  const backups = (put: string[]) => backup === undefined || backup === "none" || backup === "off" ? []
+    : put.flatMap((file) => backup === "numbered" || backup === "t" ? [`${file}.~1~`]
+      : backup === "existing" || backup === "nil" ? [`${file}${suffix}`, `${file}.~1~`] : [`${file}${suffix}`]);
+  if (targetDir !== undefined) {
+    const put = inside(targetDir, operands);
+    return [...put, ...backups(put), ...(verb === "mv" ? operands : [])];
+  }
   if (operands.length < 2) return [];
   const dest = operands.at(-1)!;
   const sources = operands.slice(0, -1);
   const put = parents || dest.endsWith("/") || sources.length > 1 ? inside(dest, sources) : [dest, ...inside(dest, sources)];
-  return verb === "mv" ? [...put, ...sources] : put;
+  return verb === "mv" ? [...put, ...backups(put), ...sources] : [...put, ...backups(put)];
 }
 
 /** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, where `cp` and `mv` put their files and the files `mv` takes them from, each resolved where it runs. */
