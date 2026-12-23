@@ -66,6 +66,8 @@ export const anUnfundedProjectsOwnTextLosesEachSentenceThatStatesAnAmount = vect
     [["Earn $EPYH 500. Keep this.", "EPYH"], "Keep this."],
     [["Fix issues #40 to #45 in 3 repositories. Uses $FLYAI.", "FLYAI"], "Fix issues #40 to #45 in 3 repositories. Uses $FLYAI."],
     [["We pay 500 USDY per task. Pick a task.", "SLOP"], "Pick a task."],
+    [["Pay USDY 500 now. Keep this.", undefined], "Keep this."],
+    [["USDY 2100 roadmap. Keep this.", undefined], "USDY 2100 roadmap. Keep this."],
     [["We provide USDC 24/7 support. Pick a task.", "SLOP"], "We provide USDC 24/7 support. Pick a task."],
     [["We provide EPYH 24/7 support. Pick a task.", "EPYH"], "We provide EPYH 24/7 support. Pick a task."],
     [["Pay USDC 24 per task. Keep this.", "SLOP"], "Keep this."],
