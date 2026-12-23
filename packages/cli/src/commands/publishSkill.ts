@@ -573,7 +573,7 @@ async function readRegistryResponseText(response: Response): Promise<{ readonly 
           break;
         }
         size += value.length;
-        chunks.push(value);
+        chunks.push(Uint8Array.from(value));
       }
     } finally {
       byob.releaseLock();
