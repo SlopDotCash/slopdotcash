@@ -186,6 +186,7 @@ export function publishedSlopAmounts(stableMinor: string, rates: FeeRates): Read
   if (rates.previous === null) return [{ amount: now, minimumAccepted: now }];
   const before = slopFeeBase(stableMinor, rates.previous);
   if (before === undefined) return [];
+  if (before === now) return [{ amount: now, minimumAccepted: now }];
   return [{ amount: now, minimumAccepted: BigInt(before) < BigInt(now) ? before : now }, { amount: before, minimumAccepted: before }];
 }
 
