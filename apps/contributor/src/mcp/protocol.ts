@@ -189,7 +189,7 @@ export function negotiateProtocolVersion(requested: string | undefined): string 
 
 /** @throws {never} */
 export function parseToolName(name: string): McpTool {
-  switch (name) {
+  switch (name.trim()) {
     case "find_funded_work":
       return "FindFundedWork";
     case "get_project_skill":
