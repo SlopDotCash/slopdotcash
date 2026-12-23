@@ -50,7 +50,8 @@ export const amountOf = (pot: PrizePot, minor: string | bigint) => {
 
 export const ruleText = (pot: PrizePot) => (pot.rule === "split" ? "Split by merged work" : "Sponsor picks winners");
 
-export const windowText = (pot: PrizePot, now: number) => (now < pot.windowEnd ? `Open until ${dateOf(pot.windowEnd)}` : "Window closed");
+export const windowText = (pot: PrizePot, now: number) =>
+  !Number.isFinite(now) || !Number.isFinite(pot.windowEnd) ? "Window state unknown" : now < pot.windowEnd ? `Open until ${dateOf(pot.windowEnd)}` : "Window closed";
 
 export const lockText = (pot: PrizePot) => `Locked until ${dateOf(pot.payoutDeadline)}: nobody, Slop included, can take this money out before then except as awards.`;
 
