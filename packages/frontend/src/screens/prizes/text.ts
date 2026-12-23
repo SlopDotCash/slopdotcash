@@ -74,7 +74,7 @@ export function splitText(pot: PrizePot): string | undefined {
 
 export const inReview = (pot: PrizePot, now: number) => {
   const split = pot.chain?.split;
-  return split !== undefined && pot.chain?.objectionUsed !== true && !split.voided && !split.objected && split.committedChunks === 0 && now < split.reviewEndsAt;
+  return split !== undefined && pot.chain?.objectionUsed !== true && !split.voided && !split.objected && split.committedChunks === 0 && Number.isFinite(now) && Number.isFinite(split.reviewEndsAt) && now < split.reviewEndsAt;
 };
 
 export const withdrawable = (pot: PrizePot, now: number) =>
