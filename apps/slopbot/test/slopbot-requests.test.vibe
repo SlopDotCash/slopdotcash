@@ -16,6 +16,7 @@ import { type Gathered, type Run, abandonUnfinished, aggregate, claimRequest, cl
 import { confirmedReopen } from "../src/closeAttempt/penalty.vibe"
 import { flagsRead } from "../src/holds/store.vibe"
 import { slotsAggregate } from "../src/routing/capacity.vibe"
+import { valueHistoryRead } from "../src/value/history/read.vibe"
 import { Retention } from "../src/value/workUnits/types.vibe"
 import { fileOf, patchOf, scripted as scriptInference, seeded as seededInference, services as inferenceServices } from "./support/inferenceWorker.vibe"
 import { rewriteNext } from "./support/proofsWorker.vibe"
@@ -249,6 +250,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       slots: try plan(slotsAggregate({ repositoryId: 7001, authorId: 1, reviewKey: "plan-review", since: "2026-11-01T00:00:00.000Z" }, undefined).reads[0] ?? sql`SELECT 1`),
       slotsVersion: try plan(slotsAggregate({ repositoryId: 7001, authorId: 1, reviewKey: "plan-review", since: "2026-11-01T00:00:00.000Z" }, undefined).version),
     }
+    const history = try plan(valueHistoryRead({ id: "ada/alpha", nodeId: "R_plan" }, 1, 0))
     const all = Object.values(plans).flat()
     try same({
       deliveryScans: all.filter((line) => /^SCAN (d|slopbot_deliveries)\b/.test(line)),
@@ -264,7 +266,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       slotWalks: [...plans.slots, ...plans.slotsVersion].filter((line) => /slopbot_reviews_(author|digest)\b/.test(line) || /^SCAN (c|slopbot_close_attempts)$/.test(line) || /^SCAN (r|slopbot_reviews)$/.test(line)),
       slotsByRow: plans.slots.some((line) => line.startsWith("SEARCH r USING INTEGER PRIMARY KEY")),
       closesIndexed: plans.slots.some((line) => line.startsWith("SEARCH c USING INDEX slopbot_close_attempts_review")),
-    }, { deliveryScans: [], leaseScans: [], correlated: [], reopenIndexed: true, leasesIndexed: true, unreadSorted: [], unreadIndexed: true, mergedSorted: [], mergedIndexed: true, requestScans: [], slotWalks: [], slotsByRow: true, closesIndexed: true })
+      historyIndexed: history.some((line) => line.startsWith("SEARCH slopbot_value_journal USING INDEX slopbot_value_journal_pull_number")),
+    }, { deliveryScans: [], leaseScans: [], correlated: [], reopenIndexed: true, leasesIndexed: true, unreadSorted: [], unreadIndexed: true, mergedSorted: [], mergedIndexed: true, requestScans: [], slotWalks: [], slotsByRow: true, closesIndexed: true, historyIndexed: true })
   })
   it.effect(`Value requests settle in order, back off, park and resume, and overlapping groups never both lease (spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "Overlapping groups contend by permanent source ID")`, () => effect {
     try batch([
