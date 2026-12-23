@@ -542,12 +542,6 @@ async function readRegistryResponseText(response: Response): Promise<{ readonly 
   const chunks: Uint8Array[] = [];
   let size = 0;
   let truncated = false;
-  // Bound the read itself with a BYOB reader capped at the remaining
-  // allowance (+1 to detect overflow), so one oversized chunk is never
-  // buffered whole before the cap applies. A body that is not a byte
-  // stream cannot take a BYOB reader, so a single chunk there could be
-  // buffered whole before any cap applies; refuse such a body unread
-  // instead of counting after the pull.
   let byob: ReadableStreamBYOBReader | undefined;
   try {
     byob = response.body.getReader({ mode: "byob" });
@@ -617,8 +611,6 @@ async function submitSkill(
   const { text, truncated } = await readRegistryResponseText(response);
   let parsed: unknown;
   if (truncated) {
-    // The cap discarded part of the answer; never present the kept prefix
-    // as the whole receipt, even when that prefix happens to parse.
     parsed = text.slice(0, 500);
   } else {
     try {
