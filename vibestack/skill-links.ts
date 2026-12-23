@@ -331,6 +331,9 @@ function configHooks(project: string): boolean {
   return major > 2 || (major === 2 && minor >= 54);
 }
 
+/** Whether git would run `file` as a hook: on Windows the mode carries no executable bit to lose. */
+const executable = (file: string) => process.platform === "win32" || ((fs.statSync(file, { throwIfNoEntry: false })?.mode ?? 0) & 0o111) !== 0;
+
 function writeExecutable(file: string, text: string): boolean {
   const current = readText(file);
   const mode = current === text ? fs.statSync(file, { throwIfNoEntry: false })?.mode : undefined;
@@ -466,14 +469,14 @@ export function worktreeHookStatus(project: string): { ok: boolean; detail: stri
   if (optedOut(project)) return { ok: true, detail: `off (${OPT_OUT}=false): \`git config --local --unset ${OPT_OUT}\` and \`${vibestackCommand("link")}\` turn it on` };
   const registered = { ok: true, detail: "each `git worktree add` is registered" };
   const absent = { ok: false, detail: `not installed: run \`${vibestackCommand("link")}\`` };
-  if (!fs.existsSync(place.launcher)) return absent;
+  if (!fs.existsSync(place.launcher) || !executable(place.launcher)) return absent;
   const entry = launcherEntry(place.launcher);
   if (!entry) return { ok: false, detail: `${place.launcher} runs a Vibestack that is not there: run \`${vibestackCommand("link")}\`` };
   const self = ownEntry();
   if (entry !== self && !runsHook(entry)) return { ok: false, detail: `${place.launcher} runs a Vibestack without the worktree hook or the tool guard: upgrade or rebuild it in the main worktree and run \`${vibestackCommand("link")}\`` };
   if (configHooks(project)) return configHook(project) === POST_CHECKOUT_LINE ? registered : absent;
   const script = ownScript(place);
-  if (script) return readText(script) === scriptText(script) ? registered : absent;
+  if (script) return executable(script) && executable(path.join(place.hooks, "post-checkout")) && readText(script) === scriptText(script) ? registered : absent;
   const theirs = theirScript(place);
   if (readText(theirs)?.includes(LAUNCHER)) return registered;
   return {
