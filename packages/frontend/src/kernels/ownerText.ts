@@ -1,6 +1,6 @@
 // spec/frontend/projections.md, "A month that is not Funded says it is unfunded, and an owner's own text adds no amount"
 const AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\d+\.\d+|\.\d+)`;
-const MARKED_AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\.\d+)`;
+const MARKED_AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\.\d+)(?![a-z0-9])`;
 const RATE_AMOUNT = String.raw`\d+(?:\.\d+)?(?:\s*[-–—]\s*\d+(?:\.\d+)?)?(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])`;
 const CURRENCY_AMOUNT = new RegExp(
   String.raw`[$€£¥]\s*(?:\d|\.\d)` +
