@@ -114,21 +114,24 @@ export function withOwnerLinks(links: Readonly<Record<string, string>>, website:
 }
 
 function sameAddress(family: "evm" | "solana", left: string, right: string): boolean {
-  return family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
+  const recordedLeft = left.trim();
+  const recordedRight = right.trim();
+  return family === "evm" ? recordedLeft.toLowerCase() === recordedRight.toLowerCase() : recordedLeft === recordedRight;
 }
 
 /** @throws {never} */
 function vaultNetwork(project: ChainProject, deployment: VaultDeployment): VaultNetwork[] {
-  if (!isNetworkKey(deployment.network)) return [];
-  const network = NETWORKS[deployment.network];
-  const asset = deployment.asset ?? "";
+  const recordedNetwork = deployment.network.trim().toLowerCase();
+  if (!isNetworkKey(recordedNetwork)) return [];
+  const network = NETWORKS[recordedNetwork];
+  const asset = (deployment.asset ?? "").trim();
   const own = project.rewardAsset;
   const native = network.family === "solana" ? { address: SOLANA_NATIVE_ASSET, symbol: "SOL" } : { address: EVM_NATIVE_ASSET, symbol: "ETH" };
   const symbol = asset === ""
     ? ""
     : ((sameAddress(network.family, asset, native.address) ? native.symbol : undefined) ??
       network.assets.find((entry) => sameAddress(network.family, entry.address, asset))?.symbol ??
-      (own !== undefined && own.network === network.chain && sameAddress(network.family, own.address, asset) ? (assetSymbol({ kind: "token", symbol: own.symbol }) ?? "") : ""));
+      (own !== undefined && own.network.trim().toLowerCase() === network.chain && sameAddress(network.family, own.address, asset) ? (assetSymbol({ kind: "token", symbol: own.symbol.trim() }) ?? "") : ""));
   return [{ network: network.testnet ? `${CHAIN_NAMES[network.chain]} testnet` : CHAIN_NAMES[network.chain], symbol }];
 }
 
