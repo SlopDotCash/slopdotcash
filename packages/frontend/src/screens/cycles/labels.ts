@@ -57,7 +57,7 @@ export function cycleLifecyclePresentation(cycle: Lifecycle, nowMs: number): Sta
 
 /** @throws {never} */
 export function pointsText(thirds: number): string {
-  return pointsOf(thirds).toLocaleString("en-US");
+  return Number.isFinite(thirds) ? pointsOf(thirds).toLocaleString("en-US") : "0";
 }
 
 /** @throws {never} */
