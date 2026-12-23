@@ -110,7 +110,7 @@ export function cyclePoolFunding({
 }): { readonly funded: boolean; readonly fundedMinor: bigint } {
   const committed = committedMinor ?? 0n;
   if (funding === undefined || cycleId !== formatPeriod(funding.period)) {
-    return { funded: !monthlyPoolUnfunded({ fundingState, committedMinor: committed }), fundedMinor: committed };
+    return { funded: !monthlyPoolUnfunded({ fundingState: fundingState.trim().toLowerCase() as typeof fundingState, committedMinor: committed }), fundedMinor: committed };
   }
   const funded = funding.display === "PoolFunded";
   if (funded && lockedByPledges(funding.facts)) {
