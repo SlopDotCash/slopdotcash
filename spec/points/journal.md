@@ -454,7 +454,8 @@ snapshot's value coverage, in phase `Assessed` (a reassessment), `Ratified`
 (a ratification) or `LegacyScored` (the legacy v2 score of a later
 snapshot). An assessed or ratified score carries the value decision
 `value:<record digest>`; a legacy score carries no decision. A provisional
-minimum never replaces a recorded value. Only a current unit is rescored:
+minimum never replaces a recorded value; an award that names its value
+decision is assessed, not such a minimum, so it does. Only a current unit is rescored:
 a unit a joint unit superseded stays zero. The new value is divided between
 the unit's existing recipients. A frozen reward period refuses the change.
 

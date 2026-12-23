@@ -1,5 +1,5 @@
 // spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/slopbot/categories.md, "The verdict schema has ten categories and the PRD table names their actions"; spec/slopbot/categories.md, "Debits are whole Points fixed by the table version in force when the debit is recorded"
-import { pointsOf, type ScoreTier, scoreTiers, scoreTierThirds } from "@repo/points/client";
+import { pointsOf, type ScoreTier, scoreTiers, scoreTierThirds, standardPoints } from "@repo/points/client";
 import { type Category, currentTableVersion, debitFor, moderatorReview, permittedAction } from "@repo/slopbot/client";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 
@@ -47,7 +47,7 @@ export function ContributionPointTiers() {
             <TableHead scope="row" className="whitespace-normal">
               {tierLabels[tier]}
             </TableHead>
-            <TableCell className={figure}>{points(pointsOf(scoreTierThirds(tier)))}</TableCell>
+            <TableCell className={figure}>{points(standardPoints(pointsOf(scoreTierThirds(tier))))}</TableCell>
           </TableRow>
         ))}
       </TableBody>

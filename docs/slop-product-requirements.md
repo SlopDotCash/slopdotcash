@@ -636,6 +636,8 @@ Only accepted-work Points for the project and period determine reward shares. Pa
 | Deep | 90 |
 | Specialist | 240 |
 
+Operator decision, 23 December 2026: work accepted from 1 December 2026 receives the standard 10 Points as it lands, with no wait for a size. Micro and small count as the standard size; medium counts 30, large 90, XL 240 and exceptional 450. Review bands follow the same change: triage and standard count 10, deep 30 and specialist 90. Slopbot sizes only merged pull requests of at least 300 changed lines, and a recipient who disagrees disputes the record in Inbox. The tables above apply to earlier work.
+
 Every accepted merge receives at least 10 Points, including a zero-size assessment. Keep source, rubric, model, and corrections with the record. Group split or related PRs into one work unit. Prevent duplicate credit across commits, stacked PRs, and indirect merges. Do not apply account-level caps or diminishing credit; the review limit per author below is the one exception.
 
 Share merge credit with verified implementation authors. Credit useful reviews separately. Exclude bots, self-review, post-merge reviews, repeated comments, and duplicate or empty reviews. A useful review may validate a change without requesting corrections.
