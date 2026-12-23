@@ -518,8 +518,8 @@ function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis 
       leaders: leaders.map((leader, index) => ({ ...leader, projectedSharePartsPerMillion: shares[index] })),
       reward: {
         kind: "external-prize-share",
-        opportunityName: terms.opportunityName ?? "External opportunity",
-        advertisedAmountDisplay: terms.advertisedAmountDisplay ?? "Undisclosed",
+        opportunityName: terms.opportunityName?.trim() || "External opportunity",
+        advertisedAmountDisplay: terms.advertisedAmountDisplay?.trim() || "Undisclosed",
         totalSharePartsPerMillion: shares.reduce((total, share) => total + share, 0n),
         platformSharePartsPerMillion,
         status: "provisional-share-only",
