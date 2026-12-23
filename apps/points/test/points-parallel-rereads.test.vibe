@@ -61,12 +61,12 @@ describe(`Merged pull requests are read again in parallel (${merge})`, () => {
   })
 })
 
-effect function acceptances(script: Script, count: number) {
+effect function acceptances(script: Script, count: number, unanswered?: Set<string>) {
   const github = parallelGithub(script)
   provide client(github) {
     try (try Graphql).execute(nodes, { ids: [] })
     github.batches.splice(0)
-    const found = try implementationNodes(idsFrom(count))
+    const found = try implementationNodes(idsFrom(count), unanswered)
     return { found: [...found].map(([id, node]) => [id, node !== null && typeof node === "object" && "id" in node ? node.id : undefined]), github }
   }
 }
@@ -83,6 +83,16 @@ describe(`What was accepted for a merged pull request is asked in parallel (${me
     const { found, github } = try acceptances({ status: (ids) => ids.length > 13 && ids.includes("PR_40") ? "gateway" : "answer" }, 100)
     try same(found.map(([id]) => id), idsFrom(100))
     try same(github.most <= 2, true)
+  })
+
+  it.live("the one GitHub never answers for is left unanswered when that is allowed, and more than ten stop the run", () => effect {
+    const sick = (count: number) => (ids: ReadonlyArray<string>) => ids.some((id) => Number(id.slice(3)) >= 40 && Number(id.slice(3)) < 40 + count) ? "gateway" as const : "answer" as const
+    const unanswered = new Set<string>()
+    const { found } = try acceptances({ status: sick(1), delayMs: () => 0 }, 60, unanswered)
+    try same([found.map(([id]) => id), [...unanswered]], [idsFrom(60).filter((id) => id !== "PR_40"), ["PR_40"]])
+    const strict = try Effect.exit(acceptances({ status: sick(1), delayMs: () => 0 }, 60))
+    const outage = try Effect.exit(acceptances({ status: sick(11), delayMs: () => 0 }, 60, new Set<string>()))
+    try same([Exit.isFailure(strict), Exit.isFailure(outage)], [true, true])
   })
 })
 

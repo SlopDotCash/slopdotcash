@@ -146,11 +146,13 @@ export function inventoryBinds(source: unknown, final: unknown, result: Pick<Sca
   const classified = Object.hasOwn(source, "classifications");
   const policyBound = Object.hasOwn(source, "rulePolicySha256");
   const imaged = Object.hasOwn(source, "media");
-  const keys = [...inventoryBase, ...(classified ? ["classifications"] : []), ...(policyBound ? ["rulePolicySha256"] : []), ...(imaged ? ["media"] : [])];
+  const noted = Object.hasOwn(source, "notes");
+  const keys = [...inventoryBase, ...(classified ? ["classifications"] : []), ...(policyBound ? ["rulePolicySha256"] : []), ...(imaged ? ["media"] : []), ...(noted ? ["notes"] : [])];
   if (!hasKeys(source, keys) || !hasKeys(final, keys)) return false;
   if (classified && (!validClassifications(source.classifications) || JSON.stringify(source.classifications) !== JSON.stringify(final.classifications))) return false;
   if (policyBound && (!classified || typeof source.rulePolicySha256 !== "string" || !hex.test(source.rulePolicySha256) || source.rulePolicySha256 !== final.rulePolicySha256)) return false;
   if (imaged && (!Array.isArray(source.media) || source.media.length === 0 || JSON.stringify(source.media) !== JSON.stringify(final.media))) return false;
+  if (noted && (!Array.isArray(source.notes) || source.notes.length === 0 || JSON.stringify(source.notes) !== JSON.stringify(final.notes))) return false;
   if (source.schemaVersion !== "slop-scan-inventory-v2" || final.schemaVersion !== source.schemaVersion) return false;
   if (!Array.isArray(source.items) || !Array.isArray(final.items) || JSON.stringify(final.items) !== JSON.stringify([...(source.items as ReadonlyArray<unknown>), ...items])) return false;
   const sourceArtifacts = source.artifacts;

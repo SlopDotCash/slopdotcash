@@ -176,7 +176,7 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
         followed: ["CLAUDE.md", "README.md", "chain.md", "docs/CLAUDE.md"],
         layout: ["inventory.json", "objects"],
         tamperedLink: "Acquired object bytes changed",
-        policy: "6530e81851dae187f16d18a4ae8a256157154969c4c7266e22196ff6461d2a58",
+        policy: "9a43b75572d9e2b4ddc1ab36e815c536a3f8ed6ffccde096a788e5621102ed6c",
       },
     )
   }))
@@ -201,7 +201,7 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
       { records: 1101, entries: 1101, big: { bytes: large.bigBytes, sha256: large.bigSha256, stored: large.bigSha256 }, total: true, withinAMinute: true },
     )
   }))
-  it.effect('Every acquired byte of a rule fixture, within one review and past it, gives the inventory digest, coverage, checks and findings of the previous scanner (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"; spec/security/admission.md, "Acquisition binds one shallow fetch of the exact commit")', () => scoped(effect {
+  it.effect('Every acquired byte of a rule fixture, within one review and past it, gives a fixed inventory digest and the coverage, checks and findings of the previous scanner (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"; spec/security/admission.md, "Acquisition binds one shallow fetch of the exact commit")', () => scoped(effect {
     const space = try opened()
     const fixture = try orDie(Effect.try(() => ruleFixture(space.root)))
     const remote = `file://${fixture.path}`
@@ -221,24 +221,24 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
       scanned.map(inspectionSummary),
       [
         {
-          inventorySha256: "79e38a67d1224e9d0792a85fa7fc92d71b13d5d985a87b46fbe35a3fe0ad313a",
+          inventorySha256: "0ec0b9cc6ae483fa96affb7b72a1aefe83794d87e4434bb60c336f637edc9c9f",
           coverage: coverage(27),
           checks,
           findings: 21,
           findingsSha256: "2ff26dd86d90696e08966d4394e60d34b55dce4e94daced1ded5ad1d42dc4fbe",
           deterministic: 0,
           signals: [],
-          restSha256: "6f1189f2151b299dfab4fde5a9d25c2f54c226d4ab04cd72f42983ea19c361d3",
+          restSha256: "8c08dd44233208ba6f4497be7dfce905570e24fead9567c1c018ffeb810eaedd",
         },
         {
-          inventorySha256: "393c09273e0174bddea3a1b0e04f30319381ec0af64fce9f982a09cc5073bb69",
+          inventorySha256: "998c7803716bb8811ac12296a2de3075ed7a37e2c7bcae2d1ae9d2c77544d022",
           coverage: coverage(1127),
           checks,
           findings: 21,
           findingsSha256: "2ff26dd86d90696e08966d4394e60d34b55dce4e94daced1ded5ad1d42dc4fbe",
           deterministic: 1103,
           signals: ["/slop-scan/gzip/dd1c7d01558541a187711c38ebce762b7e62cb406cc0755aa112af0e610b0e82/nested.json", "dist/app.min.js"],
-          restSha256: "98121aaf9c48a6943ba1ea7b1f0f969403349c21c6027c9f54b6f705c1a0e2c9",
+          restSha256: "3a79cc4f163a7ff6f7e1c0e917f6bd151076094081a74a5fc58d71069612c001",
         },
       ],
     )

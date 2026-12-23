@@ -10,7 +10,7 @@ import { type CarriedAnswers, type ImplementationAnswers, carriedDigest, carried
 import { type ImplementationMemo, type ImplementationMemoStats, digestKey, lineAuditSuffix, lineKey } from "./memo.vibe"
 import { type AcceptedImplementationProofs, type AcceptedLineProof, ImplementationEvidenceUnavailable, type LineProofReader, type ProofReader, type ProofRepository, emptyChangeDigest } from "./native.vibe"
 import { maxMalformedItems } from "../merged/wire.vibe"
-import { earlierImplementationPredecessor, implementationNodes, readPreviousImplementationSources } from "./previous.vibe"
+import { type UnansweredImplementations, earlierImplementationPredecessor, implementationNodes, readPreviousImplementationSources } from "./previous.vibe"
 import { type AcceptedImplementationSource, type AcceptedLineSource, type CurrentAcceptance, currentAcceptance, dedupedSources, implementationDigestCandidates, implementationSourcesByShape } from "./sources.vibe"
 
 export type JournalReader = () => (PointsJournal | null)!ImplementationEvidenceUnavailable
@@ -193,14 +193,14 @@ export effect function publishedJournalReader() {
   return reader
 }
 
-export effect function acceptanceAnswers(ids: ReadonlyArray<string>, saved: SavedAcceptance | undefined) {
+export effect function acceptanceAnswers(ids: ReadonlyArray<string>, saved: SavedAcceptance | undefined, unanswered?: UnansweredImplementations) {
   const reused = new Map<string, unknown>()
   const asked: string[] = []
   for (const id of ids) {
     if (saved !== undefined && saved.unchanged(id) && saved.nodes.has(id)) reused.set(id, saved.nodes.get(id))
     else asked.push(id)
   }
-  const read = asked.length === 0 ? new Map<string, unknown>() : try implementationNodes(asked)
+  const read = asked.length === 0 ? new Map<string, unknown>() : try implementationNodes(asked, unanswered)
   const nodes = new Map<string, unknown>()
   for (const id of ids) {
     if (reused.has(id)) nodes.set(id, reused.get(id))
@@ -213,9 +213,10 @@ export effect function implementationFacts(input: ImplementationInput) {
   const { request } = input
   const known = { ...(request.answers === undefined ? {} : { answers: request.answers }), ...(request.carried === undefined ? {} : { carried: request.carried }) }
   const outcomes = input.repositories.flatMap((repository) => repository.outcomes)
-  const nodes = try acceptanceAnswers([...new Set(outcomes.map((outcome) => outcome.id))], input.saved)
+  const unanswered: UnansweredImplementations | undefined = input.reuseLineProofs === undefined ? undefined : new Set()
+  const nodes = try acceptanceAnswers([...new Set(outcomes.map((outcome) => outcome.id))], input.saved, unanswered)
   const acceptances = new Map<string, CurrentAcceptance>()
-  const unreadable = new Set<string>()
+  const unreadable = new Set<string>(unanswered)
   for (const [index, outcome] of outcomes.entries()) {
     if (acceptances.has(outcome.id) || unreadable.has(outcome.id)) continue
     const read = currentAcceptance(nodes.get(outcome.id), outcome, `implementation sources[${index}]`) catch effect (error) => {
@@ -249,7 +250,7 @@ export effect function implementationFacts(input: ImplementationInput) {
       })
       const numbers = new Map([...repository.outcomes, ...priorSources].map(({ id, number }) => [id, number] as const))
       const differed = (entry: string) => (id: string) => auditDiffered(request, entry, repository.target.id, numbers.get(id))
-      const prior = try readPreviousImplementationSources({ repositoryNodeId: repository.preflight.id, shapes: new Set(byShape.keys()), sources: priorSources, memo: request.memo, carriedOrdinaryOids: carried, differed: differed("earlier pull request"), ...known })
+      const prior = try readPreviousImplementationSources({ repositoryNodeId: repository.preflight.id, shapes: new Set(byShape.keys()), sources: priorSources, memo: request.memo, carriedOrdinaryOids: carried, differed: differed("earlier pull request"), ...(unanswered === undefined ? {} : { unanswered }), ...known })
       const present = implementationDigestCandidates(current, new Set([...prior.candidates.keys(), ...prior.unresolvedShapes]))
       const previous = present.length > 0 ? [...prior.candidates.values()].flat() : []
       const native = try readImplementationProofs(
