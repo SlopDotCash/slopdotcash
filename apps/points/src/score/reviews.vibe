@@ -1,11 +1,12 @@
 // spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/points/reviews.md, "A review of a merged pull request that awaits its value assessment earns provisional credit"; spec/points/reviews.md, "At most five reviews of one author earn credit per reviewer, project and month"
-import { sizePoints } from "../../gen/points__allocation.effect.vibe"
+import { millisOf } from "@repo/platform/clock"
+import { sizePoints, standardPoints } from "../../gen/points__allocation.effect.vibe"
 import { type Event as ReviewEvent, type ReviewEvidence, authorReviewCounts, authorReviewLimited, closedReviewsCredit, enabled, poolPoints, provisionalBand, provisionalReviewSize, reviewPoolSize, reviewShare } from "../../gen/points__reviews.effect.vibe"
 import { changedAcceptedOutcome, outcomeReviewWinner, reviewAwardPoints, reviewTiming, valuePolicyAt } from "../kernels/scoring/legacyV2.ts"
 import { reviewContent, reviewExclusionReason } from "../kernels/scoring/reviewBody.ts"
 import { reviewTierPoints, valueTierBand } from "../kernels/scoring/tiers.ts"
 import { ReviewRecords } from "./book.vibe"
-import { type Actor, type ClosedPull, FactsRefused, type MergedPull, type OmittedReviewCredit, type Review, type ReviewDecision, type ReviewExclusion, type ReviewExclusionReason, type ReviewLoad, type ReviewValue, type ScoreEvent, compareCodeUnits, isBot, legacyEvidenceBonus, millisAt, sameActor, workUnitSlug } from "./facts.vibe"
+import { type Actor, type ClosedPull, FactsRefused, type MergedPull, type OmittedReviewCredit, type Review, type ReviewDecision, type ReviewExclusion, type ReviewExclusionReason, type ReviewLoad, type ReviewValue, type ScoreEvent, compareCodeUnits, isBot, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
 import type { Merges } from "./merges.vibe"
 
 export interface Credit {
@@ -80,6 +81,10 @@ function sizeOf(tier: Parameters<typeof valueTierBand>[0] | null) {
   return tier === null ? 0 : sizePoints(valueTierBand(tier))
 }
 
+function counted(points: number, pull: Source) {
+  return millisOf("mergedAt" in pull ? pull.mergedAt : pull.closedAt) >= traceDoublingFromMs ? standardPoints(points) : points
+}
+
 function singleDecided(pull: Source, context: ReviewContext) {
   return "mergedAt" in pull ? context.merges.assessed.has(pull.id) : true
 }
@@ -88,11 +93,11 @@ function assessedSize(pull: Source, review: Review, context: ReviewContext) {
   const joint = context.merges.joint.get(pull.id)
   if (joint !== undefined) {
     if (joint.spans || joint.member.head !== pull.headRefOid) return 0
-    return sizeOf(joint.decision.units.find((unit) => unit.reviewValues.some((value) => value.reviewId === review.id))?.tier ?? null)
+    return counted(sizeOf(joint.decision.units.find((unit) => unit.reviewValues.some((value) => value.reviewId === review.id))?.tier ?? null), pull)
   }
   const assessment = pull.assessment
   if (assessment === null || assessment.head !== pull.headRefOid || !singleDecided(pull, context) || !pull.reviewValues.some((value) => value.reviewId === review.id)) return 0
-  return sizeOf(assessment.tier)
+  return counted(sizeOf(assessment.tier), pull)
 }
 
 effect function valuedReview(pull: Source, review: Review, context: ReviewContext) {
@@ -105,7 +110,7 @@ effect function valuedReview(pull: Source, review: Review, context: ReviewContex
     if (unit === undefined || value === undefined) throw new FactsRefused({ reason: "Joint decision omitted a collected formal review", sourceId: review.id, pullRequestIds: [pull.id] })
     const actors = joint.unitActors.get(unit.workUnitId)
     if (actors === null || actors === undefined) return null
-    return { value, sizePoints: sizeOf(unit.tier), digest: joint.decision.digest, recordedAt: joint.decision.recordedAt, actors: new Set([...actors, ...(pull.author === null ? [] : [pull.author.id])]), band: reviewTierPoints(value.tier), provisional: false } satisfies Valued
+    return { value, sizePoints: counted(sizeOf(unit.tier), pull), digest: joint.decision.digest, recordedAt: joint.decision.recordedAt, actors: new Set([...actors, ...(pull.author === null ? [] : [pull.author.id])]), band: counted(reviewTierPoints(value.tier), pull), provisional: false } satisfies Valued
   }
   const assessment = pull.assessment
   if (assessment === null) return null
@@ -113,7 +118,7 @@ effect function valuedReview(pull: Source, review: Review, context: ReviewContex
   if (!singleDecided(pull, context)) return null
   const value = pull.reviewValues.find((item) => item.reviewId === review.id)
   if (value === undefined) throw new FactsRefused({ reason: "Value decision omitted a collected formal review", sourceId: review.id, pullRequestIds: [pull.id] })
-  return { value, sizePoints: sizeOf(assessment.tier), digest: assessment.digest, recordedAt: assessment.recordedAt, actors: new Set<string>(), band: reviewTierPoints(value.tier), provisional: false } satisfies Valued
+  return { value, sizePoints: counted(sizeOf(assessment.tier), pull), digest: assessment.digest, recordedAt: assessment.recordedAt, actors: new Set<string>(), band: counted(reviewTierPoints(value.tier), pull), provisional: false } satisfies Valued
 }
 
 function awaitsAssessment(pull: Source, context: ReviewContext): pull is MergedPull {
