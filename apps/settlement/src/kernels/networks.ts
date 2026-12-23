@@ -102,7 +102,7 @@ export function isChain(value: string): value is Chain {
 
 /** @throws {never} */
 export function chainFamily(chain: Chain): Family {
-  return chain === "solana" ? "solana" : "evm";
+  return chain.trim().toLowerCase() === "solana" ? "solana" : "evm";
 }
 
 /** @throws {never} */
