@@ -33,22 +33,26 @@ const CLUSTER_SUFFIX: Readonly<Record<string, string>> = Object.freeze({
 
 /** @throws {never} */
 export function evmExplorerOrigin(network: string): string {
-  return network === "base" || network === "robinhood" ? EVM_EXPLORER_ORIGIN[network] : EVM_EXPLORER_ORIGIN.ethereum;
+  const recorded = network.trim().toLowerCase();
+  return recorded === "base" || recorded === "robinhood" ? EVM_EXPLORER_ORIGIN[recorded] : EVM_EXPLORER_ORIGIN.ethereum;
 }
 
 /** @throws {never} */
 export function transactionUrl(network: string, id: string | null | undefined): string | undefined {
-  const prefix = Object.hasOwn(TRANSACTION_PREFIX, network) ? TRANSACTION_PREFIX[network] : undefined; 
-  const suffix = Object.hasOwn(CLUSTER_SUFFIX, network) ? CLUSTER_SUFFIX[network] : "";
+  const recordedNetwork = network.trim().toLowerCase();
+  const prefix = Object.hasOwn(TRANSACTION_PREFIX, recordedNetwork) ? TRANSACTION_PREFIX[recordedNetwork] : undefined;
+  const suffix = Object.hasOwn(CLUSTER_SUFFIX, recordedNetwork) ? CLUSTER_SUFFIX[recordedNetwork] : "";
   const trimmed = id?.trim() ?? "";
   return trimmed && prefix ? `${prefix}${encodeURIComponent(trimmed)}${suffix}` : undefined;
 }
 
 /** @throws {never} */
 export function assetUrl({ kind, network, address }: ExplorerAsset): string {
-  if (network === "solana") {
+  const recordedNetwork = network.trim().toLowerCase();
+  const recordedAddress = address.trim();
+  if (recordedNetwork === "solana") {
     if (kind === "native") return "https://solscan.io/";
-    return address.endsWith("pump") ? `https://pump.fun/coin/${encodeURIComponent(address)}` : `https://solscan.io/token/${encodeURIComponent(address)}`;
+    return recordedAddress.endsWith("pump") ? `https://pump.fun/coin/${encodeURIComponent(recordedAddress)}` : `https://solscan.io/token/${encodeURIComponent(recordedAddress)}`;
   }
-  return kind === "native" ? `${evmExplorerOrigin(network)}/` : `${evmExplorerOrigin(network)}/token/${encodeURIComponent(address)}`;
+  return kind === "native" ? `${evmExplorerOrigin(recordedNetwork)}/` : `${evmExplorerOrigin(recordedNetwork)}/token/${encodeURIComponent(recordedAddress)}`;
 }
