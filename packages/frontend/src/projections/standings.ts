@@ -187,7 +187,7 @@ function talliesOf(request: GlobalRequest): { readonly tallies: ReadonlyArray<Ta
       const thirds = row.scoreThirds ?? row.score * 3;
       credit(entry, cycle.cycleId, pointsOf(thirds));
       entry.paidMinor += BigInt(row.paidMinor);
-      if (thirds > 0 || row.state !== "excluded") {
+      if (thirds > 0 || row.state.trim().toLowerCase() !== "excluded") {
         entry.projects.add(cycle.projectId);
         entry.cycles.add(cycleKey(cycle.projectId, cycle.cycleId));
       }
@@ -209,7 +209,7 @@ function talliesOf(request: GlobalRequest): { readonly tallies: ReadonlyArray<Ta
   }
   for (const view of request.views) {
     for (const leader of view.leaders) tally(leader.actor, "current").tokens += leader.usage.relevantTokens;
-    if (view.kind === "monthly-pool") for (const leader of view.leaders) tally(leader.actor, "current").projectedMinor += leader.projectedMinor;
+    if (view.kind.trim().toLowerCase() === "monthly-pool") for (const leader of view.leaders) tally(leader.actor, "current").projectedMinor += leader.projectedMinor;
   }
   return { tallies: [...tallies.values()], entries: [...buckets.values()] };
 }
