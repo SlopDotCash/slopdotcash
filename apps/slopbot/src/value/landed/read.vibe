@@ -194,8 +194,24 @@ effect function readFiles(directory: string, counted: ReadonlyArray<Counted>, pa
   return { files, sourceLines: total(readable), unread: files.filter((file) => file.omitted === "past the reading limit" || file.omitted === "shown in part").length }
 }
 
+function names(subject: string, number: number) {
+  return new RegExp(`^Merge (?:pull request |PR )?#${number}\\b|\\(#${number}\\)$`, "u").test(subject)
+}
+
+effect function landedByHand(directory: string, merge: MergeToSize, base: string) {
+  const ancestor = (try git(directory, ["merge-base", base, merge.head])).trim()
+  const history = lines(try git(directory, ["log", "--first-parent", "--format=%H %P%x09%s", `${ancestor}..${base}`]))
+  const found = history.findLast((line) => names(line.split("\t")[1] ?? "", merge.number))
+  const before = found?.split("\t")[0]?.split(" ")[1]
+  return before === undefined ? undefined : (try git(directory, ["merge-base", before, merge.head])).trim()
+}
+
 effect function landedRange(directory: string, merge: MergeToSize, base: string) {
   const landed = merged(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, base, merge.merge])))
+  if (merge.parents.length > 1 && total(landed) * 2 < merge.lines) {
+    const start = try landedByHand(directory, merge, base)
+    if (start !== undefined) return { range: [start, merge.head], counted: merged(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, start, merge.head]))) }
+  }
   if (merge.parents.length < 2 || countedLines(total(landed), merge.lines) === total(landed)) return { range: [base, merge.merge], counted: landed }
   const ancestor = (try git(directory, ["merge-base", base, merge.head])).trim()
   const own = merged(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, ancestor, merge.head])))
