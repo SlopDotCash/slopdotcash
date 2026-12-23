@@ -79,4 +79,21 @@ describe("publicRead byte limit enforcement", () => {
     expect(chunksPulled).toBeLessThan(1100);
     expect(cancelled).toBe(true);
   });
+
+  test("accepts more than 1024 empty chunks interleaved with data", async () => {
+    const chunks: Uint8Array[] = [];
+    for (let i = 0; i < 1100; i += 1) {
+      chunks.push(new Uint8Array(0));
+      chunks.push(new Uint8Array([97]));
+    }
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const next = chunks.shift();
+        if (next === undefined) controller.close();
+        else controller.enqueue(next);
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(stream, { status: 200 }))));
+    await expect(readText("https://slop.cash", "/interleaved.ndjson", 2000)).resolves.toBe("a".repeat(1100));
+  });
 });
