@@ -18,3 +18,11 @@ export const signInPurposes: Partial<Record<PageKind, string>> = {
   ManageProject: "Maintainers only",
   SecurityCases: "Sign in to see your security cases.",
 };
+
+/** @throws {never} */
+export function signInPurpose(kind: string): string | undefined {
+  const recorded = kind.trim().toLowerCase().replace(/[ _-]/gu, "");
+  if (recorded === "manageproject") return signInPurposes.ManageProject;
+  if (recorded === "securitycases") return signInPurposes.SecurityCases;
+  return undefined;
+}
