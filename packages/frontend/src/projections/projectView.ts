@@ -253,7 +253,7 @@ function windowOf(snapshot: LeaderboardSnapshot, project: ProjectTerms, requeste
   const collected = { from: Date.parse(snapshot.window.from), to: Date.parse(snapshot.window.to) };
   const prize = prizeLimitsOf(project);
   if (prize === undefined) {
-    return { cycleId, standingCycle: cycleId, repositoriesFrom: calendar.from, endsAt: calendar.to, from: Math.max(calendar.from, Date.parse(project.rewardStartAt), collected.from), to: Math.min(calendar.to, collected.to), prize };
+    return { cycleId, standingCycle: cycleId, repositoriesFrom: calendar.from, endsAt: calendar.to, from: Math.max(calendar.from, Date.parse(project.rewardStartAt.trim()), collected.from), to: Math.min(calendar.to, collected.to), prize };
   }
   const standingCycle = iso(prize.startsAt).slice(0, 7);
   const event = { cycleId, standingCycle, repositoriesFrom: cycleBounds(standingCycle).from, endsAt: prize.deadline };
@@ -562,7 +562,7 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   const { cycleId, standingCycle, from, to, prize } = bounds;
   if (to < from) throw new RangeError(`Cycle ${cycleId} does not overlap the available snapshot for ${project.id}`);
   const repositoryIds = new Set(countedRepositories(snapshot, project, request.cycleId).map((repository) => repository.id));
-  const projectStartsAt = Date.parse(project.rewardStartAt);
+  const projectStartsAt = Date.parse(project.rewardStartAt.trim());
   const repositoryStarts = new Map(project.repositories.map((repository) => [
     repository.id,
     repository.countsFrom === undefined ? projectStartsAt : Date.parse(repository.countsFrom),
