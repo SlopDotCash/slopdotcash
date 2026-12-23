@@ -11714,7 +11714,7 @@
     },
     {
       "path": "spec/fees/conversion.md",
-      "sha256": "761d2abba4878a7e4c78dfb9c49f2722d2cac1bac0817e49e10011e7655c275e",
+      "sha256": "1a88da35257c8b414455c49211dcda7deae119ab57b720cd2c197c1a0163c76b",
       "module": "fees__conversion",
       "stories": [
         {
@@ -11743,7 +11743,7 @@
         },
         {
           "heading": "Story: Keep every journal record and its evidence",
-          "line": 890
+          "line": 898
         }
       ],
       "rules": [
@@ -12034,7 +12034,7 @@
         },
         {
           "heading": "Story: Keep every journal record and its evidence / Rows and reservations are append-only and settled records never change",
-          "line": 892,
+          "line": 900,
           "definitions": [
             "settledState",
             "rowFrozen",
