@@ -204,8 +204,9 @@ function legacyVersion(feature: unknown): boolean {
 
 /** @throws {never} */
 export function failureOf(caught: unknown): WalletFailure {
-  const code = isRecord(caught) && typeof caught.code === "number" ? caught.code : undefined;
-  const text = typeof caught === "string" ? caught : isRecord(caught) && typeof caught.message === "string" ? caught.message : caught instanceof Error ? caught.message : "";
+  const code = isRecord(caught) && typeof caught.code === "number" && Number.isFinite(caught.code) ? caught.code : undefined;
+  const recorded = typeof caught === "string" ? caught : isRecord(caught) && typeof caught.message === "string" ? caught.message : caught instanceof Error ? caught.message : "";
+  const text = recorded.trim();
   const capped = text.slice(0, failureMessageLimit);
   const lastCode = capped.length === 0 ? 0 : capped.charCodeAt(capped.length - 1);
   return { code, message: lastCode >= 0xd800 && lastCode <= 0xdbff ? capped.slice(0, capped.length - 1) : capped };
