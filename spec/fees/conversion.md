@@ -538,7 +538,9 @@ allowance, read from the recorded bytes or the node's transaction. The
 import checks neither the per-transaction nor the daily ceiling: the
 liability already exists (`evm.ts` `reconcileNativeGas`, `native-gas.ts`
 `unaccounted`, `importRecorded`). A send is imported only while its token
-has no open row. A recorded conversion is imported only when its token is
+has no open row. A recorded approval is imported only on a network that
+converts: Robinhood Chain converts nothing, so an approval recorded there is
+the buyback pool's and stays with that journal. A recorded conversion is imported only when its token is
 evaluated on the network, its input is within the token's spendable
 balance, its minimum output is positive and its value fits the rolling
 24-hour value cap of 5,000 USDC; a recorded claim only when its vault is
@@ -572,6 +574,7 @@ pure def canImportRecorded(f: Fee, runId: int, recorded: RecordedSend, by: R::Se
     and recorded.fees.priority <= recorded.fees.maxFee and recorded.amountIn > 0 and recorded.valueMicro >= 0
     and (recorded.kind == Conversion implies evaluated(f, recorded.token) and recorded.amountIn <= spendable(f, recorded.token)
       and recorded.minimumOutput > 0 and dayValue(f) + recorded.valueMicro <= dayCap)
+    and (recorded.kind == Approval implies R::converts(f.network))
     and (recorded.kind == Claim implies h.vault > 0 and recorded.amountIn <= h.accrued)
 pure def importRecorded(f: Fee, runId: int, recorded: RecordedSend, by: R::Sender): Fee =
   val id = f.rows.length() + 1
