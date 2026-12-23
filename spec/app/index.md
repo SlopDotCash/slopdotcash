@@ -185,7 +185,9 @@ pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 `/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy`,
 `/secure-your-repo` and `/learn`, the beginner's page (operator decision,
 21 December 2026), and `/slopbot`, the Slopbot early access page (operator
-decision, 22 December 2026), name no route kind. `/prize-pots`, the
+decision, 22 December 2026), with its card terms at `/slopbot/terms` and its card pages
+`/slopbot/card/<owner>/<repo>/<number>` and `/slopbot/setup` (operator decision,
+23 December 2026), name no route kind. `/prize-pots`, the
 old address of the prizes explainer, is a permanent redirect to `/prizes`
 (operator decision, 8 December 2026), and `/sloperator`, the old address of
 Sloperator's page, redirects permanently to `https://app.slop.cash/` (owner

@@ -18,7 +18,7 @@ import { AccessJournalLive, ClearanceLive, EnforcementLive, PublicSecurityLive, 
 import { githubApp, unconfiguredGitHubApp } from "@repo/platform/github/app"
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks"
 import { DirectPaymentsLive, DirectRoutesLive, type MonthlyReleaseBindings, type PaymentNetworkVars, type RecoveryBindings, type ReservedAwardFeedVars, bindingRecovery, evmDirectRails, monthlyReleases, paymentNetworks, paymentRpc, reservedAwardFeedAccess, reviewedGenesis, settlement, solanaDirectRails, sweepSavedVaultCreations } from "@repo/settlement/live"
-import { type HistoricalValueBinding, type HumanChecksVars, ReportingReadinessLive, historicalValueImport, humanChecksSettings, repositoryAccessReader, slopbot, valueQueueAccess } from "@repo/slopbot/live"
+import { type HistoricalValueBinding, type HumanChecksVars, ReportingReadinessLive, cardGateMode, cardServiceVia, historicalValueImport, humanChecksSettings, repositoryAccessReader, slopbot, valueQueueAccess } from "@repo/slopbot/live"
 import { blogReadsOf, documents } from "./document.vibe"
 import { workerCaches } from "./edgeCaches.ts"
 
@@ -29,6 +29,9 @@ export interface PagesEnv extends BackendVars, SecurityEnv, RoleVars, HumanCheck
   readonly GITHUB_INTAKE_APP_PRIVATE_KEY?: string
   readonly SLOP_IDENTITY: Fetcher
   readonly SLOPBOT_VALUE_IMPORT?: HistoricalValueBinding
+  readonly SLOP_CARDS?: Fetcher
+  readonly CARD_MODE?: string
+  readonly CARD_PILOT_REPOSITORIES?: string
   readonly SOLANA_RECOVERY_RPC_URL?: string
   readonly SLOP_LOCAL_SOLANA_GENESIS?: string
 }
@@ -72,6 +75,8 @@ function bindings(env: PagesEnv) {
     siteAssets(env.ASSETS),
     githubReadToken(env.SLOP_GITHUB_READ_TOKEN),
     repositoryAccessReader(env.SLOPBOT),
+    cardServiceVia(env.SLOP_CARDS),
+    cardGateMode(env.CARD_MODE, env.CARD_PILOT_REPOSITORIES),
     historicalValueImport(env.SLOPBOT_VALUE_IMPORT),
     humanChecksSettings(env),
     disputeTriage(env.SLOPBOT),

@@ -11,7 +11,7 @@
     "/learn",
     "/learn/",
     "/slopbot",
-    "/slopbot/",
+    "/slopbot/*",
     "/prizes",
     "/prizes/*",
     "/blog",

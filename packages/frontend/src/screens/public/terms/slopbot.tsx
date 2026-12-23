@@ -31,7 +31,7 @@ export const slopbot: TermsPage = {
         </li>
         <li>
           <strong>You decide.</strong> Merge it and they pay nothing. Reject it
-          and they pay $2 after 3 days&apos; notice. It goes to Slop Cash.
+          and they pay $2 after 3 days&apos; notice. Rowoon Inc. provides the card service under license from Slop Cash, and makes the charge.
         </li>
       </ol>
 
