@@ -850,6 +850,14 @@ Permissionless claims confer no owner or withdrawal role.
 A dry run reports and signs nothing. Sweeps are executed by the owner
 outside the Worker.
 
+A live Solana run starts its RPC requests one at a time, at least 120
+milliseconds apart, because the provider refuses a burst and a refused read
+would end that vault's claim until the next recovery scan. A request answered
+HTTP 429 is repeated after the provider's requested wait, at least one second,
+at most three times in a run; a wait over ten seconds, a fourth refusal, any
+other failure and every `sendTransaction` are not repeated here
+(`apps/fees/src/solana/schedule.vibe`).
+
 ```quint
 type VaultClaim = { vault: int, deployment: int, recipient: int, amount: int, valueMicro: int, gasValue: int,
   tx: int, nonce: int, gasLimit: int, fees: EvmFees, blockhashSlot: int, roleFree: bool, pricedFeeMicro: int }

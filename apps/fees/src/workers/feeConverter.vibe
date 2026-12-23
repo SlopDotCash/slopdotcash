@@ -2,6 +2,7 @@
 import type { D1Database, ScheduledController } from "@repo/platform/bindings"
 import type { Address } from "@repo/platform/chain/evm"
 import { isoAt } from "@repo/platform/clock"
+import { JsonRpcSchedule } from "@repo/platform/chain/rpc"
 import { ConfigInvalid } from "@repo/platform/config"
 import { randomId, webCrypto } from "@repo/platform/crypto"
 import { d1, rows, sql } from "@repo/platform/d1"
@@ -56,6 +57,7 @@ import { evmFeeWallet } from "../signer/feeWallet.vibe"
 import type { EvmNetwork } from "../evm/abi.ts"
 import { solanaFeeWallet } from "../signer/solana.vibe"
 import { feeSolana } from "../solana/client.vibe"
+import { pacedSolana } from "../solana/schedule.vibe"
 import { type KeptSubmissionFee, keptFees } from "../submissionFee/income.vibe"
 
 import { errorText } from "../kernels/verified.vibe"
@@ -330,7 +332,10 @@ effect function solanaRun(run: Run, network: EnabledNetwork, facts: ReviewedFact
   const deployments = Layer.provideMerge(solanaVaultDeployments, wallet)
   const conversion = Layer.provideMerge(solanaConversionChain({ jupiter: run.jupiter, maxSlippageBps: run.converter.maxSlippageBps, limits }), deployments)
   const expiry = expiryOperators({ primary: url, recovery: run.endpoints.solanaRecovery, genesis: solanaGenesis })
-  return try Effect.provide(solanaClaimed(run, network, facts, input, awards), Layer.mergeAll(conversion, expiry))
+  const schedule = try pacedSolana(url)
+  provide JsonRpcSchedule = schedule {
+    return try Effect.provide(solanaClaimed(run, network, facts, input, awards), Layer.mergeAll(conversion, expiry))
+  }
 }
 
 function unreachable(operation: string) {
