@@ -511,27 +511,28 @@ function recordPullRequestOutcomes(
   if (snapshot.pullRequestOutcomes !== undefined) {
     for (const pull of snapshot.pullRequestOutcomes) {
       if (!inMonth(pull.outcomeAt ?? pull.openedAt)) continue;
+      const state = pull.state.trim().toLowerCase();
       const modelKeys = [...new Set(pull.models.flatMap((identifier) => exactModelKey(identifier) ?? []))];
       const clientKeys = [...new Set(pull.clients.flatMap((client) => clientKey(client) ?? []))];
       sets.openedSources.add(pull.id);
-      if (pull.state === "merged") sets.mergedSources.add(pull.id);
-      else if (pull.state === "closed") sets.closedSources.add(pull.id);
+      if (state === "merged") sets.mergedSources.add(pull.id);
+      else if (state === "closed") sets.closedSources.add(pull.id);
       if (modelKeys.length > 0) {
         sets.openedWithModel.add(pull.id);
-        if (pull.state === "merged") {
+        if (state === "merged") {
           sets.mergedWithModel.add(pull.id);
           if (pull.signed) sets.mergedWithSignedRun.add(pull.id);
-        } else if (pull.state === "closed") {
+        } else if (state === "closed") {
           sets.closedWithModel.add(pull.id);
         }
       }
       for (const key of modelKeys) {
         const bucket = bucketOf(models, key, newModelBucket);
         bucket.openedPullRequests.add(pull.id);
-        if (pull.state === "merged") {
+        if (state === "merged") {
           bucket.mergedPullRequests.add(pull.id);
           if (pull.signed) bucket.signedPullRequests.add(pull.id);
-        } else if (pull.state === "closed") {
+        } else if (state === "closed") {
           bucket.closedPullRequests.add(pull.id);
         }
         if (pull.actorId) bucket.contributors.add(pull.actorId);
@@ -539,8 +540,8 @@ function recordPullRequestOutcomes(
       for (const client of clientKeys) {
         const bucket = bucketOf(clients, client, newClientBucket);
         bucket.openedPullRequests.add(pull.id);
-        if (pull.state === "merged") bucket.mergedPullRequests.add(pull.id);
-        else if (pull.state === "closed") bucket.closedPullRequests.add(pull.id);
+        if (state === "merged") bucket.mergedPullRequests.add(pull.id);
+        else if (state === "closed") bucket.closedPullRequests.add(pull.id);
         if (pull.actorId) bucket.contributors.add(pull.actorId);
       }
     }
