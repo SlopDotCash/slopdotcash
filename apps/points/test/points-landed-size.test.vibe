@@ -2,6 +2,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { settableClock } from "@repo/platform/testing/clock"
 import { systemGit } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
@@ -16,7 +17,7 @@ import { applySnapshots } from "../src/journal/snapshot.vibe"
 import { journalText } from "../src/kernels/records/canonical.ts"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { type LandedMergeSize, LandedSizes } from "../src/score/assemble/landed.vibe"
-import { acceptedReviewHistoryJson, repositoryRegistry, served } from "./support/catchup3-e1/world.ts"
+import { acceptedReviewHistoryJson, repositoryRegistry, served, withoutTraces } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
@@ -36,31 +37,30 @@ interface Case {
 }
 
 function row(mergedAt: number, world: Seeded, change: Partial<LandedMergeSize>): LandedMergeSize {
-  const pull = world.fake.world.pull(repository, world.pulls.stacked)
   return {
-    id: world.ids.stacked, number: world.pulls.stacked, head: pull.headSha, merge: landing, mergedAt: new Date(mergedAt).toISOString(),
+    id: world.ids.stacked, number: world.pulls.stacked, head: world.commits.linus, merge: landing, mergedAt: new Date(mergedAt).toISOString(),
     outcome: "sized", size: "large", reason: "It adds a whole new workflow.", rubric: "slop-landed-size:v1", model: "fixture", sizedAt: new Date(mergedAt + 3_600_000).toISOString(), digest: landedDigest,
     ...change,
   }
 }
 
-/** @throws {Error} */
-function prepared(mergedAt: number) {
-  const world = seeded()
-  const pulls = world.fake.world
-  const at = new Date(mergedAt).toISOString()
-  const pull = pulls.pull(repository, world.pulls.stacked)
-  const landed = pulls.addCommit(repository, { branch: "main", author: "linus", files: { "src/landed.ts": "landed\n" } })
-  Object.assign(pull, { mergedAt: at, closedAt: at, updatedAt: at, mergeCommit: landed })
-  reviewers.forEach((login, index) => {
-    pulls.addUser({ id: 200 + index, login })
-    pulls.addReview(repository, world.pulls.stacked, { author: login, state: "APPROVED", body: `Checked the new workflow against the ${index + 1}. failure path.`, submittedAt: new Date(mergedAt - (reviewers.length - index) * 60_000).toISOString() })
+effect function prepared(mergedAt: number) {
+  return try Effect.try(() => {
+    const world = seeded()
+    const pulls = world.fake.world
+    const at = new Date(mergedAt).toISOString()
+    const landed = pulls.addCommit(repository, { branch: "main", author: "linus", files: { "src/landed.ts": "landed\n" } })
+    Object.assign(pulls.pull(repository, world.pulls.stacked), { mergedAt: at, closedAt: at, updatedAt: at, mergeCommit: landed })
+    for (const [index, login] of reviewers.entries()) {
+      pulls.addUser({ id: 200 + index, login })
+      pulls.addReview(repository, world.pulls.stacked, { author: login, state: "APPROVED", body: `Checked the new workflow against failure path ${index + 1}.`, submittedAt: new Date(mergedAt - (reviewers.length - index) * 60_000).toISOString() })
+    }
+    return { world, landed }
   })
-  return { world, landed }
 }
 
 effect function githubDecision(world: Seeded, mergedAt: number) {
-  const pull = world.fake.world.pull(repository, world.pulls.stacked)
+  const pull = try Effect.try(() => world.fake.world.pull(repository, world.pulls.stacked))
   const record = {
     pullRequestNodeId: world.ids.stacked, repository, headSha: pull.headSha, occurredAt: new Date(mergedAt).toISOString(),
     rubricVersion: "slop-value-2026-11-01", model: { reported: "fixture" },
@@ -72,11 +72,11 @@ effect function githubDecision(world: Seeded, mergedAt: number) {
 }
 
 effect function scored({ mergedAt, rows = [], githubSize = false }: Case) {
-  const { world, landed } = try Effect.try(() => prepared(mergedAt))
-  const decision = githubSize ? try githubDecision(world, mergedAt) : missing
+  const { world, landed } = try prepared(mergedAt)
   const given = rows === "off" ? undefined : new Map(rows.map((change) => [world.ids.stacked, row(mergedAt, world, { merge: landed, ...change })] as const))
-  const outbound = outboundVia(served(world).fetcher)
-  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+  const outbound = outboundVia(withoutTraces(served(world).fetcher))
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world), settableClock(mergedAt + 3 * day).layer) {
+    const decision = githubSize ? try githubDecision(world, mergedAt) : missing
     return try scoped(effect {
       const fs = try FileSystem.FileSystem
       const directory = try fs.makeTempDirectoryScoped()
@@ -101,7 +101,7 @@ effect function scored({ mergedAt, rows = [], githubSize = false }: Case) {
       }
       const text = try fs.readFileString(output)
       const snapshot = try Effect.try(() => JSON.parse(text) as LeaderboardSnapshot)
-      try validatePublishable(snapshot, registry)
+      try validatePublishable(snapshot, registry, mergedAt + 3 * day)
       const events = snapshot.ledger.filter((event) => event.source.id === world.ids.stacked || event.actor.login !== "linus" && reviewers.includes(event.actor.login))
       const merge = events.filter((event) => event.category === "merged-pull-request")
       const coverage = snapshot.valueAssessmentCoverage?.find((entry) => entry.pullRequestId === world.ids.stacked)
@@ -165,16 +165,18 @@ describe(`A January merge is sized from what it landed (${rule})`, () => {
   it.live("a size that arrives later replaces the recorded 10 Points instead of adding to them", () => effect {
     const [before, after] = try Effect.all([scored({ mergedAt: january, rows: [] }), scored({ mergedAt: january, rows: [{}] })], { concurrency: 2 })
     const recordedAt = new Date(january + 3 * day).toISOString()
-    const opening = `${journalText({ schemaVersion: "1", ruleVersion: "points-v1", generatedAt: new Date(january - 30 * day).toISOString(), coverage: [], revisions: [] })}\n`
+    const opening = `${journalText({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: new Date(january - 30 * day).toISOString(), coverage: [], revisions: [] })}\n`
     const totals = (runs: ReadonlyArray<typeof before>) => effect {
       const store = try openStore(opening, null, [])
       for (const { text, registry } of runs) try applySnapshots(store, repositoriesOf(registry, {}), try readSnapshots([text], registry), recordedAt)
       const latest = new Map(store.revisions.map((revision) => [revision.award.key, revision.award] as const))
-      return [...latest.values()].filter((award) => award.sourceId === before.source && award.category === "accepted-pull-request").map((award) => award.amount)
+      return [...latest.values()].filter((award) => award.sourceId === before.source).map((award) => [award.category, award.amount])
     }
+    provide webCrypto {
     const journal = [try totals([before]), try totals([before, after])]
     const direct = try totals([after])
-    try same({ journal, direct }, { journal: [[10], [90]], direct: [90] })
+    try same({ journal, direct }, { journal: [[["merged-pull-request", 10]], [["merged-pull-request", 90]]], direct: [["merged-pull-request", 90]] })
+    }
   })
 })
 
