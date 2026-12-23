@@ -585,7 +585,7 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
     (event) => event.actor.id,
   );
   const runsByActor = grouped(runs, (run) => run.attribution.actor?.id);
-  const paymentView = snapshot.paymentReviewBasis !== undefined && cycleId >= paymentBasisFromCycle && project.reward.kind === "monthly-pool" ? paymentViewOf(request) : undefined;
+  const paymentView = snapshot.paymentReviewBasis !== undefined && cycleId >= paymentBasisFromCycle && project.reward.kind.trim().toLowerCase() === "monthly-pool" ? paymentViewOf(request) : undefined;
   const actors = new Map<string, GitHubActor>(ledger.map((event) => [event.actor.id, event.actor]));
   for (const leader of paymentView?.leaders ?? []) actors.set(leader.actor.id, leader.actor);
   const deductions = penaltyDeductions(registryOf(registry), ledger, (snapshot.penalties ?? []).filter(standing)).byActor;
