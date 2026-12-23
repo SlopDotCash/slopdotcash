@@ -48,7 +48,7 @@ export const amountOf = (pot: PrizePot, minor: string | bigint) => {
   return token === undefined || token.stablecoin ? formatAssetAmount(BigInt(minor), { network: pot.network, assetAddress: pot.token, assetDecimals: decimalsOf(pot) }) : `${formatBaseUnits({ value: BigInt(minor), decimals: token.decimals })} ${token.symbol}`;
 };
 
-export const ruleText = (pot: PrizePot) => (pot.rule === "split" ? "Split by merged work" : "Sponsor picks winners");
+export const ruleText = (pot: PrizePot) => (pot.rule === "split" ? "Split by merged work" : pot.rule === "picks" ? "Sponsor picks winners" : "How winners are chosen is unknown");
 
 export const windowText = (pot: PrizePot, now: number) => (now < pot.windowEnd ? `Open until ${dateOf(pot.windowEnd)}` : "Window closed");
 
