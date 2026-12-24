@@ -142,8 +142,8 @@ export effect function sizeOfLanded(change: LandedChange) {
   const calls: CallRecord[] = []
   const notes: string[] = []
   const reads = try Effect.forEach(parts, (part, index) => partNotes(change, part.map(({ file }) => file), index, parts.length), { concurrency: 4 })
+  for (const read of reads) calls.push(...read.calls)
   for (const read of reads) {
-    calls.push(...read.calls)
     if (read.verdict === undefined) return try answer(change, calls, parts.length, { outcome: "retry", size: "", reason: "A part of the change could not be read." })
     notes.push(JSON.stringify(read.verdict))
   }
