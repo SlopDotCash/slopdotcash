@@ -259,10 +259,13 @@ export function isEpicIssue(title: string, labels: string[]): boolean {
 
 /** @throws {never} */
 export function isContributorReadyLabel(normalized: string): boolean {
-  return normalized === "bug-confirmed" || normalized === "demo-blocker" || normalized === "good first issue"
-    || normalized === "help wanted" || normalized === "launch-qa" || normalized === "mission-ready"
+  return normalized === "bug-confirmed" || normalized === "bug confirmed" || normalized === "demo-blocker"
+    || normalized === "demo blocker" || normalized === "good first issue" || normalized === "good-first-issue"
+    || normalized === "help wanted" || normalized === "help-wanted" || normalized === "launch-qa"
+    || normalized === "launch qa" || normalized === "mission-ready" || normalized === "mission ready"
     || normalized === "needs-review" || normalized === "needs testing" || normalized === "p0" || normalized === "p1"
-    || normalized === "p2" || normalized === "priority: high" || normalized === "triage-reviewed";
+    || normalized === "p2" || normalized === "priority: high" || normalized === "triage-reviewed"
+    || normalized === "triage reviewed";
 }
 
 /** @throws {never} */
