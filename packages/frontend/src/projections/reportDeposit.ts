@@ -39,9 +39,10 @@ const baseUnitsPattern = /^[1-9][0-9]{0,38}$/u;
 export function reportDepositStatus(value: unknown): ReportDepositStatus | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const { state, amount, payPath } = value as Record<string, unknown>;
-  if (typeof state !== "string" || !Object.hasOwn(statusText, state)) return null;
+  const key = typeof state === "string" ? state.trim().toLowerCase().replaceAll(/[\s-]+/gu, "_") : "";
+  if (!Object.hasOwn(statusText, key)) return null;
   return {
-    state: state as ReportDepositState,
+    state: key as ReportDepositState,
     amountText: typeof amount === "string" && baseUnitsPattern.test(amount) ? `${formatBaseUnits({ value: BigInt(amount), decimals: slopDecimals })} SLOP` : null,
     payPath: typeof payPath === "string" && payPathPattern.test(payPath) ? payPath : null,
   };
@@ -54,5 +55,6 @@ export function reportDepositPathCase(payPath: string): string | null {
 
 /** @throws {never} */
 export function reportDepositStatusText(status: ReportDepositStatus): string {
-  return status.state === "needed" && status.amountText ? `${statusText.needed}: ${status.amountText}` : statusText[status.state];
+  const key = status.state.trim().toLowerCase().replaceAll(/[\s-]+/gu, "_") as ReportDepositState;
+  return key === "needed" && status.amountText ? `${statusText.needed}: ${status.amountText}` : statusText[key];
 }
