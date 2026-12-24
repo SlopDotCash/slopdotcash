@@ -45,7 +45,7 @@ function reminderInput({ record, view, capMinor, to, nowMs }: CycleFacts): Remin
   const monthlyPool = (record?.kind ?? (view?.kind === "external-prize-share" ? "external-prize-share" : "monthly-pool")) === "monthly-pool";
   const lifecycle: ReminderLifecycle = record ? lifecycles[record.state] : view?.cycle.status === "live" ? "LiveCycle" : "InReview";
   const cap = record ? (parseBaseUnits(record.reward.capMinor) ?? 0n) : capMinor;
-  return { monthlyPool, settled: (record?.settledAt ?? null) !== null, lifecycle, msSinceClose: nowMs - Date.parse(to), capPositive: cap > 0n };
+  return { monthlyPool, settled: (record?.settledAt ?? "").trim() !== "", lifecycle, msSinceClose: nowMs - Date.parse(to), capPositive: cap > 0n };
 }
 
 /** @throws {never} */
@@ -60,7 +60,8 @@ export function payDayMs(period: Period): number | undefined {
 
 function paymentDescription(facts: CycleFacts): string {
   const { monthlyPool, lifecycle, capPositive } = reminderInput(facts);
-  const settledAt = facts.record?.settledAt ?? null;
+  const recordedSettledAt = facts.record?.settledAt ?? null;
+  const settledAt = recordedSettledAt !== null && recordedSettledAt.trim() !== "" ? recordedSettledAt : null;
   const settlement: PaymentSettlement = facts.record === undefined ? "SettlementUnknown" : settledAt === null ? "SettlementOpen" : "SettlementRecorded";
   const payDay = payDayMs(facts.period);
   const stage = paymentStage({ monthlyPool, payDayKnown: payDay !== undefined, settlement, lifecycle, msSincePayDay: payDay === undefined ? 0 : facts.nowMs - payDay, capPositive });
