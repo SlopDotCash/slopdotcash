@@ -33,17 +33,19 @@ const templateSourcePattern = /^skills\/project-(contributor|reviewer)-template$
 
 /** @throws {never} */
 export function isInstallClient(value: string): value is InstallClient {
-  return installClients.some((client) => client === value);
+  const recorded = value.trim().toLowerCase();
+  return installClients.some((client) => client === recorded);
 }
 
 /** @throws {never} */
 export function renderInstallGuide({ artifactOrigin, client, skillName, skillRepositoryPath }: GuideRequest): InstallGuide {
-  if (!isInstallClient(client)) return { kind: "refused", message: "client must be codex, claude-code, cursor, hermes, or manual" };
+  const recordedClient = client.trim().toLowerCase();
+  if (!isInstallClient(recordedClient)) return { kind: "refused", message: "client must be codex, claude-code, cursor, hermes, or manual" };
   if (!skillPattern.test(skillName)) return { kind: "refused", message: "skill name is invalid" };
   if (skillRepositoryPath !== `skills/${skillName}` && !templateSourcePattern.test(skillRepositoryPath))
     return { kind: "refused", message: "skill source path must match its name" };
   if (!originPattern.test(artifactOrigin)) return { kind: "refused", message: "artifact origin must be a canonical slop.cash project URL" };
-  const { skillsRoot, clientName } = clientConfig[client];
+  const { skillsRoot, clientName } = clientConfig[recordedClient];
   const command = createInstallCommand({ artifactOrigin, skillsRoot, skillName, skillRepositoryPath, authority: productionAuthority });
   if (command.kind === "refused") return command;
   return {
