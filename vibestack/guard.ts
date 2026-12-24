@@ -117,7 +117,8 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
   exec: { options: true, values: new Set(), letters: "a" },
-  ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
+  time: { options: true, values: new Set(["--format", "--forma", "--form", "--for", "--fo", "--f", "--output", "--outpu", "--outp", "--out", "--ou", "--o"]), letters: "fo" },
+  ...Object.fromEntries(["command", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
 
@@ -132,18 +133,159 @@ const takesValue = (option: string, { values, letters }: { values: Set<string>; 
   return first !== -1 && first === option.length - 2;
 };
 
+const anviLiteral = (target: string | undefined): boolean =>
+  !!target && !/[$`*?{}[\]]/.test(target) && !/^~[^/]/.test(target) && target !== "-" && !/^\/(?:dev\/(?:null|stdout|stderr|tty|fd\/\d+)|proc\/self\/fd\/\d+)$/.test(target);
+
+const anviCounted = (target: string | undefined): string | undefined => {
+  if (anviLiteral(target)) return target;
+  if (target === undefined || /^~[^/]/.test(target) || /^[a-z][a-z0-9+.-]*:\/\//i.test(target) || /^\/(?:dev|proc)(?:\/|$)/.test(target)) return undefined;
+  const at = target.search(/[$`*?{}[\]]/);
+  if (at === -1) return undefined;
+  const slash = target.lastIndexOf("/", at);
+  if (slash === -1) return undefined;
+  const dir = target.slice(0, slash) || "/";
+  return anviLiteral(dir) ? dir : undefined;
+};
+
+function timeRun(words: string[]): { target?: string; at: number; stopped: boolean } {
+  let target: string | undefined;
+  let at = 1;
+  for (; at < words.length; at++) {
+    const word = words[at]!;
+    if (/^[A-Za-z_]\w*=/.test(word)) continue;
+    if (!word.startsWith("-") || word === "-") break;
+    if (word === "--") { at++; break; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const matches = ["append", "format", "output", "portability", "verbose", "help", "version"].filter((option) => option.startsWith(name));
+      if (matches.length !== 1) continue;
+      const option = matches[0]!;
+      if (option === "help" || option === "version") return { at: words.length, stopped: true };
+      if (option === "format" || option === "output") {
+        const value = eq === -1 ? words[++at] : word.slice(eq + 1);
+        if (value === undefined) return { at: words.length, stopped: true };
+        if (option === "output") target = value;
+      }
+      continue;
+    }
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter !== "f" && letter !== "o") continue;
+      const rest = word.slice(j + 1);
+      const value = rest ? rest.replace(/^=/, "") : words[++at];
+      if (value === undefined) return { at: words.length, stopped: true };
+      if (letter === "o") target = value;
+      break;
+    }
+  }
+  const counted = anviCounted(target);
+  return { target: counted ? counted.replace(/^~(?=$|\/)/, os.homedir()) : undefined, at, stopped: false };
+}
+
+const splitStringWords = (value: string): string[] => {
+  const inner: string[] = [];
+  let current = "", quote = "";
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (quote) { if (c === quote) quote = ""; else current += c; }
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === "\\" && i + 1 < value.length) current += value[++i];
+    else if (/\s/.test(c)) { if (current) inner.push(current); current = ""; }
+    else current += c;
+  }
+  if (current) inner.push(current);
+  return inner;
+};
+
+function frontTimeWrites(words: string[]): string[] {
+  const targets: string[] = [];
+  let at = 0;
+  for (;;) {
+    if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
+    const name = path.basename(words[at] ?? "");
+    const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name]! : undefined;
+    if (!wrapper) break;
+    if (name === "env") {
+      let split: string | undefined, splitAt = -1;
+      for (let i = at + 1; i < words.length; i++) {
+        const word = words[i]!;
+        if (/^[A-Za-z_]\w*=/.test(word)) continue;
+        if (!word.startsWith("-") || word === "-" || word === "--") break;
+        const attached = /^--split-string=(.+)$/.exec(word)?.[1];
+        if (attached !== undefined) { split = attached; splitAt = i + 1; break; }
+        if (word === "--split-string") { split = words[i + 1]; splitAt = i + 2; break; }
+        if (/^-[^-]/.test(word)) {
+          let done = false;
+          for (let j = 1; j < word.length; j++) {
+            if (word[j] === "S") { split = j + 1 < word.length ? word.slice(j + 1) : words[i + 1]; splitAt = j + 1 < word.length ? i + 1 : i + 2; done = true; break; }
+            if (word[j] === "u" || word[j] === "C") { done = true; break; }
+          }
+          if (done) break;
+        }
+        if (takesValue(word, wrapper)) i++;
+      }
+      if (split !== undefined) return frontTimeWrites([...words.slice(0, at), ...splitStringWords(split), ...words.slice(splitAt)]);
+    }
+    if (name === "time") {
+      const run = timeRun(words.slice(at));
+      if (run.stopped || !words[at + run.at]) break;
+      if (run.target) targets.push(run.target);
+      at += run.at;
+      continue;
+    }
+    let lookup = false;
+    for (at++; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (!wrapper.options || !word.startsWith("-")) break;
+      if (word === "--") { at++; break; }
+      if (name === "command" && /^-[a-zA-Z]*[vV]/.test(word)) { lookup = true; break; }
+      if (takesValue(word, wrapper)) at++;
+    }
+    if (lookup) break;
+  }
+  return targets;
+}
+
 /** A simple command as it runs: leading assignments, wrappers such as `sudo`, `/usr/bin/env` and `time -p`, and keywords such as `then` taken off, and a path verb (`/bin/rm`) by its name. */
 export function simple(words: string[]): string[] {
   let at = 0;
   for (;;) {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
-    const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
+    const name = path.basename(words[at] ?? "");
+    const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name]! : undefined;
     if (!wrapper) break;
     for (at++; at < words.length; at++) {
       const word = words[at]!;
       if (/^[A-Za-z_]\w*=/.test(word)) continue;
       if (!wrapper.options || !word.startsWith("-")) break;
       if (word === "--") { at++; break; }
+      if (name === "command" && /^-[a-zA-Z]*[vV]/.test(word)) return [];
+      if (name === "time" && /^--(?:h|he|hel|help|vers|versi|versio|version)(?:=|$)/.test(word)) return [];
+      if ((name === "sudo" || name === "env" || name === "nice" || name === "nohup") && /^--(?:help|version)(?:=|$)/.test(word)) return [];
+      if (name === "sudo" && /^--list(?:=|$)/.test(word)) return [];
+      if (name === "env") {
+        let split: string | undefined, splitAt = -1;
+        const attached = /^--split-string=(.+)$/.exec(word)?.[1];
+        if (attached !== undefined) { split = attached; splitAt = at + 1; }
+        else if (word === "--split-string") { split = words[at + 1]; splitAt = at + 2; }
+        else if (/^-[^-]/.test(word)) {
+          for (let i = 1; i < word.length; i++) {
+            if (word[i] === "C") break;
+            if (word[i] === "S") { split = i + 1 < word.length ? word.slice(i + 1) : words[at + 1]; splitAt = i + 1 < word.length ? at + 1 : at + 2; break; }
+            if (word[i] === "u") break;
+          }
+        }
+        if (split !== undefined) return simple([...splitStringWords(split), ...words.slice(splitAt)]);
+      }
+      if (name === "sudo" && /^-[^-]/.test(word)) {
+        for (let i = 1; i < word.length; i++) {
+          const letter = word[i]!;
+          if (letter === "h" || letter === "V" || letter === "l") return [];
+          if ("ugpCUrtD".includes(letter)) break;
+        }
+      }
       if (takesValue(word, wrapper)) at++;
     }
   }
@@ -171,6 +313,7 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
+    writes.push(...frontTimeWrites(words));
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
     if (words[0] === "cd") {
@@ -273,11 +416,738 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface AnviSpec {
+  out: string[];
+  short: string;
+  values: string[];
+  valueShorts: string;
+}
+
+const ANVI: Record<string, AnviSpec> = Object.assign(Object.create(null), {
+  "anvi-analyze-synteny": {"out":["--output-file"],"short":"o","values":["--annotation-source","--genome-names","--genomes-storage","--ngram-source","--ngram-window-range","--pan-db"],"valueShorts":"Ggnp"},
+  "anvi-compute-functional-enrichment-across-genomes": {"out":["--functional-occurrence-table-output","--output-file"],"short":"Fo","values":["--annotation-source","--external-genomes","--genomes-storage","--groups-txt","--internal-genomes","--qlambda"],"valueShorts":"Gegi"},
+  "anvi-compute-functional-enrichment-in-pan": {"out":["--functional-occurrence-table-output","--output-file"],"short":"Fo","values":["--annotation-source","--category-variable","--genomes-storage","--pan-db","--qlambda"],"valueShorts":"gp"},
+  "anvi-compute-gene-cluster-homogeneity": {"out":["--output-file"],"short":"o","values":["--bin-id","--collection-name","--gene-cluster-id","--gene-cluster-ids-file","--genomes-storage","--num-threads","--pan-db"],"valueShorts":"CTbgp"},
+  "anvi-compute-genome-similarity": {"out":["--log-file","--output-dir"],"short":"o","values":["--distance","--external-genomes","--fasta-text-file","--fastani-kmer-size","--fragment-length","--internal-genomes","--kmer-size","--linkage","--min-alignment-fraction","--min-full-percent-identity","--min-num-fragments","--num-threads","--pan-db","--scale","--significant-alignment-length"],"valueShorts":"Tefip"},
+  "anvi-compute-metabolic-enrichment": {"out":["--output-file"],"short":"o","values":["--groups-txt","--module-completion-threshold","--modules-txt","--qlambda","--sample-header"],"valueShorts":"GM"},
+  "anvi-compute-rarefaction-curves": {"out":["--output-file-prefix"],"short":"O","values":["--iterations","--pan-or-pan-graph-db"],"valueShorts":"p"},
+  "anvi-compute-trnaseq-functional-affinity": {"out":["--output-file"],"short":"o","values":["--bin-id","--bin-ids-file","--codon-distance-metric","--codon-linkage-method","--collection-name","--contigs-db","--exclude-amino-acids","--exclude-codons","--external-genomes","--function-accessions","--function-min-total-codons","--gene-caller-ids","--gene-min-total-codons","--get-default-decoding-weights","--internal-genomes","--plot-affinity-file","--plot-sample-tree-file","--profile-db","--sample-distance-metric","--sample-linkage-method","--sample-order","--seeds-specific-txt","--select-samples-txt","--trnaseq-contigs-db"],"valueShorts":"BCbceipstw"},
+  "anvi-dereplicate-genomes": {"out":["--log-file","--output-dir"],"short":"o","values":["--ani-dir","--external-genomes","--fasta-text-file","--fastani-kmer-size","--fragment-length","--internal-genomes","--kmer-size","--mash-dir","--min-alignment-fraction","--min-fraction","--min-full-percent-identity","--num-threads","--scale","--significant-alignment-length"],"valueShorts":"Tefi"},
+  "anvi-display-contigs-stats": {"out":["--output-file"],"short":"o","values":["--browser-path","--ip-address","--port-number"],"valueShorts":"IP"},
+  "anvi-draw-kegg-pathways": {"out":["--output-dir"],"short":"o","values":["--compound-bar-accession-aggregation","--compound-bar-group-summary","--compound-bar-individual-value-limits","--compound-bar-sample-summary","--compound-border-accession-aggregation","--compound-border-colormap","--compound-border-element-normalization","--compound-border-group-summary","--compound-border-individual-colormap","--compound-border-individual-value-center","--compound-border-individual-value-limits","--compound-border-sample-summary","--compound-border-value-center","--compound-border-value-colors","--compound-border-value-limits","--compound-border-value-period","--compound-border-value-type","--compound-element-normalization","--compound-group-summary","--compound-individual-colormap","--compound-individual-value-center","--compound-individual-value-limits","--compound-sample-summary","--compound-value-center","--compound-value-colors","--compound-value-limits","--compound-value-period","--compound-value-type","--contigs-dbs","--genomes-storage","--groups-txt","--kegg-dir","--pan-db","--reaction-bar-gene-aggregation","--reaction-bar-group-summary","--reaction-bar-individual-value-limits","--reaction-border-group-summary","--reaction-border-individual-colormap","--reaction-border-individual-value-center","--reaction-border-individual-value-limits","--reaction-border-sample-summary","--reaction-border-value-center","--reaction-border-value-colors","--reaction-border-value-limits","--reaction-border-value-period","--reaction-border-value-type","--reaction-network-json"],"valueShorts":"Ggp"},
+  "anvi-estimate-genome-completeness": {"out":["--output-file"],"short":"o","values":["--collection-name","--contigs-db","--external-genomes","--internal-genomes","--profile-db"],"valueShorts":"Cceip"},
+  "anvi-estimate-metabolism": {"out":["--output-file-prefix"],"short":"O","values":["--bin-id","--bin-ids-file","--collection-name","--contigs-db","--custom-output-headers","--enzymes-txt","--estimate-from-json","--external-genomes","--genomes-storage","--get-raw-data-as-json","--internal-genomes","--kegg-data-dir","--module-completion-threshold","--module-specific-matrices","--num-population-estimator-statistic","--output-modes","--pan-db","--profile-db","--user-modules"],"valueShorts":"BCbcegipu"},
+  "anvi-estimate-scg-taxonomy": {"out":["--output-file","--output-file-prefix","--per-scg-output-file"],"short":"Oo","values":["--collection-name","--contigs-db","--external-genomes","--metagenomes","--num-threads","--profile-db","--report-scg-frequencies","--report-scg-sequences-file-prefix","--scg-name-for-metagenome-mode","--scgs-taxonomy-data-dir","--taxonomic-level","--tree-output-level"],"valueShorts":"CMSTcep"},
+  "anvi-estimate-trna-taxonomy": {"out":["--output-file","--output-file-prefix","--per-anticodon-output-file"],"short":"Oo","values":["--anticodon-for-metagenome-mode","--collection-name","--contigs-db","--dna-sequence","--max-num-target-sequences","--metagenomes","--num-threads","--profile-db","--report-anticodon-frequencies","--taxonomic-level","--tree-output-level","--trna-taxonomy-data-dir"],"valueShorts":"CMSTcp"},
+  "anvi-experimental-organization": {"out":["--output-file"],"short":"o","values":["--contigs-db","--distance","--export-merged-matrix","--input-directory","--linkage","--name","--profile-db"],"valueShorts":"Ncip"},
+  "anvi-export-collection": {"out":["--output-file-prefix"],"short":"O","values":["--collection-name","--pan-or-profile-db"],"valueShorts":"Cp"},
+  "anvi-export-contigs": {"out":["--output-file"],"short":"o","values":["--contigs-db","--contigs-of-interest","--genes-of-interest"],"valueShorts":"c"},
+  "anvi-export-functions": {"out":["--output-file"],"short":"o","values":["--annotation-sources","--contigs-db","--genes-of-interest"],"valueShorts":"c"},
+  "anvi-export-gene-calls": {"out":["--output-file"],"short":"o","values":["--contigs-db","--gene-caller"],"valueShorts":"c"},
+  "anvi-export-gene-clusters": {"out":["--output-file"],"short":"o","values":["--pan-db"],"valueShorts":"p"},
+  "anvi-export-gene-coverage-and-detection": {"out":["--output-file-prefix"],"short":"O","values":["--contigs-db","--gene-caller-id","--genes-of-interest","--profile-db"],"valueShorts":"cp"},
+  "anvi-export-items-order": {"out":["--output-file"],"short":"o","values":["--db-path","--name"],"valueShorts":"p"},
+  "anvi-export-locus": {"out":["--output-dir","--output-file-prefix"],"short":"Oo","values":["--annotation-sources","--contigs-db","--delimiter","--gene-caller-ids","--hmm-sources","--num-genes","--search-term"],"valueShorts":"cns"},
+  "anvi-export-misc-data": {"out":["--output-file"],"short":"o","values":["--contigs-db","--pan-or-profile-db","--target-data-group","--target-data-table"],"valueShorts":"Dcpt"},
+  "anvi-export-pan-subgraph": {"out":["--output-dir"],"short":"o","values":["--component-id","--external-genomes","--graph-nodes","--pan-graph-db","--region-id"],"valueShorts":"ep"},
+  "anvi-export-splits-and-coverages": {"out":["--output-dir","--output-file-prefix"],"short":"Oo","values":["--contigs-db","--profile-db"],"valueShorts":"cp"},
+  "anvi-export-splits-taxonomy": {"out":["--output-file"],"short":"o","values":["--contigs-db"],"valueShorts":"c"},
+  "anvi-export-state": {"out":["--output-file"],"short":"o","values":["--pan-or-profile-db","--state"],"valueShorts":"ps"},
+  "anvi-export-structures": {"out":["--output-dir"],"short":"o","values":["--gene-caller-ids","--genes-of-interest","--structure-db"],"valueShorts":"s"},
+  "anvi-export-table": {"out":["--output-file"],"short":"o","values":["--columns","--fields","--index","--table","--values"],"valueShorts":"f"},
+  "anvi-gen-contigs-database": {"out":["--output-db-path"],"short":"o","values":["--contigs-fasta","--db-variant","--description","--external-gene-calls","--full-gene-calling-report","--kmer-size","--num-threads","--prodigal-translation-table","--project-name","--split-length"],"valueShorts":"KLTfn"},
+  "anvi-gen-fixation-index-matrix": {"out":["--output-file"],"short":"o","values":["--bin-id","--collection-name","--contigs-db","--engine","--gene-caller-ids","--genes-of-interest","--min-coverage-in-each-sample","--profile-db","--samples-of-interest","--splits-of-interest","--structure-db","--variability-profile"],"valueShorts":"CVbcps"},
+  "anvi-gen-function-matrix": {"out":["--output-file-prefix"],"short":"O","values":["--annotation-source","--external-genomes","--gene-caller","--genomes-storage","--groups-txt","--internal-genomes","--min-occurrence","--num-population-estimator-statistic"],"valueShorts":"Gegi"},
+  "anvi-gen-gene-consensus-sequences": {"out":["--output-file"],"short":"o","values":["--contigs-db","--engine","--gene-caller-ids","--genes-of-interest","--profile-db","--samples-of-interest"],"valueShorts":"cp"},
+  "anvi-gen-genomes-storage": {"out":["--output-file"],"short":"o","values":["--external-genomes","--gene-caller","--internal-genomes"],"valueShorts":"ei"},
+  "anvi-gen-hmm-hits-matrix": {"out":["--output-file"],"short":"o","values":["--external-genomes","--hmm-source","--internal-genomes"],"valueShorts":"ei"},
+  "anvi-gen-pan-representative": {"out":["--output-file"],"short":"o","values":["--description","--external-genomes","--gap-size","--genomes-storage","--max-num-contigs","--pan-db","--project-name","--representative"],"valueShorts":"egnp"},
+  "anvi-gen-phylogenomic-tree": {"out":["--output-file"],"short":"o","values":["--fasta-file","--program"],"valueShorts":"f"},
+  "anvi-gen-structure-database": {"out":["--output-db-path"],"short":"o","values":["--contigs-db","--deviation","--dump-dir","--external-structures","--gene-caller-ids","--gene-cluster-ids","--gene-clusters-of-interest","--genes-of-interest","--genomes-storage","--modeller-executable","--num-recycle","--num-threads","--pan-db","--percent-cutoff","--write-buffer-size","--write-buffer-size-per-thread"],"valueShorts":"Tcdgp"},
+  "anvi-gen-variability-network": {"out":["--output-file"],"short":"o","values":["--edge-variable","--input-file","--max-num-unique-positions"],"valueShorts":"in"},
+  "anvi-gen-variability-profile": {"out":["--output-file"],"short":"o","values":["--bin-id","--collection-name","--contigs-db","--engine","--gene-caller-ids","--genes-of-interest","--max-departure-from-consensus","--max-departure-from-reference","--min-coverage-in-each-sample","--min-departure-from-consensus","--min-departure-from-reference","--min-occurrence","--num-positions-from-each-split","--profile-db","--samples-of-interest","--splits-of-interest","--structure-db"],"valueShorts":"Cabcjprsxz"},
+  "anvi-get-aa-counts": {"out":["--output-file"],"short":"o","values":["--bin-ids-file","--collection-name","--contigs-db","--contigs-of-interest","--gene-caller-ids","--profile-db"],"valueShorts":"BCcp"},
+  "anvi-get-codon-frequencies": {"out":["--function-table-output","--gene-table-output","--output-file"],"short":"o","values":["--bin-id","--collection-name","--contigs-db","--encodings-txt","--exclude-amino-acids","--external-genomes","--function-accessions","--function-min-codons","--function-names","--function-sources","--gene-caller-ids","--gene-min-codons","--include-amino-acids","--internal-genomes","--min-codon-filter","--pansequence-min-amino-acids","--profile-db","--select-functions-txt","--sequence-min-amino-acids"],"valueShorts":"Cbceip"},
+  "anvi-get-codon-usage-bias": {"out":["--output-file"],"short":"o","values":["--bin-id","--collection-name","--contigs-db","--external-genomes","--function-accessions","--function-names","--function-sources","--gene-caller-ids","--gene-min-codons","--include-amino-acids","--internal-genomes","--profile-db","--query-min-analyzed-codons","--reference-exclude-amino-acid-count","--reference-gene-caller-ids","--sequence-min-amino-acids"],"valueShorts":"Cbceip"},
+  "anvi-get-metabolic-model-file": {"out":["--output-file"],"short":"o","values":["--contigs-db","--genomes-storage","--pan-db"],"valueShorts":"cgp"},
+  "anvi-get-pn-ps-ratio": {"out":["--output-dir"],"short":"o","values":["--comparison","--contigs-db","--min-coverage","--min-departure-from-consensus","--min-departure-from-reference","--minimum-num-variants","--variability-profile"],"valueShorts":"Vcijmrx"},
+  "anvi-get-sequences-for-function-hits": {"out":["--output-file"],"short":"o","values":["--accession-ids","--annotation-source","--bin-id","--bin-ids-file","--collection-name","--contigs-db","--defline-format","--external-genomes","--internal-genomes","--profile-db"],"valueShorts":"BCbceip"},
+  "anvi-get-sequences-for-gene-calls": {"out":["--output-file"],"short":"o","values":["--annotation-source","--contigs-db","--defline-format","--delimiter","--external-gene-calls","--flank-length","--gene-caller-ids","--genome-names","--genomes-storage","--wrap"],"valueShorts":"Gcg"},
+  "anvi-get-sequences-for-gene-clusters": {"out":["--output-file","--output-file-prefix"],"short":"Oo","values":["--add-into-items-additional-data-table","--align-with","--bin-id","--collection-name","--gene-cluster-id","--gene-cluster-ids-file","--genomes-storage","--max-combined-homogeneity-index","--max-functional-homogeneity-index","--max-geometric-homogeneity-index","--max-num-gene-clusters-missing-from-genome","--max-num-genes-from-each-genome","--max-num-genomes-gene-cluster-occurs","--min-combined-homogeneity-index","--min-functional-homogeneity-index","--min-geometric-homogeneity-index","--min-num-genes-from-each-genome","--min-num-genomes-gene-cluster-occurs","--pan-db","--partition-file","--separator"],"valueShorts":"Cbgp"},
+  "anvi-get-sequences-for-hmm-hits": {"out":["--output-file"],"short":"o","values":["--align-with","--bin-id","--bin-ids-file","--collection-name","--contigs-db","--defline-format","--external-genomes","--gene-names","--hmm-sources","--ignore-genes-longer-than","--internal-genomes","--max-num-genes-missing-from-bin","--min-num-bins-gene-occurs","--partition-file","--profile-db","--separator"],"valueShorts":"BCbceip"},
+  "anvi-get-short-reads-from-bam": {"out":["--output-file","--output-file-prefix"],"short":"Oo","values":["--bin-id","--bin-ids-file","--collection-name","--contigs-db","--fetch-filter","--profile-db","--target-contig","--target-region-end","--target-region-start"],"valueShorts":"BCbcp"},
+  "anvi-get-short-reads-mapping-to-a-gene": {"out":["--output-file-prefix"],"short":"O","values":["--contigs-db","--gene-caller-id","--genes-of-interest","--input-files","--leeway"],"valueShorts":"ci"},
+  "anvi-get-split-coverages": {"out":["--output-file"],"short":"o","values":["--bin-id","--collection-name","--contig-name","--contigs-db","--flank-length","--gene-caller-id","--profile-db","--split-name"],"valueShorts":"Cbcp"},
+  "anvi-get-tlen-dist-from-bam": {"out":["--output-file"],"short":"o","values":[],"valueShorts":""},
+  "anvi-init-bam": {"out":["--output-file"],"short":"o","values":["--num-threads"],"valueShorts":"T"},
+  "anvi-matrix-to-newick": {"out":["--output-file"],"short":"o","values":["--distance","--distance-matrix","--linkage"],"valueShorts":""},
+  "anvi-mcg-classifier": {"out":["--output-file-prefix"],"short":"O","values":["--bin-id","--bin-ids-file","--collection-name","--contigs-db","--exclude-samples","--include-samples","--outliers-threshold","--profile-db"],"valueShorts":"BCbcp"},
+  "anvi-merge": {"out":["--output-dir"],"short":"o","values":["--contigs-db","--description","--distance","--linkage","--sample-name"],"valueShorts":"Sc"},
+  "anvi-merge-trnaseq": {"out":["--nonspecific-output","--output-dir"],"short":"on","values":["--description","--distance","--feature-threshold","--linkage","--max-reported-trna-seeds","--min-indel-fraction","--min-third-fourth-nt","--min-variation","--num-threads","--preferred-treatment","--project-name"],"valueShorts":"T"},
+  "anvi-oligotype-linkmers": {"out":["--output-dir"],"short":"o","values":["--input-file"],"valueShorts":"i"},
+  "anvi-pan-genome": {"out":["--output-file"],"short":"o","values":["--align-with","--description","--distance","--gene-clusters-txt","--genome-names","--genomes-storage","--intermediate-data-dir","--linkage","--num-threads","--project-name"],"valueShorts":"GTgn"},
+  "anvi-pan-genome-graph": {"out":["--output-file"],"short":"o","values":["--component","--description","--diamond-search-results","--external-genomes","--fusion-seed","--fusion-top-bucket-k","--gene-cluster-grouping-threshold","--genome-names","--genomes-storage","--grouping-compression","--import-values","--load-state","--locality-window","--max-edge-length-filter","--min-contig-chain","--min-ranking-score","--orientation-demotion-strategy","--pan-db","--project-name","--ranking-mean","--tables-dir"],"valueShorts":"Gdegnp"},
+  "anvi-plot-trnaseq": {"out":["--output-dir"],"short":"o","values":["--contigs-db","--modifications-txt","--seeds-specific-txt"],"valueShorts":"cms"},
+  "anvi-predict-metabolic-exchanges": {"out":["--output-file-prefix"],"short":"O","values":["--contigs-db-1","--contigs-db-2","--custom-equivalent-compounds-file","--exclude-pathway-maps","--external-genomes","--genome-pairs-txt","--include-pathway-maps","--kegg-data-dir","--max-reactions-for-pathway-map-walk","--maximum-gaps","--modelseed-data-dir","--num-parallel-processes","--num-threads"],"valueShorts":"PTe"},
+  "anvi-profile": {"out":["--output-dir"],"short":"o","values":["--contigs-db","--contigs-of-interest","--description","--distance","--fetch-filter","--input-file","--linkage","--max-contig-length","--min-contig-length","--min-coverage-for-variability","--min-percent-identity","--num-threads","--queue-size","--sample-name","--skip-edges","--write-buffer-size","--write-buffer-size-per-thread"],"valueShorts":"MSTVci"},
+  "anvi-profile-blitz": {"out":["--output-file"],"short":"o","values":["--alpha","--collection-txt","--contigs-db","--discov-formula","--discov-min-reads","--discov-threshold","--gene-caller","--gene-caller-ids","--genes-of-interest","--max-window-length","--min-window-length","--window-length","--window-length-as-percentage"],"valueShorts":"Cc"},
+  "anvi-reaction-network": {"out":["--output-json","--stats-file"],"short":"","values":["--contigs-db","--enzymes-txt","--genomes-storage","--kegg-dir","--modelseed-dir","--pan-db"],"valueShorts":"cgp"},
+  "anvi-reorient-genomes": {"out":["--log-file-path","--output-dir"],"short":"o","values":["--fasta-txt","--plot-height","--plot-width","--threads"],"valueShorts":"f"},
+  "anvi-report-circularity": {"out":["--output-file"],"short":"o","values":["--circularity-support-threshold","--expected-fraction-threshold","--insert-tolerance-factor","--max-num-pairs-for-is-est","--min-contig-length","--min-pairs-for-stats","--min-supporting-pairs"],"valueShorts":""},
+  "anvi-report-inversions": {"out":["--output-dir"],"short":"o","values":["--bams-and-profiles","--gene-caller","--max-num-mismatches","--min-coverage-to-define-stretches","--min-distance","--min-distance-between-independent-stretches","--min-mismatch-distance-to-first-base","--min-palindrome-length","--min-stretch-length","--num-nts-to-pad-a-stretch","--num-of-motifs","--num-threads","--palindrome-search-algorithm","--pre-computed-inversions","--target-contig","--target-region-end","--target-region-start"],"valueShorts":"PTdlm"},
+  "anvi-report-linkmers": {"out":["--output-file"],"short":"o","values":["--contigs-and-positions","--input-files"],"valueShorts":"i"},
+  "anvi-run-antismash": {"out":["--output-dir","--regions-output"],"short":"o","values":["--antismash-add-on","--antismash-data-dir","--antismash-dir","--contigs-db","--external-genomes","--min-contig-length","--num-threads","--taxon","--work-dir"],"valueShorts":"MTce"},
+  "anvi-run-globdb-functions": {"out":["--output-file"],"short":"o","values":["--contigs-db","--fasta-file","--globdb-data-dir","--num-threads","--temporary-dir-path"],"valueShorts":"Tcf"},
+  "anvi-run-hmms": {"out":["--hmmer-output-dir"],"short":"","values":["--contigs-db","--hmm-profile-dir","--hmmer-program","--installed-hmm-profile","--miscellaneous-model","--num-threads"],"valueShorts":"HIMTc"},
+  "anvi-run-interacdome": {"out":["--output-file-prefix"],"short":"O","values":["--contigs-db","--information-content-cutoff","--interacdome-data-dir","--interacdome-dataset","--min-binding-frequency","--min-hit-fraction","--num-threads"],"valueShorts":"Tcfmt"},
+  "anvi-run-ncbi-cogs": {"out":["--output-file"],"short":"o","values":["--cog-data-dir","--cog-version","--contigs-db","--fasta-file","--num-threads","--temporary-dir-path"],"valueShorts":"Tcf"},
+  "anvi-run-scg-taxonomy": {"out":["--all-hits-output-file"],"short":"","values":["--contigs-db","--max-num-target-sequences","--min-percent-identity","--num-parallel-processes","--num-threads","--scgs-taxonomy-data-dir","--write-buffer-size"],"valueShorts":"PTc"},
+  "anvi-run-trna-taxonomy": {"out":["--all-hits-output-file"],"short":"","values":["--contigs-db","--max-num-target-sequences","--min-alignment-fraction","--min-percent-identity","--num-parallel-processes","--num-threads","--trna-taxonomy-data-dir","--write-buffer-size"],"valueShorts":"PTc"},
+  "anvi-script-augustus-output-to-external-gene-calls": {"out":["--output-file"],"short":"o","values":["--input-file"],"valueShorts":"i"},
+  "anvi-script-checkm-tree-to-interactive": {"out":["--output-dir"],"short":"o","values":["--tree"],"valueShorts":"t"},
+  "anvi-script-compute-ani-for-fasta": {"out":["--log-file","--output-dir"],"short":"o","values":["--distance","--fasta-file","--linkage","--num-threads","--pan-db"],"valueShorts":"Tfp"},
+  "anvi-script-compute-bayesian-pan-core": {"out":["--output-file"],"short":"o","values":["--genomes-storage","--num-bootstraps","--num-threads","--pan-db"],"valueShorts":"BTgp"},
+  "anvi-script-filter-fasta-by-blast": {"out":["--output-file"],"short":"o","values":["--blast-output","--fasta-file"],"valueShorts":"bf"},
+  "anvi-script-find-misassemblies": {"out":["--output-prefix"],"short":"o","values":["--bam-file","--clipping-ratio","--min-dist-to-end","--num-threads"],"valueShorts":"Tbmr"},
+  "anvi-script-fix-homopolymer-indels": {"out":["--output-fasta"],"short":"o","values":["--input-fasta","--num-threads","--reference-fasta"],"valueShorts":"Tir"},
+  "anvi-script-gen-CPR-classifier": {"out":["--output"],"short":"o","values":[],"valueShorts":""},
+  "anvi-script-gen-antismash-matrix": {"out":["--output-file-prefix"],"short":"O","values":["--external-genomes","--internal-genomes"],"valueShorts":"ei"},
+  "anvi-script-gen-fasta-txt": {"out":["--output-file"],"short":"o","values":["--input-dir"],"valueShorts":""},
+  "anvi-script-gen-functions-per-group-stats-output": {"out":["--output-file"],"short":"o","values":["--annotation-source","--external-genomes","--genomes-storage","--groups-txt","--internal-genomes","--min-occurrence"],"valueShorts":"Gegi"},
+  "anvi-script-gen-genomes-file": {"out":["--output-file"],"short":"o","values":["--collection-name","--contigs-db","--input-dir","--profile-db"],"valueShorts":"Ccp"},
+  "anvi-script-gen-help-pages": {"out":["--output-dir"],"short":"o","values":["--from-data"],"valueShorts":""},
+  "anvi-script-gen-pan-graph-video": {"out":["--output-file"],"short":"o","values":["--background-color","--component","--dissolve-seconds","--fps","--genome-track-line-background","--genome-track-line-color","--genome-track-line-opacity","--genome-track-line-width","--hold-first-seconds","--hold-last-seconds","--inner-radius-fraction","--inset-aspect","--inset-flanks","--inset-graph-edge-color","--inset-graph-edge-opacity","--inset-graph-edge-width","--inset-graph-node-color","--inset-graph-node-edge-color","--inset-graph-node-edge-width","--inset-graph-node-size","--keep-frames-dir","--main-graph-edge-color","--main-graph-edge-opacity","--main-graph-edge-width","--main-graph-node-edge-color","--main-graph-node-edge-width","--main-graph-node-size","--num-threads","--pan-graph-db","--rarefaction-all-syngcs-color","--rarefaction-core-syngcs-color","--rarefaction-line-width","--resolution","--rotation-offset-deg","--seconds-per-genome","--subtitle","--supersample","--title","--title-kicker"],"valueShorts":"Tp"},
+  "anvi-script-gen-programs-network": {"out":["--output-file"],"short":"o","values":["--program-names-to-focus"],"valueShorts":"p"},
+  "anvi-script-gen-pseudo-paired-reads-from-fastq": {"out":["--output-file-prefix"],"short":"O","values":["--fastq"],"valueShorts":"f"},
+  "anvi-script-gen-reads": {"out":["--output-file-prefix"],"short":"o","values":["--coverage","--error-rate","--fasta-file","--insert-size","--insert-size-std","--length-distribution","--min-read-length","--mutations-file","--num-alleles","--preset","--quality-score","--read-length","--read-length-std","--read-type","--seed","--snv-density"],"valueShorts":"f"},
+  "anvi-script-gen-scg-domain-classifier": {"out":["--output"],"short":"o","values":[],"valueShorts":""},
+  "anvi-script-gen-short-reads": {"out":["--output-file-path"],"short":"","values":[],"valueShorts":""},
+  "anvi-script-get-coverage-from-bam": {"out":["--output"],"short":"o","values":["--bam-file","--collection-txt","--contig-name","--contigs-of-interest","--method"],"valueShorts":"Cbclm"},
+  "anvi-script-get-hmm-hits-per-gene-call": {"out":["--output-file"],"short":"o","values":["--contigs-db","--hmm-source"],"valueShorts":"c"},
+  "anvi-script-get-sra-metadata": {"out":["--output-file"],"short":"o","values":["--accession-list","--samples-txt"],"valueShorts":""},
+  "anvi-script-hmm-to-hmm-directory": {"out":["--output-directory"],"short":"o","values":["--hmm-list","--hmm-source"],"valueShorts":""},
+  "anvi-script-kofam-accessions-to-hmms-directory": {"out":["--output-dir"],"short":"o","values":["--kegg-data-dir","--kofam-accessions-file","--kofam-accessions-list"],"valueShorts":""},
+  "anvi-script-merge-collections": {"out":["--output-file"],"short":"o","values":["--contigs-db"],"valueShorts":"c"},
+  "anvi-script-pfam-accessions-to-hmms-directory": {"out":["--output-dir"],"short":"o","values":["--pfam-accessions-file","--pfam-accessions-list"],"valueShorts":""},
+  "anvi-script-predict-CPR-genomes": {"out":["--output-file"],"short":"o","values":["--collection-name","--contigs-db","--max-percent-redundancy","--min-class-probability","--min-genome-size","--min-percent-completion","--profile-db"],"valueShorts":"Ccp"},
+  "anvi-script-process-genbank": {"out":["--output-fasta","--output-file-prefix","--output-functions","--output-gene-calls"],"short":"O","values":["--annotation-source","--annotation-version","--input-genbank"],"valueShorts":"i"},
+  "anvi-script-process-genbank-metadata": {"out":["--output-dir","--output-fasta-txt"],"short":"o","values":["--metadata"],"valueShorts":"m"},
+  "anvi-script-reformat-bam": {"out":["--output-bam","--report-file"],"short":"or","values":[],"valueShorts":""},
+  "anvi-script-reformat-fasta": {"out":["--output-file"],"short":"o","values":["--exclude-ids","--export-gap-counts-table","--length-histogram-bins","--length-histogram-height","--max-gaps","--max-len","--max-percentage-gaps","--min-len","--prefix"],"valueShorts":"LMil"},
+  "anvi-script-snvs-to-interactive": {"out":["--output-dir"],"short":"o","values":["--max-departure-from-consensus","--max-departure-from-reference","--min-departure-from-consensus","--min-departure-from-reference","--random"],"valueShorts":""},
+  "anvi-script-transpose-matrix": {"out":["--output-file"],"short":"o","values":[],"valueShorts":""},
+  "anvi-script-variability-to-vcf": {"out":["--output-file"],"short":"o","values":["--input"],"valueShorts":"i"},
+  "anvi-search-functions": {"out":["--output-file"],"short":"o","values":["--annotation-sources","--contigs-db","--delimiter","--external-genomes","--full-report","--genomes-storage","--pan-db","--search-terms"],"valueShorts":"cegp"},
+  "anvi-search-palindromes": {"out":["--output-file"],"short":"o","values":["--contigs-db","--dna-sequence","--fasta-file","--max-num-mismatches","--min-distance","--min-mismatch-distance-to-first-base","--min-palindrome-length","--num-threads","--palindrome-search-algorithm"],"valueShorts":"Tcdflm"},
+  "anvi-search-primers": {"out":["--output-dir"],"short":"o","values":["--primers-txt","--samples-txt","--stop-after"],"valueShorts":""},
+  "anvi-search-sequence-motifs": {"out":["--output-file"],"short":"o","values":["--contigs-db","--genes-db","--motifs","--profile-db"],"valueShorts":"cp"},
+  "anvi-split": {"out":["--output-dir"],"short":"o","values":["--bin-id","--collection-name","--collection-txt","--contigs-db","--distance","--genomes-storage","--linkage","--only-use-classification-source","--pan-or-profile-db"],"valueShorts":"Cbcgp"},
+  "anvi-summarize": {"out":["--output-dir"],"short":"o","values":["--alpha","--cog-data-dir","--collection-name","--contigs-db","--discov-formula","--discov-min-reads","--discov-threshold","--genomes-storage","--max-window-length","--min-window-length","--pan-or-profile-db","--window-length","--window-length-as-percentage"],"valueShorts":"Ccgp"},
+  "anvi-summarize-blitz": {"out":["--output-file"],"short":"o","values":["--collection-name","--contigs-db","--stats-to-summarize"],"valueShorts":"CSc"},
+  "anvi-tabulate-trnaseq": {"out":["--output-dir"],"short":"o","values":["--contigs-db","--nonspecific-profile-db","--specific-profile-db"],"valueShorts":"cns"},
+  "anvi-trnaseq": {"out":["--output-dir"],"short":"o","values":["--agglomeration-max-mismatch-freq","--alignment-target-chunk-size","--default-feature-param-file","--description","--feature-param-file","--left-indel-buffer","--load-checkpoint","--max-indel-freq","--min-length-long-fiveprime","--min-trna-fragment-size","--num-threads","--profiling-chunk-size","--right-indel-buffer","--sample-name","--threeprime-termini","--treatment","--trnaseq-fasta"],"valueShorts":"STf"},
+});
+
+const anviFlagLike = (word: string | undefined): boolean => !!word && word.length > 1 && word.startsWith("-") && !/^-[0-9]/.test(word);
+
+const anviValue = (word: string | undefined): boolean =>
+  word !== undefined && (!anviFlagLike(word) || (/^-[^-]/.test(word) && /[/.]/.test(word)) || /^-[a-zA-Z][\w-]+$/.test(word));
+
+const anviOutputValue = (word: string | undefined): boolean =>
+  word !== undefined && (!word.startsWith("-") || word === "-" || /^-(?:\d+(?:\.\d*)?|\.\d+)$/.test(word));
+
+const anviHelpWord = (word: string | undefined): boolean =>
+  word !== undefined && /^(?:-h|--(?:h|he|hel|help|v|ve|ver|vers|versi|versio|version)(?:=.*)?)$/.test(word);
+
+function anviCallWords(value: string): Array<{ text: string; operator: boolean }> {
+  const words: Array<{ text: string; operator: boolean }> = [];
+  let current = "", quote = "", started = false;
+  const flush = () => { if (started) words.push({ text: current, operator: false }); current = ""; started = false; };
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (quote) { if (c === quote) quote = ""; else current += c; }
+    else if (c === "'" || c === '"') { quote = c; started = true; }
+    else if (c === "\\" && i + 1 < value.length) { current += value[++i]; started = true; }
+    else if (/\s/.test(c)) flush();
+    else if (";|&<>".includes(c)) {
+      flush();
+      const pair = value.slice(i, i + 2);
+      if (value.slice(i, i + 3) === "&>>") { words.push({ text: "&>>", operator: true }); i += 2; }
+      else if (pair === "&&" || pair === "||" || pair === ">>" || pair === ">&" || pair === "<&" || pair === "&>") { words.push({ text: pair, operator: true }); i++; }
+      else words.push({ text: c, operator: true });
+    } else { current += c; started = true; }
+  }
+  flush();
+  return words;
+}
+
+function anviCallWrites(call: string): string[] {
+  const targets: string[] = [];
+  let segment: Array<{ text: string; operator: boolean }> = [];
+  const flush = () => {
+    const words: string[] = [];
+    for (let i = 0; i < segment.length; i++) {
+      const word = segment[i]!;
+      if (word.operator && (word.text === ">" || word.text === ">>" || word.text === "&>" || word.text === "&>>" || word.text === ">&")) {
+        const raw = segment[++i]?.text;
+        const target = word.text === ">&" && raw !== undefined && /^(?:\d+-?|-)$/.test(raw) ? undefined : anviCounted(raw);
+        if (target !== undefined) targets.push(target.replace(/^~(?=$|\/)/, os.homedir()));
+        continue;
+      }
+      if (word.operator && (word.text === "<" || word.text === "<&")) { i++; continue; }
+      words.push(word.text);
+    }
+    if (words.length) targets.push(...anviWrites(words));
+    segment = [];
+  };
+  for (const word of anviCallWords(call)) {
+    if (word.operator && (word.text === ";" || word.text === "&" || word.text === "&&" || word.text === "|" || word.text === "||")) flush();
+    else segment.push(word);
+  }
+  flush();
+  return [...new Set(targets)];
+}
+
+function anviShellWrites(words: string[]): string[] {
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "--") return [];
+    if (/^--(?:help|version)(?:=|$)/.test(word)) return [];
+    if (/^--(?:rcfile|init-file|emulate)$/.test(word)) { i++; continue; }
+    if (word.startsWith("--")) continue;
+    if (!/^[+-]./.test(word)) return [];
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "c") return anviCallWrites(words[i + 1] ?? "");
+      if (letter === "o" || letter === "O") {
+        if (j === word.length - 1) i++;
+        break;
+      }
+    }
+  }
+  return [];
+}
+
+function anviNpxWrites(words: string[]): string[] {
+  const values = new Set(["-p", "--package", "-w", "--workspace", "--prefix", "--cache", "--registry", "--userconfig", "--globalconfig"]);
+  let call: string | undefined;
+  for (let at = 1; words[at]?.startsWith("-") && words[at] !== "-"; at++) {
+    const word = words[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (name === "--help" || name === "--version") return [];
+    if (name === "-c" || name === "--call") { call = eq === -1 ? words[++at] : word.slice(eq + 1); continue; }
+    if (eq === -1 && values.has(name)) at++;
+  }
+  return call === undefined ? [] : anviCallWrites(call);
+}
+
+interface AnviRunnerSpec { values: Set<string>; letters: string; sub?: string[]; skip?: Set<string>; skipLetters?: string }
+
+const ANVI_RUNNERS: Record<string, AnviRunnerSpec> = {
+  ...Object.fromEntries(["conda", "mamba", "micromamba"].map((name) => [name, { values: new Set(["--name", "--prefix", "--cwd"]), letters: "np" }])),
+  uv: { values: new Set(["--from", "--with", "--with-editable", "--with-requirements", "--python", "--project", "--directory", "--package", "--extra", "--group", "--index", "--default-index", "--index-url", "--extra-index-url", "--find-links", "--constraints", "--overrides", "--exclude-newer", "--env-file", "--config-file", "--cache-dir", "--color", "--link-mode", "--refresh-package", "--upgrade-package", "--reinstall-package", "--python-platform", "--python-version", "--resolution", "--prerelease", "--keyring-provider", "--index-strategy", "--fork-strategy"]), letters: "p" },
+  pixi: { values: new Set(["--environment", "--manifest-path"]), letters: "e" },
+  poetry: { values: new Set<string>(), letters: "" },
+  pipenv: { values: new Set<string>(), letters: "" },
+  hatch: { values: new Set(["--env"]), letters: "e" },
+  pdm: { values: new Set(["--venv", "--group"]), letters: "G" },
+  rye: { values: new Set<string>(), letters: "" },
+  pipx: { values: new Set(["--spec", "--python"]), letters: "" },
+  volta: { values: new Set(["--node", "--npm", "--yarn"]), letters: "" },
+  ...Object.fromEntries(["foreman", "honcho"].map((name) => [name, { values: new Set(["--env", "--port", "--formation", "--concurrency", "--timeout"]), letters: "ep", skip: new Set(["--root"]), skipLetters: "d" }])),
+  dotenvx: { values: new Set(["--env-file", "--env-vault-file"]), letters: "f" },
+  doppler: { values: new Set(["--project", "--config", "--token", "--api-host"]), letters: "pc" },
+  op: { values: new Set(["--env-file", "--account", "--cache-dir"]), letters: "" },
+  mise: { values: new Set(["--jobs", "--command", "--allow-env", "--allow-net", "--allow-read", "--allow-write", "--allow-unix", "--secrets"]), letters: "jc", sub: ["exec", "x"], skip: new Set(["--cd"]), skipLetters: "C" },
+  pyenv: { values: new Set<string>(), letters: "", sub: ["exec"] },
+  asdf: { values: new Set<string>(), letters: "", sub: ["exec"] },
+  direnv: { values: new Set<string>(), letters: "", sub: ["exec"] },
+  dotenv: { values: new Set(["--path", "--encoding"]), letters: "ecv", sub: [] },
+};
+
+function anviRunnerWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const runner = ANVI_RUNNERS[head]!;
+  let at = 1, call: string | undefined;
+  if (head === "mise") {
+    while (words[at]?.startsWith("-") && words[at] !== "--") {
+      const word = words[at]!;
+      if (/^--(?:help|version)(?:=|$)/.test(word) || /^-[a-zA-Z]*[hV]/.test(word)) return [];
+      if (/^(?:-C|--cd)(?:=|$)/.test(word)) return [];
+      at += /^(?:-C|--cd)$/.test(word) ? 2 : 1;
+    }
+  }
+  if (head === "uv" && words[at] === "tool") at++;
+  const subs = runner.sub ?? ["run"];
+  if (subs.length) {
+    if (!subs.includes(words[at] ?? "")) return [];
+    at++;
+  }
+  for (; at < words.length; at++) {
+    const word = words[at]!;
+    if (word === "--") { at++; break; }
+    if (!word.startsWith("-") || word === "-") {
+      if (head === "mise" && /^[^\s/]+@/.test(word)) continue;
+      if (head === "direnv") {
+        if (word !== "." && word !== "./") return [];
+        at++;
+      }
+      break;
+    }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || runner.skip?.has(name)) return [];
+      if (head === "mise" && name === "--command") { call = eq === -1 ? words[++at] : word.slice(eq + 1); continue; }
+      if (eq === -1 && runner.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "h") return [];
+      if (runner.skipLetters?.includes(letter)) return [];
+      if (head === "mise" && letter === "c") {
+        call = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : words[at + 1];
+        consumed = j === word.length - 1;
+        break;
+      }
+      if (runner.letters.includes(letter)) { consumed = j === word.length - 1; break; }
+    }
+    if (consumed) at++;
+  }
+  if (call !== undefined) return anviCallWrites(call);
+  return words[at] ? anviWrites(words.slice(at)) : [];
+}
+
+const ANVI_LAUNCHERS: Record<string, { values: Set<string>; letters: string; query: Set<string>; queryLetters: string }> = {
+  taskset: { values: new Set(["--cpu-list"]), letters: "c", query: new Set(["--pid"]), queryLetters: "p" },
+  chrt: { values: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]), letters: "TPD", query: new Set(["--max", "--pid"]), queryLetters: "mp" },
+  numactl: { values: new Set(["--interleave", "--preferred", "--cpunodebind", "--physcpubind", "--membind", "--offset", "--shm", "--shmmode", "--file", "--length"]), letters: "ipNCm", query: new Set(["--hardware", "--show", "--statistics"]), queryLetters: "Hs" },
+  flock: { values: new Set(["--timeout", "--conflict-exit-code"]), letters: "wE", query: new Set<string>(), queryLetters: "" },
+  watch: { values: new Set(["--interval"]), letters: "n", query: new Set<string>(), queryLetters: "" },
+  prlimit: { values: new Set<string>(), letters: "", query: new Set(["--pid", "--output", "--json"]), queryLetters: "po" },
+};
+
+function anviLauncherWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const spec = ANVI_LAUNCHERS[head]!;
+  const args = words.slice(1);
+  let at = 0, cpuList = false, flockCall: string | undefined;
+  for (; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { at++; break; }
+    if (!word.startsWith("-") || word === "-") break;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || spec.query.has(name)) return [];
+      if (head === "taskset" && name === "--cpu-list") cpuList = true;
+      if (head === "flock" && name === "--command") { flockCall = eq === -1 ? args[++at] : word.slice(eq + 1); continue; }
+      if (eq === -1 && spec.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "h" || ((head === "taskset" || head === "chrt") && letter === "V")) return [];
+      if (spec.queryLetters.includes(letter)) return [];
+      if (head === "taskset" && letter === "c") cpuList = true;
+      if (head === "flock" && letter === "c") {
+        flockCall = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1];
+        consumed = j === word.length - 1;
+        break;
+      }
+      if (spec.letters.includes(letter)) { consumed = j === word.length - 1; break; }
+    }
+    if (consumed) at++;
+  }
+  const rest = args.slice(at);
+  if (head === "watch") return rest.length ? anviCallWrites(rest.join(" ")) : [];
+  if (head === "flock") {
+    if (flockCall !== undefined) return rest.length ? anviCallWrites(flockCall) : [];
+    if (rest[1] === "-c" || rest[1] === "--command") return rest[2] !== undefined ? anviCallWrites(rest[2]) : [];
+    return rest.length > 1 ? anviWrites(rest.slice(1)) : [];
+  }
+  if (head === "taskset") {
+    if (cpuList) return rest.length ? anviWrites(rest) : [];
+    return rest.length > 1 && /^(?:0[xX])?[0-9a-fA-F]+$/.test(rest[0]!) ? anviWrites(rest.slice(1)) : [];
+  }
+  if (head === "chrt") return rest.length > 1 && /^\d+$/.test(rest[0]!) ? anviWrites(rest.slice(1)) : [];
+  return rest.length ? anviWrites(rest) : [];
+}
+
+const ANVI_SESSION: Record<string, { values: Set<string>; letters: string; query: Set<string>; skip: Set<string>; skipLetters: string; require?: string }> = {
+  doas: { values: new Set<string>(), letters: "aCu", query: new Set<string>(), skip: new Set<string>(), skipLetters: "" },
+  pkexec: { values: new Set(["--user"]), letters: "", query: new Set<string>(), skip: new Set<string>(), skipLetters: "", require: "--keep-cwd" },
+  setpriv: { values: new Set(["--reuid", "--regid", "--groups", "--securebits", "--inh-caps", "--ambient-caps", "--bounding-set", "--selinux-label", "--apparmor-profile"]), letters: "", query: new Set(["--dump"]), skip: new Set<string>(), skipLetters: "" },
+  unshare: { values: new Set(["--propagation", "--setuid", "--setgid", "--map-user", "--map-group", "--map-users", "--map-groups"]), letters: "SG", query: new Set<string>(), skip: new Set(["--root", "--wd"]), skipLetters: "Rw" },
+  "systemd-run": { values: new Set(["--property", "--setenv", "--uid", "--gid", "--slice", "--unit", "--description", "--nice", "--working-directory", "--machine", "--host"]), letters: "pE", query: new Set<string>(), skip: new Set(["--working-directory", "--machine", "--host"]), skipLetters: "MH", require: "--scope" },
+  "dbus-run-session": { values: new Set(["--config-file", "--dbus-daemon"]), letters: "", query: new Set<string>(), skip: new Set<string>(), skipLetters: "" },
+};
+
+function anviSessionWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const args = words.slice(1);
+  if (head === "su" || head === "sg" || head === "runuser") {
+    let login = false, call: string | undefined, user = false, viaUser = false, bare: string | undefined;
+    for (let at = 0; at < args.length; at++) {
+      const word = args[at]!;
+      if (word === "--") {
+        if (head === "runuser" && !login && at + 1 < args.length) return anviWrites(args.slice(at + 1));
+        break;
+      }
+      if (word === "-") { login = true; continue; }
+      if (word.startsWith("--")) {
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (name === "--help" || name === "--version") return [];
+        if (name === "--login") login = true;
+        else if (name === "--command" || name === "--session-command") call = eq === -1 ? args[++at] : word.slice(eq + 1);
+        else if (["--shell", "--group", "--supp-group", "--user", "--whitelist-environment"].includes(name)) {
+          if (name === "--user") viaUser = true;
+          if (eq === -1) at++;
+        }
+        continue;
+      }
+      if (/^-[^-]/.test(word)) {
+        let consumed = false;
+        for (let j = 1; j < word.length; j++) {
+          const letter = word[j]!;
+          if (letter === "h") return [];
+          if (letter === "l" || (head === "runuser" && letter === "f")) login = true;
+          else if (letter === "c") {
+            call = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1];
+            consumed = j === word.length - 1;
+            break;
+          } else if ("sgGuw".includes(letter)) {
+            if (letter === "u") viaUser = true;
+            consumed = j === word.length - 1;
+            break;
+          }
+        }
+        if (consumed) at++;
+        continue;
+      }
+      if (call !== undefined) continue;
+      if (head === "runuser" && viaUser) return login ? [] : anviWrites(args.slice(at));
+      if (!user) { user = true; continue; }
+      if (head === "sg" && bare === undefined) bare = word;
+    }
+    if (login) return [];
+    if (call !== undefined) return anviCallWrites(call);
+    return bare !== undefined ? anviCallWrites(bare) : [];
+  }
+  const spec = ANVI_SESSION[head]!;
+  let required = spec.require === undefined;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { at++; return required && args[at] ? anviWrites(args.slice(at)) : []; }
+    if (!word.startsWith("-") || word === "-") return required ? anviWrites(args.slice(at)) : [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || spec.query.has(name)) return [];
+      if (spec.skip.has(name)) return [];
+      if (name === spec.require) required = true;
+      if (eq === -1 && spec.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "h") return [];
+      if (spec.skipLetters.includes(letter)) return [];
+      if (spec.letters.includes(letter)) { consumed = j === word.length - 1; break; }
+    }
+    if (consumed) at++;
+  }
+  return [];
+}
+
+interface AnviDelegatingSpec {
+  values: Set<string>;
+  letters: string;
+  query: Set<string>;
+  queryLetters: string;
+  skip: Set<string>;
+  skipLetters: string;
+  dash: Set<string>;
+  dashSkip: Set<string>;
+  words: number;
+}
+
+const anviDelegating = (values: string[], letters: string, extra: Partial<AnviDelegatingSpec> = {}): AnviDelegatingSpec => ({
+  values: new Set(values), letters, query: new Set<string>(), queryLetters: "hV",
+  skip: new Set<string>(), skipLetters: "", dash: new Set<string>(), dashSkip: new Set<string>(), words: 0, ...extra,
+});
+
+const ANVI_DELEGATING: Record<string, AnviDelegatingSpec> = {
+  strace: anviDelegating(["--output", "--trace", "--env", "--string-limit", "--columns", "--detach-on", "--inject", "--path-filter", "--syscall-times", "--user", "--abbrev", "--raw", "--read", "--write", "--fault", "--status", "--quiet", "--silence", "--decode-fds", "--decode-pids"], "oeEsabIPSuX", { skip: new Set(["--attach"]), skipLetters: "p" }),
+  ltrace: anviDelegating(["--output", "--trace", "--library", "--exclude", "--debug", "--indent", "--align", "--string-maxlength"], "oelxsu", { skip: new Set(["--attach"]), skipLetters: "p" }),
+  valgrind: anviDelegating(["--tool", "--log-file", "--xml-file", "--suppressions", "--vgdb-prefix", "--leak-check", "--show-leak-kinds", "--errors-for-leak-kinds", "--track-origins", "--main-stacksize", "--max-stackframe", "--num-callers", "--gen-suppressions", "--trace-children", "--child-silent-after-fork", "--fair-sched", "--log-fd", "--xml-fd", "--input-fd", "--smc-check", "--read-var-info", "--sim-hints", "--vgdb", "--vgdb-error", "--fullpath-after", "--extra-debuginfo-path", "--error-exitcode"], "", { queryLetters: "h" }),
+  "perf-stat": anviDelegating(["--output", "--event", "--pid", "--tid", "--cpu", "--field-separator", "--interval-print", "--interval-count", "--log-fd", "--pre", "--post", "--repeat", "--timeout", "--cgroup", "--for-each-cgroup", "--scale"], "oeptCxI", { queryLetters: "h" }),
+  "perf-record": anviDelegating(["--output", "--event", "--pid", "--tid", "--cpu", "--freq", "--count", "--mmap-pages", "--call-graph", "--data", "--switch-output", "--switch-max-files", "--buffer-size", "--weight", "--transaction", "--clockid"], "oeptCFcm", { queryLetters: "h" }),
+  busybox: anviDelegating([], "", { query: new Set(["--list", "--list-full", "--install"]), queryLetters: "" }),
+  setarch: anviDelegating([], "", { words: 1 }),
+  linux32: anviDelegating([], ""),
+  linux64: anviDelegating([], ""),
+  script: anviDelegating(["--output-file", "--input-file", "--log-io", "--log-timing", "--log-out", "--log-in", "--flush-time"], "OIBT"),
+  mpirun: anviDelegating(["--np", "--n", "--host", "--hostfile", "--machinefile", "--map-by", "--rank-by", "--bind-to", "--prefix", "--report-bindings", "--display-map", "--tune", "--hetero-nodes"], "", {
+    queryLetters: "", dash: new Set(["-np", "-n", "-host", "-hostfile", "-machinefile", "-x", "-prefix", "-map-by", "-rank-by", "-bind-to"]),
+    dashSkip: new Set(["-wdir", "-wd"]), skip: new Set(["--wdir", "--wd"]),
+  }),
+  srun: anviDelegating(["--ntasks", "--cpus-per-task", "--nodes", "--partition", "--time", "--account", "--job-name", "--output", "--error", "--mem", "--gres", "--qos", "--constraint", "--reservation", "--nodelist", "--exclude", "--cpu-bind", "--mem-bind", "--distribution", "--hint", "--threads-per-core", "--sockets-per-node", "--cores-per-socket", "--ntasks-per-node", "--ntasks-per-socket", "--ntasks-per-core", "--mincpus", "--tmp", "--signal", "--kill-command"], "ncNptAJoewxdm", { skip: new Set(["--chdir"]), skipLetters: "D" }),
+};
+ANVI_DELEGATING.mpiexec = ANVI_DELEGATING.mpirun!;
+
+function anviDelegatingWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const spec = ANVI_DELEGATING[head]!;
+  const args = words.slice(1);
+  let at = 0, call: string | undefined;
+  for (; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { at++; break; }
+    if (!word.startsWith("-") || word === "-") {
+      if (head !== "script") break;
+      continue;
+    }
+    if (word === "-h" && spec.queryLetters === "" && spec.dash.size) return [];
+    if (word === "-V" && spec.queryLetters === "" && spec.dash.size) return [];
+    if (spec.dashSkip.has(word) || [...spec.dashSkip].some((dash) => word.startsWith(`${dash}=`))) return [];
+    if (spec.dash.has(word)) { at++; continue; }
+    if ([...spec.dash].some((dash) => word.startsWith(dash) && /^(?:=|\d)/.test(word.slice(dash.length)))) continue;
+    if (word === "-mca" || word === "--mca") { at += 2; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || spec.query.has(name)) return [];
+      if (spec.skip.has(name)) return [];
+      if (head === "script" && name === "--command") { call = eq === -1 ? args[++at] : word.slice(eq + 1); continue; }
+      if (eq === -1 && spec.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (spec.queryLetters.includes(letter)) return [];
+      if (spec.skipLetters.includes(letter)) return [];
+      if (head === "script" && letter === "c") {
+        call = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1];
+        consumed = j === word.length - 1;
+        break;
+      }
+      if (spec.letters.includes(letter)) { consumed = j === word.length - 1; break; }
+    }
+    if (consumed) at++;
+  }
+  if (head === "script") return call === undefined ? [] : anviCallWrites(call);
+  const rest = args.slice(at + spec.words);
+  return rest.length ? anviWrites(rest) : [];
+}
+
+function anviWrites(words: string[]): string[] {
+  if (/^[A-Za-z_]\w*=/.test(words[0] ?? "")) return anviWrites(words.slice(1));
+  const head = path.basename(words[0] ?? "");
+  if (head === "env") {
+    let splitAt = -1, splitValue: string | undefined, splitEnd = -1;
+    for (let at = 1; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (!word.startsWith("-") || word === "-" || word === "--") break;
+      let attached = /^--split-string=(.+)$/.exec(word)?.[1];
+      let separated = word === "--split-string";
+      if (attached === undefined && !separated && /^-[^-]/.test(word)) {
+        for (let i = 1; i < word.length; i++) {
+          if (word[i] === "S") { if (i + 1 < word.length) attached = word.slice(i + 1); else separated = true; break; }
+          if (word[i] === "u" || word[i] === "C") break;
+        }
+      }
+      if (attached !== undefined) { splitAt = at; splitValue = attached; splitEnd = at + 1; break; }
+      if (separated) { splitAt = at; splitValue = words[at + 1]; splitEnd = at + 2; break; }
+      if (takesValue(word, WRAPPERS.env!)) at++;
+    }
+    if (splitAt !== -1 && splitValue !== undefined) {
+      const inner: string[] = [];
+      let current = "", quote = "";
+      for (let i = 0; i < splitValue.length; i++) {
+        const c = splitValue[i]!;
+        if (quote) { if (c === quote) quote = ""; else current += c; }
+        else if (c === "'" || c === '"') quote = c;
+        else if (c === "\\" && i + 1 < splitValue.length) current += splitValue[++i];
+        else if (/\s/.test(c)) { if (current) inner.push(current); current = ""; }
+        else current += c;
+      }
+      if (current) inner.push(current);
+      return anviWrites([...inner, ...words.slice(splitEnd)]);
+    }
+  }
+  if (head === "time") {
+    const run = timeRun(words);
+    if (run.stopped || !words[run.at]) return [];
+    return [...(run.target ? [run.target] : []), ...anviWrites(words.slice(run.at))];
+  }
+  if (head === "env" || head === "sudo" || head === "nice" || head === "exec" || head === "command" || head === "nohup") {
+    const wrapper = WRAPPERS[head]!;
+    let at = 1;
+    for (; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (!word.startsWith("-") || word === "-") break;
+      if (word === "--") { at++; break; }
+      if (/^--(?:help|version)(?:=|$)/.test(word)) return [];
+      if (head === "command" && /^-[a-zA-Z]*[vV]/.test(word)) return [];
+      if (head === "sudo" && /^--list(?:=|$)/.test(word)) return [];
+      if (head === "sudo" && /^-[^-]/.test(word)) {
+        for (let i = 1; i < word.length; i++) {
+          const letter = word[i]!;
+          if (letter === "h" || letter === "V" || letter === "l") return [];
+          if ("ugpCUrtD".includes(letter)) break;
+        }
+      }
+      if (head === "env" && /^-[^-]/.test(word)) {
+        for (let i = 1; i < word.length; i++) {
+          if (word[i] === "C") break;
+          if (word[i] === "u" || word[i] === "S") break;
+        }
+      }
+      if (takesValue(word, wrapper)) at++;
+    }
+    return words[at] ? anviWrites(words.slice(at)) : [];
+  }
+  if (head === "stdbuf" || head === "ionice" || head === "setsid" || head === "xargs") {
+    const values = head === "stdbuf" ? /^(?:-[ioe]|--(?:input|output|error))$/
+      : head === "ionice" ? /^(?:-[cnpu]|--(?:class|classdata|pid|uid))$/
+      : head === "xargs" ? /^(?:-[ILnPsdEa]|--(?:replace|max-lines|max-args|max-procs|max-chars|delimiter|eof|arg-file|process-slot-var))$/ : /$^/;
+    const args = words.slice(1);
+    let at = 0;
+    while (args[at]?.startsWith("-") && args[at] !== "--") {
+      if (/^--(?:help|version)(?:=|$)/.test(args[at]!)) return [];
+      if ((head === "ionice" || head === "setsid") && /^-[a-zA-Z]*[hV]/.test(args[at]!)) return [];
+      at += values.test(args[at]!) ? 2 : 1;
+    }
+    if (args[at] === "--") at++;
+    return args[at] ? anviWrites(args.slice(at)) : [];
+  }
+  if (head === "timeout") {
+    const args = words.slice(1);
+    let at = 0;
+    while (args[at]?.startsWith("-")) {
+      if (/^--(?:help|version)(?:=|$)/.test(args[at]!)) return [];
+      at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    }
+    return args[at + 1] ? anviWrites(args.slice(at + 1)) : [];
+  }
+  if (head === "find") {
+    const targets: string[] = [];
+    const values = new Set(["-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-lname", "-ilname", "-printf", "-fprintf", "-fprint", "-fprint0", "-fls", "-newer", "-user", "-group", "-uid", "-gid", "-perm", "-size", "-maxdepth", "-mindepth", "-D", "-files0-from", "-context"]);
+    for (let at = 1; at < words.length; at++) {
+      const word = words[at]!;
+      if (word === "-help" || word === "--help" || word === "--version") return [];
+      if (values.has(word)) { at += word === "-fprintf" ? 2 : 1; continue; }
+      if (!/^-(?:exec|execdir|ok|okdir)$/.test(word)) continue;
+      const inner: string[] = [];
+      let end = at + 1;
+      for (; end < words.length; end++) {
+        if (words[end] === ";" || words[end] === "\\;" || (words[end] === "+" && inner.at(-1) === "{}")) break;
+        inner.push(words[end]!);
+      }
+      if (end >= words.length) break;
+      targets.push(...anviWrites(inner));
+      at = end;
+    }
+    return [...new Set(targets)];
+  }
+  if (/^-?(?:sh|bash|dash|ash|ksh|mksh|zsh|fish|csh|tcsh)$/.test(head)) return anviShellWrites(words);
+  if (head === "perf") {
+    const sub = words[1];
+    return sub === "stat" || sub === "record" ? anviDelegatingWrites([`perf-${sub}`, ...words.slice(2)]) : [];
+  }
+  if (Object.hasOwn(ANVI_DELEGATING, head)) return anviDelegatingWrites(words);
+  if (head === "npx") return anviNpxWrites(words);
+  if (head === "eval") return words.length > 1 ? anviCallWrites(words.slice(1).join(" ")) : [];
+  if (Object.hasOwn(ANVI_RUNNERS, head)) return anviRunnerWrites(words);
+  if (Object.hasOwn(ANVI_LAUNCHERS, head)) return anviLauncherWrites(words);
+  if (head === "su" || head === "sg" || head === "runuser" || Object.hasOwn(ANVI_SESSION, head)) return anviSessionWrites(words);
+  const spec = ANVI[head];
+  if (!spec) return [];
+  const args = words.slice(1);
+  const known = [...spec.out, ...spec.values, "--help", "--version", "--debug", "--force", "--fix-sad-tables", "--quiet", "--no-progress", "--as-markdown", "--display-db-calls", "--force-use-my-tree", "--force-overwrite", "--tmp-dir", "--I-know-this-is-not-a-good-idea", "--include-stray-KOs", ...(head === "anvi-export-collection" ? ["--list-collections"] : [])];
+  const targets = new Map<string, string | undefined>();
+  const anviKnownOption = (word: string): boolean => {
+    if (word.startsWith("--")) {
+      const name = word.split("=")[0]!;
+      return known.includes(name) || known.filter((option) => option.startsWith(name)).length === 1;
+    }
+    return word.length === 2 && (spec.short + spec.valueShorts + "h").includes(word[1]!);
+  };
+  for (let at = 0; at < args.length; at++) {
+    const arg = args[at]!;
+    if (arg === "--") break;
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      let name = eq === -1 ? arg : arg.slice(0, eq);
+      if (head === "anvi-draw-kegg-pathways" && /^--(?:h|he|hel|v|ve|ver|vers|versi|versio)$/.test(name)) return [];
+      if (!known.includes(name) && head !== "anvi-draw-kegg-pathways") {
+        const matches = known.filter((option) => option.startsWith(name));
+        if (matches.length > 1) continue;
+        if (matches.length === 1) name = matches[0]!;
+      }
+      if (name === "--help" || name === "--version" || name === "--list-collections") return [];
+      if (spec.out.includes(name) || name === "--tmp-dir") {
+        const next = args[at + 1];
+        if (eq !== -1) targets.set(name, arg.slice(eq + 1));
+        else if (anviOutputValue(next)) targets.set(name, args[++at]);
+        else {
+          targets.set(name, undefined);
+          if (next !== undefined && next.startsWith("-") && next !== "-" && !anviKnownOption(next)) at++;
+        }
+      }
+      else if (eq === -1 && spec.values.includes(name) && (anviValue(args[at + 1]) || anviHelpWord(args[at + 1]))) at++;
+    } else if (arg.startsWith("-") && arg.length > 1 && !/^-[0-9]/.test(arg)) {
+      const cluster = arg.slice(1);
+      for (let j = 0; j < cluster.length; j++) {
+        const letter = cluster[j]!;
+        const rest = cluster.slice(j + 1);
+        if (letter === "h") return [];
+        if (spec.short.includes(letter)) {
+          const dest = letter === "O" && spec.out.includes("--output-file-prefix") ? "--output-file-prefix"
+            : letter === "F" ? "--functional-occurrence-table-output"
+            : letter === "o" && spec.out.includes("--output-file") ? "--output-file"
+            : letter === "o" && spec.out.includes("--output-dir") ? "--output-dir"
+            : letter === "n" && spec.out.includes("--nonspecific-output") ? "--nonspecific-output"
+            : letter === "r" && spec.out.includes("--report-file") ? "--report-file" : spec.out[0]!;
+          const attached = rest.replace(/^=/, "");
+          const next = args[at + 1];
+          if (attached) targets.set(dest, attached);
+          else if (anviOutputValue(next)) targets.set(dest, args[++at]);
+          else {
+            targets.set(dest, undefined);
+            if (next !== undefined && next.startsWith("-") && next !== "-" && !anviKnownOption(next)) at++;
+          }
+          break;
+        }
+        if (spec.valueShorts.includes(letter)) {
+          if (!rest && (anviValue(args[at + 1]) || anviHelpWord(args[at + 1]))) at++;
+          break;
+        }
+      }
+    }
+  }
+  return [...new Set([...targets.values()].map(anviCounted).filter((target): target is string => target !== undefined).map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const base = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const counted = [...new Set(anviWrites(words).filter(Boolean).map((target) => path.resolve(dir, target)))].filter((target) => !base.includes(target));
+    return [...base, ...counted];
   });
 }
 
