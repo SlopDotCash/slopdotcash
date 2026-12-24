@@ -73,6 +73,11 @@ interface Tally {
 
 const cycleKey = (projectId: string, cycleId: string) => `${projectId}\0${cycleId}`;
 
+function monthOf(occurredAt: string): string {
+  const at = Date.parse(occurredAt);
+  return Number.isFinite(at) ? new Date(at).toISOString().slice(0, 7) : occurredAt.slice(0, 7);
+}
+
 function periodOf(month: string): number {
   const period = parsePeriod(month);
   if (period === undefined) throw new RangeError(`Invalid contribution period: ${month}`);
@@ -134,7 +139,7 @@ export function openMonthScores(request: GlobalRequest): { readonly events: Read
   const open = <T extends { readonly repository: string; readonly occurredAt: string }>(records: ReadonlyArray<T>) =>
     records.filter((record) => {
       const { project, repositoryId } = projectOf(record.repository);
-      return counts(project, record, repositoryId) && !archived.has(cycleKey(project.id, record.occurredAt.slice(0, 7)));
+      return counts(project, record, repositoryId) && !archived.has(cycleKey(project.id, monthOf(record.occurredAt)));
     });
   const events = open(request.snapshot.ledger);
   const penalties = open(request.snapshot.penalties ?? []);
@@ -154,7 +159,7 @@ export function penaltyAppliedThirds(request: GlobalRequest, journalApplied?: Re
       continue;
     }
     const { project } = projectOf(penalty.repository);
-    if (!archived.has(cycleKey(project.id, penalty.occurredAt.slice(0, 7)))) {
+    if (!archived.has(cycleKey(project.id, monthOf(penalty.occurredAt)))) {
       applied.set(penalty.id, open.get(penalty.id) ?? 0);
     }
   }
@@ -196,7 +201,7 @@ function talliesOf(request: GlobalRequest): { readonly tallies: ReadonlyArray<Ta
   const { events, penalties, deductions } = openMonthScores(request);
   for (const event of events) {
     const { project } = projectOf(event.repository);
-    const month = event.occurredAt.slice(0, 7);
+    const month = monthOf(event.occurredAt);
     const entry = tally(event.actor, "current");
     credit(entry, month, pointsOf(eventThirds(event)));
     entry.projects.add(project.id);
@@ -205,7 +210,7 @@ function talliesOf(request: GlobalRequest): { readonly tallies: ReadonlyArray<Ta
   for (const penalty of penalties) {
     const applied = deductions.byPenalty.get(penalty.id);
     const entry = tallies.get(penalty.actor.id);
-    if (applied !== undefined && entry !== undefined) credit(entry, penalty.occurredAt.slice(0, 7), -pointsOf(applied));
+    if (applied !== undefined && entry !== undefined) credit(entry, monthOf(penalty.occurredAt), -pointsOf(applied));
   }
   for (const view of request.views) {
     for (const leader of view.leaders) tally(leader.actor, "current").tokens += leader.usage.relevantTokens;
