@@ -337,7 +337,8 @@ function validateHost(raw: string): string | undefined {
   const bare = unbracketHost(raw);
   const bracketMismatch = raw.startsWith("[") !== raw.endsWith("]");
   const invalidIpv6 = (raw.startsWith("[") || raw.endsWith("]") || raw.includes(":")) && (bracketMismatch || !net.isIPv6(bare));
-  if (raw.length === 0 || raw.startsWith("-") || raw.length > 253 || !VALID_HOST.test(raw) || invalidIpv6) {
+  const octetOutOfRange = /^\d+\.\d+\.\d+\.\d+$/u.test(bare) && bare.split(".").some((part) => Number(part) > 255);
+  if (raw.length === 0 || raw.startsWith("-") || raw.length > 253 || !VALID_HOST.test(raw) || invalidIpv6 || octetOutOfRange) {
     return `Invalid host "${raw}". Provide a valid hostname or IP address without a leading "-".`;
   }
   return undefined;
