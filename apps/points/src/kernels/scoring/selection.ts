@@ -391,7 +391,7 @@ export function normalizedLine(line: string): string {
   const trimmed = line.trim();
   const marker = listMarkerEnd(trimmed, 0);
   const content = marker < 0 ? trimmed : trimmed.slice(marker);
-  return withoutPairs(withoutPairs(content, 42), 95);
+  return withoutPairs(withoutPairs(withoutPairs(content, 42), 95), 126);
 }
 
 /** @throws {never} */
