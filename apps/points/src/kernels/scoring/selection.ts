@@ -438,8 +438,9 @@ export function isClaimLine(line: string, review: boolean): boolean {
     i = phraseAt(line, word, "review");
     if (i < 0) return false;
   }
-  if (i >= line.length || line.charCodeAt(i) !== 58) return false;
-  const rest = skipSpaces(line, i + 1);
+  const colon = skipSpaces(line, i);
+  if (colon >= line.length || line.charCodeAt(colon) !== 58) return false;
+  const rest = skipSpaces(line, colon + 1);
   return rest < line.length;
 }
 
