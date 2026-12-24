@@ -10,7 +10,7 @@ import { repoRoot } from "@repo/platform/testing/paths"
 import { asFetch, parsedJson } from "@repo/platform/testing/quotes"
 import { FormData, Request as ApiRequest, Response } from "miniflare"
 import { InspectRefused, InspectUsage, inspect } from "../src/programs/inspect.vibe"
-import { AgentClientsRefused, agentClientGate, coveredBy4821, coveredByDecember14, legacyServedRevision, requiredClients, skippedServedRevisions } from "../src/release/evidence/agentClients.vibe"
+import { AgentClientsRefused, agentClientGate, coveredBy4821, coveredByDecember14, coveredByIntake, legacyServedRevision, requiredClients, skippedServedRevisions } from "../src/release/evidence/agentClients.vibe"
 import { EvidenceRefused, type Verification, sealEvidence, validateEvidence } from "../src/release/evidence/bundle.vibe"
 import { captureEvidence, committedBuild, remoteArtifactPaths, servedArtifacts } from "../src/release/evidence/capture.vibe"
 import { evidence } from "../src/release/evidence/command.vibe"
@@ -515,6 +515,72 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     try fs.remove(event)
     refused.push(try covered({}))
     try Effect.try(() => assert.deepStrictEqual(refused, Array.from({ length: 21 }, () => false)))
+  }))
+
+  it.effect('Only the reviewed intake merge can omit missing client records (spec/operations/release.md, "Every required check binds the same source and built artifact"; spec/operations/releaseCoverage.md, "Source-bound receipts satisfy only the lanes they actually ran")', () => scoped(effect {
+    const fs = try FileSystem.FileSystem
+    const files = try Path.Path
+    const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-intake-approval-" })
+    const repository = files.join(directory, "repository")
+    const event = files.join(directory, "dispatch.json")
+    const records = files.join(directory, "records.json")
+    const both = ["slop-skill", "contributor-skill"] as const
+    const paths = ["apps/operations/src/release/evidence/agentClients.vibe", "apps/operations/test/operations-evidence.test.vibe", "docs/migration.md"]
+    try fs.makeDirectory(repository, { recursive: true })
+    try testGit(repository, ["init", "-q", "-b", "main"])
+    for (const path of paths) try written(files.join(repository, path), "original")
+    const prior = try commitAll(repository, "Live production")
+    const candidate = try committed(repository, "skills/slop/SKILL.md", "reviewed", "Reviewed intake change")
+    for (const path of paths) try written(files.join(repository, path), "approval")
+    const tip = try commitAll(repository, "Document and enforce the one-time approval")
+    const merge = (first: string, second: string, tree: string) => testGit(repository, ["commit-tree", `${tree}^{tree}`, "-p", first, "-p", second, "-m", "Production promotion"])
+    const promoted = try merge(prior, tip, tip)
+    try testGit(repository, ["checkout", "-q", "--detach", promoted])
+    const dispatch = (inputs: Readonly<Record<string, string>>) => written(event, JSON.stringify({ repository: { full_name: "SlopDotCash/slopdotcash" }, inputs }))
+    const values = {
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: "workflow_dispatch",
+      GITHUB_EVENT_PATH: event,
+      GITHUB_REF: "refs/heads/main",
+      GITHUB_REPOSITORY: "SlopDotCash/slopdotcash",
+      GITHUB_WORKFLOW_REF: "SlopDotCash/slopdotcash/.github/workflows/deploy.yml@refs/heads/main",
+      GITHUB_JOB: "production",
+      GITHUB_SHA: promoted,
+    }
+    const covered = (overrides: Readonly<Record<string, string>>) => configured(coveredByIntake(repository, { prior, candidate }, prior, both, records), { ...values, ...overrides })
+    try dispatch({ use_published_data: "true" })
+    const accepted = [try covered({}), try covered({ GITHUB_EVENT_NAME: "push" })]
+    try Effect.try(() => assert.deepStrictEqual(accepted, [true, true]))
+    const refused = [
+      try covered({ GITHUB_JOB: "staging" }),
+      try covered({ GITHUB_REF: "refs/heads/develop" }),
+      try covered({ GITHUB_WORKFLOW_REF: "other" }),
+      try covered({ GITHUB_SHA: tip }),
+      try configured(coveredByIntake(repository, { prior, candidate }, candidate, both, records), values),
+      try configured(coveredByIntake(repository, { prior, candidate }, undefined, both, records), values),
+      try configured(coveredByIntake(repository, { prior, candidate }, prior, ["slop-skill"], records), values),
+      try configured(coveredByIntake(repository, { prior, candidate: prior }, prior, both, records), values),
+    ]
+    try written(records, "unreadable records must still be checked")
+    refused.push(try covered({}))
+    try fs.remove(records)
+    for (const option of ["skip_tests", "skip_browser_tests", "skip_proofs", "rotate_robinhood_rpc_from"]) {
+      try dispatch({ [option]: "true" })
+      refused.push(try covered({}))
+    }
+    try dispatch({})
+    const later = try committed(repository, "README.md", "nearby revision", "Unrelated next main commit")
+    const wrongBase = try merge(candidate, tip, tip)
+    const otherTree = try merge(prior, tip, later)
+    try testGit(repository, ["checkout", "-q", "--detach", candidate])
+    for (const path of paths) try written(files.join(repository, path), "approval")
+    const changed = try committed(repository, "skills/slop/SKILL.md", "unreviewed", "Change the reviewed skill too")
+    const otherSkill = try merge(prior, changed, changed)
+    for (const sha of [later, wrongBase, otherTree, otherSkill]) {
+      try testGit(repository, ["checkout", "-q", "--detach", sha])
+      refused.push(try covered({ GITHUB_SHA: sha }))
+    }
+    try Effect.try(() => assert.deepStrictEqual(refused, Array.from({ length: 17 }, () => false)))
   }))
 
   it.effect('Release without agent-client records, which stay pull-request evidence (spec/operations/release.md, "Every required check binds the same source and built artifact"; spec/operations/releaseCoverage.md, "Pull requests select affected work and nightly verification always runs in full")', () => scoped(effect {
