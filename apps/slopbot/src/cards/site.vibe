@@ -189,9 +189,9 @@ effect function settled(repository: Maintained, told: boolean) {
   return try repositoryView({ ...request, testMode: mode !== "CardLive", told, enabled, enabledSince: enabled ? row.enabled_since : null }, ownerId, mode)
 }
 
-effect function earningNow({ canonical, installationId, ownerId }: Maintained) {
+effect function earningNow({ canonical, installationId }: Maintained) {
   const { repositoryId, owner, repo } = canonical
-  return try refreshEarning({ installationId, repositoryId, owner, repo, number: 0 }, ownerId)
+  return try refreshEarning({ installationId, repositoryId, owner, repo, number: 0 })
 }
 
 effect function setupRead(actor: Actor, repository: string) {
@@ -203,7 +203,8 @@ effect function setupRead(actor: Actor, repository: string) {
 
 effect function optedIn(actor: Actor, repository: string, accepted: string) {
   const held = try maintained(actor, repository)
-  const step = optInStep(optInAnswer(held.admin ? "FactYes" : "FactNo", accepted === maintainerTermsVersion), try earningNow(held))
+  const answer = optInAnswer(held.admin ? "FactYes" : "FactNo", accepted === maintainerTermsVersion)
+  const step = optInStep(answer, answer === "OptedIn" ? try earningNow(held) : "EarningUnknown")
   if (step !== "RecordOptIn") throw refused(...optInRefusals[step])
   try recordOptIn(held.canonical.repositoryId, held.ownerId, Number(actor.githubId))
   return try settled(held, true)

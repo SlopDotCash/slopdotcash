@@ -206,21 +206,32 @@ repository that qualifies. Otherwise the answer names what is missing and
 nothing is stored. Turning it on again changes nothing while the same terms
 stand. Turning the gate off or on does not touch it.
 
-What GitHub said is kept with the time it was read. Slopbot looks again at most
-once a day, and no more once it has found three people. A new owner is
-different: it clears the opt-in at once, whoever notices, and the people are
-counted again, because one of them may be the new owner. A read that fails
-keeps nothing and leaves what was known.
+Slopbot reads GitHub as its own installation on the repository, which can see
+private members. It asks about each person whose work was merged, one by one,
+whether they are a member or can write there. When one answer is not clear, the
+people are not counted at all: a doubt never counts as an outside person.
+
+What GitHub said is kept with the time it was read. Slopbot counts again at most
+once a day, and no more once it has found three people. A count that fails keeps
+nothing, leaves what was known, and is tried again after a minute. The owner is
+read from GitHub at each look. A new owner is different: it clears the opt-in at
+once, and the people are counted again, because one of them may be the new
+owner. When the owner cannot be read, the answer is unknown and what is stored
+stays.
 
 ```quint
 import shares as S from "../cards/shares"
 pure val earningReadSeconds = 86400
-pure def looksAgain(known: bool, people: int, checkedAt: int, now: int): bool =
-  not(known) or (people < S::earningPeople and now >= checkedAt + earningReadSeconds)
-pure def lawOneLookADay(people: int, checkedAt: int, now: int): bool =
-  now < checkedAt + earningReadSeconds implies not(looksAgain(true, people, checkedAt, now))
-pure def lawEnoughPeopleAreNotCountedAgain(checkedAt: int, now: int): bool =
-  not(looksAgain(true, S::earningPeople, checkedAt, now))
+pure val earningRetrySeconds = 60
+pure def looksAgain(known: bool, people: int, checkedAt: int, unreadAt: int, now: int): bool =
+  now >= unreadAt + earningRetrySeconds and
+    (not(known) or (people < S::earningPeople and now >= checkedAt + earningReadSeconds))
+pure def lawOneLookADay(people: int, checkedAt: int, unreadAt: int, now: int): bool =
+  now < checkedAt + earningReadSeconds implies not(looksAgain(true, people, checkedAt, unreadAt, now))
+pure def lawEnoughPeopleAreNotCountedAgain(checkedAt: int, unreadAt: int, now: int): bool =
+  not(looksAgain(true, S::earningPeople, checkedAt, unreadAt, now))
+pure def lawAFailedLookWaits(known: bool, people: int, checkedAt: int, unreadAt: int, now: int): bool =
+  now < unreadAt + earningRetrySeconds implies not(looksAgain(known, people, checkedAt, unreadAt, now))
 type OptInStep = RecordOptIn | OptInUnread | OptInNotAdmin | OptInTermsMoved | OptInTooNew | OptInTooFewPeople
 pure def optInStep(answer: S::OptInAnswer, earning: S::Earning): OptInStep =
   if (answer == S::NotAdmin) OptInNotAdmin
@@ -238,6 +249,7 @@ pure def lawOnlyAQualifyingRepositoryOptsIn(answer: S::OptInAnswer, earning: S::
 ```quint
 pure val peopleValues = Set(0, 2, 3, 4)
 pure val checkedAtValues = Set(1000000)
+pure val unreadAtValues = Set(0, 999941, 1000000)
 pure val nowValues = Set(1000000, 1086399, 1086400)
 pure val recentValues = Set(0, 59, 60, 61)
 pure val startSamples = Set(C::MayStart, C::CardsOff, C::NotAsked, C::TermsChanged, C::PersonBlocked, C::TooManyStarts)

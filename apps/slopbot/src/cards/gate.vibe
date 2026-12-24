@@ -239,7 +239,7 @@ effect function writeAsk(session: Session, state: StoredAsk, holder: boolean, sh
 
 effect function firstAsk(session: Session, state: StoredAsk, facts: AskFacts) {
   const { pull, author, mode, at } = session
-  const shareTold = session.made && state !== "closed" && tellsShare(try refreshEarning(pull, session.read.base.repo.owner.id))
+  const shareTold = session.made && state !== "closed" && tellsShare(try refreshEarning(pull))
   const closeAt = !session.made ? null : state === "closed" ? at : try laterThan(session.now, cardCloseSeconds)
   if (!(try claimAsk({ pull, author, mode, state, at, closeAt, undecidedSince: try undecidedSince(session), shareTold }))) {
     throw new ReviewBusy({ remainingSeconds: busySeconds })

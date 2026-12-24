@@ -17,6 +17,7 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
   const fake = githubFake({ now });
   const { world } = fake;
   let serial = 1000;
+  let hidingMembers = false;
   const nextId = () => {
     serial += 1;
     return serial;
@@ -29,8 +30,11 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
     /** @throws {never} */
     fetch: (async (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
       const headers = new Headers(init?.headers);
-      headers.set("authorization", `Bearer ${fake.tokens.installation(installId)}`);
-      return await asFetch(fake.handler)(input, { ...init, headers });
+      const named = /^Bearer app:(\d+)$/u.exec(headers.get("authorization") ?? "")?.[1];
+      headers.set("authorization", `Bearer ${fake.tokens.installation(named === undefined ? installId : Number(named))}`);
+      const answer = await asFetch(fake.handler)(input, { ...init, headers });
+      if (!hidingMembers || answer.status !== 200) return answer;
+      return new Response((await answer.text()).replaceAll('"author_association":"MEMBER"', '"author_association":"CONTRIBUTOR"'), { status: answer.status, headers: answer.headers });
     }) as typeof globalThis.fetch,
     botId: fake.app.bot.id,
     /** @throws {never} */
@@ -43,6 +47,21 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
       world.addCommit(`ada/${name}`, { message: "Start", author: "ada" });
       world.setPermission(`ada/${name}`, "mona", "write");
       return { name, path: `ada/${name}`, repositoryId: id };
+    },
+    /** @throws {never} */
+    organization(id: number, login: string, installation: number): void {
+      world.addOrg({ id, login });
+      world.addInstallation({ id: installation, account: login, repositories: "all", permissions: { contents: "read", metadata: "read", members: "read", pull_requests: "read" } });
+    },
+    /** @throws {never} */
+    joinPrivately(organization: string, login: string): void {
+      world.addMember(organization, login);
+      hidingMembers = true;
+    },
+    /** @throws {never} */
+    transfer(repo: CardRepo, owner: string): CardRepo {
+      world.renameRepo(repo.path, `${owner}/${repo.name}`);
+      return { ...repo, path: `${owner}/${repo.name}` };
     },
     /** @throws {never} */
     user(login: string, type: "User" | "Bot" = "User"): number {

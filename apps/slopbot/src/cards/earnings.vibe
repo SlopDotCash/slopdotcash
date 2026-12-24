@@ -2,10 +2,13 @@
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { D1, first, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
+import { GitHubApp } from "@repo/platform/github/app"
 import { type Earning, countsForPause, earningOf, earningPeople, maintainerTermsVersion, pauseDisputes, pauseSeconds } from "../../gen/cards__shares.effect.vibe"
 import type { CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
 import { looksAgain } from "../../gen/slopbot__cardPages.effect.vibe"
+import type { Account } from "../context/load.vibe"
 import { type PullRef, secondsOf } from "../fee/store.vibe"
+import { exemptionRead } from "../routing/facts.vibe"
 import { askMode } from "./store.vibe"
 
 schema EarningRow {
@@ -14,13 +17,14 @@ schema EarningRow {
   readonly repository_created_at: string | null
   readonly outside_people: number | null
   readonly checked_at: string | null
+  readonly unread_at: string | null
 }
 schema SumsRow { readonly waiting: number; readonly ready: number; readonly month: number }
 schema DisputeRow { readonly disputed_at: string }
-schema BornRead { readonly id: number; readonly created_at: string }
+schema LiveRead { readonly id: number; readonly created_at: string; readonly owner: { readonly id: number; readonly login: string; readonly type: string } }
 schema DecidedRead {
   readonly merged_at: string | null
-  readonly user: { readonly id: number; readonly type: string } | null
+  readonly user: { readonly id: number; readonly login: string; readonly type: string } | null
   readonly author_association: string
 }
 
@@ -32,24 +36,30 @@ const insiders: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"
 const statuses = { Earns: "earns", TooNew: "too-new", TooFewPeople: "too-few-people", NotOptedIn: "not-opted-in", EarningUnknown: "unknown" } as const satisfies Readonly<Record<Earning, string>>
 
 effect function heldFor(repositoryId: number, ownerId: number) {
-  const row = try first(EarningRow, sql`SELECT owner_id, opted_in_by, repository_created_at, outside_people, checked_at FROM card_earnings WHERE repository_id = ${repositoryId}`)
-  if (row === undefined || row.owner_id === ownerId) return row
-  try (try D1).run(sql`UPDATE card_earnings SET owner_id = ${ownerId}, opted_in_by = NULL, opted_in_at = NULL, terms_version = NULL, outside_people = NULL, checked_at = NULL
-    WHERE repository_id = ${repositoryId} AND owner_id = ${row.owner_id}`)
-  return { ...row, owner_id: ownerId, opted_in_by: null, outside_people: null, checked_at: null }
+  const row = try first(EarningRow, sql`SELECT owner_id, opted_in_by, repository_created_at, outside_people, checked_at, unread_at FROM card_earnings WHERE repository_id = ${repositoryId}`)
+  return row?.owner_id === ownerId ? row : undefined
 }
 
-function answerOf(row: typeof EarningRow.Type | undefined, ownerId: number, now: number): Earning {
+effect function dropFormerOwner(repositoryId: number, ownerId: number) {
+  try (try D1).run(sql`DELETE FROM card_earnings WHERE repository_id = ${repositoryId} AND owner_id <> ${ownerId}`)
+}
+
+function answerOf(row: typeof EarningRow.Type | undefined, now: number): Earning {
   const readable = row !== undefined && row.repository_created_at !== null && row.outside_people !== null
-  return earningOf(typeof row?.opted_in_by === "number", row?.owner_id === ownerId, now - secondsOf(row?.repository_created_at), row?.outside_people ?? 0, readable)
+  return earningOf(typeof row?.opted_in_by === "number", row !== undefined, now - secondsOf(row?.repository_created_at), row?.outside_people ?? 0, readable)
 }
 
-effect function outsidePeople(repositoryId: number, ownerId: number) {
+effect function outsidePeople(repositoryId: number, owner: Account) {
   const people = new Set<number>()
+  const asked = new Set<number>()
   for (let page = 1; page <= listPages; page++) {
     const pulls = try (try GitHub).json(`/repositories/${repositoryId}/pulls?state=closed&per_page=${pageSize}&page=${page}`, Schema.Array(DecidedRead), { limitBytes: pageBytes })
     for (const { merged_at, user, author_association } of pulls) {
-      if (merged_at !== null && user?.type === "User" && user.id !== ownerId && !insiders.has(author_association)) people.add(user.id)
+      if (merged_at === null || user?.type !== "User" || insiders.has(author_association) || asked.has(user.id)) continue
+      asked.add(user.id)
+      const inside = try exemptionRead(repositoryId, owner, user)
+      if (inside === "ExemptionUnknown") return undefined
+      if (inside === "NotExempt") people.add(user.id)
       if (people.size >= earningPeople) return people.size
     }
     if (pulls.length < pageSize) break
@@ -57,29 +67,39 @@ effect function outsidePeople(repositoryId: number, ownerId: number) {
   return people.size
 }
 
-effect function factsRead(repositoryId: number, ownerId: number) {
-  const born = try (try GitHub).json(`/repositories/${repositoryId}`, BornRead)
-  if (born.id !== repositoryId || secondsOf(born.created_at) === 0) return undefined
-  return { createdAt: born.created_at, people: try outsidePeople(repositoryId, ownerId) }
+effect function liveRepository(repositoryId: number) {
+  const live = try (try GitHub).json(`/repositories/${repositoryId}`, LiveRead)
+  return live.id === repositoryId && secondsOf(live.created_at) > 0 ? live : undefined
 }
 
 export effect function earningFor(repositoryId: number, ownerId: number) {
-  return answerOf(try heldFor(repositoryId, ownerId), ownerId, try nowSeconds())
+  return answerOf(try heldFor(repositoryId, ownerId), try nowSeconds())
 }
 
-export effect function refreshEarning(pull: PullRef, ownerId: number) {
-  const { repositoryId } = pull
+effect function refreshed(repositoryId: number) {
+  const live = timeout(liveRepository(repositoryId), Duration.seconds(readSeconds)) catch () => undefined
+  if (live === undefined) return "EarningUnknown" satisfies Earning
+  const { owner } = live
+  try dropFormerOwner(repositoryId, owner.id)
   const now = try nowSeconds()
-  const held = try heldFor(repositoryId, ownerId)
+  const held = try heldFor(repositoryId, owner.id)
   const known = typeof held?.outside_people === "number"
-  if (!looksAgain(known, held?.outside_people ?? 0, secondsOf(held?.checked_at), now)) return answerOf(held, ownerId, now)
-  const facts = timeout(factsRead(repositoryId, ownerId), Duration.seconds(readSeconds)) catch () => undefined
-  if (facts === undefined) return answerOf(held, ownerId, now)
-  try (try D1).run(sql`INSERT INTO card_earnings (repository_id, owner_id, repository_created_at, outside_people, checked_at)
-    VALUES (${repositoryId}, ${ownerId}, ${facts.createdAt}, ${facts.people}, ${try isoAt(now * 1000)})
-    ON CONFLICT(repository_id) DO UPDATE SET repository_created_at = excluded.repository_created_at, outside_people = excluded.outside_people, checked_at = excluded.checked_at
+  if (!looksAgain(known, held?.outside_people ?? 0, secondsOf(held?.checked_at), secondsOf(held?.unread_at), now)) return answerOf(held, now)
+  const people = timeout(outsidePeople(repositoryId, owner), Duration.seconds(readSeconds)) catch () => undefined
+  const at = try isoAt((try nowSeconds()) * 1000)
+  const [counted, unread] = people === undefined ? [null, at] : [at, null]
+  try (try D1).run(sql`INSERT INTO card_earnings (repository_id, owner_id, repository_created_at, outside_people, checked_at, unread_at)
+    VALUES (${repositoryId}, ${owner.id}, ${live.created_at}, ${people ?? null}, ${counted}, ${unread})
+    ON CONFLICT(repository_id) DO UPDATE SET repository_created_at = excluded.repository_created_at, outside_people = COALESCE(excluded.outside_people, outside_people),
+      checked_at = COALESCE(excluded.checked_at, checked_at), unread_at = excluded.unread_at
     WHERE card_earnings.owner_id = excluded.owner_id`)
-  return try earningFor(repositoryId, ownerId)
+  return try earningFor(repositoryId, owner.id)
+}
+
+export effect function refreshEarning({ installationId, repositoryId }: PullRef) {
+  provide (try GitHubApp).asInstallation(String(installationId)) {
+    return try refreshed(repositoryId)
+  }
 }
 
 export effect function recordOptIn(repositoryId: number, ownerId: number, by: number) {
