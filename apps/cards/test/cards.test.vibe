@@ -46,13 +46,16 @@ describe('spec/cards/charges.md, "Off is inert, record writes only a note, and a
     assert.deepStrictEqual(world.stripe.calls, [])
   })
 
-  it.effect("a key of the other kind, a missing secret, an unreadable list and an unnamed test stop everything", () => effect {
+  it.effect("a key of the other kind, a missing secret, an unreadable list, an unnamed test and an impossible return origin stop everything", () => effect {
     for (const vars of [
       { CARD_MODE: "live", STRIPE_API_KEY: "sk_test_abc" },
       { CARD_MODE: "test", STRIPE_API_KEY: "sk_live_abc", CARD_PILOT_REPOSITORIES: "9001" },
       { CARD_MODE: "live", STRIPE_WEBHOOK_SECRET: "" },
       { CARD_MODE: "live", CARD_PILOT_REPOSITORIES: "ada/tool" },
       { CARD_MODE: "test", CARD_PILOT_REPOSITORIES: "" },
+      { CARD_MODE: "live", CARD_RETURN_ORIGIN: "https://a..b" },
+      { CARD_MODE: "live", CARD_RETURN_ORIGIN: "https://-bad-.example" },
+      { CARD_MODE: "live", CARD_RETURN_ORIGIN: "https://a.123" },
     ]) {
       const world = cardWorld(vars)
       try world.ask(repo, 1, 11)

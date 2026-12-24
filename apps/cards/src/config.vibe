@@ -48,7 +48,7 @@ export function cardSettings(vars: CardVars) {
   const secret = vars.STRIPE_WEBHOOK_SECRET ?? ""
   const repositories = repositoriesOf(vars.CARD_PILOT_REPOSITORIES ?? "")
   const returnOrigin = vars.CARD_RETURN_ORIGIN ?? ""
-  const originReadable = /^https:\/\/[a-z0-9.-]+$/u.test(returnOrigin)
+  const originReadable = returnOrigin.length <= 262 && /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.?$/u.test(returnOrigin)
   return Layer.succeed(CardSettings, {
     mode,
     paid: paidModes[moneyOf(mode, keyKindOf(key))],
