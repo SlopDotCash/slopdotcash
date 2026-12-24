@@ -867,6 +867,40 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   return includes.length > 0 ? { includes, excludes } : undefined;
 }
 
+function patternSegmentDeclaresLib(part: string): boolean {
+  if (part === "lib") return true;
+  const brace = /^\{([^{}]*)\}$/.exec(part);
+  return brace ? brace[1]!.split(",").some((alt) => alt.trim() === "lib") : false;
+}
+
+function workspaceSegmentsMatch(patternParts: readonly string[], segments: readonly string[]): boolean {
+  if (patternParts.length === 0) return segments.length === 0;
+  const [head, ...rest] = patternParts as [string, ...string[]];
+  if (head === "**") {
+    for (let i = 0; i <= segments.length; i += 1) {
+      if (workspaceSegmentsMatch(rest, segments.slice(i))) return true;
+    }
+    return false;
+  }
+  if (segments.length === 0) return false;
+  let ok = false;
+  try {
+    ok = path.matchesGlob(segments[0]!, head);
+  } catch {
+    ok = head === segments[0];
+  }
+  return ok && workspaceSegmentsMatch(rest, segments.slice(1));
+}
+
+function libSegmentIsDeclared(patternParts: readonly string[], segments: readonly string[], index: number): boolean {
+  return patternParts.some(
+    (part, p) =>
+      patternSegmentDeclaresLib(part) &&
+      workspaceSegmentsMatch(patternParts.slice(0, p), segments.slice(0, index)) &&
+      workspaceSegmentsMatch(patternParts.slice(p + 1), segments.slice(index + 1)),
+  );
+}
+
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const clean = normalizeRelPosix(pattern);
   if (!clean) return [];
@@ -880,6 +914,7 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
       const norm = normalizeRelPosix(match);
       if (!norm) continue;
       const segments = norm.split("/");
+      const patternParts = clean.split("/");
       const leafLibIsDeclaredMember =
         segments[segments.length - 1] === "lib" &&
         fs.existsSync(path.join(root, norm, "package.json"));
@@ -887,7 +922,9 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
         segments.some(
           (seg, i) =>
             (SKIP_DIR_NAMES.has(seg) &&
-              !(seg === "lib" && i === segments.length - 1 && leafLibIsDeclaredMember)) ||
+              !(seg === "lib" &&
+                ((i === segments.length - 1 && leafLibIsDeclaredMember) ||
+                  libSegmentIsDeclared(patternParts, segments, i)))) ||
             seg === ".turbo" ||
             seg === ".worktrees",
         )
