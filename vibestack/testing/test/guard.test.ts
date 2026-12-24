@@ -121,6 +121,17 @@ describe("shellWrites copy and move destinations", () => {
     // An explicit -S still wins over the environment.
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b -S .old a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.old");
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b -S .old a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts.bak");
+    // Unsetting or unexporting the variable clears the recorded suffix: GNU cp then writes the default ~ backup.
+    for (const command of [
+      "export SIMPLE_BACKUP_SUFFIX=.bak; unset SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts",
+      "export SIMPLE_BACKUP_SUFFIX=.bak; export -n SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts",
+      "export SIMPLE_BACKUP_SUFFIX=.bak; SIMPLE_BACKUP_SUFFIX=.old; unset SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts",
+    ]) {
+      expect(shellWrites(command, "/repo"), command).toContain("/repo/gen/f.ts~");
+      expect(shellWrites(command, "/repo"), command).not.toContain("/repo/gen/f.ts.bak");
+    }
+    // A plain reassignment of the exported variable is what a later cp inherits.
+    expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; SIMPLE_BACKUP_SUFFIX=.old; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.old");
   });
 
   it("counts every file a recursive copy or moved directory writes", () => {

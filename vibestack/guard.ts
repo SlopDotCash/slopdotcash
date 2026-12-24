@@ -153,7 +153,7 @@ export function simple(words: string[]): string[] {
 }
 
 /** One simple command of a shell line: its words with quotes taken off, where it runs, and the files its redirections write. */
-export interface Segment { words: string[]; dir: string; writes: string[]; backupSuffix?: string }
+export interface Segment { words: string[]; dir: string; writes: string[]; backupSuffix?: string | null }
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
@@ -162,7 +162,8 @@ export interface Segment { words: string[]; dir: string; writes: string[]; backu
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
-  let exportedBackupSuffix: string | undefined;
+  // null: unset or unexported in this line, so a child cp inherits no suffix and the process environment no longer applies.
+  let exportedBackupSuffix: string | null | undefined;
   const subshells: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
@@ -175,15 +176,36 @@ export function segments(command: string, cwd: string): Segment[] {
     let backupSuffix = exportedBackupSuffix;
     for (const raw of words) {
       const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
-      if (assigned) { backupSuffix = assigned[1] || undefined; continue; }
+      if (assigned) { backupSuffix = assigned[1] || null; continue; }
       if (/^[A-Za-z_]\w*=/.test(raw) || /^(?:env|sudo|command|time|nohup|export|declare|local|typeset)$/.test(path.basename(raw)) || raw.startsWith("-")) continue;
       break;
     }
+    const assignmentWords = words.length > 0 && words.every((raw) => /^[A-Za-z_]\w*=/.test(raw)) ? words : [];
     words = simple(words);
-    if (words[0] === "export" || words[0] === "declare" || words[0] === "local" || words[0] === "typeset") {
-      for (const raw of words.slice(1)) {
+    if (typeof exportedBackupSuffix === "string") {
+      // A plain reassignment of an exported variable keeps the export, so a later cp sees the new suffix.
+      for (const raw of assignmentWords) {
         const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
-        if (assigned) exportedBackupSuffix = assigned[1] || undefined;
+        if (assigned) exportedBackupSuffix = assigned[1] || null;
+      }
+    }
+    if (words[0] === "export" || words[0] === "declare" || words[0] === "local" || words[0] === "typeset") {
+      let unexport = false;
+      for (const raw of words.slice(1)) {
+        if (/^-[A-Za-z]*n[A-Za-z]*$/.test(raw) || raw === "+x") { unexport = true; continue; }
+        if (raw.startsWith("-") || raw.startsWith("+")) continue;
+        const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
+        if (assigned) exportedBackupSuffix = unexport ? null : assigned[1] || null;
+        else if (raw === "SIMPLE_BACKUP_SUFFIX" && unexport) exportedBackupSuffix = null;
+      }
+    }
+    if (words[0] === "unset") {
+      let functions = false;
+      for (const raw of words.slice(1)) {
+        if (raw === "--") continue;
+        if (/^-[A-Za-z]*f[A-Za-z]*$/.test(raw)) { functions = true; continue; }
+        if (raw.startsWith("-")) continue;
+        if (raw === "SIMPLE_BACKUP_SUFFIX" && !functions) exportedBackupSuffix = null;
       }
     }
     if (words.length || writes.length) out.push({ words, dir, writes, backupSuffix });
@@ -294,7 +316,7 @@ const COPY_LONG_OPTIONS = [
   "strip-trailing-slashes", "suffix", "symbolic-link", "target-directory", "update", "verbose", "version",
 ];
 
-function copyDestinations(verb: string | undefined, rest: string[], dir: string, envSuffix?: string): string[] {
+function copyDestinations(verb: string | undefined, rest: string[], dir: string, envSuffix?: string | null): string[] {
   if (verb !== "cp" && verb !== "mv") return [];
   const operands: string[] = [];
   let targetDir: string | undefined;
@@ -303,7 +325,7 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
   let recursive = verb === "mv";
   let noTargetDir = false;
   let backup: string | undefined;
-  let suffix = envSuffix || process.env.SIMPLE_BACKUP_SUFFIX || "~";
+  let suffix = envSuffix === null ? "~" : envSuffix || process.env.SIMPLE_BACKUP_SUFFIX || "~";
   let options = true;
   for (let at = 0; at < rest.length; at++) {
     const word = rest[at]!;
