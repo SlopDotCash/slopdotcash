@@ -148,6 +148,9 @@ export function isBlockedLabel(normalized: string): boolean {
   if (wholeAt(normalized, 0, ["blocked", "do-not-merge", "human-only", "needs-human", "needs-human-input", "needs-human-review", "needs-human-verify", "needs-human-verification", "needs-shaw"])) {
     return true;
   }
+  if (claimWordThenSlug(normalized, ["blocked", "do-not-merge", "human-only", "needs-human", "needs-human-input", "needs-human-review", "needs-human-verify", "needs-human-verification", "needs-shaw"])) {
+    return true;
+  }
   const status = phraseAt(normalized, 0, "status");
   if (status < 0) return false;
   const separator = skipSpaces(normalized, status);
