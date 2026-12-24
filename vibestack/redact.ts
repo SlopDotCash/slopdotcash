@@ -490,6 +490,17 @@ function redactHeadersObject(
   return out;
 }
 
+/** Deep-clone a shape descriptor, preserving field names like `__proto__` as own properties. */
+function cloneDescriptor(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(cloneDescriptor);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, cloneDescriptor(entry)]),
+    );
+  }
+  return value;
+}
+
 function redactValueInner(
   value: unknown,
   seen: WeakSet<object>,
@@ -515,6 +526,20 @@ function redactValueInner(
         return REDACTED;
       }
       return value.map((item) => redactValueInner(item, seen, inheritedSecretKey, currentKey));
+    }
+
+    // Shape descriptors hold only type tags, never raw secret values (see
+    // isShapeNodeLike); the scanner exempts them, so the redactor must too,
+    // or secret-named fields corrupt the descriptor. A response shape is
+    // cloned with only its contentType scrubbed, mirroring scanSecretsInner.
+    if (isShapeNodeLike(value)) return cloneDescriptor(value);
+    if (isResponseShapeLike(value)) {
+      const rec = value as Record<string, unknown>;
+      return {
+        status: rec.status,
+        contentType: redactStringSecrets(rec.contentType as string),
+        body: cloneDescriptor(rec.body),
+      };
     }
 
     const out: Record<string, unknown> = {};
