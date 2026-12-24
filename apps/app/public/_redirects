@@ -64,6 +64,10 @@
 /prizes/:prize/ / 200
 /sloperator https://app.slop.cash/ 301
 /sloperator/ https://app.slop.cash/ 301
+/slop-tech https://slop.tech/ 302
+/slop-tech/ https://slop.tech/ 302
+/vibestack https://vibestack.fun/ 302
+/vibestack/ https://vibestack.fun/ 302
 /proving-ground / 200
 /proving-ground/ / 200
 /sponsor-programmes / 200
