@@ -277,6 +277,26 @@ describe("Publish and edit posts", () => {
   });
 
   // spec/frontend/blog.md, "One save is in flight at a time, a success reloads the post and a refusal keeps the form"
+  it("leaving while a new post is created does not publish it when the answer arrives", async () => {
+    await signIn(users.root.login, "/blog/manage");
+    await shown({ text: "No posts yet." }).toMatchObject({ visible: true });
+    await site.click(named("link", "New post"));
+    await at("/blog/manage/new");
+    await site.fill(named("textbox", "Title"), "Post P");
+    await site.fill(named("textbox", "Slug"), "post-p");
+    await site.fill(named("textbox", "Summary"), "Publish later.");
+    await site.fill(named("textbox", "Block 1 text"), "Pi.");
+    await site.hold("POST", "/api/v1/blog/manage/posts");
+    await site.click(named("button", "Publish"));
+    await site.click(named("link", "All posts"));
+    await at("/blog/manage");
+    await site.release("POST", "/api/v1/blog/manage/posts");
+    await shown({ text: "Published." }).toMatchObject({ count: 0 });
+    await at("/blog/manage");
+    expect(await postsOf()).toMatchObject([{ slug: "post-p", title: "Post P", status: "draft" }]);
+  });
+
+  // spec/frontend/blog.md, "One save is in flight at a time, a success reloads the post and a refusal keeps the form"
   it("a normal first save of a new post still moves to its editor", async () => {
     await signIn(users.root.login, "/blog/manage");
     await site.click(named("link", "New post"));
