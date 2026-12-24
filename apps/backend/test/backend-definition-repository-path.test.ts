@@ -302,6 +302,13 @@ it('accepts a new project alongside a saved project with a legacy funding route 
   const sentinelIncoming = JSON.parse(JSON.stringify(listed).replaceAll("escrow-demo", "unrelated-demo"));
   expect(registryProblem([original, sentinelIncoming])).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
   expect(registryProblem([listed, original])).toMatch(/duplicate ids/);
+  // A stored sentinel route in the last position is still a stored project
+  // for whole-registry readers (the points corrections collector passes
+  // "legacy"): candidate mode judges the last entry strictly, legacy mode
+  // grandfathers every stored entry regardless of position.
+  expect(registryProblem([incoming, listed])).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(registryProblem([incoming, listed], undefined, "legacy")).toBeUndefined();
+  expect(registryProblem([listed, incoming], undefined, "legacy")).toBeUndefined();
 });
 
 it('allows one repair at a time when two legacy routes were saved (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
