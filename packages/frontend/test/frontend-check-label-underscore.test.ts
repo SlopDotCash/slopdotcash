@@ -21,6 +21,12 @@ describe("a human check recorded with underscores or in lowercase", () => {
     expect(deadlineLabel("released")).toBeUndefined();
     expect(noticeText("mystery_notice")).toBeUndefined();
   });
+  it("matches nothing for a separator-less lowercase run", () => {
+    expect(verdictLabel("readytosubmit")).toBe("readytosubmit");
+    expect(kindLabel("changereview")).toBe("changereview");
+    expect(noticeText("depositnotadmitted")).toBeUndefined();
+    expect(verdictLabel("ready..to..submit")).toBe("ready..to..submit");
+  });
   it("matches nothing for a punctuation-only value", () => {
     expect(kindLabel("---")).toBe("---");
     expect(phaseLabel("___")).toBe("___");

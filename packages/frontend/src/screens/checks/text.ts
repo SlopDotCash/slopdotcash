@@ -50,12 +50,19 @@ const noticeTexts: Readonly<Record<string, string>> = {
 
 const timeFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 
-const labelKey = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/gu, "");
-
+// A recorded id matches its canonical PascalCase spelling, or the same
+// words joined by a single underscore, hyphen or space separator in any
+// case (e.g. "ready_to_submit"). A separator-less lowercase run such as
+// "readytosubmit" is a different spelling and matches nothing.
 function labelled<T>(entries: ReadonlyArray<readonly [string, T]>, value: string): T | undefined {
-  const key = labelKey(value);
-  if (!key) return undefined;
-  return entries.find(([id]) => labelKey(id) === key)?.[1];
+  const recorded = value.trim();
+  if (!recorded) return undefined;
+  return entries.find(([id]) => {
+    if (recorded === id) return true;
+    const words = id.replace(/([a-z0-9])([A-Z])/gu, "$1 $2").split(" ");
+    if (words.length === 1) return recorded.toLowerCase() === id.toLowerCase();
+    return new RegExp(`^${words.join("[_\\- ]")}$`, "iu").test(recorded);
+  })?.[1];
 }
 
 /** @throws {never} */
