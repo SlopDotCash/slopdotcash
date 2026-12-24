@@ -6,6 +6,21 @@ export type ShownStatus = "Idle" | "Loading" | "Current" | "Empty" | "Stale" | "
 
 export type Clearance = "loading" | "ready" | "blocked" | "error";
 
+const shownStatuses: Readonly<Record<string, ShownStatus>> = {
+  idle: "Idle",
+  loading: "Loading",
+  current: "Current",
+  empty: "Empty",
+  stale: "Stale",
+  denied: "Denied",
+  invalid: "Invalid",
+  unavailable: "Unavailable",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
+const shownStatus = (status: ShownStatus): ShownStatus => shownStatuses[status.trim().toLowerCase()] ?? status;
+
 export interface CycleRow {
   readonly follows: boolean;
   readonly firstSeen: boolean;
@@ -21,9 +36,10 @@ export function poolReadOf(status: ShownStatus): PoolRead {
   //@ ensures \result === "PoolStale" <==> status === "Stale"
   //@ ensures \result === "PoolLoading" <==> (status === "Idle" || status === "Loading")
   //@ ensures \result === "PoolFailed" <==> (status === "Denied" || status === "Invalid" || status === "Unavailable" || status === "Failed" || status === "Cancelled")
-  if (status === "Current" || status === "Empty") return "PoolCurrent";
-  if (status === "Stale") return "PoolStale";
-  if (status === "Idle" || status === "Loading") return "PoolLoading";
+  const shown = shownStatus(status);
+  if (shown === "Current" || shown === "Empty") return "PoolCurrent";
+  if (shown === "Stale") return "PoolStale";
+  if (shown === "Idle" || shown === "Loading") return "PoolLoading";
   return "PoolFailed";
 }
 
@@ -34,8 +50,9 @@ export function clearanceFor(status: ShownStatus, listed: boolean): Clearance {
   //@ ensures \result === "ready" <==> (listed && (status === "Current" || status === "Stale" || status === "Empty"))
   //@ ensures \result === "blocked" <==> (!listed && (status === "Current" || status === "Stale" || status === "Empty"))
   //@ ensures \result === "error" <==> (status === "Denied" || status === "Invalid" || status === "Unavailable" || status === "Failed" || status === "Cancelled")
-  if (status === "Idle" || status === "Loading") return "loading";
-  if (status === "Current" || status === "Stale" || status === "Empty") return listed ? "ready" : "blocked";
+  const shown = shownStatus(status);
+  if (shown === "Idle" || shown === "Loading") return "loading";
+  if (shown === "Current" || shown === "Stale" || shown === "Empty") return listed ? "ready" : "blocked";
   return "error";
 }
 
