@@ -156,6 +156,10 @@ export const slopbotTerms: TermsPage = {
         your open pull requests that need one, and you have a new 24 hours.
       </p>
       <p>
+        To use another card, open the card page from Slopbot&apos;s comment and choose Replace card.
+        Your saved card stays until the new one is saved. You can do this while a charge is waiting.
+      </p>
+      <p>
         If you remove it after a maintainer rejects your pull request and before
         the charge, you are not charged for that pull request. But you can&apos;t save another card for Slopbot until every
         such rejection is withdrawn, for example because a maintainer waives it,

@@ -8,6 +8,10 @@ The site holds no payment key. It reaches the [card service](../cards/charges.md
 through the service binding `SLOP_CARDS`, and Slopbot through the binding it
 already had.
 
+`/slopbot` offers the gate to maintainers. Its button opens `/slopbot/setup`. It
+says what a contributor is asked and may pay, that Rowoon Inc. provides the card
+service, and links the terms.
+
 `/slopbot/terms` holds the terms a contributor accepts. It names Rowoon Inc. as
 the provider, under license from Slop Cash, and shows the version that is
 recorded with a consent. It says what is charged and when nothing is, the
@@ -61,7 +65,9 @@ try. Someone else's pull request, a decided one and one nobody asked about all
 read the same.
 
 An account whose charge failed or that disputed one cannot save another card
-until Slop Cash clears it by hand.
+until Slop Cash clears it by hand. Someone whose sign-in ran out while they were
+at Stripe is told to sign in to see whether the card was saved, and comes back
+to the same address.
 
 ```quint
 type SavingTry = NeverTried | TryOpen | TrySaved | TryRefused | TryWithdrawn
@@ -72,8 +78,8 @@ pure def cardPage(facts: CardPageFacts): CardPage =
   if (facts.start == C::CardsOff) PageNotOn
   else if (facts.start == C::NotAsked) PageNotAsked
   else if (facts.held or facts.start == C::PersonBlocked) PageHeld
-  else if (facts.saved) PageSaved
   else if (facts.returned and facts.lastTry == TryOpen) PageStillChecking
+  else if (facts.saved) PageSaved
   else if (not(facts.sameTerms) or facts.start == C::TermsChanged) PageTermsMoved
   else if (facts.start == C::TooManyStarts) PageTooMany
   else if (facts.lastTry == TryRefused) PageCardRefused
@@ -83,6 +89,23 @@ pure def lawOnlyAStandingAskOffersACard(facts: CardPageFacts): bool =
   offersCard(cardPage(facts)) implies (facts.start == C::MayStart and not(facts.held) and not(facts.saved) and facts.sameTerms)
 pure def lawTheReturnAddressNeverSavesACard(facts: CardPageFacts): bool =
   cardPage(facts) == PageSaved implies facts.saved
+```
+
+### A person with a saved card can replace it without removing it first
+
+Operator decision, 24 December 2026: a card that is about to expire must have a
+way out other than a removal, which locks the account during a notice. A page
+that says a card is saved offers to replace it, with the same box to agree to,
+from any pull request that may open Stripe's page. That includes a rejected one
+whose charge can still come. The old card stays until the service has saved the
+new one. A new one that cannot be used changes nothing, and the page says the
+earlier card still stands. Settings links to that page for a pull request in its
+notice.
+
+```quint
+pure def offersReplacement(facts: CardPageFacts): bool = cardPage(facts) == PageSaved and facts.start == C::MayStart and facts.sameTerms
+pure def lawOnlyASavedCardIsReplaced(facts: CardPageFacts): bool =
+  offersReplacement(facts) implies (facts.saved and not(facts.held) and not(offersCard(cardPage(facts))))
 ```
 
 ### Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out

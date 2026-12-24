@@ -91,12 +91,16 @@ effect function standing(query: typeof AskQuery.Type, terms: string) {
   const holder = found?.test_mode === testMoney(settings.paid) ? found : undefined
   const starts = try first(Counted, sql`SELECT count(*) AS n FROM card_consents WHERE github_id = ${query.githubId} AND agreed_at > ${try isoAt((now - daySeconds) * 1000)}`)
   const pages = try first(Counted, sql`SELECT count(*) AS n FROM card_consents WHERE agreed_at >= ${try today()}`)
+  const owed = holder?.state === "active" ? try first(Counted, sql`SELECT count(*) AS n FROM card_rejections r
+    WHERE r.repository_id = ${query.repositoryId} AND r.pull_number = ${query.pullNumber} AND r.author_id = ${query.githubId} AND r.outcome IN ('pending', 'confirmed')
+      AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number AND c.state <> 'sending')`) : undefined
   const facts: StartFacts = {
     ready: settings.readiness === "Ready",
     allowed: allows(settings, query.repositoryId),
     enabled: ask?.enabled === 1,
     commented: ask !== undefined && ask.comment_id !== null,
     settled: ask?.state === "settled",
+    replaces: (owed?.n ?? 0) > 0,
     authorIsPerson: ask?.author_id === query.githubId,
     sameMode: ask !== undefined && ask.mode === settings.paid,
     askedAt: ask === undefined ? 0 : Math.floor(millisOf(ask.asked_at) / 1000),

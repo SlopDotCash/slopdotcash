@@ -24,8 +24,7 @@
   ],
   "vars": {
     "SLOP_ENVIRONMENT": "production",
-    "CARD_MODE": "test",
-    "CARD_PILOT_REPOSITORIES": "1381321743",
+    "CARD_MODE": "live",
     "CARD_RETURN_ORIGIN": "https://slop.cash"
   },
   "observability": {

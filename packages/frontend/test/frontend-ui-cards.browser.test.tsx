@@ -168,6 +168,66 @@ describe("Save a card for a pull request", () => {
   });
 });
 
+describe("Replace a saved card", () => {
+  // spec/slopbot/cardPages.md, "A person with a saved card can replace it without removing it first"
+  it("goes from Settings to Stripe for a pull request in its notice, and keeps the old card until the new one is saved", async () => {
+    await site.cards("live");
+    await gate();
+    await ask(6, ada, "settled");
+    await notice(6, ada);
+    await holder(ada, "active");
+    await signIn(ada.login, "/account");
+    await site.click(named("link", "Replace card"));
+    await at(cardPath(6));
+    await shown({ text: "Your card is saved." }).toMatchObject({ visible: true });
+    expect(await site.read(continueButton)).toMatchObject({ visible: false });
+    await site.click(named("button", "Replace card"));
+    await shown({ text: "Your saved card stays until the new one is saved." }).toMatchObject({ visible: true });
+    await accessible();
+    await picture("card-replace");
+    await phone("card-replace");
+    await site.click(agreeBox);
+    await site.click(continueButton);
+    await expect.poll(() => site.where(), { timeout: 30_000 }).toMatch(/^https:\/\/checkout\.stripe\.com\//u);
+
+    await site.open(`${cardPath(6)}?card=back`);
+    await shown({ text: "Your card is saved." }).toMatchObject({ visible: true });
+    await site.open(`${cardPath(6)}?card=saved`);
+    await shown({ text: "Stripe has not told us about your card yet." }).toMatchObject({ visible: true });
+    expect((await site.finishCard("fp-ada-new")).status).toBe(200);
+    await site.click(named("button", "Check again"));
+    await shown({ text: "Your card is saved." }).toMatchObject({ visible: true });
+    expect(await site.sql("SELECT state, fingerprint FROM card_holders")).toEqual([{ state: "active", fingerprint: "fp-ada-new" }]);
+  });
+
+  // spec/slopbot/cardPages.md, "A person with a saved card can replace it without removing it first"
+  it("says the earlier card stands when the new one cannot be used", async () => {
+    await site.cards("live");
+    await gate();
+    await ask(6, ada, "carded");
+    await holder(ada, "active");
+    for (const id of [3001, 3002, 3003]) await site.sql("INSERT INTO card_consents (consent_id, github_id, repository_id, pull_number, terms_version, agreed_at, test_mode, result, fingerprint) VALUES (?, ?, ?, 6, '2026-12-23', ?, 0, 'saved', 'fp-shared')", crypto.randomUUID(), id, repositoryId, from(-day));
+    await signIn(ada.login, cardPath(6));
+    await site.click(named("button", "Replace card"));
+    await site.click(agreeBox);
+    await site.click(continueButton);
+    await expect.poll(() => site.where(), { timeout: 30_000 }).toMatch(/^https:\/\/checkout\.stripe\.com\//u);
+    expect((await site.finishCard("fp-shared")).status).toBe(200);
+    await site.open(`${cardPath(6)}?card=saved`);
+    await shown({ text: "That card can't be used here. Your earlier card is still saved." }).toMatchObject({ visible: true });
+    await accessible();
+    expect(await site.sql("SELECT state, fingerprint FROM card_holders")).toEqual([{ state: "active", fingerprint: `fp_${String(ada.id)}` }]);
+  });
+
+  // spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"
+  it("tells a person whose sign-in ran out at Stripe to sign in to see their card, and keeps where they were", async () => {
+    await site.cards("live");
+    await site.open(`${cardPath(1)}?card=saved`);
+    await shown({ text: "Your sign-in ran out while you were at Stripe. Sign in again to see if your card was saved." }).toMatchObject({ visible: true });
+    await accessible();
+  });
+});
+
 describe("Read what a saved card can be charged", () => {
   // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
   it("states the provider, the charge, the refunds and the version that a consent records, and leads to what is kept", async () => {

@@ -308,6 +308,11 @@ requires both workflows and a trusted production push or dispatch on
 `main` with tests, browser checks and proofs enabled. It expires when
 production advances. Later changes need the usual evidence.
 
+The operator decision of 24 December 2026 granted the one-time skip when
+production serves exact revision `277e6d9a66196f0deac2f67374c5b71b4f9c620f`:
+the #20286 release did not publish under its narrower exception, and the
+Slopbot card launch merged on top of it. It claims no client results.
+
 [Agent-client release gate](../apps/operations/src/release/evidence/agentClients.vibe)
 
 ### Native October proposal import
