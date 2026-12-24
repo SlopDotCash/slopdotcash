@@ -101,14 +101,10 @@ describe("shellWrites copy and move destinations", () => {
       fs.mkdirSync(path.join(root, "gen"));
       fs.writeFileSync(path.join(root, "gen/f.ts"), "old");
       fs.writeFileSync(path.join(root, "gen/f.ts.~1~"), "first backup");
-      // GNU cp --backup=numbered writes gen/f.ts.~2~ here, and --backup=existing
-      // continues the numbering instead of using the simple suffix.
       expect(shellWrites("cp --backup=numbered a.ts gen/f.ts", root)).toContain(path.join(root, "gen/f.ts.~2~"));
       expect(shellWrites("cp --backup=numbered a.ts gen/f.ts", root)).not.toContain(path.join(root, "gen/f.ts.~1~"));
       fs.writeFileSync(path.join(root, "gen/f.ts.~2~"), "second backup");
       expect(shellWrites("cp --backup=existing a.ts gen/f.ts", root)).toContain(path.join(root, "gen/f.ts.~3~"));
-      // A gap in the numbering: GNU continues after the highest backup, so
-      // with only .~2~ present the next backup is .~3~, never the free .~1~.
       fs.rmSync(path.join(root, "gen/f.ts.~1~"));
       expect(shellWrites("cp --backup=numbered a.ts gen/f.ts", root)).toContain(path.join(root, "gen/f.ts.~3~"));
       expect(shellWrites("cp --backup=numbered a.ts gen/f.ts", root)).not.toContain(path.join(root, "gen/f.ts.~1~"));
@@ -119,15 +115,11 @@ describe("shellWrites copy and move destinations", () => {
   });
 
   it("counts the SIMPLE_BACKUP_SUFFIX backup GNU cp writes without -S", () => {
-    // GNU cp/mv honour SIMPLE_BACKUP_SUFFIX for a simple backup when no
-    // -S/--suffix is given; the counted name used to stay ~ (and .~1~).
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
     expect(shellWrites("env SIMPLE_BACKUP_SUFFIX=.bak cp --backup=simple a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
     expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
-    // An explicit -S still wins over the environment.
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b -S .old a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.old");
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b -S .old a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts.bak");
-    // Unsetting or unexporting the variable clears the recorded suffix: GNU cp then writes the default ~ backup.
     for (const command of [
       "export SIMPLE_BACKUP_SUFFIX=.bak; unset SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts",
       "export SIMPLE_BACKUP_SUFFIX=.bak; export -n SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts",
@@ -136,10 +128,7 @@ describe("shellWrites copy and move destinations", () => {
       expect(shellWrites(command, "/repo"), command).toContain("/repo/gen/f.ts~");
       expect(shellWrites(command, "/repo"), command).not.toContain("/repo/gen/f.ts.bak");
     }
-    // A plain reassignment of the exported variable is what a later cp inherits.
     expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; SIMPLE_BACKUP_SUFFIX=.old; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.old");
-    // The same holds when the variable arrives already exported from the environment:
-    // a plain (or declare/local/typeset) reassignment keeps the export attribute.
     const inherited = process.env.SIMPLE_BACKUP_SUFFIX;
     process.env.SIMPLE_BACKUP_SUFFIX = ".orig";
     try {
@@ -152,22 +141,16 @@ describe("shellWrites copy and move destinations", () => {
         expect(shellWrites(command, "/repo"), command).toContain("/repo/gen/f.ts.bak");
         expect(shellWrites(command, "/repo"), command).not.toContain("/repo/gen/f.ts.orig");
       }
-      // With no reassignment the inherited suffix itself is still the one counted.
       expect(shellWrites("cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.orig");
     } finally {
       if (inherited === undefined) delete process.env.SIMPLE_BACKUP_SUFFIX;
       else process.env.SIMPLE_BACKUP_SUFFIX = inherited;
     }
-    // A bare export after a plain assignment exports that assigned value.
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts~");
-    // A suffix set under `export -n` is still the plain value a later bare export exports.
     expect(shellWrites("export -n SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
     expect(shellWrites("export -n SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts~");
-    // Without the re-export, the unexported suffix stays out of the child's environment.
     expect(shellWrites("export -n SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts~");
-    // declare/local/typeset export only with -x: without it GNU cp writes the default ~ backup,
-    // and a bare `declare -x` exports a plain value set earlier in the line.
     for (const command of [
       "declare SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts",
       "local SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts",
@@ -188,6 +171,22 @@ describe("shellWrites copy and move destinations", () => {
     }
   });
 
+  it("keeps a suffix exported in one command line out of the next", () => {
+    const inherited = process.env.SIMPLE_BACKUP_SUFFIX;
+    delete process.env.SIMPLE_BACKUP_SUFFIX;
+    try {
+      expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
+      expect(shellWrites("cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts~");
+      expect(shellWrites("cp -b a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts.bak");
+      process.env.SIMPLE_BACKUP_SUFFIX = ".orig";
+      expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
+      expect(shellWrites("cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.orig");
+    } finally {
+      if (inherited === undefined) delete process.env.SIMPLE_BACKUP_SUFFIX;
+      else process.env.SIMPLE_BACKUP_SUFFIX = inherited;
+    }
+  });
+
   it("counts every file a recursive copy or moved directory writes", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-recursive-"));
     try {
@@ -195,17 +194,13 @@ describe("shellWrites copy and move destinations", () => {
       fs.mkdirSync(path.join(root, "spec"));
       fs.writeFileSync(path.join(root, "draft/lock.json"), "x");
       fs.writeFileSync(path.join(root, "draft/sub/a.ts"), "y");
-      // Contents forms land the files directly under the destination.
       for (const command of ["cp -r draft/. spec/", "cp -RT draft spec", "cp -a draft/. spec", "mv -T draft spec"]) {
         expect(shellWrites(command, root)).toContain(path.join(root, "spec/lock.json"));
         expect(shellWrites(command, root)).toContain(path.join(root, "spec/sub/a.ts"));
       }
-      // A named directory copy lands them under spec/draft instead.
       expect(shellWrites("cp -r draft spec/", root)).toContain(path.join(root, "spec/draft/lock.json"));
       expect(shellWrites("cp --recursive -t spec draft", root)).toContain(path.join(root, "spec/draft/sub/a.ts"));
       expect(shellWrites("cp -rt spec draft/.", root)).toContain(path.join(root, "spec/lock.json"));
-      // A source tree past any enumeration cap still counts every destination:
-      // the protected file must not fall off the end of the walk.
       fs.mkdirSync(path.join(root, "big"), { recursive: true });
       fs.mkdirSync(path.join(root, ".git"), { recursive: true });
       for (let i = 0; i < 5001; i++) fs.writeFileSync(path.join(root, "big", `f${i}.ts`), "x");

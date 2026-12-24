@@ -162,9 +162,6 @@ export interface Segment { words: string[]; dir: string; writes: string[]; backu
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
-  // null: unset or unexported in this line, so a child cp inherits no suffix and the process environment no longer applies.
-  // Seeded from the process environment: a variable that arrives exported keeps its export
-  // attribute through a plain reassignment, so the reassigned suffix is what a later cp sees.
   let exportedBackupSuffix: string | null | undefined = process.env.SIMPLE_BACKUP_SUFFIX;
   let plainBackupSuffix: string | null | undefined;
   const subshells: string[] = [];
@@ -189,19 +186,15 @@ export function segments(command: string, cwd: string): Segment[] {
       const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
       if (!assigned) continue;
       plainBackupSuffix = assigned[1] || null;
-      // A plain reassignment of an exported variable keeps the export, so a later cp sees the new suffix.
       if (typeof exportedBackupSuffix === "string") exportedBackupSuffix = plainBackupSuffix;
     }
     if (words[0] === "export" || words[0] === "declare" || words[0] === "local" || words[0] === "typeset") {
-      // `export` exports by itself; declare/local/typeset only with -x (+x takes it back, export -n likewise).
       let mode: "export" | "plain" | "unexport" = words[0] === "export" ? "export" : "plain";
       for (const raw of words.slice(1)) {
         if (/^-[A-Za-z]*x[A-Za-z]*$/.test(raw)) { mode = "export"; continue; }
         if (/^\+[A-Za-z]*x[A-Za-z]*$/.test(raw) || (words[0] === "export" && /^-[A-Za-z]*n[A-Za-z]*$/.test(raw))) { mode = "unexport"; continue; }
         if (raw.startsWith("-") || raw.startsWith("+")) continue;
         const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
-        // An unexported assignment still sets the plain value, so a later bare `export` re-exports it;
-        // without -x it only reaches a child cp when the variable was already exported.
         if (assigned) {
           plainBackupSuffix = assigned[1] || null;
           if (mode === "export") exportedBackupSuffix = plainBackupSuffix;
@@ -209,7 +202,6 @@ export function segments(command: string, cwd: string): Segment[] {
           else if (typeof exportedBackupSuffix === "string") exportedBackupSuffix = plainBackupSuffix;
         }
         else if (raw === "SIMPLE_BACKUP_SUFFIX" && mode === "unexport") exportedBackupSuffix = null;
-        // A bare `export NAME` (or `declare -x NAME`) exports the value a plain assignment earlier set.
         else if (raw === "SIMPLE_BACKUP_SUFFIX" && mode === "export" && plainBackupSuffix !== undefined) exportedBackupSuffix = plainBackupSuffix;
       }
     }
@@ -394,8 +386,6 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
     return path.join(dir, parents ? name : path.basename(name));
   });
   const numbered = (file: string) => {
-    // GNU cp/mv continue after the highest existing .~N~ backup, not the
-    // first gap: with only dest.~2~ present the next backup is dest.~3~.
     const at = path.resolve(dir, file);
     const base = path.basename(at).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     let n = 0;
@@ -404,7 +394,7 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
         const m = new RegExp(`^${base}\\.~(\\d+)~$`).exec(entry);
         if (m) n = Math.max(n, Number(m[1]));
       }
-    } catch { /* no directory yet: the first numbered backup is .~1~ */ }
+    } catch { }
     return `${file}.~${n + 1}~`;
   };
   const backups = (put: string[]) => backup === undefined || backup === "none" || backup === "off" ? []
