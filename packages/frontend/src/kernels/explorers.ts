@@ -31,15 +31,21 @@ const CLUSTER_SUFFIX: Readonly<Record<string, string>> = Object.freeze({
   "solana-testnet": "?cluster=testnet",
 });
 
+function networkKey(network: string): string {
+  return network.trim().toLowerCase().replaceAll("_", "-");
+}
+
 /** @throws {never} */
 export function evmExplorerOrigin(network: string): string {
-  return network === "base" || network === "robinhood" ? EVM_EXPLORER_ORIGIN[network] : EVM_EXPLORER_ORIGIN.ethereum;
+  const key = networkKey(network);
+  return key === "base" || key === "robinhood" ? EVM_EXPLORER_ORIGIN[key] : EVM_EXPLORER_ORIGIN.ethereum;
 }
 
 /** @throws {never} */
 export function transactionUrl(network: string, id: string | null | undefined): string | undefined {
-  const prefix = Object.hasOwn(TRANSACTION_PREFIX, network) ? TRANSACTION_PREFIX[network] : undefined; 
-  const suffix = Object.hasOwn(CLUSTER_SUFFIX, network) ? CLUSTER_SUFFIX[network] : "";
+  const key = networkKey(network);
+  const prefix = Object.hasOwn(TRANSACTION_PREFIX, key) ? TRANSACTION_PREFIX[key] : undefined;
+  const suffix = Object.hasOwn(CLUSTER_SUFFIX, key) ? CLUSTER_SUFFIX[key] : "";
   const trimmed = id?.trim() ?? "";
   return trimmed && prefix ? `${prefix}${encodeURIComponent(trimmed)}${suffix}` : undefined;
 }
