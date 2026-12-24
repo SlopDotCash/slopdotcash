@@ -28,9 +28,18 @@ const address = () => (typeof location === "undefined" ? "/" : `${location.pathn
 const serverAddress = () => "/";
 
 export function navigateWithin(href: string): void {
-  if (typeof history === "undefined") return;
-  history.pushState({}, "", href);
-  if (typeof dispatchEvent !== "undefined") dispatchEvent(new Event("slop:address"));
+  const address = typeof href === "string" ? href.trim() : "";
+  if (address === "" || typeof history === "undefined") return;
+  try {
+    history.pushState({}, "", address);
+  } catch {
+    return;
+  }
+  try {
+    if (typeof dispatchEvent !== "undefined") dispatchEvent(new Event("slop:address"));
+  } catch {
+    // Listeners below still hear about the navigation that did happen.
+  }
   notifyAll();
 }
 
