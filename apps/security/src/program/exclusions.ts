@@ -35,7 +35,12 @@ export function programExclusions(scope: ExclusionScope | null | undefined): Rea
 
 /** @throws {never} */
 export function securityExclusions(scope: ExclusionScope | null | undefined): Array<string> {
-  return [...SECURITY_DEFAULT_EXCLUSIONS, ...programExclusions(scope)];
+  const lines = [...SECURITY_DEFAULT_EXCLUSIONS];
+  for (const line of programExclusions(scope)) {
+    const trimmed = line.trim();
+    if (trimmed !== "" && !lines.includes(trimmed)) lines.push(trimmed);
+  }
+  return lines;
 }
 
 /** @throws {never} */
