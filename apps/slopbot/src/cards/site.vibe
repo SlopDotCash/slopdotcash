@@ -25,7 +25,7 @@ import { CardErrands } from "./jobsRoute.vibe"
 import { setTrusted, turnOffCards, turnOnCards } from "./repositories.vibe"
 import { CardService } from "./service.vibe"
 import { cardRepositoryNamed, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
-import { cardRepository, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
+import { cardRepository, noteSource, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
 
 schema NamedRepository { readonly id: number; readonly full_name: string }
 schema NamedAccount { readonly id: number; readonly login: string; readonly type: string }
@@ -33,6 +33,7 @@ schema NamedAccount { readonly id: number; readonly login: string; readonly type
 const modes = { off: "CardOff", record: "CardRecord", test: "CardTest", live: "CardLive" } satisfies Readonly<Record<"off" | "record" | "test" | "live", CardMode>>
 const holders = { active: "HolderActive", failed: "HolderFailed", blocked: "HolderBlocked", removed: "HolderRemoved" } satisfies Readonly<Record<"active" | "failed" | "blocked" | "removed", HolderState>>
 const loginPattern = /^@?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))$/u
+const arrivalPattern = /^[a-z0-9][a-z0-9-]{0,31}$/u
 const returnable = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/u
 const trackedMembers = 10_000
 const setupReads = new Map<number, ReadonlyArray<number>>()
@@ -176,10 +177,12 @@ effect function setupRead(actor: Actor, repository: string) {
   return try settled(try maintained(actor, repository), true)
 }
 
-effect function switched(actor: Actor, repository: string, enabled: boolean) {
+effect function switched(actor: Actor, repository: string, enabled: boolean, source: string | null | undefined) {
   const held = try maintained(actor, repository)
-  if (enabled) try turnOnCards(actor, held.request)
-  else try turnOffCards(actor, held.request)
+  if (enabled) {
+    try turnOnCards(actor, held.request)
+    if (typeof source === "string" && arrivalPattern.test(source)) noteSource(held.canonical.repositoryId, source) catch () => undefined
+  } else try turnOffCards(actor, held.request)
   return try settled(held, true)
 }
 
@@ -233,7 +236,7 @@ export const cardRoutes = Layer.mergeAll(
   handle(savedCardRemove, ({ actor }) => removed(actor)),
   handle(cardRefund, ({ actor }) => refunded(actor)),
   handle(cardRepositoryRead, ({ actor, query }) => setupRead(actor, query.get("repository") ?? "")),
-  handle(cardRepositorySwitch, ({ actor, body }) => switched(actor, body.repository, body.enabled)),
+  handle(cardRepositorySwitch, ({ actor, body }) => switched(actor, body.repository, body.enabled, body.source)),
   handle(cardTrust, ({ actor, body }) => trustedBy(actor, body.repository, body.login)),
   handle(cardUntrust, ({ actor, body }) => untrustedBy(actor, body.repository, body.githubId)),
   handle(cardWaive, ({ actor, body }) => waivedBy(actor, body.repository, body.number)),

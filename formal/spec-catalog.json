@@ -41275,7 +41275,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "7c0dc246d17710e1b9b20336ca9ab4e287bb565a2f71f52a69236f7bf641086a",
+      "sha256": "c8eda5edb05bf1502bba86cc30c43421a26ceba130ef19b0bdd78802a0969d46",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -41346,7 +41346,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 188,
+          "line": 193,
           "definitions": [
             "recentValues",
             "startSamples",
@@ -41371,8 +41371,12 @@
           "line": 7
         },
         {
+          "target": "../backend/projects.md",
+          "line": 145
+        },
+        {
           "target": "../cards/charges.md",
-          "line": 146
+          "line": 151
         }
       ]
     },
