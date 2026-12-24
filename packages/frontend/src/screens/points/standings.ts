@@ -193,7 +193,7 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
   const members = [...numbers.keys()].map((id) => ({
     actor: named.get(id)?.award.actor ?? rows.find((row) => row.award.actor.id === id)?.award.actor ?? { id, login: "" },
     logins: [...(logins.get(id) ?? [])],
-    awards: [...(awards.get(id) ?? [])].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)),
+    awards: [...(awards.get(id) ?? [])].sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || right.occurredAt.localeCompare(left.occurredAt)),
   }));
   return { members, entries: [...entries.values()], merged, collectedThrough: journal.collectedThrough ?? null };
 }
