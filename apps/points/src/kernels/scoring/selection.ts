@@ -288,8 +288,8 @@ export function workItemPriority(labels: string[]): Priority {
     if (name === "blocker" || name === "critical" || name === "p0" || name === "priority: critical" || name === "priority: urgent" || name === "urgent") {
       return "urgent";
     }
-    if (name === "high priority" || name === "p1" || name === "priority: high") high = true;
-    if (name === "low priority" || name === "p3" || name === "p4" || name === "priority: low") low = true;
+    if (name === "high priority" || name === "high-priority" || name === "p1" || name === "priority: high") high = true;
+    if (name === "low priority" || name === "low-priority" || name === "p3" || name === "p4" || name === "priority: low") low = true;
   }
   if (high) return "high";
   if (low) return "low";
