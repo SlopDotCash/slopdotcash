@@ -221,9 +221,9 @@ describe('spec/cards/charges.md, "A failed charge, or a card removed during a no
       try world.run(chargeRun)
       const metadata = { kind: "slopbot-rejection", repository: String(repo), pull: "1", person: "11" }
       const error = { code: "authentication_required", decline_code: "authentication_required" }
-      if (way === "notice") try world.notice("payment_intent.payment_failed", { id: "pi_x", metadata, last_payment_error: error })
+      if (way === "notice") try world.notice("payment_intent.payment_failed", { id: "pi_x", amount: 500, metadata, last_payment_error: error })
       if (way === "look") {
-        world.stripe.payments.push({ id: "pi_x", livemode: true, status: "requires_payment_method", amount: 200, currency: "usd", customer: "cus", metadata, created: Math.floor(world.clock.now() / 1000), latest_charge: null, last_payment_error: error })
+        world.stripe.payments.push({ id: "pi_x", livemode: true, status: "requires_payment_method", amount: 500, currency: "usd", customer: "cus", metadata, created: Math.floor(world.clock.now() / 1000), latest_charge: null, last_payment_error: error })
         try runs(world, [5 * minute])
       }
       try world.run(chargeRun)
@@ -307,8 +307,8 @@ describe('spec/cards/charges.md, "A failed charge, or a card removed during a no
   it.effect("each run looks at a hundred locks, and the next run goes on with the others", () => effect {
     const world = cardWorld()
     for (let person = 1; person <= 150; person++) {
-      try world.put("INSERT INTO card_holders VALUES (?, 'cus', NULL, 'f', 0, 't', 'a', 'failed', NULL)", person)
-      try world.put("INSERT INTO card_locks VALUES (?, 0, ?, ?, '2026')", person, repo, person)
+      try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (?, 'cus', NULL, 'f', 0, '${terms}', 'a', 'failed', NULL)`, person)
+      try world.put("INSERT INTO card_locks (github_id, test_mode, repository_id, pull_number, looked_at) VALUES (?, 0, ?, ?, '2026')", person, repo, person)
       try world.confirm(repo, person, person, { outcome: person <= 120 ? "expired" : "waived" })
     }
     const count = (state: string) => effect {
@@ -350,13 +350,13 @@ describe(`spec/cards/charges.md, "A card is saved from Stripe's own record, and 
   it.effect("a failed or blocked test account starts and saves a card in live", () => effect {
     for (const state of ["failed", "blocked"]) {
       const world = cardWorld()
-      try world.put("INSERT INTO card_holders VALUES (11, 'cus_test', NULL, 'f', 1, 't', 'a', ?, NULL)", state)
+      try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (11, 'cus_test', NULL, 'f', 1, '${terms}', 'a', ?, NULL)`, state)
       try world.ask(repo, 1, 11)
       assert.strictEqual((try world.cards.ask({ githubId: 11, repositoryId: repo, pullNumber: 1 })).status, "ready")
       try world.saveCard(11, repo, 1)
       assert.strictEqual((try world.holder(11))?.state, "active")
       const other = cardWorld(pilot)
-      try other.put("INSERT INTO card_holders VALUES (11, 'cus_live', NULL, 'f', 0, 't', 'a', ?, NULL)", state)
+      try other.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (11, 'cus_live', NULL, 'f', 0, '${terms}', 'a', ?, NULL)`, state)
       try other.ask(repo, 1, 11)
       try other.saveCard(11, repo, 1)
       assert.strictEqual((try other.holder(11))?.state, state)
@@ -373,6 +373,26 @@ describe('spec/cards/charges.md, "Waived and landed work is refunded whatever th
     assert.deepStrictEqual(try world.cards.refund({ githubId: 11 }), { status: "none" })
     world.clock.advance(hour)
     try world.run(chargeRun)
+    try world.ask(repo, 2, 11)
+    try world.confirm(repo, 2, 11)
+    try world.run(chargeRun)
+    assert.strictEqual((try world.cards.read({ githubId: 11 })).refund, "available")
+    assert.deepStrictEqual(try world.cards.refund({ githubId: 11 }), { status: "recorded" })
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try states(world), ["refunded", "refunded"])
+  })
+
+  it.effect("a charge that went back because its bank asked does not use up the first refund", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    try world.run(chargeRun)
+    const payment = try fromNullishOr(world.stripe.payments[0])
+    world.stripe.dispute(payment.id, "warning_needs_response")
+    assert.strictEqual(try world.notice("charge.dispute.created", { payment_intent: payment.id, status: "warning_needs_response" }), 200)
+    assert.deepStrictEqual(try world.cards.refund({ githubId: 11 }), { status: "none" })
+    world.clock.advance(hour)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try states(world), ["refunded"])
     try world.ask(repo, 2, 11)
     try world.confirm(repo, 2, 11)
     try world.run(chargeRun)

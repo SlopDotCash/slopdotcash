@@ -11,7 +11,7 @@ import { LastError, Metadata, asksApproval, isInquiry, payment, refundStands } f
 
 const Event = Schema.Struct({ id: Schema.String, type: Schema.String, livemode: Schema.Boolean, data: Schema.Struct({ object: Schema.Unknown }) })
 const FinishedPage = Schema.Struct({ mode: Schema.Literal("setup"), metadata: Metadata, setup_intent: Schema.String })
-const PaymentNotice = Schema.Struct({ id: Schema.String, metadata: Metadata, last_payment_error: LastError })
+const PaymentNotice = Schema.Struct({ id: Schema.String, amount: Schema.Int, metadata: Metadata, last_payment_error: LastError })
 const ChargeNotice = Schema.Struct({ payment_intent: Schema.NullOr(Schema.String), refunded: Schema.optional(Schema.Boolean) })
 const DisputeNotice = Schema.Struct({ status: Schema.optional(Schema.String) })
 const RefundNotice = Schema.Struct({ payment_intent: Schema.NullOr(Schema.String), status: Schema.NullOr(Schema.String) })
@@ -35,14 +35,14 @@ export effect function signedBytes(bytes: Uint8Array, header: string | undefined
 }
 
 export effect function pullPaidBy(paymentId: string, mode: PaidMode) {
-  const row = try first(PullRow, sql`SELECT repository_id, pull_number FROM card_charges WHERE payment_ref = ${paymentId} AND mode = ${mode}`)
+  const row = try first(PullRow, sql`SELECT repository_id, pull_number FROM card_charges WHERE payment_ref = ${paymentId} AND mode = ${mode} AND state <> 'sending'`)
   if (row !== undefined) return { repositoryId: row.repository_id, pullNumber: row.pull_number } satisfies Payer
-  return payerIn((try payment(paymentId)).metadata)
+  return payerIn(try payment(paymentId))
 }
 
 effect function onPayment(object: unknown, mode: PaidMode, notice: Notice) {
   const seen = try Schema.decodeUnknownEffect(PaymentNotice)(object)
-  const pull = payerIn(seen.metadata)
+  const pull = payerIn(seen)
   if (pull !== undefined) try applyNotice(mode, pull, notice, seen.id, asksApproval(seen.last_payment_error))
 }
 
@@ -62,7 +62,7 @@ effect function onCharge(object: unknown, mode: PaidMode, notice: Notice) {
 effect function onRefund(object: unknown, mode: PaidMode) {
   const { payment_intent: paid, status } = try Schema.decodeUnknownEffect(RefundNotice)(object)
   if (paid === null || status !== "failed" && status !== "canceled") return
-  const pull = try pullPaidBy(paid, mode)
+  const pull = payerIn(try payment(paid))
   if (pull !== undefined && !(try refundStands(paid))) try applyNotice(mode, pull, "PaymentRefundFailed", paid)
 }
 

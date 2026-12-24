@@ -1,5 +1,6 @@
 // spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"
 import type { CardRepositoryView, SavedCardView } from "./cards.vibe";
+import { price } from "./money.ts";
 import { cardTerms } from "./terms.ts";
 
 const format = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
@@ -13,11 +14,6 @@ export function utc(iso: string): string {
 /** @throws {never} */
 export function pullUrl(repository: string, number: number): string {
   return `https://github.com/${repository}/pull/${String(number)}`;
-}
-
-/** @throws {never} */
-export function dollars(minor: number): string {
-  return `$${(minor / 100).toFixed(2)}`;
 }
 
 export const chargeWords: Readonly<Record<SavedCardView["charges"][number]["state"], string>> = {
@@ -35,13 +31,14 @@ export const refundWords: Readonly<Record<SavedCardView["refund"], string>> = {
   "already-asked": "You asked for your first charge back. It returns to the same card.",
 };
 
-export const pullWords: Readonly<Record<CardRepositoryView["pulls"][number]["shown"], string>> = {
+type SetupPull = CardRepositoryView["pulls"][number];
+
+const pullWords: Readonly<Record<Exclude<SetupPull["shown"], "InNotice">, string>> = {
   WaitingForCard: "Waiting for a card",
   WaitingForDecision: "Card saved, waiting for you",
   ClosedWithoutCard: "Closed, no card saved",
-  InNotice: `Closed, ${cardTerms.amount} to be charged`,
   ChargeSending: "Being charged",
-  ChargePaid: `${cardTerms.amount} charged`,
+  ChargePaid: "Charged",
   ChargeFailed: "Charge failed",
   ChargeDisputed: "Charge disputed",
   RefundComing: "Refund on its way",
@@ -50,3 +47,15 @@ export const pullWords: Readonly<Record<CardRepositoryView["pulls"][number]["sho
   ChargeNoted: "Noted, nothing charged",
   OwesNothing: "Nothing owed",
 };
+
+/** @throws {never} */
+export function pullWord(pull: SetupPull): string {
+  if (pull.shown !== "InNotice") return pullWords[pull.shown];
+  return `Closed, ${price(pull.amountMinor)} to be charged${pull.chargesAfter === null ? "" : ` after ${utc(pull.chargesAfter)}`}`;
+}
+
+/** @throws {never} */
+export function noticeWord(notice: SavedCardView["notices"][number]): string {
+  const amount = `${price(notice.amountMinor)} to be charged`;
+  return notice.chargesAfter === null ? `${amount} only if Slopbot finds that a maintainer closed it` : `${amount} after ${utc(notice.chargesAfter)}, unless the maintainer waives it`;
+}

@@ -292,6 +292,7 @@ async function open({ assets, script, identityScript, slopbotScript, cardsScript
       HUMAN_CHECKS_MODE: "live",
       CARD_MODE: cards === "missing" ? "off" : cards,
       CARD_PILOT_REPOSITORIES: "",
+      ...(cards === "missing" ? {} : { GITHUB_INTAKE_APP_ID: github.app.id, GITHUB_INTAKE_APP_PRIVATE_KEY: github.app.privateKeyPem }),
       TRACE_AUTH_SECRET: "trace-auth-secret-for-the-browser-journeys-0001",
       SLOP_GITHUB_READ_TOKEN: readToken,
       VETTING_RESULT_PUBLIC_KEYS: signer.configured,

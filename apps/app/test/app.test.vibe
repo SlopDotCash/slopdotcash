@@ -167,6 +167,7 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
   const learn = try servedShell("/learn", "local")
   const slopbot = try servedShell("/slopbot", "local")
   const cardTerms = try servedShell("/slopbot/terms", "local")
+  const maintainerTerms = try servedShell("/slopbot/maintainer-terms", "local")
   const sloperator = try servedShell("/sloperator", "local")
   const provingGround = try servedShell("/proving-ground", "local")
   const sponsorProgrammes = try servedShell("/sponsor-programmes", "local")
@@ -179,8 +180,9 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
       count(secure, 'href="https://slop.cash/"'), count(secure, 'href="https://slop.cash/secure-your-repo"'), count(secure, 'content="https://slop.cash/secure-your-repo"'),
       count(learn, 'href="https://slop.cash/learn"'), count(learn, 'content="https://slop.cash/learn"'), learn.includes("<title>Learn to code on real projects · Slop</title>"),
       count(slopbot, 'href="https://slop.cash/slopbot"'), slopbot.includes("<title>Keep junk pull requests out of your repo · Slop</title>"),
-      count(slopbot, 'content="https://slop.cash/og-slop-cash-slopbot.png"'), count(slopbot, 'content="Keep junk pull requests out of your repo."'), count(slopbot, "Reject it and they pay $2. Free for maintainers."), count(slopbot, "og-slop-cash.png"),
+      count(slopbot, 'content="https://slop.cash/og-slop-cash-slopbot.png"'), count(slopbot, 'content="Keep junk pull requests out of your repo."'), count(slopbot, "Reject it and they pay $5. Free for maintainers."), count(slopbot, "og-slop-cash.png"),
       count(cardTerms, 'href="https://slop.cash/slopbot/terms"'), cardTerms.includes("<title>Card terms for Slopbot · Slop</title>"),
+      count(maintainerTerms, 'href="https://slop.cash/slopbot/maintainer-terms"'), maintainerTerms.includes("<title>Maintainer terms for Slopbot · Slop</title>"),
       count(provingGround, 'href="https://slop.cash/proving-ground"'), count(provingGround, 'content="https://slop.cash/proving-ground"'), provingGround.includes("<title>Proving ground · Slop</title>"),
       home === source, unknown === source, deposit === source,
       count(record, 'href="https://slop.cash/record"'), count(record, 'content="https://slop.cash/record"'), record.includes("<title>Public record · Slop</title>"), count(record, 'content="Public record · Slop"'),
@@ -192,7 +194,7 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
       sloperator === source,
       count(sponsorProgrammes, 'href="https://slop.cash/sponsor-programmes"'), sponsorProgrammes.includes("<title>Sponsor programmes · Slop</title>"),
       count(sponsorProgrammeDetail, 'href="https://slop.cash/sponsor-programmes/acme-alpha-q1"'), sponsorProgrammeDetail.includes("<title>Sponsor programme · Slop</title>")],
-    [0, 1, 1, 1, true, 1, true, 0, 1, 1, 1, 1, true, 1, true, 2, 2, 3, 0, 1, true, 1, 1, true, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, true, 1, true, 1, true],
+    [0, 1, 1, 1, true, 1, true, 0, 1, 1, 1, 1, true, 1, true, 2, 2, 3, 0, 1, true, 1, true, 1, 1, true, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, true, 1, true, 1, true],
   ))
 })
 

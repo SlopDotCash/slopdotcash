@@ -1,8 +1,8 @@
 // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"
-import { cardTerms } from "../../cards/terms.ts";
+import { cardTerms, maintainerTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
-const { amount, help, noticeDays, payer, refundDays, statement, version } = cardTerms;
+const { amount, exactAmount, help, noticeDays, oldAmount, oldVersion, payer, refundDays, statement, version } = cardTerms;
 
 export const slopbotTerms: TermsPage = {
   title: "Card terms for Slopbot",
@@ -26,8 +26,12 @@ export const slopbotTerms: TermsPage = {
         details and handles the payment.
       </p>
       <p>
-        The project you contribute to does not charge you and gets none of the
-        money. Card income is not part of the SLOP buyback.
+        The project you contribute to does not charge you. The project may get
+        part of the charge. The card page tells you when it does. So does
+        Slopbot&apos;s comment on the pull request. Slop Cash keeps the rest,
+        after Stripe&apos;s fee. The{" "}
+        <a href={maintainerTerms.page}>maintainer terms</a> say what a project
+        gets. Card income is not part of the SLOP buyback.
       </p>
 
       <h2>When you are asked for a card</h2>
@@ -46,8 +50,13 @@ export const slopbotTerms: TermsPage = {
 
       <h2>What you pay</h2>
       <p>
-        US$2.00 for each rejected pull request. We add nothing to that. Your bank
-        may add its own fees.
+        {exactAmount} for each rejected pull request. We add nothing to that.
+        Your bank may add its own fees.
+      </p>
+      <p>
+        If you saved your card under our earlier terms, version {oldVersion}, it
+        stays at {oldAmount} until you accept these. A pull request that Slopbot
+        asked about at {oldAmount} keeps that price too.
       </p>
       <p>A pull request is rejected when all of these are true:</p>
       <ul>

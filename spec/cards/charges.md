@@ -4,14 +4,14 @@ Operator decision, 23 December 2026: one Worker, `slop-cards`, talks to Stripe
 for the [card gate](../slopbot/cardGate.md). It has no public address. The site
 reaches it through a service binding, and it reads Slopbot's asks and
 rejections from the shared database. It owns `card_holders`, `card_charges`,
-`card_consents`, `card_refunds`, `card_alerts`, `card_sends`, `card_locks` and
-`card_clears`. It keeps Stripe's
-references and an opaque card fingerprint, and never a card number, a name or
-an expiry. A log line carries counts, states and error codes only.
+`card_consents`, `card_refunds`, `card_alerts`, `card_sends`, `card_locks`,
+`card_clears` and the [project shares](./shares.md) in `card_shares`. It keeps
+Stripe's references and an opaque card fingerprint, and never a card number, a
+name or an expiry. A log line carries counts, states and error codes only.
 
 ## Story: Charge a saved card once for a rejected pull request, and give the money back when it is due
 
-> As a contributor who agreed to pay for rejected work, I want one $2 charge
+> As a contributor who agreed to pay for rejected work, I want one $5 charge
 > at most for each pull request, only while the maintainer's rejection still
 > stands, so that a crash, a retry or a changed mind never costs me twice.
 
@@ -91,17 +91,26 @@ of its own that collects one card, charges nothing, and names the GitHub account
 the card is for, so that someone who was sent the page sees whose it is. When
 Stripe no longer knows the person's customer, the page makes a new one.
 
+The terms name the price. Operator decision, 24 December 2026: the terms of
+23 December 2026 say $2 and the current ones say $5. A card saved under the
+earlier terms is charged $2 until its owner accepts the current ones.
+
 ```quint
 type StartAnswer = MayStart | CardsOff | NotAsked | TermsChanged | PersonBlocked | TooManyStarts
-type StartFacts = { ready: bool, allowed: bool, enabled: bool, commented: bool, settled: bool, replaces: bool, authorIsPerson: bool,
+type StartFacts = { ready: bool, allowed: bool, enabled: bool, commented: bool, settled: bool, replacesCard: bool, authorIsPerson: bool,
   sameMode: bool, askedAt: int, blocked: bool, failed: bool, currentTerms: bool, startsToday: int, pagesToday: int, now: int }
-pure val termsVersion = "2026-12-23"
+pure val termsVersion = "2026-12-25"
+pure val oldTermsVersion = "2026-12-23"
+pure def termsCents(version: str): int =
+  if (version == termsVersion) G::rejectionCents
+  else if (version == oldTermsVersion) G::oldRejectionCents
+  else 0
 pure val startsPerDay = 10
 pure val pagesPerDay = 500
 pure def startAnswer(start: StartFacts): StartAnswer =
   if (not(start.ready)) CardsOff
   else if (not(start.allowed) or not(start.enabled) or not(start.commented) or not(start.authorIsPerson) or not(start.sameMode)
-    or (not(start.replaces) and (start.settled or start.now >= start.askedAt + G::undecidedSeconds))) NotAsked
+    or (not(start.replacesCard) and (start.settled or start.now >= start.askedAt + G::undecidedSeconds))) NotAsked
   else if (start.blocked or start.failed) PersonBlocked
   else if (not(start.currentTerms)) TermsChanged
   else if (start.startsToday >= startsPerDay or start.pagesToday >= pagesPerDay) TooManyStarts
@@ -110,7 +119,7 @@ pure def lawOnlyTheAuthorOfAStandingAskStarts(start: StartFacts): bool =
   startAnswer(start) == MayStart implies (start.ready and start.commented and start.authorIsPerson and start.sameMode and not(start.blocked)
     and not(start.failed) and start.currentTerms)
 pure def lawASettledAskOnlyReplacesACard(start: StartFacts): bool =
-  (start.settled and not(start.replaces)) implies startAnswer(start) != MayStart
+  (start.settled and not(start.replacesCard)) implies startAnswer(start) != MayStart
 pure def lawTheDayOpensAtMost500Pages(start: StartFacts): bool = start.pagesToday >= pagesPerDay implies startAnswer(start) != MayStart
 ```
 
@@ -154,30 +163,47 @@ requires a confirmed rejection confirmed under 15 minutes ago, an ask with a
 comment that was made in the same mode, an active card of the same mode saved
 by the author, a repository that still uses the gate, an author who is not on
 its trusted list, no earlier row for that pull request in any mode, and no
-first send for it 23 hours ago or more. All
-charges claimed in one UTC day and mode stay within $100. At the limit nothing
-more is claimed that day, an administrator is told once, and each waiting
+first send for it 23 hours ago or more. The row holds the amount: the lower of
+the price on the ask and the price in the terms the card was saved under. Terms
+the service does not know charge nothing. The amount of the first send is kept
+with its time, and a later claim for that pull request never asks for more, even
+when its author accepted newer terms in between. All
+charges claimed in one UTC day and mode stay within $100, counted by their own
+amounts. One that would pass the limit is not claimed that day, an administrator
+is told once, and each waiting
 rejection is charged after its next fresh confirmation on a day with room. In
-record mode the row is only a note, and needs a recorded
-ask instead of a card.
+record mode the row is only a note, and needs a recorded ask instead of a card.
+With no card there are no accepted terms, so it notes the price on the ask.
 
 ```quint
 type ClaimFacts = { confirmed: bool, confirmedAt: int, commented: bool, askedInMode: bool, activeCard: bool,
-  sameMode: bool, enabled: bool, allowed: bool, trusted: bool, charged: bool, firstSentAt: int, claimedToday: int, now: int }
+  sameMode: bool, enabled: bool, allowed: bool, trusted: bool, charged: bool, firstSentAt: int, claimedToday: int,
+  askCents: int, acceptedTerms: str, firstCents: int, now: int }
 pure val dailyLimitCents = 10000
 pure val claimEverySeconds = 300
 pure def freshlyConfirmed(confirmed: bool, confirmedAt: int, now: int): bool =
   confirmed and confirmedAt <= now and now < confirmedAt + G::confirmationSeconds
-pure def withinLimit(claimedToday: int): bool = claimedToday + G::rejectionCents <= dailyLimitCents
+pure def withinLimit(claimedToday: int, amount: int): bool = claimedToday + amount <= dailyLimitCents
+pure def claimCents(claim: ClaimFacts): int =
+  val shown = G::chargeCents(claim.askCents, termsCents(claim.acceptedTerms))
+  if (claim.firstCents > 0 and claim.firstCents < shown) claim.firstCents else shown
+pure def rowCents(ready: Readiness, claim: ClaimFacts): int = if (ready == Recording) claim.askCents else claimCents(claim)
 pure def claimsCharge(claim: ClaimFacts): bool =
   freshlyConfirmed(claim.confirmed, claim.confirmedAt, claim.now) and claim.commented and claim.askedInMode and claim.activeCard and claim.sameMode
     and claim.enabled and claim.allowed and not(claim.trusted) and not(claim.charged) and maySend(claim.firstSentAt, claim.now)
-    and withinLimit(claim.claimedToday)
+    and claimCents(claim) > 0 and withinLimit(claim.claimedToday, claimCents(claim))
 pure def lawASecondChargeIsNeverClaimed(claim: ClaimFacts): bool = claim.charged implies not(claimsCharge(claim))
 pure def lawAStaleConfirmationIsNeverCharged(claim: ClaimFacts): bool =
   claim.now >= claim.confirmedAt + G::confirmationSeconds implies not(claimsCharge(claim))
 pure def lawTheDayNeverPassesTheLimit(claim: ClaimFacts): bool =
-  claimsCharge(claim) implies claim.claimedToday + G::rejectionCents <= dailyLimitCents
+  claimsCharge(claim) implies claim.claimedToday + claimCents(claim) <= dailyLimitCents
+pure def lawARowNeverHoldsMoreThanTheAsk(ready: Readiness, claim: ClaimFacts): bool = rowCents(ready, claim) <= claim.askCents
+pure def lawASentAmountNeverGrows(claim: ClaimFacts): bool = claim.firstCents > 0 implies claimCents(claim) <= claim.firstCents
+pure def lawNewerTermsNeverRaiseASentAmount(claim: ClaimFacts): bool =
+  (claim.firstCents == G::oldRejectionCents and claim.askCents == G::rejectionCents and claim.acceptedTerms == termsVersion)
+    implies claimCents(claim) == G::oldRejectionCents
+pure def lawUnknownTermsChargeNothing(claim: ClaimFacts): bool =
+  termsCents(claim.acceptedTerms) <= 0 implies not(claimsCharge(claim))
 ```
 
 ### A claimed charge is looked up at Stripe before every send, and never sent blindly
@@ -205,8 +231,19 @@ whichever is earlier.
 A row that Stripe does not know and that may not be sent any more is removed.
 The look comes at least four minutes after the last send, and a row that
 changed meanwhile stays. A payment that shows up after its row was removed
-makes the row again, from its own metadata, and what it took goes back unless
-the rejection still stands. Slopbot confirms a rejection again only while no row stands for it,
+makes the row again, from its own metadata and amount, and what it took goes back
+unless the rejection still stands. A payment of neither $2 nor $5 makes no row,
+and the daily comparison reports it.
+
+A row that finds its payment takes Stripe's own amount when that is $2 or $5.
+Any other amount holds the row: it stays unpaid, remembers that payment and gets
+no second charge, until the payment is refunded or disputed or a person settles
+it. A held row is looked up by its payment for three days, and after that only a
+notice moves it. The rows left longest since their last look go first, so held
+rows never keep a newer one waiting for good. When the list of payments is too
+long to read to its end, that row waits and the pass goes on.
+
+Slopbot confirms a rejection again only while no row stands for it,
 so the same rejection is claimed anew after its next fresh confirmation, with
 the same idempotency key, and only a card Stripe refused ends as failed. A
 rejection that the day's limit held back never had a row, and waits the same
@@ -244,6 +281,8 @@ pure def sendStep(seen: Seen, firstSentAt: int, stillDue: bool, now: int): SendS
     | Unreadable => Wait
     | SeenNothing => if (stillDue and maySend(firstSentAt, now)) SendCharge else ReleaseClaim
   }
+pure def looksUp(heldAtOtherPrice: bool, chargedAt: int, now: int): bool = not(heldAtOtherPrice) or now < chargedAt + compareSeconds
+pure def lawOnlyAHeldRowIsLeftAlone(chargedAt: int, now: int): bool = looksUp(false, chargedAt, now)
 pure def lawOneRejectionNeverHasTwoPayments(ledger: SendLedger, arrives: bool, now: int): bool =
   (oneAtMost(ledger) and now > 0 and now >= ledger.firstSentAt) implies
     (oneAtMost(afterSend(ledger, arrives, now)) and afterSend(ledger, arrives, now).payments <= 1)
@@ -325,8 +364,10 @@ being sent. A bank's inquiry about a charge is refunded in the next run too,
 because that closes it. All of that holds after the gate was turned off, the repository went private
 or was removed, and the card was removed. A person may also ask once, within
 60 days, for their first charge back. Charges that go back anyway, because
-their rejection no longer stands, do not count as the first. The request is recorded in one statement
-and the next run sends it. Stripe refunds a payment in full only once, so a
+their rejection no longer stands or their bank opened an inquiry, do not count
+as the first. A disputed one whose rejection stands does, because the bank
+decides about it. The request is recorded in one statement and the next run
+sends it. Stripe refunds a payment in full only once, so a
 repeated refund changes nothing, and one that Stripe says is already refunded
 is recorded so. A disputed payment is not refunded, because the bank decides.
 
@@ -337,6 +378,8 @@ pure val refundSeconds = 5184000
 pure def goesBack(mark: G::RejectionMark): bool = mark != G::Confirmed
 pure def refundsNow(held: ChargeState, refundFailed: bool, returned: bool, inquired: bool, requested: bool): bool =
   held == Paid and not(refundFailed) and (returned or inquired or requested)
+pure def countsAsFirst(held: ChargeState, returned: bool, inquired: bool): bool =
+  Set(Paid, Refunded, Disputed).contains(held) and not(returned) and (held == Disputed or not(inquired))
 pure def refundAnswer(first: ChargeState, chargedAt: int, askedBefore: bool, now: int): RefundAnswer =
   if (askedBefore) AlreadyAsked
   else if (first != Paid) NoCharge
@@ -346,6 +389,8 @@ pure def lawOnlyPaidMoneyGoesBack(held: ChargeState, refundFailed: bool, returne
   refundsNow(held, refundFailed, returned, inquired, requested) implies held == Paid
 pure def lawOnlyAStandingRejectionKeepsTheMoney(mark: G::RejectionMark, inquired: bool, requested: bool): bool =
   mark != G::Confirmed implies refundsNow(Paid, false, goesBack(mark), inquired, requested)
+pure def lawMoneyWeReturnAnywayIsNotTheFirst(held: ChargeState, returned: bool, inquired: bool): bool =
+  (held != Disputed and (returned or inquired)) implies not(countsAsFirst(held, returned, inquired))
 pure def lawOneRequestAPerson(first: ChargeState, chargedAt: int, now: int): bool =
   refundAnswer(first, chargedAt, true, now) == AlreadyAsked
 ```
@@ -380,8 +425,9 @@ order, so each one only moves a charge forward: a payment Stripe reports as
 succeeded is paid even if ours was lost, and a refund or a dispute stands. A
 dispute marks the charge disputed and blocks the person: their card is never
 charged again and they cannot save another. Only the first word of a dispute
-blocks. A repeated notice, or the daily look at Stripe, does not undo a clear by
-an operator. A bank's inquiry, which Stripe
+blocks, and its time is kept with the charge. A repeated notice, or the daily look
+at Stripe, does not undo a clear by an operator. A refund ends a held row and a
+dispute blocks its person like any other, but nothing marks it paid. A bank's inquiry, which Stripe
 gives a status that starts with `warning_`, is not a dispute: the charge is
 paid and is refunded, and nobody is blocked. A notice that shows a payment was
 made, and finds no row for it, makes the row first.
@@ -406,6 +452,19 @@ pure def afterNotice(held: ChargeState, notice: Notice): ChargeState =
   else if (held == Paid) Paid
   else if (notice == PaymentSucceeded or notice == PaymentInquired) Paid
   else Failed
+pure def ourPrice(cents: int): bool = cents == G::rejectionCents or cents == G::oldRejectionCents
+pure def takenCents(rowCents: int, paidCents: int): int = if (ourPrice(paidCents)) paidCents else rowCents
+pure def afterPayment(held: ChargeState, notice: Notice, paidCents: int): ChargeState =
+  val noted = afterNotice(held, notice)
+  if (ourPrice(paidCents) or noted == held or noted == Refunded or noted == Disputed) noted else Sending
+pure def lawAnotherPriceIsNeverPaid(held: ChargeState, notice: Notice, paidCents: int): bool =
+  (held != Paid and not(ourPrice(paidCents))) implies afterPayment(held, notice, paidCents) != Paid
+pure def lawAnotherPriceStillGoesBackOrIsDisputed(paidCents: int): bool =
+  afterPayment(Sending, PaymentRefunded, paidCents) == Refunded and afterPayment(Sending, PaymentDisputed, paidCents) == Disputed
+pure def lawOurPriceFollowsTheNotice(held: ChargeState, notice: Notice, paidCents: int): bool =
+  ourPrice(paidCents) implies afterPayment(held, notice, paidCents) == afterNotice(held, notice)
+pure def lawARowNeverTakesAnotherPrice(rowCents: int, paidCents: int): bool =
+  ourPrice(rowCents) implies ourPrice(takenCents(rowCents, paidCents))
 pure def blocksPerson(held: ChargeState, notice: Notice): bool = held != Disputed and afterNotice(held, notice) == Disputed
 pure def lawADisputeBlocksOnce(held: ChargeState, notice: Notice): bool = not(blocksPerson(afterNotice(held, PaymentDisputed), notice))
 pure def lawADisputeStands(held: ChargeState, notice: Notice): bool = held == Disputed implies afterNotice(held, notice) == Disputed
@@ -425,10 +484,10 @@ detaches it. A blocked person's card is detached too, and they stay blocked.
 Once a day the service lists the disputes Stripe opened in the last three days
 and applies any whose notice never came. Then it lists Stripe's card-gate payments of the last three
 days and compares them with its own rows. A payment without a row, a row
-without its payment, a state the two disagree on, and a row left `sending` for
-an hour each count as a difference, and any difference tells an administrator
-once that day. A successful payment without a row gets its row, so that it can
-go back. Apart from that and the disputes, the comparison changes nothing.
+without its payment, a state or an amount the two disagree on, and a row left
+`sending` for an hour each count as a difference, and any difference tells an administrator
+once that day. A successful payment of $2 or $5 without a row gets its row, so
+that it can go back. Apart from that and the disputes, the comparison changes nothing.
 
 ```quint
 pure val compareSeconds = 259200
@@ -442,6 +501,10 @@ pure def agrees(held: ChargeState, seen: Seen): bool =
     | Refunded => seen == SeenRefunded
     | Disputed => seen == SeenDisputed or seen == SeenRefunded
   }
+pure def matches(held: ChargeState, seen: Seen, rowCents: int, paidCents: int): bool =
+  agrees(held, seen) and (seen == SeenNothing or rowCents == paidCents)
+pure def lawAnotherAmountDiffers(held: ChargeState, seen: Seen, rowCents: int, paidCents: int): bool =
+  (seen != SeenNothing and rowCents != paidCents) implies not(matches(held, seen, rowCents, paidCents))
 pure def lawAMissedDisputeDiffers(held: ChargeState): bool = held != Disputed implies not(agrees(held, SeenDisputed))
 pure def lawAPaymentWeCallFailedDiffers(held: ChargeState): bool = held == Failed implies not(agrees(held, SeenPaid))
 ```
@@ -450,12 +513,15 @@ pure def lawAPaymentWeCallFailedDiffers(held: ChargeState): bool = held == Faile
 
 ```quint
 pure val listedValues = Set(0, 1, 2)
-pure val startBase: StartFacts = { ready: true, allowed: true, enabled: true, commented: true, settled: false, replaces: false, authorIsPerson: true,
+pure val startBase: StartFacts = { ready: true, allowed: true, enabled: true, commented: true, settled: false, replacesCard: false, authorIsPerson: true,
   sameMode: true, askedAt: 1000000, blocked: false, failed: false, currentTerms: true, startsToday: 0, pagesToday: 0, now: 1000600 }
 pure val saveBase: SaveFacts = { consentOpen: true, sameMode: true, attached: true, personBlocked: false, personFailed: false, liveAlready: false,
   takingNew: true, testCard: false, otherAccounts: 0, blockedAccount: false }
 pure val claimBase: ClaimFacts = { confirmed: true, confirmedAt: 1000000, commented: true, askedInMode: true, activeCard: true, sameMode: true,
-  enabled: true, allowed: true, trusted: false, charged: false, firstSentAt: 0, claimedToday: 0, now: 1000600 }
+  enabled: true, allowed: true, trusted: false, charged: false, firstSentAt: 0, claimedToday: 0,
+  askCents: 500, acceptedTerms: termsVersion, firstCents: 0, now: 1000600 }
+pure val paidCentsValues = Set(200, 300, 500)
+pure val rowCentsValues = Set(200, 500)
 pure val firstSentAtValues = Set(0, 1000000)
 pure val ledgerValues = Set({ firstSentAt: 0, keyUsedAt: 0, payments: 0 }, { firstSentAt: 1000000, keyUsedAt: 0, payments: 0 },
   { firstSentAt: 1000000, keyUsedAt: 1000000, payments: 1 }, { firstSentAt: 1000000, keyUsedAt: 1000300, payments: 1 })
@@ -468,10 +534,10 @@ pure val chargedAtValues = Set(1000000)
 pure val confirmedAtValues = Set(1000000)
 pure val dueSinceValues = Set(1000000)
 pure val signedAtValues = Set(1000000)
-pure val claimedTodayValues = Set(0, 9800, 9801, 10000)
-pure val nowValues = Set(999699, 999700, 1000000, 1000300, 1000301, 1000899, 1000900, 1082799, 1082800, 6183999, 6184000)
+pure val claimedTodayValues = Set(0, 9500, 9501, 9800, 9801, 10000)
+pure val nowValues = Set(999699, 999700, 1000000, 1000300, 1000301, 1000899, 1000900, 1082799, 1082800, 1259199, 1259200, 6183999, 6184000)
 pure val startValues = Set(startBase, { ...startBase, ready: false }, { ...startBase, allowed: false }, { ...startBase, enabled: false },
-  { ...startBase, commented: false }, { ...startBase, settled: true }, { ...startBase, settled: true, replaces: true }, { ...startBase, settled: true, replaces: true, blocked: true }, { ...startBase, authorIsPerson: false },
+  { ...startBase, commented: false }, { ...startBase, settled: true }, { ...startBase, settled: true, replacesCard: true }, { ...startBase, settled: true, replacesCard: true, blocked: true }, { ...startBase, authorIsPerson: false },
   { ...startBase, blocked: true }, { ...startBase, failed: true }, { ...startBase, sameMode: false }, { ...startBase, currentTerms: false }, { ...startBase, startsToday: 9 },
   { ...startBase, startsToday: 10 }, { ...startBase, pagesToday: 499 }, { ...startBase, pagesToday: 500 }, { ...startBase, now: 3592000 })
 pure val saveValues = Set(saveBase, { ...saveBase, consentOpen: false }, { ...saveBase, sameMode: false }, { ...saveBase, attached: false },
@@ -479,6 +545,9 @@ pure val saveValues = Set(saveBase, { ...saveBase, consentOpen: false }, { ...sa
   { ...saveBase, otherAccounts: 3 }, { ...saveBase, blockedAccount: true })
 pure val claimValues = Set(claimBase, { ...claimBase, confirmed: false }, { ...claimBase, now: 1000900 }, { ...claimBase, now: 999999 },
   { ...claimBase, commented: false }, { ...claimBase, askedInMode: false }, { ...claimBase, activeCard: false }, { ...claimBase, sameMode: false }, { ...claimBase, enabled: false },
-  { ...claimBase, allowed: false }, { ...claimBase, trusted: true }, { ...claimBase, charged: true }, { ...claimBase, firstSentAt: 917800 }, { ...claimBase, firstSentAt: 917801 }, { ...claimBase, claimedToday: 9800 },
-  { ...claimBase, claimedToday: 9801 })
+  { ...claimBase, allowed: false }, { ...claimBase, trusted: true }, { ...claimBase, charged: true }, { ...claimBase, firstSentAt: 917800 }, { ...claimBase, firstSentAt: 917801 }, { ...claimBase, claimedToday: 9500 },
+  { ...claimBase, claimedToday: 9501 }, { ...claimBase, askCents: 200, claimedToday: 9800 }, { ...claimBase, askCents: 200, claimedToday: 9801 },
+  { ...claimBase, acceptedTerms: oldTermsVersion }, { ...claimBase, acceptedTerms: oldTermsVersion, claimedToday: 9800 }, { ...claimBase, acceptedTerms: "" },
+  { ...claimBase, firstSentAt: 1000000, firstCents: 200 }, { ...claimBase, firstSentAt: 1000000, firstCents: 200, claimedToday: 9800 },
+  { ...claimBase, firstSentAt: 1000000, firstCents: 500 }, { ...claimBase, firstSentAt: 1000000, firstCents: 500, acceptedTerms: oldTermsVersion })
 ```

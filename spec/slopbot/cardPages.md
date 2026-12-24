@@ -19,7 +19,15 @@ notice, the refunds, the limits, and what a failed charge, a removed card or a
 dispute does to an account, as the gate and the card service do them. It also says
 that card income is not part of the SLOP buyback. `/privacy` names Stripe and
 Rowoon Inc. and lists every record the two services keep about a person, and why.
-Any change to what is charged or kept changes these two pages with it.
+Any change to what is charged or kept changes these two pages with it, and
+`/privacy` carries the date of the current card terms.
+
+`/slopbot/maintainer-terms` holds the terms an admin accepts for the
+[project's share](../cards/shares.md), under the version recorded with the
+opt-in. It names Rowoon Inc. as the one that will pay, and says what the share
+is, its limits, the wait, what cancels or pauses it and where money can go at
+first. Payouts have not started. That page and the setup page both say so, and
+until they start `/slopbot` and its link preview do not offer pay.
 
 ## Story: Save a card, see what it paid, and run the gate from the site
 
@@ -54,8 +62,8 @@ pure def lawOffIsNotOn(bound: bool): bool = siteCards(bound, G::CardOff) == Card
 
 ### The card page sends only the author of a standing ask to Stripe, and says what the service knows now
 
-The page shows the pull request, the $2 rule, the three days' notice, who bills
-it, and that saving a card also brings back the person's other pull requests
+The page shows the pull request, the price of its own ask, the three days'
+notice, who bills it, and that saving a card also brings back the person's other pull requests
 closed for want of one. The page and the box that agrees to it both link the
 terms. The box starts empty, and the version of the words shown goes with the
 request. The address that comes back from
@@ -63,6 +71,15 @@ Stripe proves nothing: the page asks the service again, says a card is saved
 only when the service holds one, and otherwise offers another look or another
 try. Someone else's pull request, a decided one and one nobody asked about all
 read the same.
+
+Beside the price it says that the project gets part of it, only when the ask
+said so, and how many of the last decided pull requests the project merged, only
+when there are enough of them. An older ask at another price names the current
+one too, because the agreement covers later pull requests, and its box agrees to
+"up to" the current price. Someone whose card is saved sees the price of this ask,
+the share and the merges too, and one who replaces the card sees the later price
+as well. Settings shows each charge at the amount it was,
+never at the current price.
 
 An account whose charge failed or that disputed one cannot save another card
 until Slop Cash clears it by hand. Someone whose sign-in ran out while they were
@@ -113,7 +130,8 @@ pure def lawOnlyASavedCardIsReplaced(facts: CardPageFacts): bool =
 The section names the card's state and the day it was saved. The service keeps
 no card number, so none is shown. It lists each charge with its pull request,
 offers the refund while the service says one is due, and lists the pull
-requests still in their notice. Removing a card needs a second press, and the
+requests still in their notice, each with the price its ask stored.
+Removing a card needs a second press, and the
 warning says that removing one after a rejection and before its charge stops
 the account from using cards with Slopbot until the rejection is withdrawn or
 Slop Cash clears it. It also says that open pull
@@ -132,7 +150,8 @@ Reading and changing a repository's gate reads the member's access through the
 Slopbot installation each time. One member does that at most 60 times in ten
 minutes. A repository that does not exist, one GitHub does not show and one the
 member may not write to all get the same answer. The page lists the latest 50 pull requests
-that were asked, with what became of them. A waive is recorded at once, so
+that were asked, with what became of them and, during a notice, the price the ask
+stored. A waive is recorded at once, so
 nothing more can be charged and a charge already made is refunded, and then
 Slopbot is asked to say so on the pull request. When Slopbot cannot be reached
 the waive still stands and the page says that the comment waits. Trusting an
@@ -195,9 +214,86 @@ pure def lawMoneyTakenCanBeWaived(ask: G::AskState, ruling: Outcome): bool =
 pure def lawANoticeCanBeWaived(ask: G::AskState): bool = mayWaive(pullShown(ask, Marked({ mark: G::Pending }), NoMoney))
 ```
 
+### Setup shows whether a repository earns, and its admin turns the share on
+
+Operator decision, 24 December 2026: the setup page says whether the repository
+gets the [project's share](../cards/shares.md), and what stops it when it does
+not: it is younger than 183 days, fewer than three outside people have merged
+work there, nobody opted in, or GitHub could not be read. Next to that it shows
+what waits its 60 days, what is ready, how much this UTC month's shares come to,
+and until when two disputes pause new ones. Only shares and disputes of the
+mode Slopbot runs in now count.
+
+Someone with write access sees all of it. Turning the share on needs admin
+access, read from GitHub at that moment, the current maintainer terms, and a
+repository that qualifies. Otherwise the answer names what is missing and
+nothing is stored. Turning it on again changes nothing while the same terms
+stand. Turning the gate off or on does not touch it.
+
+Slopbot reads GitHub as its own installation on the repository, which can see
+private members. It asks about each person whose work was merged, one by one,
+whether they are a member or can write there. An answer that is not clear, or
+that is about another account, ends the look there: a doubt never counts as an
+outside person.
+
+A look checks at most twelve people and takes at most 15 seconds, after at most
+five for the owner, because a pull request may be waiting for its comment. It
+stops at the third outside person. The people it settled and the page it reached
+are kept, and the next look goes on from there, so a project with many private
+members gets its answer after a few looks. Until then the count is not finished
+and what was known stands. Fewer than three is an answer only once everyone was
+checked.
+
+What GitHub said is kept with the time it was read. Slopbot counts again at most
+once a day, and no more once it has found three people. Each look first notes
+that it began, and until it finishes the count no other starts within a minute,
+so pull requests that arrive together cost one look and one that was cut off
+still makes the next wait. The owner is
+read from GitHub at each look. A new owner is different: it clears the opt-in at
+once, and the people are counted again, because one of them may be the new
+owner. When the owner cannot be read, the answer is unknown and what is stored
+stays.
+
+```quint
+import shares as S from "../cards/shares"
+pure val earningReadSeconds = 86400
+pure val earningRetrySeconds = 60
+pure val earningOwnerSeconds = 5
+pure val earningCountSeconds = 15
+pure val earningPeoplePerLook = 12
+type LookResult = CountPeople | GoOnLater
+pure def lookResult(outsiders: int, sawAll: bool): LookResult =
+  if (outsiders >= S::earningPeople or sawAll) CountPeople else GoOnLater
+pure def lawPartOfThePeopleIsNoAnswer(people: int): bool =
+  people < S::earningPeople implies lookResult(people, false) == GoOnLater
+pure def looksAgain(known: bool, people: int, checkedAt: int, unreadAt: int, now: int): bool =
+  now >= unreadAt + earningRetrySeconds and
+    (not(known) or (people < S::earningPeople and now >= checkedAt + earningReadSeconds))
+pure def lawOneLookADay(people: int, checkedAt: int, unreadAt: int, now: int): bool =
+  now < checkedAt + earningReadSeconds implies not(looksAgain(true, people, checkedAt, unreadAt, now))
+pure def lawEnoughPeopleAreNotCountedAgain(checkedAt: int, unreadAt: int, now: int): bool =
+  not(looksAgain(true, S::earningPeople, checkedAt, unreadAt, now))
+pure def lawAFailedLookWaits(known: bool, people: int, checkedAt: int, unreadAt: int, now: int): bool =
+  now < unreadAt + earningRetrySeconds implies not(looksAgain(known, people, checkedAt, unreadAt, now))
+type OptInStep = RecordOptIn | OptInUnread | OptInNotAdmin | OptInTermsMoved | OptInTooNew | OptInTooFewPeople
+pure def optInStep(answer: S::OptInAnswer, earning: S::Earning): OptInStep =
+  if (answer == S::NotAdmin) OptInNotAdmin
+  else if (answer == S::MaintainerTermsMoved) OptInTermsMoved
+  else if (answer == S::AdminUnread or earning == S::EarningUnknown) OptInUnread
+  else if (earning == S::TooNew) OptInTooNew
+  else if (earning == S::TooFewPeople) OptInTooFewPeople
+  else RecordOptIn
+pure def lawOnlyAQualifyingRepositoryOptsIn(answer: S::OptInAnswer, earning: S::Earning): bool =
+  optInStep(answer, earning) == RecordOptIn iff (answer == S::OptedIn and Set(S::NotOptedIn, S::Earns).contains(earning))
+```
+
 ### Samples cover each answer, card and charge
 
 ```quint
+pure val peopleValues = Set(0, 2, 3, 4)
+pure val checkedAtValues = Set(1000000)
+pure val unreadAtValues = Set(0, 999941, 1000000)
+pure val nowValues = Set(1000000, 1086399, 1086400)
 pure val recentValues = Set(0, 59, 60, 61)
 pure val startSamples = Set(C::MayStart, C::CardsOff, C::NotAsked, C::TermsChanged, C::PersonBlocked, C::TooManyStarts)
 pure val trySamples = Set(NeverTried, TryOpen, TrySaved, TryRefused, TryWithdrawn)

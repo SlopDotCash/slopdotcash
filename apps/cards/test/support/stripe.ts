@@ -16,6 +16,8 @@ interface FakePayment {
   last_payment_error?: { code: string; decline_code: string };
 }
 
+type Fee = number | "missing" | "bare" | "euro" | "unreadable" | "refused" | "down";
+
 type RefundFate = "succeeded" | "pending" | "failed" | "failedAtOnce" | "unavailable";
 
 interface FakeRefund {
@@ -91,6 +93,7 @@ export function stripeFake(now: () => number, live: boolean) {
   const deleted = new Set<string>();
   const refunds: FakeRefund[] = [];
   const refundFates = new Map<string, RefundFate>();
+  const fees = new Map<string, Fee>();
   const disputes: { id: string; payment_intent: string; livemode: boolean; created: number; status: string }[] = [];
   const during: { detach: ((method: string) => Promise<void>) | undefined; detached: (() => Promise<void>) | undefined; listed: (() => Promise<void>) | undefined } = { listed: undefined, detach: undefined, detached: undefined };
   const saved = new Map<string, Saved>();
@@ -162,6 +165,15 @@ export function stripeFake(now: () => number, live: boolean) {
     return { status: 200, body: { data: entries.slice(from, from + 2), has_more: entries.length > from + 2 } };
   }
 
+  function withFee(payment: FakePayment): Answer {
+    const fee = fees.get(payment.id) ?? 45;
+    if (fee === "refused") return { status: 403, body: failure("invalid_request_error", undefined) };
+    if (fee === "down") return { status: 500, body: failure("api_error", "down") };
+    const id = `txn_${payment.id}`;
+    const told = fee === "missing" ? null : fee === "bare" ? id : { id, fee: fee === "unreadable" ? "45" : fee === "euro" ? 45 : fee, currency: fee === "euro" ? "eur" : "usd" };
+    return { status: 200, body: { ...payment, latest_charge: payment.latest_charge === null ? null : { ...payment.latest_charge, balance_transaction: told } } };
+  }
+
   function got(url: URL): Answer {
     const intent = /^\/v1\/setup_intents\/(\w+)$/u.exec(url.pathname)?.[1];
     if (intent !== undefined) {
@@ -182,7 +194,7 @@ export function stripeFake(now: () => number, live: boolean) {
     if (url.pathname === "/v1/refunds") return pageOf(url, refunds.filter((entry) => entry.payment_intent === url.searchParams.get("payment_intent")).toReversed());
     const one = /^\/v1\/payment_intents\/(\w+)$/u.exec(url.pathname)?.[1];
     const payment = payments.find((entry) => entry.id === one);
-    if (payment !== undefined) return { status: 200, body: payment };
+    if (payment !== undefined) return url.searchParams.getAll("expand[]").includes("latest_charge.balance_transaction") ? withFee(payment) : { status: 200, body: payment };
     const customer = /^\/v1\/customers\/(\w+)\/payment_methods$/u.exec(url.pathname)?.[1];
     if (customer !== undefined && deleted.has(customer)) return { status: 404, body: failure("invalid_request_error", "resource_missing") };
     if (customer !== undefined) return { status: 200, body: { data: [...attached].filter(([, owner]) => owner === customer).map(([id]) => ({ id })), has_more: false } };
@@ -197,6 +209,7 @@ export function stripeFake(now: () => number, live: boolean) {
     fates,
     refunds,
     refundFates,
+    fees,
     during,
     /** @throws {never} */
     deleteCustomer(customer: string): void {
