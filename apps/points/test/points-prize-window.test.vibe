@@ -14,6 +14,7 @@ import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/i
 import { ClosedMonthLive, PayloadRow, revisionOf } from "../src/rewardWeights/live.vibe"
 import { WindowLedgerLive, repositoryOfSource } from "../src/rewardWeights/window.vibe"
 import { userNodeId } from "./support/u10/actors.ts"
+import { deltaCollectionMarker, fullCollectionMarker, fullReadPrefix } from "../gen/points__journal.ts"
 
 service Bench { readonly db: D1Database }
 const Started = Layer.effect(Bench, effect {
@@ -39,16 +40,55 @@ effect function merged(actor: number, login: string, sourceId: string, repositor
   return { id: try pointRevisionId(body), ...body }
 }
 
-effect function importBatch(journal: Journal) {
+effect function importBatch(journal: Journal, mode: "strict" | "full" | "delta" = "strict") {
   const { db } = try Bench
   const digest = try batchDigest(journal)
   provide d1(db) {
     try (try D1).batch([
       ...journal.revisions.map((row, sequence) => sql`INSERT INTO points_staging (batch_id, sequence, payload) VALUES (${digest}, ${sequence}, ${revisionText(row)})`),
-      sql`INSERT INTO points_batches (digest, generated_at, coverage, revision_count) VALUES (${digest}, ${journal.generatedAt}, ${JSON.stringify(journal.coverage)}, ${journal.revisions.length})`,
+      sql`INSERT INTO points_batches (digest, generated_at, coverage, revision_count, collection_mode) VALUES (${digest}, ${journal.generatedAt}, ${JSON.stringify(journal.coverage)}, ${journal.revisions.length}, ${mode})`,
     ])
   }
+  return digest
 }
+
+effect function marchProject(id: string) {
+  const { db } = try Bench
+  const repository = { id: `acme/${id}`, githubUrl: `https://github.com/acme/${id}`, displayName: id, description: "", integrationBranch: "main", aliases: [] }
+  const manifest = JSON.stringify({ id, status: "active", reward: {}, repositories: [repository] })
+  const digest = try sha256Hex(manifest)
+  const existing: Revision[] = []
+  provide d1(db) {
+    try (try D1).batch([
+      sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${id}, 1, ${manifest}, ${digest}, 'seed', '2026-08-01T00:00:00.000Z')`,
+      sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${id}, 'active', 1, ${manifest}, ${digest}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
+    ])
+    for (const row of try rows(PayloadRow, sql`SELECT payload FROM points_revisions ORDER BY rowid ASC`)) existing.push(try revisionOf(row.payload))
+  }
+  const actorId = userNodeId(1301)
+  const category = "merged-pull-request"
+  const sourceId = `${id}-1`
+  const body = {
+    previous: null, recordedAt: "2027-03-20T00:00:00.000Z", sourceDigest: "f".repeat(64), sourceRule: "slop-score-v2",
+    award: { key: try pointKey({ projectId: id, actorId, category, sourceId }), actor: { id: actorId, login: "jo" }, projectId: id,
+      category, amount: 30, occurredAt: "2027-03-15T00:00:00.000Z", sourceId, sourceUrl: `https://github.com/acme/${id}/pull/1`, workUnitId: sourceId, provisional: false },
+  } satisfies RevisionBody
+  const revisions = [...existing, { id: try pointRevisionId(body), ...body }]
+  return { repository: repository.id, revisions, window: { repositories: [{ projectId: id, fullName: repository.id }], from: "2027-03-01T00:00:00.000Z", until: "2027-04-01T00:00:00.000Z", complete: true } }
+}
+
+function fullRead(repository: string, from: string, to: string, digest: string) {
+  return [fullCollectionMarker, `${fullReadPrefix}${repository}`].map((name) => ({ repository: name, from, to, digest: digest.repeat(64) }))
+}
+
+function deltaRead(from: string, to: string, digest: string) {
+  return { repository: deltaCollectionMarker, from, to, digest: digest.repeat(64) }
+}
+
+const journalRule = 'spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"'
+const listRule = 'spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete"'
+const monthRule = 'spec/settlement/monthly.md, "A month is proposed only from a full read made after it ended, or from a strict batch"'
+const marchWeights = [{ githubId: "1301", login: "jo", points: 30 }]
 
 effect function weightsOf(window: PointsWindow) {
   const { db } = try Bench
@@ -212,5 +252,62 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
       { githubId: "1304", login: "ivan", points: 30 },
     ])
     assert.deepStrictEqual(result.provisionalIds, ["1303"])
+  })
+
+  it.effect(`A full read after the window ends closes it, and a later delta keeps it closed (${listRule}; ${journalRule}; ${monthRule})`, () => effect {
+    const { repository, revisions, window } = try marchProject("march-closed")
+    const read = fullRead(repository, "2027-02-25T06:00:00.000Z", "2027-04-01T06:00:00.000Z", "1")
+    const journal = { schemaVersion: "1" as const, ruleVersion: "slop-points-v1" as const, generatedAt: "2027-04-01T06:00:00.000Z", coverage: read, revisions }
+    try importBatch(journal, "full")
+    const closed = try weightsOf(window)
+    assert.equal(closed.kind, "weights")
+    if (closed.kind !== "weights") return
+    assert.deepStrictEqual(closed.weights, marchWeights)
+    try importBatch({ ...journal, generatedAt: "2027-04-01T12:00:00.000Z", coverage: [...read, deltaRead("2027-03-02T12:00:00.000Z", "2027-04-01T12:00:00.000Z", "2")] }, "delta")
+    const kept = try weightsOf(window)
+    assert.equal(kept.kind, "weights")
+    if (kept.kind !== "weights") return
+    assert.deepStrictEqual(kept.weights, marchWeights)
+    const actorId = userNodeId(1302)
+    const category = "merged-pull-request"
+    const sourceId = "march-closed-2"
+    const later = {
+      previous: null, recordedAt: "2027-04-01T18:00:00.000Z", sourceDigest: "e".repeat(64), sourceRule: "slop-score-v2",
+      award: { key: try pointKey({ projectId: "march-closed", actorId, category, sourceId }), actor: { id: actorId, login: "kim" }, projectId: "march-closed",
+        category, amount: 30, occurredAt: "2027-03-25T00:00:00.000Z", sourceId, sourceUrl: `https://github.com/${repository}/pull/2`, workUnitId: sourceId, provisional: false },
+    } satisfies RevisionBody
+    try importBatch({ ...journal, generatedAt: "2027-04-01T18:00:00.000Z", coverage: [...read, deltaRead("2027-03-02T18:00:00.000Z", "2027-04-01T18:00:00.000Z", "6")], revisions: [...revisions, { id: try pointRevisionId(later), ...later }] }, "delta")
+    const appended = try weightsOf(window)
+    assert.equal(appended.kind, "weights")
+    if (appended.kind !== "weights") return
+    const withLater = [...marchWeights, { githubId: "1302", login: "kim", points: 30 }]
+    assert.deepStrictEqual(appended.weights, withLater)
+    const { db } = try Bench
+    const clock = settableClock(Date.parse("2027-04-02T00:00:00.000Z"))
+    provide Layer.provide(ClosedMonthLive, Layer.mergeAll(d1(db), Layer.provide(RegistryManifestsLive, d1(db)), webCrypto)), clock.layer {
+      const month = try (try ClosedMonth).ledger({ projectId: "march-closed", period: "2027-03" })
+      assert.deepStrictEqual([...month?.weights ?? []].sort((a, b) => Number(a.githubId) - Number(b.githubId)), withLater)
+    }
+  })
+
+  it.effect(`A window with no full read after its end waits, and a delta alone after the end does not close it (${listRule}; ${journalRule}; ${monthRule})`, () => effect {
+    const { repository, revisions, window } = try marchProject("march-early")
+    const read = fullRead(repository, "2027-02-21T06:00:00.000Z", "2027-03-28T06:00:00.000Z", "3")
+    const journal = { schemaVersion: "1" as const, ruleVersion: "slop-points-v1" as const, generatedAt: "2027-03-28T06:00:00.000Z", coverage: read, revisions }
+    try importBatch(journal, "full")
+    assert.deepStrictEqual(try weightsOf(window), { kind: "wait", reason: "batch_before_window_end" })
+    try importBatch({ ...journal, generatedAt: "2027-04-01T12:00:00.000Z", coverage: [...read, deltaRead("2027-03-02T12:00:00.000Z", "2027-04-01T12:00:00.000Z", "4")] }, "delta")
+    assert.deepStrictEqual(try weightsOf(window), { kind: "wait", reason: "not_covered" })
+  })
+
+  it.effect(`A held pull request in the window keeps a window a full read covers waiting (${listRule}; ${monthRule})`, () => effect {
+    const { db } = try Bench
+    const { repository, revisions, window } = try marchProject("march-held")
+    const read = fullRead(repository, "2027-02-25T06:00:00.000Z", "2027-04-01T06:30:00.000Z", "5")
+    const digest = try importBatch({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: "2027-04-01T06:30:00.000Z", coverage: read, revisions }, "full")
+    provide d1(db) {
+      try (try D1).run(sql`INSERT INTO points_assembly_holds (batch_digest, pull_request_id, repository, occurred_at) VALUES (${digest}, 'PR_march_held', ${repository}, '2027-03-20T00:00:00.000Z')`)
+    }
+    assert.deepStrictEqual(try weightsOf(window), { kind: "wait", reason: "held" })
   })
 })

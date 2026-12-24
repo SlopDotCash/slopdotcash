@@ -1,0 +1,126 @@
+// spec/cards/charges.md, "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due"
+import { FetchHttpClient } from "effect/http"
+import type { SqlValue } from "@repo/platform/bindings"
+import { settableClock } from "@repo/platform/testing/clock"
+import { cardService, cardsOrigin } from "../../src/client/index.vibe"
+import type { CardVars } from "../../src/config.vibe"
+import { cardsWorker } from "../../src/service.vibe"
+import { bindingOf, context, keptLogs, mailbox, memoryDatabase, noticeRequest } from "./host.ts"
+import { signature, stripeFake } from "./stripe.ts"
+
+export const t0 = Date.parse("2027-01-11T10:00:00.000Z")
+export const minute = 60_000
+export const hour = 60 * minute
+export const day = 24 * hour
+export const webhookSecret = "whsec_journeys"
+export const chargeRun = "*/5 * * * *"
+export const compareRun = "23 6 * * *"
+export const terms = "2026-12-25"
+export const oldTerms = "2026-12-23"
+
+export interface AskShape {
+  readonly commented?: boolean
+  readonly trusted?: boolean
+  readonly enabled?: boolean
+  readonly outcome?: string
+  readonly confirmedAt?: number
+  readonly mode?: "record" | "test" | "live"
+  readonly amount?: 200 | 500
+  readonly told?: boolean
+}
+
+export function cardWorld(vars: CardVars = {}) {
+  const live = (vars.CARD_MODE ?? "live") !== "test"
+  const ownMode = vars.CARD_MODE === "test" || vars.CARD_MODE === "record" ? vars.CARD_MODE : "live"
+  const memory = memoryDatabase()
+  const clock = settableClock(t0)
+  const stripe = stripeFake(() => clock.now(), live)
+  const logs = keptLogs()
+  const { alerts, mail, binding: notify } = mailbox()
+  const internet = Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, stripe.fetch))
+  const app = cardsWorker(Layer.mergeAll(internet, clock.layer, logs.layer))
+  const env = {
+    SLOP_DB: memory.database,
+    SLOP_NOTIFY: notify,
+    CARD_MODE: "live",
+    CARD_PILOT_REPOSITORIES: "",
+    CARD_RETURN_ORIGIN: "https://slop.cash",
+    STRIPE_API_KEY: live ? "rk_live_abc" : "rk_test_abc",
+    STRIPE_WEBHOOK_SECRET: webhookSecret,
+    ...vars,
+  }
+  const statements = new Set<string>()
+  const before: { statement: ((text: string) => void) | undefined } = { statement: undefined }
+  let watched = { ...env, SLOP_DB: { ...memory.database, prepare: (text: string) => {
+    statements.add(text)
+    before.statement?.(text)
+    return memory.database.prepare(text)
+  }, batch: (prepared: Parameters<typeof memory.database.batch>[0]) => memory.database.batch(prepared) } as typeof memory.database }
+  function redeploy(changed: CardVars) {
+    watched = { ...watched, ...changed }
+  }
+  const fetcher = bindingOf((request) => app.fetch(request, watched, context))
+
+  effect function put(text: string, ...params: ReadonlyArray<SqlValue>) {
+    try orDie(tryPromise(() => memory.database.prepare(text).bind(...params).run()))
+  }
+  function write(text: string, ...params: ReadonlyArray<SqlValue>) {
+    void memory.database.prepare(text).bind(...params).run()
+  }
+  effect function all(text: string, ...params: ReadonlyArray<SqlValue>) {
+    return (try orDie(tryPromise(() => memory.database.prepare(text).bind(...params).all()))).results
+  }
+  effect function run(cron: string) {
+    return Effect.as(tryPromise(() => app.scheduled({ cron, scheduledTime: clock.now() }, watched, context)), "ran" as const) catch () => "failed" as const
+  }
+  effect function ask(repository: number, pull: number, author: number, shape: AskShape = {}) {
+    const at = new Date(clock.now()).toISOString()
+    const commented = shape.commented ?? true
+    try put("INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at) VALUES (?, 900, 'ada', 'tool', ?, ?, 500, ?) ON CONFLICT DO NOTHING", repository, shape.enabled === false ? 0 : 1, at, at)
+    if (shape.trusted === true) try put("INSERT INTO card_trusted (repository_id, github_id, login, added_by, added_at) VALUES (?, ?, 'friend', 500, ?)", repository, author, at)
+    try put("INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode, amount_minor, share_told) VALUES (?, ?, ?, ?, ?, ?, ?, 'asked', ?, ?, ?)",
+      repository, pull, author, `person-${author}`, at, commented ? at : null, commented ? 77 : null, shape.mode ?? ownMode, shape.amount ?? 500, shape.told === false ? 0 : 1)
+  }
+  effect function confirm(repository: number, pull: number, author: number, shape: AskShape = {}) {
+    const at = new Date(clock.now()).toISOString()
+    try put("INSERT INTO card_rejections (repository_id, pull_number, author_id, closed_by_id, closed_at, due_at, confirmed_at, outcome) VALUES (?, ?, ?, 501, ?, ?, ?, ?)", repository, pull, author, at, at, new Date(shape.confirmedAt ?? clock.now()).toISOString(), shape.outcome ?? "confirmed")
+  }
+  effect function mark(repository: number, pull: number, outcome: string) {
+    try put("UPDATE card_rejections SET outcome = ? WHERE repository_id = ? AND pull_number = ?", outcome, repository, pull)
+  }
+  effect function post(body: string, header: string) {
+    const response = try orDie(tryPromise(() => app.fetch(noticeRequest(`${cardsOrigin}/v1/cards/stripe`, body, header), watched, context)))
+    return response.status
+  }
+  let events = 0
+  effect function notice(type: string, object: unknown, livemode = live) {
+    events += 1
+    const body = JSON.stringify({ id: `evt_${events}`, type, livemode, data: { object } })
+    return try post(body, signature(webhookSecret, Math.floor(clock.now() / 1000), body))
+  }
+  const cards = cardService(fetcher)
+  effect function open(githubId: number, repository: number, pull: number) {
+    try cards.start({ githubId, repositoryId: repository, pullNumber: pull, termsVersion: terms, returnPath: "/slopbot/card" })
+    return try fromNullishOr(stripe.pages.at(-1))
+  }
+  effect function saveCard(githubId: number, repository: number, pull: number, fingerprint = `card-${githubId}`) {
+    const finished = stripe.finish(try open(githubId, repository, pull), fingerprint)
+    try notice("checkout.session.completed", finished)
+    return finished
+  }
+  effect function charges() {
+    return try all("SELECT repository_id AS r, pull_number AS p, mode, state, payment_ref AS ref FROM card_charges ORDER BY 1, 2")
+  }
+  effect function holder(githubId: number) {
+    return (try all(`SELECT state, method_ref AS method FROM card_holders WHERE github_id = ${githubId}`))[0]
+  }
+  function sends() {
+    return stripe.calls.filter((call) => call.method === "POST" && call.path === "/v1/payment_intents")
+  }
+  effect function shares() {
+    return try all("SELECT repository_id AS r, pull_number AS p, share_minor AS share, state, reason FROM card_shares ORDER BY 1, 2")
+  }
+  return { redeploy, statements, before, write, shares, clock, stripe, logs: logs.lines, alerts, mail, put, all, run, ask, confirm, mark, post, notice, cards, open, saveCard, charges, holder, sends }
+}
+
+export type World = ReturnType<typeof cardWorld>

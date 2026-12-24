@@ -8,6 +8,7 @@ import { type Event, type Method, type Origin, type Page, type Read, Machine, in
 import { type CachedDiscussion, type DiscussionCache, type DiscussionEntry, parsedJson } from "./discussions.vibe"
 import type { LocalGitObjects } from "./localGit.vibe"
 import { replayed } from "./replayed.ts"
+import { noteRest } from "./transport.vibe"
 
 export const requestTimeoutMs = 60_000
 export const immutableCacheBytes = 16 * 1024 * 1024
@@ -161,6 +162,7 @@ export function ingestion(options: TransportOptions = {}) {
     effect function exchanged(request: HttpClientRequest.HttpClientRequest) {
       const fetched = effect {
         const response = try base.execute(request)
+        try noteRest(response.status)
         if (nullBodyStatuses.includes(response.status)) return { status: response.status, headers: plainHeaders(response.headers), bytes: new Uint8Array(0) } satisfies Answer
         const bytes = boundedBytes(response, transportLimitBytes, "GitHub read") catch effect (error) => {
           throw transportError(request, error._tag === "BodyTooLarge" ? `GitHub answered more than ${transportLimitBytes} bytes` : "GitHub returned no readable body")

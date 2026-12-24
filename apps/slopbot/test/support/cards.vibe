@@ -1,0 +1,271 @@
+// spec/slopbot/cardGate.md, "Story: Ask a new contributor to save a card, and record what a maintainer decided"
+import { assert } from "@effect/vitest"
+import { FetchHttpClient } from "effect/http"
+import type { D1Database } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1 } from "@repo/platform/d1"
+import { NotFound, github } from "@repo/platform/github"
+import { GitHubApp } from "@repo/platform/github/app"
+import { settableClock } from "@repo/platform/testing/clock"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
+import { Enforcement } from "@repo/ports/security"
+import type { CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
+import { dispatchCardChecks } from "../../src/cards/dispatch.vibe"
+import { handleCard } from "../../src/cards/gate.vibe"
+import { CardGateMode } from "../../src/cards/mode.vibe"
+import { turnOnCards } from "../../src/cards/repositories.vibe"
+import { cardJobOf } from "../../src/cards/trigger.vibe"
+import { webhookSettings } from "../../src/ingress/webhook.vibe"
+import { type CardJob, JobQueue, type QueuedJob, cardJob } from "../../src/jobs/job.vibe"
+import { type AccessAnswer, RepositoryAccessReader } from "../../src/value/inbox/access.vibe"
+import { type CardGitHub, type CardRepo, cardGitHub } from "./cardWorld.ts"
+
+export const t0 = Date.parse("2027-01-11T10:00:00.000Z")
+export const minute = 60_000
+export const hour = 60 * minute
+export const day = 24 * hour
+export const ownerId = 500
+export const maintainerId = 501
+export const installId = 900
+export const projectRepoId = 7001
+
+export const needed = "slopbot:card-needed"
+export const saved = "slopbot:card-saved"
+
+export interface CardWorldState {
+  readonly hub: CardGitHub
+  readonly clock: ReturnType<typeof settableClock>
+  readonly sent: QueuedJob[]
+  mode: CardMode
+  pilot: ReadonlyArray<number> | undefined
+  banned: boolean
+  permission: "admin" | "write" | "read" | undefined
+  ownerId: number
+  installationId: number
+}
+
+export service CardWorld {
+  readonly world: CardWorldState
+  readonly database: D1Database
+  readonly services: ReturnType<typeof cardServices>
+}
+
+const project: ProjectView = {
+  projectId: "widgets",
+  revision: 1,
+  manifestSha256: "0".repeat(64),
+  rowStatus: "Active",
+  manifestStatus: "Active",
+  listingTier: "Community",
+  retirement: "NotRetired",
+  stewardGithubId: String(ownerId),
+  stewardAccount: "UserSteward",
+  listing: { fromApplication: false },
+  repositories: [{ id: String(projectRepoId), nodeId: "R_7001", fullName: "ada/widgets", integrationBranch: "main", aliases: [] }],
+  closureConsent: false,
+}
+
+const unused = () => Effect.die(new Error("the card journeys do not use this port"))
+
+function cardServices(state: CardWorldState, database: Layer.Layer<D1>) {
+  const http = Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, state.hub.fetch))
+  return Layer.mergeAll(
+    database,
+    webCrypto,
+    state.clock.layer,
+    http,
+    Layer.provide(github({ authority: state.hub.fake.authority, token: Redacted.make("installation"), userAgent: "slopbot-card-journeys" }), http),
+    webhookSettings({ SLOPBOT_WEBHOOK_SECRET: "card-journeys", SLOPBOT_APP_USER_ID: String(state.hub.botId) }),
+    Layer.succeed(GitHubApp, {
+      appJwt: unused,
+      installationToken: unused,
+      installationFor: (owner, name) => Effect.suspend(() => {
+        const found = state.hub.installationOf(owner, name)
+        return found === undefined ? Effect.fail(new NotFound({ path: `/repos/${owner}/${name}/installation` })) : Effect.succeed(found)
+      }),
+      asInstallation: (id) => github({ authority: state.hub.fake.authority, token: Redacted.make(`app:${id}`), userAgent: "slopbot-card-journeys" }),
+    }),
+    Layer.succeed(CardGateMode, { get mode() { return state.mode }, get repositories() { return state.pilot } }),
+    Layer.succeed(JobQueue, { send: (job) => Effect.sync(() => { state.sent.push(job) }) }),
+    Layer.succeed(Registry, {
+      project: unused,
+      byRepository: (id: string) => Effect.succeed(id === String(projectRepoId) ? project : undefined),
+      byPath: (fullName: string) => Effect.succeed(fullName.toLowerCase() === "ada/widgets" ? { match: "CurrentPath" as const, registeredRepositoryId: String(projectRepoId), project } : undefined),
+      active: unused,
+      pausedProjects: unused,
+      appendVaultRegistration: unused,
+      fence: unused,
+    }),
+    Layer.succeed(Restrictions, { account: () => Effect.sync(() => ({ banned: state.banned })), project: () => Effect.succeed({ restricted: false }), fence: unused, unbanned: unused }),
+    Layer.succeed(Enforcement, { project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: 0, clearanceGeneration: "0" }), fence: unused }),
+    Layer.succeed(RepositoryAccessReader, {
+      read: (target) => Effect.sync((): AccessAnswer | undefined => state.permission === undefined ? undefined : ({
+        installation: "installed",
+        installationId: state.installationId,
+        permission: state.permission,
+        roleName: null,
+        repository: { id: target.repositoryId, node_id: `R_${target.repositoryId}`, full_name: target.path, private: state.hub.fake.world.repoById(target.repositoryId)?.private === true, owner: { id: state.ownerId, node_id: "U_500", login: "ada", type: "User" } },
+      })),
+    }),
+  )
+}
+
+export const cardWorld = Layer.effect(CardWorld, effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const clock = settableClock(t0)
+  const state: CardWorldState = { hub: cardGitHub(() => clock.now(), ownerId, maintainerId, installId), clock, sent: [], mode: "CardLive", pilot: [], banned: false, permission: "write", ownerId, installationId: installId }
+  const services = cardServices(state, d1(memory.database))
+  provide services {
+    try write("INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (900, 500, 'ada', 'User', '2027-01-01T00:00:00.000Z', 1)")
+  }
+  return { world: state, database: memory.database, services }
+})
+
+export effect function write(text: string) {
+  try (try D1).run({ text, params: [] })
+}
+
+export effect function read(text: string) {
+  return try (try D1).all({ text, params: [] })
+}
+
+export effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+export const actor = { githubId: String(maintainerId), login: "mona", actorId: `github:${maintainerId}` }
+
+export effect function wait(millis: number) {
+  const { world } = try CardWorld
+  world.clock.advance(millis)
+}
+
+export effect function newRepo(name: string) {
+  const { world } = try CardWorld
+  const repo = world.hub.repo(name)
+  world.mode = "CardLive"
+  world.sent.length = 0
+  try turnOnCards(actor, { repository: repo.path, repositoryId: repo.repositoryId })
+  try wait(minute)
+  return repo
+}
+
+export effect function earning(repo: CardRepo) {
+  const at = "2027-01-11T10:00:00.000Z"
+  try write(`INSERT INTO card_earnings (repository_id, owner_id, opted_in_by, opted_in_at, terms_version, repository_created_at, outside_people, checked_at) VALUES (${repo.repositoryId}, ${ownerId}, ${maintainerId}, '${at}', 'v1', '2025-01-01T00:00:00Z', 3, '${at}')
+    ON CONFLICT(repository_id) DO UPDATE SET opted_in_by = excluded.opted_in_by, opted_in_at = excluded.opted_in_at, terms_version = excluded.terms_version, repository_created_at = excluded.repository_created_at, outside_people = excluded.outside_people`)
+}
+
+export effect function newUser(login: string) {
+  return (try CardWorld).world.hub.user(login)
+}
+
+export effect function newPull(repo: CardRepo, author: string, title: string, draft = false) {
+  return (try CardWorld).world.hub.pull(repo, author, title, draft)
+}
+
+function checkJob(repo: CardRepo, number: number, sender = 0, reopened = false): CardJob {
+  return cardJob({ task: "check", deliveryId: `d-${number}`, installationId: installId, repositoryId: repo.repositoryId, owner: "ada", repo: repo.name, number, senderId: sender, senderLogin: "", reopened })
+}
+
+export effect function check(repo: CardRepo, number: number, sender = 0, reopened = false) {
+  return try handleCard(checkJob(repo, number, sender, reopened))
+}
+
+export effect function command(repo: CardRepo, number: number, sender: { readonly id: number; readonly login: string }, body: string) {
+  const { world } = try CardWorld
+  const job = cardJobOf("issue_comment", "c", {
+    action: "created",
+    installation: { id: installId },
+    repository: { id: repo.repositoryId, name: repo.name, private: false, owner: { login: "ada" } },
+    sender,
+    issue: { number, pull_request: {} },
+    comment: { id: world.hub.nextId(), body },
+  }, String(world.hub.botId))
+  return job === undefined ? "none" : try handleCard(job)
+}
+
+export effect function setState(repo: CardRepo, number: number, login: string, state: "open" | "closed") {
+  const { world } = try CardWorld
+  try same(try Effect.promise(() => world.hub.setState(repo, number, login, state)), 200)
+}
+
+export effect function saveCard(githubId: number, testMode = 0) {
+  try write(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state) VALUES (${githubId}, 'cus', 'pm', 'fp-${githubId}', ${testMode}, 'v1', '2027-01-11T10:00:00.000Z', 'active')`)
+}
+
+export effect function charge(repo: CardRepo, number: number, githubId: number) {
+  const at = new Date((try CardWorld).world.clock.now()).toISOString()
+  try write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (${repo.repositoryId}, ${number}, ${githubId}, 200, 'live', 'pi_${number}', 'paid', '${at}', '${at}')`)
+}
+
+export effect function ask(repo: CardRepo, number: number) {
+  return (try read(`SELECT state FROM card_asks WHERE repository_id = ${repo.repositoryId} AND pull_number = ${number}`))[0]?.state
+}
+
+export effect function outcome(repo: CardRepo, number: number) {
+  return (try read(`SELECT outcome FROM card_rejections WHERE repository_id = ${repo.repositoryId} AND pull_number = ${number}`))[0]?.outcome
+}
+
+export effect function explained(text: string) {
+  return (try read(`EXPLAIN QUERY PLAN ${text}`)).map((row) => String(row.detail))
+}
+
+export effect function onGithub(repo: CardRepo, number: number) {
+  return (try CardWorld).world.hub.view(repo, number)
+}
+
+export effect function ticks(count = 1) {
+  const { world } = try CardWorld
+  const results: string[] = []
+  for (let tick = 0; tick < count; tick++) {
+    world.sent.length = 0
+    try dispatchCardChecks()
+    for (const job of [...world.sent]) if (job.kind === "card") results.push(try handleCard(job))
+  }
+  return results
+}
+
+export effect function tables() {
+  return [try read("SELECT * FROM card_asks ORDER BY 1, 2"), try read("SELECT * FROM card_rejections ORDER BY 1, 2"), try read("SELECT * FROM card_repositories ORDER BY 1")]
+}
+
+export effect function code(repository: string, repositoryId: number) {
+  const answer = Effect.map(turnOnCards(actor, { repository, repositoryId }), () => "on") catch (error) => error._tag === "Refused" ? error.code : error._tag
+  return answer
+}
+
+export effect function carded(name: string, author: string) {
+  const repo = try newRepo(name)
+  const id = try newUser(author)
+  try saveCard(id)
+  const number = try newPull(repo, author, `Change by ${author}`)
+  try same(try check(repo, number), "card:carded")
+  try wait(hour)
+  return { repo, id, number }
+}
+
+export effect function rejected(name: string, author: string) {
+  const made = try carded(name, author)
+  try setState(made.repo, made.number, "mona", "closed")
+  try same(try check(made.repo, made.number, maintainerId), "card:notice")
+  return made
+}
+
+export effect function inWorld<A, E, R>(program: A!E!R) {
+  const { services, world } = try CardWorld
+  world.hub.installEverywhere()
+  world.mode = "CardLive"
+  world.pilot = []
+  world.permission = "write"
+  world.ownerId = ownerId
+  world.installationId = installId
+  provide services {
+    try write("DELETE FROM card_asks")
+    try write("DELETE FROM card_rejections")
+    return try program
+  }
+}
+

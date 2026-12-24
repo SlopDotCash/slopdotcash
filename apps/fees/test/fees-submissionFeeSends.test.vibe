@@ -47,6 +47,8 @@ interface Contract {
   sendFails: boolean
   readonly refuses: Set<number>
   readonly silent: Set<number>
+  readonly unreadable: Set<number>
+  readonly unreachable: Set<number>
   readonly deposits: Map<number, Record>
   readonly sent: Hex[]
   readonly mined: Map<Hex, { readonly block: number; readonly ok: boolean }>
@@ -94,10 +96,13 @@ function contractRpc(chain: Contract): Handler {
       case "eth_getLogs": return answered([])
       case "eth_call": {
         const decoded = decodeFunctionData({ abi: submissionDepositsAbi, data: (call.params[0] as { readonly data: Hex }).data })
-        if (decoded.functionName === "deposits")
+        if (decoded.functionName === "deposits") {
+          if (chain.unreadable.has(Number(decoded.args[0]))) return refused(-32000, "upstream unavailable")
           return answered(encodeFunctionResult({ abi: submissionDepositsAbi, functionName: "deposits", result: chain.deposits.get(Number(decoded.args[0])) ?? none }))
+        }
         if (decoded.functionName !== "resolveMany") return refused(-32601, "unexpected call")
         const ids = decoded.args[0].map(Number)
+        if (ids.some((id) => chain.unreachable.has(id))) return refused(-32000, "upstream unavailable")
         const named = ids.find((id) => chain.refuses.has(id))
         if (named !== undefined) return refused(3, "execution reverted", encodeErrorResult({ abi: submissionDepositsAbi, errorName: "PayoutFailed", args: [BigInt(named)] }))
         if (chain.broken || ids.some((id) => chain.silent.has(id))) return refused(3, "execution reverted", "0x")
@@ -134,7 +139,7 @@ const solanaPayerX = solanaAddressFromHex("22".repeat(32))
 const solanaPayerY = solanaAddressFromHex("33".repeat(32))
 
 const Started = Layer.effect(World, effect {
-  const chain: Contract = { latest: firstBlock, nonce: 0, estimate: 100_000n, broken: false, sendFails: false, refuses: new Set(), silent: new Set(), deposits: new Map(), sent: [], mined: new Map() }
+  const chain: Contract = { latest: firstBlock, nonce: 0, estimate: 100_000n, broken: false, sendFails: false, refuses: new Set(), silent: new Set(), unreadable: new Set(), unreachable: new Set(), deposits: new Map(), sent: [], mined: new Map() }
   const solana = createFakeSolanaLedger(solanaOwnerAddr, solanaResolverAddr)
   const { urls: [robinhoodUrl = "", baseUrl = "", solanaUrl = ""], ...base } = try startedFeeWorld("fees-submission-fee-sends", start, [contractRpc(chain), down, solanaFeeRpc(solana)])
   return { ...base, chain, solana, robinhoodUrl, baseUrl, solanaUrl }
@@ -180,6 +185,7 @@ effect function nextDay() {
 
 schema SendSeen { readonly deposits: string; readonly mode: string; readonly state: string; readonly reason: string | null; readonly raw_tx: string | null }
 schema ParkedSeen { readonly deposit_id: number; readonly reason: string; readonly released: number }
+schema ParkedChecked { readonly deposit_id: number; readonly checked_at: string; readonly checks: number }
 
 effect function sends() {
   const found = try provided(rows(SendSeen, sql`SELECT deposits, mode, state, reason, raw_tx FROM submission_fee_sends ORDER BY rowid`))
@@ -334,6 +340,71 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       released: [1, [{ id: 9, refund: true }]],
       broken: ["reverted", 0, 0],
       alone: ["sent", 1, [{ id: 11, refund: true }], [{ deposit_id: 9, reason: "payout_failed", released: 1 }, { deposit_id: 12, reason: "reverted_alone", released: 0 }]],
+    }))
+  })
+
+  it.effect('A parked recheck whose chain lookup fails without a revert defers only that deposit and the rest still go (spec/fees/submissionFeeSends.md, "A deposit whose payout the token refuses is parked and never holds up the rest")', () => effect {
+    const { chain } = try World
+    try ask(501, 501)
+    try decide(501, "refund_due")
+    try deposit(501, 501, 2_000_000n)
+    try deposit(502, 501, 2_000_000n)
+    try deposit(503, 501, 2_000_000n)
+    try deposit(504, 501, 2_000_000n)
+    const parkedAt = new Date(start).toISOString()
+    try write(sql`INSERT INTO submission_fee_parked (network, deposit_id, refund, reason, parked_at, checked_at, checks, released_at)
+      VALUES (${network}, 501, 1, 'payout_failed', ${parkedAt}, ${parkedAt}, 1, NULL), (${network}, 502, 1, 'payout_failed', ${parkedAt}, ${parkedAt}, 1, NULL), (${network}, 503, 1, 'payout_failed', ${parkedAt}, ${parkedAt}, 1, NULL)`)
+    chain.unreadable.add(501)
+    chain.unreachable.add(503)
+    try nextDay()
+    const attemptedAt = try provided(isoNow())
+    const deferredRun = try pass()
+    const deferredRaw = chain.sent[chain.sent.length - 1]
+    const parkedAfter = (try parkedRows()).filter((row) => row.deposit_id >= 501)
+    const checkedAfter = (try provided(rows(ParkedChecked, sql`SELECT deposit_id, checked_at, checks FROM submission_fee_parked WHERE network = ${network} AND deposit_id IN (501, 503) ORDER BY deposit_id`))).map((row) => ({ deposit_id: row.deposit_id, checked_at: row.checked_at, checks: row.checks }))
+    chain.unreadable.clear()
+    chain.unreachable.clear()
+    if (chain.sent.length > 0) mine(chain, true)
+    try nextDay()
+    const releasedRun = try pass()
+    const releasedRaw = chain.sent[chain.sent.length - 1]
+    const parkedFinal = (try parkedRows()).filter((row) => row.deposit_id >= 501)
+    if (chain.sent.length > 0) mine(chain, true)
+    const robinhood = (run: DepositRun) => entryOf(run, network) as NetworkResult
+    try Effect.try(() => assert.deepStrictEqual({
+      deferred: [robinhood(deferredRun).send, robinhood(deferredRun).released, (deferredRaw === undefined ? [] : idsOf(deferredRaw)).map((entry) => entry.id).sort((a, b) => a - b), parkedAfter, checkedAfter],
+      released: [robinhood(releasedRun).send, robinhood(releasedRun).released, (releasedRaw === undefined ? [] : idsOf(releasedRaw)).map((entry) => entry.id).sort((a, b) => a - b), parkedFinal],
+    }, {
+      deferred: ["sent", 1, [502, 504], [{ deposit_id: 501, reason: "payout_failed", released: 0 }, { deposit_id: 502, reason: "payout_failed", released: 1 }, { deposit_id: 503, reason: "payout_failed", released: 0 }], [{ deposit_id: 501, checked_at: attemptedAt, checks: 2 }, { deposit_id: 503, checked_at: attemptedAt, checks: 2 }]],
+      released: ["sent", 2, [503], [{ deposit_id: 501, reason: "payout_failed", released: 1 }, { deposit_id: 502, reason: "payout_failed", released: 1 }, { deposit_id: 503, reason: "payout_failed", released: 1 }]],
+    }))
+  })
+
+  it.effect('A database failure while recording a parked release stops the network instead of being read as a chain lookup failure (spec/fees/submissionFeeSends.md, "A deposit whose payout the token refuses is parked and never holds up the rest")', () => effect {
+    const { chain } = try World
+    try ask(601, 601)
+    try decide(601, "refund_due")
+    try deposit(601, 601, 2_000_000n)
+    try deposit(602, 601, 2_000_000n)
+    const parkedAt = new Date(start).toISOString()
+    try write(sql`INSERT INTO submission_fee_parked (network, deposit_id, refund, reason, parked_at, checked_at, checks, released_at)
+      VALUES (${network}, 601, 1, 'payout_failed', ${parkedAt}, ${parkedAt}, 1, NULL)`)
+    try write(sql`CREATE TRIGGER parked_release_down BEFORE UPDATE ON submission_fee_parked WHEN NEW.released_at IS NOT NULL BEGIN SELECT RAISE(ABORT, 'parked update refused'); END`)
+    try nextDay()
+    const failedRun = try pass()
+    const parkedAfter = (try parkedRows()).filter((row) => row.deposit_id >= 601)
+    try write(sql`DROP TRIGGER parked_release_down`)
+    const recoveredRun = try pass()
+    const recoveredRaw = chain.sent[chain.sent.length - 1]
+    const parkedFinal = (try parkedRows()).filter((row) => row.deposit_id >= 601)
+    if (chain.sent.length > 0) mine(chain, true)
+    const robinhood = (run: DepositRun) => entryOf(run, network) as NetworkResult
+    try Effect.try(() => assert.deepStrictEqual({
+      failed: [(entryOf(failedRun, network) as NetworkFailure | undefined)?.reason.startsWith("recheck/"), parkedAfter],
+      recovered: [robinhood(recoveredRun).send, robinhood(recoveredRun).released, (recoveredRaw === undefined ? [] : idsOf(recoveredRaw)).map((entry) => entry.id).sort((a, b) => a - b), parkedFinal],
+    }, {
+      failed: [true, [{ deposit_id: 601, reason: "payout_failed", released: 0 }]],
+      recovered: ["sent", 1, [602], [{ deposit_id: 601, reason: "payout_failed", released: 1 }]],
     }))
   })
 

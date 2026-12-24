@@ -55,6 +55,7 @@ interface PublishedAttesters {
 interface Published {
   readonly attesters: PublishedAttesters | undefined
   readonly notify: string | undefined
+  readonly cards: string | undefined
   readonly clientId: string | undefined
 }
 
@@ -109,6 +110,7 @@ const retentionValues: ReadonlySet<string> = new Set(["", "off", "enabled"])
 const finishedStages: ReadonlySet<string> = new Set(["failure", "canceled"])
 const scannerKeyName = "VETTING_RESULT_PUBLIC_KEYS"
 const notifyBinding = "SLOP_NOTIFY"
+const cardsBinding = "SLOP_CARDS"
 const xCredentials = ["X_CLIENT_ID", "X_CLIENT_SECRET"] as const
 
 const workerUploads: { readonly [E in Environment]: { readonly [S in Service]?: ReadonlyArray<string> } } = {
@@ -241,10 +243,12 @@ function siteVars(project: PagesProject, site: Reviewed, scannerKey: string, env
   return vars
 }
 
-function siteServices(site: Reviewed, environment: Environment, published: Published, bound: PublishedAttesters["bound"]) {
+export function siteServices(site: Reviewed, environment: Environment, published: Pick<Published, "notify" | "cards">, bound: PublishedAttesters["bound"]) {
   const kept: SiteBinding[] = (site.file.services ?? []).filter((binding) => !reservedBindings.has(binding.binding))
   const attesters = bound.flatMap(({ network, service, role }) => ((role === "prize" ? prizeAttesterBindings : attesterBindings)[environment][network] ?? []).map(([binding, entrypoint]) => ({ binding, service, entrypoint })))
-  if (environment === "Production" || published.notify === undefined) return [...kept, ...attesters]
+  if (kept.some((binding) => binding.binding === cardsBinding)) return `the reviewed Pages configuration binds ${cardsBinding}, which only a release that published the card service may add`
+  if (environment === "Production") return [...kept, ...attesters, ...(published.cards === undefined ? [] : [{ binding: cardsBinding, service: published.cards }])]
+  if (published.notify === undefined) return [...kept, ...attesters]
   if (kept.some((binding) => binding.binding === notifyBinding)) return `the reviewed staging Pages configuration already binds ${notifyBinding}`
   return [...kept, ...attesters, { binding: notifyBinding, service: published.notify }]
 }
@@ -361,7 +365,7 @@ export function publisher(options: PublisherOptions) {
     const root = files.resolve(options.root)
     const workspace = try fs.makeTempDirectoryScoped({ prefix: "slop-release-" })
     const prepared = try Ref.make<Prepared | undefined>(undefined)
-    const published = try Ref.make<Published>({ attesters: undefined, notify: undefined, clientId: undefined })
+    const published = try Ref.make<Published>({ attesters: undefined, notify: undefined, cards: undefined, clientId: undefined })
     const writtenVars = try Ref.make<Readonly<Record<string, string>> | undefined>(undefined)
     const backupRetention = try Ref.make<boolean | undefined>(undefined)
     const listedUrls = try Ref.make(new Map<string, string>())
@@ -393,7 +397,7 @@ export function publisher(options: PublisherOptions) {
       try staged("tables", tablesOwned(store, config, root))
       try staged("disclosures", disclosed(store, root, bundle))
       const variables = try staged("variables", releaseVariables())
-      try Ref.set(published, { attesters: undefined, notify: undefined, clientId: undefined })
+      try Ref.set(published, { attesters: undefined, notify: undefined, cards: undefined, clientId: undefined })
       try Ref.set(prepared, { target, reviewed, site, store, storeConfig: config, scannerKey, attesters, ...variables })
     }
 
@@ -458,11 +462,11 @@ export function publisher(options: PublisherOptions) {
         if (service === "Slopbot") try slopbotHealth(customDomain(reviewed) ?? slopbotOrigin)
         return slopbot.tag
       }
-      if (service === "Notify") {
+      if (service === "Notify" || service === "CardService") {
         try privateBoundary(reviewed.file.name)
-        const notify = try publishWorker(reviewed, publication, { ...plainRelease, secrets })
-        try Ref.update(published, (current) => ({ ...current, notify: reviewed.file.name }))
-        return notify.tag
+        const bound = try publishWorker(reviewed, publication, { ...plainRelease, secrets })
+        try Ref.update(published, (current) => ({ ...current, [service === "Notify" ? "notify" : "cards"]: reviewed.file.name }))
+        return bound.tag
       }
       const message = service === "FeeConverter" && target.environment === "Production" ? try inheritedMessage() : undefined
       return (try publishWorker(reviewed, publication, { ...plainRelease, secrets, message })).tag

@@ -175,7 +175,16 @@ states no pull request state stays a candidate. A delivery whose payload
 states that its pull request was closed without a merge while it still
 carries `slopbot:fee-needed` and not `slopbot:fee-paid` is not a value
 candidate either: a pull request whose submission fee was never paid is
-never sized (operator decision, 14 December 2026).
+never sized (operator decision, 14 December 2026). A payload that states
+its pull request is merged also lists the pull request for the value queue's
+[merged-first order](./valueRequests.md#merged-pull-requests-are-the-first-never-started-requests-of-a-run),
+in the same write as its request (operator decision, 21 December 2026).
+Only a standout is a value candidate: a delivery whose payload states that
+its pull request is merged and changes at least 300 lines, added and deleted
+together. Every other accepted merge is worth the
+[standard size](../points/allocation.md) as it lands and never waits for a
+size, a delivery that states no line counts asks for none, and a pull request
+closed without a merge is not sized (operator decision, 23 December 2026).
 The guarded write compares installation, repository ID, owner/name and PR
 number for the same delivery. It independently rechecks registration. A
 paused, flagged or quarantined project can queue security-only review.
@@ -184,6 +193,9 @@ reopen for reversal only. Registration lookup errors are recoverable
 failures. An absent job may finish as ignored or valuation pending.
 
 ```quint
+pure val standoutLines = 300
+type SizedPull = { merged: bool, changedLines: int }
+pure def standout(pull: SizedPull): bool = pull.merged and pull.changedLines >= standoutLines
 pure def validValue(v: ValueSource): bool = v.installation > 0 and v.repository > 0 and v.pull > 0
   and v.owner != "" and v.repo != ""
 pure def canInspectValue(w: Webhook, requestId: int): bool = request(w, requestId).phase == InspectValue

@@ -1,8 +1,8 @@
 // spec/security/enforcement.md, "Assessments are queued by setup, owner rescan, administrator investigation or flag recovery"; spec/security/enforcement.md, "A fresh clean scan of every repository lifts a flag-only pause"; spec/security/admission.md, "A replaced template requeues the pending assessment with its original commit"; spec/security/vettingComposition.md, "A reused clean scan never lifts a flag pause"
-import { Registry, RegistryManifests } from "@repo/ports/backend"
+import { type ProjectView, Registry, type RegistryManifest, RegistryManifests } from "@repo/ports/backend"
 import { ScanRequests } from "@repo/ports/security"
 import type { Enforcement, RequestOrigin } from "../../gen/security__enforcement.ts"
-import { canRequestAssessment, clearanceState, latestOf, provenance } from "../../gen/security__enforcement.effect.vibe"
+import { canRequestAssessment, clearanceState, latestOf, provenance, repositoryCleared } from "../../gen/security__enforcement.effect.vibe"
 import { withDecidingEvidence, withRetainedEvidence } from "../enforcement/retained.vibe"
 import { loadEnforcement } from "../enforcement/store.vibe"
 import { serviceAvailable, vettingService } from "./compose.vibe"
@@ -14,6 +14,7 @@ import { reinstateFromScan } from "./record.vibe"
 import { type Assessment, incompleteScan, nextAssessmentNumber, projectAssessments } from "./store.vibe"
 
 const maxAutomaticScans = 25
+const projectsAtOnce = 8
 export const freshScanReason = "Automatic fresh scan after two contributor flags paused the project"
 const setupScanReason = "Automatic scan of new project content"
 
@@ -84,45 +85,68 @@ export const ScanRequestsLive = Layer.effect(ScanRequests, effect {
   } satisfies ScanRequests.Shape
 })
 
+interface Refreshable {
+  readonly projectId: string
+  readonly view: ProjectView
+  readonly steward: Requester
+  readonly recorded: Enforcement
+  readonly flagPaused: boolean
+}
+
+function awaitsQueue(state: Enforcement) {
+  return state.repositories.some((repository) => {
+    const latest = latestOf(state, repository).state
+    return latest === "APending" || (latest === "NotAssessed" && !repositoryCleared(state, repository))
+  })
+}
+
+effect function refreshableOf(current: RegistryManifest) {
+  const projectId = current.projectId
+  const view = (try Registry).project(projectId) catch effect () => undefined
+  const steward = try stewardOf(current.manifest)
+  if (view === undefined || steward === undefined) return undefined
+  const recorded = (try loadEnforcement(projectId)).state
+  const flagPaused = recorded.restriction === "FlagQuarantine"
+  if (!flagPaused && (recorded.restriction !== "Clear" || view.listingTier === "Retired" || !awaitsQueue(recorded))) return undefined
+  return { projectId, view, steward, recorded, flagPaused } satisfies Refreshable
+}
+
+effect function refreshables() {
+  const manifests = try (try RegistryManifests).current()
+  const found = try Effect.forEach(manifests, refreshableOf, { concurrency: projectsAtOnce })
+  return found.filter((each) => each !== undefined)
+}
+
 export effect function refreshQueue() {
   const queued: string[] = []
   const reinstated: string[] = []
   const skipped: Skipped[] = []
-  for (const current of try (try RegistryManifests).current()) {
+  for (const { projectId, view, steward, recorded, flagPaused } of try refreshables()) {
     if (queued.length >= maxAutomaticScans) break
-    const projectId = current.projectId
-    const view = (try Registry).project(projectId) catch effect () => undefined
-    const steward = try stewardOf(current.manifest)
-    if (view === undefined || steward === undefined) continue
-    const loaded = try loadEnforcement(projectId)
-    const flagPaused = loaded.state.restriction === "FlagQuarantine"
-    if (loaded.state.restriction !== "Clear" && !flagPaused) continue
-    if (!flagPaused && view.listingTier === "Retired") continue
-    const state = try withRetainedEvidence(loaded.state)
     const paths = (repository: number) => pathOf(view, repository)
     const assessments = try projectAssessments(projectId)
     const byRow = (row: number) => assessments.find((each) => each.row === row)
     let plans: Plan[]
     const retries: { readonly pending: Assessment; readonly pin: Pin }[] = []
     if (flagPaused) {
-      const pins = try pinReads(loaded.state, view, assessments)
+      const pins = try pinReads(recorded, view, assessments)
       if (pins.some((read) => read.pin === "PinUnavailable")) {
         skipped.push({ projectId, reason: "pin_unavailable" })
         continue
       }
-      const deciding = provenance(try withDecidingEvidence(loaded.state, pins), pins)
+      const deciding = provenance(try withDecidingEvidence(recorded, pins), pins)
       const issuing = assessments.filter((each) => deciding.includes(each.row)).at(-1)
       if (issuing !== undefined && (try reinstateFromScan(projectId, issuing))) {
         reinstated.push(issuing.id)
         continue
       }
-      plans = try plansFor(state, "FlagRecovery", freshScanReason, paths)
+      plans = try plansFor(try withRetainedEvidence(recorded), "FlagRecovery", freshScanReason, paths)
     } else {
-      if (state.repositories.some((repository) => clearanceState(state, repository) === "Banned")) continue
-      plans = try plansFor(state, "SetupCheck", setupScanReason, paths)
+      if (recorded.repositories.some((repository) => clearanceState(recorded, repository) === "Banned")) continue
+      plans = try plansFor(recorded, "SetupCheck", setupScanReason, paths)
       let unreadable = false
-      for (const repository of state.repositories) {
-        const latest = latestOf(state, repository)
+      for (const repository of recorded.repositories) {
+        const latest = latestOf(recorded, repository)
         const pending = byRow(latest.id)
         if (latest.state !== "APending" || pending === undefined || pending.state !== "pending") continue
         const path = paths(repository)

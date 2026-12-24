@@ -1,5 +1,5 @@
 // spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"
-import { type ChangeType, type EvidenceField, commonEvidence, evidenceFindingForScope, requiredEvidence, validChangeTypes } from "../../gen/slopbot__closure.ts";
+import { type ChangeType, type EvidenceField, commonEvidence, evidenceFindingForScope, evidenceGap, requiredEvidence, validChangeTypes } from "../../gen/slopbot__closure.ts";
 
 export const participationFooter = "Made via @slopdotcash";
 export const evidenceHeading = "## Evidence";
@@ -218,12 +218,12 @@ export function hasSlopParticipationFooter(body: string): boolean {
   return visibleLines(body).includes(participationFooter);
 }
 
-/** @throws {never} */
-export function missingSubmissionEvidenceForScope(body: string, policy: readonly PolicyText[], closeAll: boolean): MissingEvidence | null {
+function inspectEvidence(body: string, policy: readonly PolicyText[], scope: "slop_only" | "all_prs" | "reminder"): MissingEvidence | null {
   const guide = publishedGuide(policy);
   if (guide === undefined) return null;
   const lines = visibleLines(body);
   const footer = lines.includes(participationFooter);
+  if ((scope === "reminder" && footer) || (scope === "slop_only" && !footer)) return null;
   const section = evidenceSection(lines);
   const declared = evidenceValue(section, changeTypesLabel)?.replace(/\.$/u, "").split(",").map((type) => type.trim()) ?? [];
   const types = declared.flatMap((type) => {
@@ -233,12 +233,25 @@ export function missingSubmissionEvidenceForScope(body: string, policy: readonly
   const typesMalformed = declared.length === 0 || types.length !== declared.length;
   const screenshots = types.includes("Ui") && guideListsScreenshots(guide);
   const supplied = allFields.filter((field) => hasEvidence(field, evidenceValue(section, fieldLabels[field])));
-  if (!evidenceFindingForScope(true, footer, closeAll, typesMalformed, types, supplied, screenshots)) return null;
+  const missing = scope === "reminder"
+    ? evidenceGap(typesMalformed, types, supplied, screenshots)
+    : evidenceFindingForScope(true, footer, scope === "all_prs", typesMalformed, types, supplied, screenshots);
+  if (!missing) return null;
   const required = requiredEvidence(types, screenshots);
   const fields = ordered([...commonEvidence, ...types.flatMap((type) => requiredEvidence([type], false)), ...required])
     .filter((field) => required.includes(field) && !supplied.includes(field))
     .map((field) => fieldLabels[field]);
   return { source: guide.path, quote: evidenceHeading, fields: validChangeTypes(types, typesMalformed) ? fields : [changeTypesLabel, ...fields] };
+}
+
+/** @throws {never} */
+export function missingEvidenceReminder(body: string, policy: readonly PolicyText[]): MissingEvidence | null {
+  return inspectEvidence(body, policy, "reminder");
+}
+
+/** @throws {never} */
+export function missingSubmissionEvidenceForScope(body: string, policy: readonly PolicyText[], closeAll: boolean): MissingEvidence | null {
+  return inspectEvidence(body, policy, closeAll ? "all_prs" : "slop_only");
 }
 
 /** @throws {never} */

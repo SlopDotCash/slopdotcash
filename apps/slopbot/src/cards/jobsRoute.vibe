@@ -1,0 +1,59 @@
+// spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"
+import type { Fetcher } from "@repo/platform/bindings"
+import { serviceClient } from "@repo/platform/binding"
+import { handle, refuse } from "@repo/platform/http"
+import { route } from "@repo/platform/route"
+import { repositoryAccessOrigin } from "../access/route.vibe"
+import { CardJob, cardJob, send } from "../jobs/job.vibe"
+
+export schema CardErrand {
+  readonly task: "check" | "waive"
+  readonly installationId: number
+  readonly repositoryId: number
+  readonly owner: string
+  readonly repo: string
+  readonly numbers: ReadonlyArray<number>
+  readonly senderId: number
+  readonly senderLogin: string
+  readonly at: string
+}
+schema CardErrandTaken { readonly accepted: true }
+
+const errandRoute = route({
+  method: "POST",
+  path: "/v1/card-jobs",
+  access: "public",
+  limitKib: 8,
+  request: CardErrand,
+  answer: CardErrandTaken,
+  rejected: "cards_unavailable",
+  cache: "no-store",
+})
+
+export service CardErrands {
+  run(errand: typeof CardErrand.Type): boolean!!
+}
+
+export function cardErrands(fetcher: Fetcher | undefined) {
+  const client = fetcher === undefined ? undefined : serviceClient(fetcher, { binding: "SLOPBOT", origin: repositoryAccessOrigin })
+  return Layer.succeed(CardErrands, {
+    run: (errand) => effect {
+      if (errand.numbers.length === 0) return true
+      if (client === undefined) return false
+      const taken = client.call(errandRoute.method, errandRoute.path, errand, CardErrandTaken, 1024) catch () => undefined
+      return taken !== undefined
+    },
+  })
+}
+
+effect function queued(errand: typeof CardErrand.Type) {
+  if (new URL((try HttpServerRequest.HttpServerRequest).originalUrl).origin !== repositoryAccessOrigin) throw refuse(404, "not_found", "Not found")
+  const { at, numbers, ...rest } = errand
+  for (const number of numbers) {
+    const job: CardJob = cardJob({ ...rest, number, deliveryId: `card-page:${errand.task}:${errand.repositoryId}:${number}:${at}` })
+    send(job) catch effect () => { throw refuse(503, "queue_unavailable", "The job could not be queued") }
+  }
+  return { accepted: true } as const
+}
+
+export const cardErrandRoutes = handle(errandRoute, ({ body }) => queued(body))

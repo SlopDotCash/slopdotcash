@@ -7,7 +7,8 @@ import { scanClearanceView } from "../client/enforcement.vibe"
 import { ManifestFacts, listedOf } from "../enforcement/replay.vibe"
 import { jsonOf } from "../enforcement/rows.vibe"
 import { owners } from "../enforcement/statements.vibe"
-import { type RecordedResult, advisoryReviewGap, storedResult } from "./result.ts"
+import { outcomeSummary } from "./outcome.ts"
+import { type RecordedResult, advisoryReviewGap, isScanResult, storedResult } from "./result.ts"
 import { type AssessmentFacts, type Summary, quarantinedScanMessage, summarize } from "./summary.ts"
 
 export schema AssessmentRow {
@@ -148,8 +149,10 @@ export function summaryOf(found: Assessment): Summary {
 }
 
 export function adminView(found: Assessment) {
+  const outcome = found.result !== undefined && isScanResult(found.result) ? found.result.outcome : undefined
   return {
     ...summarize(found),
+    ...(outcome === undefined ? {} : { outcome: outcomeSummary(outcome) }),
     projectId: found.projectId,
     manifestSha256: found.manifestSha256,
     requestedBy: found.requestedBy,

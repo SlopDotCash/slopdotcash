@@ -1,0 +1,256 @@
+// spec/slopbot/landedSize.md, "The change is what the merge added to its target branch"; spec/slopbot/landedSize.md, "Work an earlier accepted merge already landed is left out"
+import { isoAt, millisOf } from "@repo/platform/clock"
+import { gitBytes, runGit } from "@repo/platform/git"
+import { countedLines, fileLineLimit, promotes } from "../../../gen/slopbot__landedSize.effect.vibe"
+import { patchesByPath, unreadReason } from "./source.ts"
+import type { AcceptedMerge, LandedChange, LandedCommit, LandedFile, MergeToSize } from "./types.vibe"
+
+const outputLimitBytes = 512 * 1024 * 1024
+const batchLimitBytes = 64 * 1024 * 1024
+const fileLimitBytes = 8 * 1024 * 1024
+const gitSeconds = 180
+const patchCharacterLimit = 48_000
+const changeCharacterLimit = 1_200_000
+const changeLineLimit = 20_000
+const sharedPathLimit = 300
+const shownLinesPerFile = 1500
+const pathsPerCall = 1000
+const commitLimit = 60
+
+function decoded(bytes: Uint8Array) {
+  return new TextDecoder().decode(bytes)
+}
+
+effect function git(directory: string, args: ReadonlyArray<string>) {
+  const bytes = try gitBytes({ args: ["--git-dir", directory, "-c", "core.quotePath=false", "-c", "safe.directory=*", ...args], limit: outputLimitBytes, seconds: gitSeconds }, `git ${args[0] ?? ""} failed in ${directory}`)
+  return decoded(bytes)
+}
+
+function lines(text: string) {
+  return text.split("\n").filter((line) => line !== "")
+}
+
+function basedOn(merge: { readonly merge: string; readonly parents: ReadonlyArray<string> }, head: string | undefined) {
+  return merge.parents.find((parent) => parent !== head) ?? merge.parents[0]
+}
+
+effect function rebasedFrom(directory: string, merge: MergeToSize, parent: string) {
+  const own = try runGit({ args: ["--git-dir", directory, "-c", "safe.directory=*", "log", "--no-merges", "--format=%s", `${parent}..${merge.head}`], limit: outputLimitBytes, seconds: gitSeconds }, `git log failed in ${directory}`)
+  if (own.status !== 0) return parent
+  const subjects = lines(decoded(own.stdout))
+  if (subjects.length < 2) return parent
+  const landed = lines(try git(directory, ["log", "--first-parent", `--max-count=${subjects.length}`, "--format=%H %P%x09%s", merge.merge]))
+  if (landed.length !== subjects.length || !landed.every((line, index) => line.split("\t")[1] === subjects[index])) return parent
+  return landed.at(-1)?.split("\t")[0]?.split(" ")[1] ?? parent
+}
+
+effect function changedLines(directory: string, base: string, tip: string) {
+  return total(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, base, tip])))
+}
+
+effect function fastForwardedFrom(directory: string, merge: MergeToSize, parent: string) {
+  const back = try runGit({ args: ["--git-dir", directory, "-c", "safe.directory=*", "rev-parse", "--verify", "--quiet", `${merge.merge}~${merge.commits}`], limit: outputLimitBytes, seconds: gitSeconds }, `git rev-parse failed in ${directory}`)
+  const candidates = [...merge.parents, ...(back.status === 0 ? [decoded(back.stdout).trim()] : [])]
+  let best = { base: parent, away: Number.POSITIVE_INFINITY }
+  for (const base of candidates) {
+    const away = Math.abs((try changedLines(directory, base, merge.merge)) - merge.lines)
+    if (away < best.away) best = { base, away }
+  }
+  return best.base
+}
+
+interface Counted { readonly path: string; readonly status: string; readonly additions: number; readonly deletions: number; readonly lines: number | undefined }
+
+function countedFiles(listing: string) {
+  const fields = listing.split("\0")
+  const files: Counted[] = []
+  for (let index = 0; index < fields.length; index += 1) {
+    const match = /^\n?(\d+|-)\t(\d+|-)\t([\s\S]*)$/u.exec(fields[index] ?? "")
+    if (match === null) continue
+    const [, added = "", removed = "", named = ""] = match
+    const path = named === "" ? fields[index + 2] ?? "" : named
+    if (named === "") index += 2
+    const binary = added === "-"
+    files.push({
+      path,
+      status: named === "" ? "renamed" : removed === "0" ? "added or extended" : added === "0" ? "removed or reduced" : "modified",
+      additions: binary ? 0 : Number(added),
+      deletions: binary ? 0 : Number(removed),
+      lines: binary ? undefined : Number(added) + Number(removed),
+    })
+  }
+  return files
+}
+
+const plainOptions = ["--no-color", "--no-ext-diff", "--no-textconv"]
+const diffOptions = [...plainOptions, "--find-renames"]
+const commitOptions = [...plainOptions, "--no-renames"]
+
+effect function patchText(directory: string, command: ReadonlyArray<string>, paths: ReadonlyArray<string>, limit: number) {
+  const bytes = gitBytes({ args: ["--git-dir", directory, "-c", "core.quotePath=false", "-c", "safe.directory=*", "--literal-pathspecs", ...command, "--", ...paths], limit, seconds: gitSeconds }, "patch text too large") catch () => undefined
+  return bytes === undefined ? undefined : decoded(bytes)
+}
+
+effect function patches(directory: string, command: ReadonlyArray<string>, paths: ReadonlyArray<string>) {
+  const found = new Map<string, string>()
+  for (let index = 0; index < paths.length; index += pathsPerCall) {
+    const batch = paths.slice(index, index + pathsPerCall)
+    const whole = try patchText(directory, command, batch, batchLimitBytes)
+    const texts = whole === undefined ? try Effect.forEach(batch, (path) => patchText(directory, command, [path], fileLimitBytes)) : [whole]
+    for (const text of texts) {
+      if (text === undefined) continue
+      const sections = try orDie(Effect.try(() => [...patchesByPath(text)]))
+      for (const [path, patch] of sections) found.set(path, patch)
+    }
+  }
+  return found
+}
+
+function merged(files: ReadonlyArray<Counted>) {
+  const byPath = new Map<string, Counted>()
+  for (const file of files) {
+    const earlier = byPath.get(file.path)
+    byPath.set(file.path, earlier === undefined ? file : {
+      ...earlier,
+      additions: earlier.additions + file.additions,
+      deletions: earlier.deletions + file.deletions,
+      lines: earlier.lines === undefined || file.lines === undefined ? undefined : earlier.lines + file.lines,
+    })
+  }
+  return [...byPath.values()]
+}
+
+function total(files: ReadonlyArray<Counted>) {
+  return files.reduce((sum, file) => sum + file.additions + file.deletions, 0)
+}
+
+effect function commitsOf(directory: string, shas: ReadonlyArray<string>) {
+  if (shas.length === 0) return []
+  const listing = try git(directory, ["log", "-z", "--no-walk=unsorted", "--format=%H%x1f%P%x1f%ct%x1f%B", ...shas.slice(0, commitLimit)])
+  const commits: LandedCommit[] = []
+  for (const entry of listing.split("\0").filter((value) => value !== "")) {
+    const [sha = "", parents = "", seconds = "", message = ""] = entry.split("\u001f")
+    commits.push({ sha, parents: parents.split(" ").filter((parent) => parent !== ""), at: try isoAt(Number(seconds) * 1000), message: message.trim().slice(0, 2000) })
+  }
+  return commits
+}
+
+effect function pathsOf(directory: string, shas: ReadonlyArray<string>) {
+  if (shas.length === 0) return new Set<string>()
+  const listing = try gitBytes({ args: ["--git-dir", directory, "-c", "safe.directory=*", "diff-tree", "--stdin", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames"], input: `${shas.join("\n")}\n`, limit: outputLimitBytes, seconds: gitSeconds }, `git diff-tree failed in ${directory}`)
+  return new Set(decoded(listing).split("\0").filter((path) => path !== ""))
+}
+
+effect function ownWork(directory: string, base: string, tip: string, merge: MergeToSize, accepted: ReadonlyMap<string, AcceptedMerge>) {
+  const range = lines(try git(directory, ["rev-list", `${base}..${tip}`]))
+  const carried = range.flatMap((sha) => {
+    const found = accepted.get(sha)
+    return found !== undefined && found.number !== merge.number && millisOf(found.mergedAt) <= millisOf(merge.mergedAt) ? [found] : []
+  })
+  if (carried.length === 0) return { carried: 0, own: range, credited: [] satisfies string[] }
+  const credited = new Set<string>()
+  for (const prior of carried) {
+    const parent = basedOn(prior, undefined)
+    if (parent !== undefined) for (const sha of lines(try git(directory, ["rev-list", `${parent}..${prior.merge}`]))) credited.add(sha)
+  }
+  const plain = lines(try git(directory, ["rev-list", "--no-merges", "--reverse", `${base}..${tip}`]))
+  return { carried: carried.length, own: plain.filter((sha) => !credited.has(sha)), credited: plain.filter((sha) => credited.has(sha)) }
+}
+
+effect function policyOf(directory: string, base: string) {
+  const answer = try runGit({ args: ["--git-dir", directory, "-c", "safe.directory=*", "show", `${base}:CONTRIBUTING.md`], limit: outputLimitBytes, seconds: gitSeconds }, `git show failed in ${directory}`)
+  return answer.status === 0 ? decoded(answer.stdout).slice(0, 24_000) : ""
+}
+
+effect function readFiles(directory: string, counted: ReadonlyArray<Counted>, patchesFor: (paths: ReadonlyArray<string>) => ReturnType<typeof patches>) {
+  const readable = counted.filter((file) => unreadReason(file.path, file.lines) === undefined && (file.lines ?? 0) > 0)
+  const ranked = [...readable].sort((left, right) => (left.lines ?? 0) - (right.lines ?? 0))
+  const chosen: Counted[] = []
+  let lineBudget = changeLineLimit
+  for (const file of ranked) {
+    const cost = Math.min(file.lines ?? 0, shownLinesPerFile)
+    if ((file.lines ?? 0) > fileLineLimit || cost > lineBudget) continue
+    lineBudget -= cost
+    chosen.push(file)
+  }
+  const texts = try patchesFor(chosen.map((file) => file.path))
+  const kept = new Set<string>()
+  let characters = 0
+  for (const file of chosen) {
+    const size = Math.min(texts.get(file.path)?.length ?? 0, patchCharacterLimit)
+    if (size === 0 || characters + size > changeCharacterLimit) continue
+    characters += size
+    kept.add(file.path)
+  }
+  const files: LandedFile[] = counted.map((file) => {
+    const reason = unreadReason(file.path, file.lines)
+    const text = texts.get(file.path)
+    const facts = { path: file.path, status: file.status, additions: file.additions, deletions: file.deletions }
+    if (reason !== undefined) return { ...facts, omitted: reason }
+    if ((file.lines ?? 0) === 0) return facts
+    if (text === undefined || !kept.has(file.path)) return { ...facts, omitted: "past the reading limit" }
+    return text.length > patchCharacterLimit ? { ...facts, omitted: "shown in part", patch: text.slice(0, patchCharacterLimit) } : { ...facts, patch: text }
+  })
+  return { files, sourceLines: total(readable), unread: files.filter((file) => file.omitted === "past the reading limit" || file.omitted === "shown in part").length }
+}
+
+function names(subject: string, number: number) {
+  return new RegExp(`^Merge (?:pull request |PR )?#${number}\\b|\\(#${number}\\)$`, "u").test(subject)
+}
+
+effect function landedByHand(directory: string, merge: MergeToSize, base: string) {
+  const ancestor = (try git(directory, ["merge-base", base, merge.head])).trim()
+  const history = lines(try git(directory, ["log", "--first-parent", "--format=%H %P%x09%s", `${ancestor}..${base}`]))
+  const found = history.findLast((line) => names(line.split("\t")[1] ?? "", merge.number))
+  const before = found?.split("\t")[0]?.split(" ")[1]
+  return before === undefined ? undefined : (try git(directory, ["merge-base", before, merge.head])).trim()
+}
+
+effect function landedRange(directory: string, merge: MergeToSize, base: string) {
+  const landed = merged(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, base, merge.merge])))
+  if (merge.parents.length > 1 && total(landed) * 2 < merge.lines) {
+    const start = try landedByHand(directory, merge, base)
+    const whole = start === undefined ? [] : merged(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, start, merge.head])))
+    if (start !== undefined && total(whole) > 0 && countedLines(total(whole), merge.lines) === total(whole)) return { range: [start, merge.head], counted: whole }
+    const ancestor = (try git(directory, ["merge-base", base, merge.head])).trim()
+    const own = start === undefined ? [] : merged(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, ancestor, merge.head])))
+    if (total(own) > total(landed) && countedLines(total(own), merge.lines) === total(own)) return { range: [ancestor, merge.head], counted: own }
+  }
+  if (merge.parents.length < 2 || countedLines(total(landed), merge.lines) === total(landed)) return { range: [base, merge.merge], counted: landed }
+  const ancestor = (try git(directory, ["merge-base", base, merge.head])).trim()
+  const own = merged(countedFiles(try git(directory, ["diff", "--numstat", "-z", ...diffOptions, ancestor, merge.head])))
+  return total(own) < total(landed) ? { range: [ancestor, merge.head], counted: own } : { range: [base, merge.merge], counted: landed }
+}
+
+effect function withoutCredited(directory: string, counted: ReadonlyArray<Counted>, own: ReadonlyArray<string>, credited: ReadonlyArray<string>) {
+  const mine = try pathsOf(directory, own)
+  const theirs = try pathsOf(directory, credited)
+  const alone = counted.filter((file) => mine.has(file.path) && !theirs.has(file.path))
+  const mixed = counted.filter((file) => mine.has(file.path) && theirs.has(file.path) && unreadReason(file.path, file.lines) === undefined).slice(0, sharedPathLimit)
+  const shown = ["show", "--format=", ...commitOptions, ...own]
+  const shared = mixed.length === 0 ? [] : merged(countedFiles(try git(directory, ["--literal-pathspecs", "show", "--format=", "--numstat", "-z", ...commitOptions, ...own, "--", ...mixed.map((file) => file.path)])))
+  return { counted: [...alone, ...shared], shown, shared: new Set(shared.map((file) => file.path)) }
+}
+
+export effect function readLanded(directory: string, merge: MergeToSize, accepted: ReadonlyMap<string, AcceptedMerge>) {
+  const parent = basedOn(merge, merge.head)
+  if (parent === undefined) return undefined
+  const base = merge.head === merge.merge ? try fastForwardedFrom(directory, merge, parent) : merge.parents.length === 1 ? try rebasedFrom(directory, merge, parent) : parent
+  const { carried, own, credited } = try ownWork(directory, base, merge.merge, merge, accepted)
+  const shell = { merge, base, policy: try policyOf(directory, base), carried, ownCommits: own.length }
+  if (promotes({ earlierMerges: carried, ownCommits: own.length })) return { ...shell, landedLines: 0, sourceLines: 0, files: [], commits: [], unread: 0 } satisfies LandedChange
+  const { range, counted } = try landedRange(directory, merge, base)
+  const commits = try commitsOf(directory, own)
+  if (carried === 0) {
+    const read = try readFiles(directory, counted, (paths) => patches(directory, ["diff", ...diffOptions, ...range], paths))
+    return { ...shell, landedLines: total(counted), ...read, commits } satisfies LandedChange
+  }
+  const left = try withoutCredited(directory, counted, own, credited)
+  const read = try readFiles(directory, left.counted, (paths) => effect {
+    const alone = try patches(directory, ["diff", ...diffOptions, ...range], paths.filter((path) => !left.shared.has(path)))
+    const shared = try patches(directory, left.shown, paths.filter((path) => left.shared.has(path)))
+    return new Map([...alone, ...shared])
+  })
+  const landedLines = countedLines(total(left.counted), total(counted))
+  return { ...shell, landedLines, ...read, sourceLines: countedLines(read.sourceLines, landedLines), commits } satisfies LandedChange
+}

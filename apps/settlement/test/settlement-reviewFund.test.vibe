@@ -74,7 +74,7 @@ function pull(number: number, at: string, shape: PullShape) {
     headRepository: { id: "R_head" },
     headRepositoryOwner: null,
     timelineItems: { nodes: shape.closer === undefined ? [] : [{ createdAt: at, actor: shape.closer }] },
-    refDeletions: { totalCount: 0, nodes: [] },
+    refDeletions: { filteredCount: 0, nodes: [] },
   }
 }
 

@@ -182,18 +182,25 @@ pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 `/record`, `/receipts`, `/earnings-board`, `/deposit`, `/seasons`,
 `/proving-ground`, `/sponsor-programmes` (and `/sponsor-programmes/<id>`),
 `/recruiting`, the human checks page `/checks` and the terms pages `/referrals`,
-`/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy` and
-`/secure-your-repo` name no route kind. `/prize-pots`, the
+`/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy`,
+`/secure-your-repo` and `/learn`, the beginner's page (operator decision,
+21 December 2026), and `/slopbot`, which offers Slopbot to maintainers (operator
+decision, 22 December 2026), with its card terms at `/slopbot/terms`, its maintainer terms at
+`/slopbot/maintainer-terms` (operator decision, 24 December 2026) and its card pages
+`/slopbot/card/<owner>/<repo>/<number>` and `/slopbot/setup` (operator decision,
+23 December 2026), name no route kind. `/prize-pots`, the
 old address of the prizes explainer, is a permanent redirect to `/prizes`
 (operator decision, 8 December 2026), and `/sloperator`, the old address of
 Sloperator's page, redirects permanently to `https://app.slop.cash/` (owner
-decision, 11 December 2026). The shell opens the unknown route for each, and
+decision, 11 December 2026). `/slop-tech` and `/vibestack` forward to
+`https://slop.tech/` and `https://vibestack.fun/`, so a counted link can lead
+from one Slop product to another (operator decision, 24 December 2026). The shell opens the unknown route for each, and
 the frontend shows the page the address names instead of the not-found page.
 
 ```quint
 pure val frontendAddresses = Set("record", "receipts", "earnings-board", "deposit", "seasons", "proving-ground",
   "sponsor-programmes", "recruiting", "referrals", "buyback", "october-allocation",
-  "sponsored-pools", "privacy", "secure-your-repo", "checks")
+  "sponsored-pools", "privacy", "secure-your-repo", "learn", "slopbot", "checks")
 pure def lawFrontendAddressesAreUnknownToTheShell(segment: str, withX: bool, securitySettings: bool): bool =
   frontendAddresses.contains(segment) implies parse(List(segment), withX, securitySettings).kind == Unknown
 pure val segmentValues = frontendAddresses.union(Set("points", "account", "wallet", "verification", "projects"))
@@ -209,6 +216,25 @@ the form is traced to the link that brought its maintainer (operator decision,
 16 December 2026). The site's own code answers these links, because
 Cloudflare's redirect file fills a placeholder only in a path, never in a query;
 an address that is not one of these shapes falls through to that file.
+
+```quint
+type CountedLink =
+  | ListLink({ owner: str, repo: str })
+  | BetLink({ source: str, owner: str, repo: str })
+  | GoLink({ source: str, path: str })
+type Forward = { path: str, owner: str, repo: str, source: str }
+pure def forward(link: CountedLink): Forward = match link {
+  | ListLink(l) => { path: "projects/new", owner: l.owner, repo: l.repo, source: "list" }
+  | BetLink(l) => { path: "projects/new", owner: l.owner, repo: l.repo, source: l.source }
+  | GoLink(l) => { path: l.path, owner: "", repo: "", source: l.source }
+}
+pure def lawARepositoryLinkOpensTheFormWithItsRepository(source: str, owner: str, repo: str): bool = and {
+  forward(ListLink({ owner: owner, repo: repo })) == { path: "projects/new", owner: owner, repo: repo, source: "list" },
+  forward(BetLink({ source: source, owner: owner, repo: repo })) == { path: "projects/new", owner: owner, repo: repo, source: source },
+}
+pure def lawAPageLinkKeepsItsPageAndSource(source: str, path: str): bool =
+  forward(GoLink({ source: source, path: path })) == { path: path, owner: "", repo: "", source: source }
+```
 
 ### The blog addresses are unknown to the shell
 

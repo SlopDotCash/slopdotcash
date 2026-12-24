@@ -511,15 +511,15 @@ layer(Layer.mergeAll(BundledLive, FeeWorldLive), { excludeTestServices: true, ti
     })
   }))
 
-  it.effect('A kept stablecoin submission fee raises the Base buyback budget once: the dry-run bridge quotes its share after the deposit is kept and records it once (spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buyback.md, "Only finalized income from a named source at or after activation increases the budget"; spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once")', () => Effect.scoped(effect {
+  it.effect('A kept stablecoin submission fee raises the Base buyback budget once: the dry-run bridge quotes its share after the deposit is kept and records it once, while a project vault is registered (spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buyback.md, "Only finalized income from a named source at or after activation increases the budget"; spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once")', () => Effect.scoped(effect {
     const { base, robinhood, quotes } = try FeeWorld
     const wallet = try walletAt(3)
     try minted(base.usdc, wallet.address, 100_000_000n)
     try promise(() => zeroFeeSource(base.chain, dln.source as Address))
     try finalized()
     try orDie(Effect.try(() => quotes.dln.order({
-      family: "evm", srcChainId: 8453n, source: dln.source as Hex, giveToken: circleUsdc.base, giveAmount: 60_000_000n, takeChainId: 4663n,
-      takeToken: robinhoodUsdg as Hex, takeAmount: 59_900_000n, orderId: `0x${"ab".repeat(32)}` as Hex, salt: 7n, nativeFee: 0n,
+      family: "evm", srcChainId: 8453n, source: dln.source as Hex, giveToken: circleUsdc.base, giveAmount: 30_000_000n, takeChainId: 4663n,
+      takeToken: robinhoodUsdg as Hex, takeAmount: 29_900_000n, orderId: `0x${"ab".repeat(32)}` as Hex, salt: 7n, nativeFee: 0n,
     })))
     const running = try converter({
       SLOP_ENVIRONMENT: "production",
@@ -534,6 +534,9 @@ layer(Layer.mergeAll(BundledLive, FeeWorldLive), { excludeTestServices: true, ti
       ...converterLimits,
       ...buybackLimits,
     })
+    const registered = [JSON.stringify({ id: "registered", status: "active", escrow: { deployments: [{ network: "base-mainnet", chain: "base", vault: "0x5555555555555555555555555555555555555555", asset: circleUsdc.base }] } }), "a".repeat(64), "2026-11-20T00:00:00.000Z"] as const
+    try promise(() => execute(running, "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('registered', 1, ?, ?, 'seed', ?)", ...registered))
+    try promise(() => execute(running, "INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('registered', 'active', 1, ?, ?, ?, ?)", ...registered, registered[2]))
     const bridges = effect {
       return (try rowsOf(running)).filter((row) => row.kind === "bridge").map(outline)
     }
@@ -545,7 +548,43 @@ layer(Layer.mergeAll(BundledLive, FeeWorldLive), { excludeTestServices: true, ti
       "2026-11-19T00:00:00.000Z", "2026-11-19T00:20:00.000Z", 1, "kept", `0x${"3".repeat(64)}`, "2026-11-20T00:00:00.000Z"))
     try ran(running, at.second)
     try ran(running, at.third)
-    try same({ before, after: try bridges }, { before: [], after: [["bridge", "base", "dry_run", "quoted", "60000000"]] })
+    try same({ before, after: try bridges }, { before: [], after: [["bridge", "base", "dry_run", "quoted", "30000000"]] })
+  }))
+
+  it.effect(`A project token no owner listed spends no gas even while its vault is recorded, a listed token whose mined approval records another allowance settles as failed with its actual fee, and the next listed token still converts (spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/conversion.md, "Only a finalized receipt of one of the row's own attempts settles it")`, () => Effect.scoped(effect {
+    const { base } = try FeeWorld
+    const wallet = try walletAt(2)
+    const token = base.shortAllowanceToken
+    try minted(token, wallet.address, quotable)
+    const running = try converter(baseVars(wallet.address, base.chain.url, [], { FEE_CONVERTER_MODE: "live", FEE_WALLET_KEY_BASE: wallet.key, FEE_READY: `base:${wallet.address}` }))
+    const manifest = JSON.stringify({ id: "unlisted", status: "paused", rewardAsset: { network: "base", kind: "token", address: token }, escrow: { deployments: [{ network: "base-mainnet", chain: "base", vault: "0x4444444444444444444444444444444444444444", asset: token }] } })
+    const stored = [manifest, "a".repeat(64), "2026-11-20T00:00:00.000Z"] as const
+    try promise(() => execute(running, "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('unlisted', 1, ?, ?, 'seed', ?)", ...stored))
+    try promise(() => execute(running, "INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('unlisted', 'paused', 1, ?, ?, ?, ?)", ...stored, stored[2]))
+    try promise(() => finalize(base.chain))
+    try ran(running, at.recovery)
+    const unlisted = [(try rowsOf(running)).map(outline), (try chainFacts(wallet.address, token)).nonce]
+
+    try rerun(running, { FEE_CONVERTER_ALLOWLIST: JSON.stringify({ base: [token] }) }, [], at.second)
+    try promise(() => finalize(base.chain))
+    try minted(base.feeToken, wallet.address, received)
+    try promise(() => finalize(base.chain))
+    try rerun(running, { FEE_CONVERTER_ALLOWLIST: JSON.stringify({ base: [base.feeToken] }) }, [], at.third)
+    const db = try promise(() => database(running.mf, converterBinding))
+    const open = try promise(() => db.prepare("SELECT count(*) AS count FROM fee_native_gas WHERE state = 'signed' AND actual_wei IS NULL AND nonce = 0").all())
+    const settled = (try rowsOf(running)).filter((row) => row.token === token).map(outline)
+    try promise(() => finalize(base.chain))
+    try ran(running, at.fourth)
+    try promise(() => finalize(base.chain))
+    try ran(running, "2026-11-23T13:00:00.000Z")
+    const listed = (try rowsOf(running)).filter((row) => row.token === base.feeToken).map((row) => [row.kind, row.state])
+
+    try same({ unlisted, settled, open: open.results[0]?.count, listed }, {
+      unlisted: [[], 0n],
+      settled: [["approval", "base", "live", "failed", quotable.toString()]],
+      open: 0,
+      listed: [["approval", "finalized"], ["conversion", "finalized"]],
+    })
   }))
 })
 

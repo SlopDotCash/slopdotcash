@@ -70,7 +70,7 @@ effect function tokens(session: Session, input: NetworkRun, records: Record<RowS
   if (target.kind !== "usdc") return
   for (const [index, token] of session.instance.tokens.entries()) {
     const number = index + 1
-    if (blocked.has(number)) continue
+    if (blocked.has(number) || token.asset === "UnlistedToken") continue
     if (!(try renewed(session, false))) return
     const evaluated = evaluateToken(session, number, token.address, target.address, input.network.nativeLimits?.perTransaction ?? 0n) catch effect (error) => {
       try Effect.logWarning("fee_conversion_error", { network: session.state.network, token: token.address, ...providerErrorLog(error, rpcProviderOf(session.state.network), error._tag) })

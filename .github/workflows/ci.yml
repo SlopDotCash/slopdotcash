@@ -75,6 +75,7 @@ jobs:
           - { package: ".", slug: root, task: "//#test" }
           - { package: apps/app, slug: app, task: "@repo/app#test" }
           - { package: apps/backend, slug: backend, task: "@repo/backend#test" }
+          - { package: apps/cards, slug: cards, task: "@repo/cards#test" }
           - { package: apps/contributor, slug: contributor, task: "@repo/contributor#test" }
           - { package: apps/fees, slug: fees, task: "@repo/fees#test", solana: "true", workers: "2" }
           - { package: apps/operations, slug: operations, task: "@repo/operations#test", solana: "true" }

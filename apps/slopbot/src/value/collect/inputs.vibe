@@ -1,7 +1,7 @@
-// spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"; spec/slopbot/historyReadAhead.md, "With the copy, pull request evidence is collected a few reads ahead of the in-order reader, which alone decides"
+// spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"; spec/slopbot/historyReadAhead.md, "With the copy, pull request evidence is collected a few reads ahead of the in-order reader, which alone decides"; spec/points/authorship.md, "A verified October carry goes to the original contributor; otherwise primary authorship precedes the fallbacks"
 import { ChildProcessSpawner } from "effect/process"
 import { sha256Hex } from "@repo/platform/crypto"
-import { Git } from "@repo/platform/git"
+import { Git, recoveryLimitExceeded } from "@repo/platform/git"
 import type { MergeRecipe } from "@repo/platform/git/evidence"
 import { GitHub, GitHubUnavailable } from "@repo/platform/github"
 import { failureText, refusalDuring } from "@repo/platform/refusal"
@@ -52,11 +52,12 @@ export interface ValueInputsOptions {
   readonly deferRetainedAttribution?: boolean
   readonly feedConcurrency?: number
   readonly journalCopy?: boolean
+  readonly histories?: HistoryPages
 }
 
 schema PublicRepository { readonly id: number; readonly node_id: string; readonly private: boolean; readonly full_name?: string }
 
-schema OriginalPull { readonly node_id: string; readonly number: number; readonly html_url: string; readonly state: string; readonly merged_at: string | null }
+schema OriginalPull { readonly node_id: string; readonly number: number; readonly html_url: string; readonly state: string; readonly merged_at: string | null; readonly user?: Schema.Unknown }
 
 schema RecordIdentity {
   readonly schemaVersion: string
@@ -89,6 +90,7 @@ const valueRecordVersion = "slop-value-record:v1"
 const digestPattern = /^[a-f0-9]{64}$/u
 const actorBatch = 100
 const originalBatch = 32
+const decidedHoldFrom = 256
 const originalConcurrency = 3
 const pullFileListingCap = 3000
 const historyBytesInvalid = "Value history has invalid bytes or sequence"
@@ -127,6 +129,7 @@ interface Run {
   recorder: AttributionRecorder | undefined
   readonly dirty: ValueCensus["dirty"]
   readonly aside: Map<string, string>
+  readonly unread: Set<string>
   readonly asideLimit: number
   readonly live: ReadonlySet<string>
 }
@@ -174,9 +177,13 @@ function aboutOneSource(error: { readonly _tag: string }) {
   return (error._tag === "GitHubRefused" && oneSourceStatuses.has(status)) || (error._tag === "GitHubUnavailable" && (status >= 500 || oneSourceStatuses.has(status)))
 }
 
+function pastAsideLimit(run: Run, id: string) {
+  return !run.aside.has(id) && !run.unread.has(id) && run.aside.size + run.unread.size >= run.asideLimit
+}
+
 effect function setAside<E extends { readonly _tag: string }>(run: Run, outcome: CensusOutcome, stage: ValueReadStage, error: E): void!E {
   const { dirty, aside } = run
-  if (dirty === undefined || !aboutOneSource(error) || (!aside.has(outcome.id) && aside.size >= run.asideLimit)) throw error
+  if (dirty === undefined || !aboutOneSource(error) || pastAsideLimit(run, outcome.id)) throw error
   const reason = refusalDuring(error, stage) ?? failureText(error)
   aside.set(outcome.id, reason)
   dirty.add(outcome.id, `${stage} failed: ${reason}`)
@@ -387,6 +394,10 @@ function incomplete(limitations: ReadonlyArray<string>): RetainedCredit {
   return { kind: "incomplete", limitations }
 }
 
+function holdsRetainedCredit(sources: ReadonlyArray<WorkUnitSource>) {
+  return sources.some((entry) => entry.evidence.limitations.length > 0) || retainedCopyBindings(sources, { ordinaryCommitsOnly: true }).limitations.length > 0
+}
+
 export function retainedCredit(accepted: WorkUnitSource, sources: ReadonlyArray<WorkUnitSource>, acceptedSubset = false): RetainedCredit {
   if (sources.some((entry) => entry.evidence.limitations.length > 0))
     return incomplete(sources.flatMap((entry) => entry.evidence.limitations.map((limitation) => `#${entry.evidence.pull.number}: ${limitation}`)))
@@ -416,7 +427,7 @@ export function retainedCredit(accepted: WorkUnitSource, sources: ReadonlyArray<
 }
 
 type AttributionAnswer =
-  | { readonly kind: "none" }
+  | { readonly kind: "none"; readonly unread?: true }
   | { readonly kind: "hold"; readonly limitations: ReadonlyArray<string> }
   | { readonly kind: "authors"; readonly credits: ReadonlyArray<RetainedCommitCredit>; readonly rows: ReadonlyArray<AuthorRow> }
 
@@ -426,6 +437,7 @@ interface LiveAttribution {
 }
 
 const noAttribution: AttributionAnswer = { kind: "none" }
+const unreadAttribution: AttributionAnswer = { kind: "none", unread: true }
 
 function held(limitations: ReadonlyArray<string>): AttributionAnswer {
   return { kind: "hold", limitations }
@@ -458,7 +470,33 @@ function attributionFence(outcome: CensusOutcome, headRefOid: string, mergedAt: 
 
 function memoResult(answer: AttributionAnswer): AttributionMemoResult | null {
   if (answer.kind === "hold") return answer.limitations.includes(retainedDeferred) || answer.limitations.includes(actorUnavailable) || answer.limitations.includes(attributionSourceChanged) || answer.limitations.includes(assemblyHoldLimitation) ? null : { kind: "hold", limitations: answer.limitations }
-  return answer.kind === "none" ? { kind: "none" } : { kind: "authors", authors: answer.rows }
+  if (answer.kind === "none") return answer.unread === true ? null : { kind: "none" }
+  return { kind: "authors", authors: answer.rows }
+}
+
+const diffRefused = /this diff is taking too long to generate/u
+
+function beyondReading(error: { readonly _tag: string }) {
+  if (error._tag === "MergeRefused") return Reflect.get(error, "reason") === recoveryLimitExceeded
+  return error._tag === "GitHubRefused" && Reflect.get(error, "status") === 422 && diffRefused.test(String(Reflect.get(error, "message")))
+}
+
+function creatorOf(user: unknown) {
+  const id: unknown = user !== null && typeof user === "object" ? Reflect.get(user, "node_id") : undefined
+  return typeof id === "string" && id !== "" ? id : undefined
+}
+
+function soleCreatorIs(author: { readonly node_id: string; readonly type: string }, creators: ReadonlyMap<string, string | undefined>) {
+  return creators.size > 0 && isCreditEligibleCommitAuthor({ id: author.node_id, kind: author.type }) && [...creators.values()].every((creator) => creator === author.node_id)
+}
+
+effect function answerUnread<E extends { readonly _tag: string }>(run: Run, outcome: CensusOutcome, error: E): AttributionAnswer!E {
+  if (run.dirty === undefined || pastAsideLimit(run, outcome.id)) throw error
+  const reason = failureText(error)
+  run.unread.add(outcome.id)
+  run.dirty.add(outcome.id, `retained attribution unread: ${reason}`)
+  try writeDiagnostic(run.options.attributionLog, `[slop.cash] ${outcome.id} (${outcome.url}) has only its own author's originals, credited by the ordinary rules without their evidence: ${reason}\n`)
+  return unreadAttribution
 }
 
 effect function resolveRetainedAuthors(run: Run, outcome: CensusOutcome, mergedAt: string, eligible: ReadonlySet<string>) {
@@ -472,14 +510,18 @@ effect function resolveRetainedAuthors(run: Run, outcome: CensusOutcome, mergedA
   if (discovery === undefined) return held([attributionSourceChanged])
   if (discovery.limitations.length > 0) return held(discovery.limitations)
   const candidates = new Map<string, boolean>()
+  const creators = new Map<string, string | undefined>()
   effect function isOriginal(reference: RelatedPullRequest) {
     if (reference.repository.toLowerCase() !== repositoryId.toLowerCase() || reference.number >= outcome.number) return false
     const cached = candidates.get(reference.id)
     if (cached !== undefined) return cached
+    creators.set(reference.id, undefined)
     const pull = try absentOn404((try GitHub).json(`/repos/${repositoryId}/pulls/${reference.number}`, OriginalPull))
     if (pull === undefined || pull.node_id !== reference.id || pull.number !== reference.number || pull.html_url !== reference.url) throw refused("Original attribution source identity is unavailable")
     const original = pull.state === "closed" && pull.merged_at === null
     candidates.set(reference.id, original)
+    if (original) creators.set(reference.id, creatorOf(pull.user))
+    else creators.delete(reference.id)
     return original
   }
   const originals = (references: ReadonlyArray<RelatedPullRequest>) => Effect.forEach(references, (reference) => Effect.map(isOriginal(reference), (original) => original ? [reference] : []), { concurrency: originalConcurrency })
@@ -487,15 +529,24 @@ effect function resolveRetainedAuthors(run: Run, outcome: CensusOutcome, mergedA
   if (run.options.deferRetainedAttribution === true) return held([retainedDeferred])
   const changedFiles = discovery.pull.changed_files
   if (changedFiles > pullFileListingCap) return held([`#${outcome.number}: Incomplete files: ${pullFileListingCap}/${changedFiles}`])
+  const read = retainedAuthorsRead(run, outcome, repositoryId, eligible, originals) catch effect (error) => {
+    if (!beyondReading(error) || !soleCreatorIs(discovery.pull.user, creators)) throw error
+    return try answerUnread(run, outcome, error)
+  }
+  return read
+}
+
+effect function retainedAuthorsRead<E, R>(run: Run, outcome: CensusOutcome, repositoryId: string, eligible: ReadonlySet<string>, originals: (references: ReadonlyArray<RelatedPullRequest>) => RelatedPullRequest[][]!E!R) {
   const accepted = try source(run, repositoryId, outcome.number, outcome.id)
   const sources: WorkUnitSource[] = [accepted]
   const listed = (try originals(accepted.evidence.relatedPullRequests)).flat()
+  let limited = false
   for (let at = 0; at < listed.length; at += originalBatch) {
-    const batch = try originalSources(run, repositoryId, listed.slice(at, at + originalBatch))
-    for (const original of batch) {
-      if (original.evidence.pull.state !== "closed" || present(original.evidence.pull.merged_at)) continue
-      sources.push(original)
-    }
+    const batch = (try originalSources(run, repositoryId, listed.slice(at, at + originalBatch)))
+      .filter((original) => original.evidence.pull.state === "closed" && !present(original.evidence.pull.merged_at))
+    sources.push(...batch)
+    limited ||= listed.length > decidedHoldFrom && holdsRetainedCredit([accepted, ...batch])
+    if (limited && sources.length > decidedHoldFrom && holdsRetainedCredit(sources)) break
   }
   if (sources.length === 1) return noAttribution
   const credit = retainedCredit(accepted, sources)
@@ -1096,7 +1147,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     jointDecisions: new Map(),
     held: [],
     legacy: new Map(),
-    histories: historyPages(options.journalCopy !== false),
+    histories: options.histories ?? historyPages(options.journalCopy !== false),
     prior: savedValueOf(input.prior),
     jointLegacy: [],
     decisionSources: [],
@@ -1105,6 +1156,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     recorder: undefined,
     dirty: input.dirty,
     aside: new Map(),
+    unread: new Set(),
     asideLimit: assemblyHoldLimit(input.attribution.length),
     live: input.live ?? new Set(),
   }

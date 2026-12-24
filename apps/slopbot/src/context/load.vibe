@@ -529,6 +529,12 @@ export effect function loadGateOnlyContext(target: ReviewTarget, ref: Repository
   return try buildContext(target, repository, issue, pull, options)
 }
 
+export effect function loadCardContext(target: ReviewTarget, options?: LoadContextOptions) {
+  const [repository, issue, pull] = try fetchContextSources(target)
+  if (repository === undefined || repository.private || repository.id !== target.repositoryId || issue === undefined || pull === undefined) return undefined
+  return try buildContext(target, repository, issue, pull, options)
+}
+
 export effect function reviewKeyOf(context: ReviewContext, target: ReviewTarget, verifierKey: string, qualityIds: ReadonlyArray<string>, evidenceParts: ReadonlyArray<string>) {
   return try sha256Hex(reviewKeyPreimage({
     itemNode: context.issue.node_id,
@@ -648,4 +654,9 @@ export effect function sameGateOnlyEvidenceFast(target: ReviewTarget, ref: Repos
   const observed = try observeGateOnly(ref, target.installationId, repository.private ? "PrivateRepo" : "PublicRepo", true)
   if (observed.scope !== "ScopeGateOnly" || observed.projectId !== target.projectId) return false
   return try sameEvidenceWith(target, original, related, true, () => loadGateOnlyContext(target, ref), repository, issue, pull)
+}
+
+export effect function sameCardEvidenceFast(target: ReviewTarget, original: ReviewContext, related: RelatedOpenItem | undefined) {
+  const [repository, issue, pull] = try fetchContextSources(target)
+  return try sameEvidenceWith(target, original, related, false, () => loadCardContext(target), repository, issue, pull)
 }

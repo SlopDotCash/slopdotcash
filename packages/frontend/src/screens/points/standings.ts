@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A project's month shows shares while funded and merged pull requests otherwise"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
 import { parsePeriod } from "@repo/settlement/kernels/calendar";
 import type { StandingEntry } from "../../../gen/frontend__projections.ts";
 import { publicStandings, standingsFor } from "../../projections/standings.ts";
@@ -41,6 +41,7 @@ export interface MemberHistory {
 export interface StandingHistory {
   readonly members: ReadonlyArray<MemberHistory>;
   readonly entries: ReadonlyArray<StandingEntry>;
+  readonly merged: ReadonlyArray<StandingEntry>;
   readonly collectedThrough: string | null;
 }
 
@@ -52,7 +53,10 @@ export interface StandingRow {
 
 export type Period = "month" | "lifetime";
 
+export type Measure = "points" | "merged";
+
 const penalty = "slopbot-penalty";
+const mergedPull = "merged-pull-request";
 const acceptedWork = new Set(["merged-pull-request", "trace-doubling", "resolved-issue", "material-test-change", "substantive-review", "evaluated-contribution"]);
 
 /** @throws {never} */
@@ -156,6 +160,7 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
   const numbers = new Map<string, number>();
   const awards = new Map<string, DatedAward[]>();
   const credits = new Map<string, { readonly actorId: string; readonly period: number; earned: number; credit: number; requested: number }>();
+  const pulls = new Map<string, { readonly actorId: string; readonly period: number; count: number }>();
   for (const row of rows) {
     const { actor, projectId: project, category, amount, occurredAt } = row.award;
     if (counted(row) && !numbers.has(actor.id)) numbers.set(actor.id, numbers.size);
@@ -166,6 +171,11 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
     else if (acceptedWork.has(category) && countedAwardKeys.has(row.award.key)) bucket.earned = exact(bucket.earned + amount);
     if (acceptedWork.has(category) && countedAwardKeys.has(row.award.key)) bucket.credit = exact(bucket.credit + amount);
     credits.set(key, bucket);
+    if (category === mergedPull && amount > 0 && countedAwardKeys.has(row.award.key)) {
+      const pull = pulls.get(`${actor.id}\0${period}`) ?? { actorId: actor.id, period, count: 0 };
+      pull.count += 1;
+      pulls.set(`${actor.id}\0${period}`, pull);
+    }
     if (amount !== 0 && (category === penalty || countedAwardKeys.has(row.award.key))) awards.set(actor.id, [...(awards.get(actor.id) ?? []), { occurredAt, amount }]);
   }
   const entries = new Map<string, StandingEntry>();
@@ -176,12 +186,16 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
     const slot = `${actor}\0${bucket.period}`;
     entries.set(slot, { actor, period: bucket.period, points: exact((entries.get(slot)?.points ?? 0) + points) });
   }
+  const merged = [...pulls.values()].flatMap((pull) => {
+    const actor = numbers.get(pull.actorId);
+    return actor === undefined ? [] : [{ actor, period: pull.period, points: pull.count }];
+  });
   const members = [...numbers.keys()].map((id) => ({
     actor: named.get(id)?.award.actor ?? rows.find((row) => row.award.actor.id === id)?.award.actor ?? { id, login: "" },
     logins: [...(logins.get(id) ?? [])],
     awards: [...(awards.get(id) ?? [])].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)),
   }));
-  return { members, entries: [...entries.values()], collectedThrough: journal.collectedThrough ?? null };
+  return { members, entries: [...entries.values()], merged, collectedThrough: journal.collectedThrough ?? null };
 }
 
 /** @throws {RangeError} */
@@ -190,28 +204,19 @@ export function currentPeriod(nowMs: number): number {
 }
 
 /** @throws {RangeError} */
-export function standingRows(history: StandingHistory, period: Period, nowMs: number): ReadonlyArray<StandingRow & { readonly logins: ReadonlyArray<string> }> {
-  const rows = standingsFor(history.entries, period === "lifetime" ? 0 : currentPeriod(nowMs))
+export function periodTotal(history: StandingHistory, period: Period, nowMs: number): number {
+  return standingsFor(history.entries, period === "lifetime" ? 0 : currentPeriod(nowMs)).reduce((total, standing) => exact(total + standing.points), 0);
+}
+
+/** @throws {RangeError} */
+export function standingRows(history: StandingHistory, period: Period, nowMs: number, measure: Measure = "points"): ReadonlyArray<StandingRow & { readonly logins: ReadonlyArray<string> }> {
+  const rows = standingsFor(measure === "merged" ? history.merged : history.entries, period === "lifetime" ? 0 : currentPeriod(nowMs))
     .flatMap((standing) => {
       const member = history.members[standing.actor];
       return member === undefined ? [] : [{ rank: standing.rank, actor: member.actor, logins: member.logins, points: standing.points }];
     })
     .sort((left, right) => right.points - left.points || left.actor.id.localeCompare(right.actor.id));
   return publicStandings(rows, (row) => row.logins);
-}
-
-export interface SummaryContributor {
-  readonly actor: JournalActor;
-  readonly total: number;
-}
-
-/** @throws {never} */
-export function summaryHistory(contributors: ReadonlyArray<SummaryContributor>): StandingHistory {
-  return {
-    members: contributors.map(({ actor }) => ({ actor, logins: [actor.login], awards: [] })),
-    entries: contributors.map(({ total }, actor) => ({ actor, period: 0, points: total })),
-    collectedThrough: null,
-  };
 }
 
 /** @throws {never} */

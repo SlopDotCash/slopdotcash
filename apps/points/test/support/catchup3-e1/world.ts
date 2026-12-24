@@ -15,6 +15,10 @@ const listing = {
   integrationBranch: "main",
 };
 
+function extraListing({ extra }: Seeded) {
+  return extra === undefined ? [] : [{ ...listing, id: extra.repository, displayName: "Added", githubUrl: `https://github.com/${extra.repository}`, nodeId: extra.nodeId, aliases: [] }];
+}
+
 /** @throws {never} */
 export function registryAnswer(world: Seeded) {
   return {
@@ -27,7 +31,7 @@ export function registryAnswer(world: Seeded) {
       authority: { repositoryId: repository, repositoryNodeId: world.repositoryNodeId, role: "admin", state: "verified", proof: "github-admin", reason: "fixture" },
       reward: { committedMinor: "500000000", monthlyCapMinor: "100000000", fundingState: "committed" },
       skill: { publishAtRoot: false },
-      repositories: [{ ...listing, aliases: [] }],
+      repositories: [...extraListing(world), { ...listing, aliases: [] }],
     }],
   };
 }
@@ -35,7 +39,8 @@ export function registryAnswer(world: Seeded) {
 /** @throws {never} */
 export function repositoryRegistry(world: Seeded) {
   const registered = { ...listing, owner, name, projectId: "widgets", nodeId: world.repositoryNodeId, aliases: [] };
-  return { registered: [registered], targets: [registered], projects: [{ id: "widgets", skillSourcePath: "skills/widgets/SKILL.md" }] };
+  const extra = extraListing(world).map((added) => ({ ...added, owner: added.id.split("/")[0], name: added.id.split("/")[1], projectId: "widgets" }));
+  return { registered: [...extra, registered], targets: [...extra, registered], projects: [{ id: "widgets", skillSourcePath: "skills/widgets/SKILL.md" }] };
 }
 
 export interface Served {
@@ -53,5 +58,16 @@ export function served(world: Seeded): Served {
   return {
     seen: feeds.seen,
     fetcher: { fetch: (request) => (new URL(request.url).hostname === "api.github.com" ? github.fetch(request) : feeds.fetcher.fetch(request)) },
+  };
+}
+
+/** @throws {never} */
+export function withoutTraces(fetcher: Fetcher): Fetcher {
+  const empty = new Map<string, object>([["/api/v1/trace-qualifications", { qualifications: [], nextCursor: null }], ["/api/v1/evaluation-pull-requests", { evaluations: [], nextCursor: null }]]);
+  return {
+    fetch: (request) => {
+      const answer = empty.get(new URL(request.url).pathname);
+      return answer === undefined ? fetcher.fetch(request) : Promise.resolve(Response.json(answer));
+    },
   };
 }

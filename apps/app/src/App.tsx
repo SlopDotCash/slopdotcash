@@ -102,7 +102,8 @@ export function App({ runtime, hostname, content, account, registry, prize }: Ap
       </div>
       <SiteFooter compact={!home} brand={<Logo variant="inverse" size={home ? "xl" : "lg"} />}>
         <a href="/blog">Blog</a>
-        <ExternalLink href="https://app.slop.cash/">Sloperator</ExternalLink>
+        <ExternalLink href="https://slop.cash/go/slop-cash/sloperator">Sloperator</ExternalLink>
+        <ExternalLink href="https://slop.cash/go/slop-cash/slop-tech">Slop Tech</ExternalLink>
         <ExternalLink href={SOURCE_REPOSITORY}>GitHub</ExternalLink>
         <ExternalLink href="https://x.com/SlopCash">X</ExternalLink>
         <ExternalLink href="https://www.linkedin.com/company/slop-cash">LinkedIn</ExternalLink>

@@ -1,4 +1,4 @@
-// spec/fees/buybackPool.md, "A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns"
+// spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share"
 import { type TransferLog, tokenTransfers } from "../evm/abi.ts";
 
 export interface Moved {

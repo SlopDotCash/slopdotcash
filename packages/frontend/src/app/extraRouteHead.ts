@@ -1,8 +1,8 @@
-// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/blog.md, "A blog address names the index, a post, the manage list or the editor, and nothing else"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/slopbot/humanChecks.md, "Story: Ask for a hands-on check that only a person can do"
+// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/blog.md, "A blog address names the index, a post, the manage list or the editor, and nothing else"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/slopbot/humanChecks.md, "Story: Ask for a hands-on check that only a person can do"; spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
 import { SITE_ORIGIN } from "../platform/site.ts";
 import { type BlogTarget, blogTargetOf } from "../screens/blog/target.ts";
 
-export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo"] as const;
+export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo", "learn", "slopbot", "slopbot/terms", "slopbot/maintainer-terms"] as const;
 
 export type TermsPageName = (typeof termsPageNames)[number];
 
@@ -16,6 +16,8 @@ export type ExtraRoute =
   | { readonly kind: "SponsorProgrammes"; readonly programmeId?: string }
   | { readonly kind: "Recruiting" }
   | { readonly kind: "Checks" }
+  | { readonly kind: "CardSetup" }
+  | { readonly kind: "Card"; readonly owner: string; readonly repo: string; readonly number: string }
   | { readonly kind: "Terms"; readonly name: TermsPageName }
   | { readonly kind: "Blog"; readonly target: BlogTarget };
 
@@ -23,6 +25,7 @@ export interface ExtraHead {
   readonly title: string;
   readonly canonical: string | undefined;
   readonly description?: string;
+  readonly image?: { readonly url: string; readonly alt: string };
   readonly feed?: string;
   readonly titledByPage?: boolean;
 }
@@ -34,8 +37,18 @@ const termsTitles: Readonly<Record<TermsPageName, string>> = {
   "sponsored-pools": "Sponsored pools",
   privacy: "Privacy policy",
   "secure-your-repo": "Private security reporting for your repo",
+  learn: "Learn to code on real projects",
+  slopbot: "Keep junk pull requests out of your repo",
+  "slopbot/terms": "Card terms for Slopbot",
+  "slopbot/maintainer-terms": "Maintainer terms for Slopbot",
 };
 
+const slopbotPreview = {
+  description: "Slopbot asks new contributors to save a card. Merge their pull request and they pay nothing. Reject it and they pay $5. Free for maintainers.",
+  image: { url: `${SITE_ORIGIN}/og-slop-cash-slopbot.png`, alt: "Keep junk pull requests out of your repo." },
+} as const;
+
+const cardAddressPattern = /^\/slopbot\/card\/([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})\/([1-9][0-9]{0,8})$/u;
 const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
 
 export function extraRouteOf(pathname: string): ExtraRoute | undefined {
@@ -47,6 +60,8 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
     if (sponsorProgrammeIdPattern.test(id)) return { kind: "SponsorProgrammes", programmeId: id };
     return undefined;
   }
+  const [, owner, repo, number] = cardAddressPattern.exec(normalized) ?? [];
+  if (owner !== undefined && repo !== undefined && number !== undefined) return { kind: "Card", owner, repo, number };
   switch (normalized) {
     case "/deposit":
       return { kind: "Deposit" };
@@ -66,6 +81,8 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
       return { kind: "Recruiting" };
     case "/checks":
       return { kind: "Checks" };
+    case "/slopbot/setup":
+      return { kind: "CardSetup" };
     case "/referrals":
       return { kind: "Terms", name: "referrals" };
     case "/buyback":
@@ -78,6 +95,14 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
       return { kind: "Terms", name: "privacy" };
     case "/secure-your-repo":
       return { kind: "Terms", name: "secure-your-repo" };
+    case "/learn":
+      return { kind: "Terms", name: "learn" };
+    case "/slopbot":
+      return { kind: "Terms", name: "slopbot" };
+    case "/slopbot/terms":
+      return { kind: "Terms", name: "slopbot/terms" };
+    case "/slopbot/maintainer-terms":
+      return { kind: "Terms", name: "slopbot/maintainer-terms" };
     default:
       return undefined;
   }
@@ -105,8 +130,12 @@ export function extraRouteHead(route: ExtraRoute): ExtraHead {
       return { title: "Recruiting directory · Slop", canonical: `${SITE_ORIGIN}/recruiting` };
     case "Checks":
       return { title: "Human checks · Slop", canonical: undefined };
+    case "CardSetup":
+      return { title: "Set up cards for new contributors · Slop", canonical: undefined };
+    case "Card":
+      return { title: "Save a card for your pull request · Slop", canonical: undefined };
     case "Terms":
-      return { title: `${termsTitles[route.name]} · Slop`, canonical: `${SITE_ORIGIN}/${route.name}` };
+      return { title: `${termsTitles[route.name]} · Slop`, canonical: `${SITE_ORIGIN}/${route.name}`, ...(route.name === "slopbot" ? slopbotPreview : {}) };
     case "Blog":
       return blogHead(route.target);
     default: {

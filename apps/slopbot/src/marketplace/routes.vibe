@@ -31,11 +31,11 @@ const privateNoStore = { "cache-control": "private, no-store" } as const
 const defaultWebhookUrl = "https://slopbot.slop.cash/github/webhook"
 const defaultHomepageUrl = "https://slop.cash"
 
-function refused(status: number, code: string, message: string) {
+export function refused(status: number, code: string, message: string) {
   return new Refused({ status, code, message, headers: privateNoStore })
 }
 
-function parseRepoQuery(repository: string, repositoryId: number) {
+export function parseRepoQuery(repository: string, repositoryId: number) {
   const matched = repositoryPattern.exec(repository)
   if (matched === null || !Number.isSafeInteger(repositoryId) || repositoryId <= 0) return undefined
   return { owner: matched[1] ?? "", repo: matched[2] ?? "", path: `${matched[1] ?? ""}/${matched[2] ?? ""}`, repositoryId }
@@ -48,7 +48,7 @@ function parseRepoParams(query: URLSearchParams) {
   return parseRepoQuery(repository, Number(idText))
 }
 
-effect function verifiedAccess(actor: Actor, target: { readonly owner: string; readonly repo: string; readonly path: string; readonly repositoryId: number }) {
+export effect function verifiedAccess(actor: Actor, target: { readonly owner: string; readonly repo: string; readonly path: string; readonly repositoryId: number }) {
   const access = try (try RepositoryAccessReader).read({ path: target.path, repositoryId: target.repositoryId }, { githubId: actor.githubId, login: actor.login })
   if (access === undefined) throw refused(503, "github_unavailable", "Repository access could not be verified")
   if (access.installation === "missing") throw refused(404, "installation_missing", "Slopbot is not installed on this repository")
@@ -57,7 +57,7 @@ effect function verifiedAccess(actor: Actor, target: { readonly owner: string; r
   if (access.repository === undefined || access.repository.id !== target.repositoryId) throw refused(503, "github_unavailable", "Repository identity could not be verified")
   const canonical = parseRepoQuery(access.repository.full_name, access.repository.id)
   if (canonical === undefined) throw refused(503, "github_unavailable", "Repository identity could not be verified")
-  return { installationId: access.installationId, repository: access.repository, canonical }
+  return { installationId: access.installationId, permission: access.permission, repository: access.repository, canonical }
 }
 
 effect function repositoryConfigOf(

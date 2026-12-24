@@ -11,7 +11,7 @@ import type { QueueMessage } from "@repo/platform/bindings"
 import { GitHubApp } from "@repo/platform/github/app"
 import { RateLimited } from "@repo/platform/github"
 import { type Handled, ReviewBusy, settle } from "../src/jobs/retry.vibe"
-import { type Job, JobQueue, QueueUnavailable, type ValueJob, directPushJob } from "../src/jobs/job.vibe"
+import { type Job, JobQueue, type QueuedJob, QueueUnavailable, type ValueJob, directPushJob } from "../src/jobs/job.vibe"
 import { consumeValueJob, dispatchValueRequests } from "../src/value/inference/consumer.vibe"
 import { pauseForRefusal, pausedRemainingSeconds } from "../src/value/requests/allowance.vibe"
 import { conditionalReads, githubReads, noReads } from "../src/value/reads/conditional.vibe"
@@ -360,7 +360,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     const ids = ["queued-91", "queued-92", "queued-93"]
     try batch(ids.flatMap((id, index) => requested(id, 91 + index, `2026-11-11T00:0${index}:00.000Z`)))
     const mine = (jobs: ReadonlyArray<Job>) => jobs.filter((job) => ids.includes(job.deliveryId))
-    const handle = (job: Job) => effect {
+    const handle = (job: QueuedJob) => effect {
       if (job.kind === "value") try consumeValueJob(job)
       const done: Handled = "Done"
       return done

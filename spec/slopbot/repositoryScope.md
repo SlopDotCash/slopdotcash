@@ -108,7 +108,9 @@ repository the token cannot read is not covered, and an unreadable
 visibility is unknown, which never counts as public. Installation access
 alone never authorizes review. Registration alone never proves
 installation. A repository transferred to another account needs that
-account's installation to be active.
+account's installation to be active. A public repository with no project whose
+maintainer turned on the [card gate](./cardGate.md) gets its advisory review
+under that gate alone, and no scope here.
 
 ```quint
 type Visibility = PublicRepo | PrivateRepo | VisibilityUnknown

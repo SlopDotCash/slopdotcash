@@ -1,0 +1,43 @@
+// spec/slopbot/landedDaily.md, "The list is written while the collection runs, and a list that cannot be written never stops it"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { outboundVia } from "@repo/platform/http"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { collect } from "../src/programs/collect.vibe"
+import { LandedList } from "../src/value/landed/list.vibe"
+import { type CollectWorld, collectWorld, inDirectory, recordedConsole } from "./support/collectWorld.vibe"
+
+effect function collected(world: CollectWorld, list: string) {
+  const fs = try FileSystem.FileSystem
+  const lines: string[] = []
+  provide ConfigProvider.layer(ConfigProvider.fromUnknown({ ...world.env, SLOP_COLLECTION_MODE: "full", SLOP_LANDED_MERGES_OUT: list })), outboundVia({ fetch: async (request) => asFetch(world.handler)(request) }), Console.Console = recordedConsole(lines) {
+    try inDirectory(world.outputDirectory, collect([world.registryPath, "--cutoff", world.cutoffAt]))
+  }
+  const published = try fs.readFileString(world.leaderboardPath)
+  try fs.remove(world.leaderboardPath)
+  return { published: published.length > 0, said: lines.filter((line) => line.includes("list of landed merges")).map((line) => line.replace(/written: \d+ .*|not written: .*/u, (text) => text.startsWith("not") ? "not written" : "written")) }
+}
+
+it.live('A collection writes each accepted merge with its merge commit, twice, and publishes all the same when the list cannot be written (spec/slopbot/landedDaily.md, "The list is written while the collection runs, and a list that cannot be written never stops it")', () => effect {
+  provide NodeServices.layer, webCrypto {
+    const fs = try FileSystem.FileSystem
+    const world = try collectWorld()
+    const pull = world.github.fake.world.findRepo("ada/widgets")?.items.get(world.solo)
+    if (pull?.kind === "pull") Object.assign(pull, { mergeCommit: pull.headSha, additions: 280, deletions: 20 })
+    const path = `${world.outputDirectory}/landed/merges.json`
+    const written = try collected(world, path)
+    const list = try Schema.decodeUnknownEffect(Schema.fromJsonString(LandedList))(try fs.readFileString(path))
+    const unwritable = try collected(world, `${world.registryPath}/merges.json`)
+    try Effect.try(() => assert.deepStrictEqual({
+      written, unwritable,
+      accepted: list.accepted.map((row) => [row.repository, row.number, row.merge]),
+      merges: list.merges.map((merge) => [merge.id, merge.number, merge.lines, merge.commits, merge.author, merge.url]),
+    }, {
+      written: { published: true, said: ["[slop.cash] list of landed merges written", "[slop.cash] list of landed merges written"] },
+      unwritable: { published: true, said: ["[slop.cash] list of landed merges not written", "[slop.cash] list of landed merges not written"] },
+      accepted: [["ada/widgets", world.solo, pull?.kind === "pull" ? pull.headSha : ""]],
+      merges: [[pull?.nodeId, world.solo, 300, 1, "grace", `https://github.com/ada/widgets/pull/${world.solo}`]],
+    }))
+  }
+}, 120_000)

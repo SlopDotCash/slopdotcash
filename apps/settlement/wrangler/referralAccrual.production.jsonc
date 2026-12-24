@@ -12,7 +12,7 @@
     { "binding": "REFERRAL_DB", "database_name": "slop-private", "database_id": "1b453124-2709-45af-8389-151a8105c461", "migrations_dir": "../../../migrations" }
   ],
   "vars": {
-    "SLOP_DISTRIBUTION_MODE": "dry_run",
+    "SLOP_DISTRIBUTION_MODE": "off",
     "REFERRAL_ACCRUAL_MODE": "DryRun",
     "REFERRAL_FIRST_PERIOD": "2026-11",
     "REFERRAL_RATE_BASE_PER_MICRO": "3000000000000",

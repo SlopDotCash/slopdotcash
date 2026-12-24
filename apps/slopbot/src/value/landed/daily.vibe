@@ -1,0 +1,210 @@
+// spec/slopbot/landedDaily.md, "Story: Size new merges with nobody involved"
+import { isoAt, millisOf } from "@repo/platform/clock"
+import { gitText } from "@repo/platform/git"
+import { type ProviderFailure, Provider } from "@repo/platform/providers"
+import { asksForSize, chargedMicroUsd, countsAsWaiting, failureIsOwn, maySpend, runOf, triedNow } from "../../../gen/slopbot__landedDaily.effect.vibe"
+import { type ListedAcceptance, type ListedMerge, LandedList } from "./list.vibe"
+import { readLanded } from "./read.vibe"
+import { sizeOfLanded, standardReason } from "./size.vibe"
+import { type AcceptedMerge, type LandedChange, LandedSize } from "./types.vibe"
+
+export interface SpendLimits { readonly dayMicroUsd: number; readonly monthMicroUsd: number }
+
+schema Tries { readonly ownFailures: number; readonly triedAt: string }
+schema SizingState { readonly spent: Readonly<Record<string, number>>; readonly tries: Readonly<Record<string, Tries>> }
+
+export interface SizingReport {
+  readonly at: string
+  readonly run: "works" | "idle" | "blocked"
+  readonly ended: number
+  readonly waiting: number
+  readonly problem: string
+  readonly spentTodayUsd: number
+  readonly spentThisMonthUsd: number
+}
+
+const atOnce = 4
+const refusalLimit = 5
+const lastStartMs = 40 * 60 * 1000
+const runNames = { SizingWorks: "works", SizingIdle: "idle", SizingBlocked: "blocked" } as const
+
+interface Heard { refusal: string | undefined; trouble: string | undefined }
+
+function spoken(model: string, failure: ProviderFailure) {
+  const code = failure.status === undefined ? failure.reason : `HTTP ${failure.status}`
+  return failure.said === undefined ? `${model} answered ${code}` : `${model} answered ${code}: ${failure.said}`
+}
+
+function refuses(failure: ProviderFailure) {
+  return failure.category === "SpendDenied" || (failure.status !== undefined && failure.status >= 400 && failure.status <= 403)
+}
+
+function listening(heard: Heard) {
+  return Layer.effect(Provider, effect {
+    const inner = try Provider
+    return {
+      configured: inner.configured,
+      complete: (call) => Effect.tapError(inner.complete(call), (failure) => Effect.sync(() => {
+        if (refuses(failure)) heard.refusal = spoken(call.model, failure)
+        else heard.trouble = spoken(call.model, failure)
+      })),
+    }
+  })
+}
+
+function copyOf(copies: string, url: string) {
+  const named = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d+$/u.exec(url)?.[1]
+  return named === undefined || named.includes("..") ? undefined : `${copies}/${named}.git`
+}
+
+effect function parentsIn(directory: string, shas: ReadonlyArray<string>) {
+  const text = try gitText({ args: ["--git-dir", directory, "-c", "safe.directory=*", "rev-list", "--no-walk=unsorted", "--ignore-missing", "--parents", "--stdin"], input: `${shas.join("\n")}\n`, limit: 64 * 1024 * 1024, seconds: 180 }, `git rev-list failed in ${directory}`)
+  return new Map(text.split("\n").filter((line) => line !== "").map((line) => {
+    const [sha = "", ...parents] = line.split(" ")
+    return [sha, parents] as const
+  }))
+}
+
+effect function acceptedIn(directory: string, rows: ReadonlyArray<ListedAcceptance>) {
+  const parents = try parentsIn(directory, rows.map((row) => row.merge))
+  const found = new Map<string, AcceptedMerge>()
+  for (const row of rows) {
+    const known = parents.get(row.merge)
+    if (known !== undefined) found.set(row.merge, { ...row, parents: known })
+  }
+  return found
+}
+
+effect function savedSizes(path: string) {
+  const fs = try FileSystem.FileSystem
+  const sizes = new Map<string, LandedSize>()
+  if (!(try fs.exists(path))) return sizes
+  for (const line of (try fs.readFileString(path)).split("\n").filter((text) => text !== "")) {
+    const row = try Schema.decodeUnknownEffect(Schema.fromJsonString(LandedSize))(line)
+    sizes.set(row.id, row)
+  }
+  return sizes
+}
+
+effect function savedState(path: string) {
+  const fs = try FileSystem.FileSystem
+  if (!(try fs.exists(path))) return { spent: {}, tries: {} } satisfies SizingState
+  return try Schema.decodeUnknownEffect(Schema.fromJsonString(SizingState))(try fs.readFileString(path))
+}
+
+effect function replaced(path: string, text: string) {
+  const fs = try FileSystem.FileSystem
+  try fs.writeFileString(`${path}.part`, text)
+  try fs.rename(`${path}.part`, path)
+}
+
+function dollars(microUsd: number) {
+  return `$${(microUsd / 1_000_000).toFixed(2)}`
+}
+
+export effect function sizeNewMerges(listPath: string, copies: string, directory: string, limits: SpendLimits) {
+  const fs = try FileSystem.FileSystem
+  try fs.makeDirectory(directory, { recursive: true })
+  const list = try Schema.decodeUnknownEffect(Schema.fromJsonString(LandedList))(try fs.readFileString(listPath))
+  const sizes = try savedSizes(`${directory}/sizes.jsonl`)
+  const state = try savedState(`${directory}/state.json`)
+  const spent = new Map(Object.entries(state.spent))
+  const tries = new Map(Object.entries(state.tries))
+  const startedMs = try Clock.currentTimeMillis
+  const failuresOf = (id: string) => tries.get(id)?.ownFailures ?? 0
+  const wanted = [...new Map(list.merges.map((merge) => [merge.id, merge])).values()].filter((merge) => asksForSize(millisOf(merge.mergedAt), merge.lines, sizes.has(merge.id)))
+  const due = wanted
+    .filter((merge) => triedNow(failuresOf(merge.id), startedMs - millisOf(tries.get(merge.id)?.triedAt ?? "1970-01-01T00:00:00.000Z")))
+    .sort((left, right) => millisOf(left.mergedAt) - millisOf(right.mergedAt))
+  const gate = try Semaphore.make(1)
+  const heard: Heard = { refusal: undefined, trouble: undefined }
+  const failed = new Map<string, boolean>()
+  let ended = 0
+  let modelSized = 0
+  let refusals = 0
+  let limited: string | undefined = undefined
+  let unread: string | undefined = undefined
+  const today = effect {
+    return (try isoAt(try Clock.currentTimeMillis)).slice(0, 10)
+  }
+  const spentIn = (period: string) => [...spent].reduce((sum, [day, microUsd]) => day.startsWith(period) ? sum + microUsd : sum, 0)
+  const save = effect {
+    const month = (try today).slice(0, 7)
+    const kept = [...spent].filter(([day]) => day >= `${Number(month.slice(0, 4)) - 1}${month.slice(4)}`)
+    const waitingIds = new Set(list.merges.filter((merge) => !sizes.has(merge.id)).map((merge) => merge.id))
+    try replaced(`${directory}/state.json`, JSON.stringify({ spent: Object.fromEntries(kept), tries: Object.fromEntries([...tries].filter(([id]) => waitingIds.has(id))) }))
+    try replaced(`${directory}/sizes.jsonl`, [...sizes.values()].map((row) => `${JSON.stringify(row)}\n`).join(""))
+  }
+  const finished = (size: LandedSize) => Semaphore.withPermit(gate, effect {
+    const day = try today
+    spent.set(day, (spent.get(day) ?? 0) + chargedMicroUsd(size.models.length > 0, size.costMicroUsd ?? 0))
+    if (size.outcome === "retry") failed.set(size.id, size.failures.some((failure) => /provider (?!did not)/u.test(failure)))
+    else {
+      sizes.set(size.id, size)
+      ended += 1
+      if (size.outcome === "sized") modelSized += 1
+    }
+    try save
+  })
+  const accepted = new Map<string, ReadonlyMap<string, AcceptedMerge>>()
+  const sizeOne = (merge: ListedMerge) => effect {
+    if (refusals >= refusalLimit || (try Clock.currentTimeMillis) - startedMs > lastStartMs) return
+    const copy = copyOf(copies, merge.url)
+    const known = accepted.get(merge.repository)
+    const parents = known?.get(merge.merge)?.parents
+    if (copy === undefined || known === undefined || parents === undefined) {
+      failed.set(merge.id, copy === undefined || known === undefined)
+      unread ??= `${merge.repository}#${merge.number}: its merge commit is not in the local Git copy`
+      return
+    }
+    const change: LandedChange | undefined = readLanded(copy, { ...merge, parents }, known) catch (failure) => {
+      unread = `${merge.repository}#${merge.number}: ${failure.reason}`
+      return undefined
+    }
+    if (change === undefined) {
+      failed.set(merge.id, false)
+      return
+    }
+    const day = try today
+    if (standardReason(change) === undefined && !maySpend(spentIn(day), limits.dayMicroUsd, spentIn(day.slice(0, 7)), limits.monthMicroUsd)) {
+      limited = spentIn(day.slice(0, 7)) >= limits.monthMicroUsd
+        ? `The sizing limit of ${dollars(limits.monthMicroUsd)} a month is reached, so sizing waits for the next month.`
+        : `The sizing limit of ${dollars(limits.dayMicroUsd)} a day is reached, so sizing waits for the next day.`
+      return
+    }
+    const size = try sizeOfLanded(change)
+    refusals = size.outcome === "retry" && size.failures.some((failure) => /HTTP 40[0-3]$|provider budget exhausted$/u.test(failure)) ? refusals + 1 : 0
+    try finished(size)
+    try Console.log(JSON.stringify({ repository: size.repository, number: size.number, outcome: size.outcome, size: size.size, parts: size.parts }))
+  }
+  for (const repository of new Set(due.map((merge) => merge.repository))) {
+    const first = due.find((merge) => merge.repository === repository)
+    const copy = first === undefined ? undefined : copyOf(copies, first.url)
+    if (copy === undefined) continue
+    const rows = list.accepted.filter((row) => row.repository === repository)
+    const found: ReadonlyMap<string, AcceptedMerge> | undefined = acceptedIn(copy, rows) catch (failure) => {
+      unread = `${repository}: ${failure.reason}`
+      return undefined
+    }
+    if (found !== undefined) accepted.set(repository, found)
+  }
+  provide Layer.provide(listening(heard), Layer.succeed(Provider, try Provider)) {
+    try Effect.forEach(due, sizeOne, { concurrency: atOnce, discard: true })
+  }
+  const triedAt = try isoAt(startedMs)
+  for (const [id, serviceFailed] of failed) tries.set(id, { ownFailures: failuresOf(id) + (failureIsOwn(serviceFailed, modelSized > 0) ? 1 : 0), triedAt })
+  try save
+  const waiting = wanted.filter((merge) => !sizes.has(merge.id) && countsAsWaiting(failuresOf(merge.id))).length
+  const day = try today
+  const report: SizingReport = {
+    at: try isoAt(try Clock.currentTimeMillis),
+    run: runNames[runOf(ended, waiting)],
+    ended,
+    waiting,
+    problem: waiting === 0 ? "" : limited ?? heard.refusal ?? heard.trouble ?? unread ?? "No model gave a usable size.",
+    spentTodayUsd: spentIn(day) / 1_000_000,
+    spentThisMonthUsd: spentIn(day.slice(0, 7)) / 1_000_000,
+  }
+  try replaced(`${directory}/report.json`, `${JSON.stringify(report)}\n`)
+  return report
+}

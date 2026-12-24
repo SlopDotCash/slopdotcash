@@ -9,7 +9,7 @@ import { asFetch, dlnSourceAbi, kyberRouterAbi, parsedJson, quotesFake } from ".
 interface Exchanged { readonly status: number; readonly text: string; readonly body: unknown }
 
 effect function exchange(handler: Handler, url: string, post?: unknown) {
-  const request = post === undefined ? HttpClientRequest.get(url) : HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(url), post)
+  const request = HttpClientRequest.setHeader(post === undefined ? HttpClientRequest.get(url) : HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(url), post), "user-agent", "slop-fee-converter")
   provide FetchHttpClient.layer, FetchHttpClient.Fetch = asFetch(handler) {
     const response = try HttpClient.execute(request)
     const text = try response.text

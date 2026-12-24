@@ -16,7 +16,7 @@ jobs:
       github.repository == 'SlopDotCash/slopdotcash' &&
       vars.SLOPBOT_AUTO_MERGE == 'on'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: write
       pull-requests: write

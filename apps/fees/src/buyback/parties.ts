@@ -1,6 +1,7 @@
 // spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"
 import { type Hex, decodeFunctionData } from "viem";
 import { dlnSourceAbi } from "../evm/abi.ts";
+import { dln } from "../runtime/pins.ts";
 
 export interface OrderParties {
   readonly receiver: string;
@@ -20,6 +21,10 @@ function named(address: string, wallet: string): string {
   return address.toLowerCase() === wallet.toLowerCase() ? "fees" : address.toLowerCase();
 }
 
+function unreviewedTaker(taker: string): string {
+  return taker === "0x" || dln.allowedTakers.some((allowed) => allowed === taker.toLowerCase()) ? "" : taker.toLowerCase();
+}
+
 /** @throws {never} */
 export function orderParties(data: Hex, wallets: FeeWallets): OrderParties | undefined {
   try {
@@ -32,7 +37,7 @@ export function orderParties(data: Hex, wallets: FeeWallets): OrderParties | und
       beneficiary: named(order.allowedCancelBeneficiarySrc, wallets.source),
       externalCall: order.externalCall !== "0x",
       affiliateFeeBytes: (affiliateFee.length - 2) / 2,
-      reservedTaker: order.allowedTakerDst === "0x" ? "" : order.allowedTakerDst.toLowerCase(),
+      reservedTaker: unreviewedTaker(order.allowedTakerDst),
     };
   } catch {
     return undefined;

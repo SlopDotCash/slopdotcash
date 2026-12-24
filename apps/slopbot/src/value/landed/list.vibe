@@ -1,0 +1,69 @@
+// spec/slopbot/landedDaily.md, "The list is written while the collection runs, and a list that cannot be written never stops it"
+import type { SavedRead } from "@repo/points/collect"
+import { listedLines } from "../../../gen/slopbot__landedDaily.effect.vibe"
+
+export const landedListFormat = "slop-landed-merges-v1"
+const bodyCharacters = 8000
+
+export schema ListedMerge {
+  readonly id: string
+  readonly repository: string
+  readonly number: number
+  readonly url: string
+  readonly title: string
+  readonly body: string
+  readonly author: string
+  readonly branch: string
+  readonly head: string
+  readonly merge: string
+  readonly mergedAt: string
+  readonly lines: number
+  readonly commits: number
+}
+
+export schema ListedAcceptance {
+  readonly repository: string
+  readonly number: number
+  readonly merge: string
+  readonly mergedAt: string
+}
+
+export schema LandedList {
+  readonly format: "slop-landed-merges-v1"
+  readonly cutoffAt: string
+  readonly merges: ReadonlyArray<ListedMerge>
+  readonly accepted: ReadonlyArray<ListedAcceptance>
+}
+
+const AcceptedNode = Schema.Struct({
+  mergeCommit: Schema.Struct({ oid: Schema.String }),
+  commits: Schema.Struct({ totalCount: Schema.Number }),
+})
+
+function landedList(read: SavedRead, cutoffAt: string): LandedList {
+  const { work, implementation } = read.stage === "everything" ? read.collection : read
+  const merges: ListedMerge[] = []
+  const accepted: ListedAcceptance[] = []
+  for (const { target, outcomes } of work.collections) {
+    for (const outcome of outcomes) {
+      const node = Option.getOrUndefined(Schema.decodeUnknownOption(AcceptedNode)(implementation?.acceptanceNodes?.get(outcome.id)))
+      if (node === undefined) continue
+      const landed = { repository: target.id, number: outcome.number, merge: node.mergeCommit.oid.toLowerCase(), mergedAt: outcome.mergedAt }
+      accepted.push(landed)
+      const lines = outcome.additions + outcome.deletions
+      if (lines < listedLines) continue
+      merges.push({ ...landed, id: outcome.id, url: outcome.url, title: outcome.title, body: outcome.body.slice(0, bodyCharacters), author: outcome.author?.login ?? "", branch: outcome.baseRefName, head: outcome.headRefOid, lines, commits: node.commits.totalCount })
+    }
+  }
+  return { format: landedListFormat, cutoffAt, merges, accepted }
+}
+
+export effect function writeLandedList(path: string, read: SavedRead, cutoffAt: string) {
+  const fs = try FileSystem.FileSystem
+  const files = try Path.Path
+  const list = landedList(read, cutoffAt)
+  try fs.makeDirectory(files.dirname(path), { recursive: true })
+  try fs.writeFileString(`${path}.part`, JSON.stringify(list))
+  try fs.rename(`${path}.part`, path)
+  return list.merges.length
+}

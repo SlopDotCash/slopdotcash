@@ -144,7 +144,7 @@ export function quarantinedScanMessage(completedAt: string | null, result: Recor
   if (location === undefined) return completed ? finished : unfinished;
   const findings = location === "unknown" ? "Findings" : `Findings ${findingLocations[location]}`;
   const separateCoverageGap = isScanResult(result) && result.visibilityGaps.some((gap) => !advisoryReviewGap(gap));
-  const locatesBlock = !isScanResult(result) || result.findings.every((finding) => finding.severity === "high" || finding.severity === "critical");
+  const locatesBlock = !isScanResult(result) || (result.outcome === undefined && result.findings.every((finding) => finding.severity === "high" || finding.severity === "critical"));
   if (!completed || separateCoverageGap || !locatesBlock) return `${completed ? finished : unfinished} ${findings} were recorded.`;
   return `${findings} block clearance.`;
 }

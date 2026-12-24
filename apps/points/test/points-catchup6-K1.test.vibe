@@ -158,6 +158,33 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     })
   })
 
+  it.effect(`From December 2026 a recorded merge takes the size its value decision gives it, a November one keeps its recorded amount, and an unsized minimum never replaces that size (spec/points/journal.md, "A recorded award follows the latest complete snapshot's score")`, () => effect {
+    const base = try decodeSnapshot((try promise(() => snapshotFile())).value)
+    const decided = "2026-12-04T00:00:00.000Z"
+    const generated = "2026-12-10T00:00:00.000Z"
+    const results: { amounts: number[]; revisions: number }[] = []
+    for (const at of ["2026-12-03T10:00:00.000Z", "2026-11-28T10:00:00.000Z"]) {
+      const source = { id: "PR_kwDOstandout", kind: "pull-request", number: 6, title: "Large change", url: `https://github.com/${repository}/pull/6` }
+      const landed = {
+        id: `${source.id}:merged`, actor: carrier, category: "merged-pull-request", points: 1 / 3, scoreThirds: 1, workUnitId: "wu_eliza_eliza_pr_6", occurredAt: at, repository, source, reason: "Standard size",
+      }
+      const sized = { ...landed, points: 1, scoreThirds: 3, scoreDecisionSourceId: `value:${recordDigest}`, scoreDecisionAt: decided, reason: "Sized medium" }
+      const window = { ...base.window, from: "2026-11-15T00:00:00.000Z", to: generated }
+      const coverageOf = (status: string) => [{ pullRequestId: source.id, pullRequestNumber: 6, repository, status, recordDigest }]
+      const unsized = { ...base, generatedAt: "2026-12-03T10:00:00.000Z", reviewExclusions: [], penalties: [], window, ledger: [landed], valueAssessmentCoverage: coverageOf("missing") }
+      const assessed = { ...unsized, generatedAt: decided, ledger: [sized], valueAssessmentCoverage: coverageOf("assessed") }
+      const store = try openStore(`${journalText({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: decidedAt, coverage: [], revisions: [] })}\n`, null, [])
+      const repositories = repositoriesOf(registry, {})
+      const amounts: number[] = []
+      for (const [snapshot, digest] of [[unsized, "1"], [assessed, "2"], [{ ...unsized, generatedAt: generated }, "3"]] as const) {
+        try applySnapshot(store, repositories, snapshot, digest.repeat(64), snapshot.generatedAt)
+        amounts.push([...store.latest.values()].reduce((sum, { award }) => sum + award.amount, 0))
+      }
+      results.push({ amounts, revisions: store.revisions.length })
+    }
+    try same(results, [{ amounts: [10, 30, 30], revisions: 2 }, { amounts: [10, 10, 10], revisions: 1 }])
+  })
+
   it.effect('A joint decided by an earlier value record still stands after a re-assessment goes stale again, and neither the ordinary minimum nor its doubling is credited (spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window")', () => effect {
     const base = try decodeSnapshot((try promise(() => snapshotFile())).value)
     const completion = "PR_kwDOreassessed"

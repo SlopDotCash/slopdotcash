@@ -1,0 +1,21 @@
+// spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"
+import { type CardServiceClient, cardService, cardsOrigin, noticeRoute } from "@repo/cards/client"
+import type { Fetcher } from "@repo/platform/bindings"
+import { type NoticeForwarded, forwardNotice } from "./forward.ts"
+
+const unanswered: NoticeForwarded = { status: 503, body: JSON.stringify({ error: "cards_not_on" }) }
+
+export service CardService {
+  readonly client: CardServiceClient | undefined
+  forward(bytes: Uint8Array<ArrayBuffer>, signature: string): NoticeForwarded!!
+}
+
+export function cardServiceVia(fetcher: Fetcher | undefined) {
+  return Layer.succeed(CardService, {
+    client: fetcher === undefined ? undefined : cardService(fetcher),
+    forward: (bytes, signature) => effect {
+      if (fetcher === undefined) return unanswered
+      return tryPromise(() => forwardNotice(fetcher, `${cardsOrigin}${noticeRoute.path}`, bytes, signature)) catch () => unanswered
+    },
+  })
+}

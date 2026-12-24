@@ -1,4 +1,5 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
+import { wellFormedMp4, wellFormedPdf, wellFormedWebm } from "./documents.ts";
 
 const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -240,6 +241,53 @@ function wellFormedWoff2(bytes: Uint8Array): boolean {
   return bytes.length >= 48 && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
 }
 
+function wellFormedBitmap(bytes: Uint8Array): boolean {
+  const le = (index: number) => at(bytes, index) | (at(bytes, index + 1) << 8) | (at(bytes, index + 2) << 16) | (at(bytes, index + 3) << 24);
+  const width = le(4);
+  const height = le(8) / 2;
+  const depth = at(bytes, 14);
+  if (bytes.length < 40 || le(0) !== 40 || width < 1 || width > 256 || !Number.isInteger(height) || height < 1 || height > 256 || le(16) !== 0 || ![1, 4, 8, 24, 32].includes(depth)) return false;
+  const palette = depth > 8 ? 0 : 4 * (le(32) === 0 ? 2 ** depth : le(32));
+  const pixels = 40 + palette + height * align4((width * depth) / 8);
+  return bytes.length === pixels + height * align4(width / 8) || (depth === 32 && bytes.length === pixels);
+}
+
+function wellFormedIco(bytes: Uint8Array): boolean {
+  const le = (index: number) => (at(bytes, index) | (at(bytes, index + 1) << 8) | (at(bytes, index + 2) << 16) | (at(bytes, index + 3) << 24)) >>> 0;
+  const count = at(bytes, 4) | (at(bytes, 5) << 8);
+  if (bytes.length < 22 || le(0) !== 0x00010000 || count === 0 || count > 64) return false;
+  const images = Array.from({ length: count }, (_, index) => ({ size: le(6 + 16 * index + 8), offset: le(6 + 16 * index + 12) })).sort((a, b) => a.offset - b.offset);
+  let end = 6 + 16 * count;
+  for (const { size, offset } of images) {
+    const body = bytes.subarray(offset, offset + size);
+    if (offset !== end || offset + size > bytes.length || !(wellFormedPng(body) || wellFormedBitmap(body))) return false;
+    end = offset + size;
+  }
+  return end === bytes.length;
+}
+
+function wellFormedIcns(bytes: Uint8Array): boolean {
+  if (bytes.length < 16 || ascii(bytes, 0, 4) !== "icns" || uint32(bytes, 4) !== bytes.length) return false;
+  let offset = 8;
+  let icons = 0;
+  while (offset + 8 <= bytes.length) {
+    const type = ascii(bytes, offset, 4);
+    const size = uint32(bytes, offset + 4);
+    if (size < 8 || offset + size > bytes.length) return false;
+    const body = bytes.subarray(offset + 8, offset + size);
+    if (/^ic(?:0[4-9]|1[0-4]|p[4-6])$/u.test(type)) {
+      if (!wellFormedPng(body) && !(/^ic(?:0[45]|p[45])$/u.test(type) && ascii(body, 0, 4) === "ARGB" && body.length <= 4 + 4 * (32 * 32 + 8))) return false;
+      icons += 1;
+    } else if (type === "TOC ") {
+      if (body.length > 512) return false;
+    } else if (type === "icnV") {
+      if (body.length !== 4) return false;
+    } else return false;
+    offset += size;
+  }
+  return icons > 0 && offset === bytes.length;
+}
+
 const IMAGE_FORMATS = [
   { extension: /\.png$/iu, format: "png", check: wellFormedPng },
   { extension: /\.jpe?g$/iu, format: "jpeg", check: wellFormedJpeg },
@@ -248,6 +296,11 @@ const IMAGE_FORMATS = [
   { extension: /\.(?:ttf|otf)$/iu, format: "sfnt", check: wellFormedSfnt },
   { extension: /\.woff$/iu, format: "woff", check: wellFormedWoff },
   { extension: /\.woff2$/iu, format: "woff2", check: wellFormedWoff2 },
+  { extension: /\.ico$/iu, format: "ico", check: wellFormedIco },
+  { extension: /\.icns$/iu, format: "icns", check: wellFormedIcns },
+  { extension: /\.pdf$/iu, format: "pdf", check: wellFormedPdf },
+  { extension: /\.(?:mp4|m4v|mov)$/iu, format: "mp4", check: wellFormedMp4 },
+  { extension: /\.webm$/iu, format: "webm", check: wellFormedWebm },
 ] as const;
 
 export type ImageFormat = (typeof IMAGE_FORMATS)[number]["format"];
