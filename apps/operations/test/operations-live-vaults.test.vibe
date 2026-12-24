@@ -1,0 +1,24 @@
+// spec/operations/upgradeVerification.md, "Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards"
+import { assert, describe, it } from "@effect/vitest"
+import { Schema } from "effect"
+import { PoolFunding } from "../src/qualification/escrow/liveVaults.vibe"
+
+const vault = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+const checksummed = "0x833589FCd6eDb6E08f4c7C32D4f71b54bda02913"
+const other = "0x1111111111111111111111111111111111111111"
+
+function funding(projects: ReadonlyArray<{ readonly projectId: string; readonly vaults: ReadonlyArray<{ readonly network: string; readonly vault: string }> }>) {
+  return { schema: "slop-pool-funding-v1", projects }
+}
+
+describe("operations live vaults funding record", () => {
+  it("names each live vault once per network (spec/operations/upgradeVerification.md, \"Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards\")", () => {
+    assert.isFalse(Schema.is(PoolFunding)(funding([
+      { projectId: "alpha", vaults: [{ network: "base-mainnet", vault }] },
+      { projectId: "beta", vaults: [{ network: "base-mainnet", vault: checksummed }] },
+    ])))
+    assert.isTrue(Schema.is(PoolFunding)(funding([
+      { projectId: "alpha", vaults: [{ network: "base-mainnet", vault }, { network: "ethereum", vault }, { network: "base-mainnet", vault: other }] },
+    ])))
+  })
+})

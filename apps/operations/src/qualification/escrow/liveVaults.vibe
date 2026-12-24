@@ -51,10 +51,16 @@ export const UpgradePlan = Schema.Struct({
   steps: Schema.Array(UpgradeStep),
 })
 
-export schema PoolFunding {
-  readonly schema: "slop-pool-funding-v1"
-  readonly projects: ReadonlyArray<{ readonly projectId: string; readonly vaults: ReadonlyArray<{ readonly network: string; readonly vault: string }> }>
-}
+export const PoolFunding = Schema.Struct({
+  schema: Schema.Literal("slop-pool-funding-v1"),
+  projects: Schema.Array(Schema.Struct({
+    projectId: Schema.String,
+    vaults: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String })),
+  })),
+}).check(Schema.makeFilter((funding: { readonly projects: ReadonlyArray<{ readonly vaults: ReadonlyArray<{ readonly network: string; readonly vault: string }> }> }) => {
+  const named = funding.projects.flatMap((project) => project.vaults.map((entry) => `${entry.network}\n${/^0x/iu.test(entry.vault) ? entry.vault.toLowerCase() : entry.vault}`))
+  return new Set(named).size === named.length
+}, { expected: "each live vault named once per network" }))
 
 export interface LiveVault {
   readonly projectId: string
