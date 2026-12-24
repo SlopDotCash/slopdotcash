@@ -3,7 +3,7 @@
 Operator decision, 23 December 2026: a maintainer of a public repository
 that has no Slop project may ask new contributors to save a card before a
 maintainer reviews their work. A merged pull request costs nothing. One a
-maintainer rejects costs $2, after a three-day notice. The
+maintainer rejects costs $5, after a three-day notice. The
 [submission fee gate](./submissionFeeGate.md) stays the gate of a registered
 project and is unchanged by this one, and a direct installation is enough: no
 [Marketplace](./marketplace.md) plan is needed.
@@ -17,6 +17,9 @@ fifteen minutes ago whose ask carries a comment and was made in its own mode.
 
 Operator decision, 23 December 2026: Slopbot's advisory review runs once a
 contributor's card is saved, inside the limits every review has.
+
+Operator decision, 24 December 2026: a rejection costs $5, up from $2, and a
+project that opted in gets a [share](../cards/shares.md) of it.
 
 `CARD_MODE` is `off`, `record`, `test`, `live` or `paused`, and any other value is off.
 When it is off Slopbot reads and writes none of these tables and queues no
@@ -109,6 +112,11 @@ asked or carded in the last 30 days, over every repository. A sixth is closed
 with a comment, and reopened once one of the others is decided and a card is
 saved.
 
+The comment names the price, and the ask keeps it: every later comment on that
+pull request names the same one, and an ask made at $2 stays at $2. A rejection
+costs the lower of the ask's price and the price in the terms the contributor
+accepted, so nobody pays more than they were shown.
+
 ```quint
 type Standing = Newcomer | Excused | StandingUnknown
 type AuthorFacts = { bot: bool, trusted: bool, insider: Fact, mergedBefore: Fact }
@@ -125,7 +133,11 @@ pure val undecidedSeconds = 2592000
 pure val recheckSeconds = 3600
 pure val claimSeconds = 600
 pure val undecidedLimit = 5
-pure val rejectionCents = 200
+pure val rejectionCents = 500
+pure val oldRejectionCents = 200
+pure def chargeCents(askCents: int, termsCents: int): int = if (askCents < termsCents) askCents else termsCents
+pure def lawNeverMoreThanTheCommentSaid(askCents: int, termsCents: int): bool = chargeCents(askCents, termsCents) <= askCents
+pure def lawNeverMoreThanTheTermsSaid(askCents: int, termsCents: int): bool = chargeCents(askCents, termsCents) <= termsCents
 pure def standingOf(author: AuthorFacts): Standing =
   if (author.bot or author.trusted or author.insider == FactYes or author.mergedBefore == FactYes) Excused
   else if (author.insider == FactUnknown or author.mergedBefore == FactUnknown) StandingUnknown
@@ -492,6 +504,8 @@ pure val viewBase: ReviewFacts = { mode: CardLive, authorized: true, holder: tru
 pure val viewValues = Set(viewBase, { ...viewBase, mode: CardOff }, { ...viewBase, mode: CardRecord }, { ...viewBase, mode: CardTest }, { ...viewBase, mode: CardPaused },
   { ...viewBase, authorized: false }, { ...viewBase, holder: false }, { ...viewBase, sameAuthor: false }, { ...viewBase, open: false },
   { ...viewBase, draft: true })
+pure val askCentsValues = Set(0, 200, 500)
+pure val termsCentsValues = Set(0, 200, 500)
 pure val chargedAtValues = Set(1000000)
 pure val nowValues = Set(1000000, 1003600, 1086400, 1459200, 1600000, 1604799, 1604800, 1700000)
 pure val foundValues = Set(FactYes, FactNo, FactUnknown)
