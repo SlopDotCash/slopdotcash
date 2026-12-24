@@ -59,9 +59,11 @@ const penalty = "slopbot-penalty";
 const mergedPull = "merged-pull-request";
 const acceptedWork = new Set(["merged-pull-request", "trace-doubling", "resolved-issue", "material-test-change", "substantive-review", "evaluated-contribution"]);
 
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 /** @throws {never} */
 function counted(row: JournalRow): boolean {
-  return row.award.amount === 0 ? row.decision?.sourceId.startsWith("value:") === true : row.award.category !== penalty;
+  return row.award.amount === 0 ? row.decision?.sourceId.startsWith("value:") === true : recordedWord(row.award.category) !== penalty;
 }
 
 const reviewPath = /^\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]*)$/iu;
@@ -79,7 +81,8 @@ function reviewIdentity(url: string | undefined): string | undefined {
 
 /** @throws {never} */
 function sourceOf(row: JournalRow): string {
-  const { category, key, sourceId, sourceUrl } = row.award;
+  const { key, sourceId, sourceUrl } = row.award;
+  const category = recordedWord(row.award.category);
   if (category !== "substantive-review" && category !== "evaluated-contribution") return sourceId ?? key;
   const identity = reviewIdentity(sourceUrl);
   if (identity !== undefined) return `review\0${identity}`;
@@ -88,8 +91,8 @@ function sourceOf(row: JournalRow): string {
 
 /** @throws {never} */
 function groupUnitOf(row: JournalRow): string {
-  const { category, provisional, workUnitId, sourceId, key } = row.award;
-  if (category === "substantive-review" && provisional !== true) return sourceOf(row);
+  const { provisional, workUnitId, sourceId, key } = row.award;
+  if (recordedWord(row.award.category) === "substantive-review" && provisional !== true) return sourceOf(row);
   return workUnitId ?? sourceId ?? key;
 }
 
@@ -97,10 +100,10 @@ function groupUnitOf(row: JournalRow): string {
 function countedKeys(rows: ReadonlyArray<JournalRow>, firstKeyAt: ReadonlyMap<string, number>): ReadonlySet<string> {
   const evaluatedSources = new Set<string>();
   for (const row of rows) {
-    if (row.award.category === "evaluated-contribution" && row.award.amount > 0) evaluatedSources.add(`${row.award.actor.id}\0${sourceOf(row)}`);
+    if (recordedWord(row.award.category) === "evaluated-contribution" && row.award.amount > 0) evaluatedSources.add(`${row.award.actor.id}\0${sourceOf(row)}`);
   }
   const earned = rows.filter(
-    (row) => row.award.category !== penalty && row.award.amount > 0 && !(row.award.category === "substantive-review" && evaluatedSources.has(`${row.award.actor.id}\0${sourceOf(row)}`)),
+    (row) => recordedWord(row.award.category) !== penalty && row.award.amount > 0 && !(recordedWord(row.award.category) === "substantive-review" && evaluatedSources.has(`${row.award.actor.id}\0${sourceOf(row)}`)),
   );
   const beats = (left: JournalRow, right: JournalRow): boolean => {
     if (left.award.amount !== right.award.amount) return left.award.amount > right.award.amount;
@@ -114,7 +117,7 @@ function countedKeys(rows: ReadonlyArray<JournalRow>, firstKeyAt: ReadonlyMap<st
   for (const row of earned) {
     const { actor, projectId, category } = row.award;
     const valueMonth = row.decision?.sourceId.startsWith("value:") === true ? periodOf(row.award.occurredAt) : -1;
-    const group = `${actor.id}\0${projectId}\0${category}\0${valueMonth}\0${groupUnitOf(row)}`;
+    const group = `${actor.id}\0${projectId}\0${recordedWord(category)}\0${valueMonth}\0${groupUnitOf(row)}`;
     const winner = winners.get(group);
     if (winner === undefined || beats(row, winner)) winners.set(group, row);
   }
@@ -147,7 +150,7 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
   const logins = new Map<string, Set<string>>();
   for (const row of journal.revisions) {
     logins.set(row.award.actor.id, (logins.get(row.award.actor.id) ?? new Set<string>()).add(row.award.actor.login));
-    if (row.award.category === penalty) continue;
+    if (recordedWord(row.award.category) === penalty) continue;
     const prior = named.get(row.award.actor.id);
     if (prior === undefined || row.recordedAt >= prior.recordedAt) named.set(row.award.actor.id, row);
   }
@@ -167,16 +170,17 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
     const period = periodOf(occurredAt);
     const key = `${actor.id}\0${project}\0${period}`;
     const bucket = credits.get(key) ?? { actorId: actor.id, period, earned: 0, credit: 0, requested: 0 };
-    if (category === penalty) bucket.requested = exact(bucket.requested - amount);
-    else if (acceptedWork.has(category) && countedAwardKeys.has(row.award.key)) bucket.earned = exact(bucket.earned + amount);
-    if (acceptedWork.has(category) && countedAwardKeys.has(row.award.key)) bucket.credit = exact(bucket.credit + amount);
+    const recordedCategory = recordedWord(category);
+    if (recordedCategory === penalty) bucket.requested = exact(bucket.requested - amount);
+    else if (acceptedWork.has(recordedCategory) && countedAwardKeys.has(row.award.key)) bucket.earned = exact(bucket.earned + amount);
+    if (acceptedWork.has(recordedCategory) && countedAwardKeys.has(row.award.key)) bucket.credit = exact(bucket.credit + amount);
     credits.set(key, bucket);
-    if (category === mergedPull && amount > 0 && countedAwardKeys.has(row.award.key)) {
+    if (recordedCategory === mergedPull && amount > 0 && countedAwardKeys.has(row.award.key)) {
       const pull = pulls.get(`${actor.id}\0${period}`) ?? { actorId: actor.id, period, count: 0 };
       pull.count += 1;
       pulls.set(`${actor.id}\0${period}`, pull);
     }
-    if (amount !== 0 && (category === penalty || countedAwardKeys.has(row.award.key))) awards.set(actor.id, [...(awards.get(actor.id) ?? []), { occurredAt, amount }]);
+    if (amount !== 0 && (recordedCategory === penalty || countedAwardKeys.has(row.award.key))) awards.set(actor.id, [...(awards.get(actor.id) ?? []), { occurredAt, amount }]);
   }
   const entries = new Map<string, StandingEntry>();
   for (const bucket of credits.values()) {
