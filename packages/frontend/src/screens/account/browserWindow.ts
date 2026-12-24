@@ -4,24 +4,49 @@ export type SignInWindow = { readonly kind: "popup"; readonly window: Window } |
 
 /** @throws {never} */
 export function openSignInWindow(local: boolean): SignInWindow {
-  const opened = typeof window === "undefined" ? null : window.open("about:blank", "_blank", "popup,width=600,height=720");
+  let opened: Window | null = null;
+  try {
+    opened = typeof window === "undefined" ? null : window.open("about:blank", "_blank", "popup,width=600,height=720");
+  } catch {
+    opened = null;
+  }
   if (opened === null) return local ? { kind: "sameTab" } : { kind: "blocked" };
-  opened.opener = null;
+  try {
+    opened.opener = null;
+  } catch {
+    // A popup that refuses the opener reset is still usable for sign-in.
+  }
   return { kind: "popup", window: opened };
 }
 
 /** @throws {never} */
 export function showAuthorization(target: SignInWindow, url: string): void {
-  if (target.kind === "popup") target.window.location.replace(url);
-  else if (target.kind === "sameTab") location.assign(url);
+  const address = typeof url === "string" ? url.trim() : "";
+  if (address === "") return;
+  try {
+    if (target.kind === "popup") target.window.location.replace(address);
+    else if (target.kind === "sameTab") location.assign(address);
+  } catch {
+    return;
+  }
 }
 
 /** @throws {never} */
 export function closeSignInWindow(target: SignInWindow): void {
-  if (target.kind === "popup") target.window.close();
+  try {
+    if (target.kind === "popup") target.window.close();
+  } catch {
+    return;
+  }
 }
 
 /** @throws {never} */
 export function leaveFor(path: string): void {
-  if (typeof location !== "undefined") location.replace(path);
+  const address = typeof path === "string" ? path.trim() : "";
+  if (address === "" || typeof location === "undefined") return;
+  try {
+    location.replace(address);
+  } catch {
+    return;
+  }
 }
