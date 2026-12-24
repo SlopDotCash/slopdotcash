@@ -1,4 +1,4 @@
-// spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block"; spec/fees/feeReport.md, "SLOP in the fee wallet names its verified finalized Robinhood block"
+// spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block"; spec/fees/feeReport.md, "SLOP in the fee wallet names its verified finalized Robinhood block"; spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"
 import { type JsonRpc, RpcMalformed, type RpcFailure, jsonRpc } from "./rpc.vibe"
 import {
   type Abi,
@@ -11,6 +11,7 @@ import {
   encodeCall as encodeCallUnchecked,
   hash32,
   hexData,
+  keccak,
   quantity,
   toQuantity,
   typedDataDigest as typedDataDigestUnchecked,
@@ -407,7 +408,10 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
     return try quantityAt("eth_estimateGas", [{ to: request.to, data: request.data, ...request.from === undefined ? {} : { from: request.from }, ...value === undefined ? {} : { value } }])
   }
   effect function sendRaw(bytes: Hex) {
-    return try hashOf("eth_sendRawTransaction", "result", try rpc.call("eth_sendRawTransaction", [bytes], Schema.String))
+    const data = try dataOf("eth_sendRawTransaction", "bytes", bytes)
+    const sent = try hashOf("eth_sendRawTransaction", "result", try rpc.call("eth_sendRawTransaction", [bytes], Schema.String))
+    if (sent !== keccak(data)) throw new RpcMalformed({ method: "eth_sendRawTransaction", issue: "broadcast hash differs from the signed bytes" })
+    return sent
   }
   return {
     chainId: () => quantityAt("eth_chainId", []),

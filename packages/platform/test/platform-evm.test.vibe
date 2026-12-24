@@ -11,6 +11,7 @@ import {
   decodeResult,
   encodeCall,
   evmRpc,
+  keccak,
   maxPageBlocks,
   recoverPersonalSign,
   recoverTypedData,
@@ -71,6 +72,16 @@ function revertingCalls(url: string, error: Readonly<Record<string, unknown>>): 
     const call = rpcCalls(bytes)?.calls[0]
     if (call?.method !== "eth_call") return forward(url)(replay(request, bytes))
     return new Response(JSON.stringify({ jsonrpc: "2.0", id: call.id, error }), { headers: { "content-type": "application/json" } })
+  }
+}
+
+function answeringSend(url: string, answer: (bytes: string) => string): Handler {
+  return async (request) => {
+    const bytes = new Uint8Array(await request.arrayBuffer())
+    const call = rpcCalls(bytes)?.calls[0]
+    if (call?.method !== "eth_sendRawTransaction") return forward(url)(replay(request, bytes))
+    const sent = Array.isArray(call.params) ? String(call.params[0]) : ""
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: call.id, result: answer(sent) }), { headers: { "content-type": "application/json" } })
   }
 }
 
@@ -320,6 +331,20 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         { tag: "RpcRefused", reverted: true, emptyRevert: false },
       ],
       bounded: "fetch <url> failed twice",
+    }))
+  })
+
+  it.effect('A broadcast counts as accepted only when the RPC answers the hash of the signed bytes (spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it")', () => effect {
+    const chain = try Chain
+    const signed = "0x02abcd" as const
+    const foreign = `0x${"ab".repeat(32)}`
+    const lying = try chain.serve(answeringSend(chain.anvil.url, () => foreign))
+    const honest = try chain.serve(answeringSend(chain.anvil.url, (bytes) => keccak(bytes as Hex)))
+    const refused = provided(effect { return try (try EvmRpc).sendRaw(signed) }, [lying]) catch (error) => described(error)
+    const accepted = try provided(effect { return try (try EvmRpc).sendRaw(signed) }, [honest])
+    try Effect.try(() => assert.deepStrictEqual({ refused, accepted }, {
+      refused: { tag: "RpcMalformed", method: "eth_sendRawTransaction", issue: "broadcast hash differs from the signed bytes" },
+      accepted: keccak(signed),
     }))
   })
 })
