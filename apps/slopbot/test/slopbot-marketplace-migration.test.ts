@@ -30,7 +30,7 @@ it("Preserves ordering across a pending change migration (spec/slopbot/marketpla
       purchase.bind("purchase-1", 1, active),
       purchase.bind("purchase-2", 2, active),
     ]);
-    const after = await migrate(mf, "SLOPBOT_DB", migrationsDir, (file) => file === "0275_slopbot_marketplace_pending_effective_at.sql");
+    const after = await migrate(mf, "SLOPBOT_DB", migrationsDir, (file) => file === "0280_slopbot_marketplace_pending_effective_at.sql");
     expect(after.map((entry) => entry.error)).toEqual([undefined]);
     const rows = db.prepare("SELECT plan_tier, pending_plan_tier, effective_at, pending_effective_at FROM slopbot_marketplace_accounts ORDER BY account_id");
     const read = async () => (await rows.all()).results.map((row) => [row["plan_tier"], row["pending_plan_tier"], row["effective_at"], row["pending_effective_at"]]);
