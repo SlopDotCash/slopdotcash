@@ -73,7 +73,9 @@ function publicIpv6(hostname: string): boolean {
     return !nonPublicIpv4(`${sixth >> 8}.${sixth & 255}.${seventh >> 8}.${seventh & 255}`);
   }
   if (first < 0x2000 || first > 0x3fff) return false;
-  const reserved = first === 0x2001 && (second === 0xdb8 || second === 0x2 || (second >= 0x20 && second <= 0x2f));
+  const reserved =
+    first === 0x2002 ||
+    (first === 0x2001 && (second === 0 || second === 0xdb8 || second === 0x2 || (second >= 0x10 && second <= 0x2f)));
   return !reserved && !(first === 0x3fff && second <= 0x0fff);
 }
 
