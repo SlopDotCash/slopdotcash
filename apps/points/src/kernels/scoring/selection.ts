@@ -207,9 +207,15 @@ export function isEpicLabel(label: string): boolean {
   const end = phraseAt(text, 0, "epic");
   if (end < 0) return false;
   if (end === text.length) return true;
-  const digits = skipSpaces(text, end);
-  if (digits === end || digits >= text.length) return false;
-  let i = digits;
+  let i = skipSpaces(text, end);
+  const spaced = i > end;
+  if (i < text.length && (text.charCodeAt(i) === 45 || text.charCodeAt(i) === 58 || text.charCodeAt(i) === 35)) {
+    i = skipSpaces(text, i + 1);
+  } else if (!spaced) {
+    return false;
+  }
+  if (i >= text.length) return false;
+  const digits = i;
   while (i < text.length) {
     //@ invariant digits <= i && i <= text.length
     if (!isDigit(text.charCodeAt(i))) return false;
