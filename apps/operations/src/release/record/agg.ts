@@ -129,7 +129,7 @@ export function aggregateModels(lbInput: unknown) {
     if (a === null) continue;
     const run = asRecord(a.run);
     if (run !== null) signedDeclarations += 1;
-    if (typeof a.model === "string" && a.model.toLowerCase() === "unavailable") {
+    if (typeof a.model === "string" && a.model.trim().toLowerCase() === "unavailable") {
       unavailable += 1;
       continue;
     }
