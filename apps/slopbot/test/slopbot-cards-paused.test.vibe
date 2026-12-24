@@ -61,7 +61,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
       world.pilot = mode === "CardTest" ? [repo.repositoryId] : []
       const number = try newPull(repo, `author-${name}`, name)
       try check(repo, number)
-      try same(try read(`SELECT mode FROM card_asks WHERE repository_id = ${repo.repositoryId}`), [{ mode: name }])
+      try same(try read(`SELECT mode, amount_minor, share_told FROM card_asks WHERE repository_id = ${repo.repositoryId}`), [{ mode: name, amount_minor: 500, share_told: 0 }])
     }
     world.pilot = []
     world.mode = "CardLive"

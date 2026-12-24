@@ -57,7 +57,7 @@ export effect function verifiedAccess(actor: Actor, target: { readonly owner: st
   if (access.repository === undefined || access.repository.id !== target.repositoryId) throw refused(503, "github_unavailable", "Repository identity could not be verified")
   const canonical = parseRepoQuery(access.repository.full_name, access.repository.id)
   if (canonical === undefined) throw refused(503, "github_unavailable", "Repository identity could not be verified")
-  return { installationId: access.installationId, repository: access.repository, canonical }
+  return { installationId: access.installationId, permission: access.permission, repository: access.repository, canonical }
 }
 
 effect function repositoryConfigOf(

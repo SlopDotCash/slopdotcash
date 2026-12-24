@@ -1,77 +1,15 @@
 // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
 import { layer } from "@effect/vitest"
-import { cardsWorker } from "@repo/cards/service"
-import { signature, stripeFake } from "@repo/cards/testing/stripe"
-import { FetchHttpClient } from "effect/http"
-import type { D1Database } from "@repo/platform/bindings"
 import { rows, sql } from "@repo/platform/d1"
-import { Caller, Unauthenticated } from "@repo/platform/http"
-import { worker } from "@repo/platform/worker"
-import { cardErrandRoutes, cardErrands } from "../src/cards/jobsRoute.vibe"
+import { oldTermsVersion, termsVersion as terms } from "../gen/cards__charges.effect.vibe"
 import { handleCard } from "../src/cards/gate.vibe"
-import { cardServiceVia } from "../src/cards/service.vibe"
-import { cardOperatorRoutes } from "../src/cards/operator.vibe"
-import { cardRoutes } from "../src/cards/site.vibe"
-import { valueQueueAccess } from "../src/value/requests/operator.vibe"
 import { CARD_ACCOUNTS_PATH, CARD_TOTALS_PATH, cardNoticePath } from "../src/client/cards.vibe"
-import { type Asked, answerOf, bindingOf, context, operatorRequest, siteRequest, statusOf, stripeNotice } from "./support/cardSite.ts"
+import { type Site, maintainer, operatorToken, siteWith } from "./support/cardPageSite.vibe"
+import { operatorRequest, stripeNotice } from "./support/cardSite.ts"
 import type { CardRepo } from "./support/cardWorld.ts"
-import { CardWorld, cardWorld, check, day, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, same, setState, ticks, wait, write } from "./support/cards.vibe"
+import { CardWorld, cardWorld, check, command, day, earning, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, same, saveCard, setState, ticks, wait, write } from "./support/cards.vibe"
 
 schema SourceRow { readonly source: string | null }
-
-const root = "/api/v1/slopbot-cards"
-const terms = "2026-12-23"
-const webhookSecret = "whsec_pages"
-const operatorToken = "card-operator-token-0123456789abcdef"
-const maintainer = `${maintainerId}:mona`
-
-const session = Layer.succeed(Caller, {
-  current: () => effect {
-    const [githubId = "", login = ""] = ((try HttpServerRequest.HttpServerRequest).headers["x-member"] ?? "").split(":")
-    if (login === "") throw new Unauthenticated()
-    return { githubId, login, actorId: `github:${githubId}` }
-  },
-})
-
-type Mode = "off" | "record" | "test" | "live" | "missing"
-
-function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnswers = true) {
-  const stripe = stripeFake(() => world.world.clock.now(), mode !== "test")
-  const service = cardsWorker(Layer.mergeAll(Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, stripe.fetch)), world.world.clock.layer))
-  const env = {
-    SLOP_DB: world.database,
-    SLOP_NOTIFY: statusOf(202),
-    CARD_MODE: mode,
-    CARD_PILOT_REPOSITORIES: "",
-    CARD_RETURN_ORIGIN: "https://slop.cash",
-    STRIPE_API_KEY: "rk_live_abc",
-    STRIPE_WEBHOOK_SECRET: webhookSecret,
-  } satisfies { readonly SLOP_DB: D1Database; readonly [name: string]: unknown }
-  const cards = mode === "missing" ? undefined : bindingOf((request) => service.fetch(request, env, context))
-  const slopbot = worker({ services: () => Layer.mergeAll(world.services, session), routes: cardErrandRoutes })
-  const errands = cardErrands(slopbotAnswers ? bindingOf((request) => slopbot.fetch(request, {}, context)) : statusOf(500))
-  const site = worker({ services: () => Layer.mergeAll(world.services, session, cardServiceVia(cards), errands, valueQueueAccess(operatorToken)), routes: Layer.mergeAll(cardRoutes, cardOperatorRoutes) })
-
-  effect function sent(request: Request) {
-    return try orDie(tryPromise(async () => await answerOf(await site.fetch(request, {}, context))))
-  }
-  effect function ask(path: string, asked: Asked = {}) {
-    return try sent(siteRequest(`${root}${path}`, asked))
-  }
-  effect function notice(type: string, object: unknown) {
-    const body = JSON.stringify({ id: `evt_${type}`, type, livemode: true, data: { object } })
-    const header = signature(webhookSecret, Math.floor(world.world.clock.now() / 1000), body)
-    return try sent(stripeNotice(cardNoticePath, new TextEncoder().encode(body), header))
-  }
-  return { stripe, ask, notice, sent }
-}
-
-effect function siteWith(mode: Mode, slopbotAnswers = true) {
-  return siteOf(try CardWorld, mode, slopbotAnswers)
-}
-
-type Site = ReturnType<typeof siteOf>
 
 effect function saveOnStripe(site: Site, member: string, repo: CardRepo, number: number, fingerprint: string) {
   const started = try site.ask("/start", { method: "POST", member, body: { repository: repo.path, number, termsVersion: terms } })
@@ -144,7 +82,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same([refusedStart.status, refusedStart.body.error], [409, "card_not_asked"])
     const member = `${id}:anna`
     const mine = try site.ask(page, { member })
-    try same([mine.body.status, mine.body.repository, mine.body.cardSaved, mine.body.lastTry, mine.body.termsVersion, mine.body.amountMinor], ["ready", "ada/author", false, null, terms, 200])
+    try same([mine.body.status, mine.body.repository, mine.body.cardSaved, mine.body.lastTry, mine.body.termsVersion, mine.body.amountMinor], ["ready", "ada/author", false, null, terms, 500])
     const stale = try site.ask("/start", { method: "POST", member, body: { repository: repo.path, number, termsVersion: "2020-01-01" } })
     try same([stale.status, stale.body.error], [409, "card_terms_changed"])
     const finished = try saveOnStripe(site, member, repo, number, "fp-anna")
@@ -159,6 +97,152 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const card = try site.ask("/card", { member })
     try same([(card.body.card as { state: string }).state, card.body.refund, card.body.charges, card.body.notices], ["active", "none", [], []])
     try same((try site.sent(stripeNotice(cardNoticePath, new Uint8Array(256 * 1024 + 1), "t=1"))).status, 413)
+  }))
+
+  it.effect(`the merge record counts the last 20 decided pull requests that needed a card (spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const site = try siteWith("live")
+    const repo = try newRepo("counted")
+    try earning(repo)
+    const id = try newUser("rosa")
+    const number = try newPull(repo, "rosa", "Undecided")
+    try check(repo, number)
+    const seen = (member: string) => Effect.map(site.ask(`/pulls/ada/counted/${number}`, { member }), ({ body }) => [body.shared, body.record])
+    const at = (days: number) => new Date(world.clock.now() - days * day).toISOString()
+    const decided = effect (pull: number, daysAgo: number, made: { readonly merged?: boolean; readonly outcome?: string; readonly mode?: string; readonly comment?: number | null; readonly closed?: boolean }) => {
+      const { merged = false, outcome: mark, mode = "live", comment = pull, closed = true } = made
+      const time = `'${at(daysAgo)}'`
+      try write(`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode, amount_minor, merged_at) VALUES (${repo.repositoryId}, ${pull}, 9, 'someone', '${at(99)}', '${at(98)}', ${comment}, 'settled', '${mode}', 500, ${merged ? time : "NULL"})`)
+      if (mark !== undefined) try write(`INSERT INTO card_rejections (repository_id, pull_number, author_id, closed_by_id, closed_at, due_at, confirmed_at, outcome) VALUES (${repo.repositoryId}, ${pull}, 9, 501, ${closed ? time : "NULL"}, ${closed ? time : "NULL"}, ${mark === "confirmed" ? time : "NULL"}, '${mark}')`)
+    }
+    const others: ReadonlyArray<Parameters<typeof decided>[2]> = [
+      { merged: true, mode: "test" }, { outcome: "confirmed", mode: "record", comment: null }, { merged: true, comment: null },
+      { outcome: "reopened" }, { outcome: "unclear" }, { outcome: "expired" }, { outcome: "waived", closed: false }, {},
+    ]
+    for (const [index, made] of others.entries()) try decided(100_000 + index, 1, made)
+    for (let count = 0; count < 4; count++) try decided(200_000 + count, 30 - count, { merged: true, outcome: "landed" })
+    try same(try seen(`${id}:rosa`), [true, null])
+    try decided(200_004, 26, { outcome: "waived" })
+    try same(try seen(`${id}:rosa`), [true, { merged: 4, decided: 5 }])
+    const marks = ["pending", "confirmed", "waived", "confirmed", "pending", "waived"]
+    for (const [index, mark] of marks.entries()) try decided(300_000 + index, 3 + index, { outcome: mark })
+    for (let count = 0; count < 14; count++) try decided(150_000 + count, 9 + count, { merged: true, ...(count === 0 ? { outcome: "waived" } : {}) })
+    try same(try seen(`${id}:rosa`), [true, { merged: 14, decided: 20 }])
+    try same(try seen(maintainer), [false, null])
+  }))
+
+  it.effect(`a card saved under the earlier terms is asked, noticed and charged $2, also once it is replaced (spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/slopbot/cardPages.md, "A person with a saved card can replace it without removing it first")`, () => inWorld(effect {
+    const site = try siteWith("live")
+    for (const replaced of [false, true]) {
+      const author = `otto-${replaced}`
+      const repo = try newRepo(`earlier-${replaced}`)
+      try earning(repo)
+      const id = try newUser(author)
+      const member = `${id}:${author}`
+      const first = try newPull(repo, author, "Asked before the card")
+      try check(repo, first)
+      try site.notice("checkout.session.completed", try saveOnStripe(site, member, repo, first, `fp-${author}`))
+      try write(`UPDATE card_holders SET terms_version = '${oldTermsVersion}' WHERE github_id = ${id}`)
+      const number = try newPull(repo, author, "Asked with the earlier card")
+      try same(try check(repo, number), "card:carded")
+      try same((try onGithub(repo, number)).comments[0]?.endsWith("yours is saved. You pay nothing if it's merged. If it's rejected, you pay $2."), true)
+      try same(try read(`SELECT pull_number, amount_minor, share_told FROM card_asks WHERE repository_id = ${repo.repositoryId} ORDER BY pull_number`), [{ pull_number: first, amount_minor: 500, share_told: 1 }, { pull_number: number, amount_minor: 200, share_told: 0 }])
+      const page = Effect.map(site.ask(`/pulls/${repo.path}/${number}`, { member }), ({ body }) => [body.cardSaved, body.amountMinor, body.shared])
+      try same(try page, [true, 200, false])
+      if (replaced) {
+        try site.notice("checkout.session.completed", try saveOnStripe(site, member, repo, number, `fp-new-${author}`))
+        try same([try read(`SELECT terms_version FROM card_holders WHERE github_id = ${id}`), try page], [[{ terms_version: terms }], [true, 200, false]])
+        const later = try newPull(repo, author, "Asked with the new card")
+        try check(repo, later)
+        try same((try onGithub(repo, later)).comments[0]?.endsWith("you pay $5. The project gets part of that."), true)
+      }
+      try wait(hour)
+      try setState(repo, number, "mona", "closed")
+      try same(try check(repo, number, maintainerId), "card:notice")
+      try same((try onGithub(repo, number)).comments.some((text) => text.includes("The $2 charge will be made on")), true)
+      const settings = Effect.map(site.ask("/card", { member }), ({ body }) => [body.notices, body.charges].map((list) => (list as ReadonlyArray<{ pullNumber: number; amountMinor: number }>).map(({ pullNumber, amountMinor }) => [pullNumber, amountMinor])))
+      try same(try settings, [[[number, 200]], []])
+      try wait(3 * day)
+      try same([(try ticks()).filter((step) => step === "card:confirmed"), try outcome(repo, number)], [["card:confirmed"], "confirmed"])
+      try site.charge()
+      try same([try settings, try read(`SELECT count(*) AS n FROM card_shares WHERE repository_id = ${repo.repositoryId} AND state = 'waiting'`)], [[[], [[number, 200]]], [{ n: 0 }]])
+    }
+  }))
+
+  it.effect(`work that landed another way counts as merged (spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const site = try siteWith("live")
+    const repo = try newRepo("landing")
+    const opened = effect (author: string) => {
+      const id = try newUser(author)
+      try saveCard(id)
+      const number = try newPull(repo, author, `Change by ${author}`)
+      try same(try check(repo, number), "card:carded")
+      return { id, number }
+    }
+    const closed = effect (author: string, landed: boolean) => {
+      const { number } = try opened(author)
+      if (landed) world.hub.commit(repo, author, `Change by ${author}`)
+      try setState(repo, number, "mona", "closed")
+      try same(try check(repo, number, maintainerId), landed ? "card:landed" : "card:notice")
+      return number
+    }
+    try closed("lars", true)
+    try closed("luca", false)
+    try closed("lucy", false)
+    const late = try closed("lola", false)
+    const { number: merged } = try opened("livia")
+    world.hub.merge(repo, merged)
+    try same(try check(repo, merged), "card:merged")
+    const mergedAt = effect { return (try read(`SELECT merged_at FROM card_asks WHERE repository_id = ${repo.repositoryId} AND pull_number = ${merged}`))[0]?.merged_at }
+    const first = try mergedAt
+    try same(typeof first, "string")
+    const { id, number } = try opened("lena-two")
+    const record = Effect.map(site.ask(`/pulls/ada/landing/${number}`, { member: `${id}:lena-two` }), ({ body }) => [body.shared, body.record])
+    try same(try record, [false, { merged: 2, decided: 5 }])
+    try wait(day)
+    try setState(repo, late, "mona", "open")
+    world.hub.merge(repo, late)
+    try same([try check(repo, late), try check(repo, merged)], ["card:merged", "card:merged"])
+    try same([try record, try mergedAt], [[false, { merged: 3, decided: 5 }], first])
+  }))
+
+  it.effect(`a merge counts only when its contributor had saved a card by then (spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const site = try siteWith("live")
+    const repo = try newRepo("cardless")
+    const merged = effect (author: string, saved: "before" | "between" | "after" | "removed" | "waived") => {
+      const id = try newUser(author)
+      if (saved === "before" || saved === "removed" || saved === "waived") try saveCard(id)
+      const number = try newPull(repo, author, `Change by ${author}`)
+      try check(repo, number)
+      if (saved === "between") try saveCard(id)
+      if (saved === "removed") {
+        try write(`UPDATE card_holders SET state = 'removed' WHERE github_id = ${id}`)
+        try same(try check(repo, number), "card:asked-again")
+      }
+      if (saved === "waived") try same(try command(repo, number, { id: maintainerId, login: "mona" }, "/slopbot waive"), "card:waived")
+      world.hub.merge(repo, number)
+      try same(try check(repo, number), "card:merged")
+      if (saved === "after") {
+        try saveCard(id)
+        try write(`UPDATE card_holders SET agreed_at = '${new Date(world.clock.now() + hour).toISOString()}' WHERE github_id = ${id}`)
+        try same(try check(repo, number), "card:merged")
+      }
+    }
+    try merged("cora", "after")
+    try merged("cato", "removed")
+    try merged("cleo", "before")
+    try merged("cyra", "before")
+    try merged("carl", "between")
+    try merged("cuno", "waived")
+    const id = try newUser("cara")
+    const number = try newPull(repo, "cara", "Undecided")
+    try check(repo, number)
+    const record = Effect.map(site.ask(`/pulls/ada/cardless/${number}`, { member: `${id}:cara` }), ({ body }) => body.record)
+    try same(try record, null)
+    try merged("cole", "before")
+    try same(try record, { merged: 5, decided: 5 })
   }))
 
   it.effect('A pull request nobody asked about, a missing one and an unknown repository read the same (spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now")', () => inWorld(effect {
@@ -187,8 +271,10 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const site = try siteWith("live")
     const { repo, id, number, member } = try inNotice("settings", "sue", site)
     const waiting = try site.ask("/card", { member })
-    const [notice] = waiting.body.notices as ReadonlyArray<{ repository: string; pullNumber: number; chargesAfter: string }>
-    try same([notice?.repository, notice?.pullNumber, typeof notice?.chargesAfter], [repo.path, number, "string"])
+    const [notice] = waiting.body.notices as ReadonlyArray<{ repository: string; pullNumber: number; amountMinor: number; chargesAfter: string }>
+    try same([notice?.repository, notice?.pullNumber, notice?.amountMinor, typeof notice?.chargesAfter], [repo.path, number, 500, "string"])
+    try write(`UPDATE card_asks SET amount_minor = 200 WHERE repository_id = ${repo.repositoryId}`)
+    try same(((try site.ask("/card", { member })).body.notices as ReadonlyArray<{ amountMinor: number }>)[0]?.amountMinor, 200)
     const at = new Date((try CardWorld).world.clock.now()).toISOString()
     try write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (${repo.repositoryId}, ${number}, ${id}, 200, 'live', 'pi_9', 'paid', '${at}', '${at}')`)
     try write(`UPDATE card_rejections SET outcome = 'confirmed', confirmed_at = '${at}' WHERE repository_id = ${repo.repositoryId}`)
@@ -222,7 +308,9 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try outcome(repo, number), "pending")
     const seen = try site.ask(path, { member: maintainer })
     const [pull] = seen.body.pulls as ReadonlyArray<Record<string, unknown>>
-    try same([seen.body.enabled, seen.body.testMode, pull?.number, pull?.login, pull?.shown, pull?.mayWaive], [true, false, number, "seth", "InNotice", true])
+    try same([seen.body.enabled, seen.body.testMode, pull?.number, pull?.login, pull?.shown, pull?.mayWaive, pull?.amountMinor], [true, false, number, "seth", "InNotice", true, 500])
+    try write(`UPDATE card_asks SET amount_minor = 200 WHERE repository_id = ${repo.repositoryId}`)
+    try same(((try site.ask(path, { member: maintainer })).body.pulls as ReadonlyArray<Record<string, unknown>>)[0]?.amountMinor, 200)
     try same((try site.ask("/repositories?repository=ada/absent", { member: maintainer })).body.error, "repository_not_found")
     try same((try site.ask("/repositories?repository=nonsense", { member: maintainer })).body.error, "invalid_repository")
     const off = try site.ask("/repositories", { method: "PUT", member: maintainer, body: { repository: repo.path, enabled: false } })
@@ -249,7 +337,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const [pull] = second.body.pulls as ReadonlyArray<Record<string, unknown>>
     try same([second.body.told, pull?.shown, pull?.mayWaive], [true, "ChargeWaived", false])
     try same(try drained(), ["card:waived"])
-    try same((try onGithub(repo, number)).comments.some((text) => text.includes("A maintainer waived the $2")), true)
+    try same((try onGithub(repo, number)).comments.some((text) => text.includes("A maintainer waived the $5")), true)
     try wait(4 * day)
     try same(try ticks(), [])
     try same((try site.ask("/repositories/waive", { ...asked, body: { repository: repo.path, number: 4040 } })).status, 404)
@@ -269,7 +357,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const [person] = trusted.body.trusted as ReadonlyArray<Record<string, unknown>>
     try same([person?.githubId, person?.login, trusted.body.told, try outcome(repo, number)], [id, "tim", true, "waived"])
     try drained()
-    try same((try onGithub(repo, number)).comments.some((text) => text.includes("A maintainer waived the $2")), true)
+    try same((try onGithub(repo, number)).comments.some((text) => text.includes("A maintainer waived the $5")), true)
     const quiet = try newUser("quietone")
     const standing = try newPull(repo, "quietone", "Waiting for a card")
     try same(try check(repo, standing), "card:asked")
@@ -307,12 +395,12 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
 
   it.effect('An operator with the key reads card totals that name no contributor, and nobody else can see the route (spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub")', () => inWorld(effect {
     const site = try siteWith("live")
-    const id = try newUser("counted")
+    const id = try newUser("unnamed-person")
     const repo = try newRepo("counted-repo")
     try write(`INSERT OR REPLACE INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at, source) VALUES (${repo.repositoryId}, 1, 'acme', 'widgets', 1, '2026-12-01T00:00:00.000Z', 1, '2026-12-01T00:00:00.000Z', 'x-slopbot')`)
     try write(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state) VALUES (${id}, 'cus_secret', 'pm_secret', 'fp_secret', 0, 'v1', 'a', 'active')`)
     for (const pull of [901, 902]) {
-      try write(`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, state, mode) VALUES (${repo.repositoryId}, ${pull}, ${id}, 'counted', '2026-12-02T10:00:00.000Z', '2026-12-03T10:00:00.000Z', 'settled', 'live')`)
+      try write(`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, state, mode) VALUES (${repo.repositoryId}, ${pull}, ${id}, 'unnamed-person', '2026-12-02T10:00:00.000Z', '2026-12-03T10:00:00.000Z', 'settled', 'live')`)
       try write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, state, created_at, updated_at) VALUES (${repo.repositoryId}, ${pull}, ${id}, 200, 'live', 'paid', '2026-12-05T10:00:00.000Z', '2026-12-05T10:00:00.000Z')`)
     }
     const get = (token?: string, method = "GET") => site.sent(operatorRequest(CARD_TOTALS_PATH, undefined, token, method))
@@ -323,6 +411,6 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(mine(body.repositories), [{ repository: "acme/widgets", enabled: 1, enabledSince: "2026-12-01T00:00:00.000Z", source: "x-slopbot" }])
     try same(mine(body.asks), [{ day: "2026-12-02", repository: "acme/widgets", mode: "live", state: "settled", count: 2 }])
     try same(mine(body.charges), [{ day: "2026-12-05", repository: "acme/widgets", mode: "live", state: "paid", count: 2, amountMinor: 400 }])
-    try same(JSON.stringify(body).includes("counted") || JSON.stringify(body).includes("_secret"), false)
+    try same(JSON.stringify(body).includes("unnamed-person") || JSON.stringify(body).includes("_secret"), false)
   }))
 })

@@ -54,18 +54,34 @@ effect function membershipStatus(path: string) {
   return status
 }
 
-effect function collaboratorMaintainer(repositoryId: number, actor: Author) {
-  const permission = try absentOn404((try GitHub).json(`/repositories/${repositoryId}/collaborators/${encodeURIComponent(actor.login)}/permission`, PermissionRead))
-  if (permission === undefined) return false
-  if (permission.user?.id !== actor.id) return false
+effect function permissionRead(repositoryId: number, actor: Author) {
+  return try absentOn404((try GitHub).json(`/repositories/${repositoryId}/collaborators/${encodeURIComponent(actor.login)}/permission`, PermissionRead))
+}
+
+function maintains(permission: typeof PermissionRead.Type | undefined, actor: Author) {
+  if (permission?.user?.id !== actor.id) return false
   return permission.permission === "admin" || permission.permission === "maintain" || permission.permission === "write"
 }
 
-effect function lookedUpExemption(repositoryId: number, owner: Account, author: Author) {
-  if (try collaboratorMaintainer(repositoryId, author)) return "Exempt" satisfies Exemption
+effect function collaboratorMaintainer(repositoryId: number, actor: Author) {
+  return maintains(try permissionRead(repositoryId, actor), actor)
+}
+
+effect function membershipExemption(owner: Account, author: Author) {
   if (owner.type !== "Organization") return "NotExempt" satisfies Exemption
   const status = try membershipStatus(`/orgs/${encodeURIComponent(owner.login)}/members/${encodeURIComponent(author.login)}`)
   return (status === 204 ? "Exempt" : status === 404 ? "NotExempt" : "ExemptionUnknown") satisfies Exemption
+}
+
+effect function lookedUpExemption(repositoryId: number, owner: Account, author: Author) {
+  return try collaboratorMaintainer(repositoryId, author) ? "Exempt" satisfies Exemption : try membershipExemption(owner, author)
+}
+
+export effect function namedExemptionRead(repositoryId: number, owner: Account, author: Author) {
+  if (author.id === owner.id) return "Exempt" satisfies Exemption
+  const permission = try permissionRead(repositoryId, author)
+  if (permission !== undefined && permission.user?.id !== author.id) return "ExemptionUnknown" satisfies Exemption
+  return maintains(permission, author) ? "Exempt" satisfies Exemption : try membershipExemption(owner, author)
 }
 
 export effect function exemptionRead(repositoryId: number, owner: Account, author: Author) {

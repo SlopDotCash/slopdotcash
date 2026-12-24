@@ -4,7 +4,17 @@ import { dispatchCardChecks } from "../src/cards/dispatch.vibe"
 import { handleCard } from "../src/cards/gate.vibe"
 import { cardModeOf } from "../src/cards/mode.vibe"
 import { readCardRepository, setTrusted, turnOffCards, turnOnCards } from "../src/cards/repositories.vibe"
-import { CardWorld, actor, ask, cardWorld, carded, check, code, command, day, hour, inWorld, maintainerId, minute, needed, newPull, newRepo, newUser, onGithub, outcome, projectRepoId, read, rejected, same, saveCard, saved, setState, tables, ticks, wait, write } from "./support/cards.vibe"
+import { CardWorld, actor, ask, cardWorld, carded, check, code, command, day, earning, hour, inWorld, maintainerId, minute, needed, newPull, newRepo, newUser, onGithub, outcome, projectRepoId, read, rejected, same, saveCard, saved, setState, tables, ticks, wait, write } from "./support/cards.vibe"
+import type { CardRepo } from "./support/cardWorld.ts"
+
+effect function firstPull(repo: CardRepo, author: string) {
+  try newUser(author)
+  return try newPull(repo, author, `Change by ${author}`)
+}
+
+effect function askSaid(repo: CardRepo, number: number) {
+  return (try read(`SELECT amount_minor, share_told FROM card_asks WHERE repository_id = ${repo.repositoryId} AND pull_number = ${number}`))[0]
+}
 
 layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect(`The ask is one comment and one label, and repeated events post nothing more (spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person")`, () => inWorld(effect {
@@ -12,10 +22,104 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try newUser("nina")
     const number = try newPull(repo, "nina", "Fix the parser")
     try same(try check(repo, number), "card:asked")
-    const text = `<!-- slopbot:card -->\nThanks for the pull request. This project asks new contributors to save a card before a maintainer reviews their work. You pay nothing if it's merged. If it's rejected, you pay $2. [Save a card](https://slop.cash/slopbot/card/ada/asks/${number}). You have 24 hours. You can come back later.`
+    const text = `<!-- slopbot:card -->\nThanks for the pull request. This project asks new contributors to save a card before a maintainer reviews their work. You pay nothing if it's merged. If it's rejected, you pay $5. [Save a card](https://slop.cash/slopbot/card/ada/asks/${number}). You have 24 hours. You can come back later.`
     try same(try onGithub(repo, number), { state: "open", labels: [needed], comments: [text] })
     try same([try check(repo, number), try check(repo, number)], ["card:open", "card:open"])
     try same((try onGithub(repo, number)).comments, [text])
+  }))
+
+  it.effect(`the comment names the price, and the share only where the project earns (spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const plain = "You pay nothing if it's merged. If it's rejected, you pay $5."
+    const shared = `${plain} The project gets part of that.`
+    const repo = try newRepo("sharing")
+    try earning(repo)
+    const asked = try firstPull(repo, "sasha")
+    try same(try check(repo, asked), "card:asked")
+    try same((try onGithub(repo, asked)).comments, [`<!-- slopbot:card -->\nThanks for the pull request. This project asks new contributors to save a card before a maintainer reviews their work. ${shared} [Save a card](https://slop.cash/slopbot/card/ada/sharing/${asked}). You have 24 hours. You can come back later.`])
+    try same([try askSaid(repo, asked), world.hub.readsOf(new RegExp(`/repositories/${repo.repositoryId}/pulls\\?state=closed`, "u"))], [{ amount_minor: 500, share_told: 1 }, 0])
+    const id = try newUser("sven")
+    try saveCard(id)
+    const pulls: number[] = []
+    for (let count = 0; count < 6; count++) {
+      pulls.push(try newPull(repo, "sven", `Change ${count}`))
+      try check(repo, pulls[count] ?? 0)
+    }
+    const [first = 0, sixth = 0] = [pulls[0], pulls[5]]
+    try same((try onGithub(repo, first)).comments, [`<!-- slopbot:card -->\nThanks for the pull request. This project asks new contributors to save a card before a maintainer reviews their work, and yours is saved. ${shared}`])
+    try same([(try onGithub(repo, sixth)).comments[0]?.includes("The project gets part"), try askSaid(repo, sixth)], [false, { amount_minor: 500, share_told: 0 }])
+    const unread = try newRepo("unshared")
+    world.hub.fail(`/repositories/${unread.repositoryId}/pulls?state=closed`, 404, 1)
+    const untold = try firstPull(unread, "sonja")
+    try same(try check(unread, untold), "card:asked")
+    try same([(try onGithub(unread, untold)).comments[0]?.includes(`${plain} [Save a card]`), try askSaid(unread, untold)], [true, { amount_minor: 500, share_told: 0 }])
+    const stuck = try newRepo("stuck")
+    try write(`CREATE TRIGGER stuck_earnings BEFORE INSERT ON card_earnings WHEN NEW.repository_id = ${stuck.repositoryId} BEGIN SELECT RAISE(ABORT, 'overloaded'); END`)
+    const held = try firstPull(stuck, "stina")
+    try same([try check(stuck, held), try askSaid(stuck, held)], ["card:asked", { amount_minor: 500, share_told: 0 }])
+    world.mode = "CardRecord"
+    const silent = try firstPull(repo, "silas")
+    try same([try check(repo, silent), try askSaid(repo, silent)], ["card:recorded", { amount_minor: 500, share_told: 0 }])
+  }))
+
+  it.effect(`a retried ask whose label failed says and stores the same thing, whatever the project earns by then (spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const said = "If it's rejected, you pay $5."
+    for (const [name, earnsAtFirst, holder] of [["stops", true, false], ["starts", false, false], ["stops-saved", true, true], ["starts-saved", false, true]] as const) {
+      const repo = try newRepo(name)
+      try earning(repo)
+      const stop = write(`UPDATE card_earnings SET opted_in_by = NULL, opted_in_at = NULL, terms_version = NULL WHERE repository_id = ${repo.repositoryId}`)
+      if (!earnsAtFirst) try stop
+      const id = try newUser(`retry-${name}`)
+      if (holder) try saveCard(id)
+      const number = try newPull(repo, `retry-${name}`, "Asked twice")
+      world.hub.fail(new RegExp(`/issues/${number}/labels$`, "u"), 500, 1)
+      const answer: string = check(repo, number) catch (error) => error._tag
+      try same(answer.startsWith("card:"), false)
+      const seen = effect {
+        const { comments } = try onGithub(repo, number)
+        return [comments.length, comments[0]?.includes(said), comments[0]?.includes("The project gets part of that."), try askSaid(repo, number)]
+      }
+      try same(try seen, [1, true, earnsAtFirst, undefined])
+      if (earnsAtFirst) try stop
+      else try earning(repo)
+      try same(try check(repo, number), holder ? "card:carded" : "card:asked")
+      try same(try seen, [1, true, !earnsAtFirst, { amount_minor: 500, share_told: earnsAtFirst ? 0 : 1 }])
+    }
+  }))
+
+  it.effect(`an ask keeps the price and the share it was written with (spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns")`, () => inWorld(effect {
+    const repo = try newRepo("keeping")
+    const id = try newUser("odile")
+    const old = try newPull(repo, "odile", "Asked at the old price")
+    try check(repo, old)
+    try write(`UPDATE card_asks SET amount_minor = 200 WHERE repository_id = ${repo.repositoryId} AND pull_number = ${old}`)
+    try earning(repo)
+    const told = try firstPull(repo, "tova")
+    try check(repo, told)
+    try write(`UPDATE card_earnings SET opted_in_by = NULL, opted_in_at = NULL, terms_version = NULL WHERE repository_id = ${repo.repositoryId}`)
+    const oldTerms = "You pay nothing if it's merged. If it's rejected, you pay $2."
+    const toldTerms = "You pay nothing if it's merged. If it's rejected, you pay $5. The project gets part of that."
+    const seen = effect {
+      const [before, after] = try.all [onGithub(repo, old), onGithub(repo, told)]
+      return [before.comments[0]?.endsWith(oldTerms), after.comments[0]?.endsWith(toldTerms)]
+    }
+    try wait(day)
+    try same([try ticks(), try seen], [["card:closed", "card:closed"], [true, true]])
+    try saveCard(id)
+    try saveCard((try read(`SELECT author_id FROM card_asks WHERE repository_id = ${repo.repositoryId} AND pull_number = ${told}`))[0]?.author_id as number)
+    try same([try ticks(), try seen], [["card:carded", "card:carded"], [true, true]])
+    try write(`UPDATE card_holders SET state = 'removed' WHERE github_id = ${id}`)
+    try same(try ticks(), ["card:asked-again"])
+    try same((try onGithub(repo, old)).comments[0]?.includes(`${oldTerms} [Save a card]`), true)
+    try write(`UPDATE card_holders SET state = 'active' WHERE github_id = ${id}`)
+    try same(try ticks(), ["card:carded"])
+    try setState(repo, old, "mona", "closed")
+    try same(try check(repo, old, maintainerId), "card:notice")
+    try same((try onGithub(repo, old)).comments.filter((body) => body.includes("The $2 charge will be made on")).length, 1)
+    try same(try command(repo, old, { id: maintainerId, login: "mona" }, "/slopbot waive"), "card:waived")
+    try same((try onGithub(repo, old)).comments.filter((body) => body.includes("A maintainer waived the $2 for this pull request.")).length, 2)
+    try same([try askSaid(repo, old), try askSaid(repo, told)], [{ amount_minor: 200, share_told: 0 }, { amount_minor: 500, share_told: 1 }])
   }))
 
   it.effect(`Bots, writers, trusted accounts, people with a merged pull request, drafts and older pull requests are not asked, and neither is anyone GitHub cannot place (spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person")`, () => inWorld(effect {
@@ -122,7 +226,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const { world } = try CardWorld
     const due = new Date(world.clock.now() + 3 * day)
     try same(notices.length, 1)
-    try same(notices[0]?.includes(`The $2 charge will be made on ${due.getUTCDate()} January 2027. A maintainer can waive it by commenting \`/slopbot waive\``), true)
+    try same(notices[0]?.includes(`The $5 charge will be made on ${due.getUTCDate()} January 2027. A maintainer can waive it by commenting \`/slopbot waive\``), true)
     try same(try check(repo, number, maintainerId), "card:waiting")
     try wait(3 * day - minute)
     try same(try ticks(), [])
