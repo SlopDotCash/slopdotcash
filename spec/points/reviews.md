@@ -276,6 +276,30 @@ pure def lawAssessedPoolIsKept(largestAssessed: int): bool =
   largestAssessed >= 10 implies reviewPoolSize(largestAssessed) == largestAssessed
 ```
 
+### Reviews of a merge sized from what it landed share a pool of that size
+
+A [landed size](./scoringPolicy.md) says what a merge is worth and nothing
+about its reviews, so no review gets a verdict of its own. Each review that
+passes the substance test and every other exclusion in this file takes the
+lowest band, as it does while a merge awaits its assessment, and the pool is
+capped by the merge's landed size. The first qualifying reviewer therefore
+receives 10 Points whatever the size, a medium merge pays up to three
+reviewers 10 each, and a large one or more pays up to five. A merge with no
+landed size yet has the standard pool, so only its first reviewer is paid,
+and a later size adds the others without changing the first (operator
+decision, 23 December 2026).
+
+```quint
+pure def landedReviewBand(content: ReviewContent): int = if (emptyReview(content)) 0 else provisionalReviewBand
+pure def landedPool(sized: bool, points: int): int = if (sized) reviewPoolSize(points) else provisionalReviewSize
+pure def lawLandedBandIsLowest(content: ReviewContent): bool =
+  landedReviewBand(content) == 0 or landedReviewBand(content) == 10
+pure def lawEmptyReviewOfASizedMergeEarnsNothing(content: ReviewContent): bool =
+  emptyReview(content) implies landedReviewBand(content) == 0
+pure def lawUnsizedMergeHasTheStandardPool(points: int): bool = landedPool(false, points) == 10
+pure def lawLandedPoolIsNeverUnsized(points: int): bool = landedPool(true, points) >= 10
+```
+
 ### At most five reviews of one author earn credit per reviewer, project and month
 
 A reviewer earns credit for at most five reviews of the same author's pull

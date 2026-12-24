@@ -46,6 +46,7 @@ schema SearchPullRequest {
   readonly baseRefName: string
   readonly baseRefOid: string
   readonly headRefOid: string
+  readonly mergeCommit?: { readonly oid: string } | null
   readonly commits?: OutcomeCommitConnection
 }
 
@@ -83,6 +84,7 @@ export effect function pullRequestOutcome(node: SearchPullRequest, path: string)
     ...(node.lastEditedAt === undefined ? {} : { lastEditedAt: node.lastEditedAt }),
     mergedAt: node.mergedAt,
     headRefOid: try commitSha(node.headRefOid, `${path}.headRefOid`),
+    ...(node.mergeCommit === undefined || node.mergeCommit === null ? {} : { mergeCommitOid: try commitSha(node.mergeCommit.oid, `${path}.mergeCommit.oid`) }),
     author: try actorOf(node.author, `${path}.author`),
     additions: node.additions,
     deletions: node.deletions,

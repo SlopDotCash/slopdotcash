@@ -1,0 +1,139 @@
+// spec/slopbot/landedSize.md, "Story: Size a merge from what landed"
+import { assert, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import type { Fetcher } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { gitText, systemGit } from "@repo/platform/git"
+import { outboundVia } from "@repo/platform/http"
+import { type ProviderAnswer, providerFake } from "@repo/platform/testing/providers"
+import { sizeLandedCommand } from "../src/programs/sizeLanded.vibe"
+import type { LandedChange, LandedSize } from "../src/value/landed/types.vibe"
+
+type Handled = Parameters<ReturnType<typeof providerFake>["handler"]>[0]
+
+const identity = { GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.com" }
+const repository = "o/r"
+
+function code(name: string, count: number) {
+  return Array.from({ length: count }, (_, line) => `export const ${name}${line} = ${line}`).join("\n") + "\n"
+}
+
+function verdict(tier: string): ProviderAnswer {
+  return { text: JSON.stringify({ outcome: "A feature.", counterfactual: "It would be missing.", complexity: "Ordinary.", verification: "None shown.", weaknesses: "None.", tier, rationale: "It adds a working feature." }) }
+}
+
+effect function repositoryAt(root: string) {
+  const fs = try FileSystem.FileSystem
+  const work = `${root}/work`
+  try fs.makeDirectory(work, { recursive: true })
+  const git = (...args: ReadonlyArray<string>) => Effect.map(gitText({ args: ["-C", work, ...args], env: identity, limit: 1024 * 1024, seconds: 30 }, `git ${args[0] ?? ""} failed`), (text) => text.trim())
+  const commit = (files: Readonly<Record<string, string>>, message: string) => effect {
+    for (const [name, text] of Object.entries(files)) try fs.writeFileString(`${work}/${name}`, text)
+    try git("add", "-A")
+    try git("commit", "-q", "-m", message)
+    return try git("rev-parse", "HEAD")
+  }
+  const merge = (branch: string, message: string) => effect {
+    const head = try git("rev-parse", branch)
+    try git("merge", "-q", "--no-ff", "-m", message, branch)
+    const [sha = "", ...parents] = (try git("rev-list", "--parents", "-n1", "HEAD")).split(" ")
+    return { head, merge: sha, parents }
+  }
+  try git("init", "-q", "-b", "main")
+  try commit({ "readme.ts": "export {}\n" }, "start")
+  return { git, commit, merge }
+}
+
+interface Row { readonly number: number; readonly head: string; readonly merge: string; readonly parents: ReadonlyArray<string>; readonly lines: number; readonly commits: number }
+
+function wanted(row: Row, day: number) {
+  return { id: `PR_${row.number}`, repository, url: `https://github.com/${repository}/pull/${row.number}`, title: `Change ${row.number}`, body: "", author: "someone", branch: "main", mergedAt: `2027-01-0${day}T00:00:00.000Z`, ...row }
+}
+
+effect function history(root: string) {
+  const { git, commit, merge } = try repositoryAt(root)
+  try git("checkout", "-q", "-b", "plain")
+  try commit({ "plain.ts": code("plain", 400), "pnpm-lock.yaml": code("lock", 900), "logo.bin": "\u0000\u0001\u0002" }, "plain")
+  try git("checkout", "-q", "main")
+  const plain = { number: 1, lines: 1300, commits: 1, ...(try merge("plain", "Merge pull request #1")) }
+  try git("checkout", "-q", "-b", "small")
+  try commit({ "small.ts": code("small", 40), "package-lock.json": code("lock", 5000) }, "small")
+  try git("checkout", "-q", "main")
+  const small = { number: 2, lines: 5040, commits: 1, ...(try merge("small", "Merge pull request #2")) }
+  try git("checkout", "-q", "-b", "feature")
+  try commit({ "own.ts": code("own", 350), "shared.ts": code("mine", 10) }, "own work")
+  try git("checkout", "-q", "-b", "inner")
+  try commit({ "inner.ts": code("inner", 700), "shared.ts": code("mine", 10) + code("inner", 500) }, "inner work")
+  try git("checkout", "-q", "feature")
+  const inner = { number: 3, lines: 1200, commits: 1, ...(try merge("inner", "Merge pull request #3")) }
+  try git("checkout", "-q", "main")
+  const outer = { number: 4, lines: 1560, commits: 3, ...(try merge("feature", "Merge pull request #4")) }
+  try git("checkout", "-q", "-b", "release", `${outer.merge}^1`)
+  const promotion = { number: 5, lines: 1560, commits: 4, ...(try merge("main", "Merge pull request #5")) }
+  try git("checkout", "-q", "-b", "twice", "main")
+  try commit({ "twice.ts": code("twice", 420) }, "twice")
+  try git("checkout", "-q", "main")
+  try git("merge", "-q", "--squash", "twice")
+  try git("commit", "-q", "-m", "Merge #6: landed by hand")
+  const twice = { number: 6, lines: 420, commits: 1, ...(try merge("twice", "Merge pull request #6")) }
+  try git("checkout", "-q", "-b", "scripts")
+  try commit({ "notes.ipynb": code("note", 1200) }, "notebook")
+  try git("checkout", "-q", "main")
+  const notebook = { number: 7, lines: 1200, commits: 1, ...(try merge("scripts", "Merge pull request #7")) }
+  return [plain, small, inner, outer, promotion, twice, notebook]
+}
+
+it.live('A merge is read as what it added, without generated files or work an earlier merge landed, and always ends sized, standard with a reason, or waiting (spec/slopbot/landedSize.md, "Every merge ends sized, at the standard size for a stated reason, or waiting for another try")', () => effect {
+  provide NodeServices.layer, systemGit {
+    try scoped(effect {
+      const fs = try FileSystem.FileSystem
+      const root = try fs.makeTempDirectoryScoped()
+      const fake = providerFake({ holdMs: 10 })
+      const network: Fetcher = { fetch: (sent) => fake.handler(sent as unknown as Handled) as unknown as ReturnType<Fetcher["fetch"]> }
+      const env = ConfigProvider.layer(ConfigProvider.fromEnvRecord({ SURPLUS_API_KEY: "surplus-test-credential" }))
+      const command = (...args: ReadonlyArray<string>) => effect {
+        provide env, webCrypto, outboundVia(network) {
+          try sizeLandedCommand(args)
+        }
+      }
+      const rows = try history(root)
+      try fs.makeDirectory(`${root}/copies/o`, { recursive: true })
+      try fs.rename(`${root}/work/.git`, `${root}/copies/o/r.git`)
+      const listed = rows.map((row, index) => JSON.stringify(wanted(row, index + 1))).join("\n")
+      try fs.writeFileString(`${root}/merges.jsonl`, listed)
+      try fs.writeFileString(`${root}/accepted.jsonl`, rows.map((row, index) => JSON.stringify({ repository, number: row.number, merge: row.merge, parents: row.parents, mergedAt: `2027-01-0${index + 1}T00:00:00.000Z` })).join("\n"))
+      try command("read", `${root}/merges.jsonl`, `${root}/accepted.jsonl`, `${root}/copies`, `${root}/changes`)
+      const changeOf = (number: number) => Effect.flatMap(fs.readFileString(`${root}/changes/PR_${number}.json`), (text) => Effect.try(() => JSON.parse(text) as LandedChange))
+      const changes = try Effect.forEach([1, 2, 3, 4, 5, 6, 7], changeOf)
+      const answer = (number: number, replies: ReadonlyArray<ProviderAnswer>) => effect {
+        const only = `${root}/only-${number}`
+        try fs.makeDirectory(only, { recursive: true })
+        try fs.copyFile(`${root}/changes/PR_${number}.json`, `${only}/PR_${number}.json`)
+        for (const reply of replies) try Effect.try(() => fake.reply(() => true, reply))
+        try command("size", only, `${root}/results.jsonl`)
+      }
+      try answer(1, [verdict("unresolved"), verdict("unresolved")])
+      try answer(1, [verdict("unresolved"), verdict("large")])
+      try answer(1, [])
+      try answer(2, [])
+      try answer(4, [{ failure: "unavailable" }, { failure: "unavailable" }, verdict("medium")])
+      try answer(5, [])
+      const results = (try fs.readFileString(`${root}/results.jsonl`)).trim().split("\n")
+      const sizes = try Effect.forEach(results, (line) => Effect.try(() => JSON.parse(line) as LandedSize))
+      const fourth = changes[3]
+      try Effect.try(() => assert.deepStrictEqual({
+        read: changes.map((change) => [change.carried, change.landedLines, change.sourceLines]),
+        omitted: changes[0]?.files.map((file) => [file.path, file.omitted ?? "read"]),
+        fourth: fourth?.files.map((file) => [file.path, file.additions]).sort(),
+        sizes: sizes.map((size) => [size.number, size.outcome, size.size]),
+        calls: fake.calls.length,
+      }, {
+        read: [[0, 1300, 400], [0, 5040, 40], [0, 1200, 1200], [1, 360, 360], [2, 0, 0], [0, 420, 420], [0, 1200, 1200]],
+        omitted: [["logo.bin", "binary"], ["plain.ts", "read"], ["pnpm-lock.yaml", "lock file"]],
+        fourth: [["own.ts", 350], ["shared.ts", 10]],
+        sizes: [[1, "retry", ""], [1, "sized", "large"], [2, "standard", "standard"], [4, "sized", "medium"], [5, "standard", "standard"]],
+        calls: 7,
+      }))
+    })
+  }
+}, 60_000)

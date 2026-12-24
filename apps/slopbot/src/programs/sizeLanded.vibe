@@ -1,0 +1,100 @@
+// spec/slopbot/landedDaily.md, "Story: Size new merges with nobody involved"; spec/slopbot/landedSize.md, "Story: Size a merge from what landed"
+import { systemGit } from "@repo/platform/git"
+import { providers } from "@repo/platform/providers"
+import { sizeNewMerges } from "../value/landed/daily.vibe"
+import { readLanded } from "../value/landed/read.vibe"
+import { sizeOfLanded } from "../value/landed/size.vibe"
+import { AcceptedMerge, LandedChange, LandedSize, MergeToSize } from "../value/landed/types.vibe"
+
+error LandedRefused { message: string }
+
+const usage = "usage: size-landed read <merges.jsonl> <accepted.jsonl> <copies directory> <output directory> | size-landed size <changes directory> <results.jsonl> | size-landed daily <list.json> <copies directory> <sizes directory>"
+const readers = 6
+const sizers = 8
+const refusalLimit = 5
+
+function rows(text: string) {
+  return text.split("\n").filter((line) => line.trim() !== "")
+}
+
+effect function read(merges: string, accepted: string, copies: string, output: string) {
+  const fs = try FileSystem.FileSystem
+  const wanted = try Effect.forEach(rows(try fs.readFileString(merges)), (line) => Schema.decodeUnknownEffect(Schema.fromJsonString(MergeToSize))(line))
+  const known = new Map<string, Map<string, AcceptedMerge>>()
+  for (const line of rows(try fs.readFileString(accepted))) {
+    const row = try Schema.decodeUnknownEffect(Schema.fromJsonString(AcceptedMerge))(line)
+    const found = known.get(row.repository) ?? new Map<string, AcceptedMerge>()
+    found.set(row.merge, row)
+    known.set(row.repository, found)
+  }
+  try fs.makeDirectory(output, { recursive: true })
+  try Effect.forEach(wanted, (merge) => effect {
+    const target = `${output}/${merge.id}.json`
+    if (try fs.exists(target)) return
+    const change = readLanded(`${copies}/${merge.repository}.git`, merge, known.get(merge.repository) ?? new Map<string, AcceptedMerge>()) catch effect (failure) => {
+      try Console.log(JSON.stringify({ repository: merge.repository, number: merge.number, unread: failure.reason }))
+      return undefined
+    }
+    if (change === undefined) return
+    try fs.writeFileString(`${target}.part`, JSON.stringify(change))
+    try fs.rename(`${target}.part`, target)
+  }, { concurrency: readers, discard: true })
+}
+
+effect function surplusKey() {
+  const key = Option.getOrUndefined(try Config.option(Config.Redacted("SURPLUS_API_KEY")))
+  if (key === undefined || Redacted.value(key).trim() === "") throw new LandedRefused({ message: "sizing landed merges needs SURPLUS_API_KEY" })
+  return key
+}
+
+function models(apiKey: Redacted.Redacted<string>) {
+  return providers({ surplus: { apiKey }, timeoutMs: 240_000, maxReplyBytes: 1024 * 1024 })
+}
+
+effect function dollarLimit(name: string) {
+  const dollars = Number((try Config.withDefault(Config.String(name), "")).trim() || Number.NaN)
+  if (!Number.isFinite(dollars) || dollars < 0) throw new LandedRefused({ message: `${name} must be a spending limit in US dollars` })
+  return Math.round(dollars * 1_000_000)
+}
+
+effect function daily(list: string, copies: string, directory: string) {
+  const limits = { dayMicroUsd: try dollarLimit("SLOP_LANDED_DAILY_USD"), monthMicroUsd: try dollarLimit("SLOP_LANDED_MONTHLY_USD") }
+  provide models(try surplusKey()), systemGit {
+    const report = try sizeNewMerges(list, copies, directory, limits)
+    try Console.log(JSON.stringify(report))
+  }
+}
+
+effect function size(changes: string, results: string) {
+  const key = try surplusKey()
+  const fs = try FileSystem.FileSystem
+  const done = new Set<string>()
+  if (try fs.exists(results)) for (const line of rows(try fs.readFileString(results))) {
+    const row = try Schema.decodeUnknownEffect(Schema.fromJsonString(LandedSize))(line)
+    if (row.outcome !== "retry") done.add(row.id)
+  }
+  let refusals = 0
+  const names = (try fs.readDirectory(changes)).filter((name) => name.endsWith(".json") && !done.has(name.slice(0, -5)))
+  provide models(key) {
+    try Effect.forEach(names, (name) => effect {
+      const change = try Schema.decodeUnknownEffect(Schema.fromJsonString(LandedChange))(try fs.readFileString(`${changes}/${name}`))
+      const sized = try sizeOfLanded(change)
+      try fs.writeFileString(results, `${JSON.stringify(sized)}\n`, { flag: "a" })
+      refusals = sized.outcome === "retry" && sized.failures.some((failure) => /HTTP 40[0-3]$/u.test(failure)) ? refusals + 1 : 0
+      if (refusals >= refusalLimit) throw new LandedRefused({ message: `the model service refused ${refusals} merges in a row; check the account's credit, then run again to size the rest` })
+      try Console.log(JSON.stringify({ repository: sized.repository, number: sized.number, outcome: sized.outcome, size: sized.size, parts: sized.parts }))
+    }, { concurrency: sizers, discard: true })
+  }
+}
+
+export effect function sizeLandedCommand(args: ReadonlyArray<string>) {
+  const [mode, first, second, third, fourth, ...rest] = args
+  if (mode === "read" && first !== undefined && second !== undefined && third !== undefined && fourth !== undefined && rest.length === 0) {
+    provide systemGit {
+      return try read(first, second, third, fourth)
+    }
+  }
+  if (mode === "size" && first !== undefined && second !== undefined && third === undefined) return try size(first, second)
+  if (mode === "daily" && first !== undefined && second !== undefined && third !== undefined && fourth === undefined) return try daily(first, second, third)
+  throw new LandedRefused({ message: usage })
+}

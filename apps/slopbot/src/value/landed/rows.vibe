@@ -1,0 +1,38 @@
+// spec/slopbot/landedSize.md, "A size is bound to its merge commit and a changed row is refused"; spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed"
+import { type LandedMergeSize, LandedSizes } from "@repo/points/collect"
+import { rowUsable } from "../../../gen/slopbot__landedSize.effect.vibe"
+import { LandedSize, landedSizeDigest } from "./types.vibe"
+
+export effect function readLandedSizes(path: string) {
+  const fs = try FileSystem.FileSystem
+  const text: string | undefined = fs.readFileString(path) catch () => undefined
+  if (text === undefined) return undefined
+  const rows = new Map<string, LandedMergeSize>()
+  let refused = 0
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") continue
+    const row: LandedSize | undefined = Schema.decodeUnknownEffect(Schema.fromJsonString(LandedSize))(line) catch () => undefined
+    const recomputed = row === undefined ? "" : try landedSizeDigest(row)
+    if (row === undefined || row.digest !== recomputed) {
+      refused += 1
+      continue
+    }
+    if (!rowUsable({ merge: row.merge, digest: row.digest, recomputed, waiting: row.outcome === "retry" }, row.merge)) continue
+    rows.set(row.id, row)
+  }
+  return { rows, refused }
+}
+
+effect function loadedSizes(path: string) {
+  const read = try readLandedSizes(path)
+  if (read === undefined) try Console.error("[slop.cash] landed sizes: the results file could not be read, so merges from January 2027 stay at the standard size this run")
+  else try Console.error(`[slop.cash] landed sizes: ${read.rows.size} read, ${read.refused} refused`)
+  return read?.rows ?? new Map<string, LandedMergeSize>()
+}
+
+export effect function landedSizesLayer(path: string) {
+  if (path === "") return Layer.succeed(LandedSizes, { rows: () => Effect.succeed(undefined) })
+  const services = try Effect.context<FileSystem.FileSystem | Experimental.Crypto.Crypto>()
+  const once = try Effect.cached(Effect.provide(loadedSizes(path), services))
+  return Layer.succeed(LandedSizes, { rows: () => once })
+}

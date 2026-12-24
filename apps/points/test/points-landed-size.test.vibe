@@ -1,0 +1,193 @@
+// spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed"; spec/points/reviews.md, "Reviews of a merge sized from what it landed share a pool of that size"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, describe, it } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { settableClock } from "@repo/platform/testing/clock"
+import { systemGit } from "@repo/platform/git"
+import { github } from "@repo/platform/github"
+import { outboundVia } from "@repo/platform/http"
+import { type ValueCensus, ValueInputs } from "@repo/ports/points"
+import type { LeaderboardSnapshot } from "../src/client/snapshot/schema.vibe"
+import { validatePublishable } from "../src/client/snapshot/validate.vibe"
+import { collectSnapshot } from "../src/collect/run/pipeline.vibe"
+import { graphqlClient } from "../src/ingestion/graphql.vibe"
+import { readSnapshots, repositoriesOf } from "../src/journal/build.vibe"
+import { openStore } from "../src/journal/ledger.vibe"
+import { applySnapshots } from "../src/journal/snapshot.vibe"
+import { journalText } from "../src/kernels/records/canonical.ts"
+import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
+import { type LandedMergeSize, LandedSizes } from "../src/score/assemble/landed.vibe"
+import { acceptedReviewHistoryJson, repositoryRegistry, served, withoutTraces } from "./support/catchup3-e1/world.ts"
+import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
+import { type Seeded, day, repository, seeded } from "./support/u5/github.ts"
+
+const rule = 'spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed"'
+const reviewRule = 'spec/points/reviews.md, "Reviews of a merge sized from what it landed share a pool of that size"'
+const missing = { status: "missing", history: [], latestDigest: null, implementationActorNodeIds: [] }
+const landing = "a".repeat(40)
+const landedDigest = "d".repeat(64)
+const reviewers = ["rowan", "sasha", "teddy", "umber", "vesna", "willa"]
+const january = Date.UTC(2027, 0, 12, 12, 0, 0)
+const december = Date.UTC(2026, 11, 30, 12, 0, 0)
+
+interface Case {
+  readonly mergedAt: number
+  readonly rows?: "off" | ReadonlyArray<Partial<LandedMergeSize>>
+  readonly githubSize?: boolean
+}
+
+function row(mergedAt: number, world: Seeded, change: Partial<LandedMergeSize>): LandedMergeSize {
+  return {
+    id: world.ids.stacked, number: world.pulls.stacked, head: world.commits.linus, merge: landing, mergedAt: new Date(mergedAt).toISOString(),
+    outcome: "sized", size: "large", reason: "It adds a whole new workflow.", rubric: "slop-landed-size:v1", model: "fixture", sizedAt: new Date(mergedAt + 3_600_000).toISOString(), digest: landedDigest,
+    ...change,
+  }
+}
+
+effect function prepared(mergedAt: number) {
+  return try Effect.try(() => {
+    const world = seeded()
+    const pulls = world.fake.world
+    const at = new Date(mergedAt).toISOString()
+    const landed = pulls.addCommit(repository, { branch: "main", author: "linus", files: { "src/landed.ts": "landed\n" } })
+    Object.assign(pulls.pull(repository, world.pulls.stacked), { mergedAt: at, closedAt: at, updatedAt: at, mergeCommit: landed })
+    for (const [index, login] of reviewers.entries()) {
+      pulls.addUser({ id: 200 + index, login })
+      pulls.addReview(repository, world.pulls.stacked, { author: login, state: "APPROVED", body: `Checked the new workflow against failure path ${index + 1}.`, submittedAt: new Date(mergedAt - (reviewers.length - index) * 60_000).toISOString() })
+    }
+    return { world, landed }
+  })
+}
+
+effect function githubDecision(world: Seeded, mergedAt: number) {
+  const pull = try Effect.try(() => world.fake.world.pull(repository, world.pulls.stacked))
+  const record = {
+    pullRequestNodeId: world.ids.stacked, repository, headSha: pull.headSha, occurredAt: new Date(mergedAt).toISOString(),
+    rubricVersion: "slop-value-2026-11-01", model: { reported: "fixture" },
+    assessment: { tier: "exceptional", rationale: "Sized from GitHub.", reviews: pull.reviews.map((review) => ({ sourceId: review.nodeId, tier: "none", finding: "", outcome: "" })) },
+  }
+  const recordJson = JSON.stringify(record)
+  const digest = try sha256Hex(recordJson)
+  return { status: "assessed", history: [{ sequence: 1, record_digest: digest, record_json: recordJson, recorded_at: new Date(mergedAt + 3_600_000).toISOString() }], latestDigest: digest, record }
+}
+
+effect function scored({ mergedAt, rows = [], githubSize = false }: Case) {
+  const { world, landed } = try prepared(mergedAt)
+  const given = rows === "off" ? undefined : new Map(rows.map((change) => [world.ids.stacked, row(mergedAt, world, { merge: landed, ...change })] as const))
+  const outbound = outboundVia(withoutTraces(served(world).fetcher))
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world), settableClock(mergedAt + 3 * day).layer) {
+    const decision = githubSize ? try githubDecision(world, mergedAt) : missing
+    return try scoped(effect {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectoryScoped()
+      try fs.makeDirectory(`${directory}/data`, { recursive: true })
+      try fs.writeFileString(`${directory}/data/accepted-review-history.json`, acceptedReviewHistoryJson)
+      const registry = repositoryRegistry(world)
+      try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(registry))
+      const services = Layer.mergeAll(
+        outbound,
+        Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), outbound),
+        Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot" }), outbound),
+        Layer.succeed(ValueInputs, {
+          load: (census: ValueCensus) => effect {
+            return { valueDecisions: census.value.map((outcome) => ({ sourceId: outcome.id, decision: outcome.id === world.ids.stacked ? decision : missing })), jointValueDecisions: [], valueActors: [], retainedCommitCredits: [], attributionHolds: [], heldWorkUnits: [] }
+          },
+        }),
+        Layer.provide(snapshotAssembly, Layer.succeed(LandedSizes, { rows: () => Effect.succeed(given) })),
+      )
+      const output = `${directory}/leaderboard.json`
+      provide services {
+        try collectSnapshot({ registryPath: `${directory}/registry.json`, cutoffMs: mergedAt + 2 * day, dataRoot: directory, output })
+      }
+      const text = try fs.readFileString(output)
+      const snapshot = try Effect.try(() => JSON.parse(text) as LeaderboardSnapshot)
+      try validatePublishable(snapshot, registry, mergedAt + 3 * day)
+      const events = snapshot.ledger.filter((event) => event.source.id === world.ids.stacked || event.actor.login !== "linus" && reviewers.includes(event.actor.login))
+      const merge = events.filter((event) => event.category === "merged-pull-request")
+      const coverage = snapshot.valueAssessmentCoverage?.find((entry) => entry.pullRequestId === world.ids.stacked)
+      return {
+        snapshot, text, registry, source: world.ids.stacked,
+        merge: merge.reduce((total, event) => total + (event.scoreThirds ?? event.points * 3), 0),
+        from: [...new Set(merge.map((event) => event.scoreDecisionSourceId ?? null))],
+        reviews: events.filter((event) => reviewers.includes(event.actor.login)).map((event) => event.scoreThirds ?? event.points * 3),
+        coverage: coverage?.status,
+      }
+    })
+  }
+}
+
+effect function facts(given: Case) {
+  const { merge, from, reviews, coverage } = try scored(given)
+  return { merge, from, reviews, coverage }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+const waiting = { merge: 1, from: [null], reviews: [1], coverage: "missing" }
+const fromLanding = `value:${landedDigest}`
+
+describe(`A January merge is sized from what it landed (${rule})`, () => {
+  it.live("each size pays its Points once, a standard answer pays 10, and a size read from GitHub is not added", () => effect {
+    const [large, medium, standard, both] = try Effect.all([
+      facts({ mergedAt: january, rows: [{}] }),
+      facts({ mergedAt: january, rows: [{ size: "medium" }] }),
+      facts({ mergedAt: january, rows: [{ outcome: "standard", size: "standard" }] }),
+      facts({ mergedAt: january, rows: [{}], githubSize: true }),
+    ], { concurrency: 4 })
+    try same({ large: [large.merge, large.from, large.coverage], medium: medium.merge, standard: [standard.merge, standard.from, standard.coverage], both: [both.merge, both.from] }, {
+      large: [9, [fromLanding], "assessed"], medium: 3, standard: [1, [fromLanding], "assessed"], both: [9, [fromLanding]],
+    })
+  })
+
+  it.live("a missing, waiting or mismatched row pays the standard 10 and leaves the merge open for a size, even when Slopbot sized it from GitHub", () => effect {
+    const found = try Effect.all([
+      facts({ mergedAt: january, rows: [] }),
+      facts({ mergedAt: january, rows: [], githubSize: true }),
+      facts({ mergedAt: january, rows: [{ outcome: "retry", size: "" }] }),
+      facts({ mergedAt: january, rows: [{ merge: "b".repeat(40) }] }),
+      facts({ mergedAt: january, rows: [{ head: "b".repeat(40) }] }),
+    ], { concurrency: 5 })
+    try same(found, [waiting, waiting, waiting, waiting, waiting])
+  })
+
+  it.live("December merges and a run with the switch off are scored byte for byte as before", () => effect {
+    const [off, on, januaryOff] = try Effect.all([
+      scored({ mergedAt: december, rows: "off", githubSize: true }),
+      scored({ mergedAt: december, rows: [{ size: "medium" }], githubSize: true }),
+      scored({ mergedAt: january, rows: "off", githubSize: true }),
+    ], { concurrency: 3 })
+    const ledger = (run: typeof off) => JSON.stringify([run.snapshot.ledger, run.snapshot.valueAssessmentCoverage, run.snapshot.leaders])
+    try same({ unchanged: ledger(on) === ledger(off), december: off.merge, january: januaryOff.merge, landed: januaryOff.from.includes(fromLanding) }, { unchanged: true, december: 45, january: 45, landed: false })
+  })
+
+  it.live("a size that arrives later replaces the recorded 10 Points, and a later run without the results file or with the switch off keeps the recorded size", () => effect {
+    const [before, after, off] = try Effect.all([scored({ mergedAt: january, rows: [] }), scored({ mergedAt: january, rows: [{}] }), scored({ mergedAt: january, rows: "off" })], { concurrency: 3 })
+    const recordedAt = new Date(january + 3 * day).toISOString()
+    const opening = `${journalText({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: new Date(january - 30 * day).toISOString(), coverage: [], revisions: [] })}\n`
+    const totals = (runs: ReadonlyArray<typeof before>) => effect {
+      const store = try openStore(opening, null, [])
+      for (const { text, registry } of runs) try applySnapshots(store, repositoriesOf(registry, {}), try readSnapshots([text], registry), recordedAt)
+      const latest = new Map(store.revisions.map((revision) => [revision.award.key, revision.award] as const))
+      return [...latest.values()].filter((award) => award.sourceId === before.source).map((award) => [award.category, award.amount])
+    }
+    provide webCrypto {
+    const journal = [try totals([before]), try totals([before, after])]
+    const direct = try totals([after])
+    const kept = [try totals([after, before]), try totals([after, off])]
+    try same({ journal, direct, kept }, { journal: [[["merged-pull-request", 10]], [["merged-pull-request", 90]]], direct: [["merged-pull-request", 90]], kept: [[["merged-pull-request", 90]], [["merged-pull-request", 90]]] })
+    }
+  })
+})
+
+describe(`Reviews of a merge sized from what it landed (${reviewRule})`, () => {
+  it.live("the first reviewer of a standard merge, three of a medium one and five of a large one earn 10 each", () => effect {
+    const [standard, medium, large] = try Effect.all([
+      facts({ mergedAt: january, rows: [{ outcome: "standard", size: "standard" }] }),
+      facts({ mergedAt: january, rows: [{ size: "medium" }] }),
+      facts({ mergedAt: january, rows: [{}] }),
+    ], { concurrency: 3 })
+    try same([standard.reviews, medium.reviews, large.reviews], [[1], [1, 1, 1], [1, 1, 1, 1, 1]])
+  })
+})

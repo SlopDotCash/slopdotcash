@@ -110,6 +110,20 @@ layer(Live, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     ])
   })
 
+  it.effect("A refusal keeps the service's own message, on one line, cut short and without anything like a key (spec/slopbot/landedDaily.md, \"Each run says whether sizing works, and why not in the service's own words\")", () => effect {
+    const refused = (message: unknown) => ({ raw: { status: 400, body: { type: "error", error: { type: "invalid_request_error", message } } } })
+    fake.reply((sent) => sent.model === "said", refused("Key inf_0123456789abcdef is out of credit.\n\tAdd credit."))
+    fake.reply((sent) => sent.model === "long-said", refused("no credit ".repeat(80)))
+    fake.reply((sent) => sent.model === "unsaid", refused({ hidden: true }))
+    const saidBy = (model: string) => effect {
+      const providers = try Provider
+      const failure: ProviderFailure | undefined = Effect.as(providers.complete(call("surplus-anthropic", model)), undefined) catch (error) => error
+      return failure?.said
+    }
+    const said = try Effect.forEach(["said", "long-said", "unsaid"], saidBy)
+    try same([said[0], said[1]?.length, said[2]], ["Key [removed] is out of credit. Add credit.", 300, undefined])
+  })
+
   it.effect('Malformed, oversized, timed-out, truncated and refused answers are never a reply (spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable")', () => effect {
     fake.reply((sent) => sent.model === "broken", { failure: "malformed" })
     fake.reply((sent) => sent.model === "huge", { failure: "tooLarge" })

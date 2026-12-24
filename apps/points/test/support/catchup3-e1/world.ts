@@ -60,3 +60,14 @@ export function served(world: Seeded): Served {
     fetcher: { fetch: (request) => (new URL(request.url).hostname === "api.github.com" ? github.fetch(request) : feeds.fetcher.fetch(request)) },
   };
 }
+
+/** @throws {never} */
+export function withoutTraces(fetcher: Fetcher): Fetcher {
+  const empty = new Map<string, object>([["/api/v1/trace-qualifications", { qualifications: [], nextCursor: null }], ["/api/v1/evaluation-pull-requests", { evaluations: [], nextCursor: null }]]);
+  return {
+    fetch: (request) => {
+      const answer = empty.get(new URL(request.url).pathname);
+      return answer === undefined ? fetcher.fetch(request) : Promise.resolve(Response.json(answer));
+    },
+  };
+}
