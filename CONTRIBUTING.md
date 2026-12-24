@@ -29,8 +29,39 @@ Everything is built on [the stack](AGENTS.md#the-stack): Node 26, pnpm, VibeLang
 
 Pull requests target `develop`.
 
-Open every pull request against `develop`, Slop's default
-branch. The proposed merge must fully implement and integrate the top-level
+### Before you open a pull request
+
+- Reproduce a defect in a supported flow or cite a requested outcome in the
+  [Slop specification](spec/index.md). Show the result and the checks below.
+  A missing test file, a coverage number or a hypothetical edge case alone
+  does not establish a defect.
+- Search for existing work first. Extend your open PR for the same outcome.
+  If 100 cases expose the same parsing bug, fix the shared parser and cover
+  those cases together. Keep unrelated work separate.
+- Count your open PRs in this repository, including drafts. **At 50, stop
+  opening PRs.** This applies to all outside contributors, regardless of
+  prior merges. Only repository owners, active members of the owning
+  organization and contributors with write, maintain or admin access are
+  exempt. The repository workflow closes only the new overflow PR, even
+  when submitted directly on GitHub. Consolidate related work in an existing
+  PR or ask a maintainer to reconsider in a comment on the closed PR.
+  The limit carries no Points debit and is separate from Slopbot.
+- Follow the current target branch and the [Slop contributor
+  workflow](https://slop.cash/contribute/SKILL.md) for automated Slop work.
+  Custom submission prompts, scheduled PR loops and parallel submissions
+  that bypass these checks are prohibited. Follow up on CI and feedback on
+  the same PR, or withdraw it if you cannot finish.
+
+Maintainers may close unsupported, duplicate, fragmented, over-limit or
+abandoned submissions. For an eligible, authenticated Slop submission, a
+confirmed spam finding can cost 30 Points and a clear violation of a
+quoted rule can cost 10 under the [penalty table](spec/slopbot/categories.md).
+A delay, volume or a closure alone costs no Points. To challenge a Slopbot finding,
+comment `/slopbot appeal` followed by the reason and supporting evidence.
+
+### Target and verification
+
+The proposed merge must fully implement and integrate the top-level
 stories and models in [spec/index.md](spec/index.md) and its linked specs.
 Match each change to the exact behavior defined by its owning stories, rules
 and models. Cite those headings in the pull request and verify the behavior

@@ -36,7 +36,10 @@ A qualification binds one closable category to a digest of the reviewed
 evidence set, the number of reviewed real cases and the number of reviewed
 counterexamples (each at least one), and the reviewer. Counts and elapsed
 time alone never qualify: the reviewed evidence digest and its reviewer are
-required. Label-only categories cannot be qualified for closure. Only the
+required. The default label for `out_of_scope` can be overridden only with
+its own qualification, the general production switch and the repository
+and author gates in [closure](./closure.md). The missing-evidence switch
+cannot activate it. Only the
 qualifier named by a recorded owner decision may record or revoke one, and
 until that decision exists nothing qualifies. A qualification can be
 revoked; the history keeps every record.
@@ -67,7 +70,7 @@ pure def reviewedEvidence(review: QualificationReview): bool =
 pure def qualified(a: Activation, category: F::Category): bool =
   a.qualifications.some(q => q.category == category and q.active)
 pure def canQualify(a: Activation, by: int, review: QualificationReview): bool =
-  a.qualifier > 0 and by == a.qualifier and F::permittedAction(review.category) == F::CloseAllowed and
+  a.qualifier > 0 and by == a.qualifier and F::canQualifyForClose(review.category) and
   reviewedEvidence(review) and not(qualified(a, review.category))
 pure def qualify(a: Activation, by: int, review: QualificationReview): Activation =
   { ...a, qualifications: a.qualifications.append({ category: review.category, evidenceDigest: review.evidenceDigest,
@@ -83,7 +86,7 @@ pure def lawCountsAloneNeverQualify(review: QualificationReview): bool =
 pure def lawCounterexamplesRequired(review: QualificationReview): bool =
   review.counterexamples <= 0 implies not(reviewedEvidence(review))
 pure def alwaysOnlyClosableQualified(a: Activation): bool = a.qualifications.every(q =>
-  F::permittedAction(q.category) == F::CloseAllowed and q.evidenceDigest != "" and q.reviewer > 0)
+  F::canQualifyForClose(q.category) and q.evidenceDigest != "" and q.reviewer > 0)
 pure def alwaysNothingQualifiedBeforeDecision(a: Activation): bool =
   a.qualifier == 0 implies a.qualifications.length() == 0 and a.verifierProfile == "" and not(a.enabled)
 pure def stepDecisionsPermanent(before: Activation, after: Activation): bool =
@@ -338,7 +341,7 @@ pure val reviewed: QualificationReview = { category: F::Spam, realCases: 12, cou
   evidenceDigest: "cases", reviewer: 202660855, elapsedDays: 3 }
 pure val reviewValues = Set(reviewed, { ...reviewed, category: F::LowQuality },
   { ...reviewed, evidenceDigest: "", realCases: 50, elapsedDays: 14 }, { ...reviewed, counterexamples: 0 },
-  { ...reviewed, category: F::OutOfScope })
+  { ...reviewed, category: F::OutOfScope }, { ...reviewed, category: F::NoFinding })
 pure val verifierValues = Set({ profileDigest: "profile", shadowRecorded: true, reviewer: 202660855 },
   { profileDigest: "profile", shadowRecorded: false, reviewer: 202660855 })
 pure val decisionValues = Set({ kind: QualifierNamed, reference: "decision-a", actor: 4 },

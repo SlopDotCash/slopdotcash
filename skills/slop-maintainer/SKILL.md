@@ -130,6 +130,19 @@ Use the manage page to publish an authorized change against that revision. On
 a conflict, reload and reconcile; never overwrite newer terms blindly. Preserve
 frozen periods, funded obligations, and existing closure consent.
 
+Keep the live target branch and registry in agreement on eligible outcomes,
+required evidence, rejected work and follow-up expectations. Tell authors to
+add related fixes to an existing PR, follow up on feedback or withdraw
+abandoned work. Prohibit custom submission prompts and scheduled PR loops.
+Publish any stricter limit. Slop's contributor skill stops before a 51st open
+PR by the same author in one repository, counting drafts. Verify the
+author's permanent GitHub ID and repository ownership, current write,
+maintain or admin access or active membership in the owning organization.
+Prior merges never raise the limit. Where the repository enforces it on
+GitHub, close only the new overflow PR. Explain how to consolidate
+related changes and ask a maintainer on that PR to reconsider. This
+action is separate from Slopbot and carries no Points debit.
+
 When appending a repository, follow the manage page's current authority and
 admission checks. Each repository needs its own clearance. Appending can pause
 the project and starts that repository's work in the next UTC month; never
@@ -142,6 +155,11 @@ checks. Use the project's advisory reviewer skill when relevant; a reviewer
 recommendation is not merge authority. For CI repair, start from the failing
 run and reproduce the relevant failure, then make and verify a scoped fix.
 Preserve unrelated work.
+
+Check scope, duplicates and related PRs before costly review. Cite the rule
+and evidence, point to the PR to update and explain how to appeal. Volume,
+elapsed time and model choice alone do not justify a spam finding or a
+Points debit. Preserve human decisions on bans and escalated disputes.
 
 File issues, post reviews or comments, merge, or release only within the user's
 authorization and repository policy. Only owners and maintainers may file
