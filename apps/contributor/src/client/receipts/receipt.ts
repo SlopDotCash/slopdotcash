@@ -229,9 +229,7 @@ function markerFromPublished(value: unknown): unknown {
     "client", "completedAt", "deviceKeyId", "devicePublicKey", "deviceSignature", "model",
     ...(hasPolicyAcknowledgement ? ["policyAcknowledgement"] : []),
     "projectId", "provider", "repositoryId", "runId", "schemaVersion", "signatureAlgorithm", "skillRevision", "skillSha256",
-    "startedAt", "trajectorySha256",
-    ...(hasTraceUpload ? ["traceUpload"] : []),
-    "usage",
+    "startedAt", "trajectorySha256", "traceUpload", "usage",
   ], "run receipt");
   const usage = value.usage;
   if (!isRecord(usage)) refuse("run receipt.usage must be an object");
