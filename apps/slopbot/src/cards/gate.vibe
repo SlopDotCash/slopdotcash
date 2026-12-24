@@ -54,6 +54,7 @@ import {
   askRow,
   askViewOf,
   cardRepository,
+  cardedAsksOf,
   chargeHeld,
   claimAsk,
   closeLater,
@@ -162,6 +163,17 @@ effect function rewriteNotice(session: Session, number: number, closedAt: string
   } catch effect (error) => {
     if (error._tag !== "GitHubRefused" && !historyTooLong(error)) throw error
     try Effect.logWarning("slopbot card notice could not be rewritten", { repository: target.pull.repositoryId, number, failure: error._tag })
+  }
+}
+
+effect function freeCarded(session: Session, number: number, commentId: number | null) {
+  const pull = { ...session.pull, number }
+  effect {
+    try removeGateOnlyLabel(pull, cardSavedLabel)
+    try writeMarkedComment({ pull, appUser: session.appUser, history: commentHistory }, cardMarker, commentId, takenBackText())
+  } catch effect (error) => {
+    if (error._tag !== "GitHubRefused" && !historyTooLong(error)) throw error
+    try Effect.logWarning("slopbot card comment could not be rewritten", { repository: pull.repositoryId, number, failure: error._tag })
   }
 }
 
@@ -565,9 +577,10 @@ effect function trusted(session: Session) {
   if (job.login === undefined || job.commentId === undefined) return "card:ignored"
   const account = try accountByLogin(job.login)
   if (account === undefined) return "card:no-such-account"
-  const notices = try noticesOf(pull.repositoryId, account.id)
+  const [notices, carded] = try.all [noticesOf(pull.repositoryId, account.id), cardedAsksOf(pull.repositoryId, account.id)]
   try trustAccount(pull.repositoryId, account, job.senderId, session.at)
   if (session.made) for (const notice of notices) try rewriteNotice(session, notice.pull_number, notice.closed_at, "unclear")
+  if (session.made) for (const ask of carded) try freeCarded(session, ask.pull_number, ask.comment_id)
   if (session.made) try writeMarkedComment(session, trustMarker(job.commentId), null, trustText(job.commentId, account.login))
   for (const number of try standingAsksOf(pull.repositoryId, account.id)) {
     try send(cardJob({ task: "check", deliveryId: `${job.deliveryId}:${number}`, installationId: pull.installationId, repositoryId: pull.repositoryId, owner: pull.owner, repo: pull.repo, number, senderId: job.senderId, senderLogin: job.senderLogin }))
