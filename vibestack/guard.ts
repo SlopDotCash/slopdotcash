@@ -164,6 +164,7 @@ export function segments(command: string, cwd: string): Segment[] {
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
   // null: unset or unexported in this line, so a child cp inherits no suffix and the process environment no longer applies.
   let exportedBackupSuffix: string | null | undefined;
+  let plainBackupSuffix: string | null | undefined;
   const subshells: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
@@ -182,12 +183,12 @@ export function segments(command: string, cwd: string): Segment[] {
     }
     const assignmentWords = words.length > 0 && words.every((raw) => /^[A-Za-z_]\w*=/.test(raw)) ? words : [];
     words = simple(words);
-    if (typeof exportedBackupSuffix === "string") {
+    for (const raw of assignmentWords) {
+      const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
+      if (!assigned) continue;
+      plainBackupSuffix = assigned[1] || null;
       // A plain reassignment of an exported variable keeps the export, so a later cp sees the new suffix.
-      for (const raw of assignmentWords) {
-        const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
-        if (assigned) exportedBackupSuffix = assigned[1] || null;
-      }
+      if (typeof exportedBackupSuffix === "string") exportedBackupSuffix = plainBackupSuffix;
     }
     if (words[0] === "export" || words[0] === "declare" || words[0] === "local" || words[0] === "typeset") {
       let unexport = false;
@@ -195,8 +196,10 @@ export function segments(command: string, cwd: string): Segment[] {
         if (/^-[A-Za-z]*n[A-Za-z]*$/.test(raw) || raw === "+x") { unexport = true; continue; }
         if (raw.startsWith("-") || raw.startsWith("+")) continue;
         const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
-        if (assigned) exportedBackupSuffix = unexport ? null : assigned[1] || null;
+        if (assigned) { exportedBackupSuffix = unexport ? null : assigned[1] || null; if (!unexport) plainBackupSuffix = exportedBackupSuffix; }
         else if (raw === "SIMPLE_BACKUP_SUFFIX" && unexport) exportedBackupSuffix = null;
+        // A bare `export NAME` exports the value a plain assignment earlier in the line set.
+        else if (raw === "SIMPLE_BACKUP_SUFFIX" && words[0] === "export" && plainBackupSuffix !== undefined) exportedBackupSuffix = plainBackupSuffix;
       }
     }
     if (words[0] === "unset") {
@@ -205,7 +208,7 @@ export function segments(command: string, cwd: string): Segment[] {
         if (raw === "--") continue;
         if (/^-[A-Za-z]*f[A-Za-z]*$/.test(raw)) { functions = true; continue; }
         if (raw.startsWith("-")) continue;
-        if (raw === "SIMPLE_BACKUP_SUFFIX" && !functions) exportedBackupSuffix = null;
+        if (raw === "SIMPLE_BACKUP_SUFFIX" && !functions) { exportedBackupSuffix = null; plainBackupSuffix = undefined; }
       }
     }
     if (words.length || writes.length) out.push({ words, dir, writes, backupSuffix });
@@ -396,7 +399,6 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
       let entries: fs.Dirent[];
       try { entries = fs.readdirSync(at, { withFileTypes: true }); } catch { return; }
       for (const entry of entries) {
-        if (found.length >= 5000) return;
         const here = rel ? `${rel}/${entry.name}` : entry.name;
         found.push(here);
         const child = path.join(at, entry.name);

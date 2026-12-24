@@ -132,6 +132,9 @@ describe("shellWrites copy and move destinations", () => {
     }
     // A plain reassignment of the exported variable is what a later cp inherits.
     expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; SIMPLE_BACKUP_SUFFIX=.old; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.old");
+    // A bare export after a plain assignment exports that assigned value.
+    expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
+    expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts~");
   });
 
   it("counts every file a recursive copy or moved directory writes", () => {
@@ -150,6 +153,16 @@ describe("shellWrites copy and move destinations", () => {
       expect(shellWrites("cp -r draft spec/", root)).toContain(path.join(root, "spec/draft/lock.json"));
       expect(shellWrites("cp --recursive -t spec draft", root)).toContain(path.join(root, "spec/draft/sub/a.ts"));
       expect(shellWrites("cp -rt spec draft/.", root)).toContain(path.join(root, "spec/lock.json"));
+      // A source tree past any enumeration cap still counts every destination:
+      // the protected file must not fall off the end of the walk.
+      fs.mkdirSync(path.join(root, "big"), { recursive: true });
+      fs.mkdirSync(path.join(root, ".git"), { recursive: true });
+      for (let i = 0; i < 5001; i++) fs.writeFileSync(path.join(root, "big", `f${i}.ts`), "x");
+      fs.writeFileSync(path.join(root, "big/lock.json"), "x");
+      const writes = shellWrites("cp -r big/. spec/", root);
+      expect(writes.length).toBeGreaterThan(5001);
+      expect(writes).toContain(path.join(root, "spec/lock.json"));
+      expect(decide({ tool: "Bash", command: "cp -r big/. spec/", cwd: root }).kind).toBe("deny");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
