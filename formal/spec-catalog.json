@@ -5089,7 +5089,7 @@
     },
     {
       "path": "spec/cards/charges.md",
-      "sha256": "1c2435b1982e3b3f3e2bbc157754b7add84fe198dac5b06eb0cde0206df6eb07",
+      "sha256": "d3697d260ca00c1b7a43072a37702bde5a6507d6c716b47f48f329d5673b3480",
       "module": "cards__charges",
       "stories": [
         {
@@ -5227,15 +5227,17 @@
             "refundSeconds",
             "goesBack",
             "refundsNow",
+            "countsAsFirst",
             "refundAnswer",
             "lawOnlyPaidMoneyGoesBack",
             "lawOnlyAStandingRejectionKeepsTheMoney",
+            "lawMoneyWeReturnAnywayIsNotTheFirst",
             "lawOneRequestAPerson"
           ]
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A refund that fails or waits a day is told to an administrator",
-          "line": 392,
+          "line": 398,
           "definitions": [
             "refundAlertSeconds",
             "refundPatience",
@@ -5245,7 +5247,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
-          "line": 413,
+          "line": 419,
           "definitions": [
             "Notice",
             "toleranceSeconds",
@@ -5269,7 +5271,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day",
-          "line": 472,
+          "line": 478,
           "definitions": [
             "compareSeconds",
             "stuckSeconds",
@@ -5282,7 +5284,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Samples cover each mode, answer and edge",
-          "line": 506,
+          "line": 512,
           "definitions": [
             "listedValues",
             "startBase",

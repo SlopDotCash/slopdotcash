@@ -1,7 +1,7 @@
 // spec/cards/charges.md, "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due"
 import { assert, describe, it } from "@effect/vitest"
 import type { D1Database } from "@repo/platform/bindings"
-import { claimBase, claimCents, claimsCharge } from "../gen/cards__charges.effect.vibe"
+import { type ChargeState, claimBase, claimCents, claimsCharge, countsAsFirst } from "../gen/cards__charges.effect.vibe"
 import { memoryDatabase, migrationSql } from "./support/host.ts"
 import { signature } from "./support/stripe.ts"
 import { type AskShape, type World, cardWorld, chargeRun, compareRun, day, hour, minute, oldTerms, terms, webhookSecret } from "./support/world.vibe"
@@ -658,6 +658,23 @@ describe('spec/cards/charges.md, "Waived and landed work is refunded whatever th
     assert.deepStrictEqual(try states(world), ["refunded", "paid", "paid"])
     world.clock.advance(60 * day)
     assert.deepStrictEqual(try world.cards.refund({ githubId: 12 }), { status: "too-late" })
+  })
+
+  it.effect("the first charge is exactly the one the rule counts", () => effect {
+    const states: Readonly<Record<string, ChargeState>> = { sending: "Sending", paid: "Paid", failed: "Failed", refunded: "Refunded", disputed: "Disputed" }
+    const world = cardWorld()
+    let person = 100
+    for (const [state, held] of Object.entries(states)) for (const returned of [false, true]) for (const inquiry of [false, true]) {
+      person += 1
+      try world.confirm(repo, person, person, { outcome: returned ? "waived" : "confirmed" })
+      const charged = (pull: number, at: string, stored: string, asked: string | null) => world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at, inquired_at) VALUES (?, ?, ?, 500, 'live', ?, ?, ?, ?, ?)", repo, pull, person, `pi_${pull}`, stored, at, at, asked)
+      try charged(person, "2027-01-11T08:00:00.000Z", state, inquiry ? "a" : null)
+      try charged(1_000 + person, "2027-01-11T09:00:00.000Z", "paid", null)
+      const answer = try world.cards.refund({ githubId: person })
+      const asked = (try world.all("SELECT pull_number AS p FROM card_refunds WHERE github_id = ?", person)).map((row) => row.p)
+      const expected: readonly [string, readonly unknown[]] = !countsAsFirst(held, returned, inquiry) ? ["recorded", [1_000 + person]] : held === "Paid" ? ["recorded", [person]] : ["none", []]
+      assert.deepStrictEqual<readonly [string, readonly unknown[]]>([answer.status, asked], expected, JSON.stringify({ state, returned, inquiry }))
+    }
   })
 })
 

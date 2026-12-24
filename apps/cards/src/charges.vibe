@@ -349,7 +349,7 @@ const refundStatuses: Readonly<Record<RefundAnswer, "recorded" | "none" | "too-l
 
 export effect function firstRefund(githubId: number, mode: PaidMode) {
   const asked = try first(Counted, sql`SELECT count(*) AS n FROM card_refunds WHERE github_id = ${githubId} AND mode = ${mode}`)
-  const charge = try first(ChargeRow, sql`SELECT ${columns} FROM card_charges WHERE github_id = ${githubId} AND mode = ${mode} AND state IN ('paid', 'refunded', 'disputed')
+  const charge = try first(ChargeRow, sql`SELECT ${columns} FROM card_charges WHERE github_id = ${githubId} AND mode = ${mode} AND state IN ('paid', 'refunded', 'disputed') AND (inquired_at IS NULL OR state = 'disputed')
     AND NOT EXISTS (SELECT 1 FROM card_rejections r WHERE r.repository_id = card_charges.repository_id AND r.pull_number = card_charges.pull_number AND r.outcome <> 'confirmed') ORDER BY created_at, repository_id, pull_number LIMIT 1`)
   const answer = refundAnswer(charge === undefined ? "Failed" : chargeStates[charge.state], charge === undefined ? 0 : secondsOf(charge.created_at), (asked?.n ?? 0) > 0, try nowSeconds())
   return { charge, answer, status: refundStatuses[answer] }

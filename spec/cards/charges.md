@@ -364,8 +364,10 @@ being sent. A bank's inquiry about a charge is refunded in the next run too,
 because that closes it. All of that holds after the gate was turned off, the repository went private
 or was removed, and the card was removed. A person may also ask once, within
 60 days, for their first charge back. Charges that go back anyway, because
-their rejection no longer stands, do not count as the first. The request is recorded in one statement
-and the next run sends it. Stripe refunds a payment in full only once, so a
+their rejection no longer stands or their bank opened an inquiry, do not count
+as the first. A disputed one whose rejection stands does, because the bank
+decides about it. The request is recorded in one statement and the next run
+sends it. Stripe refunds a payment in full only once, so a
 repeated refund changes nothing, and one that Stripe says is already refunded
 is recorded so. A disputed payment is not refunded, because the bank decides.
 
@@ -376,6 +378,8 @@ pure val refundSeconds = 5184000
 pure def goesBack(mark: G::RejectionMark): bool = mark != G::Confirmed
 pure def refundsNow(held: ChargeState, refundFailed: bool, returned: bool, inquired: bool, requested: bool): bool =
   held == Paid and not(refundFailed) and (returned or inquired or requested)
+pure def countsAsFirst(held: ChargeState, returned: bool, inquired: bool): bool =
+  Set(Paid, Refunded, Disputed).contains(held) and not(returned) and (held == Disputed or not(inquired))
 pure def refundAnswer(first: ChargeState, chargedAt: int, askedBefore: bool, now: int): RefundAnswer =
   if (askedBefore) AlreadyAsked
   else if (first != Paid) NoCharge
@@ -385,6 +389,8 @@ pure def lawOnlyPaidMoneyGoesBack(held: ChargeState, refundFailed: bool, returne
   refundsNow(held, refundFailed, returned, inquired, requested) implies held == Paid
 pure def lawOnlyAStandingRejectionKeepsTheMoney(mark: G::RejectionMark, inquired: bool, requested: bool): bool =
   mark != G::Confirmed implies refundsNow(Paid, false, goesBack(mark), inquired, requested)
+pure def lawMoneyWeReturnAnywayIsNotTheFirst(held: ChargeState, returned: bool, inquired: bool): bool =
+  (held != Disputed and (returned or inquired)) implies not(countsAsFirst(held, returned, inquired))
 pure def lawOneRequestAPerson(first: ChargeState, chargedAt: int, now: int): bool =
   refundAnswer(first, chargedAt, true, now) == AlreadyAsked
 ```

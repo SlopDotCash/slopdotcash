@@ -382,6 +382,26 @@ describe('spec/cards/charges.md, "Waived and landed work is refunded whatever th
     assert.deepStrictEqual(try states(world), ["refunded", "refunded"])
   })
 
+  it.effect("a charge that went back because its bank asked does not use up the first refund", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    try world.run(chargeRun)
+    const payment = try fromNullishOr(world.stripe.payments[0])
+    world.stripe.dispute(payment.id, "warning_needs_response")
+    assert.strictEqual(try world.notice("charge.dispute.created", { payment_intent: payment.id, status: "warning_needs_response" }), 200)
+    assert.deepStrictEqual(try world.cards.refund({ githubId: 11 }), { status: "none" })
+    world.clock.advance(hour)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try states(world), ["refunded"])
+    try world.ask(repo, 2, 11)
+    try world.confirm(repo, 2, 11)
+    try world.run(chargeRun)
+    assert.strictEqual((try world.cards.read({ githubId: 11 })).refund, "available")
+    assert.deepStrictEqual(try world.cards.refund({ githubId: 11 }), { status: "recorded" })
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try states(world), ["refunded", "refunded"])
+  })
+
   it.effect("a refund that fails after it looked done puts the money back in our books and is told", () => effect {
     const world = cardWorld()
     try rejected(world, 1, 11)
