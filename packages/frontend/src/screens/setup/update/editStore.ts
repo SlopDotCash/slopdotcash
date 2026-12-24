@@ -34,10 +34,14 @@ export function editStore(initial: string | null, saver: DraftSaver): EditStore 
     view = next;
     for (const listener of listeners) listener();
   };
+  let saves = 0;
   const save = (payload: string | null) => {
+    const sequence = ++saves;
     saved = payload;
     publish({ ...view, saving: true, saveFailed: false });
-    void Effect.runPromise(saver.save(payload)).then((shown: SaveView) => publish({ ...view, saving: shown.saving, saveFailed: shown.failed }));
+    void Effect.runPromise(saver.save(payload)).then((shown: SaveView) => {
+      if (sequence === saves) publish({ ...view, saving: shown.saving, saveFailed: shown.failed });
+    });
   };
   return {
     get: () => view,
