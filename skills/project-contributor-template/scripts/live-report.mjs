@@ -45,7 +45,6 @@ export const MISSION_READY_LABEL = "mission-ready";
 export const WANTED_LABEL = "slop-wanted";
 export const MAX_OPEN_ITEMS = 10_000;
 const AUTHOR_OPEN_LIMIT = 50;
-const REGULAR_MERGES = 10;
 // The repository-size bound protects discovery. This smaller work-epoch bound
 // is the liveness contract: one run has a finite frozen PR frontier and may
 // advance after that frontier is dispositioned even while new PRs arrive.
@@ -1525,6 +1524,14 @@ function submissionRead(endpoint, spawn) {
 function submissionExemption(repo, identity, spawn) {
   const { login, id } = identity;
   const [owner] = repo.split("/");
+  if (owner.toLowerCase() === login.toLowerCase()) {
+    const repository = submissionRead(`repos/${repo}`, spawn);
+    if (
+      repository?.owner?.id === id &&
+      typeof repository.full_name === "string" &&
+      repository.full_name.toLowerCase() === repo.toLowerCase()
+    ) return "team";
+  }
   const permission = submissionRead(
     `repos/${repo}/collaborators/${login}/permission`,
     spawn,
@@ -1540,26 +1547,7 @@ function submissionExemption(repo, identity, spawn) {
     typeof membership.organization?.login === "string" &&
     membership.organization.login.toLowerCase() === owner.toLowerCase()
   ) return "team";
-  const query = encodeURIComponent(`repo:${repo} is:pr is:merged author:${login}`);
-  const merges = submissionRead(`search/issues?q=${query}&per_page=${REGULAR_MERGES}`, spawn);
-  if (
-    merges?.incomplete_results !== false ||
-    !Number.isSafeInteger(merges.total_count) || merges.total_count < REGULAR_MERGES ||
-    !Array.isArray(merges.items) || merges.items.length !== REGULAR_MERGES
-  ) return null;
-  const verified = new Set();
-  for (const item of merges.items) {
-    if (
-      item?.user?.id !== id || item.state !== "closed" ||
-      !Number.isSafeInteger(item.number) || item.number <= 0 ||
-      typeof item.html_url !== "string" ||
-      item.html_url.toLowerCase() !== `https://github.com/${repo}/pull/${item.number}`.toLowerCase() ||
-      typeof item.pull_request?.merged_at !== "string" ||
-      !Number.isFinite(Date.parse(item.pull_request.merged_at))
-    ) return null;
-    verified.add(item.number);
-  }
-  return verified.size === REGULAR_MERGES ? "regular" : null;
+  return null;
 }
 
 function checkSubmission(repo, identity, spawn) {
@@ -4077,7 +4065,7 @@ export function main(args = process.argv.slice(2)) {
       process.stdout.write(`${JSON.stringify(result)}\n`);
       if (!result.canOpen) {
         process.stderr.write(
-          `[Slop] Stop. At least ${AUTHOR_OPEN_LIMIT} of your PRs are open in ${result.repository} and no exemption was verified. Update related work in place. Spam and confirmed project rule violations can cost Points.\n`,
+          `[Slop] Stop. At least ${AUTHOR_OPEN_LIMIT} of your PRs are open in ${result.repository} and no team access was verified. Prior merges do not raise the limit. Update related work in place. The count alone costs no Points.\n`,
         );
         process.exitCode = 2;
       }

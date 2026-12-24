@@ -50,13 +50,12 @@ No new fee is asked for skipped overflow. Existing fee obligations and
 prior decisions are untouched. A later delivery can qualify once the
 author consolidates or withdraws work. Security-only review is unchanged.
 
-Maintainers, team members and regular contributors are exempt from the
-open-PR limit. A regular has at least ten distinct merged pull requests
-by the same GitHub actor in the same repository. A search total alone
-cannot grant this exception. One verified merge still lifts only the
-separate daily review cap. Neither exception grants authority over
-closure, scoring or payment. All authors must consolidate related work
-and follow the repository's own submission and evidence rules.
+Only verified maintainers and team members are exempt from the open-PR
+limit. Regular contributors still count, even after ten or more merges.
+Slopbot skips overflow without searching for merge history. One verified
+merge lifts only the separate daily review cap. Neither exception grants
+authority over closure, scoring or payment. All authors must consolidate
+related work and follow the repository's submission and evidence rules.
 
 ```quint
 import repositoryScope as RS from "./repositoryScope"
@@ -67,18 +66,17 @@ type Exemption = Exempt | NotExempt | ExemptionUnknown
 type RouteInput = { install: I::Installation, visibility: RS::Visibility, registry: RS::RegistryObservation,
   repository: int, author: int, kind: ItemKind, issuesOn: bool, pullsOn: bool, open: bool, merged: bool,
   draft: bool, authorBot: bool, authorSelf: bool, humanReopenedThisRevision: bool, exemption: Exemption,
-  reviewExempt: bool, audience: Audience, marker: bool, participant: bool, closureEligible: bool, earlierOpenPulls: int, verifiedMerges: int }
+  reviewExempt: bool, audience: Audience, marker: bool, participant: bool, closureEligible: bool, earlierOpenPulls: int }
 type Route = SkipInstallation | SkipPrivate | SkipUnregistered | SkipIssuesOff | SkipPullsOff | SkipNotOpen
   | SkipDraft | SkipBotAuthor | SkipHumanReopened | SkipExempt | SkipAudience | SkipOpenPullCap | SkipAuthorCap
   | SecurityReviewOnly | AdvisoryReview | MayCloseReview
 pure def scopeOf(i: RouteInput): RS::Scope =
   if (i.registry.observedId == i.repository) RS::slopbotScope(i.registry) else RS::Unregistered
 pure val openPullLimit = 50
-pure val regularMergeCount = 10
 pure def countsOpenPulls(i: RouteInput): bool =
   scopeOf(i) == RS::Contributor and i.kind == PullItem and i.exemption != Exempt
 pure def overOpenPullLimit(i: RouteInput): bool =
-  countsOpenPulls(i) and i.earlierOpenPulls >= openPullLimit and i.verifiedMerges < regularMergeCount
+  countsOpenPulls(i) and i.earlierOpenPulls >= openPullLimit
 pure def route(i: RouteInput, a: AuthorSlots, key: int): Route =
   if (not(I::active(i.install))) SkipInstallation
   else if (i.visibility != RS::PublicRepo) SkipPrivate
@@ -117,9 +115,9 @@ pure def lawUnknownVisibilityIsNotReviewed(i: RouteInput, a: AuthorSlots): bool 
 pure def lawOtherRepositoryRegistrationIsUnregistered(i: RouteInput, a: AuthorSlots): bool =
   i.registry.observedId != i.repository implies not(reviews(route(i, a, 9)))
 pure def lawOpenPullLimitPrecedesReview(i: RouteInput, a: AuthorSlots): bool =
-  (countsOpenPulls(i) and i.verifiedMerges < regularMergeCount and i.earlierOpenPulls >= 50) implies not(reviews(route(i, a, 9)))
+  (countsOpenPulls(i) and i.earlierOpenPulls >= 50) implies not(reviews(route(i, a, 9)))
 pure def lawOpenPullExceptionsOnlyAffectIntake(i: RouteInput, a: AuthorSlots): bool =
-  (i.verifiedMerges >= 10 or i.exemption == Exempt or i.earlierOpenPulls < 50) implies route(i, a, 9) != SkipOpenPullCap
+  (i.exemption == Exempt or i.earlierOpenPulls < 50) implies route(i, a, 9) != SkipOpenPullCap
 pure def lawFullSlotsStopNewAuthorReview(i: RouteInput, a: AuthorSlots): bool =
   (a.repository == i.repository and a.author == i.author and not(a.established)
     and occupiedByOthers(a, 9) >= authorDailyCap) implies not(reviews(route(i, a, 9)))
@@ -137,8 +135,8 @@ it has a pending close attempt, and for a day after a confirmed close.
 A new review of an author with no verified merge in the repository may
 claim only while fewer than three other reviews occupy slots. The check
 and the claim are one conditional write. An established author, proven by
-a verified merged pull request in the repository, is not limited, but
-their reviews still occupy slots. The merge history is GitHub's search of
+a verified merged pull request in the repository, is exempt from this
+daily limit. Their reviews still occupy slots. The merge history is GitHub's search of
 merged pull requests by this author in this repository, read through the
 installation token by the shell, and it must name this unit's repository
 and author. A skipped routing decision is not limited. The cap never skips the
@@ -223,9 +221,10 @@ pure val activeRegistry: RS::RegistryObservation = { lookup: RS::CurrentPath, re
 pure val baseInput: RouteInput = { install: activeInstall, visibility: RS::PublicRepo, registry: activeRegistry,
   repository: 1, author: 1, kind: PullItem, issuesOn: true, pullsOn: true, open: true, merged: false, draft: false,
   authorBot: false, authorSelf: false, humanReopenedThisRevision: false, exemption: NotExempt, reviewExempt: false,
-  audience: Protection, marker: false, participant: false, closureEligible: true, earlierOpenPulls: 0, verifiedMerges: 0 }
-pure val iValues = Set(baseInput, { ...baseInput, earlierOpenPulls: 49 }, { ...baseInput, earlierOpenPulls: 50, verifiedMerges: 9 },
-  { ...baseInput, earlierOpenPulls: 50, verifiedMerges: 10 }, { ...baseInput, earlierOpenPulls: 51, exemption: Exempt },
+  audience: Protection, marker: false, participant: false, closureEligible: true, earlierOpenPulls: 0 }
+pure val iValues = Set(baseInput, { ...baseInput, earlierOpenPulls: 49 }, { ...baseInput, earlierOpenPulls: 50 },
+  { ...baseInput, earlierOpenPulls: 50, exemption: ExemptionUnknown },
+  { ...baseInput, earlierOpenPulls: 51, exemption: Exempt, reviewExempt: true },
   { ...baseInput, install: { ...activeInstall, suspended: true } },
   { ...baseInput, visibility: RS::PrivateRepo }, { ...baseInput, visibility: RS::VisibilityUnknown },
   { ...baseInput, registry: { ...activeRegistry, rowActive: false } },

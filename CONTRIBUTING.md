@@ -39,8 +39,13 @@ Pull requests target `develop`.
   If 100 cases expose the same parsing bug, fix the shared parser and cover
   those cases together. Keep unrelated work separate.
 - Count your open PRs in this repository, including drafts. **At 50, stop
-  opening PRs.** Maintainers, team members and authors with at least 10
-  merged PRs here are exempt from this limit only.
+  opening PRs.** This applies to all outside contributors, regardless of
+  prior merges. Only repository owners, active members of the owning
+  organization and contributors with write, maintain or admin access are
+  exempt. The repository workflow closes only the new overflow PR, even
+  when submitted directly on GitHub. Consolidate related work in an existing
+  PR or ask a maintainer to reconsider in a comment on the closed PR.
+  The limit carries no Points debit and is separate from Slopbot.
 - Follow the current target branch and the [Slop contributor
   workflow](https://slop.cash/contribute/SKILL.md) for automated Slop work.
   Custom submission prompts, scheduled PR loops and parallel submissions
@@ -51,7 +56,7 @@ Maintainers may close unsupported, duplicate, fragmented, over-limit or
 abandoned submissions. For an eligible, authenticated Slop submission, a
 confirmed spam finding can cost 30 Points and a clear violation of a
 quoted rule can cost 10 under the [penalty table](spec/slopbot/categories.md).
-A delay, volume or a closure alone costs no Points. To challenge a finding,
+A delay, volume or a closure alone costs no Points. To challenge a Slopbot finding,
 comment `/slopbot appeal` followed by the reason and supporting evidence.
 
 ### Target and verification

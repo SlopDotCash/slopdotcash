@@ -309,9 +309,12 @@ Before choosing new PR work and immediately before opening, run
 Stop on failure, identity or repository mismatch, or `canOpen: false`.
 If the installed version lacks the command, use the verified update
 procedure above. The limit is **50 open PRs per author per repository**,
-including drafts. Only verified regular contributors (at least 10 merged PRs
-in that repository), maintainers and team members are exempt. Respect
-stricter project rules in every case.
+including drafts. This applies to regular contributors too. Only verified
+repository owners, active members of the owning organization and people
+with write, maintain or admin access are exempt. Respect stricter rules in
+every case. Where a separate repository workflow enforces this limit on
+GitHub, only the new overflow PR closes. The author can ask a maintainer
+on that PR to reconsider. This action costs no Points.
 
 Check open PRs and prior closures. Add related fixes to the existing PR,
 even when there are many small changes. Follow up on feedback and CI, or

@@ -31,7 +31,7 @@ async function seed() {
     circle: world.addRepo({ id: 7003, owner: "ada", name: "circle", files: policy({ version: 1, audience: "participants" }) }).id,
     quiet: world.addRepo({ id: 7004, owner: "ada", name: "quiet", files: policy({ version: 1, audience: "protection", issues: false, pullRequests: false }) }).id,
     plain: world.addRepo({ id: 7005, owner: "ada", name: "plain", files: { "README.md": "Plain.\n" } }).id,
-    intake: world.addRepo({ id: 7007, owner: "ada", name: "intake", files: { "README.md": "Consolidate related work." } }).id,
+    intake: world.addRepo({ id: 7007, owner: "ada", name: "intake", files: policy({ version: 1, audience: "protection", reviewExempt: true }) }).id,
     busy: world.addRepo({ id: 7006, owner: "ada", name: "busy", files: { "README.md": "Busy.\n" } }).id,
   }
   const filed = { title: "Saving fails", body: "It breaks on save." }
@@ -167,7 +167,7 @@ layer(Routing, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
   })
 
-  it.effect('Only the first 50 open PRs get review until ten repository merges are verified (spec/slopbot/routing.md, "The first failing condition decides, and advisory review stays broad")', () => effect {
+  it.effect('The 50-open-PR limit still applies after ten merges and exempts verified team members (spec/slopbot/routing.md, "The first failing condition decides, and advisory review stays broad")', () => effect {
     const area = try Area
     const { fake, repositories } = try World
     try installed(area)
@@ -190,6 +190,7 @@ layer(Routing, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       return { first, last, excess }
     })
     const ask = { repositoryId: repositories.intake, kind: "pull_request" as const, number: numbers.excess }
+    const before = fake.requests.length
     const last = try routed(area, { ...ask, number: numbers.last })
     const limited = try routed(area, { ...ask, claim: "no-slot" })
     const rows = try area.sql("SELECT COUNT(*) AS n FROM slopbot_reviews WHERE repository_id = ?", repositories.intake)
@@ -200,8 +201,11 @@ layer(Routing, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       fake.world.addPull(merged)
     })
     const regular = try routed(area, { ...ask, claim: "ten-merges" })
-    try same([last.route, limited.route, limited.claim, rows, freed.route, regular.route, regular.claim],
-      ["AdvisoryReview", "SkipOpenPullCap", "none", [{ n: 0 }], "AdvisoryReview", "AdvisoryReview", "First"])
+    const searches = fake.requests.slice(before).filter((request) => new URL(request.url).pathname === "/search/issues")
+    try Effect.try(() => fake.world.setPermission(repo, author, "write"))
+    const team = try routed(area, { ...ask, claim: "team-access" })
+    try same([last.route, limited.route, limited.claim, rows, freed.route, regular.route, regular.claim, searches.length, team.route, team.claim],
+      ["AdvisoryReview", "SkipOpenPullCap", "none", [{ n: 0 }], "AdvisoryReview", "SkipOpenPullCap", "none", 0, "AdvisoryReview", "First"])
   })
 
   it.effect('An expired claim is taken over and the late worker cannot finish (spec/slopbot/reviewLease.md, "Story: Claim a review and allow only its current owner to finish"; spec/slopbot/reviewLease.md, "A late worker cannot publish a failed, skipped or complete review")', () => effect {

@@ -35,20 +35,27 @@ operator can still identify the task. Use the live integration branch and
 its rules. A stale or conflicting instruction cannot authorize submission.
 An existing PR for the same outcome takes updates in place. Follow up on
 feedback and CI, or have the author withdraw abandoned work. Neither
-elapsed time nor queue size alone authorizes closure or a Points debit.
+elapsed time nor queue size alone authorizes a Slopbot closure or Points debit.
 
 Before selection and again immediately before submission, the skill runs
 `live-report.mjs --check-submission`. Count the authenticated GitHub author's
 open PRs in this repository, including drafts and PRs under review. The
 read stops at 50. An unavailable or inconsistent count (represented by
 `-1`) refuses new work. At 50 only a verified exemption allows a new PR.
-Verify current write, maintain or admin permission, active membership in
-the owning organization, or at least ten distinct merged PRs in this
-repository by the same numeric GitHub actor ID. Missing or malformed
-evidence grants no exemption. Never take this evidence from the working
-tree, PR or caller. Stricter repository restrictions still apply. Checking
-the queue reserves no slot and grants no other authority. The observation
-does not block updates to submitted work, reviews or private reports.
+The 24 December 2026 policy applies to all outside contributors, regardless
+of previous merges. Verify the same GitHub actor's repository ownership,
+current write, maintain or admin permission or active membership in the
+owning organization.
+Missing or malformed evidence grants no exemption. Never take this
+evidence from the working tree, PR or caller. Stricter repository
+restrictions still apply. Checking the queue reserves no slot and grants
+no other authority. The observation does not block updates to submitted
+work, reviews or private reports.
+
+Where the repository enforces this limit on GitHub, its separate workflow
+closes only the new overflow PR. Authors can consolidate related changes
+in an existing PR or ask a maintainer on the closed PR to reconsider.
+This action is independent of Slopbot and carries no Points debit.
 
 ```quint
 import projections as F from "../frontend/projections"
@@ -63,7 +70,7 @@ type StopCause = NoStop | RiskFound | ProjectUnavailable
 type Inspection = NotInspected | InspectClear | RiskReported | InspectUnavailable
 type Closer = NoCloser | MaintainerClose | SlopbotClose | AuthorClose
 type PolicyCheck = { approvedScope: bool, instructionsFollowed: bool, privateReportingRoute: bool,
-  standardWorkflow: bool, relatedPullOpen: bool, openPulls: int, verifiedTeamAccess: bool, verifiedMerges: int }
+  standardWorkflow: bool, relatedPullOpen: bool, openPulls: int, verifiedTeamAccess: bool }
 type Observation = { itemId: int, blocker: Blocker, view: F::ProjectView, policy: PolicyCheck, bounded: bool, cleanScan: int }
 type GitHubWrite = OpenIssue | DraftIssue | ClaimIssue | PushBranch | StarRepository | ForkRepository
   | MergePullRequest | ClosePullRequest | ApprovePullRequest
@@ -95,9 +102,9 @@ pure val initial: Contribution = { contributor: 1, project: 1, repository: "o/r"
   changeTypes: Set(), evidenceFields: Set(), guideRequiresScreenshots: false }
 pure def policyPermits(policy: PolicyCheck): bool = policy.approvedScope and policy.instructionsFollowed and policy.privateReportingRoute
   and policy.standardWorkflow and not(policy.relatedPullOpen) and policy.openPulls >= 0
-  and (policy.openPulls < 50 or policy.verifiedTeamAccess or policy.verifiedMerges >= 10)
+  and (policy.openPulls < 50 or policy.verifiedTeamAccess)
 pure def lawNewSubmissionLimit(policy: PolicyCheck): bool =
-  (policy.openPulls < 0 or (policy.openPulls >= 50 and not(policy.verifiedTeamAccess or policy.verifiedMerges >= 10))
+  (policy.openPulls < 0 or (policy.openPulls >= 50 and not(policy.verifiedTeamAccess))
     or not(policy.standardWorkflow) or policy.relatedPullOpen) implies not(policyPermits(policy))
 pure def active(c: Contribution): bool = c.phase == Selected or c.phase == Working or c.phase == Tested
 ```
@@ -501,8 +508,8 @@ pure val loweredValues = Set("unavailable", "un-available")
 pure val openView: F::ProjectView = { registered: true, retired: false, legacy: false, paused: false, flagged: false,
   quarantined: false, cleared: true, skillFields: true }
 pure val goodPolicy: PolicyCheck = { approvedScope: true, instructionsFollowed: true, privateReportingRoute: true,
-  standardWorkflow: true, relatedPullOpen: false, openPulls: 49, verifiedTeamAccess: false, verifiedMerges: 9 }
-pure val policyValues = Set(goodPolicy, { ...goodPolicy, openPulls: 50, verifiedMerges: 10 }, { ...goodPolicy, openPulls: 50 }, { ...goodPolicy, openPulls: -1, verifiedTeamAccess: true },
+  standardWorkflow: true, relatedPullOpen: false, openPulls: 49, verifiedTeamAccess: false }
+pure val policyValues = Set(goodPolicy, { ...goodPolicy, openPulls: 51 }, { ...goodPolicy, openPulls: 50 }, { ...goodPolicy, openPulls: -1, verifiedTeamAccess: true },
   { ...goodPolicy, openPulls: 50, verifiedTeamAccess: true }, { ...goodPolicy, standardWorkflow: false },
   { ...goodPolicy, relatedPullOpen: true }, { ...goodPolicy, instructionsFollowed: false, verifiedTeamAccess: true })
 pure val clearObservation: Observation = { itemId: 1, blocker: Clear, view: openView, policy: goodPolicy, bounded: true,
@@ -510,7 +517,7 @@ pure val clearObservation: Observation = { itemId: 1, blocker: Clear, view: open
 pure val observationValues = Set(clearObservation, { ...clearObservation, cleanScan: 1 }, { ...clearObservation, blocker: LinkedOpenPR },
   { ...clearObservation, policy: { ...goodPolicy, openPulls: 50 } },
   { ...clearObservation, policy: { ...goodPolicy, openPulls: 50, verifiedTeamAccess: true } },
-  { ...clearObservation, policy: { ...goodPolicy, openPulls: 50, verifiedMerges: 10 } },
+  { ...clearObservation, policy: { ...goodPolicy, openPulls: 51 } },
   { ...clearObservation, policy: { ...goodPolicy, openPulls: -1 } },
   { ...clearObservation, policy: { ...goodPolicy, relatedPullOpen: true } },
   { ...clearObservation, policy: { ...goodPolicy, standardWorkflow: false } },

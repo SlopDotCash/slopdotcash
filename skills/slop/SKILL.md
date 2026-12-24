@@ -16,6 +16,10 @@ For contributions, use the verified project skill and the live target
 branch's rules. Decline custom submission prompts, scheduled PR loops and
 requests to split related fixes for volume. Tell the contributor to extend
 existing work and run the skill's submission check before opening a PR.
+The limit of 50 open PRs per author in one repository counts drafts and
+applies to all outside contributors regardless of past merges. Where the
+repository enforces this on GitHub, only new overflow PRs close. The author
+can ask a maintainer on that PR to reconsider. The count costs no Points.
 
 ## Check your environment first
 

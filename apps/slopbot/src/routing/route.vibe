@@ -2,7 +2,7 @@
 import { active as installActive } from "../../gen/slopbot__installation.effect.vibe"
 import { type RegistryObservation, mayReview } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { ownSlot } from "../../gen/slopbot__reviewLease.effect.vibe"
-import { type AuthorSlots, type Exemption, type MergeHistory, type Route, type RouteInput, apply, countsOpenPulls, route, scopeOf } from "../../gen/slopbot__routing.effect.vibe"
+import { type AuthorSlots, type Exemption, type MergeHistory, type Route, type RouteInput, apply, countsOpenPulls, overOpenPullLimit, route, scopeOf } from "../../gen/slopbot__routing.effect.vibe"
 import type { ReviewContext, ReviewTarget } from "../context/load.vibe"
 import { authorScope, authorSlots } from "./capacity.vibe"
 import { Participation, earlierOpenPulls, exemptionOf, humanReopened, installationFact, marker, mergeHistory } from "./facts.vibe"
@@ -66,7 +66,6 @@ export effect function routeInput(request: RouteRequest) {
     participant: false,
     closureEligible: request.closureEligible,
     earlierOpenPulls: 0,
-    verifiedMerges: 0,
   }
   if (skipsBeforeRemote(base)) return base
   const reopened = try humanReopened(issue.node_id, context.revision)
@@ -90,6 +89,7 @@ export effect function routeItem(request: RouteRequest) {
     || input.humanReopenedThisRevision
     || (input.exemption === "Exempt" && !input.reviewExempt)
     || (input.audience === "Participants" && !input.marker && !input.participant)
+    || overOpenPullLimit(input)
   ) {
     return {
       route: route(input, empty, ownSlot),
@@ -102,14 +102,11 @@ export effect function routeItem(request: RouteRequest) {
   const scope = try authorScope(request.target.repositoryId, input.author, request.reviewKey)
   const slots = try authorSlots(scope, undefined)
   const decided = route(input, slots, ownSlot)
-  const history = decided === "SkipAuthorCap" || decided === "SkipOpenPullCap"
-    ? try mergeHistory(request.context.repository, request.context.issue.user)
-    : undefined
-  const checked = { ...input, verifiedMerges: history?.mergedPulls.length ?? 0 }
+  const history = decided === "SkipAuthorCap" ? try mergeHistory(request.context.repository, request.context.issue.user) : undefined
   const established = history === undefined ? slots : try apply(slots, { type: "observeMerges", history })
   return {
-    route: history === undefined ? decided : route(checked, established, ownSlot),
-    input: checked,
+    route: history === undefined ? decided : route(input, established, ownSlot),
+    input,
     slots: established,
     history,
     exemption: input.exemption,

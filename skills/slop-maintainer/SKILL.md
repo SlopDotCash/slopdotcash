@@ -135,10 +135,13 @@ required evidence, rejected work and follow-up expectations. Tell authors to
 add related fixes to an existing PR, follow up on feedback or withdraw
 abandoned work. Prohibit custom submission prompts and scheduled PR loops.
 Publish any stricter limit. Slop's contributor skill stops before a 51st open
-PR by the same author in one repository, counting drafts. It exempts verified
-maintainers, team members and regular contributors with at least 10 merged
-PRs in that repository. Verify the author's permanent GitHub ID and distinct
-merges. This exception grants no additional permissions.
+PR by the same author in one repository, counting drafts. Verify the
+author's permanent GitHub ID and repository ownership, current write,
+maintain or admin access or active membership in the owning organization.
+Prior merges never raise the limit. Where the repository enforces it on
+GitHub, close only the new overflow PR. Explain how to consolidate
+related changes and ask a maintainer on that PR to reconsider. This
+action is separate from Slopbot and carries no Points debit.
 
 When appending a repository, follow the manage page's current authority and
 admission checks. Each repository needs its own clearance. Appending can pause

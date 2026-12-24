@@ -10,9 +10,10 @@
 ## Evidence
 
 <!-- Follow CONTRIBUTING.md on the base branch. Consolidate related work.
-     At 50 open PRs including drafts, only maintainers, team members and
-     authors with at least 10 merges here can open another. Use the project
-     workflow. No custom submission prompts or scheduled PR loops.
+     The 50 open PR limit includes drafts and applies to every outside
+     author, regardless of prior merges. Only the new overflow PR closes.
+     Ask a maintainer on that PR to reconsider a mistaken closure. Use the
+     project workflow. No custom submission prompts or scheduled PR loops.
      Fill the applicable fields with verifiable evidence. Preserve the
      evidence-row markers below, using N/A with a reason when inapplicable. -->
 

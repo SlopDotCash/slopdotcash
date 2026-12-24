@@ -112,10 +112,15 @@ run `node <skill-directory>/scripts/live-report.mjs --check-submission`.
 Check that the returned author and repository match the task. Stop on
 failure, missing data or `canOpen: false`. The limit is **50 open PRs per
 author per repository**, drafts included. The check stops counting at 50.
-At the limit it checks current write or higher access, active membership in
-the owning organization or at least 10 merged PRs by your GitHub account
-in this repository. An unverified exemption does not count. Apply
-stricter project rules even when the check passes. The check reserves no slot.
+At the limit, only verified repository owners, active members of the owning
+organization and people with write, maintain or admin access can open
+a new PR. Previous merges never raise the limit. Apply stricter project
+rules even when the check passes. The check reserves no slot.
+
+Where the repository enforces this limit on GitHub, its workflow closes
+only the new overflow PR, independently of Slopbot. This costs no Points.
+Consolidate related changes in an existing PR or ask a maintainer on the
+closed PR to reconsider.
 
 Inspect the author's open PRs, other contributors' work and recent closures.
 Extend an existing PR for the same outcome. Put a hundred related small

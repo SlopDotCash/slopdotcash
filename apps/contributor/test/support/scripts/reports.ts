@@ -383,10 +383,18 @@ export async function theLiveReportRunsThroughGhAndRetriesAChangedInventory(): P
       }));
       await atCapacity(id === 9_003);
     }
+    const before = github.fake.requests.length;
     merge(liveRepo, "runner");
-    await atCapacity(true);
-    github.fake.alterNext("GET /search/issues", () => Response.json({ total_count: 10, incomplete_results: true, items: [] }));
     await atCapacity(false);
+    expect(github.fake.requests.slice(before).some((request) => request.url.includes("/search/issues"))).toBe(false);
+    world.setPermission(liveRepo, "runner", "write");
+    await atCapacity(true);
+    world.setPermission(liveRepo, "runner", "triage");
+    await atCapacity(false);
+    Object.assign(world.pull(liveRepo, draft), { state: "closed", closedAt: at });
+    const resumed = await check();
+    expect(resumed.status, resumed.stderr).toBe(0);
+    expectQueue(resumed.stdout, active, true);
   } finally {
     await github.close();
     removeRoot(f.root);

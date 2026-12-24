@@ -10623,7 +10623,7 @@
     },
     {
       "path": "spec/contributor/workflow.md",
-      "sha256": "977e41f8f1ee0effef495e351651f6e8ac4efce73737196d4d8565a30ba07aa5",
+      "sha256": "9706c9c6a44a88af3c95679fa876b379ce4610b15a02b70de43212454cc7b175",
       "module": "contributor__workflow",
       "stories": [
         {
@@ -10660,7 +10660,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Every observation is current, and an unavailable project stops active work",
-          "line": 105,
+          "line": 112,
           "definitions": [
             "canObserve",
             "observe",
@@ -10680,7 +10680,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Suspected malicious code or prompt injection stops the local workflow",
-          "line": 154,
+          "line": 161,
           "definitions": [
             "canInspectRisk",
             "inspectRisk",
@@ -10694,7 +10694,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The agent never opens, drafts or claims an issue, and never merges, closes or approves",
-          "line": 198,
+          "line": 205,
           "definitions": [
             "permittedWrite",
             "canAgentWrite",
@@ -10705,7 +10705,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Submission requires exact attribution and a fresh pre-submission read",
-          "line": 220,
+          "line": 227,
           "definitions": [
             "exactAttribution",
             "canSetAttribution",
@@ -10724,7 +10724,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Submission carries the evidence its declared change types require",
-          "line": 265,
+          "line": 272,
           "definitions": [
             "evidenceComplete",
             "canReadContributionGuide",
@@ -10742,7 +10742,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Trace evidence and private-intake health never block submission",
-          "line": 308,
+          "line": 315,
           "definitions": [
             "canObserveEvidence",
             "observeEvidence",
@@ -10753,7 +10753,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The submitted PR is merged, closed, reopened or revised, and credit needs clear standing and collection",
-          "line": 328,
+          "line": 335,
           "definitions": [
             "canObserveStanding",
             "observeStanding",
@@ -10781,7 +10781,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Reviewer advice records a recommendation without merge or platform authority",
-          "line": 391,
+          "line": 398,
           "definitions": [
             "canReview",
             "review",
@@ -10810,7 +10810,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The attribution marker uses the published identity record, refuses placeholder identity and keeps legacy markers readable",
-          "line": 432,
+          "line": 439,
           "definitions": [
             "IdentityField",
             "DisclosureKind",
@@ -10830,7 +10830,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Samples cover open, paused, flagged and rescanned projects, every sender and each disclosure",
-          "line": 498,
+          "line": 505,
           "definitions": [
             "openView",
             "goodPolicy",
@@ -10918,23 +10918,23 @@
       "references": [
         {
           "target": "../slopbot/closure.md",
-          "line": 276
+          "line": 283
         },
         {
           "target": "../operations/intakeHealth.md",
-          "line": 312
+          "line": 319
         },
         {
           "target": "./evidence.md",
-          "line": 313
+          "line": 320
         },
         {
           "target": "../backend/access.md",
-          "line": 343
+          "line": 350
         },
         {
           "target": "./prOpened.md",
-          "line": 346
+          "line": 353
         }
       ]
     },
@@ -45258,7 +45258,7 @@
     },
     {
       "path": "spec/slopbot/routing.md",
-      "sha256": "c727ecf96eecc4818f8046db330ed1d369c2af00cbbec03d20186c3ba55e657e",
+      "sha256": "00610d6754ddf3dc87941f919d23fd8e50ec1271bc4a040c8c8715e1754287ab",
       "module": "slopbot__routing",
       "stories": [
         {
@@ -45267,7 +45267,7 @@
         },
         {
           "heading": "Story: Limit reviews of a new author without a verified merge",
-          "line": 130
+          "line": 128
         }
       ],
       "rules": [
@@ -45282,7 +45282,6 @@
             "Route",
             "scopeOf",
             "openPullLimit",
-            "regularMergeCount",
             "countsOpenPulls",
             "overOpenPullLimit",
             "route",
@@ -45304,7 +45303,7 @@
         },
         {
           "heading": "Story: Limit reviews of a new author without a verified merge / Live claims, recent completions and unresolved closes occupy the author's three slots",
-          "line": 132,
+          "line": 130,
           "definitions": [
             "SlotStatus",
             "CloseMark",
