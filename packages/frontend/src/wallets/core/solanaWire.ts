@@ -8,6 +8,7 @@ export const prizePayloadLength = 64;
 
 //@ pure
 export function zeroBetween(bytes: Uint8Array, from: number, to: number): boolean {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > bytes.length) return false;
   //@ type bytes number[]
   //@ requires 0 <= from && from <= to && to <= bytes.length
   //@ decreases to - from
@@ -17,6 +18,7 @@ export function zeroBetween(bytes: Uint8Array, from: number, to: number): boolea
 
 //@ pure
 export function matchesAt(wire: Uint8Array, offset: number, part: Uint8Array, from: number): boolean {
+  if (!Number.isInteger(offset) || !Number.isInteger(from) || offset < 0 || from < 0 || from > part.length || offset + part.length > wire.length) return false;
   //@ type wire number[]
   //@ type part number[]
   //@ requires 0 <= offset && 0 <= from && from <= part.length && offset + part.length <= wire.length
@@ -27,6 +29,7 @@ export function matchesAt(wire: Uint8Array, offset: number, part: Uint8Array, fr
 
 //@ pure
 export function sameBetween(left: Uint8Array, right: Uint8Array, from: number, to: number): boolean {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > left.length || to > right.length) return false;
   //@ type left number[]
   //@ type right number[]
   //@ requires 0 <= from && from <= to && to <= left.length && to <= right.length
