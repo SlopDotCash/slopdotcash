@@ -14,9 +14,10 @@ export function currentAddress(): Address {
 
 /** @throws {never} */
 export function replaceAddress(path: string, keepState: boolean): void {
-  if (typeof history === "undefined") return;
+  const address = typeof path === "string" ? path.trim() : "";
+  if (address === "" || typeof history === "undefined") return;
   try {
-    history.replaceState(keepState ? history.state : null, "", path);
+    history.replaceState(keepState ? history.state : null, "", address);
   } catch {
     return;
   }
@@ -24,6 +25,11 @@ export function replaceAddress(path: string, keepState: boolean): void {
 
 /** @throws {never} */
 export function leaveFor(path: string): void {
-  if (typeof location === "undefined") return;
-  location.assign(path);
+  const address = typeof path === "string" ? path.trim() : "";
+  if (address === "" || typeof location === "undefined") return;
+  try {
+    location.assign(address);
+  } catch {
+    return;
+  }
 }
