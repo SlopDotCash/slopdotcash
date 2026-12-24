@@ -4,7 +4,7 @@ import { ExternalLink } from "@repo/ui";
 import { Fragment, type ReactNode } from "react";
 import { SITE_ORIGIN } from "../../platform/site.ts";
 
-const inline = /\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/gu;
+const inline = /\*\*([^*](?:[^*]|\*(?!\*))*)\*\*|\*([^*]+)\*|`([^`]+)`|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/gu;
 const link = "font-medium text-primary underline underline-offset-4";
 
 export function postUrlOf(slug: string): string {
