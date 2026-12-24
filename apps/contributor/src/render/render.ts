@@ -54,6 +54,8 @@ const fieldOf = (value: unknown, key: string): unknown => (isRecord(value) ? val
 
 const isContribution = (value: unknown): value is Readonly<Record<ContributionField, string>> =>
   isRecord(value) &&
+  typeof value.approvedScope === "string" &&
+  value.approvedScope.trim() !== "" &&
   contributionFields.every((field) => {
     const text = value[field];
     return typeof text === "string" && text.isWellFormed();
