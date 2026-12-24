@@ -107,6 +107,12 @@ describe("shellWrites copy and move destinations", () => {
       expect(shellWrites("cp --backup=numbered a.ts gen/f.ts", root)).not.toContain(path.join(root, "gen/f.ts.~1~"));
       fs.writeFileSync(path.join(root, "gen/f.ts.~2~"), "second backup");
       expect(shellWrites("cp --backup=existing a.ts gen/f.ts", root)).toContain(path.join(root, "gen/f.ts.~3~"));
+      // A gap in the numbering: GNU continues after the highest backup, so
+      // with only .~2~ present the next backup is .~3~, never the free .~1~.
+      fs.rmSync(path.join(root, "gen/f.ts.~1~"));
+      expect(shellWrites("cp --backup=numbered a.ts gen/f.ts", root)).toContain(path.join(root, "gen/f.ts.~3~"));
+      expect(shellWrites("cp --backup=numbered a.ts gen/f.ts", root)).not.toContain(path.join(root, "gen/f.ts.~1~"));
+      expect(shellWrites("cp --backup=existing a.ts gen/f.ts", root)).toContain(path.join(root, "gen/f.ts.~3~"));
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

@@ -384,9 +384,18 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
     return path.join(dir, parents ? name : path.basename(name));
   });
   const numbered = (file: string) => {
-    let n = 1;
-    while (fs.existsSync(path.resolve(dir, `${file}.~${n}~`))) n++;
-    return `${file}.~${n}~`;
+    // GNU cp/mv continue after the highest existing .~N~ backup, not the
+    // first gap: with only dest.~2~ present the next backup is dest.~3~.
+    const at = path.resolve(dir, file);
+    const base = path.basename(at).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    let n = 0;
+    try {
+      for (const entry of fs.readdirSync(path.dirname(at))) {
+        const m = new RegExp(`^${base}\\.~(\\d+)~$`).exec(entry);
+        if (m) n = Math.max(n, Number(m[1]));
+      }
+    } catch { /* no directory yet: the first numbered backup is .~1~ */ }
+    return `${file}.~${n + 1}~`;
   };
   const backups = (put: string[]) => backup === undefined || backup === "none" || backup === "off" ? []
     : put.flatMap((file) => backup === "numbered" || backup === "t" ? [numbered(file)]
