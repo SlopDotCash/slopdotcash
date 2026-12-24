@@ -8,6 +8,7 @@ import {
   type ReviewFundGivingReportPayload,
   type ReviewFundMetadataPayload,
   type ReviewFundReceiptPayload,
+  verifyDecisionReceipt,
   verifyGivingReport,
 } from "../src/kernels/reviewFundReport.ts";
 
@@ -124,6 +125,28 @@ describe("review fund giving report verification", () => {
     assert.strictEqual(twice.ok, false);
     assert.strictEqual(twice.checks.sequenceAndUniqueness, false);
     assert.deepStrictEqual(twice.violations, ["Duplicate receipt for acme/demo#1"]);
+  });
+
+  it('refuses a report whose chain is not its network chain (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    const mismatched = verifyGivingReport({
+      ...report([receipt(1, "101"), receipt(2, "101"), receipt(3, "102")], [
+        ["101", 2, "50000000"],
+        ["102", 1, "25000000"],
+      ]),
+      fund: { ...fund, chain: "solana" },
+    });
+    assert.strictEqual(mismatched.ok, false);
+    assert.deepStrictEqual(mismatched.violations, ['Fund network "base-sepolia" is on chain "base", not "solana"']);
+    const single = receipt(1, "101");
+    const decision = verifyDecisionReceipt({
+      schemaVersion: "1",
+      fund: { ...fund, chain: "solana" },
+      period,
+      reportSha256: "b".repeat(64),
+      receipt: single,
+    });
+    assert.strictEqual(decision.ok, false);
+    assert.deepStrictEqual(decision.violations, ['Fund network "base-sepolia" is on chain "base", not "solana"']);
   });
 
   it('refuses a receipt decided outside the report month (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
