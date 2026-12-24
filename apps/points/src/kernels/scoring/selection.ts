@@ -154,7 +154,7 @@ export function isBlockedLabel(normalized: string): boolean {
   if (separator >= normalized.length) return false;
   const code = normalized.charCodeAt(separator);
   if (code !== 58 && code !== 47) return false;
-  return wholeAt(normalized, skipSpaces(normalized, separator + 1), ["blocked", "proposal", "human-only", "needs-human", "needs-human-input", "needs-human-review", "needs-human-verify", "needs-human-verification", "needs-shaw"]);
+  return wholeAt(normalized, skipSpaces(normalized, separator + 1), ["blocked", "do-not-merge", "proposal", "human-only", "needs-human", "needs-human-input", "needs-human-review", "needs-human-verify", "needs-human-verification", "needs-shaw"]);
 }
 
 /** @throws {never} */
