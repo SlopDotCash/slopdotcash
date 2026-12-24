@@ -164,7 +164,7 @@ export function segments(command: string, cwd: string): Segment[] {
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
   let exportedBackupSuffix: string | null | undefined = process.env.SIMPLE_BACKUP_SUFFIX;
   let plainBackupSuffix: string | null | undefined;
-  const subshells: string[] = [];
+  const subshells: { dir: string; exported: string | null | undefined; plain: string | null | undefined }[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
       if (redirect) { writes.push(word); redirect = false; } else words.push(word);
@@ -305,8 +305,8 @@ export function segments(command: string, cwd: string): Segment[] {
       }
       continue;
     }
-    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push(dir); continue; }
-    if (c === ")" && subshells.length) { endSegment(); dir = subshells.pop()!; continue; }
+    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push({ dir, exported: exportedBackupSuffix, plain: plainBackupSuffix }); continue; }
+    if (c === ")" && subshells.length) { endSegment(); const outer = subshells.pop()!; dir = outer.dir; exportedBackupSuffix = outer.exported; plainBackupSuffix = outer.plain; continue; }
     if (c === " " || c === "\t") { endWord(); continue; }
     if (c === "#" && word === "" && !quoted && !redirect) {
       while (i + 1 < command.length && command[i + 1] !== "\n") i++;
@@ -356,6 +356,7 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
   let recursive = verb === "mv";
   let noTargetDir = false;
   let backup: string | undefined;
+  let exchange = false;
   let suffix = envSuffix === null ? "~" : envSuffix || process.env.SIMPLE_BACKUP_SUFFIX || "~";
   let options = true;
   for (let at = 0; at < rest.length; at++) {
@@ -370,6 +371,8 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
         const value = eq === -1 ? rest[++at] : word.slice(eq + 1);
         if (name === "target-directory") { targetDir = value; noTargetDir = false; }
         if (name === "suffix" && value !== undefined) suffix = value;
+      } else if (name === "exchange" && verb === "cp") {
+        exchange = true;
       } else if (name === "backup") {
         backup = eq === -1 ? "existing" : word.slice(eq + 1);
       } else if (name === "no-target-directory") {
@@ -455,6 +458,7 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
   };
   const expand = (pairs: [string, string[]][]): string[] =>
     pairs.flatMap(([source, roots]) => tree(source).flatMap((rel) => roots.map((root) => path.join(root, rel))));
+  if (exchange && targetDir === undefined && operands.length === 2) return [...operands, ...backups(operands)];
   if (targetDir !== undefined) {
     const put = inside(targetDir, operands);
     const deep = expand(operands.map((source, i) => [source, contents(source) ? [targetDir!] : [put[i]!]] as [string, string[]]));

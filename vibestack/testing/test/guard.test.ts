@@ -182,6 +182,23 @@ describe("shellWrites copy and move destinations", () => {
     }
   });
 
+  it("keeps a suffix exported in a subshell inside it, and counts both paths cp --exchange swaps", () => {
+    const inherited = process.env.SIMPLE_BACKUP_SUFFIX;
+    delete process.env.SIMPLE_BACKUP_SUFFIX;
+    try {
+    expect(shellWrites("(export SIMPLE_BACKUP_SUFFIX=.bak; cp -b a b); cp -b c d", "/repo")).toContain("/repo/b.bak");
+    expect(shellWrites("(export SIMPLE_BACKUP_SUFFIX=.bak; cp -b a b); cp -b c d", "/repo")).toContain("/repo/d~");
+    expect(shellWrites("(export SIMPLE_BACKUP_SUFFIX=.bak; cp -b a b); cp -b c d", "/repo")).not.toContain("/repo/d.bak");
+    expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; (unset SIMPLE_BACKUP_SUFFIX; cp -b a b); cp -b c d", "/repo")).toContain("/repo/b~");
+    expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; (unset SIMPLE_BACKUP_SUFFIX; cp -b a b); cp -b c d", "/repo")).toContain("/repo/d.bak");
+    expect(shellWrites("cp --exchange a b", "/repo")).toEqual(["/repo/a", "/repo/b"]);
+    expect(shellWrites("cp --exchange spec/lock.json gen/lock.json", "/repo")).toContain("/repo/spec/lock.json");
+    } finally {
+      if (inherited === undefined) delete process.env.SIMPLE_BACKUP_SUFFIX;
+      else process.env.SIMPLE_BACKUP_SUFFIX = inherited;
+    }
+  });
+
   it("keeps a suffix exported in one command line out of the next", () => {
     const inherited = process.env.SIMPLE_BACKUP_SUFFIX;
     delete process.env.SIMPLE_BACKUP_SUFFIX;
