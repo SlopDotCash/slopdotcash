@@ -279,8 +279,10 @@ export function filterOption(filter: ReportFilter, label: string, cases: Readonl
 }
 
 /** @throws {never} */
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 export function recoveryStep(mode: string): readonly [RecoveryParty | null, string] {
-  switch (mode) {
+  switch (recordedWord(mode)) {
     case "wallet-required":
       return ["Reporter", "Confirm wallet"];
     case "consent-required":
@@ -309,7 +311,8 @@ export function recoveryStep(mode: string): readonly [RecoveryParty | null, stri
 
 /** @throws {never} */
 export function canPay(record: SecurityCase): boolean {
-  return record.viewerRoles.includes("financial") || record.viewerRoles.includes("security-maintainer");
+  const roles = record.viewerRoles.map(recordedWord);
+  return roles.includes("financial") || roles.includes("security-maintainer");
 }
 
 export function sectionMessage(message: string, embedded: boolean): string {
