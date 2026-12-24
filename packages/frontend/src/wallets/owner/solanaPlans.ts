@@ -26,8 +26,11 @@ export type FundingWire = ReviewedWire | "unsupportedProgram" | undefined;
 const solanaChains: Readonly<Record<string, string>> = { "solana-mainnet": "solana:mainnet", "solana-devnet": "solana:devnet", "solana-testnet": "solana:testnet" };
 
 /** @throws {never} */
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 export function solanaChainOf(network: string): string | undefined {
-  return Object.hasOwn(solanaChains, network) ? solanaChains[network] : undefined;
+  const recorded = recordedWord(network);
+  return Object.hasOwn(solanaChains, recorded) ? solanaChains[recorded] : undefined;
 }
 
 export interface PreparedWire {
