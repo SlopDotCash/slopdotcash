@@ -43,8 +43,8 @@ function recordOf(value: unknown): SlotRecord | undefined {
   const allowed = ["attemptId", "request", "hash", "candidate"];
   if (!keys.every((key) => allowed.includes(key))) return undefined;
   const { attemptId, request, hash, candidate } = record;
-  if (typeof attemptId !== "string" || attemptId === "" || typeof request !== "string" || request === "") return undefined;
-  if ((hash !== undefined && (typeof hash !== "string" || hash === "")) || (candidate !== undefined && (typeof candidate !== "string" || candidate === ""))) return undefined;
+  if (typeof attemptId !== "string" || attemptId.trim() === "" || typeof request !== "string" || request.trim() === "") return undefined;
+  if ((hash !== undefined && (typeof hash !== "string" || hash.trim() === "")) || (candidate !== undefined && (typeof candidate !== "string" || candidate.trim() === ""))) return undefined;
   return { attemptId, request, ...(hash === undefined ? {} : { hash }), ...(candidate === undefined ? {} : { candidate }) };
 }
 
@@ -67,8 +67,8 @@ export function textOfAttempt(attempt: Attempt): string {
   const record: SlotRecord = {
     attemptId: attempt.identity,
     request: attempt.bytesId,
-    ...(attempt.hash === "" ? {} : { hash: attempt.hash }),
-    ...(attempt.candidate === "" ? {} : { candidate: attempt.candidate }),
+    ...(attempt.hash.trim() === "" ? {} : { hash: attempt.hash }),
+    ...(attempt.candidate.trim() === "" ? {} : { candidate: attempt.candidate }),
   };
   return JSON.stringify(record);
 }
