@@ -85,7 +85,7 @@ export function imageOf(project: ListedProject): string {
 
 /** @throws {never} */
 export function eligibilityWord(bounty: Pick<SecurityBounty, "eligibility">): string {
-  return bounty.eligibility === "critical-loss-of-funds" ? "Critical" : "Finding";
+  return bounty.eligibility.trim().toLowerCase() === "critical-loss-of-funds" ? "Critical" : "Finding";
 }
 
 /** @throws {never} */
