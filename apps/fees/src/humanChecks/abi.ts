@@ -40,13 +40,13 @@ export const humanCheckResolverAbi = [
   },
 ] as const;
 
-const word = /^0x[0-9a-f]{64}$/u;
+const word = /^0x[0-9a-f]{64}$/iu;
 const disputedState = 4;
 
 /** @throws {never} */
 export function depositsCalldata(depositId: string): Hex | undefined {
   if (!word.test(depositId)) return undefined;
-  return encodeFunctionData({ abi: humanCheckResolverAbi, functionName: "deposits", args: [depositId as Hex] });
+  return encodeFunctionData({ abi: humanCheckResolverAbi, functionName: "deposits", args: [depositId.toLowerCase() as Hex] });
 }
 
 /** @throws {never} */
@@ -64,7 +64,7 @@ export function depositRecordOf(data: Hex): DepositRecord | undefined {
 /** @throws {never} */
 export function resolveCalldata(intent: ResolutionIntent): Hex | undefined {
   if (!word.test(intent.depositId)) return undefined;
-  return encodeFunctionData({ abi: humanCheckResolverAbi, functionName: "resolve", args: [intent.depositId as Hex, intent.refund] });
+  return encodeFunctionData({ abi: humanCheckResolverAbi, functionName: "resolve", args: [intent.depositId.toLowerCase() as Hex, intent.refund] });
 }
 
 
