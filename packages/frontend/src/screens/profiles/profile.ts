@@ -42,7 +42,10 @@ export const penaltyLabels: Readonly<Record<string, string>> = {
   busywork: "Rule violation",
   gaming: "Rule violation",
   missing_evidence: "Missing PR evidence",
+  "missing-evidence": "Missing PR evidence",
 };
+
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
 
 const avatarActor = /^https:\/\/avatars\.githubusercontent\.com\/u\/(\d+)(?:\?|$)/u;
 
@@ -78,8 +81,9 @@ function minor(value: string): bigint {
 
 /** @throws {never} */
 function usdMicro(payment: PublicVaultPayment, tier: Tier): boolean {
-  if (!isNetworkKey(payment.network)) return false;
-  const network = NETWORKS[payment.network];
+  const recorded = recordedWord(payment.network);
+  if (!isNetworkKey(recorded)) return false;
+  const network = NETWORKS[recorded];
   if (network.testnet && tier !== "staging") return false;
   const evm = payment.assetAddress.startsWith("0x");
   return payment.assetDecimals === 6 && network.assets.some((asset) => asset.decimals === 6 && (evm ? asset.address.toLowerCase() === payment.assetAddress.toLowerCase() : asset.address === payment.assetAddress));
