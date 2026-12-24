@@ -391,7 +391,12 @@ export function normalizedLine(line: string): string {
   const trimmed = line.trim();
   const marker = listMarkerEnd(trimmed, 0);
   const content = marker < 0 ? trimmed : trimmed.slice(marker);
-  return withoutPairs(withoutPairs(content, 42), 95);
+  const plain = withoutPairs(withoutPairs(content, 42), 95);
+  if (plain.length >= 2 && (plain.charCodeAt(0) === 42 || plain.charCodeAt(0) === 95)
+    && plain.charCodeAt(plain.length - 1) === plain.charCodeAt(0)) {
+    return plain.slice(1, plain.length - 1).trim();
+  }
+  return plain;
 }
 
 /** @throws {never} */
