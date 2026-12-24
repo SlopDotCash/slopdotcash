@@ -329,6 +329,14 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(listed.trusted.map((entry) => [entry.githubId, entry.addedBy]), [[id, maintainerId]])
   }))
 
+  it.effect(`Trusting someone whose card is saved clears the label and the price from their open pull request (spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => inWorld(effect {
+    const { repo, number } = try carded("trustcarded", "cleo")
+    try same((try onGithub(repo, number)).labels, [saved])
+    try same(try command(repo, number, { id: maintainerId, login: "mona" }, "/slopbot trust @cleo"), "card:trusted")
+    const released = try onGithub(repo, number)
+    try same([released.state, released.labels, released.comments[0]], ["open", [], "<!-- slopbot:card -->\nNo card is needed for this pull request."])
+  }))
+
   it.effect(`Enabling needs write access to a public repository with no project or deposit gate (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project")`, () => inWorld(effect {
     const { world } = try CardWorld
     world.hub.repo("widgets", projectRepoId)
