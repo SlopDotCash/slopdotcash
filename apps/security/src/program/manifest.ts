@@ -458,7 +458,8 @@ export function modelAsset(terms: unknown): string {
 /** @throws {never} */
 export function programStatus(terms: unknown): ProgramStatus {
   const status = member(terms, "status");
-  return typeof status === "string" && Object.hasOwn(statuses, status) ? statuses[status] : "Unpublished";
+  const recorded = typeof status === "string" ? status.trim().toLowerCase() : "";
+  return Object.hasOwn(statuses, recorded) ? statuses[recorded] : "Unpublished";
 }
 
 /** @throws {never} */
