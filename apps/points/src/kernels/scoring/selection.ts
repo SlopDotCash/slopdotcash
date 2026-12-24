@@ -404,7 +404,7 @@ export function markdownLines(body: string): string[] {
     //@ invariant 0 <= offset && offset <= body.length + 1
     //@ decreases body.length + 1 - offset
     let end = offset;
-    while (end < body.length && body.charCodeAt(end) !== 10) {
+    while (end < body.length && !isLineTerminator(body.charCodeAt(end))) {
       //@ invariant offset <= end && end <= body.length
       end = end + 1;
     }
@@ -424,6 +424,9 @@ export function markdownLines(body: string): string[] {
       if (!normalized.startsWith("`")) lines.push(normalized);
     }
     offset = end + 1;
+    if (end < body.length && body.charCodeAt(end) === 13 && offset < body.length && body.charCodeAt(offset) === 10) {
+      offset = offset + 1;
+    }
   }
   return lines;
 }
