@@ -68,7 +68,7 @@ export function cardWorld(vars: CardVars = {}) {
   effect function ask(repository: number, pull: number, author: number, shape: AskShape = {}) {
     const at = new Date(clock.now()).toISOString()
     const commented = shape.commented ?? true
-    try put("INSERT INTO card_repositories VALUES (?, 900, 'ada', 'tool', ?, ?, 500, ?) ON CONFLICT DO NOTHING", repository, shape.enabled === false ? 0 : 1, at, at)
+    try put("INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at) VALUES (?, 900, 'ada', 'tool', ?, ?, 500, ?) ON CONFLICT DO NOTHING", repository, shape.enabled === false ? 0 : 1, at, at)
     if (shape.trusted === true) try put("INSERT INTO card_trusted VALUES (?, ?, 'friend', 500, ?)", repository, author, at)
     try put("INSERT INTO card_asks VALUES (?, ?, ?, ?, ?, ?, ?, 'asked', ?)", repository, pull, author, `person-${author}`, at, commented ? at : null, commented ? 77 : null, shape.mode ?? ownMode)
   }
