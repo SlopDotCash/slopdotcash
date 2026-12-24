@@ -873,23 +873,41 @@ function patternSegmentDeclaresLib(part: string): boolean {
   return brace ? brace[1]!.split(",").some((alt) => alt.trim() === "lib") : false;
 }
 
-function workspaceSegmentsMatch(patternParts: readonly string[], segments: readonly string[]): boolean {
-  if (patternParts.length === 0) return segments.length === 0;
-  const [head, ...rest] = patternParts as [string, ...string[]];
-  if (head === "**") {
-    for (let i = 0; i <= segments.length; i += 1) {
-      if (workspaceSegmentsMatch(rest, segments.slice(i))) return true;
+function workspaceSegmentsMatch(
+  patternParts: readonly string[],
+  segments: readonly string[],
+  patternIndex = 0,
+  segmentIndex = 0,
+  memo: Map<string, boolean> = new Map(),
+): boolean {
+  const key = `${patternIndex}:${segmentIndex}`;
+  const cached = memo.get(key);
+  if (cached !== undefined) return cached;
+  let result: boolean;
+  if (patternIndex >= patternParts.length) {
+    result = segmentIndex >= segments.length;
+  } else if (patternParts[patternIndex] === "**") {
+    result = false;
+    for (let i = segmentIndex; i <= segments.length; i += 1) {
+      if (workspaceSegmentsMatch(patternParts, segments, patternIndex + 1, i, memo)) {
+        result = true;
+        break;
+      }
     }
-    return false;
+  } else if (segmentIndex >= segments.length) {
+    result = false;
+  } else {
+    let ok = false;
+    try {
+      ok = path.matchesGlob(segments[segmentIndex]!, patternParts[patternIndex]!);
+    } catch {
+      ok = patternParts[patternIndex] === segments[segmentIndex];
+    }
+    result =
+      ok && workspaceSegmentsMatch(patternParts, segments, patternIndex + 1, segmentIndex + 1, memo);
   }
-  if (segments.length === 0) return false;
-  let ok = false;
-  try {
-    ok = path.matchesGlob(segments[0]!, head);
-  } catch {
-    ok = head === segments[0];
-  }
-  return ok && workspaceSegmentsMatch(rest, segments.slice(1));
+  memo.set(key, result);
+  return result;
 }
 
 function libSegmentIsDeclared(patternParts: readonly string[], segments: readonly string[], index: number): boolean {

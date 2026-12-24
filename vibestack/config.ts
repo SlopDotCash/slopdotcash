@@ -1073,22 +1073,55 @@ function findFlowClose(flowBuffer: string): number {
   return found;
 }
 
-function splitYamlFlowItems(flowBody: string): string[] {
+const yamlAliasOnly = /^\*([^\s[\]{},#]+)$/u;
+
+function extractYamlAnchor(raw: string): { anchor: string | undefined; rest: string } {
+  const trimmed = raw.trim();
+  const prefix = yamlPropertyPrefix.exec(trimmed);
+  const property = prefix ? prefix[0] : isYamlPropertyOnly(trimmed) ? trimmed : "";
+  const anchor = /&([^\s[\]{},#]+)/u.exec(property)?.[1];
+  return { anchor, rest: prefix ? trimmed.slice(prefix[0].length) : property ? "" : trimmed };
+}
+
+function resolveYamlAlias(
+  raw: string,
+  anchors: ReadonlyMap<string, readonly string[]>,
+): string[] | undefined {
+  const alias = yamlAliasOnly.exec(raw.trim())?.[1];
+  if (alias === undefined) return undefined;
+  const anchored = anchors.get(alias);
+  return anchored ? [...anchored] : undefined;
+}
+
+function splitYamlFlowItems(
+  flowBody: string,
+  anchors: Map<string, readonly string[]> = new Map(),
+): string[] {
   const items: string[] = [];
   let start = 0;
+  const pushPiece = (rawPiece: string): void => {
+    const resolved = resolveYamlAlias(rawPiece, anchors);
+    if (resolved) {
+      items.push(...resolved);
+      return;
+    }
+    const piece = unquoteYamlScalar(rawPiece);
+    if (!piece) return;
+    const { anchor } = extractYamlAnchor(rawPiece);
+    if (anchor) anchors.set(anchor, [piece]);
+    items.push(piece);
+  };
   scanYamlUnquoted(
     flowBody,
     (ch, i, bracketDepth) => {
       if (ch === "," && bracketDepth === 1) {
-        const piece = unquoteYamlScalar(flowBody.slice(start, i));
-        if (piece) items.push(piece);
+        pushPiece(flowBody.slice(start, i));
         start = i + 1;
       }
     },
     true,
   );
-  const tail = unquoteYamlScalar(flowBody.slice(start));
-  if (tail) items.push(tail);
+  pushPiece(flowBody.slice(start));
   return items;
 }
 
@@ -1105,13 +1138,25 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   let blockQuote: "'" | '"' | undefined;
   let blockScalarStart = true;
   let rootIndent: number | undefined;
+  const anchors = new Map<string, readonly string[]>();
+  let pendingAnchor: { name: string; indent: number; items: string[] } | undefined;
+  let pendingFlowAnchor: { name: string; buffer: string } | undefined;
   const flushBlockItem = (): void => {
     if (blockItem === undefined) return;
     const raw = blockItem;
     blockItem = undefined;
     if (isYamlPropertyOnly(raw)) return;
+    const resolved = resolveYamlAlias(raw, anchors);
+    if (resolved) {
+      patterns.push(...resolved);
+      return;
+    }
     const scalar = unquoteYamlScalar(raw);
-    if (scalar) patterns.push(scalar);
+    if (scalar) {
+      const { anchor } = extractYamlAnchor(raw);
+      if (anchor) anchors.set(anchor, [scalar]);
+      patterns.push(scalar);
+    }
   };
 
   for (const rawLine of lines) {
@@ -1135,17 +1180,77 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       const content = line.trim();
       if (!content || content === "---" || content === "..." || content.startsWith("%")) continue;
       if (rootIndent === undefined) rootIndent = rawIndent;
-      const header = /^(\s*)(?:"packages"|'packages'|packages)\s*:(.*)$/.exec(line);
-      if (!header || header[1]!.length !== rootIndent) continue;
-      inPackages = true;
-      const rest = header[2]!.trim().replace(yamlPropertyBeforeFlow, "");
-      if (rest.startsWith("[")) {
-        inFlow = true;
-        flowQuote = stripped.quote;
-        flowScalarStart = stripped.scalarStart;
-        flowBuffer = rest;
-        const endIdx = findFlowClose(flowBuffer);
-        if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
+      if (pendingFlowAnchor) {
+        pendingFlowAnchor.buffer = `${pendingFlowAnchor.buffer} ${content}`;
+        const endIdx = findFlowClose(pendingFlowAnchor.buffer);
+        if (endIdx >= 0) {
+          anchors.set(
+            pendingFlowAnchor.name,
+            splitYamlFlowItems(pendingFlowAnchor.buffer.slice(1, endIdx), anchors),
+          );
+          pendingFlowAnchor = undefined;
+        }
+        continue;
+      }
+      if (pendingAnchor) {
+        const item = /^(\s*)-(?:\s+(.*)|\s*)$/u.exec(line);
+        if (item && item[1]!.length >= pendingAnchor.indent) {
+          const rawItem = (item[2] ?? "").trim();
+          const resolved = resolveYamlAlias(rawItem, anchors);
+          if (resolved) pendingAnchor.items.push(...resolved);
+          else if (!isYamlPropertyOnly(rawItem)) {
+            const scalar = unquoteYamlScalar(rawItem);
+            if (scalar) {
+              const { anchor } = extractYamlAnchor(rawItem);
+              if (anchor) anchors.set(anchor, [scalar]);
+              pendingAnchor.items.push(scalar);
+            }
+          }
+          continue;
+        }
+        anchors.set(pendingAnchor.name, pendingAnchor.items);
+        pendingAnchor = undefined;
+      }
+      const header = new RegExp(
+        `^(\\s*)(?:${yamlPropertyPattern}\\s+)?(?:"packages"|'packages'|packages)\\s*:(.*)$`,
+        "u",
+      ).exec(line);
+      if (header && header[1]!.length === rootIndent) {
+        inPackages = true;
+        const rest = header[2]!.trim().replace(yamlPropertyBeforeFlow, "");
+        const aliased = resolveYamlAlias(rest.replace(yamlPropertyPrefix, ""), anchors);
+        if (aliased) return aliased;
+        if (rest.startsWith("[")) {
+          inFlow = true;
+          flowQuote = stripped.quote;
+          flowScalarStart = stripped.scalarStart;
+          flowBuffer = rest;
+          const endIdx = findFlowClose(flowBuffer);
+          if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx), anchors);
+        }
+        continue;
+      }
+      const keyLine = new RegExp(
+        `^(\\s*)(?:${yamlPropertyPattern}\\s+)?(?:"[^"]+"|'[^']+'|[^:\\s][^:]*?)\\s*:(.*)$`,
+        "u",
+      ).exec(line);
+      if (keyLine) {
+        const { anchor, rest } = extractYamlAnchor(keyLine[2]!.trim());
+        if (anchor) {
+          if (!rest) {
+            pendingAnchor = { name: anchor, indent: keyLine[1]!.length, items: [] };
+          } else if (rest.startsWith("[")) {
+            const endIdx = findFlowClose(rest);
+            if (endIdx >= 0) {
+              anchors.set(anchor, splitYamlFlowItems(rest.slice(1, endIdx), anchors));
+            } else {
+              pendingFlowAnchor = { name: anchor, buffer: rest };
+            }
+          } else {
+            const resolved = resolveYamlAlias(rest, anchors);
+            anchors.set(anchor, resolved ?? [unquoteYamlScalar(rest)].filter(Boolean));
+          }
+        }
       }
       continue;
     }
@@ -1155,7 +1260,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
         ? `${flowBuffer.trimEnd().slice(0, -1)}${line.trim()}`
         : `${flowBuffer} ${line.trim()}`;
       const endIdx = findFlowClose(flowBuffer);
-      if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
+      if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx), anchors);
       continue;
     }
 
@@ -1181,7 +1286,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       flowScalarStart = stripped.scalarStart;
       flowBuffer = trimmed;
       const endIdx = findFlowClose(flowBuffer);
-      if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx));
+      if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx), anchors);
       continue;
     }
     const itemMatch = /^(\s*)-(?:\s+(.*)|\s*)$/u.exec(line);
