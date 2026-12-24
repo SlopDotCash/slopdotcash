@@ -42,15 +42,22 @@ export function paymentStatus(payment: Pick<AccountPayment, "deliveryState" | "s
   return presented(paymentFacts(payment));
 }
 
+function recordedWord(value: string): string {
+  return value.trim().toLowerCase();
+}
+
 /** @throws {never} */
 export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccount["wallets"]): { status: Presentation; statusTitle?: string; statusHref?: string } {
-  const status = paymentStatus(payment);
-  if (payment.deliveryState !== "needs_wallet") return { status };
-  if (payment.walletAuthorization === "automatic-v1" && payment.state === "reserved" && payment.vault !== "" && isNetworkKey(payment.network)) {
-    const claim = wallets.find((wallet) => wallet.chain === payment.chain && wallet.authorized);
+  const deliveryState = recordedWord(payment.deliveryState);
+  const state = recordedWord(payment.state);
+  const chain = recordedWord(payment.chain);
+  const status = paymentStatus({ ...payment, deliveryState: deliveryState as AccountPayment["deliveryState"], state: state as AccountPayment["state"] });
+  if (deliveryState !== "needs_wallet") return { status };
+  if (typeof payment.walletAuthorization === "string" && recordedWord(payment.walletAuthorization) === "automatic-v1" && state === "reserved" && typeof payment.vault === "string" && payment.vault.trim() !== "" && isNetworkKey(recordedWord(payment.network))) {
+    const claim = wallets.find((wallet) => recordedWord(wallet.chain) === chain && wallet.authorized);
     if (claim) return { status: automaticWalletPresentation(claim.publicReuse === true) };
   }
-  return { status, statusTitle: `Awaiting wallet: add or confirm your ${CHAIN_NAMES[payment.chain]} wallet`, statusHref: "/account#wallets" };
+  return { status, statusTitle: `Awaiting wallet: add or confirm your ${CHAIN_NAMES[chain as keyof typeof CHAIN_NAMES]} wallet`, statusHref: "/account#wallets" };
 }
 
 /** @throws {never} */
@@ -64,5 +71,5 @@ const cycleMonth = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "
 
 /** @throws {RangeError} */
 export function formatCycleMonth(period: string): string {
-  return cycleMonth.format(new Date(`${period}-01T00:00:00.000Z`));
+  return cycleMonth.format(new Date(`${period.trim()}-01T00:00:00.000Z`));
 }
