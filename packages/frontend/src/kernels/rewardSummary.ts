@@ -90,7 +90,7 @@ export function securityBountyAmountLabel({ amount }: Pick<SecurityBounty, "amou
 /** @throws {RangeError} */
 function monthlyPoolSummary(capMinor: bigint, asset: RewardAsset | undefined): RewardSummary {
   const amount = formatBaseUnits({ value: capMinor, decimals: asset?.decimals ?? 6 });
-  if (!asset || asset.kind === "stablecoin") return { kind: "monthly-pool", amount: `$${amount}` };
+  if (!asset || asset.kind.trim().toLowerCase() === "stablecoin") return { kind: "monthly-pool", amount: `$${amount}` };
   const symbol = assetSymbol(asset);
   return symbol === undefined
     ? { kind: "monthly-pool", amount: compactWhole(amount) }
