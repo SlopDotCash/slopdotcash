@@ -289,7 +289,7 @@ export function parsePermissionWrites(data: unknown, review: ParsedReview): Pars
   if (!user.ok) return user;
   return ok(
     user.value.id === review.userId &&
-      (permission.value.permission === "admin" || permission.value.permission === "write"),
+      (permission.value.permission === "admin" || permission.value.permission === "maintain" || permission.value.permission === "write"),
   );
 }
 
