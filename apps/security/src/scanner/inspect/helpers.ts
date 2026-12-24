@@ -97,6 +97,54 @@ function substitutionEnd(text: string, start: number): number {
 }
 
 /** @throws {never} */
+function heredocStdin(words: ReadonlyArray<Word>): "shell" | "unresolved" | undefined {
+  let offset = 0;
+  while (offset < words.length) {
+    const word = words[offset];
+    if (!word || word.dynamic) return undefined;
+    if (
+      /^[A-Za-z_][A-Za-z0-9_]*=/u.test(word.value) ||
+      /^(?:env|sudo|doas|nohup|command|exec|time|setsid)$/u.test(posix.basename(word.value))
+    ) {
+      offset += 1;
+      continue;
+    }
+    break;
+  }
+  const head = words[offset];
+  if (!head || head.dynamic) return undefined;
+  const name = posix.basename(head.value);
+  const shell = /^(?:ba|da|k|z)?sh$/u.test(name);
+  if (!shell && !/^(?:node(?:js)?|python[0-9.]*|ruby|perl|php)$/u.test(name)) return undefined;
+  const rest = words.slice(offset + 1);
+  if (rest.some((word) => word.dynamic)) return "unresolved";
+  const flags = rest.filter((word) => word.value.startsWith("-") && word.value !== "-");
+  if (
+    flags.some(
+      (word) =>
+        (shell ? /^-[a-z]*c/u : /^-[a-z]*[ecr]/u).test(word.value) ||
+        word.value === "--eval" ||
+        word.value === "--print",
+    )
+  )
+    return undefined;
+  if (shell && flags.some((word) => /^-[a-z]*s/u.test(word.value))) return "shell";
+  const operands: Word[] = [];
+  for (let index = 0; index < rest.length; index += 1) {
+    const word = rest[index];
+    if (!word) continue;
+    if (/^[+-][a-z]*[oO]$/u.test(word.value)) {
+      index += 1;
+      continue;
+    }
+    if ((word.value.startsWith("-") && word.value !== "-") || /^\+[a-z]+$/u.test(word.value)) continue;
+    operands.push(word);
+  }
+  if (operands.length === 0 || operands[0]?.value === "-") return shell ? "shell" : "unresolved";
+  return undefined;
+}
+
+/** @throws {never} */
 function commands(text: string): ParsedCommands {
   const result: Word[][] = [];
   const subshell = new Set<Word[]>();
@@ -171,8 +219,10 @@ function commands(text: string): ParsedCommands {
         unresolved = true;
         break;
       }
+      const feeding = text[i + 2] === "<" ? undefined : heredocStdin(word ? [...command, word] : command);
       endCommand();
       let cursor = newline + 1;
+      const bodyStart = cursor;
       let found = false;
       while (cursor < text.length) {
         const end = text.indexOf("\n", cursor);
@@ -189,6 +239,8 @@ function commands(text: string): ParsedCommands {
         unresolved = true;
         break;
       }
+      if (feeding === "shell") nested(text.slice(bodyStart, cursor));
+      else if (feeding === "unresolved") unresolved = true;
       continue;
     }
     if (!quote && /[\s;|&()]/u.test(c)) {
