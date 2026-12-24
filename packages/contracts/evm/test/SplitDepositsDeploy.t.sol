@@ -22,7 +22,7 @@ contract SplitDepositsDeployTest {
     address internal constant OWNER = address(0xA11CE);
     address internal constant RESOLVER = address(0x5E501);
     address internal constant FEE_WALLET = 0x8f77C37D8650776bFe73c9b12B15209eE15D9b86;
-    bytes32 internal constant RUNTIME_CODEHASH = 0x2a29d0995457928b6fe9637e18a2b4bc3b412df589d545a2541c96c9db0ee42a;
+    bytes32 internal constant RUNTIME_CODEHASH = 0xb1dd8da808c78a37773abb6c4b26abda68684e8f9da8d11c9cc033f2128851fc;
 
     event SplitDepositsDeployed(
         uint256 indexed chainId,
@@ -65,6 +65,13 @@ contract SplitDepositsDeployTest {
         require(deposits.depositCount() == 0 && !deposits.depositsPaused(), "empty and open");
         require(deposits.deposits(1).state == SplitDeposits.State.None, "no deposit");
         require(address(deposits).balance == 0, "holds no ETH");
+    }
+
+    function test_RunUsesTheRecordedRoles() public {
+        vm.chainId(8453);
+        SplitDeposits deposits = base.run();
+        require(deposits.owner() == 0xbCA4736F59d03F07cFac9415A5936fECb06b2eA7, "owner");
+        require(deposits.resolver() == 0xB3a6E36f23B74C870b56fE3CCE425a78a0a8f525, "resolver");
     }
 
     function test_ReportsTheDeployedAddressAndValues() public {

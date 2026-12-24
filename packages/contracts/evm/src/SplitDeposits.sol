@@ -144,7 +144,7 @@ contract SplitDeposits {
 
     /// @notice Pulls exactly `amount` of `token` from msg.sender and records it against `item`. The payer and
     /// `keptTo` are fixed here and never change. Refused while deposits are paused, for a zero amount, for a
-    /// zero `keptTo` or this contract as `keptTo`, for a token address without code, and when the balance does
+    /// zero `keptTo`, or this contract or the token itself as `keptTo`, for a token address without code, and when the balance does
     /// not rise by exactly `amount`.
     function deposit(bytes32 item, address token, uint128 amount, address keptTo)
         external
@@ -152,7 +152,8 @@ contract SplitDeposits {
         returns (uint256 id)
     {
         if (depositsPaused) revert DepositsArePaused();
-        if (amount == 0 || keptTo == address(0) || keptTo == address(this) || token.code.length == 0) {
+        if (amount == 0 || keptTo == address(0) || keptTo == address(this) || keptTo == token || token.code.length == 0)
+        {
             revert InvalidInput();
         }
         uint256 beforeBalance = IDepositToken(token).balanceOf(address(this));

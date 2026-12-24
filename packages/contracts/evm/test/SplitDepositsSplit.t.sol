@@ -2,7 +2,7 @@
 pragma solidity 0.8.30;
 
 import {SplitDeposits} from "../src/SplitDeposits.sol";
-import {SplitDepositsBase, SplitOddToken} from "./SplitDeposits.t.sol";
+import {SplitDepositsBase, SplitMaker, SplitOddToken} from "./SplitDeposits.t.sol";
 
 /// @dev A dollar that refuses transfers to one address, as USDC and USDG do for a blocked account.
 contract SplitBlockingToken {
@@ -74,6 +74,22 @@ contract SplitDepositsSplitTest is SplitDepositsBase {
         require(usd.balanceOf(PROJECT) == 0 && usd.balanceOf(FEE_WALLET) == 1, "one unit");
         keep(pay(PAYER, 7, PROJECT));
         require(usd.balanceOf(PROJECT) == 5 && usd.balanceOf(FEE_WALLET) == 3, "seven units");
+    }
+
+    function test_DepositRefusesTheTokenItselfAsTheProjectWallet() public {
+        vm.prank(PAYER);
+        vm.expectRevert(SplitDeposits.InvalidInput.selector);
+        box.deposit(ITEM, address(usd), FIVE, address(usd));
+    }
+
+    function test_TheFeeWalletIsNeverTheContractItself() public {
+        SplitMaker maker = new SplitMaker();
+        // The first contract an address creates has nonce 1: rlp([address, 1]).
+        address next = address(uint160(uint256(keccak256(abi.encodePacked(hex"d694", address(maker), hex"01")))));
+        vm.expectRevert(SplitDeposits.InvalidInput.selector);
+        maker.make(OWNER, RESOLVER, next, DELAY);
+        SplitDeposits made = maker.make(OWNER, RESOLVER, FEE_WALLET, DELAY);
+        require(address(made) != address(0), "deployed");
     }
 
     function test_TheSplitAndTheFeeWalletAreFixed() public view {
