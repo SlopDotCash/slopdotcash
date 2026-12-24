@@ -1,10 +1,12 @@
-// spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
+// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
 import { type AnyRoute, route } from "@repo/platform/route"
 
 const root = "/api/v1/slopbot-cards"
 
 export const CARD_ACCOUNTS_PATH = "/api/v1/operator/card-accounts"
 export const cardNoticePath = `${root}/stripe` as const
+
+schema MergeRecord { readonly merged: number; readonly decided: number }
 
 schema CardsAreNotOn { readonly on: false }
 
@@ -18,6 +20,8 @@ export schema CardPullView {
   readonly lastTry: "open" | "saved" | "refused" | "withdrawn" | null
   readonly termsVersion: string
   readonly amountMinor: number
+  readonly shared: boolean
+  readonly record: MergeRecord | null
   readonly testMode: boolean
 }
 

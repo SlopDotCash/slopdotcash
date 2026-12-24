@@ -6,7 +6,7 @@ import { CARD_ACCOUNTS_PATH, cardNoticePath } from "../src/client/cards.vibe"
 import { type Site, maintainer, operatorToken, siteWith } from "./support/cardPageSite.vibe"
 import { operatorRequest, stripeNotice } from "./support/cardSite.ts"
 import type { CardRepo } from "./support/cardWorld.ts"
-import { CardWorld, cardWorld, check, day, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, same, setState, ticks, wait, write } from "./support/cards.vibe"
+import { CardWorld, cardWorld, check, day, earning, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, same, saveCard, setState, ticks, wait, write } from "./support/cards.vibe"
 
 schema SourceRow { readonly source: string | null }
 
@@ -100,6 +100,76 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same((try site.sent(stripeNotice(cardNoticePath, new Uint8Array(256 * 1024 + 1), "t=1"))).status, 413)
   }))
 
+  it.effect(`the merge record counts the last 20 decided pull requests that needed a card (spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const site = try siteWith("live")
+    const repo = try newRepo("counted")
+    try earning(repo)
+    const id = try newUser("rosa")
+    const number = try newPull(repo, "rosa", "Undecided")
+    try check(repo, number)
+    const seen = (member: string) => Effect.map(site.ask(`/pulls/ada/counted/${number}`, { member }), ({ body }) => [body.shared, body.record])
+    const at = (days: number) => new Date(world.clock.now() - days * day).toISOString()
+    const decided = effect (pull: number, daysAgo: number, made: { readonly merged?: boolean; readonly outcome?: string; readonly mode?: string; readonly comment?: number | null; readonly closed?: boolean }) => {
+      const { merged = false, outcome: mark, mode = "live", comment = pull, closed = true } = made
+      const time = `'${at(daysAgo)}'`
+      try write(`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode, amount_minor, merged_at) VALUES (${repo.repositoryId}, ${pull}, 9, 'someone', '${at(99)}', '${at(98)}', ${comment}, 'settled', '${mode}', 500, ${merged ? time : "NULL"})`)
+      if (mark !== undefined) try write(`INSERT INTO card_rejections (repository_id, pull_number, author_id, closed_by_id, closed_at, due_at, confirmed_at, outcome) VALUES (${repo.repositoryId}, ${pull}, 9, 501, ${closed ? time : "NULL"}, ${closed ? time : "NULL"}, ${mark === "confirmed" ? time : "NULL"}, '${mark}')`)
+    }
+    const others: ReadonlyArray<Parameters<typeof decided>[2]> = [
+      { merged: true, mode: "test" }, { outcome: "confirmed", mode: "record", comment: null }, { merged: true, comment: null },
+      { outcome: "reopened" }, { outcome: "unclear" }, { outcome: "expired" }, { outcome: "waived", closed: false }, {},
+    ]
+    for (const [index, made] of others.entries()) try decided(100_000 + index, 1, made)
+    for (let count = 0; count < 4; count++) try decided(200_000 + count, 30 - count, { merged: true, outcome: "landed" })
+    try same(try seen(`${id}:rosa`), [true, null])
+    try decided(200_004, 26, { outcome: "waived" })
+    try same(try seen(`${id}:rosa`), [true, { merged: 4, decided: 5 }])
+    const marks = ["pending", "confirmed", "waived", "confirmed", "pending", "waived"]
+    for (const [index, mark] of marks.entries()) try decided(300_000 + index, 3 + index, { outcome: mark })
+    for (let count = 0; count < 14; count++) try decided(150_000 + count, 9 + count, { merged: true, ...(count === 0 ? { outcome: "waived" } : {}) })
+    try same(try seen(`${id}:rosa`), [true, { merged: 14, decided: 20 }])
+    try same(try seen(maintainer), [false, null])
+  }))
+
+  it.effect(`work that landed another way counts as merged (spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const site = try siteWith("live")
+    const repo = try newRepo("landing")
+    const opened = effect (author: string) => {
+      const id = try newUser(author)
+      try saveCard(id)
+      const number = try newPull(repo, author, `Change by ${author}`)
+      try same(try check(repo, number), "card:carded")
+      return { id, number }
+    }
+    const closed = effect (author: string, landed: boolean) => {
+      const { number } = try opened(author)
+      if (landed) world.hub.commit(repo, author, `Change by ${author}`)
+      try setState(repo, number, "mona", "closed")
+      try same(try check(repo, number, maintainerId), landed ? "card:landed" : "card:notice")
+      return number
+    }
+    try closed("lars", true)
+    try closed("luca", false)
+    try closed("lucy", false)
+    const late = try closed("lola", false)
+    const { number: merged } = try opened("livia")
+    world.hub.merge(repo, merged)
+    try same(try check(repo, merged), "card:merged")
+    const mergedAt = effect { return (try read(`SELECT merged_at FROM card_asks WHERE repository_id = ${repo.repositoryId} AND pull_number = ${merged}`))[0]?.merged_at }
+    const first = try mergedAt
+    try same(typeof first, "string")
+    const { id, number } = try opened("lena-two")
+    const record = Effect.map(site.ask(`/pulls/ada/landing/${number}`, { member: `${id}:lena-two` }), ({ body }) => [body.shared, body.record])
+    try same(try record, [false, { merged: 2, decided: 5 }])
+    try wait(day)
+    try setState(repo, late, "mona", "open")
+    world.hub.merge(repo, late)
+    try same([try check(repo, late), try check(repo, merged)], ["card:merged", "card:merged"])
+    try same([try record, try mergedAt], [[false, { merged: 3, decided: 5 }], first])
+  }))
+
   it.effect('A pull request nobody asked about, a missing one and an unknown repository read the same (spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now")', () => inWorld(effect {
     const site = try siteWith("live")
     try newRepo("known")
@@ -188,7 +258,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const [pull] = second.body.pulls as ReadonlyArray<Record<string, unknown>>
     try same([second.body.told, pull?.shown, pull?.mayWaive], [true, "ChargeWaived", false])
     try same(try drained(), ["card:waived"])
-    try same((try onGithub(repo, number)).comments.some((text) => text.includes("A maintainer waived the $2")), true)
+    try same((try onGithub(repo, number)).comments.some((text) => text.includes("A maintainer waived the $5")), true)
     try wait(4 * day)
     try same(try ticks(), [])
     try same((try site.ask("/repositories/waive", { ...asked, body: { repository: repo.path, number: 4040 } })).status, 404)
@@ -208,7 +278,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const [person] = trusted.body.trusted as ReadonlyArray<Record<string, unknown>>
     try same([person?.githubId, person?.login, trusted.body.told, try outcome(repo, number)], [id, "tim", true, "waived"])
     try drained()
-    try same((try onGithub(repo, number)).comments.some((text) => text.includes("A maintainer waived the $2")), true)
+    try same((try onGithub(repo, number)).comments.some((text) => text.includes("A maintainer waived the $5")), true)
     const quiet = try newUser("quietone")
     const standing = try newPull(repo, "quietone", "Waiting for a card")
     try same(try check(repo, standing), "card:asked")

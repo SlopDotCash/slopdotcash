@@ -1,4 +1,4 @@
-// spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
+// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { GitHub } from "@repo/platform/github"
 import { type Actor, Refused, handle, handleRaw, requestBytes } from "@repo/platform/http"
@@ -27,8 +27,8 @@ import { earningView, recordOptIn, refreshEarning } from "./earnings.vibe"
 import { CardErrands } from "./jobsRoute.vibe"
 import { setTrusted, turnOffCards, turnOnCards } from "./repositories.vibe"
 import { CardService } from "./service.vibe"
-import { cardRepositoryNamed, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
-import { cardRepository, noteSource, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
+import { cardRepositoryNamed, mergeRecord, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
+import { askRow, cardRepository, noteSource, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
 
 schema NamedRepository { readonly id: number; readonly full_name: string }
 schema NamedAccount { readonly id: number; readonly login: string; readonly type: string }
@@ -76,9 +76,13 @@ effect function pullView(actor: Actor, params: Readonly<Record<string, string>>)
   const { client, githubId, saved } = cards
   const pull = try askedPull(params["owner"] ?? "", params["repo"] ?? "", params["number"] ?? "")
   const asked = pull === undefined ? nothingAsked : try client.ask({ githubId, repositoryId: pull.repositoryId, pullNumber: pull.number })
+  const mine = pull !== undefined && asked.repository !== null ? pull : undefined
+  const [ask, record] = mine === undefined ? [undefined, null] : try.all [askRow(mine), mergeRecord(mine.repositoryId, modes[saved.mode])]
   return {
     on: true,
     ...asked,
+    shared: ask?.share_told === 1,
+    record,
     held: saved.card !== null && cardHeld(holders[saved.card.state]),
     lastTry: saved.lastTry,
   } as const

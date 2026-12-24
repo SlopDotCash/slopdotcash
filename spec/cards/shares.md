@@ -69,7 +69,8 @@ pure def lawANewOwnerStopsTheEarning(optedIn: bool, ageSeconds: int, people: int
 The ask's comment names the price. Where the repository earns it adds "The
 project gets part of that." An answer that is unknown tells nobody. The ask
 keeps what it said, and the share of its charge follows that, whatever the
-repository does later.
+repository does later. The comment on a pull request closed over the limit names
+no price, so its ask tells nobody.
 
 ```quint
 pure def tellsShare(earning: Earning): bool = earning == Earns
@@ -83,7 +84,8 @@ The card page says how many of the last 20 decided pull requests that needed a
 card were merged. A pull request is decided when it was merged or has a
 rejection that is pending, confirmed, waived or landed. Landed work counts as
 merged, and the other three as not merged: a waive forgives the price, not the
-decision. A rejection that was reopened, is unclear or expired does not count.
+decision. A waive on a pull request nobody closed is no rejection yet. A
+rejection that was reopened, is unclear or expired does not count.
 With fewer than five decided the page says nothing.
 
 ```quint

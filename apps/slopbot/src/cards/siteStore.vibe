@@ -1,8 +1,9 @@
-// spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"
+// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"
 import { first, list, rows, sql } from "@repo/platform/d1"
-import type { AskState } from "../../gen/slopbot__cardGate.effect.vibe"
+import { recordEntry, recordPulls, recordShown } from "../../gen/cards__shares.effect.vibe"
+import type { AskState, CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
 import { type Money, type Outcome, mayWaive, pullShown } from "../../gen/slopbot__cardPages.effect.vibe"
-import { type PullKey, StoredAsk, StoredMark, askStates, marks } from "./store.vibe"
+import { type PullKey, StoredAsk, StoredMark, askMode, askStates, marks, storedMarks } from "./store.vibe"
 
 schema StoredCharge = "recorded" | "sending" | "paid" | "failed" | "refunded" | "disputed"
 schema RepositoryId { readonly repository_id: number }
@@ -17,10 +18,12 @@ schema PullRow {
   readonly charge: StoredCharge | null
 }
 schema PersonRow { readonly github_id: number; readonly added_at: string; readonly login: string }
+schema DecidedRow { readonly merged_at: string | null; readonly outcome: StoredMark | null }
 schema NoticeRow { readonly owner: string; readonly repo: string; readonly pull_number: number; readonly due_at: string; readonly noticed: number }
 
 const recentPulls = 50
 const charges = { recorded: "Recorded", sending: "Sending", paid: "Paid", failed: "Failed", refunded: "Refunded", disputed: "Disputed" } as const
+const decisions = list(["none", ...storedMarks.filter((mark) => recordEntry(marks[mark]) !== "NotDecided")])
 const standing = list(["pending", "confirmed"])
 
 const joined = sql`SELECT a.pull_number, a.author_id, a.author_login, a.asked_at, a.state, r.outcome, r.due_at, c.state AS charge
@@ -60,6 +63,16 @@ export effect function setupPulls(repositoryId: number) {
 export effect function setupPull(pull: PullKey) {
   const row = try first(PullRow, sql`${joined} WHERE a.repository_id = ${pull.repositoryId} AND a.pull_number = ${pull.number}`)
   return row === undefined ? undefined : setupPullOf(row)
+}
+
+export effect function mergeRecord(repositoryId: number, mode: CardMode) {
+  const decided = try rows(DecidedRow, sql`SELECT a.merged_at, r.outcome FROM card_asks a
+    LEFT JOIN card_rejections r ON r.repository_id = a.repository_id AND r.pull_number = a.pull_number AND r.closed_at IS NOT NULL AND r.outcome IN ${decisions}
+    WHERE a.repository_id = ${repositoryId} AND a.mode = ${askMode(mode)} AND a.comment_id IS NOT NULL AND (a.merged_at IS NOT NULL OR r.outcome IS NOT NULL)
+    ORDER BY COALESCE(a.merged_at, r.closed_at) DESC, a.pull_number DESC LIMIT ${recordPulls}`)
+  if (!recordShown(decided.length)) return null
+  const merged = decided.filter((row) => row.merged_at !== null || row.outcome !== null && recordEntry(marks[row.outcome]) === "CountsAsMerged").length
+  return { merged, decided: decided.length }
 }
 
 export effect function trustedPeople(repositoryId: number) {

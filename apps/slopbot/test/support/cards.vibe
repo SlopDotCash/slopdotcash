@@ -151,6 +151,12 @@ export effect function newRepo(name: string) {
   return repo
 }
 
+export effect function earning(repo: CardRepo) {
+  const at = "2027-01-11T10:00:00.000Z"
+  try write(`INSERT INTO card_earnings (repository_id, owner_id, opted_in_by, opted_in_at, terms_version, repository_created_at, outside_people, checked_at) VALUES (${repo.repositoryId}, ${ownerId}, ${maintainerId}, '${at}', 'v1', '2025-01-01T00:00:00Z', 3, '${at}')
+    ON CONFLICT(repository_id) DO UPDATE SET opted_in_by = excluded.opted_in_by, opted_in_at = excluded.opted_in_at, terms_version = excluded.terms_version, repository_created_at = excluded.repository_created_at, outside_people = excluded.outside_people`)
+}
+
 export effect function newUser(login: string) {
   return (try CardWorld).world.hub.user(login)
 }
