@@ -191,16 +191,24 @@ export function segments(command: string, cwd: string): Segment[] {
       if (typeof exportedBackupSuffix === "string") exportedBackupSuffix = plainBackupSuffix;
     }
     if (words[0] === "export" || words[0] === "declare" || words[0] === "local" || words[0] === "typeset") {
-      let unexport = false;
+      // `export` exports by itself; declare/local/typeset only with -x (+x takes it back, export -n likewise).
+      let mode: "export" | "plain" | "unexport" = words[0] === "export" ? "export" : "plain";
       for (const raw of words.slice(1)) {
-        if (/^-[A-Za-z]*n[A-Za-z]*$/.test(raw) || raw === "+x") { unexport = true; continue; }
+        if (/^-[A-Za-z]*x[A-Za-z]*$/.test(raw)) { mode = "export"; continue; }
+        if (/^\+[A-Za-z]*x[A-Za-z]*$/.test(raw) || (words[0] === "export" && /^-[A-Za-z]*n[A-Za-z]*$/.test(raw))) { mode = "unexport"; continue; }
         if (raw.startsWith("-") || raw.startsWith("+")) continue;
         const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
-        // An unexported assignment still sets the plain value, so a later bare `export` re-exports it.
-        if (assigned) { plainBackupSuffix = assigned[1] || null; exportedBackupSuffix = unexport ? null : plainBackupSuffix; }
-        else if (raw === "SIMPLE_BACKUP_SUFFIX" && unexport) exportedBackupSuffix = null;
-        // A bare `export NAME` exports the value a plain assignment earlier in the line set.
-        else if (raw === "SIMPLE_BACKUP_SUFFIX" && words[0] === "export" && plainBackupSuffix !== undefined) exportedBackupSuffix = plainBackupSuffix;
+        // An unexported assignment still sets the plain value, so a later bare `export` re-exports it;
+        // without -x it only reaches a child cp when the variable was already exported.
+        if (assigned) {
+          plainBackupSuffix = assigned[1] || null;
+          if (mode === "export") exportedBackupSuffix = plainBackupSuffix;
+          else if (mode === "unexport") exportedBackupSuffix = null;
+          else if (typeof exportedBackupSuffix === "string") exportedBackupSuffix = plainBackupSuffix;
+        }
+        else if (raw === "SIMPLE_BACKUP_SUFFIX" && mode === "unexport") exportedBackupSuffix = null;
+        // A bare `export NAME` (or `declare -x NAME`) exports the value a plain assignment earlier set.
+        else if (raw === "SIMPLE_BACKUP_SUFFIX" && mode === "export" && plainBackupSuffix !== undefined) exportedBackupSuffix = plainBackupSuffix;
       }
     }
     if (words[0] === "unset") {

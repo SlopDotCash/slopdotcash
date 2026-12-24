@@ -146,6 +146,26 @@ describe("shellWrites copy and move destinations", () => {
     expect(shellWrites("export -n SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts~");
     // Without the re-export, the unexported suffix stays out of the child's environment.
     expect(shellWrites("export -n SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts~");
+    // declare/local/typeset export only with -x: without it GNU cp writes the default ~ backup,
+    // and a bare `declare -x` exports a plain value set earlier in the line.
+    for (const command of [
+      "declare SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts",
+      "local SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts",
+      "typeset SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts",
+      "declare -x SIMPLE_BACKUP_SUFFIX=.bak; declare +x SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts",
+    ]) {
+      expect(shellWrites(command, "/repo"), command).toContain("/repo/gen/f.ts~");
+      expect(shellWrites(command, "/repo"), command).not.toContain("/repo/gen/f.ts.bak");
+    }
+    for (const command of [
+      "declare -x SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts",
+      "SIMPLE_BACKUP_SUFFIX=.bak; declare -x SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts",
+      "export SIMPLE_BACKUP_SUFFIX=.bak; declare SIMPLE_BACKUP_SUFFIX=.old; cp -b a.ts gen/f.ts",
+    ]) {
+      const suffix = command.includes(".old") ? ".old" : ".bak";
+      expect(shellWrites(command, "/repo"), command).toContain(`/repo/gen/f.ts${suffix}`);
+      expect(shellWrites(command, "/repo"), command).not.toContain("/repo/gen/f.ts~");
+    }
   });
 
   it("counts every file a recursive copy or moved directory writes", () => {
