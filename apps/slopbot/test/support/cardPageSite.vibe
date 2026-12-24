@@ -1,0 +1,67 @@
+// spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
+import { cardsWorker } from "@repo/cards/service"
+import { signature, stripeFake } from "@repo/cards/testing/stripe"
+import { FetchHttpClient } from "effect/http"
+import type { D1Database } from "@repo/platform/bindings"
+import { Caller, Unauthenticated } from "@repo/platform/http"
+import { worker } from "@repo/platform/worker"
+import { cardErrandRoutes, cardErrands } from "../../src/cards/jobsRoute.vibe"
+import { cardServiceVia } from "../../src/cards/service.vibe"
+import { cardOperatorRoutes } from "../../src/cards/operator.vibe"
+import { cardRoutes } from "../../src/cards/site.vibe"
+import { valueQueueAccess } from "../../src/value/requests/operator.vibe"
+import { cardNoticePath } from "../../src/client/cards.vibe"
+import { type Asked, answerOf, bindingOf, context, siteRequest, statusOf, stripeNotice } from "./cardSite.ts"
+import { CardWorld, maintainerId } from "./cards.vibe"
+
+const root = "/api/v1/slopbot-cards"
+const webhookSecret = "whsec_pages"
+export const operatorToken = "card-operator-token-0123456789abcdef"
+export const maintainer = `${maintainerId}:mona`
+
+const session = Layer.succeed(Caller, {
+  current: () => effect {
+    const [githubId = "", login = ""] = ((try HttpServerRequest.HttpServerRequest).headers["x-member"] ?? "").split(":")
+    if (login === "") throw new Unauthenticated()
+    return { githubId, login, actorId: `github:${githubId}` }
+  },
+})
+
+type Mode = "off" | "record" | "test" | "live" | "missing"
+
+function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnswers = true) {
+  const stripe = stripeFake(() => world.world.clock.now(), mode !== "test")
+  const service = cardsWorker(Layer.mergeAll(Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, stripe.fetch)), world.world.clock.layer))
+  const env = {
+    SLOP_DB: world.database,
+    SLOP_NOTIFY: statusOf(202),
+    CARD_MODE: mode,
+    CARD_PILOT_REPOSITORIES: "",
+    CARD_RETURN_ORIGIN: "https://slop.cash",
+    STRIPE_API_KEY: "rk_live_abc",
+    STRIPE_WEBHOOK_SECRET: webhookSecret,
+  } satisfies { readonly SLOP_DB: D1Database; readonly [name: string]: unknown }
+  const cards = mode === "missing" ? undefined : bindingOf((request) => service.fetch(request, env, context))
+  const slopbot = worker({ services: () => Layer.mergeAll(world.services, session), routes: cardErrandRoutes })
+  const errands = cardErrands(slopbotAnswers ? bindingOf((request) => slopbot.fetch(request, {}, context)) : statusOf(500))
+  const site = worker({ services: () => Layer.mergeAll(world.services, session, cardServiceVia(cards), errands, valueQueueAccess(operatorToken)), routes: Layer.mergeAll(cardRoutes, cardOperatorRoutes) })
+
+  effect function sent(request: Request) {
+    return try orDie(tryPromise(async () => await answerOf(await site.fetch(request, {}, context))))
+  }
+  effect function ask(path: string, asked: Asked = {}) {
+    return try sent(siteRequest(`${root}${path}`, asked))
+  }
+  effect function notice(type: string, object: unknown) {
+    const body = JSON.stringify({ id: `evt_${type}`, type, livemode: true, data: { object } })
+    const header = signature(webhookSecret, Math.floor(world.world.clock.now() / 1000), body)
+    return try sent(stripeNotice(cardNoticePath, new TextEncoder().encode(body), header))
+  }
+  return { stripe, ask, notice, sent }
+}
+
+export effect function siteWith(mode: Mode, slopbotAnswers = true) {
+  return siteOf(try CardWorld, mode, slopbotAnswers)
+}
+
+export type Site = ReturnType<typeof siteOf>

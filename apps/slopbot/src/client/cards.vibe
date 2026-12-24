@@ -58,6 +58,14 @@ export schema CardSetupPull {
   readonly mayWaive: boolean
 }
 
+export schema CardEarningView {
+  readonly status: "earns" | "too-new" | "too-few-people" | "not-opted-in" | "unknown"
+  readonly waitingMinor: number
+  readonly readyMinor: number
+  readonly monthMinor: number
+  readonly pausedUntil: string | null
+}
+
 export schema CardRepositoryView {
   readonly on: true
   readonly repository: string
@@ -68,6 +76,7 @@ export schema CardRepositoryView {
   readonly told: boolean
   readonly trusted: ReadonlyArray<CardTrustedView>
   readonly pulls: ReadonlyArray<CardSetupPull>
+  readonly earning: CardEarningView
 }
 
 export schema CardStartBody {
@@ -82,6 +91,7 @@ export schema CardSwitchBody { readonly repository: string; readonly enabled: bo
 export schema CardTrustBody { readonly repository: string; readonly login: string }
 export schema CardUntrustBody { readonly repository: string; readonly githubId: number }
 export schema CardWaiveBody { readonly repository: string; readonly number: number }
+export schema CardEarnBody { readonly repository: string; readonly termsVersion: string }
 schema CardNoticeTaken { readonly received: true }
 
 const privately = { rejected: "cards_unavailable", cache: "private", refusalHeaders: { "cache-control": "private, no-store" } } as const
@@ -96,6 +106,7 @@ export const cardRepositorySwitch = route({ method: "PUT", path: `${root}/reposi
 export const cardTrust = route({ method: "POST", path: `${root}/repositories/trust`, access: "sessionWrite", limitKib: 2, request: CardTrustBody, answer: CardRepositoryView, ...privately })
 export const cardUntrust = route({ method: "POST", path: `${root}/repositories/untrust`, access: "sessionWrite", limitKib: 2, request: CardUntrustBody, answer: CardRepositoryView, ...privately })
 export const cardWaive = route({ method: "POST", path: `${root}/repositories/waive`, access: "sessionWrite", limitKib: 2, request: CardWaiveBody, answer: CardRepositoryView, ...privately })
+export const cardEarnOptIn = route({ method: "POST", path: `${root}/repositories/earn`, access: "sessionWrite", limitKib: 2, request: CardEarnBody, answer: CardRepositoryView, ...privately })
 export const cardNotice = route({ method: "POST", path: cardNoticePath, access: "public", limitKib: 256, request: undefined, answer: CardNoticeTaken, rejected: "cards_unavailable", cache: "no-store" })
 
 export const cardsApi: ReadonlyArray<AnyRoute> = [
@@ -109,5 +120,6 @@ export const cardsApi: ReadonlyArray<AnyRoute> = [
   cardTrust,
   cardUntrust,
   cardWaive,
+  cardEarnOptIn,
   cardNotice,
 ]

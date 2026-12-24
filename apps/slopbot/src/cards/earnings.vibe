@@ -1,0 +1,111 @@
+// spec/cards/shares.md, "Only a repository's admin opts in, and an opt-in ends with the owner"; spec/cards/shares.md, "A repository earns at 183 days with merged work from three outside people"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
+import { isoAt, nowSeconds } from "@repo/platform/clock"
+import { D1, first, sql } from "@repo/platform/d1"
+import { GitHub } from "@repo/platform/github"
+import { type Earning, countsForPause, earningOf, earningPeople, maintainerTermsVersion, pauseDisputes, pauseSeconds } from "../../gen/cards__shares.effect.vibe"
+import type { CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
+import { looksAgain } from "../../gen/slopbot__cardPages.effect.vibe"
+import { type PullRef, secondsOf } from "../fee/store.vibe"
+import { askMode } from "./store.vibe"
+
+schema EarningRow {
+  readonly owner_id: number
+  readonly opted_in_by: number | null
+  readonly repository_created_at: string | null
+  readonly outside_people: number | null
+  readonly checked_at: string | null
+}
+schema SumsRow { readonly waiting: number; readonly ready: number; readonly month: number }
+schema DisputeRow { readonly disputed_at: string }
+schema BornRead { readonly id: number; readonly created_at: string }
+schema DecidedRead {
+  readonly merged_at: string | null
+  readonly user: { readonly id: number; readonly type: string } | null
+  readonly author_association: string
+}
+
+const listPages = 10
+const pageSize = 100
+const pageBytes = 8 * 1024 * 1024
+const readSeconds = 20
+const insiders: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
+const statuses = { Earns: "earns", TooNew: "too-new", TooFewPeople: "too-few-people", NotOptedIn: "not-opted-in", EarningUnknown: "unknown" } as const satisfies Readonly<Record<Earning, string>>
+
+effect function heldFor(repositoryId: number, ownerId: number) {
+  const row = try first(EarningRow, sql`SELECT owner_id, opted_in_by, repository_created_at, outside_people, checked_at FROM card_earnings WHERE repository_id = ${repositoryId}`)
+  if (row === undefined || row.owner_id === ownerId) return row
+  try (try D1).run(sql`UPDATE card_earnings SET owner_id = ${ownerId}, opted_in_by = NULL, opted_in_at = NULL, terms_version = NULL, outside_people = NULL, checked_at = NULL
+    WHERE repository_id = ${repositoryId} AND owner_id = ${row.owner_id}`)
+  return { ...row, owner_id: ownerId, opted_in_by: null, outside_people: null, checked_at: null }
+}
+
+function answerOf(row: typeof EarningRow.Type | undefined, ownerId: number, now: number): Earning {
+  const readable = row !== undefined && row.repository_created_at !== null && row.outside_people !== null
+  return earningOf(typeof row?.opted_in_by === "number", row?.owner_id === ownerId, now - secondsOf(row?.repository_created_at), row?.outside_people ?? 0, readable)
+}
+
+effect function outsidePeople(repositoryId: number, ownerId: number) {
+  const people = new Set<number>()
+  for (let page = 1; page <= listPages; page++) {
+    const pulls = try (try GitHub).json(`/repositories/${repositoryId}/pulls?state=closed&per_page=${pageSize}&page=${page}`, Schema.Array(DecidedRead), { limitBytes: pageBytes })
+    for (const { merged_at, user, author_association } of pulls) {
+      if (merged_at !== null && user?.type === "User" && user.id !== ownerId && !insiders.has(author_association)) people.add(user.id)
+      if (people.size >= earningPeople) return people.size
+    }
+    if (pulls.length < pageSize) break
+  }
+  return people.size
+}
+
+effect function factsRead(repositoryId: number, ownerId: number) {
+  const born = try (try GitHub).json(`/repositories/${repositoryId}`, BornRead)
+  if (born.id !== repositoryId || secondsOf(born.created_at) === 0) return undefined
+  return { createdAt: born.created_at, people: try outsidePeople(repositoryId, ownerId) }
+}
+
+export effect function earningFor(repositoryId: number, ownerId: number) {
+  return answerOf(try heldFor(repositoryId, ownerId), ownerId, try nowSeconds())
+}
+
+export effect function refreshEarning(pull: PullRef, ownerId: number) {
+  const { repositoryId } = pull
+  const now = try nowSeconds()
+  const held = try heldFor(repositoryId, ownerId)
+  const known = typeof held?.outside_people === "number"
+  if (!looksAgain(known, held?.outside_people ?? 0, secondsOf(held?.checked_at), now)) return answerOf(held, ownerId, now)
+  const facts = timeout(factsRead(repositoryId, ownerId), Duration.seconds(readSeconds)) catch () => undefined
+  if (facts === undefined) return answerOf(held, ownerId, now)
+  try (try D1).run(sql`INSERT INTO card_earnings (repository_id, owner_id, repository_created_at, outside_people, checked_at)
+    VALUES (${repositoryId}, ${ownerId}, ${facts.createdAt}, ${facts.people}, ${try isoAt(now * 1000)})
+    ON CONFLICT(repository_id) DO UPDATE SET repository_created_at = excluded.repository_created_at, outside_people = excluded.outside_people, checked_at = excluded.checked_at
+    WHERE card_earnings.owner_id = excluded.owner_id`)
+  return try earningFor(repositoryId, ownerId)
+}
+
+export effect function recordOptIn(repositoryId: number, ownerId: number, by: number) {
+  try (try D1).run(sql`UPDATE card_earnings SET opted_in_by = ${by}, opted_in_at = ${try isoAt((try nowSeconds()) * 1000)}, terms_version = ${maintainerTermsVersion}
+    WHERE repository_id = ${repositoryId} AND owner_id = ${ownerId} AND terms_version IS NOT ${maintainerTermsVersion}`)
+}
+
+export effect function earningView(repositoryId: number, ownerId: number, mode: CardMode) {
+  const now = try nowSeconds()
+  const at = try isoAt(now * 1000)
+  const kept = askMode(mode)
+  const [earning, sums, dispute] = try.all [
+    earningFor(repositoryId, ownerId),
+    first(SumsRow, sql`SELECT COALESCE(SUM(CASE WHEN state = 'waiting' AND ready_at > ${at} THEN share_minor END), 0) AS waiting,
+        COALESCE(SUM(CASE WHEN state = 'waiting' AND ready_at <= ${at} THEN share_minor END), 0) AS ready,
+        COALESCE(SUM(CASE WHEN state <> 'cancelled' AND month = ${at.slice(0, 7)} THEN share_minor END), 0) AS month
+      FROM card_shares WHERE repository_id = ${repositoryId} AND mode = ${kept}`),
+    first(DisputeRow, sql`SELECT disputed_at FROM card_charges WHERE repository_id = ${repositoryId} AND mode = ${kept} AND disputed_at IS NOT NULL
+      ORDER BY disputed_at DESC LIMIT 1 OFFSET ${pauseDisputes - 1}`),
+  ]
+  const disputedAt = secondsOf(dispute?.disputed_at)
+  return {
+    status: statuses[earning],
+    waitingMinor: sums?.waiting ?? 0,
+    readyMinor: sums?.ready ?? 0,
+    monthMinor: sums?.month ?? 0,
+    pausedUntil: countsForPause(disputedAt, now) ? try isoAt((disputedAt + pauseSeconds) * 1000) : null,
+  }
+}

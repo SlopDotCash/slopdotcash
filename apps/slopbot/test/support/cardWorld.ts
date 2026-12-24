@@ -159,6 +159,10 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
       Object.assign(world.repo(repo.path), { private: hidden });
     },
     /** @throws {never} */
+    createdAt(repo: CardRepo, millis: number): void {
+      Object.assign(world.repo(repo.path), { createdAt: new Date(millis).toISOString() });
+    },
+    /** @throws {never} */
     deleteAuthor(repo: CardRepo, number: number): void {
       Object.assign(world.pull(repo.path, number), { author: world.findAccount("ghost") ?? world.addUser({ id: 10_137, login: "ghost" }) });
     },

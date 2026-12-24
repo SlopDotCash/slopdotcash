@@ -41436,7 +41436,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "c8eda5edb05bf1502bba86cc30c43421a26ceba130ef19b0bdd78802a0969d46",
+      "sha256": "ce5c65c6c5c829fecec6b9baf05d2d7abb68d606f000cdddbe563a40fe8365c8",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -41506,9 +41506,25 @@
           ]
         },
         {
-          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
           "line": 193,
           "definitions": [
+            "earningReadSeconds",
+            "looksAgain",
+            "lawOneLookADay",
+            "lawEnoughPeopleAreNotCountedAgain",
+            "OptInStep",
+            "optInStep",
+            "lawOnlyAQualifyingRepositoryOptsIn"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
+          "line": 236,
+          "definitions": [
+            "peopleValues",
+            "checkedAtValues",
+            "nowValues",
             "recentValues",
             "startSamples",
             "trySamples",
@@ -41520,7 +41536,8 @@
       ],
       "imports": [
         "slopbot__cardGate",
-        "cards__charges"
+        "cards__charges",
+        "cards__shares"
       ],
       "references": [
         {
@@ -41538,6 +41555,10 @@
         {
           "target": "../cards/charges.md",
           "line": 151
+        },
+        {
+          "target": "../cards/shares.md",
+          "line": 196
         }
       ]
     },

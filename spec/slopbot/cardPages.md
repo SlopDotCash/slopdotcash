@@ -190,9 +190,55 @@ pure def lawMoneyTakenCanBeWaived(ask: G::AskState, ruling: Outcome): bool =
 pure def lawANoticeCanBeWaived(ask: G::AskState): bool = mayWaive(pullShown(ask, Marked({ mark: G::Pending }), NoMoney))
 ```
 
+### Setup shows whether a repository earns, and its admin turns the share on
+
+Operator decision, 24 December 2026: the setup page says whether the repository
+gets the [project's share](../cards/shares.md), and what stops it when it does
+not: it is younger than 183 days, fewer than three outside people have merged
+work there, nobody opted in, or GitHub could not be read. Next to that it shows
+what waits its 60 days, what is ready, how much this UTC month's shares come to,
+and until when two disputes pause new ones. Only shares and disputes of the
+mode Slopbot runs in now count.
+
+Someone with write access sees all of it. Turning the share on needs admin
+access, read from GitHub at that moment, the current maintainer terms, and a
+repository that qualifies. Otherwise the answer names what is missing and
+nothing is stored. Turning it on again changes nothing while the same terms
+stand. Turning the gate off or on does not touch it.
+
+What GitHub said is kept with the time it was read. Slopbot looks again at most
+once a day, and no more once it has found three people. A new owner is
+different: it clears the opt-in at once, whoever notices, and the people are
+counted again, because one of them may be the new owner. A read that fails
+keeps nothing and leaves what was known.
+
+```quint
+import shares as S from "../cards/shares"
+pure val earningReadSeconds = 86400
+pure def looksAgain(known: bool, people: int, checkedAt: int, now: int): bool =
+  not(known) or (people < S::earningPeople and now >= checkedAt + earningReadSeconds)
+pure def lawOneLookADay(people: int, checkedAt: int, now: int): bool =
+  now < checkedAt + earningReadSeconds implies not(looksAgain(true, people, checkedAt, now))
+pure def lawEnoughPeopleAreNotCountedAgain(checkedAt: int, now: int): bool =
+  not(looksAgain(true, S::earningPeople, checkedAt, now))
+type OptInStep = RecordOptIn | OptInUnread | OptInNotAdmin | OptInTermsMoved | OptInTooNew | OptInTooFewPeople
+pure def optInStep(answer: S::OptInAnswer, earning: S::Earning): OptInStep =
+  if (answer == S::NotAdmin) OptInNotAdmin
+  else if (answer == S::MaintainerTermsMoved) OptInTermsMoved
+  else if (answer == S::AdminUnread or earning == S::EarningUnknown) OptInUnread
+  else if (earning == S::TooNew) OptInTooNew
+  else if (earning == S::TooFewPeople) OptInTooFewPeople
+  else RecordOptIn
+pure def lawOnlyAQualifyingRepositoryOptsIn(answer: S::OptInAnswer, earning: S::Earning): bool =
+  optInStep(answer, earning) == RecordOptIn iff (answer == S::OptedIn and Set(S::NotOptedIn, S::Earns).contains(earning))
+```
+
 ### Samples cover each answer, card and charge
 
 ```quint
+pure val peopleValues = Set(0, 2, 3, 4)
+pure val checkedAtValues = Set(1000000)
+pure val nowValues = Set(1000000, 1086399, 1086400)
 pure val recentValues = Set(0, 59, 60, 61)
 pure val startSamples = Set(C::MayStart, C::CardsOff, C::NotAsked, C::TermsChanged, C::PersonBlocked, C::TooManyStarts)
 pure val trySamples = Set(NeverTried, TryOpen, TrySaved, TryRefused, TryWithdrawn)

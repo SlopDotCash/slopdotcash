@@ -26,7 +26,7 @@ export const t0 = Date.parse("2027-01-11T10:00:00.000Z")
 export const minute = 60_000
 export const hour = 60 * minute
 export const day = 24 * hour
-const ownerId = 500
+export const ownerId = 500
 export const maintainerId = 501
 const installId = 900
 export const projectRepoId = 7001
@@ -41,7 +41,8 @@ export interface CardWorldState {
   mode: CardMode
   pilot: ReadonlyArray<number> | undefined
   banned: boolean
-  permission: "write" | "read" | undefined
+  permission: "admin" | "write" | "read" | undefined
+  ownerId: number
 }
 
 export service CardWorld {
@@ -104,7 +105,7 @@ function cardServices(state: CardWorldState, database: Layer.Layer<D1>) {
         installationId: installId,
         permission: state.permission,
         roleName: null,
-        repository: { id: target.repositoryId, node_id: `R_${target.repositoryId}`, full_name: target.path, private: state.hub.fake.world.repoById(target.repositoryId)?.private === true, owner: { id: ownerId, node_id: "U_500", login: "ada", type: "User" } },
+        repository: { id: target.repositoryId, node_id: `R_${target.repositoryId}`, full_name: target.path, private: state.hub.fake.world.repoById(target.repositoryId)?.private === true, owner: { id: state.ownerId, node_id: "U_500", login: "ada", type: "User" } },
       })),
     }),
   )
@@ -113,7 +114,7 @@ function cardServices(state: CardWorldState, database: Layer.Layer<D1>) {
 export const cardWorld = Layer.effect(CardWorld, effect {
   const memory = try Effect.try(() => openMemoryD1(readMigrations()))
   const clock = settableClock(t0)
-  const state: CardWorldState = { hub: cardGitHub(() => clock.now(), ownerId, maintainerId, installId), clock, sent: [], mode: "CardLive", pilot: [], banned: false, permission: "write" }
+  const state: CardWorldState = { hub: cardGitHub(() => clock.now(), ownerId, maintainerId, installId), clock, sent: [], mode: "CardLive", pilot: [], banned: false, permission: "write", ownerId }
   const services = cardServices(state, d1(memory.database))
   provide services {
     try write("INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (900, 500, 'ada', 'User', '2027-01-01T00:00:00.000Z', 1)")
@@ -252,6 +253,7 @@ export effect function inWorld<A, E, R>(program: A!E!R) {
   world.mode = "CardLive"
   world.pilot = []
   world.permission = "write"
+  world.ownerId = ownerId
   provide services {
     try write("DELETE FROM card_asks")
     try write("DELETE FROM card_rejections")
