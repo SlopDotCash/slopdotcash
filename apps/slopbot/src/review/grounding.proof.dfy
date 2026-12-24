@@ -5,7 +5,6 @@ lemma evidenceFound_ensures(evidence: seq<string>, itemText: string)
   ensures (evidenceFound(evidence, itemText) ==> forall k: int :: ((0 <= k) ==> (k < |evidence|) ==> (StringIndexOf(itemText, evidence[k]) >= 0)))
 {
   if evidenceFound(evidence, itemText) {
-    var quote :| quote in evidence && substantive(quote);
     assert |evidence| > 0;
     forall k: int | 0 <= k < |evidence|
       ensures StringIndexOf(itemText, evidence[k]) >= 0
@@ -27,3 +26,4 @@ lemma rulesFound_ensures(rules: seq<RuleRef>, policy: seq<PolicyText>)
     }
   }
 }
+
