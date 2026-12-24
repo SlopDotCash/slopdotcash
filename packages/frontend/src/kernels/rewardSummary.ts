@@ -1,7 +1,7 @@
 // spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"; spec/security/program.md, "Receipt terms come only from the open published revision"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import type { Chain } from "@repo/settlement/kernels/networks";
-import { type BountyMode, bountyOverview, type CardPolicy, type CardVariant, cardNamesBounty, cardVariants } from "../../gen/frontend__views.ts";
+import { bountyOverview, type CardPolicy, type CardVariant, cardNamesBounty, cardVariants } from "../../gen/frontend__views.ts";
 import { type AssetKind, assetSymbol } from "./assetText.ts";
 import { assetUrl } from "./explorers.ts";
 
@@ -51,8 +51,6 @@ export type RewardSummary =
   | { readonly kind: "external-prize"; readonly amount: string | null }
   | { readonly kind: "points-only" };
 
-const bountyModes = { separate: "SeparateBounty", "bounty-only": "BountyOnly" } as const satisfies Record<SecurityBounty["rewardMode"], BountyMode>;
-
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
 
 /** @throws {never} */
@@ -62,20 +60,23 @@ function compactWhole(value: string): string {
 
 /** @throws {never} */
 export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "closesAt">, nowMs: number = Date.now()): SecurityProgramStatus {
-  if (bounty.status !== "open" || bounty.closesAt == null) return bounty.status;
-  const closesAtMs = Date.parse(bounty.closesAt);
-  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : bounty.status;
+  const status = bounty.status.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") as SecurityProgramStatus;
+  if (status !== "open" || bounty.closesAt == null) return status;
+  const closesAtMs = Date.parse(bounty.closesAt.trim());
+  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : status;
 }
 
 /** @throws {never} */
 export function cardPolicy(project: CardProject, monthlyCapMinor: bigint = project.reward.monthlyCapMinor): CardPolicy {
   const { status, reward, securityBounty } = project;
+  const rewardKind = reward.kind.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+  const bountyMode = securityBounty?.rewardMode.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
   return {
-    reward: reward.kind === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
+    reward: rewardKind === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
     monthlyCapPositive: monthlyCapMinor > 0n,
-    bounty: securityBounty ? bountyModes[securityBounty.rewardMode] : "NoBounty",
+    bounty: bountyMode === "bounty-only" ? "BountyOnly" : bountyMode === "separate" ? "SeparateBounty" : "NoBounty",
     bountyOpen: securityBounty !== undefined && securityBountyStatusAt(securityBounty) === "open",
-    active: status === "active",
+    active: status.trim().toLowerCase() === "active",
   };
 }
 
