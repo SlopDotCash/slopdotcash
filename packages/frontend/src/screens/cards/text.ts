@@ -17,7 +17,8 @@ export function pullUrl(repository: string, number: number): string {
 
 /** @throws {never} */
 export function dollars(minor: number): string {
-  return `$${(minor / 100).toFixed(2)}`;
+  const amount = (Math.abs(minor) / 100).toFixed(2);
+  return minor < 0 && amount !== "0.00" ? `-$${amount}` : `$${amount}`;
 }
 
 export const chargeWords: Readonly<Record<SavedCardView["charges"][number]["state"], string>> = {
