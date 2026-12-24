@@ -10,7 +10,7 @@ const gitShaPattern = /^[a-f0-9]{40}$/u;
 const idempotencyPattern = /^[A-Za-z0-9_-]{16,128}$/u;
 const capabilityPattern = /^[A-Za-z0-9_-]{40,128}$/u;
 const assertionPattern = /^[A-Za-z0-9._~-]{32,2048}$/u;
-const isoPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
+const isoPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u;
 const digestPattern = /^sha-256=([a-f0-9]{64})$/u;
 const httpsAddressPattern = /^https:\/\/[^/\\\s]/iu;
 const contentTypes: ReadonlyArray<TraceContentType> = ["text/plain", "application/x-ndjson"];
@@ -57,7 +57,8 @@ export function validIsoTimestamp(value: unknown): value is string {
   if (typeof value !== "string" || !isoPattern.test(value)) return false;
   const milliseconds = Date.parse(value);
   if (!Number.isFinite(milliseconds)) return false;
-  const canonical = value.includes(".") ? value : `${value.slice(0, -1)}.000Z`;
+  const dot = value.indexOf(".");
+  const canonical = dot < 0 ? `${value.slice(0, -1)}.000Z` : `${value.slice(0, dot)}.${value.slice(dot + 1, -1).padEnd(3, "0")}Z`;
   return new Date(milliseconds).toISOString() === canonical;
 }
 
