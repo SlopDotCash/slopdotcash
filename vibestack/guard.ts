@@ -164,7 +164,8 @@ export function segments(command: string, cwd: string): Segment[] {
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
   let exportedBackupSuffix: string | null | undefined = process.env.SIMPLE_BACKUP_SUFFIX;
   let plainBackupSuffix: string | null | undefined;
-  const subshells: { dir: string; exported: string | null | undefined; plain: string | null | undefined }[] = [];
+  let allexport = false;
+  const subshells: { dir: string; exported: string | null | undefined; plain: string | null | undefined; allexport: boolean }[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
       if (redirect) { writes.push(word); redirect = false; } else words.push(word);
@@ -211,7 +212,22 @@ export function segments(command: string, cwd: string): Segment[] {
       const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
       if (!assigned) continue;
       plainBackupSuffix = assigned[1] || null;
-      if (typeof exportedBackupSuffix === "string") exportedBackupSuffix = plainBackupSuffix;
+      if (allexport || typeof exportedBackupSuffix === "string") exportedBackupSuffix = plainBackupSuffix;
+    }
+    if (words[0] === "set") {
+      for (let at = 1; at < words.length; at++) {
+        const raw = words[at]!;
+        if (raw === "--") break;
+        if (raw === "-o" || raw === "+o") {
+          if (words[at + 1] === "allexport") allexport = raw === "-o";
+          at++;
+          continue;
+        }
+        if (/^-oallexport$/.test(raw)) allexport = true;
+        else if (/^\+oallexport$/.test(raw)) allexport = false;
+        else if (/^-[A-Za-z]*a[A-Za-z]*$/.test(raw)) allexport = true;
+        else if (/^\+[A-Za-z]*a[A-Za-z]*$/.test(raw)) allexport = false;
+      }
     }
     if (words[0] === "export" || words[0] === "declare" || words[0] === "local" || words[0] === "typeset") {
       let mode: "export" | "plain" | "unexport" = words[0] === "export" ? "export" : "plain";
@@ -305,8 +321,8 @@ export function segments(command: string, cwd: string): Segment[] {
       }
       continue;
     }
-    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push({ dir, exported: exportedBackupSuffix, plain: plainBackupSuffix }); continue; }
-    if (c === ")" && subshells.length) { endSegment(); const outer = subshells.pop()!; dir = outer.dir; exportedBackupSuffix = outer.exported; plainBackupSuffix = outer.plain; continue; }
+    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push({ dir, exported: exportedBackupSuffix, plain: plainBackupSuffix, allexport }); continue; }
+    if (c === ")" && subshells.length) { endSegment(); const outer = subshells.pop()!; dir = outer.dir; exportedBackupSuffix = outer.exported; plainBackupSuffix = outer.plain; allexport = outer.allexport; continue; }
     if (c === " " || c === "\t") { endWord(); continue; }
     if (c === "#" && word === "" && !quoted && !redirect) {
       while (i + 1 < command.length && command[i + 1] !== "\n") i++;

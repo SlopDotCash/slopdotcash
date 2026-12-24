@@ -191,6 +191,14 @@ describe("shellWrites copy and move destinations", () => {
     expect(shellWrites("(export SIMPLE_BACKUP_SUFFIX=.bak; cp -b a b); cp -b c d", "/repo")).not.toContain("/repo/d.bak");
     expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; (unset SIMPLE_BACKUP_SUFFIX; cp -b a b); cp -b c d", "/repo")).toContain("/repo/b~");
     expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; (unset SIMPLE_BACKUP_SUFFIX; cp -b a b); cp -b c d", "/repo")).toContain("/repo/d.bak");
+    // set -a (allexport) exports a plain assignment, so GNU cp writes that suffix; set +a stops it,
+    // and a subshell's allexport stays inside it.
+    expect(shellWrites("set -a; SIMPLE_BACKUP_SUFFIX=.json; cp -b src.txt dest.txt", "/repo")).toContain("/repo/dest.txt.json");
+    expect(shellWrites("set -o allexport; SIMPLE_BACKUP_SUFFIX=.json; cp -b src.txt dest.txt", "/repo")).toContain("/repo/dest.txt.json");
+    expect(shellWrites("set -a; set +a; SIMPLE_BACKUP_SUFFIX=.json; cp -b src.txt dest.txt", "/repo")).toContain("/repo/dest.txt~");
+    expect(shellWrites("set -a; set +o allexport; SIMPLE_BACKUP_SUFFIX=.json; cp -b src.txt dest.txt", "/repo")).not.toContain("/repo/dest.txt.json");
+    expect(shellWrites("(set -a; SIMPLE_BACKUP_SUFFIX=.json; cp -b a b); SIMPLE_BACKUP_SUFFIX=.old; cp -b c d", "/repo")).toContain("/repo/b.json");
+    expect(shellWrites("(set -a; SIMPLE_BACKUP_SUFFIX=.json; cp -b a b); SIMPLE_BACKUP_SUFFIX=.old; cp -b c d", "/repo")).toContain("/repo/d~");
     expect(shellWrites("cp --exchange a b", "/repo")).toEqual(["/repo/a", "/repo/b"]);
     expect(shellWrites("cp --exchange spec/lock.json gen/lock.json", "/repo")).toContain("/repo/spec/lock.json");
     } finally {
