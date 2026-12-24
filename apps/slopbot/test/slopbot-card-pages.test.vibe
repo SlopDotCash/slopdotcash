@@ -6,7 +6,7 @@ import { CARD_ACCOUNTS_PATH, cardNoticePath } from "../src/client/cards.vibe"
 import { type Site, maintainer, operatorToken, siteWith } from "./support/cardPageSite.vibe"
 import { operatorRequest, stripeNotice } from "./support/cardSite.ts"
 import type { CardRepo } from "./support/cardWorld.ts"
-import { CardWorld, cardWorld, check, day, earning, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, same, saveCard, setState, ticks, wait, write } from "./support/cards.vibe"
+import { CardWorld, cardWorld, check, command, day, earning, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, same, saveCard, setState, ticks, wait, write } from "./support/cards.vibe"
 
 schema SourceRow { readonly source: string | null }
 
@@ -168,6 +168,44 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     world.hub.merge(repo, late)
     try same([try check(repo, late), try check(repo, merged)], ["card:merged", "card:merged"])
     try same([try record, try mergedAt], [[false, { merged: 3, decided: 5 }], first])
+  }))
+
+  it.effect(`a merge counts only when its contributor had saved a card by then (spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const site = try siteWith("live")
+    const repo = try newRepo("cardless")
+    const merged = effect (author: string, saved: "before" | "between" | "after" | "removed" | "waived") => {
+      const id = try newUser(author)
+      if (saved === "before" || saved === "removed" || saved === "waived") try saveCard(id)
+      const number = try newPull(repo, author, `Change by ${author}`)
+      try check(repo, number)
+      if (saved === "between") try saveCard(id)
+      if (saved === "removed") {
+        try write(`UPDATE card_holders SET state = 'removed' WHERE github_id = ${id}`)
+        try same(try check(repo, number), "card:asked-again")
+      }
+      if (saved === "waived") try same(try command(repo, number, { id: maintainerId, login: "mona" }, "/slopbot waive"), "card:waived")
+      world.hub.merge(repo, number)
+      try same(try check(repo, number), "card:merged")
+      if (saved === "after") {
+        try saveCard(id)
+        try write(`UPDATE card_holders SET agreed_at = '${new Date(world.clock.now() + hour).toISOString()}' WHERE github_id = ${id}`)
+        try same(try check(repo, number), "card:merged")
+      }
+    }
+    try merged("cora", "after")
+    try merged("cato", "removed")
+    try merged("cleo", "before")
+    try merged("cyra", "before")
+    try merged("carl", "between")
+    try merged("cuno", "waived")
+    const id = try newUser("cara")
+    const number = try newPull(repo, "cara", "Undecided")
+    try check(repo, number)
+    const record = Effect.map(site.ask(`/pulls/ada/cardless/${number}`, { member: `${id}:cara` }), ({ body }) => body.record)
+    try same(try record, null)
+    try merged("cole", "before")
+    try same(try record, { merged: 5, decided: 5 })
   }))
 
   it.effect('A pull request nobody asked about, a missing one and an unknown repository read the same (spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now")', () => inWorld(effect {

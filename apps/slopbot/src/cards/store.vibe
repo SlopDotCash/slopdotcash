@@ -183,6 +183,11 @@ export effect function activeHolder(githubId: number, mode: CardMode) {
   return (counted?.n ?? 0) > 0
 }
 
+export effect function hadCardAt(githubId: number, mode: AskMode, at: string) {
+  const counted = try first(Counted, sql`SELECT COUNT(*) AS n FROM card_holders WHERE github_id = ${githubId} AND state = 'active' AND test_mode = ${mode === "live" ? 0 : 1} AND agreed_at <= ${at}`)
+  return (counted?.n ?? 0) > 0
+}
+
 function undecidedCount(pull: PullKey, authorId: number, mode: CardMode, since: string) {
   return sql`(SELECT COUNT(*) FROM card_asks u WHERE u.author_id = ${authorId} AND u.state IN ('asked', 'carded') AND u.asked_at > ${since}
     AND u.mode = ${askMode(mode)} AND NOT (u.repository_id = ${pull.repositoryId} AND u.pull_number = ${pull.number}))`
@@ -304,7 +309,7 @@ export effect function endRejection(pull: PullKey, mark: "reopened" | "landed" |
   return changes === 1
 }
 
-export effect function landedByMerge(pull: PullKey, mergedAt: string) {
+export effect function landedByMerge(pull: PullKey, mergedAt: string | null) {
   try (try D1).batch([
     sql`UPDATE card_rejections SET outcome = 'landed' WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND outcome NOT IN ('waived', 'landed')`,
     sql`UPDATE card_asks SET merged_at = ${mergedAt} WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND merged_at IS NULL`,

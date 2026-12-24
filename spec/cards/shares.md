@@ -80,9 +80,12 @@ pure def lawAnUnreadGitHubTellsNobody(optedIn: bool, sameOwner: bool, ageSeconds
 
 ### A contributor sees how often the project merges, from five decided pull requests on
 
-The card page says how many of the last 20 decided pull requests that needed a
-card were merged. A pull request is decided when it was merged or has a
-rejection that is pending, confirmed, waived or landed. Landed work counts as
+The card page says how many of the last 20 decided pull requests whose
+contributor had saved a card were merged. A pull request nobody saved a card for
+is left out, because it can only ever show as merged. A merge counts when the
+ask was carded, the pull request had already been rejected, or its author's card
+was active when it was merged. A pull request is decided when it was merged or
+has a rejection that is pending, confirmed, waived or landed. Landed work counts as
 merged, and the other three as not merged: a waive forgives the price, not the
 decision. A waive on a pull request nobody closed is no rejection yet. A
 rejection that was reopened, is unclear or expired does not count.
@@ -93,13 +96,17 @@ pure val recordPulls = 20
 pure val recordMinimum = 5
 pure def recordShown(decided: int): bool = decided >= recordMinimum
 type RecordEntry = CountsAsMerged | CountsAsRejected | NotDecided
-pure def recordEntry(mark: G::RejectionMark): RecordEntry =
-  if (mark == G::Landed) CountsAsMerged
+pure def cardWasSaved(ask: G::AskState, rejected: bool, cardThen: bool): bool = ask == G::Carded or rejected or cardThen
+pure def recordEntry(mark: G::RejectionMark, saved: bool): RecordEntry =
+  if (not(saved)) NotDecided
+  else if (mark == G::Landed) CountsAsMerged
   else if (Set(G::Pending, G::Confirmed, G::Waived).contains(mark)) CountsAsRejected
   else NotDecided
-pure def lawARejectionInForceCounts(mark: G::RejectionMark): bool = G::mayConfirm(mark) implies recordEntry(mark) == CountsAsRejected
+pure def lawARejectionInForceCounts(mark: G::RejectionMark): bool = G::mayConfirm(mark) implies recordEntry(mark, true) == CountsAsRejected
 pure def lawAnUndecidedRejectionIsLeftOut(mark: G::RejectionMark): bool =
-  recordEntry(mark) == NotDecided iff Set(G::Reopened, G::Unclear, G::Expired).contains(mark)
+  recordEntry(mark, true) == NotDecided iff Set(G::Reopened, G::Unclear, G::Expired).contains(mark)
+pure def lawWithoutACardNothingCounts(mark: G::RejectionMark, ask: G::AskState): bool =
+  ask != G::Carded implies recordEntry(mark, cardWasSaved(ask, false, false)) == NotDecided
 ```
 
 ### The share is 75% of what is left after Stripe's fee, and stops at $100 a month

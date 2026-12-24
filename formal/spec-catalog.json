@@ -5347,7 +5347,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "a10b8ac7c04d205f1fff5b7b995b1a6ab22de7d3494c3d22afcc0e42a5fa93ae",
+      "sha256": "9b2c693ead433747e5619b7d8235a9b16633c61455a571e082799ea72339894f",
       "module": "cards__shares",
       "stories": [
         {
@@ -5394,14 +5394,16 @@
             "recordMinimum",
             "recordShown",
             "RecordEntry",
+            "cardWasSaved",
             "recordEntry",
             "lawARejectionInForceCounts",
-            "lawAnUndecidedRejectionIsLeftOut"
+            "lawAnUndecidedRejectionIsLeftOut",
+            "lawWithoutACardNothingCounts"
           ]
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / The share is 75% of what is left after Stripe's fee, and stops at $100 a month",
-          "line": 105,
+          "line": 112,
           "definitions": [
             "shareBasisPoints",
             "monthlyShareCents",
@@ -5415,7 +5417,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left",
-          "line": 134,
+          "line": 141,
           "definitions": [
             "ShareAnswer",
             "pauseDisputes",
@@ -5431,7 +5433,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Shares are recorded in a step of their own, once, and never on a guessed fee",
-          "line": 168,
+          "line": 175,
           "definitions": [
             "ShareStep",
             "standingCharge",
@@ -5443,7 +5445,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A share is cancelled when its charge goes back, is disputed or no longer stands",
-          "line": 195,
+          "line": 202,
           "definitions": [
             "ShareState",
             "afterCharge",
@@ -5453,7 +5455,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Samples cover each reason and edge",
-          "line": 215,
+          "line": 222,
           "definitions": [
             "ageSecondsValues",
             "peopleValues",

@@ -58,6 +58,32 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same([try check(repo, silent), try askSaid(repo, silent)], ["card:recorded", { amount_minor: 500, share_told: 0 }])
   }))
 
+  it.effect(`a retried ask whose label failed says and stores the same thing, whatever the project earns by then (spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const said = "If it's rejected, you pay $5."
+    for (const [name, earnsAtFirst, holder] of [["stops", true, false], ["starts", false, false], ["stops-saved", true, true], ["starts-saved", false, true]] as const) {
+      const repo = try newRepo(name)
+      try earning(repo)
+      const stop = write(`UPDATE card_earnings SET opted_in_by = NULL, opted_in_at = NULL, terms_version = NULL WHERE repository_id = ${repo.repositoryId}`)
+      if (!earnsAtFirst) try stop
+      const id = try newUser(`retry-${name}`)
+      if (holder) try saveCard(id)
+      const number = try newPull(repo, `retry-${name}`, "Asked twice")
+      world.hub.fail(new RegExp(`/issues/${number}/labels$`, "u"), 500, 1)
+      const answer: string = check(repo, number) catch (error) => error._tag
+      try same(answer.startsWith("card:"), false)
+      const seen = effect {
+        const { comments } = try onGithub(repo, number)
+        return [comments.length, comments[0]?.includes(said), comments[0]?.includes("The project gets part of that."), try askSaid(repo, number)]
+      }
+      try same(try seen, [1, true, earnsAtFirst, undefined])
+      if (earnsAtFirst) try stop
+      else try earning(repo)
+      try same(try check(repo, number), holder ? "card:carded" : "card:asked")
+      try same(try seen, [1, true, !earnsAtFirst, { amount_minor: 500, share_told: earnsAtFirst ? 0 : 1 }])
+    }
+  }))
+
   it.effect(`an ask keeps the price and the share it was written with (spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns")`, () => inWorld(effect {
     const repo = try newRepo("keeping")
     const id = try newUser("odile")

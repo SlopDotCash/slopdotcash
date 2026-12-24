@@ -32,7 +32,7 @@ import {
   undecidedSeconds,
   waiveLookDue,
 } from "../../gen/slopbot__cardGate.effect.vibe"
-import { tellsShare } from "../../gen/cards__shares.effect.vibe"
+import { cardWasSaved, recordEntry, tellsShare } from "../../gen/cards__shares.effect.vibe"
 import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { reopenItem, requestClose } from "../closeAttempt/github.vibe"
 import { type CommentHistory, findMarkedComment, postLabels, removeGateOnlyLabel, writeMarkedComment } from "../fee/gate.vibe"
@@ -66,6 +66,7 @@ import {
   dropAskClaim,
   endRejection,
   keepCurrentName,
+  hadCardAt,
   landedByMerge,
   lookAgain,
   markCarded,
@@ -519,7 +520,9 @@ effect function settledClaim(session: Session, ask: typeof AskRow.Type | undefin
 }
 
 effect function mergedPull(session: Session, ask: typeof AskRow.Type | undefined, rejection: typeof RejectionRow.Type | undefined) {
-  try landedByMerge(session.pull, session.read.merged_at ?? session.at)
+  const mergedAt = session.read.merged_at ?? session.at
+  const saved = ask !== undefined && cardWasSaved(askViewOf(ask).state, rejection !== undefined && rejection.closed_at !== null, try hadCardAt(ask.author_id, ask.mode, mergedAt))
+  try landedByMerge(session.pull, recordEntry("Landed", saved) === "CountsAsMerged" ? mergedAt : null)
   if (rejection !== undefined && rejection.outcome !== "waived" && rejection.outcome !== "landed") try endNotice(session, rejection, "landed")
   if (ask !== undefined) try moveAsk(session.pull, ask.state, "settled")
   return "card:merged"

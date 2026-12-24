@@ -23,7 +23,7 @@ schema NoticeRow { readonly owner: string; readonly repo: string; readonly pull_
 
 const recentPulls = 50
 const charges = { recorded: "Recorded", sending: "Sending", paid: "Paid", failed: "Failed", refunded: "Refunded", disputed: "Disputed" } as const
-const decisions = list(["none", ...storedMarks.filter((mark) => recordEntry(marks[mark]) !== "NotDecided")])
+const decisions = list(["none", ...storedMarks.filter((mark) => recordEntry(marks[mark], true) !== "NotDecided")])
 const standing = list(["pending", "confirmed"])
 
 const joined = sql`SELECT a.pull_number, a.author_id, a.author_login, a.asked_at, a.state, r.outcome, r.due_at, c.state AS charge
@@ -71,7 +71,7 @@ export effect function mergeRecord(repositoryId: number, mode: CardMode) {
     WHERE a.repository_id = ${repositoryId} AND a.mode = ${askMode(mode)} AND a.comment_id IS NOT NULL AND (a.merged_at IS NOT NULL OR r.outcome IS NOT NULL)
     ORDER BY COALESCE(a.merged_at, r.closed_at) DESC, a.pull_number DESC LIMIT ${recordPulls}`)
   if (!recordShown(decided.length)) return null
-  const merged = decided.filter((row) => row.merged_at !== null || row.outcome !== null && recordEntry(marks[row.outcome]) === "CountsAsMerged").length
+  const merged = decided.filter((row) => row.merged_at !== null || row.outcome !== null && recordEntry(marks[row.outcome], true) === "CountsAsMerged").length
   return { merged, decided: decided.length }
 }
 
