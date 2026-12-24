@@ -49,14 +49,21 @@ export async function runDelegatedTool(
 ): Promise<CommandResult> {
   const outChunks: string[] = [];
   const errChunks: string[] = [];
-  const exitCode = await invoke(args, ctx.rootDir, {
-    stdout: (chunk) => {
-      outChunks.push(chunk);
-    },
-    stderr: (chunk) => {
-      errChunks.push(chunk);
-    },
-  });
+  let exitCode: number;
+  let thrown: string | undefined;
+  try {
+    exitCode = await invoke(args, ctx.rootDir, {
+      stdout: (chunk) => {
+        outChunks.push(chunk);
+      },
+      stderr: (chunk) => {
+        errChunks.push(chunk);
+      },
+    });
+  } catch (error: unknown) {
+    exitCode = 1;
+    thrown = error instanceof Error && error.message !== "" ? error.message : String(error);
+  }
   const outText = outChunks.join("");
   const rawErr = errChunks.join("");
   const errText = rawErr.trim();
@@ -68,7 +75,7 @@ export async function runDelegatedTool(
       typeof parsed === "object" && parsed !== null && "error" in parsed && typeof parsed.error === "string"
         ? parsed.error
         : undefined;
-    const message = parsedError ?? (errText || `${toolName} ${positionals[0] ?? ""} exited with code ${String(exitCode)}`.trim());
+    const message = parsedError ?? (errText || thrown || `${toolName} ${positionals[0] ?? ""} exited with code ${String(exitCode)}`.trim());
     return { ok: false, message, exitCode, ...(parsed !== undefined ? { data: parsed } : {}) };
   }
   if (errText.length > 0) {
