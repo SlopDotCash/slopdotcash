@@ -42,6 +42,7 @@ export schema RejectionRow {
 
 schema Counted { readonly n: number }
 schema PullNumber { readonly pull_number: number }
+schema CardedRow { readonly pull_number: number; readonly comment_id: number | null }
 schema NoticeRow { readonly pull_number: number; readonly closed_at: string }
 
 export type PullKey = Pick<PullRef, "repositoryId" | "number">
@@ -158,6 +159,10 @@ export effect function trustedAccounts(repositoryId: number) {
 export effect function standingAsksOf(repositoryId: number, authorId: number) {
   const found = try rows(PullNumber, sql`SELECT pull_number FROM card_asks WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND state IN ('asked', 'closed') ORDER BY pull_number LIMIT 20`)
   return found.map((row) => row.pull_number)
+}
+
+export effect function cardedAsksOf(repositoryId: number, authorId: number) {
+  return try rows(CardedRow, sql`SELECT pull_number, comment_id FROM card_asks WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND state = 'carded' ORDER BY pull_number LIMIT 20`)
 }
 
 export effect function noticesOf(repositoryId: number, authorId: number) {
