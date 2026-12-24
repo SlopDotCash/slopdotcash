@@ -960,13 +960,6 @@ function strictStored(value: unknown, legacyFundingRoutes = false, saved?: unkno
 export function registryProblem(values: ReadonlyArray<unknown>, saved?: unknown, mode: "candidate" | "legacy" = "candidate"): string | undefined {
   return problemOf(() => {
     if (values.length > 100) fail("project registry must contain 0 to 100 projects");
-    // "candidate" (the publication paths): every entry before the last is a
-    // stored project whose legacy funding routes are grandfathered, and the
-    // last entry is the strict candidate being published, judged against
-    // `saved`. "legacy" (readers of the whole stored registry, e.g. the
-    // points corrections collector): there is no candidate, so every stored
-    // project is grandfathered — a saved sentinel route in the last stored
-    // project must not fail validation while the same route earlier passes.
     const projects = values.map((value, index) => (mode === "legacy" || index < values.length - 1 ? strictStored(value, true) : strictStored(value, false, saved)));
     if (projects.filter((project) => isRecord(project.skill) && project.skill.publishAtRoot === true).length > 1) fail("project registry must declare at most one root-published contributor skill");
     const repositories = (project: Json) => list(project.repositories).filter(isRecord).flatMap((repository) => repositoryIdentities(repository).map((path) => path.toLowerCase()));
