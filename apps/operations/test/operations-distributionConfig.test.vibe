@@ -63,4 +63,15 @@ layer(NodeServices.layer)("SLOP distribution release configuration", (it) => {
     assert.strictEqual(isolationIssue(withVars(reviewed, home, { SLOP_DISTRIBUTION_POSTER_KEY: "0x01" })), refusedAt(home))
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_NOTE: "SLOP_DISTRIBUTION_POSTER_KEY" })), refusedAt(production))
   })
+
+  it.effect(`Staging must not share a production rate-limit namespace, under any numeric spelling, because one namespace is one shared counter (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")`, () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const identityProduction = "apps/backend/wrangler/identity.production.jsonc"
+    const identityStaging = "apps/backend/wrangler/identity.staging.jsonc"
+    assert.strictEqual(isolationIssue(reviewed), undefined)
+    const shared = (namespaceId: string) => reviewed.map((entry) => entry.path === identityStaging ? { ...entry, file: { ...entry.file, ratelimits: [{ name: "IDENTITY_START_LIMITER", namespace_id: namespaceId }] } } : entry)
+    const refused = `${identityStaging} and ${identityProduction} both name ratelimit:81001: staging and production must never share a resource`
+    assert.strictEqual(isolationIssue(shared("81001")), refused)
+    assert.strictEqual(isolationIssue(shared("081001")), refused)
+  })
 })

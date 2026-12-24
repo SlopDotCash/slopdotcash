@@ -57,6 +57,11 @@ schema ContainerEntry {
   readonly image: string
 }
 
+schema RateLimitEntry {
+  readonly name: string
+  readonly namespace_id: string
+}
+
 export schema WorkerFile {
   readonly name: string
   readonly main?: string
@@ -72,6 +77,7 @@ export schema WorkerFile {
   readonly services?: ReadonlyArray<ServiceBinding>
   readonly durable_objects?: ObjectBindings
   readonly containers?: ReadonlyArray<ContainerEntry>
+  readonly ratelimits?: ReadonlyArray<RateLimitEntry>
   readonly send_email?: ReadonlyArray<EmailEntry>
   readonly vars?: Record<string, string>
   readonly expectedSecrets?: ReadonlyArray<string>
@@ -190,6 +196,11 @@ export effect function readReviewed(root: string) {
   return found
 }
 
+function rateLimitNamespace(namespaceId: string) {
+  const trimmed = namespaceId.trim()
+  return /^[0-9]+$/u.test(trimmed) ? trimmed.replace(/^0+(?=[0-9])/u, "") : trimmed
+}
+
 function resourceKeys(file: WorkerFile): ReadonlyArray<string> {
   return [
     `worker:${file.name}`,
@@ -200,6 +211,7 @@ function resourceKeys(file: WorkerFile): ReadonlyArray<string> {
     ...(file.services ?? []).map((binding) => `worker:${binding.service}`),
     ...(file.durable_objects?.bindings ?? []).flatMap((binding) => binding.script_name === undefined ? [] : [`worker:${binding.script_name}`]),
     ...(file.routes ?? []).map((route) => `route:${route.pattern}`),
+    ...(file.ratelimits ?? []).map((limit) => `ratelimit:${rateLimitNamespace(limit.namespace_id)}`),
   ]
 }
 
