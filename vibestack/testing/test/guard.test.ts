@@ -240,6 +240,10 @@ describe("shellWrites copy and move destinations", () => {
       expect(shellWrites("cp -r draft spec/", root)).toContain(path.join(root, "spec/draft/lock.json"));
       expect(shellWrites("cp --recursive -t spec draft", root)).toContain(path.join(root, "spec/draft/sub/a.ts"));
       expect(shellWrites("cp -rt spec draft/.", root)).toContain(path.join(root, "spec/lock.json"));
+      for (const command of ["mv draft elsewhere", "mv -t elsewhere draft"]) {
+        expect(shellWrites(command, root), command).toContain(path.join(root, "draft/lock.json"));
+        expect(shellWrites(command, root), command).toContain(path.join(root, "draft/sub/a.ts"));
+      }
       fs.mkdirSync(path.join(root, "big"), { recursive: true });
       fs.mkdirSync(path.join(root, ".git"), { recursive: true });
       for (let i = 0; i < 5001; i++) fs.writeFileSync(path.join(root, "big", `f${i}.ts`), "x");

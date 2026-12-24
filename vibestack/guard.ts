@@ -479,7 +479,8 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
     const put = inside(targetDir, operands);
     const deep = expand(operands.map((source, i) => [source, contents(source) ? [targetDir!] : [put[i]!]] as [string, string[]]));
     const all = [...put, ...deep];
-    return [...all, ...backups(all), ...(verb === "mv" ? operands : [])];
+    const taken = verb === "mv" ? [...operands, ...expand(operands.map((source) => [source, [source]] as [string, string[]]))] : [];
+    return [...all, ...backups(all), ...taken];
   }
   if (operands.length < 2) return [];
   const dest = operands.at(-1)!;
@@ -489,7 +490,8 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
   const deep = expand(sources.map((source, i) => [source,
     contents(source) || noTargetDir ? [dest] : into ? [put[i]!] : [dest, put[i + 1]!]] as [string, string[]]));
   const all = [...put, ...deep];
-  return verb === "mv" ? [...all, ...backups(all), ...sources] : [...all, ...backups(all)];
+  const taken = verb === "mv" ? [...sources, ...expand(sources.map((source) => [source, [source]] as [string, string[]]))] : [];
+  return [...all, ...backups(all), ...taken];
 }
 
 /** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, where `cp` and `mv` put their files and the files `mv` takes them from, each resolved where it runs. */
