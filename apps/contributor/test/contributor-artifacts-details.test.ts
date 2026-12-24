@@ -48,3 +48,28 @@ test("planArtifacts still stops at a blank line after a single-line closed <deta
 
   expect(planned.references.map((ref) => ref.url)).toEqual([logUrl]);
 });
+
+test("planArtifacts treats release uploads differing only in repository casing as one artifact", () => {
+  const body = [
+    "<!-- evidence-row:before-screenshots -->",
+    "![before](https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence/shot.png)",
+    "",
+    "<!-- evidence-row:after-screenshots -->",
+    "![after](https://github.com/slopdotcash/SLOPDOTCASH/releases/download/pr-evidence/shot.png)",
+  ].join("\n");
+
+  const selection = {
+    body,
+    rows: [
+      { id: "before-screenshots", label: "Before screenshots" },
+      { id: "after-screenshots", label: "After screenshots" },
+    ],
+    uploadsOnly: false,
+    repositories: ["SlopDotCash/slopdotcash"],
+  };
+
+  const planned = planArtifacts(selection);
+  expect(planned.artifacts).toHaveLength(1);
+  expect(planned.limits.map((limit) => limit.status)).toEqual(["artifact-conflict", "artifact-conflict"]);
+  expect(planCounts(selection)).toEqual({ referenceCount: 2, uniqueArtifactCount: 1 });
+});
