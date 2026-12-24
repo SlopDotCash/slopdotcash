@@ -2,5 +2,8 @@
 
 /** @throws {never} */
 export function receivedNotice(operation: "deposit" | "withdraw", network: string, hash: string): string {
-  return `${operation === "deposit" ? "Deposit received" : "Withdrawal sent"} in a ${network} block. It counts once ${network} finalizes that block, usually within 20 minutes; you can leave this page. ${hash}`;
+  const deposit = typeof operation === "string" && operation.trim().toLowerCase() === "deposit";
+  const place = typeof network === "string" ? network.trim() : network;
+  const id = typeof hash === "string" ? hash.trim() : hash;
+  return `${deposit ? "Deposit received" : "Withdrawal sent"} in a ${place} block. It counts once ${place} finalizes that block, usually within 20 minutes; you can leave this page. ${id}`;
 }
