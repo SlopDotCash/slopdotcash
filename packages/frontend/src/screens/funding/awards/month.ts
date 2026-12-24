@@ -185,7 +185,8 @@ function look(display: AwardDisplay): Omit<Presentation, "label"> {
 
 /** @throws {never} */
 export function awardPresentation(state: MonthlyAwardState): Presentation {
-  return { ...look(paymentDisplay(awardFacts[state])), label: awardLabels[state] };
+  const recorded = state.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") as MonthlyAwardState;
+  return { ...look(paymentDisplay(awardFacts[recorded])), label: awardLabels[recorded] };
 }
 
 /** @throws {never} */
