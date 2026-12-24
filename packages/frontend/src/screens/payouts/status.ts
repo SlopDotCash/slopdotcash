@@ -21,14 +21,17 @@ const unreservedTitles: Readonly<Record<UnreservedAwardState, string>> = {
   conflict: "Approved, conflict: cannot be reserved",
 };
 
+const deliveryKey = (value: string) => value.trim().toLowerCase().replaceAll(/[\s-]+/gu, "_");
+
 /** @throws {never} */
 export function paymentFacts(payment: Pick<AccountPayment, "deliveryState" | "state" | "transactionId">): AwardFacts {
-  const finalized = payment.deliveryState === "paid" && payment.state === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
+  const delivery = deliveryKey(payment.deliveryState);
+  const finalized = delivery === "paid" && deliveryKey(payment.state) === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
   return {
     ...approved,
-    wallet: payment.deliveryState !== "needs_wallet",
-    held: payment.deliveryState === "held",
-    submitted: payment.deliveryState === "submitted" || (payment.deliveryState === "paid" && !finalized),
+    wallet: delivery !== "needs_wallet",
+    held: delivery === "held",
+    submitted: delivery === "submitted" || (delivery === "paid" && !finalized),
     exactFinality: finalized,
   };
 }
@@ -45,7 +48,7 @@ export function paymentStatus(payment: Pick<AccountPayment, "deliveryState" | "s
 /** @throws {never} */
 export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccount["wallets"]): { status: Presentation; statusTitle?: string; statusHref?: string } {
   const status = paymentStatus(payment);
-  if (payment.deliveryState !== "needs_wallet") return { status };
+  if (deliveryKey(payment.deliveryState) !== "needs_wallet") return { status };
   if (payment.walletAuthorization === "automatic-v1" && payment.state === "reserved" && payment.vault !== "" && isNetworkKey(payment.network)) {
     const claim = wallets.find((wallet) => wallet.chain === payment.chain && wallet.authorized);
     if (claim) return { status: automaticWalletPresentation(claim.publicReuse === true) };
@@ -55,7 +58,8 @@ export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccou
 
 /** @throws {never} */
 export function awardStatus(award: Pick<AccountMonthlyAward, "state">): { readonly presentation: Presentation; readonly title: string } {
-  return { presentation: presented(unreserved[award.state]), title: unreservedTitles[award.state] };
+  const state = award.state.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") as UnreservedAwardState;
+  return { presentation: presented(unreserved[state]), title: unreservedTitles[state] };
 }
 
 export const receivedStatus: Presentation = { tone: "Positive", icon: "Check", label: "Received" };
