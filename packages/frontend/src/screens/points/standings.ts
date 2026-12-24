@@ -136,7 +136,7 @@ function exact(points: number): number {
 
 /** @throws {never} */
 function boundedDebit(credit: number, requested: number): number {
-  return credit <= 0 ? 0 : requested < credit ? requested : credit;
+  return credit <= 0 || requested <= 0 ? 0 : requested < credit ? requested : credit;
 }
 
 /** @throws {RangeError} */
