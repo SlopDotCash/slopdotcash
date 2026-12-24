@@ -18,7 +18,7 @@ function present(sender: string, title: string, action: string): NoticePresentat
 
 const project = (title: string, action = "Open project") => (n: Notice) => present(n.subject, title, action);
 
-const restricted = (state: string) => (n: Notice) => present(n.subject, state, n.actionPath === "/admin" ? "Open admin" : "Open project");
+const restricted = (state: string) => (n: Notice) => present(n.subject, state, n.actionPath.trim().replace(/\/+$/u, "") === "/admin" ? "Open admin" : "Open project");
 
 function payoutException(n: Notice): NoticePresentation {
   if (n.eventKey.startsWith("monthly-underfunded:")) return present(n.subject, "Awards underfunded", "Open monthly awards");
