@@ -867,10 +867,14 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   return includes.length > 0 ? { includes, excludes } : undefined;
 }
 
-function patternSegmentDeclaresLib(part: string): boolean {
-  if (part === "lib") return true;
+function patternSegmentDeclares(part: string, name: string): boolean {
+  if (part === name) return true;
   const brace = /^\{([^{}]*)\}$/.exec(part);
-  return brace ? brace[1]!.split(",").some((alt) => alt.trim() === "lib") : false;
+  return brace ? brace[1]!.split(",").some((alt) => alt.trim() === name) : false;
+}
+
+function patternSegmentDeclaresLib(part: string): boolean {
+  return patternSegmentDeclares(part, "lib");
 }
 
 function workspaceSegmentsMatch(
@@ -919,6 +923,21 @@ function libSegmentIsDeclared(patternParts: readonly string[], segments: readonl
   );
 }
 
+function testFixturesPairIsDeclared(
+  patternParts: readonly string[],
+  segments: readonly string[],
+  index: number,
+): boolean {
+  return patternParts.some(
+    (part, p) =>
+      patternSegmentDeclares(part, "test") &&
+      patternParts[p + 1] !== undefined &&
+      patternSegmentDeclares(patternParts[p + 1]!, "fixtures") &&
+      workspaceSegmentsMatch(patternParts.slice(0, p), segments.slice(0, index)) &&
+      workspaceSegmentsMatch(patternParts.slice(p + 2), segments.slice(index + 2)),
+  );
+}
+
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const clean = normalizeRelPosix(pattern);
   if (!clean) return [];
@@ -948,7 +967,15 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
         )
       )
         continue;
-      if (segments.some((seg, i) => seg === "test" && segments[i + 1] === "fixtures")) continue;
+      if (
+        segments.some(
+          (seg, i) =>
+            seg === "test" &&
+            segments[i + 1] === "fixtures" &&
+            !testFixturesPairIsDeclared(patternParts, segments, i),
+        )
+      )
+        continue;
       if (fs.statSync(path.join(root, norm), { throwIfNoEntry: false })?.isDirectory()) {
         results.push(norm);
       }

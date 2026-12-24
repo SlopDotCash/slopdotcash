@@ -539,6 +539,28 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
       expect(readPnpmWorkspaceDirs(root)).toEqual(expected);
     }
   });
+
+  it("keeps declared test/fixtures members in both readers, drops undeclared ones", () => {
+    const root = makeTempDir("vibestack-workspace-fixtures-");
+    writeTree(root, {
+      "test/fixtures/foo/package.json": "{}",
+      "apps/web/test/fixtures/bar/package.json": "{}",
+      "packages/core/test/fixtures/baz/package.json": "{}",
+    });
+    const cases: ReadonlyArray<readonly [string, string[]]> = [
+      ["['test/fixtures/foo']", ["test/fixtures/foo"]],
+      ["['test/fixtures/*']", ["test/fixtures/foo"]],
+      ["['apps/*/test/fixtures/*']", ["apps/web/test/fixtures/bar"]],
+    ];
+    for (const [packages, expected] of cases) {
+      writeTree(root, { "pnpm-workspace.yaml": `packages: ${packages}\n` });
+      expect(workspaceMemberDirs(root)).toEqual(expected);
+      expect(readPnpmWorkspaceDirs(root)).toEqual(expected);
+    }
+    writeTree(root, { "pnpm-workspace.yaml": "packages: ['packages/**']\n" });
+    expect(workspaceMemberDirs(root)).toEqual([]);
+    expect(readPnpmWorkspaceDirs(root)).not.toContain("packages/core/test/fixtures/baz");
+  });
 });
 
 describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes", () => {

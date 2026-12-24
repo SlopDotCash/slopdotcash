@@ -1378,8 +1378,23 @@ const WORKSPACE_SCAN_EXCLUDES = [
   "**/.cache/**",
   "**/.turbo/**",
   "**/.worktrees/**",
-  "**/test/fixtures/**",
 ];
+
+function patternSegmentDeclaresName(part: string, name: string): boolean {
+  if (part === name) return true;
+  const brace = /^\{([^{}]*)\}$/.exec(part);
+  return brace ? brace[1]!.split(",").some((alt) => alt.trim() === name) : false;
+}
+
+function patternDeclaresTestFixtures(pattern: string): boolean {
+  const parts = pattern.split("/");
+  return parts.some(
+    (part, i) =>
+      patternSegmentDeclaresName(part, "test") &&
+      parts[i + 1] !== undefined &&
+      patternSegmentDeclaresName(parts[i + 1]!, "fixtures"),
+  );
+}
 
 export function workspaceMemberDirs(root: string): string[] {
   const globs = workspaceGlobs(root);
@@ -1403,7 +1418,17 @@ export function workspaceMemberDirs(root: string): string[] {
     .map((rel) => rel.split(path.sep).join("/"))
     .filter((rel) => rel.endsWith("/package.json"))
     .map((rel) => rel.slice(0, -"/package.json".length))
-    .filter((dirRel) => !globs.exclude.some((pat) => path.matchesGlob(dirRel, pat)));
+    .filter((dirRel) => !globs.exclude.some((pat) => path.matchesGlob(dirRel, pat)))
+    .filter((dirRel) => {
+      const segments = dirRel.split("/");
+      const pairIndex = segments.findIndex(
+        (seg, i) => seg === "test" && segments[i + 1] === "fixtures",
+      );
+      if (pairIndex === -1) return true;
+      return globs.include.some(
+        (pat) => patternDeclaresTestFixtures(pat) && path.matchesGlob(dirRel, pat),
+      );
+    });
   return [...new Set(found)].sort((a, b) => a.localeCompare(b));
 }
 
