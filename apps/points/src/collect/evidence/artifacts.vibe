@@ -178,13 +178,13 @@ function documentProblem(bytes: Uint8Array, complete: boolean, reference: Refere
   if (semanticTokens.join("").length < 40 || new Set(semanticTokens.map((token) => token.toLowerCase())).size < 3) return "document is structurally trivial and lacks substantive records"
   let structured: unknown = undefined
   let lines: ReadonlyArray<unknown> | undefined = undefined
-  if (reference.extension === ".json" || contentType === "application/json" || contentType.endsWith("+json")) {
+  if (reference.extension === ".json" || (reference.extension !== ".jsonl" && (contentType === "application/json" || contentType.endsWith("+json")))) {
     const parsed = parsedJson(text)
     if (parsed === undefined) return "JSON evidence is malformed"
     if (!meaningfulJson(parsed.value)) return "JSON evidence has no records"
     structured = parsed.value
   }
-  if (reference.extension === ".jsonl" || contentType === "application/jsonl" || contentType === "application/x-ndjson") {
+  if (reference.extension === ".jsonl" || (reference.extension !== ".json" && (contentType === "application/jsonl" || contentType === "application/x-ndjson"))) {
     lines = jsonLines(text, complete)
     if (lines === undefined) return "JSONL evidence has no valid complete records"
   }
