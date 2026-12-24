@@ -389,8 +389,12 @@ export function withoutPairs(text: string, code: number): string {
 /** @throws {never} */
 export function normalizedLine(line: string): string {
   const trimmed = line.trim();
-  const marker = listMarkerEnd(trimmed, 0);
-  const content = marker < 0 ? trimmed : trimmed.slice(marker);
+  let hashes = 0;
+  while (hashes < trimmed.length && trimmed.charCodeAt(hashes) === 35) hashes = hashes + 1;
+  const headed = hashes >= 1 && hashes <= 6 && hashes < trimmed.length && isSpace(trimmed.charCodeAt(hashes))
+    ? trimmed.slice(skipSpaces(trimmed, hashes)) : trimmed;
+  const marker = listMarkerEnd(headed, 0);
+  const content = marker < 0 ? headed : headed.slice(marker);
   return withoutPairs(withoutPairs(content, 42), 95);
 }
 
