@@ -78,7 +78,7 @@ export function manifestIdentity(file: ManifestChange, commit: ManifestCommit): 
   const parent = commit.parents[0];
   if (
     !manifestPath.test(file.filename) ||
-    file.status !== "modified" ||
+    file.status.trim().toLowerCase() !== "modified" ||
     file.previous_filename !== undefined ||
     comparison === undefined ||
     commit.parents.length !== 1 ||
