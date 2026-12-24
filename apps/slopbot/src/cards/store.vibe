@@ -157,7 +157,7 @@ export effect function trustedAccounts(repositoryId: number) {
 }
 
 export effect function standingAsksOf(repositoryId: number, authorId: number) {
-  const found = try rows(PullNumber, sql`SELECT pull_number FROM card_asks WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND state IN ('asked', 'closed') ORDER BY pull_number LIMIT 20`)
+  const found = try rows(PullNumber, sql`SELECT pull_number FROM card_asks WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND state IN ('asked', 'closed') ORDER BY pull_number`)
   return found.map((row) => row.pull_number)
 }
 
@@ -166,7 +166,7 @@ export effect function cardedAsksOf(repositoryId: number, authorId: number) {
 }
 
 export effect function noticesOf(repositoryId: number, authorId: number) {
-  return try rows(NoticeRow, sql`SELECT pull_number, closed_at FROM card_rejections WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND outcome IN ${confirmable} AND ${chargeOpen} ORDER BY pull_number LIMIT 20`)
+  return try rows(NoticeRow, sql`SELECT pull_number, closed_at FROM card_rejections WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND outcome IN ${confirmable} AND ${chargeOpen} ORDER BY pull_number`)
 }
 
 export effect function activeHolder(githubId: number, mode: CardMode) {
