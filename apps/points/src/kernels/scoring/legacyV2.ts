@@ -275,7 +275,7 @@ export function isTestNameStem(stem: string): boolean {
   if (!marker) return false;
   if (stem.length === 4) return true;
   const before = stem.charCodeAt(stem.length - 5);
-  return before === 46 || before === 95 || before === 45;
+  return before === 46 || before === 95 || before === 45 || before === 47;
 }
 
 /** @throws {never} */
