@@ -16,14 +16,16 @@ export function substantive(quote: string): boolean {
 //@ pure
 export function evidenceFound(evidence: string[], itemText: string): boolean {
   //@ ensures \result ==> evidence.length > 0
-  //@ ensures \result ==> forall(k, 0 <= k && k < evidence.length ==> itemText.includes(evidence[k]))
-  return evidence.some((quote) => substantive(quote)) && evidence.every((quote) => itemText.includes(quote));
+  //@ ensures \result ==> forall(k, 0 <= k && k < evidence.length ==> itemText.includes(evidence[k].trim()))
+  const quotes = evidence.map((quote) => quote.trim());
+  return quotes.some((quote) => substantive(quote)) && quotes.every((quote) => itemText.includes(quote));
 }
 
 /** @throws {never} */
 //@ pure
 export function ruleQuoted(rule: RuleRef, policy: PolicyText[]): boolean {
-  return substantive(rule.quote) && policy.some((file) => file.path === rule.source && file.text.includes(rule.quote));
+  const quote = rule.quote.trim();
+  return substantive(quote) && policy.some((file) => file.path === rule.source && file.text.includes(quote));
 }
 
 /** @throws {never} */
