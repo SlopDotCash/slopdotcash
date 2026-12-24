@@ -76,20 +76,22 @@ const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {
 };
 
 /** @throws {never} */
+const recordedKind = (value: string) => value.trim().toLowerCase().replaceAll(/[-\s]+/gu, "_") as NotificationKind;
+
 export function noticePresentation(notice: Pick<InboxNotice, "kind" | "eventKey" | "subject" | "actionPath" | "pointsDisputeReceipt">): NoticePresentation {
-  return presentations[notice.kind](notice);
+  return presentations[recordedKind(notice.kind)](notice);
 }
 
 /** @throws {never} */
 export function reviewReminder(notice: Pick<InboxNotice, "kind" | "eventKey">): boolean {
-  return notice.kind === "project_revision" && notice.eventKey.startsWith(reportQueueKey);
+  return recordedKind(notice.kind) === "project_revision" && (notice.eventKey.startsWith(reportQueueKey) || notice.eventKey.startsWith("security_queue:"));
 }
 
 /** @throws {never} */
 export function caseRevision(notice: Pick<InboxNotice, "kind" | "eventKey">): string | null {
-  return notice.kind === "security_case" ? (/^security-case:[^:]+:(\d+)$/u.exec(notice.eventKey)?.[1] ?? null) : null;
+  return recordedKind(notice.kind) === "security_case" ? (/^security[-_]case:[^:]+:(\d+)$/u.exec(notice.eventKey)?.[1] ?? null) : null;
 }
 
 export function emailDeliveryLabel(delivery: EmailDelivery): string {
-  return deliveryLabels[delivery];
+  return deliveryLabels[delivery.trim().toLowerCase() as EmailDelivery];
 }
