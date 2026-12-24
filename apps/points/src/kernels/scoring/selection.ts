@@ -267,8 +267,14 @@ export function isContributorReadyLabel(normalized: string): boolean {
 
 /** @throws {never} */
 export function isConfirmationLabel(normalized: string): boolean {
-  return normalized === "confirmed" || normalized === "status: confirmed" || normalized === "status: triaged"
-    || normalized === "triaged" || normalized === "validated";
+  if (wholeAt(normalized, 0, ["confirmed", "triaged", "validated"])) return true;
+  const status = phraseAt(normalized, 0, "status");
+  if (status < 0) return false;
+  const separator = skipSpaces(normalized, status);
+  if (separator >= normalized.length) return false;
+  const code = normalized.charCodeAt(separator);
+  if (code !== 58 && code !== 47) return false;
+  return wholeAt(normalized, skipSpaces(normalized, separator + 1), ["confirmed", "triaged", "validated"]);
 }
 
 /** @throws {never} */
