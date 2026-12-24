@@ -146,9 +146,11 @@ export function evidenceHref(run: EvidenceRunLink): string {
   return `/vetting-evidence?assessmentId=${encodeURIComponent(run.assessmentId)}&runId=${encodeURIComponent(run.runId)}`;
 }
 
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 /** @throws {never} */
 export function scanLabel(value: string): string {
-  const text = value.replace(/([a-z])([A-Z])/gu, "$1 $2").replaceAll("-", " ");
+  const text = value.replace(/([a-z])([A-Z])/gu, "$1 $2").replaceAll(/[-_]+/gu, " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -191,5 +193,6 @@ export function activationClearance(overview: Overview, projectId: string, revis
 
 /** @throws {never} */
 export function evidenceStateLabel(state: string): string {
-  return state === "stored-unverified" ? "Unverified" : state.replaceAll("-", " ");
+  const recorded = recordedWord(state);
+  return recorded === "stored-unverified" ? "Unverified" : recorded.replaceAll("-", " ");
 }
