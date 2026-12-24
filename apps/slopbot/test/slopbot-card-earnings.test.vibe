@@ -284,4 +284,12 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try wait(day)
     try same((try earningSeen(site, repo)).pausedUntil, null)
   }))
+
+  it.effect(`a look that reaches its page bound goes on from there instead of counting too few people (spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const repo = try grown("deep", 300, 3)
+    for (let time = 0; time < 1000; time++) try mergeFrom(repo, "ada")
+    try same([try refreshEarning(pullOf(repo)), try read(`SELECT outside_people FROM card_earnings WHERE repository_id = ${repo.repositoryId}`)], ["EarningUnknown", [{ outside_people: null }]])
+    try wait(minute)
+    try same([try refreshEarning(pullOf(repo)), try read(`SELECT outside_people, people_seen FROM card_earnings WHERE repository_id = ${repo.repositoryId}`)], ["NotOptedIn", [{ outside_people: 3, people_seen: null }]])
+  }))
 })
