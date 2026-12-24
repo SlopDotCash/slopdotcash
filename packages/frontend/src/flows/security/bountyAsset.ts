@@ -19,7 +19,7 @@ export type BaseUnits =
 
 export const tokenDecimals = 36;
 
-const symbolPattern = /^[A-Za-z0-9$._-]{1,16}$/u;
+const symbolPattern = /^(?:\$[A-Za-z0-9][A-Za-z0-9._-]{0,14}|[A-Za-z0-9][A-Za-z0-9._-]{0,15})$/u;
 const evmAccount = /^0x[0-9a-f]{40}$/u;
 const base58Text = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
 const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
