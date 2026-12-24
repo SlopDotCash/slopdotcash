@@ -221,8 +221,9 @@ export function isEpicLabel(label: string): boolean {
 /** @throws {never} */
 export function bracketMentionsEpic(title: string, open: number): boolean {
   //@ requires 0 <= open && open < title.length
+  const closer = title.charCodeAt(open) === 40 ? 41 : 93;
   let close = open + 1;
-  while (close < title.length && title.charCodeAt(close) !== 93) {
+  while (close < title.length && title.charCodeAt(close) !== closer) {
     //@ invariant open < close && close <= title.length
     close = close + 1;
   }
@@ -241,11 +242,13 @@ export function bracketMentionsEpic(title: string, open: number): boolean {
 export function isEpicTitle(title: string): boolean {
   const start = skipSpaces(title, 0);
   if (start >= title.length) return false;
-  if (title.charCodeAt(start) === 91) return bracketMentionsEpic(title, start);
+  if (title.charCodeAt(start) === 91 || title.charCodeAt(start) === 40) return bracketMentionsEpic(title, start);
   const end = phraseAt(title, start, "epic");
   if (end < 0) return false;
-  const colon = skipSpaces(title, end);
-  return colon < title.length && title.charCodeAt(colon) === 58;
+  const separator = skipSpaces(title, end);
+  if (separator >= title.length) return false;
+  const code = title.charCodeAt(separator);
+  return code === 58 || code === 45 || code === 8211 || code === 8212;
 }
 
 /** @throws {never} */
