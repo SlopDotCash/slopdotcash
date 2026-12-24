@@ -16,9 +16,12 @@ export function directAttempt(saved: SavedAttempt, bytesId: string, fallback: st
   //@ ensures saved.identity === "" && saved.candidate !== "" ==> \result.identity === "" && \result.candidate === saved.candidate
   //@ ensures saved.identity === "" && saved.candidate === "" && saved.hash !== "" ==> \result.identity === "" && \result.candidate === saved.hash
   //@ ensures saved.identity === "" && saved.candidate === "" && saved.hash === "" ==> \result.identity === fallback && \result.candidate === ""
-  if (saved.identity !== "") return { identity: saved.identity, bytesId, hash: saved.hash, candidate: saved.candidate };
-  const found = saved.candidate !== "" ? saved.candidate : saved.hash;
-  return { identity: found !== "" ? "" : fallback, bytesId, hash: saved.hash, candidate: found };
+  const identity = typeof saved.identity === "string" ? saved.identity.trim() : "";
+  const hash = typeof saved.hash === "string" ? saved.hash.trim() : saved.hash;
+  const candidate = typeof saved.candidate === "string" ? saved.candidate.trim() : saved.candidate;
+  if (identity !== "") return { identity, bytesId, hash, candidate };
+  const found = candidate !== "" ? candidate : hash;
+  return { identity: found !== "" ? "" : fallback, bytesId, hash, candidate: found };
 }
 
 //@ pure
@@ -27,7 +30,10 @@ export function solanaAttempt(saved: SavedAttempt, bytesId: string, fallback: st
   //@ ensures \result.bytesId === bytesId && \result.hash === saved.hash && \result.candidate === saved.candidate
   //@ ensures saved.identity !== "" ==> \result.identity === saved.identity
   //@ ensures saved.identity === "" ==> \result.identity === fallback
-  return { identity: saved.identity !== "" ? saved.identity : fallback, bytesId, hash: saved.hash, candidate: saved.candidate };
+  const identity = typeof saved.identity === "string" ? saved.identity.trim() : "";
+  const hash = typeof saved.hash === "string" ? saved.hash.trim() : saved.hash;
+  const candidate = typeof saved.candidate === "string" ? saved.candidate.trim() : saved.candidate;
+  return { identity: identity !== "" ? identity : fallback, bytesId, hash, candidate };
 }
 
 //@ pure
@@ -36,6 +42,10 @@ export function savedOf(attempt: Attempt, fallback: string): SavedAttempt {
   //@ ensures \result.hash === attempt.hash && \result.candidate === attempt.candidate
   //@ ensures attempt.identity !== fallback ==> \result.identity === attempt.identity
   //@ ensures attempt.identity === fallback ==> \result.identity === ""
-  return { identity: attempt.identity === fallback ? "" : attempt.identity, hash: attempt.hash, candidate: attempt.candidate };
+  const identity = typeof attempt.identity === "string" ? attempt.identity.trim() : attempt.identity;
+  const wanted = typeof fallback === "string" ? fallback.trim() : fallback;
+  const hash = typeof attempt.hash === "string" ? attempt.hash.trim() : attempt.hash;
+  const candidate = typeof attempt.candidate === "string" ? attempt.candidate.trim() : attempt.candidate;
+  return { identity: identity === wanted ? "" : identity, hash, candidate };
 }
 
