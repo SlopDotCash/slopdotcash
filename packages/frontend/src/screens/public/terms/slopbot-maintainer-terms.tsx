@@ -149,7 +149,7 @@ export const slopbotMaintainerTerms: TermsPage = {
       <p>
         Slopbot counts the decided pull requests whose contributor saved a card.
         From five on, someone who is asked for a card sees how many of your last
-        20 were merged. A waived pull request counts as not merged there.
+        20 were merged. If you waive the charge after rejecting a pull request, it still counts as not merged, unless you merge it later.
       </p>
       <p>
         You can waive a charge, and we refund it if it was already made, unless

@@ -327,7 +327,7 @@ describe("Read what a project gets", () => {
       "Rowoon Inc. will make the payouts",
       "We have no plan yet for other places.",
       "unless the contributor has disputed it",
-      "A waived pull request counts as not merged there.",
+      "If you waive the charge after rejecting a pull request, it still counts as not merged, unless you merge it later.",
       "Charges already made can still add their share.",
       "stay with the repository",
     ]) await shown({ text }).toMatchObject({ visible: true });
