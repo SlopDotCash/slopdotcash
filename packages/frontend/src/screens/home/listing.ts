@@ -64,6 +64,8 @@ export const projectsParameter = "projects";
 
 export const projectsViews: ReadonlyArray<ProjectsView> = ["FundedProjects", "AllProjects"];
 
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 const prizeCompact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 });
 
 /** @throws {never} */
@@ -85,12 +87,12 @@ export function imageOf(project: ListedProject): string {
 
 /** @throws {never} */
 export function eligibilityWord(bounty: Pick<SecurityBounty, "eligibility">): string {
-  return bounty.eligibility === "critical-loss-of-funds" ? "Critical" : "Finding";
+  return recordedWord(bounty.eligibility) === "critical-loss-of-funds" ? "Critical" : "Finding";
 }
 
 /** @throws {never} */
 export function bountyFundingLabel(bounty: NonNullable<ListedProject["securityBounty"]>): string {
-  return bountyFundingText(bounty.funding.state === "pledged");
+  return bountyFundingText(recordedWord(bounty.funding.state) === "pledged");
 }
 
 /** @throws {never} */
@@ -136,14 +138,14 @@ export function cardReward(project: ListedProject): CardReward {
   const month = shownMonth(project);
   if (month.tag === "Vaulted") return { amount: bounty ? securityBountyAmountLabel(bounty) : vaultedDisplay(project, month.amount), unit: "/mo", tag: month.tag };
   if (bounty) return { amount: securityBountyAmountLabel(bounty), unit: `/ ${eligibilityWord(bounty)}` };
-  if (project.reward.kind === "external-prize-share") return { amount: "Points", unit: "+ external prize" };
+  if (recordedWord(project.reward.kind) === "external-prize-share") return { amount: "Points", unit: "+ external prize" };
   return { amount: fundingUnverified(project.funding) ? fundingUnverifiedText : "Points only" };
 }
 
 /** @throws {RangeError} */
 export function cardNote(project: ListedProject): string | undefined {
   const budget = project.reward.reviewBudget;
-  return budget && reviewBudgetShown(budget.fundingState === "committed") ? `+${formatRewardMinor(budget.committedMinor)} reviews` : undefined;
+  return budget && reviewBudgetShown(recordedWord(budget.fundingState) === "committed") ? `+${formatRewardMinor(budget.committedMinor)} reviews` : undefined;
 }
 
 /** @throws {never} */
@@ -177,12 +179,12 @@ export function sponsorPoolLine(project: ListedProject): string {
 
 /** @throws {never} */
 export function openOffers(projects: ReadonlyArray<ListedProject>): ListedProject[] {
-  return projects.filter((project) => project.status === "active" && project.held !== true && project.outOfRotation !== true && project.securityBounty !== undefined && securityBountyStatusAt(project.securityBounty) === "open");
+  return projects.filter((project) => recordedWord(project.status) === "active" && project.held !== true && project.outOfRotation !== true && project.securityBounty !== undefined && recordedWord(securityBountyStatusAt(project.securityBounty)) === "open");
 }
 
 /** @throws {never} */
 function listingOf(project: Pick<CardProject, "securityBounty"> & { readonly funding: PoolFacts }): ListingFacts {
-  return { securityOpen: project.securityBounty !== undefined && securityBountyStatusAt(project.securityBounty) === "open", pool: project.funding };
+  return { securityOpen: project.securityBounty !== undefined && recordedWord(securityBountyStatusAt(project.securityBounty)) === "open", pool: project.funding };
 }
 
 /** @throws {never} */
@@ -213,7 +215,7 @@ const fundingSection = "funding";
 function unfundedCardView(project: ListedProject): HomeCardView {
   const hasVault = (project.escrow?.deployments.length ?? 0) > 0;
   const text: Record<UnfundedLine, string | undefined> = { ReviewBudgetLine: cardNote(project), FundProjectLine: fundProjectText };
-  const lines = unfundedLines(project.reward.reviewBudget?.fundingState === "committed", hasVault).map((line) => text[line]).filter((line) => line !== undefined);
+  const lines = unfundedLines(project.reward.reviewBudget !== undefined && recordedWord(project.reward.reviewBudget.fundingState) === "committed", hasVault).map((line) => text[line]).filter((line) => line !== undefined);
   const href = unfundedTarget(hasVault) === "ProjectFundingSection" ? `${projectHref(project)}#${fundingSection}` : projectHref(project);
   return { reward: { amount: unfundedAmountText, tag: "Unfunded" }, lines, href };
 }
