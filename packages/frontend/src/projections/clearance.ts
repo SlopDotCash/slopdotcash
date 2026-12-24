@@ -60,6 +60,9 @@ function reviewBadge(name: "Primary" | "Specialist", review: ScanReviewOutcome):
   if (risk === "ambiguous") return badge("warning", "review", `${name}: ambiguous`);
   if (verdict === "findings") return badge("warning", "review", `${name}: findings`);
   if (verdict === null) return badge("warning", "review", `${name}: no verdict`);
+  // Only a recorded no-findings verdict at a known low/absent risk is clear;
+  // an unrecognized recorded verdict or risk fails closed, never to a pass.
+  if (verdict !== "no-findings" || (risk !== null && risk !== "low")) return badge("warning", "review", `${name}: unrecognized outcome`);
   return badge("success", "pass", `${name}: clear`);
 }
 

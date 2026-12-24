@@ -36,5 +36,14 @@ describe("a scan review outcome recorded with underscores", () => {
     );
     expect(blank?.review.map((entry) => entry.label)).toContain("Primary: no verdict");
     expect(blank?.review.map((entry) => entry.label)).toContain("Specialist not run");
+    // An unrecognized recorded verdict or risk fails closed, never to clear.
+    for (const primary of [
+      { status: "completed", verdict: "failed", risk: "low" },
+      { status: "completed", verdict: "no-findings", risk: "critical" },
+    ]) {
+      const unknown = view(primary, { status: "not-started", verdict: null, risk: null });
+      expect(unknown?.review.map((entry) => entry.label)).toContain("Primary: unrecognized outcome");
+      expect(unknown?.review.map((entry) => entry.label)).not.toContain("Primary: clear");
+    }
   });
 });
