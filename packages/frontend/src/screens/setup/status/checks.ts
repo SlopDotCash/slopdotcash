@@ -41,14 +41,18 @@ export function scanReadiness({ state }: ScanCheckState): Readiness {
 }
 
 /** @throws {never} */
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 export function scanExemption(scan: ScanCheckState): string | undefined {
   if (scan.exempt !== true) return undefined;
-  return scan.exemptionKind === undefined ? exemptionLabels["existing-project"] : exemptionLabels[scan.exemptionKind];
+  const kind = scan.exemptionKind === undefined ? "existing-project" : recordedWord(scan.exemptionKind);
+  return Object.hasOwn(exemptionLabels, kind) ? exemptionLabels[kind as keyof typeof exemptionLabels] : undefined;
 }
 
 /** @throws {never} */
 export function checksAgain({ kind }: NextAction): boolean {
-  return kind !== "none" && kind !== "restricted" && kind !== "complete_skill_fields";
+  const recorded = recordedWord(kind);
+  return recorded !== "none" && recorded !== "restricted" && recorded !== "complete-skill-fields";
 }
 
 function kindOf(network: string | null | undefined, symbol: string): AssetKind {
