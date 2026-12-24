@@ -1,0 +1,28 @@
+// spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"
+import { assert, describe, it } from "@effect/vitest"
+import { Schema } from "effect"
+import { DistributionAccount } from "../src/client/distribution.vibe"
+
+const account = (period: string) => ({
+  schema: "slop-distribution-account-v1",
+  state: "computed",
+  live: false,
+  network: null,
+  decimals: 6,
+  filedBase: "0",
+  claimedBase: "0",
+  claimableBase: "0",
+  wallet: null,
+  months: 1,
+  rows: [{ period, projectId: "example", role: "contributor", amountBase: "0" }],
+})
+
+describe("distribution account periods", () => {
+  it("admits only a real calendar month in a row period", () => {
+    assert.isTrue(Schema.is(DistributionAccount)(account("2026-12")))
+    assert.isTrue(Schema.is(DistributionAccount)(account("2027-01")))
+    for (const period of ["2026-00", "2026-13", "2026-99"]) {
+      assert.isFalse(Schema.is(DistributionAccount)(account(period)), period)
+    }
+  })
+})

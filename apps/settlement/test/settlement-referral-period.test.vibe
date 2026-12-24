@@ -1,0 +1,32 @@
+// spec/settlement/referralPublication.md, "The claims read answers only the signed-in account's cached view of the active root and says when it is stale"
+import { assert, describe, it } from "@effect/vitest"
+import { Schema } from "effect"
+import { ReferralAccountSchema } from "../src/client/referrals.vibe"
+
+const account = (period: string) => ({
+  enabled: true,
+  status: "ready",
+  program: null,
+  observedAt: null,
+  finalizedAt: null,
+  wallet: null,
+  accruedBase: "0",
+  claimedBase: null,
+  claimableBase: null,
+  pendingBase: null,
+  paused: false,
+  ended: false,
+  latestVoided: false,
+  pendingUntil: null,
+  claim: { period, epoch: 0, root: `0x${"0".repeat(64)}`, cumulativeBase: "0", proof: [] },
+})
+
+describe("referral claim periods", () => {
+  it("admits only a real calendar month in a claim period", () => {
+    assert.isTrue(Schema.is(ReferralAccountSchema)(account("2026-12")))
+    assert.isTrue(Schema.is(ReferralAccountSchema)(account("2027-01")))
+    for (const period of ["2026-00", "2026-13", "2026-99"]) {
+      assert.isFalse(Schema.is(ReferralAccountSchema)(account(period)), period)
+    }
+  })
+})

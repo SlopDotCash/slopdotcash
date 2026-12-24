@@ -41,7 +41,7 @@ export const ReferralProgramSchema = Schema.Struct({
 export type ReferralProgram = typeof ReferralProgramSchema.Type
 
 const ReferralClaimSchema = Schema.Struct({
-  period: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}$/u)),
+  period: Schema.String.check(Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])$/u)),
   epoch: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
   root: Digest32,
   cumulativeBase: BaseUnits,

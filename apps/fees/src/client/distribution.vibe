@@ -22,7 +22,7 @@ export const DistributionAccount = Schema.Struct({
   wallet: Schema.NullOr(Schema.String.check(Schema.isPattern(/^0x[0-9a-f]{40}$/u))),
   months: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
   rows: Schema.Array(Schema.Struct({
-    period: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}$/u)),
+    period: Schema.String.check(Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])$/u)),
     projectId: Schema.String,
     role: Schema.Literals(["contributor", "maintainer"]),
     amountBase: BaseUnits,
