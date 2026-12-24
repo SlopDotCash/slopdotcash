@@ -13,12 +13,12 @@ type LivePost = ListedPost & { readonly publishedAt: string };
 
 /** @throws {never} */
 export function postAddress(slug: string): string {
-  return `${blogAddress}/${slug}`;
+  return `${blogAddress}/${encodeURIComponent(slug)}`;
 }
 
 /** @throws {never} */
 export function playerAddress(slug: string): string {
-  return `${siteOrigin}/api/v1/blog/posts/${slug}/player`;
+  return `${siteOrigin}/api/v1/blog/posts/${encodeURIComponent(slug)}/player`;
 }
 
 /** @throws {never} */
