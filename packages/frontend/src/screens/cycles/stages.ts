@@ -26,6 +26,9 @@ export interface Stage {
   readonly description: string;
 }
 
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+const recordedState = (state: CycleIndexEntry["state"]) => recordedWord(state) as CycleIndexEntry["state"];
+
 const lifecycles: Readonly<Record<CycleIndexEntry["state"], ReminderLifecycle>> = {
   "closed-no-awards": "ClosedNoAwards",
   "external-provisional": "ExternalProvisional",
@@ -38,12 +41,13 @@ const lifecycles: Readonly<Record<CycleIndexEntry["state"], ReminderLifecycle>> 
 
 /** @throws {never} */
 export function lifecycleOf({ record, view }: Pick<CycleFacts, "record" | "view">): Lifecycle {
-  return record?.state ?? (view?.cycle.status === "live" ? "live" : "closed");
+  return record ? recordedState(record.state) : view !== undefined && recordedWord(view.cycle.status) === "live" ? "live" : "closed";
 }
 
 function reminderInput({ record, view, capMinor, to, nowMs }: CycleFacts): ReminderInput {
-  const monthlyPool = (record?.kind ?? (view?.kind === "external-prize-share" ? "external-prize-share" : "monthly-pool")) === "monthly-pool";
-  const lifecycle: ReminderLifecycle = record ? lifecycles[record.state] : view?.cycle.status === "live" ? "LiveCycle" : "InReview";
+  const kind = record?.kind ?? (view !== undefined && recordedWord(view.kind) === "external-prize-share" ? "external-prize-share" : "monthly-pool");
+  const monthlyPool = recordedWord(kind) === "monthly-pool";
+  const lifecycle: ReminderLifecycle = record ? lifecycles[recordedState(record.state)] : view !== undefined && recordedWord(view.cycle.status) === "live" ? "LiveCycle" : "InReview";
   const cap = record ? (parseBaseUnits(record.reward.capMinor) ?? 0n) : capMinor;
   return { monthlyPool, settled: (record?.settledAt ?? null) !== null, lifecycle, msSinceClose: nowMs - Date.parse(to), capPositive: cap > 0n };
 }
@@ -107,7 +111,8 @@ export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<St
   const reviewClosed = record ? awaitingApproval(record, nowMs) : false;
   const cutoff = shownCutoffMs(facts);
   const lifecycle = lifecycleOf(facts);
-  const current = record?.state === "paid" || record?.state === "settlement-planned" ? 3 : record?.state === "payment-ready" || reviewClosed ? 2 : lifecycle === "live" ? 0 : 1;
+  const state = record ? recordedState(record.state) : undefined;
+  const current = state === "paid" || state === "settlement-planned" ? 3 : state === "payment-ready" || reviewClosed ? 2 : lifecycle === "live" ? 0 : 1;
   const second: Stage =
     cutoff !== undefined
       ? { label: "Owner changes", description: `${cutoff <= nowMs ? "Closed" : "Closes"} ${formatDateTime(new Date(cutoff).toISOString())}` }
@@ -125,12 +130,12 @@ export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<St
 
 /** @throws {never} */
 export function terminalMessage(record: CycleIndexEntry | undefined): string | undefined {
-  if (record?.kind === "external-prize-share") return "External prize · not paid by Slop";
-  if (record?.state === "wound-up") return "Vault returned · awards unfunded";
+  if (record !== undefined && recordedWord(record.kind) === "external-prize-share") return "External prize · not paid by Slop";
+  if (record !== undefined && recordedState(record.state) === "wound-up") return "Vault returned · awards unfunded";
   return undefined;
 }
 
 /** @throws {never} */
 export function cycleTerminal(record: CycleIndexEntry | undefined): boolean {
-  return terminalMessage(record) !== undefined || record?.state === "closed-no-awards";
+  return terminalMessage(record) !== undefined || (record !== undefined && recordedState(record.state) === "closed-no-awards");
 }
