@@ -167,6 +167,19 @@ function amountsInScope(step: PlanStep) {
   return step.gross === 0 && step.net === 0 && step.fee === 0 && step.actor === 0
 }
 
+function payoutBound(plan: EscrowPlan, family: Family): boolean {
+  const payouts = plan.steps.filter((step) => step.kind === "Payout")
+  if (payouts.length === 0) return true
+  const commits = plan.steps.filter((step) => step.kind === "SupportingWrite"
+    && (family === "evm" ? words(step.data).count === 4 : (hexBytes(step.data)?.length ?? 0) === 88))
+  if (commits.length !== 1) return false
+  const commit = commits[0]
+  if (commit === undefined) return false
+  if (family === "evm") return payouts.every((step) => words(step.data).at(0) === words(commit.data).at(0))
+  return commit.accounts.length === 6 && payouts.every((step) => step.accounts.length === 8
+    && step.accounts[0] === commit.accounts[1] && step.accounts[1] === commit.accounts[4] && step.accounts[4] === commit.accounts[2])
+}
+
 effect function wellFormed(plan: EscrowPlan, registry: Registry) {
   const family = networks[plan.network].family
   const isAddress = (text: string) => family === "evm" ? evmAddress.test(text) : solanaText.test(text) && address(text) !== undefined
@@ -184,7 +197,7 @@ effect function wellFormed(plan: EscrowPlan, registry: Registry) {
     const inScope = family === "evm" ? try evmStepInScope(plan, step) : solanaStepInScope(program ?? "", step)
     if (!inScope) return false
   }
-  return true
+  return payoutBound(plan, family)
 }
 
 export effect function readReviewed(path: string, registry: Registry) {

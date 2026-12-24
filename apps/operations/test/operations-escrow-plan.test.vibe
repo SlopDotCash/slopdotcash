@@ -1,0 +1,65 @@
+// spec/operations/escrowQualification.md, "Each new attempt passes current checks, fits the remaining budget, and binds the exact scoped operation"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, it, layer } from "@effect/vitest"
+import { encodeCall } from "@repo/platform/chain/evm"
+import { webCrypto } from "@repo/platform/crypto"
+import { tokenAbi, vaultAbi } from "../src/qualification/escrow/contracts.ts"
+import { readReviewed } from "../src/qualification/escrow/plan.vibe"
+import type { Registry } from "../src/qualification/escrow/registry.ts"
+
+const usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+const sourceDigest = `0x${"7c".repeat(32)}`
+const actor = 18_633_264n
+
+function text(value: unknown) {
+  return typeof value === "string" ? value.toLowerCase() : ""
+}
+
+layer(Layer.mergeAll(NodeServices.layer, webCrypto))((it) => {
+  it.effect('A qualification payout names the award its commit step creates (spec/operations/escrowQualification.md, "Each new attempt passes current checks, fits the remaining budget, and binds the exact scoped operation")', () => effect {
+    const fs = try FileSystem.FileSystem
+    const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-escrow-plan-" })
+    const vault = `0x${"11".repeat(20)}`
+    const award = `0x${"aa".repeat(32)}`
+    const otherAward = `0x${"bb".repeat(32)}`
+    const registry: Registry = {
+      evm: [{
+        network: "Base",
+        sourceCommit: "0".repeat(40),
+        factory: `0x${"22".repeat(20)}`,
+        proxyCodeSha256: "0".repeat(64),
+        vaultImplementation: `0x${"33".repeat(20)}`,
+        vaultImplementationCodeSha256: "0".repeat(64),
+        factoryImplementation: `0x${"44".repeat(20)}`,
+        factoryImplementationCodeSha256: "0".repeat(64),
+        authority: `0x${"55".repeat(20)}`,
+      }],
+      solana: [],
+    }
+    const plan = (payAward: string) => effect { return JSON.stringify({
+      schema: "slop-escrow-plan:v1",
+      network: "Base",
+      vault,
+      asset: usdc,
+      authority: `0x${"55".repeat(20)}`,
+      monthlyCap: 1_000_000_000,
+      automatic: false,
+      launch: "1".repeat(64),
+      testnet: "2".repeat(64),
+      steps: [
+        { key: "commit", kind: "SupportingWrite", to: vault, data: text(try encodeCall(vaultAbi, "commitAward", [award, actor, 1_000_000n, sourceDigest])), accounts: [], gasLimit: 300_000, gross: 0, net: 0, fee: 0, actor: 0 },
+        { key: "pay", kind: "Payout", to: vault, data: text(try encodeCall(vaultAbi, "pay", [payAward, 1n])), accounts: [], gasLimit: 250_000, gross: 1_000_000, net: 980_000, fee: 20_000, actor: 18_633_264 },
+      ],
+      activation: { to: usdc, data: text(try encodeCall(tokenAbi, "approve", [vault, 0n])), accounts: [] },
+    }) }
+    const bound = `${directory}/bound.json`
+    const unbound = `${directory}/unbound.json`
+    try fs.writeFileString(bound, try plan(award))
+    try fs.writeFileString(unbound, try plan(otherAward))
+    const read = (path: string) => Effect.exit(readReviewed(path, registry))
+    assert.deepStrictEqual(
+      { bound: Exit.isSuccess(try read(bound)), unbound: Exit.isSuccess(try read(unbound)) },
+      { bound: true, unbound: false },
+    )
+  })
+})
