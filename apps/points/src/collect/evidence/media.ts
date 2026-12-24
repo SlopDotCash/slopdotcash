@@ -425,6 +425,8 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
   let canvasWidth = 0;
   let canvasHeight = 0;
   let hasPayload = false;
+  let seenCanvas = false;
+  let seenStill = false;
   while (offset + 8 <= bytes.length) {
     //@ invariant 12 <= offset
     //@ decreases bytes.length - offset
@@ -435,6 +437,14 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
     const paddedEnd = dataEnd + size % 2;
     const reachable = smaller(dataEnd, bytes.length) - dataStart;
     const available = reachable < 0 ? 0 : reachable;
+    if (tag === vp8x) {
+      if (seenCanvas) return none();
+      seenCanvas = true;
+    }
+    if (tag === vp8 || tag === vp8l) {
+      if (seenStill) return none();
+      seenStill = true;
+    }
     if (tag === vp8x && available >= 10) {
       canvasWidth = 1 + byteAt(bytes, dataStart + 4) + byteAt(bytes, dataStart + 5) * 256 + byteAt(bytes, dataStart + 6) * 65536;
       canvasHeight = 1 + byteAt(bytes, dataStart + 7) + byteAt(bytes, dataStart + 8) * 256 + byteAt(bytes, dataStart + 9) * 65536;
