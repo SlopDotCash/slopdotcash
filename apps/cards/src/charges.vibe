@@ -119,10 +119,14 @@ export interface Payer {
   readonly githubId?: number
 }
 
+function idOf(text: string | undefined): number | undefined {
+  return text !== undefined && /^[1-9][0-9]{0,15}$/u.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : undefined
+}
+
 export function payerIn(metadata: Payment["metadata"]): Payer | undefined {
-  const [repositoryId, pullNumber, person] = [Number(metadata.repository), Number(metadata.pull), Number(metadata.person)]
-  if (metadata.kind !== chargeKind || !Number.isSafeInteger(repositoryId) || !Number.isSafeInteger(pullNumber)) return undefined
-  return Number.isSafeInteger(person) && person > 0 ? { repositoryId, pullNumber, githubId: person } : { repositoryId, pullNumber }
+  const [repositoryId, pullNumber, person] = [idOf(metadata.repository), idOf(metadata.pull), idOf(metadata.person)]
+  if (metadata.kind !== chargeKind || repositoryId === undefined || pullNumber === undefined) return undefined
+  return person === undefined ? { repositoryId, pullNumber } : { repositoryId, pullNumber, githubId: person }
 }
 
 export function detachDue(githubId: number, testMode: number, at: string) {

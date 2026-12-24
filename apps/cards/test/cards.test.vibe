@@ -1,6 +1,7 @@
 // spec/cards/charges.md, "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due"
 import { assert, describe, it } from "@effect/vitest"
 import { claimBase, claimsCharge } from "../gen/cards__charges.effect.vibe"
+import { payerIn } from "../src/charges.vibe"
 import { signature } from "./support/stripe.ts"
 import { type AskShape, type World, cardWorld, chargeRun, compareRun, day, hour, minute, terms, webhookSecret } from "./support/world.vibe"
 
@@ -465,6 +466,13 @@ describe('spec/cards/charges.md, "A person can remove their card at any time, an
     try world.run(compareRun)
     assert.deepStrictEqual(world.alerts, [{ kind: "records-differ", mode: "live", day: "2027-01-11", count: 5 }])
   })
+
+  it.effect("a Stripe payment names its pull only in the decimal spelling it was written in", () => effect {
+    const named = (repository: string, pull: string, person?: string) => payerIn({ kind: "slopbot-rejection", repository, pull, ...person === undefined ? {} : { person } })
+    assert.deepStrictEqual(named("9001", "7", "11"), { repositoryId: 9001, pullNumber: 7, githubId: 11 })
+    for (const [repository, pull] of [["", "7"], ["9001", ""], ["0", "7"], ["9001", "0"], ["-9001", "7"], ["9001", "-7"], ["09001", "7"], ["9001", "07"], ["0x2329", "7"], ["9001", "7.0"], ["+9001", "7"], ["9001", " 7"], ["9e3", "7"]]) assert.strictEqual(named(repository, pull, "11"), undefined)
+    assert.deepStrictEqual(named("9001", "7", "0x11"), { repositoryId: 9001, pullNumber: 7 })
+  }))
 
   it.effect("no log line and no answer carries a key, a secret or a card detail", () => effect {
     const world = cardWorld()
