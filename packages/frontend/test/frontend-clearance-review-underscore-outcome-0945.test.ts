@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { scanClearanceView } from "../src/projections/clearance.ts";
+
+const view = (primary: object, specialist: object) =>
+  scanClearanceView({
+    state: "incomplete",
+    heldArtifacts: 0,
+    scan: {
+      flaggedChecks: [],
+      checksNotRun: [],
+      incompleteSurfaces: [],
+      visibilityGaps: [],
+      openFindings: [],
+      review: { primary, specialist, escalated: false },
+    },
+  } as never);
+
+describe("a scan review outcome recorded with underscores", () => {
+  it("still badges by its outcome", () => {
+    const underscored = view(
+      { status: "completed", verdict: "malicious_suspected", risk: "low" },
+      { status: "not_started", verdict: null, risk: null },
+    );
+    expect(underscored?.review.map((entry) => entry.label)).toContain("Primary: suspected malicious");
+    expect(underscored?.review.map((entry) => entry.label)).toContain("Specialist not run");
+    const ordinary = view(
+      { status: "completed", verdict: "no-findings", risk: "low" },
+      { status: "not-started", verdict: null, risk: null },
+    );
+    expect(ordinary?.review.map((entry) => entry.label)).toContain("Primary: clear");
+    expect(ordinary?.review.map((entry) => entry.label)).toContain("Specialist not run");
+  });
+});
