@@ -52,7 +52,7 @@ export function cardSettings(vars: CardVars) {
   return Layer.succeed(CardSettings, {
     mode,
     paid: paidModes[moneyOf(mode, keyKindOf(key))],
-    readiness: readiness(mode, keyKindOf(key), secret !== "", repositories !== undefined && originReadable, repositories?.length ?? 0),
+    readiness: readiness(mode, keyKindOf(key), secret !== "", repositories !== undefined && (mode === "CardRecord" || mode === "CardPaused" || originReadable), repositories?.length ?? 0),
     repositories: repositories ?? [],
     returnOrigin,
     apiKey: Redacted.make(key),
