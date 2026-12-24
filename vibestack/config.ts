@@ -1135,7 +1135,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       const content = line.trim();
       if (!content || content === "---" || content === "..." || content.startsWith("%")) continue;
       if (rootIndent === undefined) rootIndent = rawIndent;
-      const header = /^(\s*)packages\s*:(.*)$/.exec(line);
+      const header = /^(\s*)(?:"packages"|'packages'|packages)\s*:(.*)$/.exec(line);
       if (!header || header[1]!.length !== rootIndent) continue;
       inPackages = true;
       const rest = header[2]!.trim().replace(yamlPropertyBeforeFlow, "");
