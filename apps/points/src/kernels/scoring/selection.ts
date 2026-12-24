@@ -395,10 +395,43 @@ export function normalizedLine(line: string): string {
 }
 
 /** @throws {never} */
+function withoutHtmlCommentParts(line: string, inComment: boolean): [string, boolean] {
+  let visible = "";
+  let rest = line;
+  let hidden = inComment;
+  while (rest.length > 0) {
+    //@ decreases rest.length
+    if (hidden) {
+      const close = rest.indexOf("-->");
+      if (close < 0) return [visible, true];
+      rest = rest.slice(close + 3);
+      hidden = false;
+    } else {
+      const open = rest.indexOf("<!--");
+      if (open < 0) {
+        visible = visible + rest;
+        break;
+      }
+      visible = visible + rest.slice(0, open);
+      rest = rest.slice(open + 4);
+      if (rest.startsWith(">")) {
+        rest = rest.slice(1);
+      } else if (rest.startsWith("->")) {
+        rest = rest.slice(2);
+      } else {
+        hidden = true;
+      }
+    }
+  }
+  return [visible, hidden];
+}
+
+/** @throws {never} */
 export function markdownLines(body: string): string[] {
   const lines: string[] = [];
   let fenceMarker = 0;
   let fenceLength = 0;
+  let inHtmlComment = false;
   let offset = 0;
   while (offset <= body.length) {
     //@ invariant 0 <= offset && offset <= body.length + 1
@@ -410,18 +443,25 @@ export function markdownLines(body: string): string[] {
     }
     const raw = body.slice(offset, end);
     const line = raw.endsWith("\r") ? raw.slice(0, raw.length - 1) : raw;
-    const fence = fenceOf(line);
-    if (fence.marker !== 0) {
-      if (fenceMarker === 0) {
-        fenceMarker = fence.marker;
-        fenceLength = fence.length;
-      } else if (fence.marker === fenceMarker && fence.length >= fenceLength && fence.restBlank) {
+    if (fenceMarker !== 0) {
+      const fence = fenceOf(line);
+      if (fence.marker === fenceMarker && fence.length >= fenceLength && fence.restBlank) {
         fenceMarker = 0;
         fenceLength = 0;
       }
-    } else if (fenceMarker === 0 && !isQuoteLine(line) && !isIndentedCode(line)) {
-      const normalized = normalizedLine(line);
-      if (!normalized.startsWith("`")) lines.push(normalized);
+    } else if (!inHtmlComment && isIndentedCode(line)) {
+      // Indented code is literal: comment markers there open no comment.
+    } else {
+      const [visible, hidden] = withoutHtmlCommentParts(line, inHtmlComment);
+      inHtmlComment = hidden;
+      const fence = fenceOf(visible);
+      if (fence.marker !== 0) {
+        fenceMarker = fence.marker;
+        fenceLength = fence.length;
+      } else if (!isQuoteLine(visible)) {
+        const normalized = normalizedLine(visible);
+        if (!normalized.startsWith("`")) lines.push(normalized);
+      }
     }
     offset = end + 1;
   }
