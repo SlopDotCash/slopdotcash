@@ -89,8 +89,10 @@ const steps: ReadonlyArray<SavedStep> = ["approve", "reset", "send", "batch"];
 const uint128Max = (1n << 128n) - 1n;
 
 /** @throws {never} */
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 export function isSolanaFeeNetwork(network: string): boolean {
-  return network.startsWith("solana-");
+  return recordedWord(network).startsWith("solana-");
 }
 
 /** @throws {never} */
@@ -125,7 +127,7 @@ export function depositedKey(item: string): string {
 
 /** @throws {never} */
 export function wayKey(way: Pick<FeeWay, "network" | "token">): string {
-  return `${way.network}:${way.token.toLowerCase()}`;
+  return `${recordedWord(way.network)}:${way.token.trim().toLowerCase()}`;
 }
 
 /** @throws {never} */
@@ -135,7 +137,7 @@ export function amountText(amount: Pick<FeeWay, "amount" | "decimals" | "symbol"
 
 /** @throws {never} */
 export function keptToText(kind: WayKind): string {
-  return kind === "slop" ? "the burn address" : "Slop's fee wallet";
+  return recordedWord(kind) === "slop" ? "the burn address" : "Slop's fee wallet";
 }
 
 /** @throws {never} */
