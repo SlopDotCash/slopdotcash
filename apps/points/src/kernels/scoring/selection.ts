@@ -205,17 +205,29 @@ export function isSecuritySensitiveLabel(label: string): boolean {
 export function isEpicLabel(label: string): boolean {
   const text = label.trim();
   const end = phraseAt(text, 0, "epic");
-  if (end < 0) return false;
-  if (end === text.length) return true;
-  const digits = skipSpaces(text, end);
-  if (digits === end || digits >= text.length) return false;
-  let i = digits;
+  if (end >= 0) {
+    if (end === text.length) return true;
+    const rest = skipSpaces(text, end);
+    if (rest < text.length && (text.charCodeAt(rest) === 58 || text.charCodeAt(rest) === 47)) {
+      return skipSpaces(text, rest + 1) < text.length;
+    }
+    if (rest === end || rest >= text.length) return false;
+    let i = rest;
+    while (i < text.length) {
+      //@ invariant rest <= i && i <= text.length
+      if (!isDigit(text.charCodeAt(i))) return false;
+      i = i + 1;
+    }
+    return true;
+  }
+  let i = 0;
   while (i < text.length) {
-    //@ invariant digits <= i && i <= text.length
-    if (!isDigit(text.charCodeAt(i))) return false;
+    //@ invariant 0 <= i && i <= text.length
+    const code = text.charCodeAt(i);
+    if ((code === 58 || code === 47) && wholeAt(text, skipSpaces(text, i + 1), ["epic"])) return true;
     i = i + 1;
   }
-  return true;
+  return false;
 }
 
 /** @throws {never} */
