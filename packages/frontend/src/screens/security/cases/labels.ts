@@ -17,6 +17,8 @@ export const reportFilters: ReadonlyArray<readonly [ReportFilter, string]> = [
   ["resolved", "Closed"],
 ];
 
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 const receiptLabels: Readonly<Record<string, string>> = {
   received: "Received",
   triaging: "In review",
@@ -156,13 +158,13 @@ export function receiptPresentation(state: string): Presentation {
 
 /** @throws {never} */
 export function ownerResponsePresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource" | "receiptState">): Presentation {
-  if (record.submissionState === "claimed" || record.submissionState === "link-rejected") return submissionPresentation(record);
+  if (recordedWord(record.submissionState) === "claimed" || recordedWord(record.submissionState) === "link-rejected") return submissionPresentation(record);
   return receiptPresentation(record.receiptState ?? "");
 }
 
 /** @throws {never} */
 export function submissionPresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource">): Presentation {
-  if (record.receivedAtSource === "slop-received") return badge("Slop received", record.submissionState === "verified" ? "Positive" : "Caution", "Check");
+  if (recordedWord(record.receivedAtSource) === "slop-received") return badge("Slop received", recordedWord(record.submissionState) === "verified" ? "Positive" : "Caution", "Check");
   const [label, tone] = caseLabel(submissionLabels, record.submissionState) ?? [record.submissionState, "Neutral"];
   return badge(label, tone, tone === "Positive" ? "Check" : "Clock");
 }
@@ -170,7 +172,7 @@ export function submissionPresentation(record: Pick<SecurityCase, "submissionSta
 /** @throws {never} */
 export function listPresentation(record: SecurityCase): Presentation {
   const submission = caseLabel(submissionLabels, record.submissionState);
-  if ((record.submissionState === "claimed" || record.submissionState === "link-rejected") && submission !== undefined) return badge(submission[0], submission[1]);
+  if ((recordedWord(record.submissionState) === "claimed" || recordedWord(record.submissionState) === "link-rejected") && submission !== undefined) return badge(submission[0], submission[1]);
   if (record.receiptState) return receiptPresentation(record.receiptState);
   return badge(caseLabel(submissionLabels, record.submissionState)?.[0] ?? record.submissionState, "Neutral");
 }
@@ -195,14 +197,14 @@ export function awardAmounts(record: SecurityCase): string | null {
 
 /** @throws {never} */
 export function awardPending(record: SecurityCase): string | null {
-  if (record.award === null || record.awardState !== "pending") return null;
-  return record.relatedPartyReview === "pending" ? "In review" : record.paymentRail === "direct" ? "Awaiting approval" : "Unfunded";
+  if (record.award === null || recordedWord(record.awardState) !== "pending") return null;
+  return recordedWord(record.relatedPartyReview) === "pending" ? "In review" : recordedWord(record.paymentRail) === "direct" ? "Awaiting approval" : "Unfunded";
 }
 
 /** @throws {never} */
 export function awardText(record: SecurityCase): string {
   const amount = awardAmounts(record);
-  if (amount === null) return record.paymentRail === "direct" && record.awardState === "approved" ? "Approved" : (caseLabel(awardLabels, record.awardState) ?? record.awardState);
+  if (amount === null) return recordedWord(record.paymentRail) === "direct" && recordedWord(record.awardState) === "approved" ? "Approved" : (caseLabel(awardLabels, record.awardState) ?? record.awardState);
   const pending = awardPending(record);
   return pending ? `${pending} · ${amount}` : amount;
 }
@@ -217,19 +219,19 @@ export function awardShort(record: SecurityCase): string {
 
 /** @throws {never} */
 export function paymentLabel(record: SecurityCase): string {
-  if (record.paymentRail === "direct" && record.settlement?.state === "awaiting-external-payment") {
+  if (recordedWord(record.paymentRail) === "direct" && record.settlement !== null && record.settlement !== undefined && recordedWord(record.settlement.state) === "awaiting-external-payment") {
     const confirmed = record.settlement.confirmedTransactionIds?.length ?? 0;
     return confirmed > 0 ? `${confirmed}/${confirmed + (record.settlement.remainingTransfers?.length ?? 0)} paid` : "Ready";
   }
-  if (record.paymentRail === "direct" && record.paymentState === "awaiting-owner-commitment") return "Payer";
-  if (record.paymentState === "not-applicable" && record.award !== null) return "Pending";
+  if (recordedWord(record.paymentRail) === "direct" && recordedWord(record.paymentState) === "awaiting-owner-commitment") return "Payer";
+  if (recordedWord(record.paymentState) === "not-applicable" && record.award !== null) return "Pending";
   return caseLabel(paymentLabels, record.paymentState) ?? record.paymentState;
 }
 
 /** @throws {never} */
 export function payoutPresentation(record: SecurityCase): Presentation {
-  if (record.paymentState === "paid") return badge(paymentLabel(record), "Positive", "Check");
-  return badge(paymentLabel(record), record.paymentState === "held" ? "Caution" : "Neutral", record.paymentState === "held" ? "Pause" : "Dot");
+  if (recordedWord(record.paymentState) === "paid") return badge(paymentLabel(record), "Positive", "Check");
+  return badge(paymentLabel(record), recordedWord(record.paymentState) === "held" ? "Caution" : "Neutral", recordedWord(record.paymentState) === "held" ? "Pause" : "Dot");
 }
 
 /** @throws {never} */
@@ -239,31 +241,32 @@ export function eventLabel(kind: string): string {
 
 /** @throws {never} */
 export function eventActor(kind: string): Actor {
-  return reporterEvents.has(kind) ? "Reporter" : githubEvents.has(kind) ? "GitHub" : "Program team";
+  const recorded = recordedWord(kind);
+  return reporterEvents.has(recorded) ? "Reporter" : githubEvents.has(recorded) ? "GitHub" : "Program team";
 }
 
 /** @throws {never} */
 export function ownerResponse(record: SecurityCase): string | null {
-  const event = [...(record.events ?? [])].reverse().find((entry) => responseKinds.has(entry.kind) && entry.reason);
+  const event = [...(record.events ?? [])].reverse().find((entry) => responseKinds.has(recordedWord(entry.kind)) && entry.reason);
   return event?.reason ?? null;
 }
 
 /** @throws {never} */
 export function disclosureRelevant(record: SecurityCase): boolean {
-  return ["resolved", "mitigation-verified"].includes(record.remediationState ?? "") || record.disclosureState !== "embargoed";
+  return ["resolved", "mitigation-verified"].includes(recordedWord(record.remediationState ?? "")) || recordedWord(record.disclosureState) !== "embargoed";
 }
 
 /** @throws {never} */
 export function matchesReport(record: SecurityCase, filter: ReportFilter): boolean {
   switch (filter) {
     case "review":
-      return record.allowedActions.some((action) => ["decide", "verify-link", "request-information"].includes(action));
+      return record.allowedActions.some((action) => ["decide", "verify-link", "request-information"].includes(recordedWord(action)));
     case "waiting":
-      return record.receiptState === "needs-information";
+      return record.receiptState !== null && record.receiptState !== undefined && recordedWord(record.receiptState) === "needs-information";
     case "award":
-      return record.allowedActions.some((action) => ["award", "prepare-payment"].includes(action)) || (record.award !== null && record.paymentState !== "paid");
+      return record.allowedActions.some((action) => ["award", "prepare-payment"].includes(recordedWord(action))) || (record.award !== null && recordedWord(record.paymentState) !== "paid");
     case "resolved":
-      return record.paymentState === "paid" || ["rejected", "duplicate", "out-of-scope"].includes(record.receiptState ?? "") || record.awardState === "ineligible" || record.submissionState === "link-rejected";
+      return recordedWord(record.paymentState) === "paid" || ["rejected", "duplicate", "out-of-scope"].includes(recordedWord(record.receiptState ?? "")) || recordedWord(record.awardState) === "ineligible" || recordedWord(record.submissionState) === "link-rejected";
     case "all":
       return true;
     default: {
