@@ -354,6 +354,7 @@ export function fenceOf(line: string): Fence {
   while (i < line.length) {
     //@ invariant end <= i && i <= line.length
     if (isLineTerminator(line.charCodeAt(i))) return none;
+    if (code === 96 && line.charCodeAt(i) === 96) return none;
     i = i + 1;
   }
   return { marker: code, length: end - start, restBlank: line.slice(end).trim().length === 0 };
