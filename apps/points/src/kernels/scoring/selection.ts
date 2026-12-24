@@ -132,15 +132,25 @@ export function normalizeLabel(label: string): string {
 /** @throws {never} */
 export function isIssueClaimLabel(normalized: string): boolean {
   if (claimWordThenSlug(normalized, ["claimed", "in-progress", "working"])) return true;
-  const status = phraseAt(normalized, 0, "status:");
-  return status > 0 && wholeAt(normalized, skipSpaces(normalized, status), ["claimed", "in-progress"]);
+  const status = phraseAt(normalized, 0, "status");
+  if (status < 0) return false;
+  const separator = skipSpaces(normalized, status);
+  if (separator >= normalized.length) return false;
+  const code = normalized.charCodeAt(separator);
+  if (code !== 58 && code !== 47) return false;
+  return wholeAt(normalized, skipSpaces(normalized, separator + 1), ["claimed", "in-progress"]);
 }
 
 /** @throws {never} */
 export function isReviewClaimLabel(normalized: string): boolean {
   if (claimWordThenSlug(normalized, ["review-claimed", "review-in-progress"])) return true;
-  const review = phraseAt(normalized, 0, "review:");
-  return review > 0 && wholeAt(normalized, skipSpaces(normalized, review), ["claimed"]);
+  const review = phraseAt(normalized, 0, "review");
+  if (review < 0) return false;
+  const separator = skipSpaces(normalized, review);
+  if (separator >= normalized.length) return false;
+  const code = normalized.charCodeAt(separator);
+  if (code !== 58 && code !== 47) return false;
+  return wholeAt(normalized, skipSpaces(normalized, separator + 1), ["claimed"]);
 }
 
 /** @throws {never} */
