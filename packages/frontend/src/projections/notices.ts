@@ -75,21 +75,26 @@ const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {
   uncertain: "Email: uncertain",
 };
 
+const kindKey = (kind: string): string => kind.trim().toLowerCase().replaceAll(/[\s-]+/gu, "_");
+
 /** @throws {never} */
 export function noticePresentation(notice: Pick<InboxNotice, "kind" | "eventKey" | "subject" | "actionPath" | "pointsDisputeReceipt">): NoticePresentation {
-  return presentations[notice.kind](notice);
+  const key = kindKey(notice.kind);
+  const presentation = Object.hasOwn(presentations, key) ? presentations[key as NotificationKind] : undefined;
+  return presentation === undefined ? present(notice.subject, "Update", "Open project") : presentation(notice);
 }
 
 /** @throws {never} */
 export function reviewReminder(notice: Pick<InboxNotice, "kind" | "eventKey">): boolean {
-  return notice.kind === "project_revision" && notice.eventKey.startsWith(reportQueueKey);
+  return kindKey(notice.kind) === "project_revision" && notice.eventKey.startsWith(reportQueueKey);
 }
 
 /** @throws {never} */
 export function caseRevision(notice: Pick<InboxNotice, "kind" | "eventKey">): string | null {
-  return notice.kind === "security_case" ? (/^security-case:[^:]+:(\d+)$/u.exec(notice.eventKey)?.[1] ?? null) : null;
+  return kindKey(notice.kind) === "security_case" ? (/^security-case:[^:]+:(\d+)$/u.exec(notice.eventKey)?.[1] ?? null) : null;
 }
 
 export function emailDeliveryLabel(delivery: EmailDelivery): string {
-  return deliveryLabels[delivery];
+  const key = kindKey(delivery);
+  return Object.hasOwn(deliveryLabels, key) ? deliveryLabels[key as EmailDelivery] : `Email: ${key}`;
 }
