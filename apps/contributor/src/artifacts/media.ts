@@ -90,6 +90,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
         width === 0 ||
         length > 0x7fffffff ||
         type === "IHDR" ||
+        (/^[A-Z]/.test(type) && type !== "PLTE" && type !== "IDAT" && type !== "IEND") ||
         (type === "IEND" && length !== 0) ||
         !/^[A-Za-z]{4}$/.test(type)
       ) {
@@ -99,6 +100,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       return idatBytes + availableIdat >= 256 ? image : null;
     }
     if (view.getUint32(dataEnd) !== crc32(bytes.subarray(offset + 4, dataEnd))) return null;
+    if (/^[A-Z]/.test(type) && type !== "IHDR" && type !== "PLTE" && type !== "IDAT" && type !== "IEND") return null;
     if (offset === 8) {
       if (type !== "IHDR" || length !== 13) return null;
       width = view.getUint32(dataStart);
@@ -128,6 +130,7 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   if (bytes.length < 12 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
   let offset = 2;
   let width = 0;
+  let frameComponents: number[] = [];
   while (offset + 3 < bytes.length) {
     if (bytes[offset] !== 0xff) return null;
     while (offset < bytes.length && bytes[offset] === 0xff) offset += 1;
@@ -146,8 +149,21 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       if ((precision !== 8 && precision !== 12) || !usefulImageDimensions(width, height) || components < 1 || components > 4 || segmentLength < 8 + components * 3) {
         return null;
       }
+      frameComponents = Array.from({ length: components }, (_, index) => bytes[offset + 8 + index * 3] ?? -1);
+      if (new Set(frameComponents).size !== components) return null;
     }
     if (marker === 0xda) {
+      const scanComponents = bytes[offset + 2] ?? 0;
+      const selectors = Array.from({ length: scanComponents }, (_, index) => bytes[offset + 3 + index * 2] ?? -1);
+      if (
+        scanComponents < 1 ||
+        scanComponents > frameComponents.length ||
+        segmentLength !== 6 + scanComponents * 2 ||
+        new Set(selectors).size !== scanComponents ||
+        selectors.some((selector) => !frameComponents.includes(selector))
+      ) {
+        return null;
+      }
       const scanStart = offset + segmentLength;
       const hasEoi = bytes.length >= 2 && bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
       const scanEnd = complete ? bytes.length - 2 : bytes.length;
@@ -245,6 +261,8 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 12;
   let width = 0;
   let height = 0;
+  let canvasWidth = 0;
+  let canvasHeight = 0;
   let hasStillPayload = false;
   let anmfPayloadBytes = 0;
   const hasImagePayload = (): boolean => hasStillPayload || anmfPayloadBytes >= 256;
@@ -258,16 +276,21 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     const available = Math.max(0, Math.min(dataEnd, bytes.length) - dataStart);
     const at = (index: number) => bytes[dataStart + index] ?? 0;
     if (type === "VP8X" && available >= 10) {
-      width = 1 + at(4) + (at(5) << 8) + (at(6) << 16);
-      height = 1 + at(7) + (at(8) << 8) + (at(9) << 16);
+      canvasWidth = 1 + at(4) + (at(5) << 8) + (at(6) << 16);
+      canvasHeight = 1 + at(7) + (at(8) << 8) + (at(9) << 16);
+      if (hasStillPayload && (width !== canvasWidth || height !== canvasHeight)) return null;
+      width = canvasWidth;
+      height = canvasHeight;
     } else if (type === "VP8L" && available >= 5 && at(0) === 0x2f) {
       const bits = view.getUint32(dataStart + 1, true);
       width = (bits & 0x3fff) + 1;
       height = ((bits >>> 14) & 0x3fff) + 1;
+      if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return null;
       hasStillPayload ||= available >= 256;
     } else if (type === "VP8 " && available >= 10 && at(3) === 0x9d && at(4) === 0x01 && at(5) === 0x2a) {
       width = (at(6) | (at(7) << 8)) & 0x3fff;
       height = (at(8) | (at(9) << 8)) & 0x3fff;
+      if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return null;
       hasStillPayload ||= available >= 256;
     } else if (type === "ANMF" && available >= 16) {
       anmfPayloadBytes += available;
@@ -389,7 +412,10 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
       }
       return null;
     }
-    if (box.type === "moov") moov = box;
+    if (box.type === "moov") {
+      if (moov !== null) return null;
+      moov = box;
+    }
     if (box.type === "mdat") mediaPayloadBytes += Math.max(0, box.availableEnd - box.payloadStart);
     if (box.truncated) {
       if (complete) return null;
@@ -509,40 +535,50 @@ function ebmlUnsigned(bytes: Uint8Array, element: EbmlElement | undefined): numb
   return value;
 }
 
+function onlyEbmlElement(children: ReadonlyArray<EbmlElement> | null | undefined, id: string): EbmlElement | undefined {
+  const found = children?.filter((element) => element.id === id) ?? [];
+  return found.length === 1 ? found[0] : undefined;
+}
+
 function webmHasVideoTrack(bytes: Uint8Array, tracks: EbmlElement): boolean {
   const entries = ebmlChildren(bytes, tracks.payloadStart, tracks.end)?.filter((element) => element.id === "ae" && !element.truncated) ?? [];
   return entries.some((track) => {
     const children = ebmlChildren(bytes, track.payloadStart, track.end);
-    const kind = children?.find((element) => element.id === "83");
-    const settings = children?.find((element) => element.id === "e0");
+    const kind = onlyEbmlElement(children, "83");
+    const settings = onlyEbmlElement(children, "e0");
     if (ebmlUnsigned(bytes, kind) !== 1 || settings === undefined || settings.truncated) return false;
     const videoChildren = ebmlChildren(bytes, settings.payloadStart, settings.end);
-    const width = ebmlUnsigned(bytes, videoChildren?.find((element) => element.id === "b0"));
-    const height = ebmlUnsigned(bytes, videoChildren?.find((element) => element.id === "ba"));
+    const width = ebmlUnsigned(bytes, onlyEbmlElement(videoChildren, "b0"));
+    const height = ebmlUnsigned(bytes, onlyEbmlElement(videoChildren, "ba"));
     return width !== null && height !== null && usefulImageDimensions(width, height);
   });
 }
 
+function webmBlockHasPayload(bytes: Uint8Array, block: EbmlElement): boolean {
+  const track = ebmlVint(bytes, block.payloadStart);
+  return block.availableEnd - block.payloadStart >= 256 && track !== null && !track.unknown && track.value > 0;
+}
+
 function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement, complete: boolean): boolean {
   return (ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd, complete) ?? []).some((child) => {
-    if (child.id === "a3") return child.availableEnd - child.payloadStart >= 256 && ebmlVint(bytes, child.payloadStart) !== null;
+    if (child.id === "a3") return webmBlockHasPayload(bytes, child);
     if (child.id !== "a0") return false;
     const block = ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete)?.find((element) => element.id === "a1");
-    return block !== undefined && block.availableEnd - block.payloadStart >= 256;
+    return block !== undefined && webmBlockHasPayload(bytes, block);
   });
 }
 
 function webmMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   const header = ebmlElement(bytes, 0, bytes.length);
   if (header?.id !== "1a45dfa3" || header.truncated) return null;
-  const docType = ebmlChildren(bytes, header.payloadStart, header.end)?.find((element) => element.id === "4282");
+  const docType = onlyEbmlElement(ebmlChildren(bytes, header.payloadStart, header.end), "4282");
   if (docType === undefined || docType.truncated || ascii(bytes, docType.payloadStart, docType.end) !== "webm") return null;
   const segment = ebmlElement(bytes, header.end, bytes.length);
   if (segment?.id !== "18538067") return null;
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
-  const tracks = children?.find((element) => element.id === "1654ae6b" && !element.truncated);
+  const tracks = onlyEbmlElement(children, "1654ae6b");
   const hasClusterPayload = children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element, complete)) ?? false;
-  if (tracks === undefined || !hasClusterPayload) return null;
+  if (tracks === undefined || tracks.truncated || !hasClusterPayload) return null;
   return webmHasVideoTrack(bytes, tracks) ? video : null;
 }
 
@@ -602,12 +638,12 @@ function documentProblem(bytes: Uint8Array, expectation: Pick<Expectation, "rowI
   }
   let json: { readonly value: unknown } | null = null;
   let lines: ReadonlyArray<unknown> | null = null;
-  if (expectation.extension === ".json" || contentType === "application/json" || contentType.endsWith("+json")) {
+  if (expectation.extension === ".json" || (expectation.extension !== ".jsonl" && (contentType === "application/json" || contentType.endsWith("+json")))) {
     json = parsedJson(text);
     if (json === null) return "JSON evidence is malformed";
     if (!meaningfulJson(json.value)) return "JSON evidence has no records";
   }
-  if (expectation.extension === ".jsonl" || contentType === "application/jsonl" || contentType === "application/x-ndjson") {
+  if (expectation.extension === ".jsonl" || (expectation.extension !== ".json" && (contentType === "application/jsonl" || contentType === "application/x-ndjson"))) {
     lines = jsonLines(text);
     if (lines === null) return "JSONL evidence has no valid complete records";
   }
