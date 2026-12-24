@@ -941,7 +941,13 @@ function testFixturesPairIsDeclared(
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const clean = normalizeRelPosix(pattern);
   if (!clean) return [];
-  if (!clean.includes("*") && !clean.includes("?") && !clean.includes("[") && !/\{[^}]*\}/.test(clean)) {
+  if (
+    !clean.includes("*") &&
+    !clean.includes("?") &&
+    !clean.includes("[") &&
+    !/\{[^}]*\}/.test(clean) &&
+    !/[@+!]\([^)]*\)/.test(clean)
+  ) {
     const full = path.join(root, clean);
     return fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() ? [clean] : [];
   }

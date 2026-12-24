@@ -463,6 +463,20 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(readPnpmWorkspaceDirs(root)).toEqual(["modules/alpha", "modules/beta"]);
   });
 
+  it("discovers extglob-only workspace globs in both readers", () => {
+    const root = makeTempDir("vibestack-workspace-extglob-");
+    writeTree(root, {
+      "apps/web/package.json": "{}",
+      "apps/lib/package.json": "{}",
+      "apps/other/package.json": "{}",
+    });
+    for (const packages of ["['apps/@(web|lib)']", "['apps/+(web|lib)']"]) {
+      writeTree(root, { "pnpm-workspace.yaml": `packages: ${packages}\n` });
+      expect(workspaceMemberDirs(root)).toEqual(["apps/lib", "apps/web"]);
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["apps/lib", "apps/web"]);
+    }
+  });
+
   it("does not expand workspace globs into generated build output", () => {
     const root = makeTempDir("vibestack-workspace-build-");
     writeTree(root, {
