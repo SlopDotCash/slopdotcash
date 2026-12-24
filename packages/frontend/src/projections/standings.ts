@@ -209,7 +209,7 @@ function talliesOf(request: GlobalRequest): { readonly tallies: ReadonlyArray<Ta
   }
   for (const view of request.views) {
     for (const leader of view.leaders) tally(leader.actor, "current").tokens += leader.usage.relevantTokens;
-    if (view.kind === "monthly-pool") for (const leader of view.leaders) tally(leader.actor, "current").projectedMinor += leader.projectedMinor;
+    if (view.kind.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") === "monthly-pool") for (const leader of view.leaders) tally(leader.actor, "current").projectedMinor += leader.projectedMinor;
   }
   return { tallies: [...tallies.values()], entries: [...buckets.values()] };
 }
