@@ -72,6 +72,11 @@ ratification still takes precedence. A merge whose joint history is held
 because a source is unavailable keeps the standard size. A joint group that
 also holds work accepted before January keeps its rules for that work.
 
+The results are read when a run is first scored and once for that run, so a
+size written while a long read is under way counts in it. A size the journal
+has recorded stays when a later run finds no results or runs with the switch
+off, because an unsized merge never replaces a recorded size.
+
 The switch is off by default, and while it is off nothing here applies. Work
 accepted before January never reads a landed size, on or off (operator
 decision, 23 December 2026).

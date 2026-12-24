@@ -727,7 +727,7 @@ export const snapshotAssembly = Layer.effect(SnapshotAssembly, effect {
   const landed = try Effect.serviceOption(LandedSizes)
   const context = Context.add(
     Context.add(services, FinalizedTraces, Option.isSome(traces) ? traces.value : { runs: [] }),
-    LandedSizes, Option.isSome(landed) ? landed.value : { rows: undefined },
+    LandedSizes, Option.isSome(landed) ? landed.value : { rows: () => Effect.succeed(undefined) },
   )
   return {
     assemble: (collection: Collection) => effect {

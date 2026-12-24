@@ -26923,7 +26923,7 @@
     },
     {
       "path": "spec/points/scoringPolicy.md",
-      "sha256": "d57f951760aead6482c4487db8b96f6a6c4f1b97e59b68f0267a79b6c3ed0a38",
+      "sha256": "384b6768e1142222a6ce24c11f3c1cbb843f9954683c060b7a5588b81d5c6de6",
       "module": "points__scoringPolicy",
       "stories": [
         {
@@ -26963,7 +26963,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A scored source records its provenance and keeps the 10-Point minimum",
-          "line": 96,
+          "line": 101,
           "definitions": [
             "Provenance",
             "AssessmentSource",
@@ -26985,7 +26985,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A November assessment needs a paid API receipt; a historical one needs a subscription declaration",
-          "line": 130,
+          "line": 135,
           "definitions": [
             "validAssessment",
             "canAssess",
@@ -26994,7 +26994,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A released historical import applies the current band to eligible unpaid work",
-          "line": 152,
+          "line": 157,
           "definitions": [
             "Release",
             "canApplyHistorical",
@@ -27004,7 +27004,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A valid ratification takes precedence and a later assessment cannot replace it",
-          "line": 168,
+          "line": 173,
           "definitions": [
             "currentAuthority",
             "canRatify",
@@ -27030,7 +27030,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A joint member that a sibling's ratification withholds keeps the accepted-merge minimum",
-          "line": 212,
+          "line": 217,
           "definitions": [
             "JointMembership",
             "withheldMember",
@@ -27047,7 +27047,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / Simulation samples include receipts, declarations, stale heads and held imports",
-          "line": 254,
+          "line": 259,
           "definitions": [
             "legacyPointsValues",
             "srcValues",

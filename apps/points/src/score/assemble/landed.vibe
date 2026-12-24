@@ -21,14 +21,14 @@ export interface LandedMergeSize {
 }
 
 export service LandedSizes {
-  readonly rows: ReadonlyMap<string, LandedMergeSize> | undefined
+  rows(): (ReadonlyMap<string, LandedMergeSize> | undefined)!!
 }
 
 const tiers: ReadonlyArray<ValueTier> = ["none", "micro", "small", "medium", "large", "xl", "exceptional"]
 
 export effect function currentLandedSizes() {
   const found = try Effect.serviceOption(LandedSizes)
-  return Option.isSome(found) ? found.value.rows : undefined
+  return Option.isSome(found) ? try found.value.rows() : undefined
 }
 
 export function takesLandedSize(rows: ReadonlyMap<string, LandedMergeSize> | undefined, mergedAt: string | null) {

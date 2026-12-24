@@ -93,7 +93,7 @@ effect function scored({ mergedAt, rows = [], githubSize = false }: Case) {
             return { valueDecisions: census.value.map((outcome) => ({ sourceId: outcome.id, decision: outcome.id === world.ids.stacked ? decision : missing })), jointValueDecisions: [], valueActors: [], retainedCommitCredits: [], attributionHolds: [], heldWorkUnits: [] }
           },
         }),
-        Layer.provide(snapshotAssembly, Layer.succeed(LandedSizes, { rows: given })),
+        Layer.provide(snapshotAssembly, Layer.succeed(LandedSizes, { rows: () => Effect.succeed(given) })),
       )
       const output = `${directory}/leaderboard.json`
       provide services {
@@ -162,8 +162,8 @@ describe(`A January merge is sized from what it landed (${rule})`, () => {
     try same({ unchanged: ledger(on) === ledger(off), december: off.merge, january: januaryOff.merge, landed: januaryOff.from.includes(fromLanding) }, { unchanged: true, december: 45, january: 45, landed: false })
   })
 
-  it.live("a size that arrives later replaces the recorded 10 Points instead of adding to them", () => effect {
-    const [before, after] = try Effect.all([scored({ mergedAt: january, rows: [] }), scored({ mergedAt: january, rows: [{}] })], { concurrency: 2 })
+  it.live("a size that arrives later replaces the recorded 10 Points, and a later run without the results file or with the switch off keeps the recorded size", () => effect {
+    const [before, after, off] = try Effect.all([scored({ mergedAt: january, rows: [] }), scored({ mergedAt: january, rows: [{}] }), scored({ mergedAt: january, rows: "off" })], { concurrency: 3 })
     const recordedAt = new Date(january + 3 * day).toISOString()
     const opening = `${journalText({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: new Date(january - 30 * day).toISOString(), coverage: [], revisions: [] })}\n`
     const totals = (runs: ReadonlyArray<typeof before>) => effect {
@@ -175,7 +175,8 @@ describe(`A January merge is sized from what it landed (${rule})`, () => {
     provide webCrypto {
     const journal = [try totals([before]), try totals([before, after])]
     const direct = try totals([after])
-    try same({ journal, direct }, { journal: [[["merged-pull-request", 10]], [["merged-pull-request", 90]]], direct: [["merged-pull-request", 90]] })
+    const kept = [try totals([after, before]), try totals([after, off])]
+    try same({ journal, direct, kept }, { journal: [[["merged-pull-request", 10]], [["merged-pull-request", 90]]], direct: [["merged-pull-request", 90]], kept: [[["merged-pull-request", 90]], [["merged-pull-request", 90]]] })
     }
   })
 })
