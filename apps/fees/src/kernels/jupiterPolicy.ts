@@ -114,13 +114,14 @@ export function routeBindingError(bindings: readonly RouteBinding[], expected: R
 
 //@ pure
 export function routeAmountsMatch(input: bigint, quoted: bigint, slippage: number, platformFee: number, positiveSlippage: number, expectedInput: bigint, expectedQuoted: bigint, expectedSlippage: number, minimum: bigint): boolean {
-  //@ ensures \result <==> input == expectedInput && quoted == expectedQuoted && slippage == expectedSlippage && 0 <= expectedSlippage && expectedSlippage <= 10000 && platformFee == 0 && positiveSlippage == 0 && expectedInput > 0 && expectedQuoted > 0 && minimum > 0 && expectedQuoted * (10000 - expectedSlippage) / 10000 >= minimum
+  //@ ensures \result <==> input == expectedInput && quoted == expectedQuoted && slippage == expectedSlippage && 0 <= expectedSlippage && expectedSlippage <= 10000 && expectedSlippage % 1 === 0 && platformFee == 0 && positiveSlippage == 0 && expectedInput > 0 && expectedQuoted > 0 && minimum > 0 && expectedQuoted * (10000 - expectedSlippage) / 10000 >= minimum
   return (
     input === expectedInput &&
     quoted === expectedQuoted &&
     slippage === expectedSlippage &&
     expectedSlippage >= 0 &&
     expectedSlippage <= 10000 &&
+    Number.isInteger(expectedSlippage) &&
     platformFee === 0 &&
     positiveSlippage === 0 &&
     expectedInput > 0n &&
