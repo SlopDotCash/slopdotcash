@@ -483,6 +483,8 @@ def render_project_skill(role, template_files, manifest, binding):
         or not isinstance(repository_record, dict)
         or not isinstance(repository_record.get("id"), str)
         or not repository_id_pattern.fullmatch(repository_record["id"])
+        or repository_record["id"].split("/")[0] in (".", "..")
+        or repository_record["id"].split("/")[1] in (".", "..")
         or not valid_integration_branch(repository_record.get("integrationBranch"))
         or not isinstance(contribution, dict)
     ):
