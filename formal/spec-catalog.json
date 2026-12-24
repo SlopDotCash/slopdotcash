@@ -15078,8 +15078,111 @@
       ]
     },
     {
+      "path": "spec/frontend/fundPool.md",
+      "sha256": "ee35993c2cd9cbdbaa411c6368871d3acaaf64620ebad2aa4b408e4e349db06b",
+      "module": "frontend__fundPool",
+      "stories": [
+        {
+          "heading": "Story: Fund a pool one step at a time",
+          "line": 23
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Fund a pool one step at a time / The owner sees every step, a sponsor only a deposit into an active project's vault",
+          "line": 28,
+          "definitions": [
+            "FundViewer",
+            "viewerOf",
+            "lawOwnerSeesThePage",
+            "lawSponsorNeedsAnActiveProjectAndAVault"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / Funding aims at this month only while it can still count, and otherwise at the next one",
+          "line": 45,
+          "definitions": [
+            "VaultFacts",
+            "FundFacts",
+            "targetsNow",
+            "targetPeriodOf",
+            "targetCap",
+            "lawAFundedMonthIsNeverTheTarget",
+            "lawAMissedFirstReadAimsAtNextMonth",
+            "lawALockCanStillSaveThisMonth"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / The amount to deposit covers what the vault must hold for the month to count",
+          "line": 73,
+          "definitions": [
+            "lessOrZero",
+            "monthsAt",
+            "keptForThisMonth",
+            "alreadyLocked",
+            "lockedForTarget",
+            "required",
+            "missing",
+            "validFacts",
+            "lawACoveredVaultMissesNothing",
+            "lawTheDepositReachesTheRequiredAmount",
+            "lawThisMonthAsksForNoOther",
+            "lawTheFirstReadAlsoHoldsThisMonth",
+            "monthsValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
+          "line": 109,
+          "definitions": [
+            "FundStep",
+            "nextStep",
+            "lawNoMoneyBeforeAVault",
+            "lawADepositIsAskedOnlyWhenMoneyIsMissing",
+            "lawALockIsAskedOnlyOfAVaultWithLocks",
+            "lawCompleteMeansCoveredAndLocked",
+            "emptyVault",
+            "nextMonthPool",
+            "fValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
+          "line": 153,
+          "definitions": [
+            "lawTheTargetIsThisMonthOrTheNext",
+            "lawAMonthWithADeadlineIsTheNext",
+            "periodValues"
+          ]
+        }
+      ],
+      "imports": [
+        "frontend__projections",
+        "settlement__calendar",
+        "settlement__money"
+      ],
+      "references": [
+        {
+          "target": "./projections.md",
+          "line": 9
+        },
+        {
+          "target": "./ownerVault.md",
+          "line": 11
+        },
+        {
+          "target": "./vaultLocks.md",
+          "line": 11
+        },
+        {
+          "target": "./walletConsent.md",
+          "line": 12
+        }
+      ]
+    },
+    {
       "path": "spec/frontend/index.md",
-      "sha256": "4ce9ac4931bfd21d99805e01a39f1bd69cf3af08caac17ed1c69abbafc700ec5",
+      "sha256": "0e19d0c9b4ca424ca0a3f6131c20fc58734c51b0274841121680efa3d355a3ba",
       "module": "frontend",
       "stories": [],
       "rules": [],
@@ -15198,32 +15301,36 @@
           "line": 39
         },
         {
-          "target": "./projectLinks.md",
+          "target": "./fundPool.md",
           "line": 40
         },
         {
-          "target": "./projectFeed.md",
+          "target": "./projectLinks.md",
           "line": 41
         },
         {
-          "target": "./readyLabelForm.md",
+          "target": "./projectFeed.md",
           "line": 42
         },
         {
-          "target": "./feePages.md",
+          "target": "./readyLabelForm.md",
           "line": 43
         },
         {
-          "target": "./requestedRepos.md",
+          "target": "./feePages.md",
           "line": 44
         },
         {
-          "target": "./recordPages.md",
+          "target": "./requestedRepos.md",
           "line": 45
         },
         {
-          "target": "./blog.md",
+          "target": "./recordPages.md",
           "line": 46
+        },
+        {
+          "target": "./blog.md",
+          "line": 47
         }
       ]
     },

@@ -1390,6 +1390,12 @@
           ]
         },
         {
+          "spec": "spec/frontend/fundPool.md",
+          "rules": [
+            "Story: Fund a pool one step at a time"
+          ]
+        },
+        {
           "spec": "spec/frontend/ownerVault.md",
           "rules": [
             "Story: Check registration and transfers automatically without retiring the owner",
