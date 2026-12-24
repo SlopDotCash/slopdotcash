@@ -23,8 +23,9 @@ describe("Offer Slopbot to a maintainer", () => {
     const add = named("link", "Add Slopbot to your repo", { within: main });
     await site.open("/slopbot?src=x-slopbot");
     await shown(named("heading", "Keep junk pull requests out of your repo", { level: 1 })).toMatchObject({ visible: true });
-    await shown({ text: "Merge it and they pay nothing. Reject it and they pay $2." }).toMatchObject({ visible: true });
+    await shown({ text: "Merge it and they pay nothing. Reject it and they pay $5." }).toMatchObject({ visible: true });
     await shown({ text: "Rowoon Inc. provides the card service under license from Slop Cash" }).toMatchObject({ visible: true });
+    expect(await site.read({ text: "get paid" })).toMatchObject({ visible: false });
     expect(await site.read({ text: "early access" })).toMatchObject({ visible: false });
     await accessible();
     await picture("slopbot");

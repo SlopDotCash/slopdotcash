@@ -1,9 +1,9 @@
-// spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
+// spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
 import { parseRepoInput, repoInputRule } from "@repo/backend/client";
-import { Alert, Button, ExternalLink, Field, Input, ListItem, PageHeader, Skeleton } from "@repo/ui";
+import { Alert, Button, Checkbox, ExternalLink, Field, Input, Label, ListItem, PageHeader, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
 import { ShieldCheck } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { retryOnce, useAction, usePrivateOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime, PageServices } from "../../app/runtime.vibe";
@@ -13,8 +13,9 @@ import type { SessionView } from "../../session/session.vibe";
 import { useQuery, writeQuery } from "../points/query.ts";
 import { slopbotInstallUrl } from "../setup/fields/slopbot.ts";
 import { RepositoryPicker } from "../setup/proposal/RepositoryPicker.tsx";
-import { type CardRepositoryView, loadSetup, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
-import { cardTerms } from "./terms.ts";
+import { type CardRepositoryView, acceptShare, loadSetup, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
+import { dollars } from "./money.ts";
+import { cardTerms, maintainerTerms } from "./terms.ts";
 import { pullUrl, pullWords, utc } from "./text.ts";
 
 export const CARD_SETUP_PAGE = "/slopbot/setup";
@@ -54,13 +55,120 @@ function Gate({ actor, view, busy, save }: Shared) {
         </div>
         <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
           <li>Slopbot asks a new contributor to save a card and closes the pull request after 24 hours without one. Saving a card reopens it.</li>
-          <li>They pay nothing if you merge or use the work, and {cardTerms.amount} if you close it without using it. The money goes to {cardTerms.payer}, which provides this service, not to you.</li>
+          <li>They pay nothing if you merge or use the work, and {cardTerms.amount} if you close it without using it. {cardTerms.payer}, which provides this service, makes the charge.</li>
           <li>People with write access, bots, anyone with a merged pull request here and people you trust are never asked.</li>
           <li>Slopbot gives {cardTerms.noticeDays} days&apos; notice before a charge. You can waive it at any time.</li>
         </ul>
         <Alert variant="warn" announcement="Silent">
           If a job closes old pull requests, run it as a bot. A job that uses a person&apos;s own token looks like that person rejecting the work.
         </Alert>
+      </div>
+    </Section>
+  );
+}
+
+function OfferShare({ actor, view, busy, save }: Shared) {
+  const id = useId();
+  const [agreed, setAgreed] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setMissing(!agreed);
+    if (agreed) save(acceptShare(actor, view.repository), "The share is on for new pull requests.");
+  };
+  return (
+    <form className="flex flex-col items-start gap-4" onSubmit={submit}>
+      <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
+        <li>
+          Your project gets {maintainerTerms.percent}% of each {cardTerms.amount} charge after Stripe&apos;s fee, up to {dollars(maintainerTerms.monthlyCap)} a month.
+        </li>
+        <li>Each share waits {maintainerTerms.waitDays} days. A refund or a dispute cancels it.</li>
+        <li>Slopbot tells the contributor that the project gets part.</li>
+        <li>Someone with admin access has to turn this on.</li>
+      </ul>
+      <div className="flex items-start gap-3">
+        <Checkbox
+          id={id}
+          className="mt-0.5"
+          checked={agreed}
+          invalid={missing}
+          aria-describedby={missing ? `${id}-missing` : undefined}
+          onCheckedChange={(next) => {
+            setAgreed(next === true);
+            setMissing(false);
+          }}
+        />
+        <Label htmlFor={id} className="leading-prose">
+          <span>
+            I accept the{" "}
+            <a className={linkClass} href={maintainerTerms.page}>
+              maintainer terms
+            </a>{" "}
+            for this repository.
+          </span>
+        </Label>
+      </div>
+      {missing ? (
+        <p id={`${id}-missing`} role="alert" className="text-sm text-destructive">
+          Tick the box to continue.
+        </p>
+      ) : null}
+      <Button type="submit" loading={busy}>
+        Start earning
+      </Button>
+    </form>
+  );
+}
+
+function ShareStatus(shared: Shared) {
+  const { status } = shared.view.earning;
+  switch (status) {
+    case "earns":
+      return <p>The share is on. New contributors are told that the project gets part of what they pay.</p>;
+    case "not-opted-in":
+      return <OfferShare {...shared} />;
+    case "too-new":
+    case "too-few-people":
+      return <p>This repository can&apos;t earn yet. It needs to be at least 6 months old, with merged work from 3 outside people. Slopbot still works here for free.</p>;
+    case "unknown":
+      return <p>We haven&apos;t finished checking this repository on GitHub. Reload the page in a few minutes.</p>;
+    default: {
+      const _exhaustive: never = status;
+      return _exhaustive;
+    }
+  }
+}
+
+function Share(shared: Shared) {
+  const { status, waitingMinor, readyMinor, monthMinor, pausedUntil } = shared.view.earning;
+  return (
+    <Section title="Get paid for rejected pull requests">
+      <div className={panel}>
+        {status === "earns" || waitingMinor + readyMinor > 0 ? (
+          <ul className="flex flex-wrap gap-x-6 gap-y-2 font-medium">
+            <li>{dollars(waitingMinor)} waiting</li>
+            <li>{dollars(readyMinor)} ready</li>
+            <li>
+              {dollars(monthMinor)} of {dollars(maintainerTerms.monthlyCap)} this month
+            </li>
+          </ul>
+        ) : null}
+        {pausedUntil === null ? null : (
+          <Alert variant="warn" announcement="Silent">
+            New shares are paused after two disputed charges. Email{" "}
+            <a className={linkClass} href={`mailto:${cardTerms.help}`}>
+              {cardTerms.help}
+            </a>
+            . The pause ends by itself on {utc(pausedUntil)}.
+          </Alert>
+        )}
+        <ShareStatus {...shared} />
+        <p className="text-sm text-muted-foreground">
+          Payouts have not started yet. Until they do, we record your project&apos;s shares. At first, we plan to pay people and companies in the United States, Canada, the United Kingdom, the European Economic Area and Switzerland.{" "}
+          <a className={linkClass} href={maintainerTerms.page}>
+            Read the maintainer terms
+          </a>
+        </p>
       </div>
     </Section>
   );
@@ -169,6 +277,7 @@ function Repository({ runtime, actor, repository }: { runtime: PageRuntime; acto
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {shared.view.testMode ? <Alert variant="info">Test mode. No real money moves.</Alert> : null}
       <Gate {...shared} />
+      <Share {...shared} />
       <Trusted {...shared} />
       <Pulls {...shared} />
     </div>

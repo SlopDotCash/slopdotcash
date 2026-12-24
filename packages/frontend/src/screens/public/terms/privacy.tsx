@@ -2,9 +2,11 @@
 import { cardTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
+const updated = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(cardTerms.version));
+
 export const privacy: TermsPage = {
   title: "Privacy policy",
-  stamp: "Last updated 23 December 2026",
+  stamp: `Last updated ${updated}`,
   body: (
     <>
       <p>
@@ -38,8 +40,9 @@ export const privacy: TermsPage = {
       <ul>
         <li>
           <strong>Requests.</strong> Your GitHub login and account number, each
-          pull request Slopbot asked about, and when. This tells us who was
-          asked and what is still open.
+          pull request Slopbot asked about, when, the price it named, whether it
+          said the project gets part, and whether the work was merged. This tells
+          us who was asked, what they were told and what is still open.
         </li>
         <li>
           <strong>Stripe reference numbers</strong> for your customer record,
@@ -76,6 +79,15 @@ export const privacy: TermsPage = {
           <strong>Project settings.</strong> Which repositories use the card
           check, who turned it on, and the GitHub logins and account numbers a maintainer trusts.
         </li>
+        <li>
+          <strong>Project shares.</strong> The account number of the admin
+          who accepted the maintainer terms, which version and when. When the
+          repository was created, who owns it, and how many outside people have
+          merged work there. While we count them, the GitHub account numbers of
+          the people we checked; we clear those when the count is done. For each
+          charge, Stripe&apos;s fee and what the project gets. This decides what a
+          project gets.
+        </li>
       </ul>
 
       <h2>Card service: who can see it</h2>
@@ -83,8 +95,10 @@ export const privacy: TermsPage = {
         Slopbot&apos;s comments and labels on a public pull request are public.
         They can show that a card was asked for or saved, and that a charge is
         due or waived. People with write access to the repository can also see
-        whether each charge there was made, failed, refunded or disputed. They
-        never see your card.
+        whether each charge there was made, failed, refunded or disputed, and
+        what the project&apos;s shares add up to. They never see your card. A
+        contributor who is asked for a card can see how many of the
+        project&apos;s last 20 decided pull requests were merged.
       </p>
 
       <h2>Card service: how long we keep it</h2>

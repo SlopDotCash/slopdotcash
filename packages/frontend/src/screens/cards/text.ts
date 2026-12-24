@@ -15,11 +15,6 @@ export function pullUrl(repository: string, number: number): string {
   return `https://github.com/${repository}/pull/${String(number)}`;
 }
 
-/** @throws {never} */
-export function dollars(minor: number): string {
-  return `$${(minor / 100).toFixed(2)}`;
-}
-
 export const chargeWords: Readonly<Record<SavedCardView["charges"][number]["state"], string>> = {
   sending: "Being charged",
   paid: "Charged",
@@ -39,9 +34,9 @@ export const pullWords: Readonly<Record<CardRepositoryView["pulls"][number]["sho
   WaitingForCard: "Waiting for a card",
   WaitingForDecision: "Card saved, waiting for you",
   ClosedWithoutCard: "Closed, no card saved",
-  InNotice: `Closed, ${cardTerms.amount} to be charged`,
+  InNotice: "Closed, to be charged",
   ChargeSending: "Being charged",
-  ChargePaid: `${cardTerms.amount} charged`,
+  ChargePaid: "Charged",
   ChargeFailed: "Charge failed",
   ChargeDisputed: "Charge disputed",
   RefundComing: "Refund on its way",

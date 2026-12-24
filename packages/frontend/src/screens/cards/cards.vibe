@@ -3,6 +3,7 @@ import {
   type CardPullView,
   type CardRepositoryView,
   type SavedCardView,
+  cardEarnOptIn,
   cardPullRead,
   cardRefund,
   cardRepositoryRead,
@@ -15,7 +16,7 @@ import {
   savedCardRemove,
 } from "@repo/slopbot/client"
 import { type CallFailure, call } from "../../platform/api.vibe"
-import { cardTerms } from "./terms.ts"
+import { cardTerms, maintainerTerms } from "./terms.ts"
 import { arrivalSource } from "../../platform/arrivalSource.ts"
 
 export type { CardPullView, CardRepositoryView, SavedCardView }
@@ -77,6 +78,10 @@ export effect function loadSetup(actor: string, repository: string) {
 
 export effect function switchCards(actor: string, repository: string, enabled: boolean) {
   return call(cardRepositorySwitch, { body: { repository, enabled, source: arrivalSource() } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function acceptShare(actor: string, repository: string) {
+  return call(cardEarnOptIn, { body: { repository, termsVersion: maintainerTerms.version } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
 }
 
 export effect function trustPerson(actor: string, repository: string, login: string) {

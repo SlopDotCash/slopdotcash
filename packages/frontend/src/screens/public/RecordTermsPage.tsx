@@ -9,6 +9,7 @@ import { octoberAllocation } from "./terms/october-allocation.tsx";
 import { privacy } from "./terms/privacy.tsx";
 import { referrals } from "./terms/referrals.tsx";
 import { secureYourRepo } from "./terms/secure-your-repo.tsx";
+import { slopbotMaintainerTerms } from "./terms/slopbot-maintainer-terms.tsx";
 import { slopbotTerms } from "./terms/slopbot-terms.tsx";
 import { slopbot } from "./terms/slopbot.tsx";
 import { sponsoredPools } from "./terms/sponsored-pools.tsx";
@@ -24,6 +25,7 @@ export const TERMS_PAGES = {
   learn,
   slopbot,
   "slopbot/terms": slopbotTerms,
+  "slopbot/maintainer-terms": slopbotMaintainerTerms,
 } satisfies Record<TermsPageName, TermsPage>;
 
 export function RecordTermsPage({ name, live }: { name: TermsPageName; live?: ReactNode }) {

@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "abf2ec1cbd62c58068b3be6077532da0a4d1952c1eb72ef7175182a501f7f0dc",
+      "sha256": "abb08f78b3155a25093f2d39deb9a911b6719988ffbbe783b7a0ad2c0611e741",
       "module": "app",
       "stories": [
         {
@@ -73,7 +73,7 @@
         },
         {
           "heading": "Story: Open a page by its address / A counted link forwards to its page and passes its source on",
-          "line": 206,
+          "line": 207,
           "definitions": [
             "CountedLink",
             "Forward",
@@ -84,14 +84,14 @@
         },
         {
           "heading": "Story: Open a page by its address / The blog addresses are unknown to the shell",
-          "line": 236,
+          "line": 237,
           "definitions": [
             "lawBlogAddressesAreUnknownToTheShell"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 249,
+          "line": 250,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -130,7 +130,7 @@
         },
         {
           "target": "../frontend/blog.md",
-          "line": 241
+          "line": 242
         }
       ]
     },
@@ -41451,18 +41451,18 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "097ae94d1549d4d80184376a686fb0d22d5f4f908e8e2138a4ddca07118985ed",
+      "sha256": "b772ef612393faea77f1347953531ef59c4af276ba2d0bb23327c1b1c0d0dd90",
       "module": "slopbot__cardPages",
       "stories": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site",
-          "line": 24
+          "line": 32
         }
       ],
       "rules": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
-          "line": 30,
+          "line": 38,
           "definitions": [
             "SiteCards",
             "siteCards",
@@ -41472,7 +41472,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
-          "line": 55,
+          "line": 63,
           "definitions": [
             "SavingTry",
             "CardPage",
@@ -41485,7 +41485,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A person with a saved card can replace it without removing it first",
-          "line": 94,
+          "line": 109,
           "definitions": [
             "offersReplacement",
             "lawOnlyASavedCardIsReplaced"
@@ -41493,7 +41493,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-          "line": 111,
+          "line": 126,
           "definitions": [
             "HolderState",
             "cardHeld",
@@ -41503,7 +41503,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 129,
+          "line": 144,
           "definitions": [
             "setupPerWindow",
             "setupWindowSeconds",
@@ -41522,7 +41522,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 193,
+          "line": 208,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -41543,7 +41543,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 266,
+          "line": 281,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -41573,16 +41573,20 @@
           "line": 7
         },
         {
+          "target": "../cards/shares.md",
+          "line": 26
+        },
+        {
           "target": "../backend/projects.md",
-          "line": 145
+          "line": 160
         },
         {
           "target": "../cards/charges.md",
-          "line": 151
+          "line": 166
         },
         {
           "target": "../cards/shares.md",
-          "line": 196
+          "line": 211
         }
       ]
     },

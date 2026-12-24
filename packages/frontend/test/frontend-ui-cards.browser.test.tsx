@@ -1,5 +1,6 @@
 // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cardTerms, maintainerTerms } from "../src/screens/cards/terms.ts";
 import { accessible, at, named, shown, signIn, site, tabTo } from "./support/ui/browser.ts";
 import type { Target } from "./support/ui/protocol.ts";
 
@@ -31,8 +32,14 @@ async function phone(name: string) {
 
 const gate = (enabled = 1) => site.sql("INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at) VALUES (?, 81, ?, 'card-kit', ?, ?, ?, ?)", repositoryId, mona.login, enabled, from(-30 * day), mona.id, from(-30 * day));
 
-const ask = (number: number, author: { readonly id: number; readonly login: string }, state: "asked" | "carded" | "closed" | "settled" = "asked", closeIn = 20 * hour) =>
-  site.sql("INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'live')", repositoryId, number, author.id, author.login, from(-4 * day), from(closeIn), 9000 + number, state);
+const ask = (number: number, author: { readonly id: number; readonly login: string }, state: "asked" | "carded" | "closed" | "settled" = "asked", closeIn = 20 * hour, amount = 500, told = 0) =>
+  site.sql("INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode, amount_minor, share_told) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?)", repositoryId, number, author.id, author.login, from(-4 * day), from(closeIn), 9000 + number, state, amount, told);
+
+const facts = (createdDaysAgo: number, people: number) =>
+  site.sql("INSERT INTO card_earnings (repository_id, owner_id, repository_created_at, outside_people, checked_at) VALUES (?, ?, ?, ?, ?)", repositoryId, mona.id, from(-createdDaysAgo * day), people, from(-hour));
+
+const share = (number: number, minor: number, readyIn: number) =>
+  site.sql("INSERT INTO card_shares (repository_id, pull_number, mode, gross_minor, fee_minor, share_minor, state, month, recorded_at, ready_at) VALUES (?, ?, 'live', 500, 45, ?, 'waiting', ?, ?, ?)", repositoryId, number, minor, from(0).slice(0, 7), from(-hour), from(readyIn));
 
 const holder = (person: { readonly id: number }, state: "active" | "failed" | "blocked" | "removed") =>
   site.sql("INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state) VALUES (?, ?, ?, ?, 0, '2026-12-23', ?, ?)", person.id, `cus_${String(person.id)}`, `pm_${String(person.id)}`, `fp_${String(person.id)}`, from(-5 * day), state);
@@ -40,8 +47,8 @@ const holder = (person: { readonly id: number }, state: "active" | "failed" | "b
 const notice = (number: number, author: { readonly id: number }, outcome: "confirmed" | "waived" = "confirmed") =>
   site.sql("INSERT INTO card_rejections (repository_id, pull_number, author_id, closed_by_id, closed_at, due_at, confirmed_at, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", repositoryId, number, author.id, mona.id, from(-day), from(2 * day), from(-day), outcome);
 
-const charge = (number: number, author: { readonly id: number }, state: "paid" | "failed" | "refunded" | "disputed", ago = day) =>
-  site.sql("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (?, ?, ?, 200, 'live', ?, ?, ?, ?)", repositoryId, number, author.id, `pi_${String(number)}`, state, from(-ago), from(-ago));
+const charge = (number: number, author: { readonly id: number }, state: "paid" | "failed" | "refunded" | "disputed", ago = day, amount = 500) =>
+  site.sql("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at, disputed_at) VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?)", repositoryId, number, author.id, amount, `pi_${String(number)}`, state, from(-ago), from(-ago), state === "disputed" ? from(-ago) : null);
 
 beforeEach(async () => {
   await site.start();
@@ -89,7 +96,9 @@ describe("Save a card for a pull request", () => {
 
     await signIn(ada.login, cardPath(1));
     await shown(continueButton).toMatchObject({ visible: true });
-    await shown({ text: "If a maintainer closes it without using it, you pay $2." }).toMatchObject({ visible: true });
+    await shown({ text: "If a maintainer closes it without using it, you pay $5." }).toMatchObject({ visible: true });
+    expect(await site.read({ text: "The project gets part of that." })).toMatchObject({ visible: false });
+    expect(await site.read({ text: "pull requests that needed a card." })).toMatchObject({ visible: false });
     await shown({ text: "3 days before any charge" }).toMatchObject({ visible: true });
     await shown({ text: "Saving a card also brings back your other pull requests that closed for lack of one." }).toMatchObject({ visible: true });
     await shown({ text: "This service is provided by Rowoon Inc. under license from Slop Cash." }).toMatchObject({ visible: true });
@@ -118,7 +127,30 @@ describe("Save a card for a pull request", () => {
     await site.click(named("button", "Check again"));
     await shown({ text: "Your card is saved." }).toMatchObject({ visible: true });
     await picture("card-saved");
-    expect(await site.sql("SELECT github_id, state, terms_version FROM card_holders")).toEqual([{ github_id: ada.id, state: "active", terms_version: "2026-12-23" }]);
+    expect(await site.sql("SELECT github_id, state, terms_version FROM card_holders")).toEqual([{ github_id: ada.id, state: "active", terms_version: cardTerms.version }]);
+  });
+
+  // spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"
+  it("says the project gets part and how often it merges only when that is so, at the price of the ask", async () => {
+    await site.cards("live");
+    await gate();
+    await ask(1, ada, "asked", 20 * hour, 500, 1);
+    await ask(2, ada, "asked", 20 * hour, 200);
+    await holder(eve, "active");
+    for (let number = 11; number <= 30; number += 1) {
+      await ask(number, eve, "settled");
+      if (number <= 24) await site.sql("UPDATE card_asks SET merged_at = ? WHERE pull_number = ?", from(-day), number);
+      else await notice(number, eve);
+    }
+    await signIn(ada.login, cardPath(1));
+    await shown({ text: "you pay $5. The project gets part of that." }).toMatchObject({ visible: true });
+    await shown({ text: "Merged 14 of the last 20 pull requests that needed a card." }).toMatchObject({ visible: true });
+    await accessible();
+    await picture("card-shared");
+    await phone("card-shared");
+    await site.open(cardPath(2));
+    await shown({ text: "If a maintainer closes it without using it, you pay $2 for this one, and $5 for each later one." }).toMatchObject({ visible: true });
+    expect(await site.read({ text: "The project gets part of that." })).toMatchObject({ visible: false });
   });
 
   // spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"
@@ -183,6 +215,7 @@ describe("Replace a saved card", () => {
     expect(await site.read(continueButton)).toMatchObject({ visible: false });
     await site.click(named("button", "Replace card"));
     await shown({ text: "Your saved card stays until the new one is saved." }).toMatchObject({ visible: true });
+    await shown({ text: "If a maintainer closes it without using it, you pay $5." }).toMatchObject({ visible: true });
     await accessible();
     await picture("card-replace");
     await phone("card-replace");
@@ -234,9 +267,12 @@ describe("Read what a saved card can be charged", () => {
     await site.open("/slopbot/terms");
     await shown(named("heading", "Card terms for Slopbot", { level: 1 })).toMatchObject({ visible: true });
     for (const text of [
-      "Terms version 2026-12-23",
+      `Terms version ${cardTerms.version}`,
       "Rowoon Inc. provides the card service for Slopbot under license from Slop Cash.",
-      "If a maintainer rejects it, you pay $2 once, after at least 3 days' notice.",
+      "If a maintainer rejects it, you pay $5 once, after at least 3 days' notice.",
+      "US$5.00 for each rejected pull request.",
+      "The project may get part of the charge. The card page tells you when it does.",
+      "it stays at US$2.00",
       "Card income is not part of the SLOP buyback.",
       "Ask within 60 days and you get it back in full",
       "Your card statement should say SLOP CASH* SLOPBOT.",
@@ -246,16 +282,42 @@ describe("Read what a saved card can be charged", () => {
       "If your bank only wants you to approve the payment",
       "If your bank only asks us about a charge, we refund it right away",
     ]) await shown({ text }).toMatchObject({ visible: true });
+    expect(await site.read({ text: "none of the money" })).toMatchObject({ visible: false });
     await accessible();
     await picture("terms");
     await phone("terms");
     await site.click(named("link", "privacy policy", { exact: true }));
     await at("/privacy");
     await shown(named("heading", "Card service: what we store, and why")).toMatchObject({ visible: true });
+    await shown({ text: "who accepted the maintainer terms" }).toMatchObject({ visible: true });
     await shown({ text: "We never see or store your card number" }).toMatchObject({ visible: true });
     await accessible();
     await picture("privacy");
     await phone("privacy");
+  });
+});
+
+describe("Read what a project gets", () => {
+  // spec/cards/shares.md, "Story: Record a project's share of a rejection its contributor paid for"
+  it("states the split, the limits and that no payout has started, under the version an opt-in records", async () => {
+    await site.open("/slopbot/maintainer-terms");
+    await shown(named("heading", "Maintainer terms for Slopbot", { level: 1 })).toMatchObject({ visible: true });
+    for (const text of [
+      `Terms version ${maintainerTerms.version}`,
+      "Payouts have not started yet.",
+      "Your project gets 75% of what is left of a US$5.00 charge after Stripe's fee.",
+      "US$100 a month",
+      "Each share waits 60 days",
+      "US$25",
+      "Two disputed charges in 90 days",
+      "the United States, Canada, the United Kingdom, the European Economic Area and Switzerland",
+      "Rowoon Inc. will make the payouts",
+    ]) await shown({ text }).toMatchObject({ visible: true });
+    await accessible();
+    await picture("maintainer-terms");
+    await phone("maintainer-terms");
+    await site.click(named("link", "card terms", { exact: true }));
+    await at("/slopbot/terms");
   });
 });
 
@@ -266,6 +328,9 @@ describe("See and remove a saved card in Settings", () => {
     await gate();
     await ask(4, ada, "settled");
     await charge(4, ada, "paid", 3 * day);
+    await ask(3, ada, "settled", -hour, 200);
+    await notice(3, ada, "waived");
+    await charge(3, ada, "refunded", 9 * day, 200);
     await ask(5, ada, "carded");
     await notice(5, ada);
     await holder(ada, "active");
@@ -275,6 +340,9 @@ describe("See and remove a saved card in Settings", () => {
     await shown({ text: "A card is saved with Stripe since" }).toMatchObject({ visible: true });
     await shown(named("link", `${repository}#4`)).toMatchObject({ visible: true });
     await shown(named("link", `${repository}#5`)).toMatchObject({ visible: true });
+    await shown({ text: "$5.00" }).toMatchObject({ visible: true });
+    await shown({ text: "$2.00" }).toMatchObject({ visible: true });
+    await shown(named("heading", "To be charged")).toMatchObject({ visible: true });
     await accessible();
     await site.reveal(section);
     await picture("settings");
@@ -344,7 +412,7 @@ describe("Run the card gate on a repository", () => {
     await notice(5, ada);
     await ask(6, eve, "closed", -hour);
     await site.open(setupPath);
-    await shown({ text: "Closed, $2 to be charged after" }).toMatchObject({ visible: true });
+    await shown({ text: "Closed, to be charged after" }).toMatchObject({ visible: true });
     await shown({ text: "A job that uses a person's own token looks like that person rejecting the work." }).toMatchObject({ visible: true });
     await accessible();
     await picture("setup-on");
@@ -361,5 +429,84 @@ describe("Run the card gate on a repository", () => {
     await site.click(named("button", "Turn off"));
     await shown({ text: "Turned off. Nothing more is asked or charged here." }).toMatchObject({ visible: true });
     expect(await site.sql("SELECT enabled FROM card_repositories")).toEqual([{ enabled: 0 }]);
+  });
+
+  const statusOf = (text: string) => shown({ text, within: named("region", "Get paid for rejected pull requests") });
+
+  // spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
+  it("turns the share on once an admin accepts the maintainer terms, and shows what waits and what is ready", async () => {
+    await site.cards("live");
+    await gate();
+    await facts(400, 3);
+    await signIn(mona.login, setupPath);
+    await shown(named("heading", "Get paid for rejected pull requests")).toMatchObject({ visible: true });
+    await statusOf("Payouts have not started yet.").toMatchObject({ visible: true });
+    const start = named("button", "Start earning");
+    await shown(start).toMatchObject({ visible: true });
+    await accessible();
+    await picture("setup-earn-offer");
+    await phone("setup-earn-offer");
+    await site.click(start);
+    await shown({ text: "Tick the box to continue." }).toMatchObject({ visible: true });
+    expect(await site.sql("SELECT opted_in_by FROM card_earnings")).toEqual([{ opted_in_by: null }]);
+    await site.click(named("checkbox", "I accept the maintainer terms", { exact: false }));
+    await tabTo("Start earning");
+    await site.press("Enter");
+    await statusOf("$0.00 waiting").toMatchObject({ visible: true });
+    await statusOf("$0.00 ready").toMatchObject({ visible: true });
+    expect(await site.read(start)).toMatchObject({ visible: false });
+    expect(await site.sql("SELECT opted_in_by, terms_version FROM card_earnings")).toEqual([{ opted_in_by: mona.id, terms_version: maintainerTerms.version }]);
+
+    await share(41, 341, 9 * day);
+    await share(42, 336, -day);
+    await site.open(setupPath);
+    await statusOf("$3.41 waiting").toMatchObject({ visible: true });
+    await statusOf("$3.36 ready").toMatchObject({ visible: true });
+    await statusOf("$6.77 of $100.00 this month").toMatchObject({ visible: true });
+    await accessible();
+    await picture("setup-earns");
+    await phone("setup-earns");
+  });
+
+  // spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
+  it("says that only an admin can turn the share on, and stores nothing", async () => {
+    await site.cards("live");
+    await gate();
+    await facts(400, 3);
+    await site.permission(repository, eve.login, "write");
+    await site.allow("403");
+    await signIn(eve.login, setupPath);
+    await site.click(named("checkbox", "I accept the maintainer terms", { exact: false }));
+    await site.click(named("button", "Start earning"));
+    await shown({ text: "Only someone with admin access to the repository can turn the share on." }).toMatchObject({ visible: true });
+    expect(await site.sql("SELECT opted_in_by FROM card_earnings")).toEqual([{ opted_in_by: null }]);
+  });
+
+  // spec/cards/shares.md, "A repository earns at 183 days with merged work from three outside people"
+  it.each([["young", 20, 3], ["quiet", 400, 1]] as const)("tells a %s repository why it cannot earn yet, and offers no switch", async (_, age, people) => {
+    await site.cards("live");
+    await gate();
+    await facts(age, people);
+    await signIn(mona.login, setupPath);
+    await statusOf("This repository can't earn yet. It needs to be at least 6 months old, with merged work from 3 outside people. Slopbot still works here for free.").toMatchObject({ visible: true });
+    expect(await site.read(named("button", "Start earning"))).toMatchObject({ visible: false });
+    await accessible();
+  });
+
+  // spec/cards/shares.md, "A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left"
+  it("says that two disputed charges pause new shares, and until when", async () => {
+    await site.cards("live");
+    await gate();
+    await facts(400, 3);
+    await site.sql("UPDATE card_earnings SET opted_in_by = ?, opted_in_at = ?, terms_version = ?", mona.id, from(-20 * day), maintainerTerms.version);
+    for (const number of [51, 52]) {
+      await ask(number, ada, "settled");
+      await charge(number, ada, "disputed");
+    }
+    await signIn(mona.login, setupPath);
+    await statusOf("New shares are paused after two disputed charges. Email hello@slop.cash.").toMatchObject({ visible: true });
+    await statusOf("The pause ends by itself on").toMatchObject({ visible: true });
+    await accessible();
+    await picture("setup-paused");
   });
 });

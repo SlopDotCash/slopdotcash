@@ -19,7 +19,15 @@ notice, the refunds, the limits, and what a failed charge, a removed card or a
 dispute does to an account, as the gate and the card service do them. It also says
 that card income is not part of the SLOP buyback. `/privacy` names Stripe and
 Rowoon Inc. and lists every record the two services keep about a person, and why.
-Any change to what is charged or kept changes these two pages with it.
+Any change to what is charged or kept changes these two pages with it, and
+`/privacy` carries the date of the current card terms.
+
+`/slopbot/maintainer-terms` holds the terms an admin accepts for the
+[project's share](../cards/shares.md), under the version recorded with the
+opt-in. It names Rowoon Inc. as the one that will pay, and says what the share
+is, its limits, the wait, what cancels or pauses it and where money can go at
+first. Payouts have not started. That page and the setup page both say so, and
+until they start `/slopbot` and its link preview do not offer pay.
 
 ## Story: Save a card, see what it paid, and run the gate from the site
 
@@ -54,8 +62,8 @@ pure def lawOffIsNotOn(bound: bool): bool = siteCards(bound, G::CardOff) == Card
 
 ### The card page sends only the author of a standing ask to Stripe, and says what the service knows now
 
-The page shows the pull request, the $2 rule, the three days' notice, who bills
-it, and that saving a card also brings back the person's other pull requests
+The page shows the pull request, the price of its own ask, the three days'
+notice, who bills it, and that saving a card also brings back the person's other pull requests
 closed for want of one. The page and the box that agrees to it both link the
 terms. The box starts empty, and the version of the words shown goes with the
 request. The address that comes back from
@@ -63,6 +71,13 @@ Stripe proves nothing: the page asks the service again, says a card is saved
 only when the service holds one, and otherwise offers another look or another
 try. Someone else's pull request, a decided one and one nobody asked about all
 read the same.
+
+Beside the price it says that the project gets part of it, only when the ask
+said so, and how many of the last decided pull requests the project merged, only
+when there are enough of them. An older ask at another price names the current
+one too, because the agreement covers later pull requests. Someone who replaces a
+card sees the same price first. Settings shows each charge at the amount it was,
+never at the current price.
 
 An account whose charge failed or that disputed one cannot save another card
 until Slop Cash clears it by hand. Someone whose sign-in ran out while they were
