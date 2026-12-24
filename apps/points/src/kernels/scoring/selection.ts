@@ -262,7 +262,8 @@ export function isContributorReadyLabel(normalized: string): boolean {
   return normalized === "bug-confirmed" || normalized === "demo-blocker" || normalized === "good first issue"
     || normalized === "help wanted" || normalized === "launch-qa" || normalized === "mission-ready"
     || normalized === "needs-review" || normalized === "needs testing" || normalized === "p0" || normalized === "p1"
-    || normalized === "p2" || normalized === "priority: high" || normalized === "triage-reviewed";
+    || normalized === "p2" || normalized === "priority: high" || normalized === "priority:high"
+    || normalized === "priority/high" || normalized === "triage-reviewed";
 }
 
 /** @throws {never} */
@@ -280,16 +281,32 @@ export function hasConfirmationLabel(labels: string[]): boolean {
 }
 
 /** @throws {never} */
+export function priorityLabelWord(normalized: string): string {
+  const end = phraseAt(normalized, 0, "priority");
+  if (end < 0) return "";
+  const separator = skipSpaces(normalized, end);
+  if (separator >= normalized.length) return "";
+  const code = normalized.charCodeAt(separator);
+  if (code !== 58 && code !== 47) return "";
+  const start = skipSpaces(normalized, separator + 1);
+  for (const word of ["critical", "urgent", "high", "low"]) {
+    if (phraseAt(normalized, start, word) === normalized.length) return word;
+  }
+  return "";
+}
+
+/** @throws {never} */
 export function workItemPriority(labels: string[]): Priority {
   let high = false;
   let low = false;
   for (const label of labels) {
     const name = normalizeLabel(label);
-    if (name === "blocker" || name === "critical" || name === "p0" || name === "priority: critical" || name === "priority: urgent" || name === "urgent") {
+    const word = priorityLabelWord(name);
+    if (name === "blocker" || name === "critical" || name === "p0" || word === "critical" || word === "urgent" || name === "urgent") {
       return "urgent";
     }
-    if (name === "high priority" || name === "p1" || name === "priority: high") high = true;
-    if (name === "low priority" || name === "p3" || name === "p4" || name === "priority: low") low = true;
+    if (name === "high priority" || name === "p1" || word === "high") high = true;
+    if (name === "low priority" || name === "p3" || name === "p4" || word === "low") low = true;
   }
   if (high) return "high";
   if (low) return "low";
