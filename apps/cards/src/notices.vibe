@@ -35,7 +35,7 @@ export effect function signedBytes(bytes: Uint8Array, header: string | undefined
 }
 
 export effect function pullPaidBy(paymentId: string, mode: PaidMode) {
-  const row = try first(PullRow, sql`SELECT repository_id, pull_number FROM card_charges WHERE payment_ref = ${paymentId} AND mode = ${mode}`)
+  const row = try first(PullRow, sql`SELECT repository_id, pull_number FROM card_charges WHERE payment_ref = ${paymentId} AND mode = ${mode} AND state <> 'sending'`)
   if (row !== undefined) return { repositoryId: row.repository_id, pullNumber: row.pull_number } satisfies Payer
   return payerIn(try payment(paymentId))
 }
@@ -62,7 +62,7 @@ effect function onCharge(object: unknown, mode: PaidMode, notice: Notice) {
 effect function onRefund(object: unknown, mode: PaidMode) {
   const { payment_intent: paid, status } = try Schema.decodeUnknownEffect(RefundNotice)(object)
   if (paid === null || status !== "failed" && status !== "canceled") return
-  const pull = try pullPaidBy(paid, mode)
+  const pull = payerIn(try payment(paid))
   if (pull !== undefined && !(try refundStands(paid))) try applyNotice(mode, pull, "PaymentRefundFailed", paid)
 }
 

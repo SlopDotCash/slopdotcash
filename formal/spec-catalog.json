@@ -5089,7 +5089,7 @@
     },
     {
       "path": "spec/cards/charges.md",
-      "sha256": "d763b3a3727f081316e7a535099a056a62fadceb8eb96c2a45dc262a01313a2d",
+      "sha256": "9b137af37606d72af58eabcdbd47687ac60e9e68ca8e45893492021de93aae86",
       "module": "cards__charges",
       "stories": [
         {
@@ -5185,6 +5185,8 @@
             "afterSend",
             "oneAtMost",
             "sendStep",
+            "looksUp",
+            "lawOnlyAHeldRowIsLeftAlone",
             "lawOneRejectionNeverHasTwoPayments",
             "lawNeverSentUnlessStripeHasNothing",
             "lawAChargeStripeNeverTookIsNotFailed",
@@ -5194,7 +5196,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it",
-          "line": 287,
+          "line": 298,
           "definitions": [
             "CardState",
             "afterRefusal",
@@ -5218,7 +5220,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
-          "line": 347,
+          "line": 358,
           "definitions": [
             "ChargeState",
             "RefundAnswer",
@@ -5233,7 +5235,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A refund that fails or waits a day is told to an administrator",
-          "line": 380,
+          "line": 391,
           "definitions": [
             "refundAlertSeconds",
             "refundPatience",
@@ -5243,13 +5245,20 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
-          "line": 401,
+          "line": 412,
           "definitions": [
             "Notice",
             "toleranceSeconds",
             "signedInTime",
             "showsPayment",
             "afterNotice",
+            "ourPrice",
+            "takenCents",
+            "afterPayment",
+            "lawAnotherPriceIsNeverPaid",
+            "lawAnotherPriceStillGoesBackOrIsDisputed",
+            "lawOurPriceFollowsTheNotice",
+            "lawARowNeverTakesAnotherPrice",
             "blocksPerson",
             "lawADisputeBlocksOnce",
             "lawADisputeStands",
@@ -5260,23 +5269,27 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day",
-          "line": 446,
+          "line": 471,
           "definitions": [
             "compareSeconds",
             "stuckSeconds",
             "agrees",
+            "matches",
+            "lawAnotherAmountDiffers",
             "lawAMissedDisputeDiffers",
             "lawAPaymentWeCallFailedDiffers"
           ]
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Samples cover each mode, answer and edge",
-          "line": 476,
+          "line": 505,
           "definitions": [
             "listedValues",
             "startBase",
             "saveBase",
             "claimBase",
+            "paidCentsValues",
+            "rowCentsValues",
             "firstSentAtValues",
             "ledgerValues",
             "unsettledValues",

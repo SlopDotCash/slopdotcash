@@ -1,7 +1,7 @@
 // spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { rows, sql } from "@repo/platform/d1"
-import { agrees, compareSeconds, stuckSeconds } from "../gen/cards__charges.effect.vibe"
+import { compareSeconds, matches, stuckSeconds } from "../gen/cards__charges.effect.vibe"
 import { alertOnce } from "./alerts.vibe"
 import { ChargeRow, applyNotice, chargeStates, paidPull, payerIn, pullKey, seenNow } from "./charges.vibe"
 import { CardSettings, type PaidMode } from "./config.vibe"
@@ -36,8 +36,7 @@ export effect function compareRecords() {
     if (createdAt > now - stuckSeconds || createdAt < since && seen.length === 0) continue
     const own = seen.find((payment) => payment.id === charge.payment_ref) ?? seen[0]
     const extraPaid = seen.filter((payment) => payment !== own && payment.status === "succeeded").length
-    const sameAmount = own === undefined || own.amount === charge.amount_minor
-    if (!sameAmount || !agrees(chargeStates[charge.state], own === undefined ? "SeenNothing" : try seenNow(own))) differences += 1
+    if (!matches(chargeStates[charge.state], own === undefined ? "SeenNothing" : try seenNow(own), charge.amount_minor, own?.amount ?? 0)) differences += 1
     differences += extraPaid
   }
   for (const strangers of byPull.values()) {

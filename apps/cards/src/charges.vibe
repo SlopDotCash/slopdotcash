@@ -1,11 +1,11 @@
 // spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"; spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"; spec/cards/charges.md, "A refund that fails or waits a day is told to an administrator"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"
 import { isoAt, isoNow, millisOf, nowSeconds } from "@repo/platform/clock"
 import { D1, type Statement, first, list, rows, sql } from "@repo/platform/d1"
-import { type ChargeState, type Notice, type RefundAnswer, type Seen, afterNotice, blocksPerson, claimSeconds, dailyLimitCents, refundAlertSeconds, refundAnswer, goesBack, refundPatience, refundsNow, oldTermsVersion, resendSeconds, sendStep, showsPayment, takesNewWork, termsCents, termsVersion } from "../gen/cards__charges.effect.vibe"
-import { type RejectionMark, confirmationSeconds, oldRejectionCents, rejectionCents } from "../gen/slopbot__cardGate.effect.vibe"
+import { type ChargeState, type Notice, type RefundAnswer, type Seen, afterPayment, blocksPerson, compareSeconds, claimSeconds, dailyLimitCents, refundAlertSeconds, refundAnswer, goesBack, refundPatience, refundsNow, oldTermsVersion, ourPrice, resendSeconds, sendStep, showsPayment, takenCents, takesNewWork, termsCents, termsVersion } from "../gen/cards__charges.effect.vibe"
+import { type RejectionMark, confirmationSeconds } from "../gen/slopbot__cardGate.effect.vibe"
 import { alertOnce } from "./alerts.vibe"
 import { CardSettings, type PaidMode, allows } from "./config.vibe"
-import { type Payment, asksApproval, chargeKind, onlyInquired, pay, paymentsSince, refund, refundStands, tookNothing } from "./stripe.vibe"
+import { type Payment, asksApproval, chargeKind, listTooLong, onlyInquired, pay, payment, paymentsSince, refund, refundStands, tookNothing } from "./stripe.vibe"
 
 const claimsPerRun = 25
 const skewSeconds = 300
@@ -134,10 +134,8 @@ export function payerIn({ metadata, amount }: Pick<Payment, "metadata" | "amount
   return Number.isSafeInteger(person) && person > 0 ? { ...pull, githubId: person } : pull
 }
 
-effect function anotherPrice(pull: Payer) {
-  if (pull.amountMinor === rejectionCents || pull.amountMinor === oldRejectionCents) return false
+effect function noteOtherPrice(pull: Payer) {
   try Effect.logWarning("card_payment_of_another_price", { pull: pullKey(pull.repositoryId, pull.pullNumber) })
-  return true
 }
 
 export function detachDue(githubId: number, testMode: number, at: string) {
@@ -146,7 +144,10 @@ export function detachDue(githubId: number, testMode: number, at: string) {
 
 effect function madeAgain(mode: PaidMode, pull: Payer, notice: Notice, paymentRef: string | null) {
   if (!showsPayment(notice) || paymentRef === null || pull.githubId === undefined) return true
-  if (pull.amountMinor === undefined || (try anotherPrice(pull))) return true
+  if (pull.amountMinor === undefined || !ourPrice(pull.amountMinor)) {
+    try noteOtherPrice(pull)
+    return true
+  }
   const at = try isoNow()
   try (try D1).run(sql`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at)
     VALUES (${pull.repositoryId}, ${pull.pullNumber}, ${pull.githubId}, ${pull.amountMinor}, ${mode}, ${paymentRef}, 'paid', ${at}, ${at}) ON CONFLICT(repository_id, pull_number) DO NOTHING`)
@@ -159,15 +160,15 @@ effect function noticeApplied(mode: PaidMode, pull: Payer, notice: Notice, payme
   const charge = try first(ChargeRow, sql`SELECT ${columns} FROM card_charges WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND mode = ${mode}`)
   if (charge === undefined) return try madeAgain(mode, pull, notice, paymentRef)
   if (charge.payment_ref !== null && paymentRef !== null && charge.payment_ref !== paymentRef) return true
-  const adopted = charge.payment_ref === null && paymentRef !== null ? pull.amountMinor : undefined
-  if (adopted !== undefined && (try anotherPrice(pull))) return true
-  const next = storedStates[afterNotice(chargeStates[charge.state], notice)]
+  const paidCents = pull.amountMinor ?? charge.amount_minor
+  if (!ourPrice(paidCents)) try noteOtherPrice(pull)
+  const next = storedStates[afterPayment(chargeStates[charge.state], notice, paidCents)]
   const at = try isoNow()
   const failedAt = notice === "PaymentRefundFailed" ? at : next === "refunded" ? null : charge.refund_failed_at
   const refused = next === "failed" && charge.state === "sending" && notice === "PaymentFailed"
   const blocks = blocksPerson(chargeStates[charge.state], notice)
   const outcomes = try database.batch([
-    sql`UPDATE card_charges SET state = ${next}, payment_ref = coalesce(payment_ref, ${paymentRef}), amount_minor = ${adopted ?? charge.amount_minor}, refund_failed_at = ${failedAt},
+    sql`UPDATE card_charges SET state = ${next}, payment_ref = coalesce(payment_ref, ${paymentRef}), amount_minor = ${takenCents(charge.amount_minor, paidCents)}, refund_failed_at = ${failedAt},
         inquired_at = CASE WHEN ${notice === "PaymentInquired" ? 1 : 0} = 1 THEN coalesce(inquired_at, ${at}) ELSE inquired_at END,
         disputed_at = CASE WHEN ${next} = 'disputed' THEN coalesce(disputed_at, CASE state WHEN 'disputed' THEN updated_at ELSE ${at} END) ELSE disputed_at END, updated_at = ${at}
       WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND mode = ${mode} AND state = ${charge.state}`,
@@ -229,7 +230,7 @@ effect function settleCharge(charge: typeof ChargeRow.Type, mode: PaidMode) {
   const pull: Payer = { repositoryId: charge.repository_id, pullNumber: charge.pull_number }
   const { sentAt, closedAt } = try firstSend(pull, mode)
   const since = Math.min(secondsOf(charge.created_at), sentAt === 0 ? Number.MAX_SAFE_INTEGER : sentAt, closedAt ?? Number.MAX_SAFE_INTEGER)
-  const found = (try paymentsSince(since - skewSeconds)).filter((entry) => paidPull(entry) === pullKey(pull.repositoryId, pull.pullNumber))
+  const found = charge.payment_ref !== null ? [try payment(charge.payment_ref)] : (try paymentsSince(since - skewSeconds)).filter((entry) => paidPull(entry) === pullKey(pull.repositoryId, pull.pullNumber))
   const known = found.find((entry) => entry.status === "succeeded") ?? found[0]
   if (known !== undefined && known.livemode !== (mode === "live")) return
   const payer = try payerOf(charge, mode)
@@ -263,6 +264,10 @@ effect function settleCharge(charge: typeof ChargeRow.Type, mode: PaidMode) {
 
 effect function settleOrPass(charge: typeof ChargeRow.Type, mode: PaidMode) {
   settleCharge(charge, mode) catch effect (error) => {
+    if (listTooLong(error)) {
+      try Effect.logError("card_charge_unreadable", { pull: pullKey(charge.repository_id, charge.pull_number) })
+      return
+    }
     if (error._tag !== "StripeRefused") throw error
     try Effect.logError("card_charge_refused", { status: error.status, code: error.code })
   }
@@ -271,8 +276,10 @@ effect function settleOrPass(charge: typeof ChargeRow.Type, mode: PaidMode) {
 export effect function chargeRejections() {
   const { paid: mode, readiness } = try CardSettings
   if (mode === undefined) return
-  const quiet = try isoAt(((try nowSeconds()) - claimSeconds) * 1000)
-  for (const charge of try rows(ChargeRow, sql`SELECT ${columns} FROM card_charges WHERE state = 'sending' AND mode = ${mode} AND updated_at <= ${quiet} ORDER BY created_at LIMIT ${claimsPerRun}`)) {
+  const now = try nowSeconds()
+  const quiet = try isoAt((now - claimSeconds) * 1000)
+  const heldSince = try isoAt((now - compareSeconds) * 1000)
+  for (const charge of try rows(ChargeRow, sql`SELECT ${columns} FROM card_charges WHERE state = 'sending' AND mode = ${mode} AND updated_at <= ${quiet} AND (payment_ref IS NULL OR created_at > ${heldSince}) ORDER BY created_at LIMIT ${claimsPerRun}`)) {
     const held = try touch(charge)
     if (held !== undefined) try settleOrPass(held, mode)
   }

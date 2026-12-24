@@ -233,7 +233,16 @@ The look comes at least four minutes after the last send, and a row that
 changed meanwhile stays. A payment that shows up after its row was removed
 makes the row again, from its own metadata and amount, and what it took goes back
 unless the rejection still stands. A payment of neither $2 nor $5 makes no row,
-and the daily comparison reports it. Slopbot confirms a rejection again only while no row stands for it,
+and the daily comparison reports it.
+
+A row that finds its payment takes Stripe's own amount when that is $2 or $5.
+Any other amount holds the row: it stays unpaid, remembers that payment and gets
+no second charge, until the payment is refunded or disputed or a person settles
+it. A held row is looked up by its payment for three days, and after that only a
+notice moves it. When the list of payments is too long to read to its end, that
+row waits and the pass goes on.
+
+Slopbot confirms a rejection again only while no row stands for it,
 so the same rejection is claimed anew after its next fresh confirmation, with
 the same idempotency key, and only a card Stripe refused ends as failed. A
 rejection that the day's limit held back never had a row, and waits the same
@@ -271,6 +280,8 @@ pure def sendStep(seen: Seen, firstSentAt: int, stillDue: bool, now: int): SendS
     | Unreadable => Wait
     | SeenNothing => if (stillDue and maySend(firstSentAt, now)) SendCharge else ReleaseClaim
   }
+pure def looksUp(heldAtOtherPrice: bool, chargedAt: int, now: int): bool = not(heldAtOtherPrice) or now < chargedAt + compareSeconds
+pure def lawOnlyAHeldRowIsLeftAlone(chargedAt: int, now: int): bool = looksUp(false, chargedAt, now)
 pure def lawOneRejectionNeverHasTwoPayments(ledger: SendLedger, arrives: bool, now: int): bool =
   (oneAtMost(ledger) and now > 0 and now >= ledger.firstSentAt) implies
     (oneAtMost(afterSend(ledger, arrives, now)) and afterSend(ledger, arrives, now).payments <= 1)
@@ -408,7 +419,8 @@ succeeded is paid even if ours was lost, and a refund or a dispute stands. A
 dispute marks the charge disputed and blocks the person: their card is never
 charged again and they cannot save another. Only the first word of a dispute
 blocks, and its time is kept with the charge. A repeated notice, or the daily look
-at Stripe, does not undo a clear by an operator. A bank's inquiry, which Stripe
+at Stripe, does not undo a clear by an operator. A refund ends a held row and a
+dispute blocks its person like any other, but nothing marks it paid. A bank's inquiry, which Stripe
 gives a status that starts with `warning_`, is not a dispute: the charge is
 paid and is refunded, and nobody is blocked. A notice that shows a payment was
 made, and finds no row for it, makes the row first.
@@ -433,6 +445,19 @@ pure def afterNotice(held: ChargeState, notice: Notice): ChargeState =
   else if (held == Paid) Paid
   else if (notice == PaymentSucceeded or notice == PaymentInquired) Paid
   else Failed
+pure def ourPrice(cents: int): bool = cents == G::rejectionCents or cents == G::oldRejectionCents
+pure def takenCents(rowCents: int, paidCents: int): int = if (ourPrice(paidCents)) paidCents else rowCents
+pure def afterPayment(held: ChargeState, notice: Notice, paidCents: int): ChargeState =
+  val noted = afterNotice(held, notice)
+  if (ourPrice(paidCents) or noted == held or noted == Refunded or noted == Disputed) noted else Sending
+pure def lawAnotherPriceIsNeverPaid(held: ChargeState, notice: Notice, paidCents: int): bool =
+  (held != Paid and not(ourPrice(paidCents))) implies afterPayment(held, notice, paidCents) != Paid
+pure def lawAnotherPriceStillGoesBackOrIsDisputed(paidCents: int): bool =
+  afterPayment(Sending, PaymentRefunded, paidCents) == Refunded and afterPayment(Sending, PaymentDisputed, paidCents) == Disputed
+pure def lawOurPriceFollowsTheNotice(held: ChargeState, notice: Notice, paidCents: int): bool =
+  ourPrice(paidCents) implies afterPayment(held, notice, paidCents) == afterNotice(held, notice)
+pure def lawARowNeverTakesAnotherPrice(rowCents: int, paidCents: int): bool =
+  ourPrice(rowCents) implies ourPrice(takenCents(rowCents, paidCents))
 pure def blocksPerson(held: ChargeState, notice: Notice): bool = held != Disputed and afterNotice(held, notice) == Disputed
 pure def lawADisputeBlocksOnce(held: ChargeState, notice: Notice): bool = not(blocksPerson(afterNotice(held, PaymentDisputed), notice))
 pure def lawADisputeStands(held: ChargeState, notice: Notice): bool = held == Disputed implies afterNotice(held, notice) == Disputed
@@ -452,8 +477,8 @@ detaches it. A blocked person's card is detached too, and they stay blocked.
 Once a day the service lists the disputes Stripe opened in the last three days
 and applies any whose notice never came. Then it lists Stripe's card-gate payments of the last three
 days and compares them with its own rows. A payment without a row, a row
-without its payment, a state the two disagree on, and a row left `sending` for
-an hour each count as a difference, and any difference tells an administrator
+without its payment, a state or an amount the two disagree on, and a row left
+`sending` for an hour each count as a difference, and any difference tells an administrator
 once that day. A successful payment of $2 or $5 without a row gets its row, so
 that it can go back. Apart from that and the disputes, the comparison changes nothing.
 
@@ -469,6 +494,10 @@ pure def agrees(held: ChargeState, seen: Seen): bool =
     | Refunded => seen == SeenRefunded
     | Disputed => seen == SeenDisputed or seen == SeenRefunded
   }
+pure def matches(held: ChargeState, seen: Seen, rowCents: int, paidCents: int): bool =
+  agrees(held, seen) and (seen == SeenNothing or rowCents == paidCents)
+pure def lawAnotherAmountDiffers(held: ChargeState, seen: Seen, rowCents: int, paidCents: int): bool =
+  (seen != SeenNothing and rowCents != paidCents) implies not(matches(held, seen, rowCents, paidCents))
 pure def lawAMissedDisputeDiffers(held: ChargeState): bool = held != Disputed implies not(agrees(held, SeenDisputed))
 pure def lawAPaymentWeCallFailedDiffers(held: ChargeState): bool = held == Failed implies not(agrees(held, SeenPaid))
 ```
@@ -484,6 +513,8 @@ pure val saveBase: SaveFacts = { consentOpen: true, sameMode: true, attached: tr
 pure val claimBase: ClaimFacts = { confirmed: true, confirmedAt: 1000000, commented: true, askedInMode: true, activeCard: true, sameMode: true,
   enabled: true, allowed: true, trusted: false, charged: false, firstSentAt: 0, claimedToday: 0,
   askCents: 500, acceptedTerms: termsVersion, firstCents: 0, now: 1000600 }
+pure val paidCentsValues = Set(200, 300, 500)
+pure val rowCentsValues = Set(200, 500)
 pure val firstSentAtValues = Set(0, 1000000)
 pure val ledgerValues = Set({ firstSentAt: 0, keyUsedAt: 0, payments: 0 }, { firstSentAt: 1000000, keyUsedAt: 0, payments: 0 },
   { firstSentAt: 1000000, keyUsedAt: 1000000, payments: 1 }, { firstSentAt: 1000000, keyUsedAt: 1000300, payments: 1 })
@@ -497,7 +528,7 @@ pure val confirmedAtValues = Set(1000000)
 pure val dueSinceValues = Set(1000000)
 pure val signedAtValues = Set(1000000)
 pure val claimedTodayValues = Set(0, 9500, 9501, 9800, 9801, 10000)
-pure val nowValues = Set(999699, 999700, 1000000, 1000300, 1000301, 1000899, 1000900, 1082799, 1082800, 6183999, 6184000)
+pure val nowValues = Set(999699, 999700, 1000000, 1000300, 1000301, 1000899, 1000900, 1082799, 1082800, 1259199, 1259200, 6183999, 6184000)
 pure val startValues = Set(startBase, { ...startBase, ready: false }, { ...startBase, allowed: false }, { ...startBase, enabled: false },
   { ...startBase, commented: false }, { ...startBase, settled: true }, { ...startBase, settled: true, replacesCard: true }, { ...startBase, settled: true, replacesCard: true, blocked: true }, { ...startBase, authorIsPerson: false },
   { ...startBase, blocked: true }, { ...startBase, failed: true }, { ...startBase, sameMode: false }, { ...startBase, currentTerms: false }, { ...startBase, startsToday: 9 },

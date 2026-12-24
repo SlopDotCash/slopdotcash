@@ -9,6 +9,7 @@ const timeoutMs = 20_000
 const pageSize = 100
 const maxPages = 40
 const detachPasses = 5
+const tooManyPages = "too_many_pages"
 
 export error StripeUnavailable {
   status: number
@@ -81,6 +82,10 @@ const Failure = Schema.Struct({ error: Schema.Struct({
   decline_code: Schema.optional(Schema.String),
   payment_intent: Schema.optional(Schema.Struct({ id: Reference })),
 }) })
+
+export function listTooLong(error: { readonly _tag: string; readonly code?: string }) {
+  return error._tag === "StripeUnavailable" && error.code === tooManyPages
+}
 
 type Form = Readonly<Record<string, string>>
 
@@ -213,7 +218,7 @@ effect function listed<A extends { readonly id: string }, S extends Schema.Const
     after = answer.data.at(-1)?.id
     if (!answer.has_more || after === undefined) return found
   }
-  throw new StripeUnavailable({ status: 200, code: "too_many_pages" })
+  throw new StripeUnavailable({ status: 200, code: tooManyPages })
 }
 
 export effect function paymentsSince(seconds: number) {
