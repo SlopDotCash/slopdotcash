@@ -299,6 +299,7 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
   const operands: string[] = [];
   let targetDir: string | undefined;
   let parents = false;
+  let dereference = false;
   let recursive = verb === "mv";
   let noTargetDir = false;
   let backup: string | undefined;
@@ -322,7 +323,14 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
         targetDir = undefined; noTargetDir = true;
       } else if (name === "parents" && verb === "cp") {
         parents = true;
-      } else if ((name === "recursive" || name === "archive") && verb === "cp") {
+      } else if (name === "dereference" && verb === "cp") {
+        dereference = true;
+      } else if (name === "no-dereference" && verb === "cp") {
+        dereference = false;
+      } else if (name === "archive" && verb === "cp") {
+        recursive = true;
+        dereference = false;
+      } else if (name === "recursive" && verb === "cp") {
         recursive = true;
       }
       continue;
@@ -331,7 +339,10 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
       for (let i = 1; i < word.length; i++) {
         if (word[i] === "T") { targetDir = undefined; noTargetDir = true; continue; }
         if (word[i] === "b") { backup = "existing"; continue; }
-        if ((word[i] === "r" || word[i] === "R" || word[i] === "a") && verb === "cp") { recursive = true; continue; }
+        if (word[i] === "L" && verb === "cp") { dereference = true; continue; }
+        if ((word[i] === "H" || word[i] === "P" || word[i] === "d") && verb === "cp") { dereference = false; continue; }
+        if (word[i] === "a" && verb === "cp") { recursive = true; dereference = false; continue; }
+        if ((word[i] === "r" || word[i] === "R") && verb === "cp") { recursive = true; continue; }
         if (word[i] !== "t" && word[i] !== "S") continue;
         const value = i + 1 < word.length ? word.slice(i + 1) : rest[++at];
         if (word[i] === "t") { targetDir = value; noTargetDir = false; }
@@ -359,17 +370,28 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
     if (!recursive) return [];
     const root = path.resolve(dir, source.replace(/\/+$/, "").replace(/\/\.$/, "") || ".");
     const found: string[] = [];
-    const walk = (at: string, rel: string) => {
+    const walk = (at: string, rel: string, ancestors: Set<string>) => {
       let entries: fs.Dirent[];
       try { entries = fs.readdirSync(at, { withFileTypes: true }); } catch { return; }
       for (const entry of entries) {
         if (found.length >= 5000) return;
         const here = rel ? `${rel}/${entry.name}` : entry.name;
         found.push(here);
-        if (entry.isDirectory()) walk(path.join(at, entry.name), here);
+        const child = path.join(at, entry.name);
+        let descend = entry.isDirectory();
+        if (!descend && dereference && entry.isSymbolicLink()) {
+          try { descend = fs.statSync(child).isDirectory(); } catch { descend = false; }
+        }
+        if (!descend) continue;
+        let real: string;
+        try { real = fs.realpathSync(child); } catch { continue; }
+        if (ancestors.has(real)) continue;
+        walk(child, here, new Set([...ancestors, real]));
       }
     };
-    walk(root, "");
+    let rootReal = root;
+    try { rootReal = fs.realpathSync(root); } catch { }
+    walk(root, "", new Set([rootReal]));
     return found;
   };
   const expand = (pairs: [string, string[]][]): string[] =>

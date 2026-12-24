@@ -144,6 +144,25 @@ describe("shellWrites copy and move destinations", () => {
     }
   });
 
+  it("counts the files under a symlinked directory only when cp dereferences it", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-dereference-"));
+    try {
+      fs.mkdirSync(path.join(root, "draft"), { recursive: true });
+      fs.mkdirSync(path.join(root, "elsewhere"), { recursive: true });
+      fs.mkdirSync(path.join(root, "spec"));
+      fs.writeFileSync(path.join(root, "elsewhere/lock.json"), "x");
+      fs.symlinkSync(path.join(root, "elsewhere"), path.join(root, "draft/link"), "dir");
+      const nested = path.join(root, "spec/draft/link/lock.json");
+      expect(shellWrites("cp -rL draft spec/", root)).toContain(nested);
+      expect(shellWrites("cp --recursive --dereference draft spec/", root)).toContain(nested);
+      expect(shellWrites("cp -r draft spec/", root)).not.toContain(nested);
+      expect(shellWrites("cp -rH draft spec/", root)).not.toContain(nested);
+      expect(shellWrites("cp -rL -P draft spec/", root)).not.toContain(nested);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("counts nothing for a copy with no destination, and leaves other verbs alone", () => {
     expect(shellWrites("cp draft.ts", "/repo")).toEqual([]);
     expect(shellWrites("mv", "/repo")).toEqual([]);
