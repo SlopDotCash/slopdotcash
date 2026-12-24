@@ -133,14 +133,14 @@ export function normalizeLabel(label: string): string {
 export function isIssueClaimLabel(normalized: string): boolean {
   if (claimWordThenSlug(normalized, ["claimed", "in-progress", "working"])) return true;
   const status = phraseAt(normalized, 0, "status:");
-  return status > 0 && wholeAt(normalized, skipSpaces(normalized, status), ["claimed", "in-progress"]);
+  return status > 0 && wholeAt(normalized, skipSpaces(normalized, status), ["claimed", "in-progress", "working"]);
 }
 
 /** @throws {never} */
 export function isReviewClaimLabel(normalized: string): boolean {
   if (claimWordThenSlug(normalized, ["review-claimed", "review-in-progress"])) return true;
   const review = phraseAt(normalized, 0, "review:");
-  return review > 0 && wholeAt(normalized, skipSpaces(normalized, review), ["claimed"]);
+  return review > 0 && wholeAt(normalized, skipSpaces(normalized, review), ["claimed", "in-progress"]);
 }
 
 /** @throws {never} */
@@ -154,7 +154,7 @@ export function isBlockedLabel(normalized: string): boolean {
   if (separator >= normalized.length) return false;
   const code = normalized.charCodeAt(separator);
   if (code !== 58 && code !== 47) return false;
-  return wholeAt(normalized, skipSpaces(normalized, separator + 1), ["blocked", "proposal", "human-only", "needs-human", "needs-human-input", "needs-human-review", "needs-human-verify", "needs-human-verification", "needs-shaw"]);
+  return wholeAt(normalized, skipSpaces(normalized, separator + 1), ["blocked", "do-not-merge", "proposal", "human-only", "needs-human", "needs-human-input", "needs-human-review", "needs-human-verify", "needs-human-verification", "needs-shaw"]);
 }
 
 /** @throws {never} */
