@@ -330,7 +330,7 @@ effect function twoParentPull(world: Seeded, branch: string, carried: number, da
   return (try Effect.try(() => fake.pull(repository, number))).nodeId
 }
 
-it.live('Empty and inconsistent two-parent acceptances hold new implementation credit while a matching acceptance credits the submitted author (spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census")', () => effect {
+it.live('An empty two-parent acceptance holds new implementation credit while a matching one and one that landed different line counts credit the submitted author (spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census")', () => effect {
   const world = try Effect.try(() => seeded())
   const empty = try twoParentPull(world, "empty-acceptance", 2, 4)
   const partial = try twoParentPull(world, "partial-acceptance", 1, 3)
@@ -350,8 +350,8 @@ it.live('Empty and inconsistent two-parent acceptances hold new implementation c
       }, {
         emptyMarker: { emptyAcceptanceMarker: true },
         partialMarker: { acceptedLineCountsDiffer: true },
-        coverage: ["incomplete", "incomplete", "missing"],
-        credited: [[complete, "grace"]],
+        coverage: ["incomplete", "missing", "missing"],
+        credited: [[partial, "grace"], [complete, "grace"]],
       })
     })
   }

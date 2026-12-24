@@ -307,6 +307,8 @@ function eventJson(authority: string, world: GitHubWorld, event: TimelineEvent) 
   };
 }
 
+const timelineOnly: ReadonlySet<string> = new Set(["committed", "commented", "cross-referenced", "reviewed"]);
+
 function timeline(authority: string, world: GitHubWorld, item: Item) {
   const entries: Array<{ readonly createdAt: string; readonly id: number; readonly json: unknown }> = [
     ...item.timeline.map((event) => ({ createdAt: event.createdAt, id: event.id, json: eventJson(authority, world, event) })),
@@ -1049,6 +1051,10 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
     }),
   },
   { method: "GET", path: "/issues/:number/timeline", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => page(ctx, timeline(ctx.authority, ctx.world, item), (entry) => entry)) },
+  {
+    method: "GET", path: "/issues/:number/events", need: read(items),
+    run: (ctx, repo, params) => withItem(repo, params, (item) => page(ctx, item.timeline.filter((event) => !timelineOnly.has(event.event)), (event) => eventJson(ctx.authority, ctx.world, event))),
+  },
   { method: "GET", path: "/issues/:number/labels", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => page(ctx, item.labels, (label) => labelJson(ctx.authority, repo, label))) },
   {
     method: "POST", path: "/issues/:number/labels", need: write(items),
@@ -1232,6 +1238,12 @@ function repoRoute(ctx: Context, repo: Repository, rest: string): Answer {
   return notFound();
 }
 
+function ownedPage(ctx: Context, account: Account | undefined): Response {
+  if (account === undefined) return notFound();
+  const owned = ctx.world.repositories().filter((repo) => repo.owner === account && !repo.private).sort((a, b) => a.name.localeCompare(b.name));
+  return page(ctx, owned, (repo) => repositoryJson(ctx.authority, repo));
+}
+
 function moved(ctx: Context, repo: Repository, rest: string): Response {
   const location = `${ctx.authority}/repositories/${repo.id}${rest}${ctx.url.search}`;
   return failure(ctx.method === "GET" ? 301 : 307, "Moved Permanently", { location });
@@ -1257,15 +1269,8 @@ const routes: ReadonlyArray<Route> = [
       return account === undefined ? notFound() : reply(200, userJson(ctx.authority, account, true));
     },
   },
-  {
-    method: "GET", path: "/users/:login/repos",
-    run: (ctx, { login = "" }) => {
-      const account = ctx.world.findAccount(login);
-      if (account === undefined) return notFound();
-      const owned = ctx.world.repositories().filter((repo) => repo.owner === account && !repo.private).sort((a, b) => a.name.localeCompare(b.name));
-      return page(ctx, owned, (repo) => repositoryJson(ctx.authority, repo));
-    },
-  },
+  { method: "GET", path: "/user/:id/repos", run: (ctx, { id = "" }) => ownedPage(ctx, ctx.world.accountById(Number(id))) },
+  { method: "GET", path: "/users/:login/repos", run: (ctx, { login = "" }) => ownedPage(ctx, ctx.world.findAccount(login)) },
   { method: "GET", path: "/users/:login/installation", run: (ctx, { login = "" }) => withAccount(ctx, login, (account) => installationFor(ctx, account)) },
   { method: "GET", path: "/orgs/:org/installation", run: (ctx, { org = "" }) => withAccount(ctx, org, (account) => installationFor(ctx, account)) },
   { method: "GET", path: "/orgs/:org", run: (ctx, { org = "" }) => withAccount(ctx, org, (account) => (account.kind === "Organization" ? reply(200, userJson(ctx.authority, account, true)) : notFound())) },

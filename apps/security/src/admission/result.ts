@@ -1,5 +1,6 @@
 // spec/security/admission.md, "Synthesis decides the repository result and confirmed malice needs trusted evidence"; spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"; spec/security/admission.md, "Evidence durability precedes a clean or malicious publication"
 import { dispositionProven, reusableInventory, sameEvidence } from "./gates.ts";
+import { type ReasonCode, type ScanOutcome, outcomeKindOf, outcomeKinds, reasonCodes } from "./outcome.ts";
 import { scanNeedsSpecialist } from "./specialist.ts";
 
 export const scanSchema = "slop-vetting-result-v2";
@@ -134,6 +135,7 @@ export interface ScanResult {
   readonly artifacts: ReadonlyArray<Artifact>;
   readonly findings: ReadonlyArray<Finding<(typeof findingCategories)[number]>>;
   readonly confirmation: Confirmation | null;
+  readonly outcome?: ScanOutcome;
 }
 
 export interface LegacyResult {
@@ -350,8 +352,21 @@ function checksOf(value: Shape): ScanResult["checks"] {
   return { "wallet-drainer": read("wallet-drainer"), "credential-theft": read("credential-theft"), "secret-exfiltration": read("secret-exfiltration"), "unsafe-execution": read("unsafe-execution"), "prompt-injection": read("prompt-injection") };
 }
 
+function outcomeOf(value: unknown): ScanOutcome {
+  const outcome = object(value, "outcome", ["kind", "reasons", "notes"]);
+  return {
+    kind: oneOf(outcome.kind, "outcome.kind", outcomeKinds),
+    reasons: list(outcome.reasons, "outcome.reasons", 50, (item, name) => {
+      const reason = object(item, name, ["code", "detail"]);
+      return { code: oneOf(reason.code, `${name}.code`, reasonCodes), detail: text(reason.detail, `${name}.detail`, 300) };
+    }),
+    notes: list(outcome.notes, "outcome.notes", 50, (item, name) => text(item, name, 300)),
+  };
+}
+
 function scanResultOf(value: unknown): ScanResult {
-  const body = object(value, "result", ["schemaVersion", "assessmentId", "projectId", "revision", "manifestSha256", "disposition", "policyVersion", "assessed", "scan", "coverage", "checks", "visibilityGaps", "execution", "reusedAssessmentId", "primaryReview", "specialistReview", "artifacts", "findings", "confirmation"]);
+  const decided = typeof value === "object" && value !== null && Object.hasOwn(value, "outcome");
+  const body = object(value, "result", ["schemaVersion", "assessmentId", "projectId", "revision", "manifestSha256", "disposition", "policyVersion", "assessed", "scan", "coverage", "checks", "visibilityGaps", "execution", "reusedAssessmentId", "primaryReview", "specialistReview", "artifacts", "findings", "confirmation", ...(decided ? ["outcome"] : [])]);
   if (body.schemaVersion !== scanSchema) reject(`schemaVersion must be ${scanSchema}`);
   const named = identity(body);
   const hasSourceInventory = typeof body.assessed === "object" && body.assessed !== null && Object.hasOwn(body.assessed, "sourceInventorySha256");
@@ -395,6 +410,7 @@ function scanResultOf(value: unknown): ScanResult {
     artifacts: list(body.artifacts, "artifacts", 500, (item, name) => releasedOnlyWhenClean(artifactOf(item, name))),
     findings: list(body.findings, "findings", 200, (item, name) => findingOf(item, name, (category, field) => oneOf(category, field, findingCategories))),
     confirmation,
+    ...(decided ? { outcome: outcomeOf(body.outcome) } : {}),
   };
 }
 
@@ -512,7 +528,43 @@ export function specialistRequired(result: ScanResult): boolean {
   );
 }
 
+const unverifiedGap = /^(?:Local install helper not acquired|GYP include not acquired|Install-time download not retrieved)/u;
+const reviewGap = new RegExp(`^(?:${reviewers.join("|")}):`, "u");
+
+/** @throws {never} */
+export function gapReason(gap: string): ReasonCode | null {
+  if (advisoryReviewGap(gap)) return null;
+  return reviewGap.test(gap) ? "incomplete-review" : unverifiedGap.test(gap) ? "unverified-execution" : "unread-content";
+}
+
+/** @throws {never} */
+export function visibleReasons(result: ScanResult): ReadonlySet<ReasonCode> {
+  const reasons = new Set<ReasonCode>();
+  const reviews = [result.primaryReview, ...(result.specialistReview === null ? [] : [result.specialistReview])];
+  if (reviews.some((review) => review.verdict === "malicious-suspected")) reasons.add("suspected-malice");
+  if (reviews.some((review) => review.status !== "completed" || review.inputManifestSha256 !== result.assessed.inputManifestSha256)) reasons.add("incomplete-review");
+  if (scanThreats.some((threat) => result.checks[threat] === "not-run") || (result.specialistReview === null && specialistRequired(result))) reasons.add("incomplete-review");
+  if (result.artifacts.some((artifact) => artifact.state !== "released")) reasons.add("unread-content");
+  for (const gap of result.visibilityGaps) {
+    const reason = gapReason(gap);
+    if (reason !== null) reasons.add(reason);
+  }
+  if (reasons.size === 0 && scanSurfaces.some((surface) => result.coverage[surface].state !== "complete")) reasons.add("unread-content");
+  return reasons;
+}
+
+function outcomeProblems(result: ScanResult, outcome: ScanOutcome): string[] {
+  const codes = outcome.reasons.map((reason) => reason.code);
+  const problems = [...visibleReasons(result)].filter((code) => !codes.includes(code)).map((code) => `The outcome leaves out ${code}`);
+  if (outcome.kind !== outcomeKindOf(codes)) problems.push("The outcome does not follow from its reasons");
+  if (result.confirmation !== null) problems.push("Only a malicious disposition carries a confirmation");
+  if (result.disposition === "clean" && outcome.kind !== "pass") problems.push(`The outcome is ${outcome.kind}: ${[...new Set(codes)].join(", ")}`);
+  if (result.disposition === "incomplete" && outcome.kind === "pass") problems.push("A passing outcome is not an incomplete scan");
+  return problems;
+}
+
 function scanProblems(result: ScanResult): string[] {
+  if (result.disposition !== "malicious" && result.outcome !== undefined) return outcomeProblems(result, result.outcome);
   const problems: string[] = [];
   if (result.disposition === "malicious") {
     if (result.confirmation === null) problems.push("A malicious disposition needs reproducible behavior or verified source evidence");

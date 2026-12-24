@@ -352,6 +352,19 @@
       "notes": "Loopback Solana recovery RPC emulator and fault proxy."
     },
     {
+      "service": "stripe",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "STRIPE_BASE_URL",
+      "docsUrl": "https://docs.stripe.com/api",
+      "files": [
+        "apps/cards/test/support/stripe.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "4286b11b5ee95835e0fc2123e038376033bc5388f3232e8e47c2078826af07a6",
+      "notes": "Stateful in-process Stripe stand-in for the card service: setup-mode Checkout, off-session payments, refunds, disputes, idempotency keys and signed webhooks. The service's request shapes were replayed against Stripe's sandbox on 23 December 2026."
+    },
+    {
       "service": "surplusintelligence",
       "kind": "llm",
       "provider": "vibestack-custom",
@@ -459,7 +472,11 @@
     "www.google.com",
     "www.kernel.org",
     "www.linkedin.com",
-    "www.sitemaps.org"
+    "www.sitemaps.org",
+    "code.claude.com",
+    "chatgpt.com",
+    "cursor.com",
+    "t.me"
   ],
   "ignoreDirs": [
     "packages/platform/src/testing"

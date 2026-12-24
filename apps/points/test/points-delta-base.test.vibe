@@ -1,10 +1,11 @@
 import { assert, expect, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
+import type { RepositoryRegistry } from "../src/client/snapshot/schema.vibe"
 import type { Collection } from "../src/collect/run/pipeline.vibe"
 import { longestPart } from "../src/collect/base/canonical.ts"
 import { type SavepointMeta, decodeSavepoint, encodeSavepoint, savepointUsable } from "../src/collect/base/savepoint.vibe"
-import { type CollectionBaseFile, type BaseRun, baseUsable, collectionBaseFormat, decodeBase, encodeBase, readBaseFromEnv, writeBaseToEnv } from "../src/collect/base/base.vibe"
+import { type CollectionBaseFile, type BaseRun, type BaseUse, baseRegistryRelation, baseUsable, collectionBaseFormat, collectionRegistryDigest, decodeBase, encodeBase, readBaseFromEnv, writeBaseToEnv } from "../src/collect/base/base.vibe"
 
 const day = 24 * 60 * 60 * 1000
 const lastFullAt = "2026-12-01T00:00:00.000Z"
@@ -104,15 +105,76 @@ it('A base is used only while it is under 8 days old and its rules and registry 
   assert.deepStrictEqual(baseUsable(base, run(now, { registryDigest: "registry-2" })), { usable: false, reason: "registry changed" })
 })
 
+type Target = RepositoryRegistry["targets"][number]
+
+function listed(name: string, over: Partial<Target> = {}) {
+  return { id: `ada/${name}`, owner: "ada", name, nodeId: `R_${name}`, integrationBranch: "main", projectId: name, aliases: [], displayName: name, githubUrl: `https://github.com/ada/${name}`, description: name, ...over } satisfies Target
+}
+
+function registryOf(...targets: ReadonlyArray<Target>): RepositoryRegistry {
+  return { registered: targets, targets, projects: [] }
+}
+
+const [one, two, three, four] = [listed("one", { aliases: ["ada/uno"] }), listed("two"), listed("three"), listed("four", { projectId: "one" })]
+
+effect function usedWith(registry: RepositoryRegistry, over: { readonly before?: RepositoryRegistry; readonly collected?: ReadonlyArray<Target> } = {}) {
+  provide webCrypto {
+    const before = registryOf(one, two)
+    const registryDigest = try collectionRegistryDigest(before)
+    const collections = (over.collected ?? before.targets).map((target) => ({ target: { id: target.id }, preflight: { id: target.nodeId } }))
+    const held = { ...base, registryDigest, collection: { ...collection, registry: over.before ?? before, work: { collections } } as unknown as Collection }
+    const now = try collectionRegistryDigest(registry)
+    return baseUsable(held, run(lastFullMs + day, { registryDigest: now }), try baseRegistryRelation(held, registry))
+  }
+}
+
+it.effect('A base is used when the registry only gained repositories, wherever they are listed (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
+  const uses: BaseUse[] = []
+  for (const registry of [registryOf(one, two, three), registryOf(three, one, four, two), registryOf(two, three, one), registryOf(one, two, listed("three", { nodeId: "" })), registryOf(one, { ...two, description: "Edited" }, three)]) uses.push(try usedWith(registry))
+  try Effect.try(() => assert.deepStrictEqual(uses, uses.map(() => ({ usable: true }))))
+})
+
+it.effect('A base is not used when a repository it read was removed, renamed or changed, alone or beside an addition (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
+  const changed: ReadonlyArray<ReadonlyArray<Target>> = [
+    [one],
+    [one, { ...two, id: "ada/second", name: "second" }],
+    [one, { ...two, name: "second" }],
+    [one, { ...two, integrationBranch: "develop" }],
+    [one, { ...two, aliases: ["ada/dos"] }],
+    [one, { ...two, projectId: "one" }],
+    [one, { ...two, nodeId: "R_other" }],
+  ]
+  const alone: BaseUse[] = []
+  const beside: BaseUse[] = []
+  for (const targets of changed) {
+    alone.push(try usedWith(registryOf(...targets)))
+    beside.push(try usedWith(registryOf(...targets, three)))
+  }
+  const refused = { usable: false, reason: "registry changed" }
+  try Effect.try(() => assert.deepStrictEqual([...alone, ...beside], [...changed, ...changed].map(() => refused)))
+})
+
+it.effect('A base is not used when an addition is not provably new or the base cannot prove what it read (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
+  const uses = [
+    try usedWith(registryOf(one, two, listed("three", { nodeId: "R_two" }))),
+    try usedWith(registryOf(one, two, listed("three", { aliases: ["ADA/Uno"] }))),
+    try usedWith(registryOf(one, two, { ...two, projectId: "one" })),
+    try usedWith(registryOf(one, two, two, three)),
+    try usedWith(registryOf(one, two, three), { before: registryOf(one) }),
+    try usedWith(registryOf(one, two, three), { collected: [one] }),
+  ]
+  try Effect.try(() => assert.deepStrictEqual(uses, uses.map(() => ({ usable: false, reason: "registry changed" }))))
+})
+
 effect function readFrom(path: string) {
   provide ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_COLLECTION_BASE: path })) {
     return try readBaseFromEnv()
   }
 }
 
-effect function writeTo(path: string) {
+effect function writeTo(path: string, saved = collection) {
   provide ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_COLLECTION_BASE_OUT: path })) {
-    try writeBaseToEnv({ ...meta, format: collectionBaseFormat, collection })
+    try writeBaseToEnv({ ...meta, format: collectionBaseFormat, collection: saved })
   }
 }
 
@@ -129,6 +191,25 @@ it.live('A missing base file is no base, and a written base is read back (spec/p
         assert.isUndefined(missing)
         assert.strictEqual(read?.codeDigest, "code-1")
         expect(read?.collection).toEqual(collection)
+      })
+    })
+  }
+})
+
+it.live('A base larger than one block is written and read whole (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
+  provide NodeServices.layer, webCrypto {
+    const fs = try FileSystem.FileSystem
+    try scoped(effect {
+      const path = `${try fs.makeTempDirectoryScoped()}/base.json`
+      const large = { ...collection, work: { outcomes: Array.from({ length: 20 }, (_, index) => ({ id: `PR_${index}`, body: `${index}é`.repeat(400_000) })) } } as unknown as Collection
+      try writeTo(path, large)
+      const written = try fs.readFile(path)
+      const expected = try encodeBase(large, meta)
+      const read = try readFrom(path)
+      try Effect.try(() => {
+        assert.isAbove(written.length, 2 * 8_388_608)
+        assert.isTrue(written.length === expected.length && written.every((byte, at) => byte === expected[at]))
+        expect(read?.collection).toEqual(large)
       })
     })
   }

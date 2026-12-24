@@ -1,4 +1,5 @@
 // spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"; spec/security/admission.md, "The outcome and the per-assessment record are what enforcement reads"; spec/security/enforcement.md, "A fresh clean scan of every repository lifts a flag-only pause"
+import type { ScanOutcome } from "../../../src/admission/outcome.ts";
 import { Effect, Redacted } from "effect";
 import { Response } from "miniflare";
 import type { D1Database, Fetcher, R2Bucket } from "@repo/platform/bindings";
@@ -127,6 +128,7 @@ export interface Scan {
   readonly state: "clean" | "incomplete" | "pending";
   readonly commit?: string;
   readonly retained?: false;
+  readonly outcome?: ScanOutcome;
 }
 
 export interface FlagProject {
@@ -185,6 +187,7 @@ function scanResult(input: { readonly id: string; readonly projectId: string; re
     artifacts: [],
     findings: [],
     confirmation: null,
+    ...(input.scan.outcome === undefined ? {} : { outcome: input.scan.outcome }),
   });
 }
 
@@ -257,6 +260,31 @@ export async function flagged(world: World, fixture: FlagProject): Promise<Reado
       VALUES(?,?,1,'quarantine','quarantined','none',?,?,?,?,NULL,NULL,?,'contributor-flags','standing-rule',1,?,NULL,NULL,'no_revision_needed',?)`)
       .bind(`enf_flags_${fixture.id}`, fixture.id, "Two distinct contributor flags paused the project. A clean fresh security scan reinstates it.", `flag:${flagIds[1]}`, String(fixture.repositories[0].githubId), JSON.stringify(fixture.repositories.map((listed) => listed.path.toLowerCase())), JSON.stringify({ kind: "contributor-flags", threshold: 2, flagIds }), "a".repeat(64), at(20 * minute)),
   ]);
+  return scanned(world, fixture, { content, base, flagIds, reason: "Automatic fresh scan after two contributor flags paused the project" });
+}
+
+export async function unflagged(world: World, fixture: FlagProject): Promise<ReadonlyArray<string>> {
+  const { db } = world;
+  const text = flagManifest(fixture);
+  const base = Date.now() - 4 * 60 * minute;
+  const at = new Date(base).toISOString();
+  for (const listed of fixture.repositories) world.heads.set(listed.path, commit);
+  await db.batch([
+    db.prepare("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,actor_github_id,actor_github_login,created_at) VALUES(?,1,?,?,?,'900','steward',?)").bind(fixture.id, text, "a".repeat(64), "Unflagged fixture", at),
+    db.prepare("INSERT INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,'active',1,?,?,?,?)").bind(fixture.id, text, "a".repeat(64), at, at),
+  ]);
+  return scanned(world, fixture, { content: await contentOf(text), base, flagIds: [], reason: "Automatic scan of new project content" });
+}
+
+interface Scanned {
+  readonly content: string;
+  readonly base: number;
+  readonly flagIds: ReadonlyArray<string>;
+  readonly reason: string;
+}
+
+async function scanned(world: World, fixture: FlagProject, { content, base, flagIds, reason }: Scanned): Promise<ReadonlyArray<string>> {
+  const { db } = world;
   const ids: string[] = [];
   for (const [index, scan] of fixture.scans.entries()) {
     assessments += 1;
@@ -265,7 +293,7 @@ export async function flagged(world: World, fixture: FlagProject): Promise<Reado
     const completed = scan.state === "pending" ? [] : await completion(world, { id, projectId: fixture.id, scan, startedAt: requested, completedAt: requested + minute });
     await db.batch([
       db.prepare(`INSERT INTO vetting_assessments(id,project_id,revision,manifest_sha256,content_sha256,commit_sha,template_sha256,requested_by_github_id,requested_by_github_login,requested_at,request_reason,state,repository_id,flag_ids)
-        VALUES(?,?,1,?,?,?,?,'900','steward',?,'Automatic fresh scan after two contributor flags paused the project','pending',?,?)`).bind(id, fixture.id, "a".repeat(64), content, scan.commit ?? commit, template, new Date(requested).toISOString(), scan.repository, JSON.stringify(flagIds)),
+        VALUES(?,?,1,?,?,?,?,'900','steward',?,?,'pending',?,?)`).bind(id, fixture.id, "a".repeat(64), content, scan.commit ?? commit, template, new Date(requested).toISOString(), reason, scan.repository, JSON.stringify(flagIds)),
       ...completed,
     ]);
     ids.push(id);
@@ -278,6 +306,50 @@ export async function flagWorld(fixtures: ReadonlyArray<FlagProject>): Promise<{
   const scans = new Map<string, ReadonlyArray<string>>();
   for (const fixture of fixtures) scans.set(fixture.id, await flagged(world, fixture));
   return { world, scans };
+}
+
+export interface Metered {
+  readonly db: D1Database;
+  readonly evidence: R2Bucket;
+  readonly counts: { databaseCalls: number; mostAtOnce: number; evidenceReads: number };
+}
+
+/** @throws {never} */
+export function metered(world: World): Metered {
+  const counts = { databaseCalls: 0, mostAtOnce: 0, evidenceReads: 0 };
+  let open = 0;
+  const measured = async <A>(call: () => Promise<A>): Promise<A> => {
+    counts.databaseCalls += 1;
+    open += 1;
+    counts.mostAtOnce = Math.max(counts.mostAtOnce, open);
+    try {
+      return await call();
+    } finally {
+      open -= 1;
+    }
+  };
+  const originals = new WeakMap<object, D1PreparedStatement>();
+  const statement = (original: D1PreparedStatement): D1PreparedStatement => {
+    const shown: D1PreparedStatement = {
+      bind: (...params) => statement(original.bind(...params)),
+      all: () => measured(() => original.all()),
+      run: () => measured(() => original.run()),
+    };
+    originals.set(shown, original);
+    return shown;
+  };
+  const db: D1Database = {
+    prepare: (text) => statement(world.db.prepare(text)),
+    batch: (statements) => measured(() => world.db.batch(statements.map((each) => originals.get(each) ?? each))),
+    exec: (query) => measured(() => world.db.exec(query)),
+  };
+  const evidence = {
+    get: (...request: Parameters<R2Bucket["get"]>) => {
+      counts.evidenceReads += 1;
+      return world.evidence.get(...request);
+    },
+  } as unknown as R2Bucket;
+  return { db, evidence, counts };
 }
 
 export interface Signing {

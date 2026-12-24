@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { overLimitNotice } from "../gen/backend__backlogRule.ts";
 import { pausedNotice } from "../gen/backend__intakeCap.ts";
 import { wantedLabelName } from "../gen/backend__mergeActivity.ts";
-import { noRankedContributorsText, promiseNoticeText, unlistedShareText } from "../gen/frontend__projections.ts";
+import { noRankedContributorsText, unfundedNoticeText, unlistedShareText } from "../gen/frontend__projections.ts";
 import { contributorPullSearchUrl, leaderboardMethodology, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, type RegisteredRepository, ruleVersion, schemaVersion, scoreWindowDays, verificationWindowDays } from "@repo/points/client";
 import { formatDateTime } from "../src/app/format.ts";
 import { formatRewardMinor } from "../src/kernels/assetText.ts";
@@ -425,7 +425,7 @@ describe("Start contribution or private reporting when", () => {
 
 // spec/frontend/poolListing.md, "Story: Pick a project from the Featured and Community sections"
 describe("Pick a project from the Featured and Community", () => {
-  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
+  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"
   it("every listed project is one card in its own tier", async () => {
     for (const project of [...listed, unpaid, unvaulted, emptyVault]) await list(project);
     for (const project of listed) await vaulted(project);
@@ -580,77 +580,28 @@ describe("Pick a project from the Featured and Community 2", () => {
 
 const summaryPath = "/data/points-summary.json";
 const topContributors = named("region", "Top contributors");
-const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
-const summaryContributors = [
-  { actor: { id: "MDQ6VXNlcjE4NjMzMjY0", login: "renamed-owner" }, total: 9500 },
-  { actor: { id: "U_lalalune", login: "LalaLune" }, total: 9000 },
-  { actor: { id: "U_shawmakesmagic", login: "shawmakesmagic" }, total: 8000 },
-  { actor: { id: "U_top_ada", login: "top-ada" }, total: 700 },
-  { actor: { id: "U_top_grace", login: "top-grace" }, total: 700 },
-  ...Array.from({ length: 10 }, (_, index) => ({ actor: { id: `U_top_${String(index + 1).padStart(2, "0")}`, login: `top-${String(index + 1).padStart(2, "0")}` }, total: 600 - index * 10 })),
-];
-const standingsSummary = (collectedThrough?: string | null) => ({
-  schemaVersion: "1",
-  ruleVersion: "slop-points-v1",
-  generatedAt: new Date().toISOString(),
-  indexDigest: "a".repeat(64),
-  totals: { contributors: summaryContributors.length, points: summaryContributors.reduce((sum, entry) => sum + entry.total, 0) },
-  contributors: summaryContributors,
-  ...(collectedThrough === undefined ? {} : { collectedThrough }),
-});
 
-const summaryAnswers = async () => (await site.answered()).filter((sent) => sent.method === "GET" && sent.path === summaryPath).length;
-
-async function homeAfterSummary() {
-  const before = await summaryAnswers();
-  expect((await site.open("/")).status).toBe(200);
-  await shown(contributorHeading).toMatchObject({ visible: true });
-  await expect.poll(summaryAnswers, { timeout: journeyMs }).toBe(before + 1);
-}
-
-async function homeHidesSummary(body: unknown) {
-  await site.serve(summaryPath, 200, standingsSummary(hoursAgo(1)));
-  await homeAfterSummary();
-  await shown(topContributors).toMatchObject({ visible: true });
-  await site.serve(summaryPath, 200, body);
-  await homeAfterSummary();
-  await shown(named("region", "Projects")).toMatchObject({ visible: true });
-  await shown(topContributors).toMatchObject({ count: 0 });
-}
-
-// spec/frontend/presentation.md, "Story: See who is contributing now on Home"; spec/frontend/projections.md, "Story: Read public standings without the owners' own accounts"
-describe("See who is contributing now on Home", () => {
-  // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"
-  it("Home ranks the top ten without the owners while fresh", async () => {
-    await site.serve(summaryPath, 200, standingsSummary(hoursAgo(5.5)));
-    await homeAfterSummary();
-    await shown(topContributors).toMatchObject({ visible: true });
-    const text = await textOf(topContributors);
-    expect([text.includes("Updated 5 h ago"), text.includes("LalaLune"), /shawmakesmagic/iu.test(text), text.includes("top-10"), text.includes("top-08")]).toEqual([true, false, false, false, true]);
-    await shown(named("link", "top-", { exact: false, within: topContributors })).toMatchObject({ count: 10 });
-    await shown(named("link", "top-ada", { within: topContributors })).toMatchObject({ href: "/contributors/top-ada" });
-    expect([/1\s*top-ada/u.test(text), /1\s*top-grace/u.test(text), /3\s*top-01/u.test(text), text.indexOf("top-grace") < text.indexOf("top-01")]).toEqual([true, true, true, true]);
-    await shown(named("link", "All contributors", { within: topContributors })).toMatchObject({ visible: true, href: "/points" });
-    await shown(named("button", "Next page", { within: topContributors })).toMatchObject({ count: 0 });
-    expect((await site.box(projects))?.top ?? Number.POSITIVE_INFINITY).toBeLessThan((await site.box(topContributors))?.top ?? Number.NEGATIVE_INFINITY);
-    await accessible();
-    await site.view(390, 844, false);
-    await accessible();
-    await site.restore();
-
-    const inexact = hoursAgo(1).replace(/\.\d{3}Z$/u, "Z");
-    for (const hidden of [standingsSummary(hoursAgo(36)), standingsSummary(hoursAgo(-1 / 6)), standingsSummary(null), standingsSummary(inexact), standingsSummary()]) {
-      await homeHidesSummary(hidden);
-    }
-
-    await site.serve(summaryPath, 200, standingsSummary(hoursAgo(1)));
-    await homeAfterSummary();
-    await shown(topContributors).toMatchObject({ visible: true });
-    await site.allow(`^503 GET ${summaryPath}$`, "^console Failed to load resource: the server responded with a status of 503");
-    await site.fail("GET", summaryPath, 503, "Points temporarily unavailable");
-    await homeAfterSummary();
+// spec/frontend/presentation.md, "Story: Open Home without a ranking of people"
+describe("Open Home without a ranking of people", () => {
+  // spec/frontend/presentation.md, "Home shows no ranking of contributors"; spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"
+  it("Home lists the projects and ranks nobody", async () => {
+    await site.serve(summaryPath, 200, {
+      schemaVersion: "1",
+      ruleVersion: "slop-points-v1",
+      generatedAt: new Date().toISOString(),
+      indexDigest: "a".repeat(64),
+      totals: { contributors: 1, points: 700 },
+      contributors: [{ actor: { id: "U_top_ada", login: "top-ada" }, total: 700 }],
+      collectedThrough: new Date(Date.now() - 3_600_000).toISOString(),
+    });
+    expect((await site.open("/")).status).toBe(200);
+    await shown(contributorHeading).toMatchObject({ visible: true });
+    await shown(named("region", "Projects")).toMatchObject({ visible: true });
     await shown(topContributors).toMatchObject({ count: 0 });
-    await shown(named("button", "Retry points")).toMatchObject({ count: 0 });
+    await shown({ text: "Points", exact: true }).toMatchObject({ count: 0 });
+    await shown(named("link", "top-ada")).toMatchObject({ count: 0 });
+    expect((await site.answered()).filter((sent) => sent.method === "GET" && sent.path === summaryPath).length).toBe(0);
+    await accessible();
   });
 });
 
@@ -896,19 +847,17 @@ describe("Read public standings without the owners' own", () => {
     await accessible();
   });
 
-  // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
-  it("Home ranks the summary the journal publishes", async () => {
-    const { summary } = await publishPoints();
-    const published: unknown = JSON.parse(summary);
-    const collectedThrough = typeof published === "object" && published !== null && "collectedThrough" in published ? published.collectedThrough : undefined;
-    const collectedAt = typeof collectedThrough === "string" ? Date.parse(collectedThrough) : Number.NaN;
-    expect(Number.isFinite(collectedAt)).toBe(true);
-    await site.serve(summaryPath, 200, published);
-    await site.clock(new Date(collectedAt + 30.5 * 3_600_000).toISOString());
-    await homeAfterSummary();
-    await shown(topContributors).toMatchObject({ visible: true });
-    const text = await textOf(topContributors);
-    expect([text.includes("Updated 30 h ago"), /lalalune|shawmakesmagic/iu.test(text)]).toEqual([true, false]);
+  // spec/frontend/projections.md, "A project's month shows shares while funded and merged pull requests otherwise"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
+  it("an unfunded project's month lists merged work and no Points", async () => {
+    const { primary } = await publishPoints();
+    await site.allow(`^404 GET /api/v1/projects/${primary.projectId}/wanted$`);
+    await site.open(`/projects/${encodeURIComponent(primary.projectId)}`);
+    const month = named("region", "Contributors this month");
+    await shown(month).toMatchObject({ visible: true });
+    await shown({ text: "Merged PRs", exact: true, within: month }).toMatchObject({ visible: true });
+    await shown({ text: "Points", exact: true }).toMatchObject({ count: 0 });
+    await shown({ text: "Share so far", exact: true }).toMatchObject({ count: 0 });
+    expect(/lalalune|shawmakesmagic/iu.test(await textOf(month))).toBe(false);
   });
 });
 
@@ -1123,7 +1072,7 @@ const promisedPool = pool("j4-pool-promise", 1441, "250000000", "$250", { reward
 
 // spec/frontend/projections.md, "Story: Show a monthly amount only while the vault holds it"
 describe("Show a monthly amount only while the vault holds it", () => {
-  // spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
+  // spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"
   it("Home and /sponsors leave out a pool its vault does not fund, promised or not", async () => {
     const control = pool("j4-pool-control", 1461, "50000000", "$50");
     for (const project of [configuredPool, promisedPool, control]) await list(project);
@@ -1141,16 +1090,17 @@ describe("Show a monthly amount only while the vault holds it", () => {
     await shown({ text: "$250 monthly · Promised · Not vaulted" }).toMatchObject({ count: 0 });
 
     expect((await site.open(`/projects/${promisedPool.id}`)).status).toBe(200);
-    await shown({ text: "/mo · Promised · Not vaulted" }).toMatchObject({ visible: true });
-    await shown({ text: promiseNoticeText, exact: true }).toMatchObject({ visible: true });
-    await shown({ text: "Points only", exact: true }).toMatchObject({ count: 0 });
+    await shown({ text: "Points only", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: unfundedNoticeText, exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "$250" }).toMatchObject({ count: 0 });
 
     expect((await site.open(`/projects/${configuredPool.id}`)).status).toBe(200);
     await shown({ text: "Points only", exact: true }).toMatchObject({ visible: true });
-    await shown({ text: promiseNoticeText, exact: true }).toMatchObject({ count: 0 });
+    await shown({ text: unfundedNoticeText, exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "$500" }).toMatchObject({ count: 0 });
   });
 
-  // spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/vaultSnapshots.md, "The first finalized read of each UTC month is recorded once per vault and never changes"
+  // spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/vaultSnapshots.md, "The first finalized read of each UTC month is recorded once per vault and never changes"
   it("a pool whose registered vault held this month's", async () => {
     const funded = pool("j4-pool-vaulted", 1444, "50000000", "$50", { reward: { chain: "base" } });
     await list(funded);
@@ -1635,7 +1585,7 @@ describe("Keep browsing on the last published registry when", () => {
 
 // spec/backend/submissionFeeTerms.md, "Story: Every part reads the same published fee terms"; spec/settlement/maintainerShare.md, "Story: Take the maintainer share out of the monthly amount"; spec/security/reportDeposit.md, "Story: Hold a private report until its refundable deposit is recorded"
 describe("Every part reads the same published fee terms", () => {
-  // spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns"; spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
+  // spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"; spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share"; spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
   it("How it works answers whether maintainers are paid", async () => {
     await opened("/how-it-works#faq", "How Slop works");
     const faq = named("region", "Questions");
@@ -1659,13 +1609,12 @@ describe("Every part reads the same published fee terms", () => {
       "Slop's fee of 2% comes out of your share.",
       "Security awards and prizes have their own fee terms",
       "A maintainer decides whether to approve an award",
-      "Fees received in SLOP count directly",
-      "The other quarter, less any burns already committed, is the contributor share",
-      "Contributors cannot claim it until the owner activates the distributor",
+      "Half of the verified fee income buys SLOP on Robinhood Chain, and half of the SLOP bought is burned",
+      "Half of a fee received in SLOP counts as bought",
       "when a contributor run opens exactly one new pull request",
       "permanent private storage",
       "Slop does not convert it or give it a dollar value",
-      "Slopbot sizes each merged pull request",
+      "Every merged pull request gets the same standard size as soon as it lands",
       "then press Authorize on the award in",
       "it never lapses for a missing wallet",
     ];

@@ -68,6 +68,16 @@ describe("public extra routes and heads", () => {
     assert.deepStrictEqual(extraRouteOf("/checks"), { kind: "Checks" })
     assert.deepStrictEqual(extraRouteHead({ kind: "Checks" }), { title: "Human checks · Slop", canonical: undefined })
   })
+  it("recognizes the private card pages by their whole address, with no canonical and no pull request in the title", () => {
+    const card = extraRouteOf("/slopbot/card/Octo-Org/repo.js/12")
+    assert.deepStrictEqual(card, { kind: "Card", owner: "Octo-Org", repo: "repo.js", number: "12" })
+    assert.deepStrictEqual(extraRouteOf("/slopbot/setup/"), { kind: "CardSetup" })
+    assert.deepStrictEqual(["/slopbot/card", "/slopbot/card/o/r", "/slopbot/card/o/r/0", "/slopbot/card/o/r/1/x", "/slopbot/other"].map(extraRouteOf), [undefined, undefined, undefined, undefined, undefined])
+    assert.deepStrictEqual(extraRouteOf("/slopbot/terms/"), { kind: "Terms", name: "slopbot/terms" })
+    assert.deepStrictEqual(extraRouteHead({ kind: "Terms", name: "slopbot/terms" }), { title: "Card terms for Slopbot · Slop", canonical: `${SITE_ORIGIN}/slopbot/terms` })
+    assert.deepStrictEqual(extraRouteHead({ kind: "Card", owner: "Octo-Org", repo: "repo.js", number: "12" }), { title: "Save a card for your pull request · Slop", canonical: undefined })
+    assert.deepStrictEqual(extraRouteHead({ kind: "CardSetup" }), { title: "Set up cards for new contributors · Slop", canonical: undefined })
+  })
 })
 
 describe("public extra reads", () => {

@@ -51,7 +51,7 @@ import { closeReportDetail, detailStamp, openReportDetail, reportHeadings } from
 import { emptyReport, type ReportDraft } from "../src/flows/security/private.vibe"
 import { loadReportText, pruneReportTexts, reportTextErasure, saveReportText, type TextOwner } from "../src/flows/security/reportText.vibe"
 import { poolFunding } from "../src/kernels/poolFunding.ts"
-import { call, type NetworkError, type Refused } from "../src/platform/api.vibe"
+import { call, type CallFailure, type NetworkError, type Refused } from "../src/platform/api.vibe"
 import { type BodyTooLarge, type BodyUnreadable, downloadBoundedBytes, fetchBounded, fetchBoundedBytes } from "../src/platform/bounded.vibe"
 import { Deployment } from "../src/platform/config.vibe"
 import { locks } from "../src/platform/locks.vibe"
@@ -2214,6 +2214,30 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       }
     })
   })
+
+  describe('A project write waits for its GitHub checks (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+    it.effect('A creation or setup check that takes 40 seconds is still read, and one still unanswered at 60 seconds times out', () => effect {
+      provide FetchHttpClient.layer {
+        effect function slowly(work: unknown!CallFailure!HttpClient.HttpClient, path: string, chunks: number, closes: boolean) {
+          const client = HttpClient.mapRequest(try HttpClient.HttpClient, (request) => HttpClientRequest.prependUrl(request, origin))
+          provide FetchHttpClient.Fetch = site.fetch, HttpClient.HttpClient = client {
+            const fiber = try Effect.forkChild(work)
+            try settled()
+            try drip(path, chunks)
+            if (closes) site.close(path)
+            return Fiber.join(fiber) catch (error) => error._tag === "NetworkError" ? error.message : error._tag
+          }
+        }
+        const creation = createProject({ manifest: {}, referrer: null, monthlyAmount: null, expectedActor: "41" })
+        const check = checkProjectSetup("tool", false, "41")
+        try same({
+          created: try slowly(creation, "/api/v1/projects", 4, true),
+          checked: try slowly(check, "/api/v1/project-setup/tool/check", 4, true),
+          unanswered: try slowly(creation, "/api/v1/projects", 6, false),
+        }, { created: "InvalidResponse", checked: "InvalidResponse", unanswered: "The request timed out. Try again." })
+      }
+    })
+  })
 }
 
 {
@@ -2460,7 +2484,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           ["bob", 2, 270, 0, 0n, 0n, 0n, 0, { used: 3, cap: 10 }],
         ],
         reward: { kind: "monthly-pool", currency: "USDC", chain: "base", capMinor: 1_000_000n, projectedPrincipalMinor: 0n, platformFeeMinor: 0n, status: "simulation" },
-        monthNets: [[["alice", 596_522n], ["bob", 383_477n]], [["alice", 547_826n], ["bob", 352_173n]]],
+        monthNets: [[["alice", 596_522n], ["bob", 383_477n]], [["alice", 596_522n], ["bob", 383_477n]]],
         reviewers: [["bob", 1, 270, 3]],
         global: [
           ["alice", alice.avatarUrl, 1, 420, 0n, 1, 1],
@@ -3571,7 +3595,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       try (try BrowserSession).observe("load")
       const { slot } = try opened(reporterId)
       try editReport(slot, report)
-      const saved = [try saveReportText(live, report), try saveReportText(settled, report), try saveReportText(terminal, report)]
+      const saved = [try saveReportText(live, proofReport), try saveReportText(settled, report), try saveReportText(terminal, report)]
       try pruneReportTexts([textOwner(live, "failed", "grant-expired"), textOwner(settled, "submitted", null), textOwner(terminal, "failed", "author-mismatch")])
       const pruned = [try loadReportText(live), try loadReportText(settled), try loadReportText(terminal)]
       const stamp = try detailStamp()
@@ -3674,12 +3698,12 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       const prefixed = first.headings.card.startsWith("private-report-card-") && first.headings.summary.startsWith("private-report-summary-") && first.headings.card.slice(20) === first.headings.summary.slice(23)
       try same({ ...first, headings: prefixed, ...reloaded, signedOutLoad }, {
         saved: [true, true, true],
-        pruned: [report, undefined, undefined],
+        pruned: [proofReport, undefined, undefined],
         headings: true,
         mounted: [true, true, false],
         closed: true,
         open: 1,
-        sameAccount: [true, report],
+        sameAccount: [true, proofReport],
         stamp: reporterId,
         kept: [true, true],
         switched: [undefined, undefined, 0],

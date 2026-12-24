@@ -319,7 +319,8 @@ export default {
       "entry": [
         "test/**/*.test.vibe",
         "test/worker/*.vibe",
-        "test/spike/**/*.vibe"
+        "test/spike/**/*.vibe",
+        "test/support/git/{helperOwner,helperProgram}.vibe"
       ],
       "project": [
         "src/**/*.{ts,vibe,vibex}",
@@ -367,6 +368,14 @@ export default {
       "entry": [
         "src/worker.vibe",
         "src/workers/*.vibe",
+        ...appCommonEntry
+      ],
+      "project": appProject
+    },
+    "apps/cards": {
+      "entry": [
+        "src/workers/*.vibe",
+        "src/tables.ts",
         ...appCommonEntry
       ],
       "project": appProject

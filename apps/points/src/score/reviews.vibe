@@ -1,11 +1,12 @@
-// spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/points/reviews.md, "A review of a merged pull request that awaits its value assessment earns provisional credit"
-import { sizePoints } from "../../gen/points__allocation.effect.vibe"
-import { type ReviewEvidence, closedReviewsCredit, enabled, poolPoints, provisionalBand, provisionalReviewSize, reviewShare } from "../../gen/points__reviews.effect.vibe"
+// spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/points/reviews.md, "A review of a merged pull request that awaits its value assessment earns provisional credit"; spec/points/reviews.md, "At most five reviews of one author earn credit per reviewer, project and month"; spec/points/reviews.md, "Reviews of a merge sized from what it landed share a pool of that size"
+import { millisOf } from "@repo/platform/clock"
+import { sizePoints, standardPoints } from "../../gen/points__allocation.effect.vibe"
+import { type Event as ReviewEvent, type ReviewEvidence, authorReviewCounts, authorReviewLimited, closedReviewsCredit, enabled, landedPool, landedReviewBand, poolPoints, provisionalBand, provisionalReviewSize, reviewPoolSize, reviewShare } from "../../gen/points__reviews.effect.vibe"
 import { changedAcceptedOutcome, outcomeReviewWinner, reviewAwardPoints, reviewTiming, valuePolicyAt } from "../kernels/scoring/legacyV2.ts"
 import { reviewContent, reviewExclusionReason } from "../kernels/scoring/reviewBody.ts"
 import { reviewTierPoints, valueTierBand } from "../kernels/scoring/tiers.ts"
 import { ReviewRecords } from "./book.vibe"
-import { type Actor, type ClosedPull, FactsRefused, type MergedPull, type OmittedReviewCredit, type Review, type ReviewDecision, type ReviewExclusion, type ReviewExclusionReason, type ReviewLoad, type ReviewValue, type ScoreEvent, compareCodeUnits, isBot, legacyEvidenceBonus, millisAt, sameActor, workUnitSlug } from "./facts.vibe"
+import { type Actor, type ClosedPull, FactsRefused, type MergedPull, type OmittedReviewCredit, type Review, type ReviewDecision, type ReviewExclusion, type ReviewExclusionReason, type ReviewLoad, type ReviewValue, type ScoreEvent, compareCodeUnits, isBot, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
 import type { Merges } from "./merges.vibe"
 
 export interface Credit {
@@ -30,6 +31,8 @@ export interface ReviewContext {
 
 type Source = MergedPull | ClosedPull
 type Exclude = (review: Review, reason: ReviewExclusionReason) => void
+
+type AuthorReviews = Map<string, number>
 
 interface Valued {
   readonly value: ReviewValue
@@ -78,6 +81,10 @@ function sizeOf(tier: Parameters<typeof valueTierBand>[0] | null) {
   return tier === null ? 0 : sizePoints(valueTierBand(tier))
 }
 
+function counted(points: number, pull: Source) {
+  return millisOf("mergedAt" in pull ? pull.mergedAt : pull.closedAt) >= traceDoublingFromMs ? standardPoints(points) : points
+}
+
 function singleDecided(pull: Source, context: ReviewContext) {
   return "mergedAt" in pull ? context.merges.assessed.has(pull.id) : true
 }
@@ -86,11 +93,11 @@ function assessedSize(pull: Source, review: Review, context: ReviewContext) {
   const joint = context.merges.joint.get(pull.id)
   if (joint !== undefined) {
     if (joint.spans || joint.member.head !== pull.headRefOid) return 0
-    return sizeOf(joint.decision.units.find((unit) => unit.reviewValues.some((value) => value.reviewId === review.id))?.tier ?? null)
+    return counted(sizeOf(joint.decision.units.find((unit) => unit.reviewValues.some((value) => value.reviewId === review.id))?.tier ?? null), pull)
   }
   const assessment = pull.assessment
   if (assessment === null || assessment.head !== pull.headRefOid || !singleDecided(pull, context) || !pull.reviewValues.some((value) => value.reviewId === review.id)) return 0
-  return sizeOf(assessment.tier)
+  return counted(sizeOf(assessment.tier), pull)
 }
 
 effect function valuedReview(pull: Source, review: Review, context: ReviewContext) {
@@ -103,7 +110,7 @@ effect function valuedReview(pull: Source, review: Review, context: ReviewContex
     if (unit === undefined || value === undefined) throw new FactsRefused({ reason: "Joint decision omitted a collected formal review", sourceId: review.id, pullRequestIds: [pull.id] })
     const actors = joint.unitActors.get(unit.workUnitId)
     if (actors === null || actors === undefined) return null
-    return { value, sizePoints: sizeOf(unit.tier), digest: joint.decision.digest, recordedAt: joint.decision.recordedAt, actors: new Set([...actors, ...(pull.author === null ? [] : [pull.author.id])]), band: reviewTierPoints(value.tier), provisional: false } satisfies Valued
+    return { value, sizePoints: counted(sizeOf(unit.tier), pull), digest: joint.decision.digest, recordedAt: joint.decision.recordedAt, actors: new Set([...actors, ...(pull.author === null ? [] : [pull.author.id])]), band: counted(reviewTierPoints(value.tier), pull), provisional: false } satisfies Valued
   }
   const assessment = pull.assessment
   if (assessment === null) return null
@@ -111,7 +118,23 @@ effect function valuedReview(pull: Source, review: Review, context: ReviewContex
   if (!singleDecided(pull, context)) return null
   const value = pull.reviewValues.find((item) => item.reviewId === review.id)
   if (value === undefined) throw new FactsRefused({ reason: "Value decision omitted a collected formal review", sourceId: review.id, pullRequestIds: [pull.id] })
-  return { value, sizePoints: sizeOf(assessment.tier), digest: assessment.digest, recordedAt: assessment.recordedAt, actors: new Set<string>(), band: reviewTierPoints(value.tier), provisional: false } satisfies Valued
+  return { value, sizePoints: counted(sizeOf(assessment.tier), pull), digest: assessment.digest, recordedAt: assessment.recordedAt, actors: new Set<string>(), band: counted(reviewTierPoints(value.tier), pull), provisional: false } satisfies Valued
+}
+
+function landedReview(pull: MergedPull, review: Review, submitted: number, mergedAt: number) {
+  const reason = qualifies(pull, review, submitted, mergedAt)
+  if (reason !== "qualifies") return reason
+  const landed = pull.landed ?? null
+  const sized = landed?.assessment
+  return {
+    value: { reviewId: review.id, tier: "triage", finding: "", outcome: "" },
+    sizePoints: landedPool(sized !== undefined, counted(sizeOf(sized?.tier ?? null), pull)),
+    digest: sized?.digest ?? "",
+    recordedAt: sized?.recordedAt ?? "",
+    actors: new Set<string>(),
+    band: landedReviewBand(reviewContent({ author: review.author, state: review.state, submittedAt: submitted, body: review.body, inlineCommentCount: review.inlineCommentCount })),
+    provisional: sized === undefined,
+  } satisfies Valued
 }
 
 function awaitsAssessment(pull: Source, context: ReviewContext): pull is MergedPull {
@@ -132,7 +155,8 @@ effect function valueCandidate(pull: Source, review: Review, acceptedAt: number,
   if (review.submittedAt === null) return exclude(review, "missing-submission-time")
   const submitted = try millisAt(review.submittedAt, review.id)
   if (submitted >= acceptedAt) return exclude(review, "post-merge")
-  const valued = awaitsAssessment(pull, context) ? provisionalReview(pull, review, submitted, acceptedAt) : try valuedReview(pull, review, context)
+  const valued = "landed" in pull && pull.landed !== undefined && pull.ratification === null && !context.merges.implementationHeld.has(pull.id) ? landedReview(pull, review, submitted, acceptedAt)
+    : awaitsAssessment(pull, context) ? provisionalReview(pull, review, submitted, acceptedAt) : try valuedReview(pull, review, context)
   if (valued === null) return null
   if (typeof valued === "string") return exclude(review, valued)
   if (submitted < valuePolicyAt) return exclude(review, "review-credit-before-policy")
@@ -142,7 +166,20 @@ effect function valueCandidate(pull: Source, review: Review, acceptedAt: number,
   return { review, actor: review.author, submittedAt: review.submittedAt, at: submitted, points, valued } satisfies Candidate
 }
 
-effect function allocateValueReviews(pull: Source, acceptedAt: number, candidates: ReadonlyArray<Candidate>, awarded: ReadonlySet<string>, sizeFloor: number, context: ReviewContext, exclude: Exclude, omitted: OmittedReviewCredit[]) {
+effect function recorded(pullId: string, event: ReviewEvent) {
+  const book = try ReviewRecords
+  const state = book.send(pullId, event) catch effect (error) => {
+    throw new FactsRefused({ reason: `The review record refused ${error.event.type}`, sourceId: pullId, pullRequestIds: [pullId] })
+  }
+  return state
+}
+
+function authorReviewKey(pull: Source, candidate: Candidate) {
+  if (pull.author === null || !authorReviewLimited(candidate.at)) return null
+  return JSON.stringify([candidate.actor.id, pull.author.id, pull.project, new Date(candidate.at).toISOString().slice(0, 7)])
+}
+
+effect function allocateValueReviews(pull: Source, acceptedAt: number, candidates: ReadonlyArray<Candidate>, awarded: ReadonlySet<string>, sizeFloor: number, authorReviews: AuthorReviews, context: ReviewContext, exclude: Exclude, omitted: OmittedReviewCredit[]) {
   const eligible: Candidate[] = []
   for (const candidate of candidates) {
     if (awarded.has(candidate.actor.id)) exclude(candidate.review, "already-awarded-reviewer")
@@ -154,13 +191,18 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
   for (const candidate of eligible) {
     if (bannedAt(context, candidate.actor, candidate.at)) exclude(candidate.review, "review-credit-account-banned")
     else if (candidate.at < allocationFrom || candidate.at >= context.windowTo) exclude(candidate.review, "review-credit-outside-window")
-    else inWindow.push(candidate)
+    else {
+      const key = authorReviewKey(pull, candidate)
+      if (key !== null && !authorReviewCounts(authorReviews.get(key) ?? 0)) exclude(candidate.review, "review-credit-author-limit")
+      else inWindow.push(candidate)
+    }
   }
   if (inWindow.length === 0) return []
   inWindow.sort((left, right) => left.at - right.at || compareCodeUnits(left.review.id, right.review.id))
   const book = try ReviewRecords
-  const merged = try book.send(pull.id, { type: "observeMerge", at: acceptedAt })
-  try book.send(pull.id, { type: "assess", points: Math.max(sizeFloor, ...eligible.map((candidate) => candidate.valued.sizePoints)) })
+  const merged = try recorded(pull.id, { type: "observeMerge", at: acceptedAt })
+  const largest = Math.max(sizeFloor, ...eligible.map((candidate) => candidate.valued.sizePoints))
+  try recorded(pull.id, { type: "assess", points: context.rolling ? reviewPoolSize(largest) : largest })
   const local = new Map<string, number>()
   const localActor = (actor: Actor) => {
     const known = local.get(actor.id)
@@ -181,7 +223,7 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
       exclude(candidate.review, "review-credit-reviewer-limit")
       continue
     }
-    try book.send(pull.id, { type: "recordReview", evidence })
+    try recorded(pull.id, { type: "recordReview", evidence })
     byActor.set(actor, [...(byActor.get(actor) ?? []), candidate])
     const source = sources.get(actor)
     if (source === undefined || candidate.points > source.points) sources.set(actor, candidate)
@@ -199,8 +241,12 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
       continue
     }
     creditedActors.push(source.actor.id)
+    const key = authorReviewKey(pull, source)
+    if (key !== null) authorReviews.set(key, (authorReviews.get(key) ?? 0) + 1)
     for (const candidate of repeats) exclude(candidate.review, "already-awarded-reviewer")
-    const reason = source.valued.provisional
+    const reason = "landed" in pull && pull.landed !== undefined && !source.valued.provisional
+      ? `Useful review of a merge sized from what it landed; reviewer ${index + 1} of ${record.reviewers.length} credited, ${shareThirds} of ${poolThirds} review-credit thirds.`
+      : source.valued.provisional
       ? `Provisional review credit while the pull request awaits its value assessment; reviewer ${index + 1} of ${record.reviewers.length} credited, ${shareThirds} of ${poolThirds} review-credit thirds.`
       : `Provisional ${source.valued.value.tier} review value; reviewer ${index + 1} of ${record.reviewers.length} credited, ${shareThirds} of ${poolThirds} review-credit thirds: ${source.valued.value.finding} ${source.valued.value.outcome}`
     if (source.at < context.windowFrom) {
@@ -354,7 +400,7 @@ function excluder(pull: Source, exclusions: ReviewExclusion[]): Exclude {
   }
 }
 
-effect function mergedReviews(pull: MergedPull, context: ReviewContext, exclude: Exclude, omitted: OmittedReviewCredit[]) {
+effect function mergedReviews(pull: MergedPull, authorReviews: AuthorReviews, context: ReviewContext, exclude: Exclude, omitted: OmittedReviewCredit[]) {
   const mergedAt = try millisAt(pull.mergedAt, pull.id)
   const credited = context.merges.creditActors.get(pull.id) ?? new Set<string>()
   const events: ScoreEvent[] = []
@@ -406,7 +452,7 @@ effect function mergedReviews(pull: MergedPull, context: ReviewContext, exclude:
       when "unchanged-outcome": exclude(review, "unchanged-outcome");
     }
   }
-  if (valuePolicy) for (const actor of try allocateValueReviews(pull, mergedAt, candidates, awarded, sizeFloor, context, exclude, omitted)) awarded.add(actor)
+  if (valuePolicy) for (const actor of try allocateValueReviews(pull, mergedAt, candidates, awarded, sizeFloor, authorReviews, context, exclude, omitted)) awarded.add(actor)
   const winner = outcomeReviewWinner(outcomes.length)
   for (const [index, { review, actor }] of outcomes.entries()) {
     if (index === winner) try award(review, actor, true)
@@ -416,7 +462,7 @@ effect function mergedReviews(pull: MergedPull, context: ReviewContext, exclude:
   try ratifierFallback(pull, credited, awarded, local)
 }
 
-effect function closedReviews(pull: ClosedPull, context: ReviewContext, exclude: Exclude, omitted: OmittedReviewCredit[]) {
+effect function closedReviews(pull: ClosedPull, authorReviews: AuthorReviews, context: ReviewContext, exclude: Exclude, omitted: OmittedReviewCredit[]) {
   const closedAt = try millisAt(pull.closedAt, pull.id)
   if (closedAt < valuePolicyAt || pull.feeUnpaid === true || !closedReviewsCredit(pull.author?.id ?? "", pull.closedBy?.id ?? "")) return
   const candidates: Candidate[] = []
@@ -428,13 +474,15 @@ effect function closedReviews(pull: ClosedPull, context: ReviewContext, exclude:
     const candidate = try valueCandidate(pull, review, closedAt, new Set(), context, exclude)
     if (candidate !== null && candidate !== undefined) candidates.push(candidate)
   }
-  try allocateValueReviews(pull, closedAt, candidates, new Set(), sizeFloor, context, exclude, omitted)
+  try allocateValueReviews(pull, closedAt, candidates, new Set(), sizeFloor, authorReviews, context, exclude, omitted)
 }
 
 export effect function reviewCredit(pulls: ReadonlyArray<MergedPull>, closed: ReadonlyArray<ClosedPull>, context: ReviewContext) {
   const exclusions: ReviewExclusion[] = []
   const omittedReviewCredits: OmittedReviewCredit[] = []
-  for (const pull of pulls) if (!context.held.has(pull.id)) try mergedReviews(pull, context, excluder(pull, exclusions), omittedReviewCredits)
-  for (const pull of closed) if (!context.held.has(pull.id)) try closedReviews(pull, context, excluder(pull, exclusions), omittedReviewCredits)
+  const authorReviews: AuthorReviews = new Map()
+  const limited = (pull: MergedPull) => authorReviewLimited(Date.parse(pull.mergedAt))
+  for (const pull of [...pulls.filter((pull) => !limited(pull)), ...pulls.filter(limited).reverse()]) if (!context.held.has(pull.id)) try mergedReviews(pull, authorReviews, context, excluder(pull, exclusions), omittedReviewCredits)
+  for (const pull of [...closed].sort((left, right) => Date.parse(left.closedAt) - Date.parse(right.closedAt) || compareCodeUnits(left.id, right.id))) if (!context.held.has(pull.id)) try closedReviews(pull, authorReviews, context, excluder(pull, exclusions), omittedReviewCredits)
   return { exclusions, omittedReviewCredits }
 }

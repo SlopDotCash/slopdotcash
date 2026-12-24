@@ -1,4 +1,4 @@
-// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
 import { tangledLinkReturnFragment } from "@repo/backend/client";
 import { PageHeader, Skeleton } from "@repo/ui";
 import { UserRound } from "lucide-react";
@@ -30,6 +30,7 @@ import {
 import { AutomaticPayouts } from "./AutomaticPayouts.tsx";
 import { PaidChecksOptIn } from "./PaidChecksOptIn.tsx";
 import { RecruitingOptIn } from "./RecruitingOptIn.tsx";
+import { SavedCard } from "./SavedCard.tsx";
 import { SecurityReadKey } from "./SecurityReadKey.tsx";
 import { TangledLink } from "./TangledLink.tsx";
 import { TraceCollection } from "./TraceCollection.tsx";
@@ -158,6 +159,18 @@ export function SettingsPage({ runtime }: PageProps) {
         <SettingsSection id="earnings-board" title="Earnings board">
           <EarningsBoardSetting key={githubId} runtime={runtime} githubId={githubId} />
         </SettingsSection>
+      ) : null}
+      {githubId !== undefined ? (
+        <SavedCard
+          key={`card:${githubId}`}
+          runtime={runtime}
+          githubId={githubId}
+          section={(children) => (
+            <SettingsSection id="saved-card" title="Card for Slopbot">
+              {children}
+            </SettingsSection>
+          )}
+        />
       ) : null}
       {walletSignIn}
       {githubId !== undefined ? (

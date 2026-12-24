@@ -58,11 +58,16 @@ export const QA_EXTRA_ROUTES: readonly QaRouteCase[] = [
   { kind: "Terms:sponsored-pools", path: "/sponsored-pools", auth: "public" },
   { kind: "Terms:privacy", path: "/privacy", auth: "public" },
   { kind: "Terms:secure-your-repo", path: "/secure-your-repo", auth: "public" },
+  { kind: "Terms:learn", path: "/learn", auth: "public" },
+  { kind: "Terms:slopbot", path: "/slopbot", auth: "public" },
+  { kind: "Terms:slopbot/terms", path: "/slopbot/terms", auth: "public" },
 ];
 
 export const QA_PRIVATE_ROUTES: readonly QaRouteCase[] = [
   { kind: "Account", path: "/account", auth: "member", expectedHeading: "Settings" },
   { kind: "Earnings", path: "/earnings", auth: "member", expectedHeading: "Payouts" },
+  { kind: "CardSetup", path: "/slopbot/setup", auth: "member", expectedHeading: "Set up cards for new contributors" },
+  { kind: "Card", path: "/slopbot/card/slopdotcash/charter/7", auth: "member", expectedHeading: "Save a card for your pull request" },
   { kind: "Inbox", path: "/inbox", auth: "member", expectedHeading: "Inbox" },
   { kind: "NewProject", path: "/projects/new", auth: "owner", expectedHeading: "Add a project" },
   { kind: "ManageProject", path: "/projects/charter/manage", auth: "owner", expectedHeading: "Settings" },

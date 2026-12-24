@@ -59,6 +59,12 @@ collection goes on (operator decision, 30 November 2026). A pull request
 opened after the push that put the work on the integration branch was not how
 that work was accepted, so it has no indirect acceptance (operator decision,
 15 December 2026).
+A comment or review that names the commit is evidence from anyone, but only
+one by an owner, member or collaborator of the repository, as GitHub states
+the association when the comment is read, can leave the source incomplete:
+when an answer that counts everyone's is incomplete, the answer that counts
+only theirs stands. A named commit that shares no history with the branch is
+not on it (operator decision, 21 December 2026).
 
 ```quint
 type Claim = { id: int, carriers: Set[int], credit: int }

@@ -18,11 +18,13 @@ export { ProtectedPointMonth, ProtectedPointMonths, protectedMonthsRoute } from 
 export { FinalizedTraceRunRow, FinalizedTraceRuns, finalizedTracesRoute } from "./finalizedTraces.vibe"
 export { CensusRepository, ProfileIndex, ProfileIssue, ProfileIssueEvent, ProfileIssueHistory, ProfileRecord, ProfilesInvalid, contributorPullSearchUrl, issueHistoryReconciles, profileCounts, profileIndexOf } from "../profiles/shape.vibe"
 export { assertProfiles, assertPublishedProfiles } from "../profiles/validate.vibe"
+export { TangledChange, TangledSize, type MergeSizeName } from "./tangledChange.vibe"
 export { type RepositoryIdentity, repositoryIdentity } from "../profiles/identity.vibe"
 export { ProjectionInvalid, assembleProjection } from "../publication/projections.vibe"
 export { pointRevisionId } from "../kernels/records/ids.vibe"
 export type { RevisionBody } from "../kernels/records/canonical.ts"
 export { implementationCreditActors, isCreditEligibleCommitAuthor } from "../kernels/scoring/lines.ts"
 export { type ScoreTier, scoreTiers, scoreTierThirds } from "../kernels/scoring/tiers.ts"
+export { standardPoints } from "../../gen/points__allocation.effect.vibe"
 
 export const api: ReadonlyArray<AnyRoute> = [...journal, ...disputes, ...protectedMonths, ...finalizedTraces, ...eventStandings]

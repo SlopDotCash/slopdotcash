@@ -2,12 +2,12 @@
 import type { Network } from "../../../gen/fees__runtime.effect.vibe"
 import type { Environment, Service } from "../../../gen/operations__release.effect.vibe"
 import type { FeeSettings } from "../run/publisher.vibe"
-import { Cloudflare, ToolFailed } from "../wrangler/cloudflare.vibe"
+import { type Call, Cloudflare, ToolFailed } from "../wrangler/cloudflare.vibe"
 import { checkedSchedules } from "../verify/probes.vibe"
 import { type ExpectedBindings, activeTag, checkedVersion, releaseMessage, secretNames, uploadedVersionId } from "../wrangler/outputs.vibe"
 import { ConfigRefused, type Reviewed, driftMessage, reviewOnlyKeys, secretDrift, tierName } from "./config.vibe"
 
-export const publicationOrder: ReadonlyArray<Service> = ["PaymentAttesters", "FeeConverter", "VettingSandbox", "Notify", "Slopbot", "RepositoryAccess", "IdentityWorker", "VettingBackup", "VettingRetention", "Referral", "SubmissionFee"]
+export const publicationOrder: ReadonlyArray<Service> = ["PaymentAttesters", "FeeConverter", "VettingSandbox", "Notify", "Slopbot", "RepositoryAccess", "IdentityWorker", "VettingBackup", "VettingRetention", "Referral", "SubmissionFee", "CardService"]
 
 interface Home {
   readonly app: string
@@ -29,6 +29,7 @@ const homes: { readonly [S in Service]: Home } = {
   VettingRetention: { app: "operations", worker: "backup" },
   Referral: { app: "settlement", worker: "referralAccrual", only: "Production" },
   SubmissionFee: { app: "fees", worker: "submissionFee", only: "Production" },
+  CardService: { app: "cards", worker: "cards", only: "Production" },
 }
 
 export interface Publication {
@@ -140,10 +141,24 @@ effect function generatedConfig(reviewed: Reviewed, publication: Publication, ov
   return { path, bindings }
 }
 
-effect function viewedVersion(name: string, versionId: string, sha: string, expected: ExpectedBindings) {
+const versionWaitSeconds = [2, 4, 8, 16]
+
+effect function whenAvailable(step: string, call: Call) {
   const cloudflare = try Cloudflare
+  for (const seconds of versionWaitSeconds) {
+    const answer = cloudflare.wrangler(step, call) catch effect (error) => {
+      if (error.command?.category !== "version-unavailable") throw error
+      return undefined
+    }
+    if (answer !== undefined) return answer
+    try sleep(Duration.seconds(seconds))
+  }
+  return try cloudflare.wrangler(step, call)
+}
+
+effect function viewedVersion(name: string, versionId: string, sha: string, expected: ExpectedBindings) {
   const step = `${name} version`
-  const text = try cloudflare.wrangler(step, { args: ["versions", "view", versionId, "--name", name, "--json"] })
+  const text = try whenAvailable(step, { args: ["versions", "view", versionId, "--name", name, "--json"] })
   try checkedVersion(text, versionId, sha, expected, step)
 }
 
@@ -215,7 +230,7 @@ export effect function publishWorker(reviewed: Reviewed, publication: Publicatio
     : try withSecretsFile(publication.workspace, name, release.secrets, (path) => cloudflare.wrangler(`${name} upload`, { args: [...uploadArgs, `--secrets-file=${path}`], seconds: deploySeconds }))
   const versionId = try uploadedVersionId(upload, `${name} upload`)
   try viewedVersion(name, versionId, sha, { ...generated.bindings, secrets: [...new Set([...listed, ...provided])] })
-  try cloudflare.wrangler(`${name} deploy`, { args: ["versions", "deploy", "--name", name, `--version-id=${versionId}`, "--percentage=100", `--message=${releaseMessage(sha)}`, "--yes"], seconds: deploySeconds })
+  try whenAvailable(`${name} deploy`, { args: ["versions", "deploy", "--name", name, `--version-id=${versionId}`, "--percentage=100", `--message=${releaseMessage(sha)}`, "--yes"], seconds: deploySeconds })
   if (release.triggers) {
     try cloudflare.wrangler(`${name} triggers`, { args: ["triggers", "deploy", "--config", config], seconds: deploySeconds })
     const crons = release.overrides.crons ?? reviewed.file.triggers?.crons

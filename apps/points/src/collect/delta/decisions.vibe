@@ -1,0 +1,70 @@
+// spec/points/census.md, "A pull request read again whose record is the base's keeps its saved value decision"
+import type { SourceDecision, ValueInputsRead } from "@repo/ports/points"
+import { canonical } from "./audit.vibe"
+import type { SameRecords } from "./sameRecord.vibe"
+import type { DeltaReuse } from "./unchanged.vibe"
+
+type Reason = "reused" | "own change" | "related changed" | "new Slopbot record" | "missing dependency"
+
+const reasons: ReadonlyArray<Reason> = ["reused", "own change", "related changed", "new Slopbot record", "missing dependency"]
+
+function fieldOf(decision: unknown, name: string): unknown {
+  return decision !== null && typeof decision === "object" ? Reflect.get(decision, name) : undefined
+}
+
+function historyOf(decision: unknown): ReadonlyArray<unknown> {
+  const history = fieldOf(decision, "history")
+  return Array.isArray(history) ? history : []
+}
+
+function latestOf(rows: ReadonlyArray<SourceDecision>) {
+  return new Map(rows.map((row) => [row.sourceId, row.decision] as const))
+}
+
+function tallied(found: ReadonlyArray<Reason>) {
+  return reasons.map((reason) => `${reason} ${found.filter((entry) => entry === reason).length}`).join(", ")
+}
+
+export function decisionSummary(value: ValueInputsRead, reuse: DeltaReuse) {
+  const prior = reuse.base.value
+  const singles = latestOf(prior.valueDecisions)
+  const joints = latestOf(prior.jointValueDecisions)
+  const sources = new Map((prior.decisionSources ?? []).map((row) => [row.sourceId, row.dependsOn] as const))
+  const legacy = new Map((prior.jointLegacy ?? []).map((row) => [row.recordDigest, row] as const))
+  const related = (ids: ReadonlyArray<string>) => ids.some((id) => !reuse.relatedUnchanged(id))
+  const reread = new Set<string>()
+  const single: Reason[] = []
+  for (const row of value.valueDecisions) {
+    if (historyOf(row.decision).length === 0) continue
+    const saved = singles.get(row.sourceId)
+    const dependsOn = sources.get(row.sourceId)
+    const reason: Reason = saved !== undefined && canonical(historyOf(saved)) !== canonical(historyOf(row.decision)) ? "new Slopbot record"
+      : saved === undefined ? "new Slopbot record"
+      : !reuse.unchanged(row.sourceId) ? "own change"
+      : dependsOn === undefined ? "missing dependency"
+      : related(dependsOn) ? "related changed" : "reused"
+    single.push(reason)
+    if (reason !== "reused") reread.add(row.sourceId)
+  }
+  const groups = new Map<string, string[]>()
+  for (const row of value.jointValueDecisions) {
+    const digest = fieldOf(row.decision, "latestDigest")
+    if (typeof digest === "string") groups.set(digest, [...groups.get(digest) ?? [], row.sourceId])
+  }
+  const joint: Reason[] = []
+  for (const [digest, members] of groups) {
+    const saved = legacy.get(digest)
+    const known = members.every((id) => fieldOf(joints.get(id), "latestDigest") === digest)
+    const reason: Reason = !known ? "new Slopbot record"
+      : members.some((id) => !reuse.unchanged(id)) ? "own change"
+      : saved === undefined ? "missing dependency"
+      : related(saved.dependsOn) ? "related changed" : "reused"
+    joint.push(reason)
+    if (reason !== "reused") for (const id of members) reread.add(id)
+  }
+  return `[slop.cash] value decisions: single ${tallied(single)}; joint groups ${tallied(joint)}; evidence needed for ${reread.size} pull requests`
+}
+
+export function sameRecordSummary({ same, blocked }: SameRecords) {
+  return `[slop.cash] pull requests read again with the base's record: ${same.size} keep their saved value decision; ${blocked.record} differ, ${blocked.dirty} are on the dirty list, ${blocked.log} have a logged event the record does not show, ${blocked.reference} have a new reference or shared commit`
+}

@@ -1,4 +1,4 @@
-// spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"
+// spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/valueRequests.md, "Merged pull requests are the first never-started requests of a run"
 import { type Statement, sql } from "@repo/platform/d1"
 import { type ValueSource, noValue } from "../../gen/slopbot__webhookDelivery.effect.vibe"
 
@@ -30,4 +30,11 @@ export function valueRequestInsert(deliveryId: string, value: ValueSource, at: s
   return sql`INSERT INTO slopbot_value_requests (delivery_id, installation_id, repository_id, owner, repo, pull_request_number, received_at)
     SELECT ${deliveryId}, ${value.installation}, ${value.repository}, ${value.owner}, ${value.repo}, ${value.pull}, ${at}
     WHERE NOT EXISTS (SELECT 1 FROM slopbot_value_requests WHERE delivery_id = ${deliveryId})`
+}
+
+export function mergedPullInsert(deliveryId: string): Statement {
+  return sql`INSERT OR IGNORE INTO slopbot_value_merged_pulls (repository_id, pull_request_number, delivery_id, received_at)
+    SELECT r.repository_id, r.pull_request_number, r.delivery_id, r.received_at FROM slopbot_value_requests r
+    WHERE r.delivery_id = ${deliveryId} AND NOT EXISTS (SELECT 1 FROM slopbot_value_requests o JOIN slopbot_value_processing p ON p.delivery_id = o.delivery_id
+      WHERE o.repository_id = r.repository_id AND o.pull_request_number = r.pull_request_number)`
 }

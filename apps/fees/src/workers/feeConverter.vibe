@@ -2,6 +2,7 @@
 import type { D1Database, ScheduledController } from "@repo/platform/bindings"
 import type { Address } from "@repo/platform/chain/evm"
 import { isoAt } from "@repo/platform/clock"
+import { JsonRpcSchedule } from "@repo/platform/chain/rpc"
 import { ConfigInvalid } from "@repo/platform/config"
 import { randomId, webCrypto } from "@repo/platform/crypto"
 import { d1, rows, sql } from "@repo/platform/d1"
@@ -56,6 +57,7 @@ import { evmFeeWallet } from "../signer/feeWallet.vibe"
 import type { EvmNetwork } from "../evm/abi.ts"
 import { solanaFeeWallet } from "../signer/solana.vibe"
 import { feeSolana } from "../solana/client.vibe"
+import { pacedSolana } from "../solana/schedule.vibe"
 import { type KeptSubmissionFee, keptFees } from "../submissionFee/income.vibe"
 
 import { errorText } from "../kernels/verified.vibe"
@@ -114,11 +116,9 @@ function buybackReceiver(config: FeeConfig) {
 effect function rewardTokens(network: EnabledNetwork) {
   const name = network.definition.name
   const escrows = JSON.stringify(network.definition.escrowNetworks)
-  const rewards = try rows(AssetRow, sql`SELECT DISTINCT json_extract(manifest, '$.rewardAsset.address') AS asset FROM projects WHERE json_extract(manifest, '$.rewardAsset.network') = ${name} AND json_extract(manifest, '$.rewardAsset.kind') IN ('token', 'native')`)
   const deployed = try rows(AssetRow, sql`SELECT DISTINCT json_extract(d.value, '$.asset') AS asset FROM projects, json_each('["$.escrow.deployments","$.securityBounty.settlement.deployments"]') AS scope, json_each(projects.manifest, scope.value) AS d WHERE json_extract(d.value, '$.network') IN (SELECT value FROM json_each(${escrows})) AND json_extract(d.value, '$.kind') IS NOT 'prize'`)
-  const bounties = try rows(AssetRow, sql`SELECT DISTINCT json_extract(manifest, '$.securityBounty.amount.asset.address') AS asset FROM projects WHERE json_extract(manifest, '$.securityBounty.amount.asset.network') = ${name}`)
   const direct = try rows(AssetRow, sql`SELECT DISTINCT json_extract(p.intent, '$.asset.address') AS asset FROM security_direct_payments p JOIN security_direct_payment_receipts r ON r.case_id = p.case_id WHERE json_extract(p.intent, '$.chain') = ${name} AND json_extract(p.intent, '$.feeBase') <> '0'`)
-  const assets = [...rewards, ...deployed, ...bounties, ...direct].map((row) => row.asset)
+  const assets = [...deployed, ...direct].map((row) => row.asset)
   return [...new Set(assets)].filter((asset): asset is string => typeof asset === "string")
 }
 
@@ -332,7 +332,10 @@ effect function solanaRun(run: Run, network: EnabledNetwork, facts: ReviewedFact
   const deployments = Layer.provideMerge(solanaVaultDeployments, wallet)
   const conversion = Layer.provideMerge(solanaConversionChain({ jupiter: run.jupiter, maxSlippageBps: run.converter.maxSlippageBps, limits }), deployments)
   const expiry = expiryOperators({ primary: url, recovery: run.endpoints.solanaRecovery, genesis: solanaGenesis })
-  return try Effect.provide(solanaClaimed(run, network, facts, input, awards), Layer.mergeAll(conversion, expiry))
+  const schedule = try pacedSolana(url)
+  provide JsonRpcSchedule = schedule {
+    return try Effect.provide(solanaClaimed(run, network, facts, input, awards), Layer.mergeAll(conversion, expiry))
+  }
 }
 
 function unreachable(operation: string) {

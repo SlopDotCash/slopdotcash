@@ -36,7 +36,9 @@ per-commit file listing stops with the limitation "file limit reached; Git
 evidence required" at 3,000 files. A repeated file path is incomplete too.
 The PR commit route stops at 250, so a larger PR is read through the
 immutable compare range, which must report the same total and contain
-every listed commit. A private PR that mentions this one is withheld, which
+every listed commit. GitHub lists at most 3,000 files of a PR, so a retained
+attribution of a PR that reports more is held as incomplete before any of its
+evidence is read. A private PR that mentions this one is withheld, which
 is a limitation. A mention in the discussion of a repository that GitHub
 confirms is private or does not exist is ignored: no registered project is
 private, so it can hold no work that counts here, and anyone can write one.

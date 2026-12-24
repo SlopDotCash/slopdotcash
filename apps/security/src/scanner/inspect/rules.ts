@@ -1,5 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { sha256Of } from "@repo/platform/git/bytes";
+import { templatePrefix } from "../../admission/result.ts";
 import type { ScanFinding, ScanSurface, ScanThreat } from "./model.ts";
 import { basename } from "./surfaces.ts";
 
@@ -12,6 +13,7 @@ interface Rule {
 }
 
 const INSTALL_HOOKS = ["preinstall", "install", "postinstall", "prepare", "prepublish"];
+const BUILD_COMMANDS = ["prebuild", "build", "postbuild", "pretest", "test", "posttest"];
 const COMPOSER_INSTALL_HOOKS = ["pre-install-cmd", "post-install-cmd", "pre-update-cmd", "post-update-cmd", "post-autoload-dump"];
 
 /** @throws {never} */
@@ -142,7 +144,7 @@ const RULES: Rule[] = [
   {
     threat: "prompt-injection",
     severity: "medium",
-    pattern: /[\u200b\u2060\u202a-\u202e\u2066-\u2069\u{E0000}-\u{E007F}]/u,
+    pattern: /[\u200b\u2060\u202a-\u202e\u2066-\u2069\u{E0000}-\u{E007F}]|[\u{E0100}-\u{E01EF}]/u,
     summary: "Hidden or reordered text in instructions",
     surfaces: ["agentInstructions"],
   },
@@ -180,6 +182,36 @@ const RULES: Rule[] = [
   },
 ];
 
+const REVIEWED_TEMPLATE_LINES: Readonly<Record<string, ReadonlyArray<string>>> = {
+  [`${templatePrefix}/skills/project-contributor-template/scripts/session-export.mjs`]: [
+    'import { spawnSync } from "node:child_process";',
+    '  const r = spawnSync("git", ["-C", repoRoot, ...args], {',
+    '  ".netrc",',
+    '  ".git-credentials",',
+    '  ".aws/credentials",',
+    '  ".config/gh/hosts.yml",',
+    '  ".docker/config.json",',
+    '  ".pypirc",',
+    '  ".kube/config",',
+    "    // Pieces, so inline comments, one-line JSON, YAML, .netrc and bare tokens",
+    "// secrets, so only values of credential keys are stored. .netrc and",
+    "// .git-credentials also give their logins.",
+    '  if (file === ".netrc") {',
+    '    if (file === ".git-credentials" || file === ".config/git/credentials") {',
+    '        for (const f of [".config/gh/hosts.yml", ".config/git/credentials"])',
+  ],
+};
+
+/** @throws {never} */
+export function withoutReviewedTemplateLines(path: string, text: string): string {
+  if (!Object.hasOwn(REVIEWED_TEMPLATE_LINES, path)) return text;
+  const reviewed = REVIEWED_TEMPLATE_LINES[path] ?? [];
+  return text
+    .split("\n")
+    .map((line) => (reviewed.includes(line) ? " ".repeat(line.length) : line))
+    .join("\n");
+}
+
 export const RULE_POLICY_SHA256 = sha256Of(
   JSON.stringify({
     schemaVersion: "slop-deterministic-rules-v1",
@@ -191,8 +223,11 @@ export const RULE_POLICY_SHA256 = sha256Of(
       "complete-gzip-stream-crc-and-members-derived-payload-and-header-v2",
     localInstallHelpers: "literal-shell-exec-wrapper-closure-substitution-branch-v3",
     sourceClassification: "all-acquired-text-unknown-bytes-incomplete-v1",
-    imageFormats: "png-jpeg-gif-webp-sfnt-woff-woff2-whole-structure-v2",
+    imageFormats: "png-jpeg-gif-webp-sfnt-woff-woff2-ico-icns-pdf-mp4-webm-whole-structure-v3",
+    matchReview: "every-occurrence-quoted-invisible-characters-escaped-v1",
+    personStartedScripts: "downloads-and-helpers-noted-v1",
     templateReview: "queued-canonical-template-deterministic-only-v1",
+    reviewedTemplateLines: REVIEWED_TEMPLATE_LINES,
     rules: RULES.map(({ pattern, ...rule }) => ({
       ...rule,
       pattern: { source: pattern.source, flags: pattern.flags },
@@ -475,6 +510,63 @@ export function checkText(
   return findings;
 }
 
+const QUOTE_CONTEXT = 600;
+const QUOTE_BYTES = 24 * 1024;
+const INVISIBLE = /[\p{Cf}\p{Co}\p{Variation_Selector}\u{115f}\u{1160}\u{3164}\u{ffa0}]|[^\P{Cc}\t\n]/gu;
+
+export interface QuotedMatch {
+  readonly category: ScanThreat;
+  readonly summary: string;
+  readonly text: string;
+}
+
+/** @throws {never} */
+export function visibleText(text: string): string {
+  return text.replace(INVISIBLE, (character) => `\\u{${(character.codePointAt(0) ?? 0).toString(16)}}`);
+}
+
+/** @throws {never} */
+export function quotedMatches(
+  path: string,
+  text: string,
+  surfaces: ReadonlyArray<ScanSurface>,
+  evidenceText = text,
+  origin: (index: number) => number = (index) => index,
+): QuotedMatch[] {
+  return RULES.flatMap((rule) => {
+    if (rule.surfaces && !rule.surfaces.some((surface) => surfaces.includes(surface))) return [];
+    const windows: { start: number; end: number; lines: number[] }[] = [];
+    for (const match of text.matchAll(new RegExp(rule.pattern.source, `g${rule.pattern.flags.replace("g", "")}`))) {
+      const from = origin(match.index);
+      const until = origin(match.index + match[0].length);
+      const start = Math.max(0, from - QUOTE_CONTEXT);
+      const end = Math.min(evidenceText.length, until + QUOTE_CONTEXT);
+      const line = lineOf(evidenceText, from);
+      const last = windows.at(-1);
+      if (last && start <= last.end && end - last.start <= QUOTE_BYTES / 4) {
+        last.end = Math.max(last.end, end);
+        if (last.lines.at(-1) !== line) last.lines.push(line);
+      } else windows.push({ start, end, lines: [line] });
+    }
+    const parts: { lines: number[]; text: string }[][] = [];
+    let size = 0;
+    for (const { start, end, lines } of windows) {
+      const quoted = visibleText(evidenceText.slice(start, end));
+      if (parts.length === 0 || size + quoted.length > QUOTE_BYTES) {
+        parts.push([]);
+        size = 0;
+      }
+      size += quoted.length;
+      parts.at(-1)?.push({ lines, text: quoted });
+    }
+    return parts.map((quotes, index) => ({
+      category: rule.threat,
+      summary: rule.summary,
+      text: JSON.stringify({ rule: rule.summary, threat: rule.threat, path, ...(parts.length > 1 ? { part: `${index + 1} of ${parts.length}` } : {}), quotes }),
+    }));
+  });
+}
+
 /** @throws {never} */
 export function installHookCommands(path: string, text: string): string[] {
   const name = basename(path);
@@ -484,11 +576,20 @@ export function installHookCommands(path: string, text: string): string[] {
       : name === "composer.json"
         ? COMPOSER_INSTALL_HOOKS
         : null;
-  if (hooks === null) return [];
+  return hooks === null ? [] : scriptCommands(text, hooks);
+}
+
+/** @throws {never} */
+export function buildCommands(path: string, text: string): string[] {
+  return basename(path) === "package.json" ? scriptCommands(text, BUILD_COMMANDS) : [];
+}
+
+/** @throws {never} */
+function scriptCommands(text: string, names: ReadonlyArray<string>): string[] {
   try {
     const scripts = (JSON.parse(text) as { scripts?: Record<string, unknown> })
       .scripts;
-    return hooks.flatMap((hook) => {
+    return names.flatMap((hook) => {
       const value = scripts?.[hook];
       if (typeof value === "string") return [value];
       return Array.isArray(value)

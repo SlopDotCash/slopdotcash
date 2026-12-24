@@ -1,0 +1,114 @@
+// spec/points/tangledAwards.md, "An award carries the size Slopbot gave the merge, from 1 to 8 Points"
+import { isoAt } from "@repo/platform/clock"
+import { gitBytes, runGit } from "@repo/platform/git"
+import type { TangledChange, TangledChangeCommit, TangledChangeFile } from "../client/tangledChange.vibe"
+import { CloneRefused, type Landing } from "./merged.vibe"
+import type { CompletedTicket, TangledCopy } from "./read.vibe"
+
+const commitId = /^[0-9a-f]{40}$/u
+const outputLimitBytes = 32 * 1024 * 1024
+const gitSeconds = 120
+const maximumFiles = 300
+const maximumCommits = 100
+const maximumPatchCharacters = 400_000
+const maximumPolicyCharacters = 64_000
+const maximumBodyCharacters = 20_000
+
+effect function text(clone: string, args: ReadonlyArray<string>) {
+  const bytes = try gitBytes({ args: ["-C", clone, ...args], limit: outputLimitBytes, seconds: gitSeconds }, `git ${args[0] ?? ""} failed in ${clone}`)
+  return new TextDecoder().decode(bytes)
+}
+
+effect function baseOf(clone: string, head: string, landing: Landing) {
+  if (landing.parent === undefined) throw new CloneRefused({ message: `${landing.commit} has no parent to compare with` })
+  if (landing.commit === head) return landing.parent
+  const base = (try text(clone, ["merge-base", landing.parent, head])).trim()
+  if (!commitId.test(base)) throw new CloneRefused({ message: `${head} shares no history with ${landing.parent}` })
+  return base
+}
+
+const statuses: Readonly<Record<string, string>> = { A: "added", C: "copied", D: "removed", M: "modified", R: "renamed", T: "changed" }
+
+interface Named { readonly status: string; readonly paths: ReadonlyArray<string> }
+
+function namedFiles(listing: string) {
+  const fields = listing.split("\0")
+  const files: Named[] = []
+  for (let index = 0; index + 1 < fields.length;) {
+    const letter = (fields[index] ?? "").slice(0, 1)
+    const count = letter === "R" || letter === "C" ? 2 : 1
+    files.push({ status: statuses[letter] ?? "changed", paths: fields.slice(index + 1, index + 1 + count) })
+    index += 1 + count
+  }
+  return files
+}
+
+function hunks(diff: string) {
+  const start = diff.indexOf("\n@@ ")
+  return start < 0 ? undefined : diff.slice(start + 1)
+}
+
+function counted(patch: string | undefined, sign: "+" | "-") {
+  return patch === undefined ? 0 : patch.split("\n").filter((line) => line.startsWith(sign)).length
+}
+
+effect function commitsOf(clone: string, base: string, head: string) {
+  const listing = try text(clone, ["log", "-z", "--reverse", `--max-count=${maximumCommits}`, "--format=%H%x1f%P%x1f%ct%x1f%B", `${base}..${head}`])
+  const commits: TangledChangeCommit[] = []
+  for (const entry of listing.split("\0").filter((value) => value !== "")) {
+    const [sha = "", parents = "", seconds = "", message = ""] = entry.split("\u001f")
+    commits.push({ sha, parents: parents.split(" ").filter((parent) => parent !== ""), at: try isoAt(Number(seconds) * 1000), message: message.trim().slice(0, 4000) })
+  }
+  return commits
+}
+
+effect function policyOf(clone: string, base: string) {
+  const answer = try runGit({ args: ["-C", clone, "show", `${base}:CONTRIBUTING.md`], limit: outputLimitBytes, seconds: gitSeconds }, `git show failed in ${clone}`)
+  return answer.status === 0 ? new TextDecoder().decode(answer.stdout).slice(0, maximumPolicyCharacters) : ""
+}
+
+export effect function changeOf(copy: TangledCopy, clone: string, ticket: CompletedTicket, head: string, landing: Landing) {
+  const base = try baseOf(clone, head, landing)
+  const diff = ["--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", base, head]
+  const named = namedFiles(try text(clone, ["diff", "--name-status", "-z", ...diff]))
+  const files: TangledChangeFile[] = []
+  const limitations: string[] = []
+  let characters = 0
+  let omitted = 0
+  for (const file of named.slice(0, maximumFiles)) {
+    const path = file.paths.at(-1) ?? ""
+    const patch = hunks(try text(clone, ["--literal-pathspecs", "diff", ...diff, "--", ...file.paths]))
+    const kept = patch !== undefined && characters + patch.length <= maximumPatchCharacters
+    if (kept) characters += patch.length
+    else if (patch !== undefined) omitted += 1
+    files.push({
+      path,
+      ...(file.paths.length > 1 ? { previousPath: file.paths[0] ?? "" } : {}),
+      status: file.status,
+      additions: counted(patch, "+"),
+      deletions: counted(patch, "-"),
+      ...(kept ? { patch } : {}),
+    })
+  }
+  if (named.length > maximumFiles) limitations.push(`${named.length - maximumFiles} changed files are not listed.`)
+  if (omitted > 0) limitations.push(`The patch text of ${omitted} changed files is left out because the change is too large to supply whole.`)
+  if (landing.commit === head) limitations.push("The branch was fast-forwarded, so only the last commit is certain to be this pull request's own work and only it is supplied.")
+  return {
+    ticket: ticket.ticket,
+    uri: `at://${copy.repoDid}/org.tangled.track.ticket/${ticket.ticket}`,
+    url: `${copy.pages}/${ticket.ticket}`,
+    repository: copy.repository,
+    title: ticket.title,
+    body: ticket.body.slice(0, maximumBodyCharacters),
+    author: ticket.author,
+    branch: ticket.branch,
+    base,
+    head,
+    merge: landing.commit,
+    mergedAt: landing.at,
+    policy: try policyOf(clone, base),
+    files,
+    commits: try commitsOf(clone, base, head),
+    limitations,
+  } satisfies TangledChange
+}

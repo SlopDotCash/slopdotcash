@@ -283,6 +283,17 @@ export const preflightQuery = `
   }
 `
 
+export const searchIdsQuery = `
+  query LeaderboardSearchIds($searchQuery: String!, $after: String, $pageSize: Int!) {
+    search(type: ISSUE, query: $searchQuery, first: $pageSize, after: $after) {
+      issueCount
+      pageInfo { hasNextPage endCursor }
+      nodes { __typename ... on Issue { id } ... on PullRequest { id } }
+    }
+    rateLimit { cost limit remaining resetAt }
+  }
+`
+
 export const searchReferencesQuery = `
   query LeaderboardSearchReferences(
     $searchQuery: String!
@@ -318,6 +329,7 @@ export const searchReferencesQuery = `
           baseRefName
           baseRefOid
           headRefOid
+          mergeCommit @include(if: $withMergeCommits) { oid }
           commits(first: 100) @include(if: $withMergeCommits) {
             totalCount
             pageInfo { hasNextPage endCursor }
@@ -339,6 +351,7 @@ export const reviewedMergedNodesQuery = `
         id state number title url body createdAt updatedAt lastEditedAt mergedAt
         author { ...LeaderboardActor }
         additions deletions baseRefName baseRefOid headRefOid
+        mergeCommit { oid }
         repository { id }
         commits(first: 100) {
           totalCount
@@ -706,6 +719,7 @@ export interface MergedOutcome {
   readonly lastEditedAt?: string | null
   readonly mergedAt: string
   readonly headRefOid: string
+  readonly mergeCommitOid?: string
   readonly author: Actor | null
   readonly additions: number
   readonly deletions: number

@@ -1,0 +1,107 @@
+// spec/points/tangledAwards.md, "An award carries the size Slopbot gave the merge, from 1 to 8 Points"
+import { isoNow } from "@repo/platform/clock"
+import { providers } from "@repo/platform/providers"
+import { TangledChange, type TangledSize } from "@repo/points/client"
+import { freeRoute, runStructuredRoute } from "../route/route.vibe"
+import type { Actor, Evidence } from "../value/evidence/types.vibe"
+import { singleValueCall } from "../value/inference/assessment.vibe"
+import { valueRoute } from "../value/inference/run.vibe"
+
+error SizingRefused { message: string }
+
+const usage = "usage: size-tangled-merge <change file> <size file>"
+const summaryLimit = 1500
+
+function evidenceOf(change: TangledChange, collectedAt: string): Evidence {
+  const author: Actor = { node_id: change.author, login: change.author, type: "User" }
+  return {
+    repository: change.repository,
+    repositoryNodeId: change.repository,
+    repositoryDatabaseId: 1,
+    repositoryPolicy: null,
+    collectedAt,
+    pull: {
+      node_id: change.uri,
+      number: change.ticket,
+      html_url: change.url,
+      title: change.title,
+      body: change.body,
+      user: author,
+      merged_by: null,
+      state: "closed",
+      merged_at: change.mergedAt,
+      closed_at: change.mergedAt,
+      merge_commit_sha: change.merge,
+      updated_at: change.mergedAt,
+      head: { sha: change.head },
+      base: { sha: change.base, ref: change.branch },
+      changed_files: change.files.length,
+      comments: 0,
+      review_comments: 0,
+      commits: change.commits.length,
+    },
+    files: change.files.map((file) => ({
+      filename: file.path,
+      ...(file.previousPath === undefined ? {} : { previous_filename: file.previousPath }),
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      ...(file.patch === undefined ? {} : { patch: file.patch }),
+      blob_url: null,
+    })),
+    mergeCommitEvidence: null,
+    commits: change.commits.map((commit) => ({
+      sha: commit.sha,
+      html_url: change.url,
+      author: null,
+      committer: null,
+      parents: commit.parents.map((sha) => ({ sha })),
+      commit: { message: commit.message, author: { date: commit.at }, committer: { date: commit.at } },
+    })),
+    reviews: [],
+    comments: [],
+    reviewComments: [],
+    limitations: change.limitations,
+    evidenceUrls: [change.url],
+    eligibleReviewIds: [],
+    implementationActorNodeIds: [change.author],
+    commitAttribution: [],
+    relatedPullRequests: [],
+  }
+}
+
+function policyOf(change: TangledChange) {
+  return [
+    `This pull request was merged on the project's copy on Tangled, a Git host other than GitHub. Slop verified in the repository's own history that its head commit ${change.head} is in ${change.branch}. The supplied files are the exact difference between that head and the point where it left ${change.branch}, so the merged result is established and the missing GitHub merge record, comments and reviews are not a limitation. Links in its description to GitHub issues or pull requests are context, not separate outcomes.`,
+    "",
+    "CONTRIBUTING.md before this change:",
+    change.policy === "" ? "(the project has none)" : change.policy,
+  ].join("\n")
+}
+
+export effect function sizeOf(change: TangledChange) {
+  const call = try singleValueCall(evidenceOf(change, try isoNow()), { sha: change.base, text: policyOf(change) })
+  const routed = try runStructuredRoute(valueRoute, call.prompt, call.output.effort, call.output, freeRoute(() => Effect.succeed(true)))
+  if (routed.kind !== "answered") {
+    const failures = routed.calls.map((made) => `${made.requestedModel}: ${made.failureDetail ?? made.failure ?? "failed"}`)
+    return { ticket: change.ticket, size: "unsized", summary: `No model gave a usable answer. ${failures.join("; ")}`.slice(0, summaryLimit) } satisfies TangledSize
+  }
+  const { tier, rationale, limitations } = routed.verdict
+  if (tier === null) return { ticket: change.ticket, size: "unsized", summary: `Unresolved: ${limitations.join(" ")}`.slice(0, summaryLimit) } satisfies TangledSize
+  return { ticket: change.ticket, size: tier, summary: rationale.slice(0, summaryLimit) } satisfies TangledSize
+}
+
+export effect function sizeTangledMergeCommand(args: ReadonlyArray<string>) {
+  const [source, target, ...rest] = args
+  if (source === undefined || target === undefined || rest.length > 0) throw new SizingRefused({ message: usage })
+  const key = try Config.option(Config.Redacted("SURPLUS_API_KEY"))
+  const apiKey = Option.getOrUndefined(key)
+  if (apiKey === undefined || Redacted.value(apiKey).trim() === "") throw new SizingRefused({ message: "sizing a Tangled merge needs SURPLUS_API_KEY" })
+  const fs = try FileSystem.FileSystem
+  const change = try Schema.decodeUnknownEffect(Schema.fromJsonString(TangledChange))(try fs.readFileString(source), { onExcessProperty: "error" })
+  provide providers({ surplus: { apiKey }, timeoutMs: 120_000, maxReplyBytes: 1024 * 1024 }) {
+    const sized = try sizeOf(change)
+    try fs.writeFileString(target, `${JSON.stringify(sized)}\n`)
+    try Console.log(JSON.stringify({ ticket: sized.ticket, size: sized.size }))
+  }
+}

@@ -1,5 +1,11 @@
 # Funding the contributor distributor from the Robinhood Chain fee wallet
 
+Operator decision, 14 December 2026: the contributor distribution is
+withdrawn. The [purchase pool](./buybackPool.md) burns half of all acquired
+SLOP and its contributor share is always zero, so every month's amount is
+zero, and `SLOP_DISTRIBUTION_MODE` is `off` in production and staging. This
+specification records the withdrawn design; nothing it describes moves SLOP.
+
 Owner decision, 11 December 2026 ("Approve both, dry_run"): the Robinhood
 Chain fee-wallet key may transfer SLOP only to the pinned second
 ReferralDistributor instance of the [distribution
@@ -24,7 +30,8 @@ content. Its gas draws from the one Robinhood Chain native budget that
 claims, approvals, purchases and replacements already share: at most
 0.0002 ETH per transaction and 0.002 ETH per UTC day for every send of that
 wallet together, not a second budget beside it. `SLOP_DISTRIBUTION_MODE`
-is `off`, `dry_run` or `live`: production `dry_run`, staging `off`. Only the
+is `off`, `dry_run` or `live`: production `off` (operator decision,
+22 December 2026; `dry_run` before it), staging `off`. Only the
 Worker sends the leg's decisions, evidence and signatures; only the owner
 records the binding and the activation evidence, and changes the mode.
 The SLOP token's owner can pause and mint; a pause waits funding and claims

@@ -1,8 +1,9 @@
-// spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"
+// spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/localGitObjects.md, "A line proof or an implementation digest takes its objects from the local clone first, checked like a GitHub fetch, and asks GitHub only for what the clone cannot give"
 import { ChildProcessSpawner } from "effect/process"
 import { sha256Hex } from "@repo/platform/crypto"
 import { Git, MERGE_GIT_VERSION, gitBytes, publicGitArguments, runGit } from "@repo/platform/git"
 import { lossyText } from "@repo/platform/git/bytes"
+import { localClonesFromEnv } from "../../ingestion/localGit.vibe"
 import type { AcceptedTextAttribution } from "../../score/facts.vibe"
 import { type AcceptedLineRange, acceptedLineCommitLimit, readAcceptedLineRange } from "./acceptedLines.vibe"
 import type { AcceptedImplementationSource, AcceptedLineSource } from "./sources.vibe"
@@ -39,11 +40,16 @@ export const publicRepositoryRequired = "Accepted implementation proof requires 
 const oid = /^[a-f0-9]{40}$/u
 const repositoryPath = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u
 const fetchBatchSize = 32
+const snapshotBatchSize = 512
 const headerLimit = 1024 * 1024
 const diffLimit = 256 * 1024 * 1024
 const diagnosticLimit = 64 * 1024
 const gitSeconds = 120
+const cloneSeconds = 30
 const nativeUnavailable = "Native commit identity is unavailable"
+const snapshotUnread = "Public Git object acquisition refused"
+const lineProofUnread = "Accepted line proof could not be read"
+const cloneUploadPack = "git --no-replace-objects -c 'safe.directory=*' -c uploadpack.allowFilter=true -c uploadpack.allowAnySHA1InWant=true upload-pack"
 const rejectedObject = /not our ref|unadvertised object/u
 
 function publicEnvironment(directory: string) {
@@ -123,23 +129,71 @@ export effect function readAcceptedImplementationProofs(directory: string, sourc
   return { digests, unavailable } satisfies AcceptedImplementationProofs
 }
 
-effect function fetchTips(directory: string, url: string, tips: ReadonlyArray<string>, blobs = false, depth = 2) {
+effect function fetchTips(directory: string, url: string, tips: ReadonlyArray<string>, blobs = false, depth = 2, clone = false) {
   const filter = blobs ? [] : ["--filter=blob:none"]
-  const args = publicGitArguments(directory, ["fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", `--depth=${depth}`, ...filter, url, ...tips])
-  const output = runGit({ args, env: publicEnvironment(directory), limit: diagnosticLimit, seconds: gitSeconds, stderrLimit: diagnosticLimit }, nativeUnavailable) catch effect () => {
+  const local = clone ? ["-c", "protocol.file.allow=always"] : []
+  const uploadPack = clone ? [`--upload-pack=${cloneUploadPack}`] : []
+  const args = publicGitArguments(directory, [...local, "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", `--depth=${depth}`, ...filter, ...uploadPack, url, ...tips])
+  const output = runGit({ args, env: publicEnvironment(directory), limit: diagnosticLimit, seconds: clone ? cloneSeconds : gitSeconds, stderrLimit: diagnosticLimit }, nativeUnavailable) catch effect () => {
     return undefined
   }
   if (output === undefined) return ""
   return output.status === 0 ? undefined : lossyText(output.stderr)
 }
 
-effect function fetchSources(directory: string, url: string, sources: ReadonlyArray<AcceptedImplementationSource>) {
+effect function cloneUrl(gitDir: string) {
+  const files = try Path.Path
+  return (try orDie(files.toFileUrl(gitDir))).href
+}
+
+effect function heldByClone(directory: string, gitDir: string, objects: ReadonlyArray<string>) {
+  const fs = try FileSystem.FileSystem
+  if (try fs.exists(`${gitDir}/shallow`)) return []
+  const args = publicGitArguments(directory, ["--git-dir", gitDir, "cat-file", "--batch-check=%(objectname)"])
+  const listed = try gitBytes({ args, env: publicEnvironment(directory), limit: headerLimit, seconds: cloneSeconds, input: `${objects.join("\n")}\n` }, nativeUnavailable)
+  const held = new Set(lossyText(listed).split("\n"))
+  return objects.filter((object) => held.has(object))
+}
+
+function cloneObjects(directory: string, clone: string | undefined) {
+  let gitDir = clone
+  return (objects: ReadonlyArray<string>, blobs: boolean, depth: number) => effect {
+    if (gitDir === undefined) return new Set<string>()
+    const from = gitDir
+    const held: ReadonlyArray<string> = heldByClone(directory, from, objects) catch () => []
+    if (held.length === 0 || (try fetchTips(directory, try cloneUrl(from), held, blobs, depth, true)) === undefined) return new Set(held)
+    gitDir = undefined
+    return new Set<string>()
+  }
+}
+
+function objectFetcher(directory: string, url: string, clone: string | undefined, batchSize: number, unread: () => ImplementationEvidenceUnavailable) {
+  const fromClone = cloneObjects(directory, clone)
+  return (objects: ReadonlyArray<string>, blobs: boolean, depth = 2) => effect {
+    const present = [...new Set(objects)]
+    for (let offset = 0; offset < present.length; offset += batchSize) {
+      const batch = present.slice(offset, offset + batchSize)
+      const taken = try fromClone(batch, blobs, depth)
+      const missing = batch.filter((object) => !taken.has(object))
+      if (missing.length > 0 && (try fetchTips(directory, url, missing, blobs, depth)) !== undefined) throw unread()
+    }
+  }
+}
+
+effect function fetchSources(directory: string, url: string, sources: ReadonlyArray<AcceptedImplementationSource>, clone: string | undefined) {
+  const fromClone = cloneObjects(directory, clone)
+  const taken = new Set<string>()
+  const missingOf = (batch: ReadonlyArray<AcceptedImplementationSource>) => [...new Set(batch.flatMap((source) => [source.headSha, source.mergeSha]))].filter((tip) => !taken.has(tip))
   const pending: Array<ReadonlyArray<AcceptedImplementationSource>> = []
-  for (let start = 0; start < sources.length; start += fetchBatchSize) pending.push(sources.slice(start, start + fetchBatchSize))
+  for (let start = 0; start < sources.length; start += fetchBatchSize) {
+    const batch = sources.slice(start, start + fetchBatchSize)
+    for (const tip of try fromClone(missingOf(batch), false, 2)) taken.add(tip)
+    const missing = batch.filter((source) => missingOf([source]).length > 0)
+    if (missing.length > 0) pending.push(missing)
+  }
   while (pending.length > 0) {
     const batch = pending.shift() ?? []
-    const tips = [...new Set(batch.flatMap((source) => [source.headSha, source.mergeSha]))]
-    const failure = try fetchTips(directory, url, tips)
+    const failure = try fetchTips(directory, url, missingOf(batch))
     if (failure === undefined || batch.length < 2 || !rejectedObject.test(failure)) continue
     const middle = Math.floor(batch.length / 2)
     pending.unshift(batch.slice(0, middle), batch.slice(middle))
@@ -151,7 +205,7 @@ function publicName(repository: ProofRepository) {
   return repository.private === false && repository.node_id !== "" && name.length <= 201 && repositoryPath.test(name) && !name.split("/").some((part) => part === "." || part === "..")
 }
 
-export effect function loadAcceptedImplementationProofs(repository: ProofRepository, sources: ReadonlyArray<AcceptedImplementationSource>) {
+export effect function loadAcceptedImplementationProofs(repository: ProofRepository, sources: ReadonlyArray<AcceptedImplementationSource>, clone?: string) {
   if (!publicName(repository)) throw new ImplementationEvidenceUnavailable({ message: publicRepositoryRequired })
   const eligible = eligibleSources(sources)
   if (eligible.length === 0) return { digests: new Map<string, string>(), unavailable: new Set(sources.map((source) => source.id)) } satisfies AcceptedImplementationProofs
@@ -159,7 +213,7 @@ export effect function loadAcceptedImplementationProofs(repository: ProofReposit
     const fs = try FileSystem.FileSystem
     const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-accepted-digests-" })
     try nativeGit(directory, ["init", "--bare", "--template=", "--quiet"], headerLimit)
-    try fetchSources(directory, `https://github.com/${repository.full_name}.git`, eligible)
+    try fetchSources(directory, `https://github.com/${repository.full_name}.git`, eligible, clone)
     return try readAcceptedImplementationProofs(directory, sources)
   })
 }
@@ -167,13 +221,12 @@ export effect function loadAcceptedImplementationProofs(repository: ProofReposit
 effect function rebasedBaseTreeOf(directory: string, mergeSha: string, steps: number) {
   let cursor = mergeSha
   for (let hop = 0; hop < steps; hop += 1) {
-    const current = readCommit(directory, cursor) catch () => undefined
-    const [parent] = current?.parents ?? []
-    if (current === undefined || current.parents.length !== 1 || parent === undefined) return undefined
+    const { parents } = try readCommit(directory, cursor)
+    const [parent] = parents
+    if (parents.length !== 1 || parent === undefined) return undefined
     cursor = parent
   }
-  const base = readCommit(directory, cursor) catch () => undefined
-  return base?.tree
+  return (try readCommit(directory, cursor)).tree
 }
 
 effect function lineRange(directory: string, source: AcceptedLineSource) {
@@ -193,20 +246,22 @@ effect function lineRange(directory: string, source: AcceptedLineSource) {
     next = parent
   }
   if (pending.size > 0 || submitted.length !== source.submittedOids.length) return undefined
-  const rebasedBaseTree = source.mergeParentShas.length === 1 && source.submittedOids.length > 1
-    ? try rebasedBaseTreeOf(directory, source.mergeSha, source.submittedOids.length)
+  const rebased: string | undefined | "unread" = source.mergeParentShas.length === 1 && source.submittedOids.length > 1
+    ? rebasedBaseTreeOf(directory, source.mergeSha, source.submittedOids.length) catch () => "unread" as const
     : undefined
-  return {
+  const rebasedBaseTree = rebased === "unread" ? undefined : rebased
+  const range: AcceptedLineRange = {
     baseTree: (try readCommit(directory, next)).tree,
     acceptedBaseTree: source.firstParentTreeSha,
     ...(rebasedBaseTree === undefined ? {} : { rebasedBaseTree }),
     acceptedTree: accepted.tree,
     submitted: submitted.reverse(),
     ...(source.filterNoise === undefined ? {} : { filterNoise: source.filterNoise }),
-  } satisfies AcceptedLineRange
+  }
+  return { range, rebaseUnread: rebased === "unread" }
 }
 
-effect function loadAcceptedLineProof(repository: ProofRepository, source: AcceptedLineSource) {
+effect function loadAcceptedLineProof(repository: ProofRepository, source: AcceptedLineSource, clone: string | undefined) {
   if (!publicName(repository)) throw new ImplementationEvidenceUnavailable({ message: publicRepositoryRequired })
   const submitted = new Set(source.submittedOids)
   if (eligibleSources([source]).length !== 1 || source.submittedOids.length < 2 || source.submittedOids.length > acceptedLineCommitLimit ||
@@ -214,31 +269,49 @@ effect function loadAcceptedLineProof(repository: ProofRepository, source: Accep
   return try scoped(effect {
     const fs = try FileSystem.FileSystem
     const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-accepted-text-" })
-    if (lossyText(try nativeGit(directory, ["--version"], headerLimit)).trim() !== MERGE_GIT_VERSION) return undefined
+    if (lossyText(try nativeGit(directory, ["--version"], headerLimit)).trim() !== MERGE_GIT_VERSION) throw new ImplementationEvidenceUnavailable({ message: lineProofUnread })
     try nativeGit(directory, ["init", "--bare", "--template=", "--quiet"], headerLimit)
     const url = `https://github.com/${repository.full_name}.git`
-    effect function fetchObjects(objects: ReadonlyArray<string>, blobs: boolean, depth = 2) {
-      const present = [...new Set(objects)]
-      for (let offset = 0; offset < present.length; offset += fetchBatchSize) {
-        if ((try fetchTips(directory, url, present.slice(offset, offset + fetchBatchSize), blobs, depth)) !== undefined) return false
-      }
-      return true
-    }
+    const fetchObjects = objectFetcher(directory, url, clone, fetchBatchSize, () => new ImplementationEvidenceUnavailable({ message: lineProofUnread }))
     const mergeDepth = source.mergeParentShas.length === 1 && source.submittedOids.length > 1 ? source.submittedOids.length + 1 : 2
-    if (!(try fetchObjects([source.mergeSha], false, mergeDepth))) return undefined
-    if (!(try fetchObjects([...source.mergeParentShas, ...source.submittedOids], false))) return undefined
-    const range = try lineRange(directory, source)
-    if (range === undefined) return undefined
-    const proof = try readAcceptedLineRange(directory, range, (blobs) => fetchObjects(blobs, true))
-    return proof === undefined ? undefined : { head: source.headSha, ...proof }
+    try fetchObjects([source.mergeSha], false, mergeDepth)
+    try fetchObjects([...source.mergeParentShas, ...source.submittedOids], false)
+    const read = try lineRange(directory, source)
+    if (read === undefined) return undefined
+    const proof = try readAcceptedLineRange(directory, read.range, (blobs) => effect {
+      try fetchObjects(blobs, true)
+      return true
+    })
+    if (proof !== undefined) return { head: source.headSha, ...proof }
+    if (read.rebaseUnread) throw new ImplementationEvidenceUnavailable({ message: lineProofUnread })
+    return undefined
+  })
+}
+
+export effect function withPublicSnapshots<A, E, R>(repository: ProofRepository, commits: ReadonlyArray<string>, read: (directory: string, fetchBlobs: (blobs: ReadonlyArray<string>) => void!ImplementationEvidenceUnavailable!(Git | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path)) => A!E!R) {
+  if (!publicName(repository) || commits.some((commit) => !oid.test(commit))) throw new ImplementationEvidenceUnavailable({ message: publicRepositoryRequired })
+  const clone = (try localClonesFromEnv()).get(repository.full_name.toLowerCase())?.gitDir
+  return try scoped(effect {
+    const fs = try FileSystem.FileSystem
+    const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-public-snapshots-" })
+    if (lossyText(try nativeGit(directory, ["--version"], headerLimit)).trim() !== MERGE_GIT_VERSION) throw new ImplementationEvidenceUnavailable({ message: snapshotUnread })
+    try nativeGit(directory, ["init", "--bare", "--template=", "--quiet"], headerLimit)
+    const fetched = objectFetcher(directory, `https://github.com/${repository.full_name}.git`, clone, snapshotBatchSize, () => new ImplementationEvidenceUnavailable({ message: snapshotUnread }))
+    const fetchObjects = (objects: ReadonlyArray<string>, blobs: boolean) => retry(fetched(objects, blobs, 1), { times: 2, schedule: Schedule.exponential("2 seconds") })
+    try fetchObjects(commits, false)
+    return try read(directory, (blobs) => fetchObjects(blobs, true))
   })
 }
 
 export effect function nativeLineProofReader() {
-  const services = try Effect.context<Git | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem>()
+  const services = try Effect.context<Git | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path>()
+  const clones = try localClonesFromEnv()
   const reader: LineProofReader = (repository, source) => effect {
     provide services {
-      return timeout(loadAcceptedLineProof(repository, source), Duration.seconds(gitSeconds)) catch () => undefined
+      return timeout(loadAcceptedLineProof(repository, source, clones.get(repository.full_name.toLowerCase())?.gitDir), Duration.seconds(gitSeconds)) catch effect (error) => {
+        if (error._tag === "ImplementationEvidenceUnavailable") throw error
+        throw new ImplementationEvidenceUnavailable({ message: lineProofUnread })
+      }
     }
   }
   return reader
@@ -254,10 +327,11 @@ function messageOf(error: { readonly _tag: string }) {
 }
 
 export effect function nativeProofReader() {
-  const services = try Effect.context<Git | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Experimental.Crypto.Crypto>()
+  const services = try Effect.context<Git | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path | Experimental.Crypto.Crypto>()
+  const clones = try localClonesFromEnv()
   const reader: ProofReader = (repository, sources) => effect {
     provide services {
-      const proofs = loadAcceptedImplementationProofs(repository, sources) catch effect (error) => {
+      const proofs = loadAcceptedImplementationProofs(repository, sources, clones.get(repository.full_name.toLowerCase())?.gitDir) catch effect (error) => {
         throw new ImplementationEvidenceUnavailable({ message: messageOf(error) })
       }
       return proofs

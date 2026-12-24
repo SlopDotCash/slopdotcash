@@ -1,0 +1,178 @@
+# Card pages
+
+Operator decision, 23 December 2026: the site carries what a contributor and
+a maintainer do with the [card gate](./cardGate.md). `/slopbot/card/<owner>/<repo>/<number>`
+is where Slopbot's comment sends a contributor, Settings holds their saved card
+and past charges, and `/slopbot/setup` is where a maintainer turns the gate on.
+The site holds no payment key. It reaches the [card service](../cards/charges.md)
+through the service binding `SLOP_CARDS`, and Slopbot through the binding it
+already had.
+
+`/slopbot/terms` holds the terms a contributor accepts. It names Rowoon Inc. as
+the provider, under license from Slop Cash, and shows the version that is
+recorded with a consent. It says what is charged and when nothing is, the
+notice, the refunds, the limits, and what a failed charge, a removed card or a
+dispute does to an account, as the gate and the card service do them. It also says
+that card income is not part of the SLOP buyback. `/privacy` names Stripe and
+Rowoon Inc. and lists every record the two services keep about a person, and why.
+Any change to what is charged or kept changes these two pages with it.
+
+## Story: Save a card, see what it paid, and run the gate from the site
+
+> As a contributor I want to know the rule before I save a card, and to see,
+> remove or get back what it paid. As a maintainer I want to turn the gate on,
+> name people I trust and let someone off without learning a command.
+
+### The site passes on only the signed-in member's own ID, and is plainly not on without the card service
+
+Every private route takes the member from their own GitHub session and sends
+the service that member's permanent ID, never one the browser names. A write
+also has to come from this site. When the binding is missing or the service
+says it is off, a read answers `on: false`, a write is refused as not on, and
+nothing is stored. The release adds the binding only when it published the card
+service in the same run, so a site without one stays as it was.
+
+Stripe's notices reach the service through one public address,
+`/api/v1/slopbot-cards/stripe`. It has no session and no origin to check, so
+the site only bounds it at 256 KiB and passes on the exact bytes and the
+signature header. The service alone decides whether they count, and its status
+is the answer, so Stripe tries again after a failure.
+
+```quint
+import cardGate as G from "./cardGate"
+import charges as C from "../cards/charges"
+type SiteCards = CardsNotOn | CardsOn
+pure def siteCards(bound: bool, mode: G::CardMode): SiteCards =
+  if (bound and mode != G::CardOff) CardsOn else CardsNotOn
+pure def lawNothingIsOnWithoutTheService(mode: G::CardMode): bool = siteCards(false, mode) == CardsNotOn
+pure def lawOffIsNotOn(bound: bool): bool = siteCards(bound, G::CardOff) == CardsNotOn
+```
+
+### The card page sends only the author of a standing ask to Stripe, and says what the service knows now
+
+The page shows the pull request, the $2 rule, the three days' notice, who bills
+it, and that saving a card also brings back the person's other pull requests
+closed for want of one. The page and the box that agrees to it both link the
+terms. The box starts empty, and the version of the words shown goes with the
+request. The address that comes back from
+Stripe proves nothing: the page asks the service again, says a card is saved
+only when the service holds one, and otherwise offers another look or another
+try. Someone else's pull request, a decided one and one nobody asked about all
+read the same.
+
+An account whose charge failed or that disputed one cannot save another card
+until Slop Cash clears it by hand.
+
+```quint
+type SavingTry = NeverTried | TryOpen | TrySaved | TryRefused | TryWithdrawn
+type CardPage = PageNotOn | PageNotAsked | PageHeld | PageSaved | PageStillChecking | PageTermsMoved | PageTooMany
+  | PageCardRefused | PageAgree
+type CardPageFacts = { start: C::StartAnswer, saved: bool, held: bool, lastTry: SavingTry, returned: bool, sameTerms: bool }
+pure def cardPage(facts: CardPageFacts): CardPage =
+  if (facts.start == C::CardsOff) PageNotOn
+  else if (facts.start == C::NotAsked) PageNotAsked
+  else if (facts.held or facts.start == C::PersonBlocked) PageHeld
+  else if (facts.saved) PageSaved
+  else if (facts.returned and facts.lastTry == TryOpen) PageStillChecking
+  else if (not(facts.sameTerms) or facts.start == C::TermsChanged) PageTermsMoved
+  else if (facts.start == C::TooManyStarts) PageTooMany
+  else if (facts.lastTry == TryRefused) PageCardRefused
+  else PageAgree
+pure def offersCard(page: CardPage): bool = page == PageAgree or page == PageCardRefused
+pure def lawOnlyAStandingAskOffersACard(facts: CardPageFacts): bool =
+  offersCard(cardPage(facts)) implies (facts.start == C::MayStart and not(facts.held) and not(facts.saved) and facts.sameTerms)
+pure def lawTheReturnAddressNeverSavesACard(facts: CardPageFacts): bool =
+  cardPage(facts) == PageSaved implies facts.saved
+```
+
+### Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out
+
+The section names the card's state and the day it was saved. The service keeps
+no card number, so none is shown. It lists each charge with its pull request,
+offers the refund while the service says one is due, and lists the pull
+requests still in their notice. Removing a card needs a second press, and the
+warning says that removing one after a rejection and before its charge stops
+the account from using cards with Slopbot until the rejection is withdrawn or
+Slop Cash clears it. It also says that open pull
+requests that need a card are asked for one again, with a new 24 hours.
+
+```quint
+type HolderState = HolderNone | HolderActive | HolderFailed | HolderBlocked | HolderRemoved
+pure def cardHeld(holder: HolderState): bool = holder == HolderFailed or holder == HolderBlocked
+pure def mayRemoveCard(holder: HolderState): bool = holder == HolderActive
+pure def lawAHeldCardIsNotRemovedHere(holder: HolderState): bool = cardHeld(holder) implies not(mayRemoveCard(holder))
+```
+
+### Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub
+
+Reading and changing a repository's gate reads the member's access through the
+Slopbot installation each time. One member does that at most 60 times in ten
+minutes. A repository that does not exist, one GitHub does not show and one the
+member may not write to all get the same answer. The page lists the latest 50 pull requests
+that were asked, with what became of them. A waive is recorded at once, so
+nothing more can be charged and a charge already made is refunded, and then
+Slopbot is asked to say so on the pull request. When Slopbot cannot be reached
+the waive still stands and the page says that the comment waits. Trusting an
+account by its login puts its permanent ID on the list at once, with the login
+it had then, so that the page asks GitHub for no names, and asks
+Slopbot to reopen what it closed; a pull request of theirs in its notice is
+waived. Slopbot reads the sender's access again before it waives.
+
+An operator who holds the operator secret can clear an account that Slop Cash
+locked: `POST /api/v1/operator/card-accounts` with the account's permanent ID
+and a reason. The [card service](../cards/charges.md) records it. Anyone else is
+told there is nothing there.
+
+A stale-pull-request job that runs on a person's own token looks like that
+person to GitHub, so the page tells maintainers to run it as a bot.
+
+```quint
+pure val setupPerWindow = 60
+pure val setupWindowSeconds = 600
+pure def setupAdmitted(recent: int): bool = recent < setupPerWindow
+pure def lawTheSixtyFirstWaits(recent: int): bool = recent >= setupPerWindow implies not(setupAdmitted(recent))
+type Outcome = NoOutcome | Marked({ mark: G::RejectionMark })
+type Money = NoMoney | Held({ state: C::ChargeState })
+type PullShown = WaitingForCard | WaitingForDecision | ClosedWithoutCard | InNotice | ChargeSending | ChargePaid | ChargeFailed
+  | ChargeDisputed | RefundComing | ChargeRefunded | ChargeWaived | ChargeNoted | OwesNothing
+pure def isMarked(ruling: Outcome, mark: G::RejectionMark): bool = match ruling { | Marked(held) => held.mark == mark | NoOutcome => false }
+pure def forgiven(ruling: Outcome): bool = ruling != NoOutcome and not(isMarked(ruling, G::Confirmed))
+pure def pullShown(ask: G::AskState, ruling: Outcome, money: Money): PullShown =
+  match money {
+    | Held(charge) =>
+        if (charge.state == C::Recorded) ChargeNoted
+        else if (charge.state == C::Refunded) ChargeRefunded
+        else if (charge.state == C::Disputed) ChargeDisputed
+        else if (charge.state == C::Failed) (if (forgiven(ruling)) ChargeWaived else ChargeFailed)
+        else if (forgiven(ruling)) RefundComing
+        else if (charge.state == C::Paid) ChargePaid
+        else ChargeSending
+    | NoMoney =>
+        if (isMarked(ruling, G::Waived)) ChargeWaived
+        else if (isMarked(ruling, G::Pending) or isMarked(ruling, G::Confirmed)) InNotice
+        else if (ask == G::Asked) WaitingForCard
+        else if (ask == G::Carded) WaitingForDecision
+        else if (ask == G::ClosedForCard) ClosedWithoutCard
+        else OwesNothing
+  }
+pure def mayWaive(shown: PullShown): bool =
+  Set(WaitingForCard, WaitingForDecision, ClosedWithoutCard, InNotice, ChargeSending, ChargePaid).contains(shown)
+pure def lawMoneyTakenCanBeWaived(ask: G::AskState, ruling: Outcome): bool =
+  mayWaive(pullShown(ask, ruling, Held({ state: C::Paid }))) or forgiven(ruling)
+pure def lawANoticeCanBeWaived(ask: G::AskState): bool = mayWaive(pullShown(ask, Marked({ mark: G::Pending }), NoMoney))
+```
+
+### Samples cover each answer, card and charge
+
+```quint
+pure val recentValues = Set(0, 59, 60, 61)
+pure val startSamples = Set(C::MayStart, C::CardsOff, C::NotAsked, C::TermsChanged, C::PersonBlocked, C::TooManyStarts)
+pure val trySamples = Set(NeverTried, TryOpen, TrySaved, TryRefused, TryWithdrawn)
+pure val factsValues = tuples(startSamples, Set(true, false), Set(true, false), trySamples, Set(true, false), Set(true, false))
+  .map(((start, saved, held, lastTry, returned, sameTerms)) =>
+    { start: start, saved: saved, held: held, lastTry: lastTry, returned: returned, sameTerms: sameTerms })
+pure val rulingValues = Set(G::Pending, G::Confirmed, G::Waived, G::Reopened, G::Landed, G::Unclear, G::Expired)
+  .map(mark => Marked({ mark: mark })).union(Set(NoOutcome))
+pure val moneyValues = Set(C::Recorded, C::Sending, C::Paid, C::Failed, C::Refunded, C::Disputed)
+  .map(state => Held({ state: state })).union(Set(NoMoney))
+```

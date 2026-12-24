@@ -36,6 +36,8 @@ export interface ScanWorld {
   /** @throws {never} */
   template(mode: TemplateMode): void;
   /** @throws {never} */
+  refresh(status: number): void;
+  /** @throws {never} */
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
 }
 
@@ -84,6 +86,7 @@ export function scanWorld(input: { readonly repositoryPath: string; readonly com
   let publication: PublicationMode = "answer";
   let identity: IdentityMode = "answer";
   let template: TemplateMode = "committed";
+  let refreshStatus = 200;
   const manifestText = JSON.stringify({ id: projectId, repositories: [{ id: repositoryId, githubUrl: `https://github.com/${repositoryId}` }], authority: { repositoryId: githubId, repositoryNodeId: nodeId } });
   const manifestSha256 = sha256(manifestText);
   const group = (entry: (typeof templates)["contributor"]) => ({ sourcePath: entry.sourcePath, files: entry.files.map((file) => ({ path: file.path, sha256: sha256(file.content) })) });
@@ -109,7 +112,7 @@ export function scanWorld(input: { readonly repositoryPath: string; readonly com
     return headers.get("x-slop-vetting-key") === keyId && signature.length === 64 && verify(null, message, publicKey, signature);
   };
   const service = (method: string, path: string, body: string): Response => {
-    if (path === "/api/v1/vetting/refresh") return json({ queued: [], reinstated: [], skipped: [] });
+    if (path === "/api/v1/vetting/refresh") return refreshStatus === 200 ? json({ queued: [], reinstated: [], skipped: [] }) : json({ error: "vetting_unavailable", message: "private detail" }, refreshStatus);
     if (path === "/api/v1/vetting/requests") return json({ schemaVersion: "slop-vetting-queue-v1", assessments: published.length > 0 && publication === "answer" ? [] : [queued] });
     if (path === "/api/v1/vetting/reuse") return json({ schemaVersion: "slop-vetting-reuse-v1", result: null });
     if (path === "/api/v1/vetting/journal") {
@@ -173,6 +176,9 @@ export function scanWorld(input: { readonly repositoryPath: string; readonly com
     },
     template: (mode) => {
       template = mode;
+    },
+    refresh: (status) => {
+      refreshStatus = status;
     },
     fetch,
   };

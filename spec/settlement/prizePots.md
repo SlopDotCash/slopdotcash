@@ -30,7 +30,18 @@ as a decimal string of the token's minor units, where one whole token is 10
 to the power of the token's decimals; a window that starts no earlier than one day before the
 request, ends after it starts and lasts at most 366 days; payout days of 14
 to 90 (the contract's `MIN_PAYOUT_PERIOD` is 14 days); and at most 10 excluded
-logins. The first failing check, in the order title, description,
+logins. Operator decision, 21 December 2026 (Drew): a `split` draft's window
+starts and ends at 00:00 UTC and lasts at most 28 days, or up to 31 days only
+when it ends on the 1st of a month, unless it is the window of an active external prize's
+event for the project of all its repositories, and its payout days are 21 to
+90; a `picks` draft keeps a window of up to 366 days and payout days of 14 to
+90. A split list is written from a full read that covers the 35 days before it
+runs. Full reads are made on Sundays and at the start of each month, so a
+window of up to 28 days is always followed by a Sunday read that still covers
+its start, and a longer one only when it ends where the month-start read
+follows. Data reads are judged against whole days, so a split window that starts or ends off midnight could miss its read and never close. The data, the ratings and the 72-hour review can take more than 14
+days to pass, so a short payout period or a long window could never close. The
+first failing check, in the order title, description,
 repositories, network, rule, token, amount, window, payout_days, excluded, names the
 refusal.
 
@@ -44,6 +55,34 @@ pure def amountOk(amount: int, wholeToken: int): bool =
 pure def payoutDaysOk(days: int): bool = days >= minPayoutDays and days <= maxPayoutDays
 pure def windowOk(now: int, start: int, end: int): bool =
   start >= now - 86400 and end > start and end <= start + 366 * 86400
+pure val maxSplitWindowDays = 31
+pure val minSplitPayoutDays = 21
+pure val anySplitWindowDays = 28
+pure def wholeDays(start: int, end: int): bool = start % 86400 == 0 and end % 86400 == 0
+pure def splitWindowOk(start: int, end: int, endsOnMonthStart: bool, eventWindow: bool): bool =
+  eventWindow or (wholeDays(start, end) and
+    end <= start + (if (endsOnMonthStart) maxSplitWindowDays else anySplitWindowDays) * 86400)
+pure def payoutDaysOkFor(split: bool, days: int): bool =
+  days >= (if (split) minSplitPayoutDays else minPayoutDays) and days <= maxPayoutDays
+pure def lawOverThirtyOneRefused(start: int, end: int, endsOnMonthStart: bool): bool =
+  end > start + maxSplitWindowDays * 86400 implies not(splitWindowOk(start, end, endsOnMonthStart, false))
+pure def lawMiddleWindowNeedsMonthStart(start: int, end: int, endsOnMonthStart: bool): bool =
+  (wholeDays(start, end) and end > start + anySplitWindowDays * 86400 and end <= start + maxSplitWindowDays * 86400) implies
+    (splitWindowOk(start, end, endsOnMonthStart, false) == endsOnMonthStart)
+pure def lawShortWindowAlwaysAllowed(start: int, end: int, endsOnMonthStart: bool): bool =
+  (wholeDays(start, end) and end <= start + anySplitWindowDays * 86400) implies splitWindowOk(start, end, endsOnMonthStart, false)
+pure def lawThirtyOneDaysAllowed(start: int): bool =
+  start % 86400 == 0 implies
+    (splitWindowOk(start, start + maxSplitWindowDays * 86400, true, false) and
+     not(splitWindowOk(start, start + maxSplitWindowDays * 86400, false, false)))
+pure def lawOffMidnightRefused(start: int, end: int, endsOnMonthStart: bool): bool =
+  not(wholeDays(start, end)) implies not(splitWindowOk(start, end, endsOnMonthStart, false))
+pure def lawEventWindowExempt(start: int, end: int, endsOnMonthStart: bool): bool =
+  splitWindowOk(start, end, endsOnMonthStart, true)
+pure def lawPicksPayoutDaysUnchanged(days: int): bool = payoutDaysOkFor(false, days) == payoutDaysOk(days)
+pure def lawShortSplitPayoutRefused(days: int): bool =
+  (days < minSplitPayoutDays implies not(payoutDaysOkFor(true, days))) and
+  ((days >= minSplitPayoutDays and days <= maxPayoutDays) implies payoutDaysOkFor(true, days))
 ```
 
 ### A pot pays in the network's stablecoin or a reviewed project token
@@ -413,6 +452,20 @@ pure def lawNeverOverLimit(count: int): bool = kept(count) <= maxRecipients
 
 ### A list is written only once the window is over and its data is complete
 
+Operator decision, 21 December 2026 (Drew): the window's data is complete in
+either way the monthly close accepts (spec/settlement/monthly.md, "A month is
+proposed only from a full read made after it ended, or from a strict batch"),
+applied to the window: the newest batch was generated at or after the window's
+end and a full read made after the end stands for every pot repository from
+its first counted moment to the end, or the newest strict batch does so by
+strict ranges; a pull request in the window that is held or left out keeps the
+pot waiting. Full reads are made weekly, on Sunday, and at the start of each
+month, and other data runs are partial, so a window that does not end on a
+month start waits for the next Sunday full read, up to about a week; if that
+read fails, a window near the 28-day limit may never be covered and returns to
+the sponsor at the backstop. A calendar-month window is read at the month
+start and has about four days of margin.
+
 `POST /api/v1/operator/prize-splits`, answered only for the operator feed key
 and otherwise not found, selects up to ten registered split pots across
 networks. It skips pots last recorded as `committed` or `missed`, takes
@@ -424,9 +477,7 @@ split is committed; a proposed round is neither objected nor voided; the next
 round already has a list the signer has not refused for a correctable reason
 (only `over_balance` and `source_used` are correctable); the signer refused
 the next round as too close to the backstop, or the backstop margin has
-passed (missed); the data is not complete (the current Points batch was
-generated before the window ended, a pot repository's coverage does not reach
-the window's end, or a pull request in the window is held at assembly); a
+passed (missed); the data is not complete; a
 pull request in the window by an account the pot can pay is still at
 provisional credit and the window ended less than seven days ago; the free balance is zero; otherwise one
 `ready` split list is written for round plus one, unless no account has

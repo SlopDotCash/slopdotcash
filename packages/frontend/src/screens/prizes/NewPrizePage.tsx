@@ -1,6 +1,7 @@
 // spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts";
 import { prizeTokensOf } from "@repo/settlement/kernels/prizeTokens";
+import { ANY_SPLIT_WINDOW_DAYS, minPayoutDaysOf, splitWindowDaysLimit } from "@repo/settlement/prizes/record";
 import { Alert, Button, Checkbox, Field, Input, Label, PageHeader, RadioGroup, Skeleton, Textarea } from "@repo/ui";
 import { useId, useState } from "react";
 import { formatDateTime } from "../../app/format.ts";
@@ -39,6 +40,7 @@ function eventProjectOf(boot: RegistryBoot, projectId: string | undefined): (Sho
   return project?.status === "active" && project.event !== undefined ? { ...project, event: project.event } : undefined;
 }
 
+const daySeconds = 86400;
 const secondsOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / 1000;
 
 function RepositoryPicker({ names, picked, onChange }: { names: ReadonlyArray<string>; picked: ReadonlyArray<string>; onChange: (picked: ReadonlyArray<string>) => void }) {
@@ -84,7 +86,7 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
   const [amount, setAmount] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const [payoutDays, setPayoutDays] = useState("14");
+  const [payoutDays, setPayoutDays] = useState(() => String(minPayoutDaysOf("split")));
   const [others, setOthers] = useState("");
   const [problem, setProblem] = useState("");
   const content = () => {
@@ -103,6 +105,18 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
     const actor = view.session.githubId;
     const tokens = prizeTokensOf(network);
     const token = tokens.find((entry) => entry.address === tokenAddress) ?? tokens[0];
+    const effectiveRule = eventProject === undefined ? rule : "split";
+    const minPayoutDays = minPayoutDaysOf(effectiveRule);
+    const chosenStart = eventProject?.event.start ?? secondsOf(start);
+    const chosenEnd = eventProject?.event.deadline ?? secondsOf(end);
+    const windowTooLong = eventProject === undefined && effectiveRule === "split" && Number.isFinite(chosenStart) && Number.isFinite(chosenEnd) && chosenEnd - chosenStart > splitWindowDaysLimit(chosenEnd) * daySeconds;
+    const chooseRule = (value: string) => {
+      const next = value === "picks" ? "picks" : "split";
+      const lowest = minPayoutDaysOf(next);
+      const current = Number(payoutDays);
+      if (current === minPayoutDaysOf(rule) || !(current >= lowest)) setPayoutDays(String(lowest));
+      setRule(next);
+    };
     const submit = () => {
       const parsed = parseDecimalAmount({ text: amount.trim(), decimals: token.decimals });
       const windowStart = eventProject?.event.start ?? secondsOf(start);
@@ -144,7 +158,8 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
         )}
         {eventProject !== undefined ? null : boot.status === "done" ? <RepositoryPicker names={activeRepositories(boot.value)} picked={picked} onChange={setPicked} /> : <Skeleton shape="form" label="Loading listed repos" />}
         <RadioGroup legend="Network" value={network} onValueChange={(value) => { setNetwork(open.find((entry) => entry === value)); setTokenAddress(undefined); }} options={open.map((entry) => ({ value: entry, label: networkLabel(entry) }))} />
-        {eventProject !== undefined ? null : <RadioGroup legend="How the prize pays" value={rule} onValueChange={(value) => setRule(value === "picks" ? "picks" : "split")} options={[{ value: "split", label: "Split by merged work" }, { value: "picks", label: "Sponsor picks winners" }]} />}
+        {eventProject !== undefined ? null : <RadioGroup legend="How the prize pays" value={rule} onValueChange={chooseRule} options={[{ value: "split", label: "Split by merged work" }, { value: "picks", label: "Sponsor picks winners" }]} />}
+        {effectiveRule === "split" ? <p className="text-sm text-muted-foreground">The split is published after the next full data update following the last day: within about a week, or a few days after month end for a calendar month.</p> : null}
         {tokens.length > 1 ? <RadioGroup legend="Paid in" value={token.address} onValueChange={setTokenAddress} options={tokens.map((entry) => ({ value: entry.address, label: entry.stablecoin ? entry.symbol : `${entry.symbol} (project token)` }))} /> : null}
         <Field label={`Amount (${token.symbol})`} hint="At least 100.">
           <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
@@ -157,15 +172,16 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
             <Input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
           </Field>
         </div>}
-        <Field label="Payout days after the window" hint="14 to 90 days for awards before unused money can go back to you.">
-          <Input type="number" min={14} max={90} value={payoutDays} onChange={(event) => setPayoutDays(event.target.value)} />
+        {windowTooLong ? <Alert variant="destructive">A split prize runs for at most {ANY_SPLIT_WINDOW_DAYS} days, or a calendar month when it ends on the 1st.</Alert> : null}
+        <Field label="Payout days after the window" hint={`${minPayoutDays} to 90 days for awards before unused money can go back to you.`}>
+          <Input type="number" min={minPayoutDays} max={90} value={payoutDays} onChange={(event) => setPayoutDays(event.target.value)} />
         </Field>
         <Field label="Other sponsor accounts" hint="Up to 10 GitHub logins, separated by commas. They never receive an award.">
           <Input value={others} autoComplete="off" onChange={(event) => setOthers(event.target.value)} />
         </Field>
         {problem || error ? <Alert variant="destructive">{problem || error}</Alert> : null}
         <div>
-          <Button type="submit" loading={busy}>Create the prize</Button>
+          <Button type="submit" loading={busy} disabled={windowTooLong}>Create the prize</Button>
         </div>
       </form>
     );

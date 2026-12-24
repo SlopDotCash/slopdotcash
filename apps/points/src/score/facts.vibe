@@ -141,6 +141,11 @@ export interface TraceBinding {
   readonly finalizedAt: string
 }
 
+export interface LandedAssessment {
+  readonly assessment: Assessment
+  readonly standard: boolean
+}
+
 export interface MergedPull extends AcceptanceMarkers {
   readonly id: string
   readonly number: number
@@ -156,6 +161,7 @@ export interface MergedPull extends AcceptanceMarkers {
   readonly commits: ReadonlyArray<Commit> | null
   readonly reviews: ReadonlyArray<Review>
   readonly assessment: Assessment | null
+  readonly landed?: LandedAssessment | null
   readonly ratification: Ratification | null
   readonly reviewValues: ReadonlyArray<ReviewValue>
   readonly externalPrize: boolean
@@ -393,6 +399,7 @@ export type ReviewExclusionReason =
   | "unchanged-outcome"
   | "pull-request-review-awarded"
   | "review-credit-reviewer-limit"
+  | "review-credit-author-limit"
   | "review-credit-zero-share"
   | "review-credit-outside-window"
   | "review-credit-before-policy"

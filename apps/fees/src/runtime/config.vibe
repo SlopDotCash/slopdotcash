@@ -325,6 +325,12 @@ effect function decodeReadiness(vars: FeeVars) {
   return { entries, replacementActive: replacement === "true" } satisfies ReadinessSettings
 }
 
+const productionReadiness: ReadinessSettings = { entries: [{ network: "Robinhood", wallet: "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86" }, { network: "Base", wallet: "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86" }, { network: "Solana", wallet: "9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY" }], replacementActive: false }
+
+export function approvedReadiness(vars: FeeVars): ReadinessSettings {
+  return vars.SLOP_ENVIRONMENT === "production" ? productionReadiness : { entries: [], replacementActive: false }
+}
+
 function sameReadiness(left: ReadinessSettings, right: ReadinessSettings) {
   const pairs = (settings: ReadinessSettings) => [...new Set(settings.entries.map((entry) => `${entry.network}:${entry.wallet}`))].sort().join(",")
   return left.replacementActive === right.replacementActive && pairs(left) === pairs(right)

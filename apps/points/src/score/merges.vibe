@@ -1,4 +1,5 @@
-// spec/points/authorship.md, "A verified October carry goes to the original contributor; otherwise primary authorship precedes the fallbacks"; spec/points/authorship.md, "Only accepted unique commits contribute line weight, a merge only through its one merge resolution"; spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/workUnits.md, "A new group supersedes every current group it touches, whole"; spec/points/allocation.md, "Largest remainder preserves the fixed pool and resolves equal remainders by actor ID"; spec/points/allocation.md, "Source eligibility and fixed financial history are checked before any allocation is written"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/authorship.md, "A joint assessment credits a retained copy to its original author, a verified repair to its accepted author, and holds an unverified repair"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"
+// spec/points/authorship.md, "A verified October carry goes to the original contributor; otherwise primary authorship precedes the fallbacks"; spec/points/authorship.md, "Only accepted unique commits contribute line weight, a merge only through its one merge resolution"; spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/workUnits.md, "A new group supersedes every current group it touches, whole"; spec/points/allocation.md, "Largest remainder preserves the fixed pool and resolves equal remainders by actor ID"; spec/points/allocation.md, "Source eligibility and fixed financial history are checked before any allocation is written"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/authorship.md, "A joint assessment credits a retained copy to its original author, a verified repair to its accepted author, and holds an unverified repair"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed"
+import type { Scored } from "../../gen/points__scoringPolicy.ts"
 import { type CommitAttribution, type CopyBinding, type CreditSelection, type PathClaim, canAttribute, canCreditCommit, canObserveCopy, completeLines, copyCredit, contributes, eligibleKind, freshCreditHeld, initial as attributionInitial, ownsAcceptedOrdinaryCommit, recipientFor, recipientLines, requiresNativeTextProof, scoredDigestsAfter, standaloneOverlapHeld, unresolvedWithTextProof, usesEarlierOwners } from "../../gen/points__authorship.effect.vibe"
 import type { CensusCommit } from "../../gen/points__corrections.effect.vibe"
 import { type PointShare, type Recipient, allocatePoints, canWriteAllocation, eligibleAllocation, lineTotal } from "../../gen/points__allocation.effect.vibe"
@@ -13,7 +14,7 @@ import { commitActorKind, isCreditEligibleCommitAuthor, isExcludedLineWeightPath
 import { valueTierBand } from "../kernels/scoring/tiers.ts"
 import { millisOf } from "@repo/platform/clock"
 import { Commits, Sources } from "./book.vibe"
-import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, type DirectCommitClaim, type DirectCommitSource, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type RevertMark, type ScoreEvent, type TraceBinding, compareCodeUnits, instantAtIso, jointSpansMonths, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
+import { type AcceptedTextAttribution, type Assessment, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, type DirectCommitClaim, type DirectCommitSource, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type LandedAssessment, type MergedPull, type RevertMark, type ScoreEvent, type TraceBinding, compareCodeUnits, instantAtIso, jointSpansMonths, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
 import { scoredSource, valueAssessed } from "./policy.vibe"
 import { revertsOf } from "./reverts.vibe"
 
@@ -914,6 +915,20 @@ function revertedJointMembersOf(decisions: ReadonlyArray<JointDecision>, reverte
   return members
 }
 
+function assessedReason(valued: Assessment, landed: LandedAssessment | null) {
+  if (landed !== null) return `${landed.standard ? "Standard size" : `Sized ${valued.tier}`} from what the merge landed: ${valued.rationale}`
+  return `Provisional value assessment (${valued.tier}): ${valued.rationale}${valued.tier === "none" ? " The accepted merge keeps the one-third minimum." : ""}`
+}
+
+function mergeReason(applied: MergedPull["ratification"], scored: Scored, valued: Assessment | null, pull: MergedPull) {
+  if (applied !== null) return `Maintainer-ratified ${applied.tier} accepted outcome: ${applied.reason}`
+  if (scored.jointWithheld) return withheldReason
+  if (valued !== null) return assessedReason(valued, pull.landed ?? null)
+  if (pull.landed === null) return "Accepted outcome at the standard size; a size from what it landed replaces it when one arrives."
+  if (scored.policy === "ValueV1") return "Accepted outcome awaits a current Slopbot value assessment; it keeps the one-third minimum until assessed."
+  return `Accepted outcome has provisional ${scored.points === 30 ? "small" : "micro"} credit pending immutable maintainer ratification.`
+}
+
 function pullGate(
   pull: MergedPull,
   at: number,
@@ -935,7 +950,7 @@ function pullGate(
     jointAssessed: decision !== undefined,
     commits: [],
     emptyMarker: pull.emptyAcceptanceMarker === true,
-    unresolved: history.unresolvedImplementationSources.has(pull.id) || (decision === undefined && pull.acceptedLineCountsDiffer === true),
+    unresolved: history.unresolvedImplementationSources.has(pull.id),
     digestScored: acceptanceKey !== "" && scoredDigests.includes(acceptanceKey),
     earlierOverlap: (pull.commits ?? []).some((commit) => {
       const earlier = earlierOwners.get(commitKey(pull, commit.oid))
@@ -971,6 +986,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     return pull !== undefined && "ratification" in pull && pull.ratification !== null
   }
   const jointOf = new Map<string, JointDecision>()
+  const landedPulls = new Set(input.pulls.filter((pull) => pull.landed !== undefined).map((pull) => pull.id))
   for (const decision of input.decisions) for (const member of decision.members) {
     if (jointOf.has(member.pullId) && jointOf.get(member.pullId) !== decision) throw new FactsRefused({ reason: "Joint source members disagree about their current decision", sourceId: member.pullId })
     jointOf.set(member.pullId, decision)
@@ -990,7 +1006,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   const membership = (id: string): JointMembership => ({ inWithheldUnit: withheldMembers.has(id), ownRatification: ratified(id), inScoredUnit: scoredMembers.has(id) })
   const attributionHeld = new Set([...input.attributionHolds, ...reverted.marks.keys()])
   const heldDecisions = new Set(activeDecisions.filter((decision) => decision.members.some((member) => holdsJointDecision(attributionHeld.has(member.pullId), membership(member.pullId)))))
-  for (const decision of heldDecisions) for (const member of decision.members) attributionHeld.add(member.pullId)
+  for (const decision of heldDecisions) for (const member of decision.members) if (!landedPulls.has(member.pullId)) attributionHeld.add(member.pullId)
   const held: HeldSource[] = [...reverted.marks].map(([sourceId, mark]) => ({ sourceId, reason: mark.kind }))
   for (const sourceId of attributionHeld) if (!reverted.marks.has(sourceId)) held.push({ sourceId, reason: "attribution-hold" })
   const hold = (sourceIds: ReadonlyArray<string>, reason: HoldReason) => {
@@ -1010,7 +1026,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   for (const decision of activeDecisions) {
     const spans = (try spansPolicyStart(decision)) || jointSpansMonths(decision)
     if (spans) {
-      for (const member of decision.members) joint.set(member.pullId, { decision, member, spans, unitActors: new Map() })
+      for (const member of decision.members) if (!landedPulls.has(member.pullId)) joint.set(member.pullId, { decision, member, spans, unitActors: new Map() })
       continue
     }
     const accepted = new Map<string, Accepted>()
@@ -1072,6 +1088,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     const jointMember = ratification === null && decision !== undefined
     const byUnit = jointMember && decision !== undefined && !decision.spans
     if (byUnit && !withheldMember(membership(pull.id))) continue
+    const landed = pull.landed ?? null
     const assessment = at >= valuePolicyAt && decision === undefined && !revertedJointMembers.has(pull.id) ? pull.assessment : null
     const digest = digests.get(pull.id) ?? ""
     const acceptanceKey = digest === "" ? "" : `${pull.repository.toLowerCase()}\u0000${digest}`
@@ -1101,7 +1118,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
       continue
     }
     const recipients = assessment !== null && ratification === null && (pull.commits === null || pull.commits.length === 0) ? try valueRecipients(pull, input.valueActors ?? new Map(), actors) : found
-    const outcome = try scoredSource({ key: pull.id, unit: index + 1, project: pull.project, head: pull.headRefOid, acceptedAt: pull.mergedAt, assessment, ratification }, actors)
+    const outcome = try scoredSource({ key: pull.id, unit: index + 1, project: pull.project, head: pull.headRefOid, acceptedAt: pull.mergedAt, assessment: landed?.assessment ?? assessment, ratification }, actors)
     if (outcome.assessed) assessed.add(pull.id)
     const scored = jointMember && canWithholdJoint(outcome.scored, membership(pull.id)) ? try (try Sources).send(pull.id, { type: "withholdJoint", membership: membership(pull.id) }) : outcome.scored
     if (byUnit && !scored.jointWithheld) continue
@@ -1133,13 +1150,8 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     }
     const author = humanAuthor(pull)
     const applied = scored.phase === "Ratified" ? ratification : null
-    const valued = applied === null && valueAssessed(scored) ? assessment : null
-    const thirds = scored.points / 10
-    const baseReason = applied !== null ? `Maintainer-ratified ${applied.tier} accepted outcome: ${applied.reason}`
-      : scored.jointWithheld ? withheldReason
-      : valued !== null ? `Provisional value assessment (${valued.tier}): ${valued.rationale}${valued.tier === "none" ? " The accepted merge keeps the one-third minimum." : ""}`
-      : scored.policy === "ValueV1" ? "Accepted outcome awaits a current Slopbot value assessment; it keeps the one-third minimum until assessed."
-      : `Accepted outcome has provisional ${thirds === 3 ? "small" : "micro"} credit pending immutable maintainer ratification.`
+    const valued = applied === null && valueAssessed(scored) ? landed?.assessment ?? assessment : null
+    const baseReason = mergeReason(applied, scored, valued, pull)
     const credited = creditOrder(allocation.shares, actors.of(author))
     let scoredShare = false
     for (const share of credited) {

@@ -59,8 +59,7 @@ schema FeeCommentRead { readonly id: number; readonly body: string | null; reado
 schema FeeCommentWritten { readonly id: number }
 
 const feeCommentPage = Schema.Array(FeeCommentRead)
-const pageSize = 100
-const pageLimit = 100
+const feeCommentHistory: CommentHistory = { pageSize: 100, pageLimit: 100 }
 const noRates: ReadonlyArray<SlopRate> = []
 const termsInstant = "2026-01-01T00:00:00.000Z"
 
@@ -121,33 +120,43 @@ effect function feeFacts(ask: FeeAsk, mode: FeeMode) {
   return { mode, contractPublished: true, feeSetting, settingSince: secondsOf(since), openedAt: secondsOf(opened), exemption: ask.exemption, mayAsk: ask.mayAsk } satisfies FeeFacts
 }
 
-function ownsFeeMarker(body: string | null) {
-  return body !== null && (body === feeMarker || body.startsWith(`${feeMarker}\n`))
+export interface CommentHistory {
+  readonly pageSize: number
+  readonly pageLimit: number
+  readonly limitBytes?: number
 }
 
-effect function findFeeComment(target: FeeTarget) {
+export type CommentTarget = Pick<FeeTarget, "pull" | "appUser"> & { readonly history?: CommentHistory }
+
+function ownsMarker(body: string | null, marker: string) {
+  return body !== null && (body === marker || body.startsWith(`${marker}\n`))
+}
+
+export effect function findMarkedComment(target: CommentTarget, marker: string) {
   const github = try GitHub
+  const { pageSize, pageLimit, limitBytes } = target.history ?? feeCommentHistory
   let found: number | undefined
   for (let page = 1; page <= pageLimit; page++) {
-    const read = try github.json(`/repositories/${target.pull.repositoryId}/issues/${target.pull.number}/comments?per_page=${pageSize}&page=${page}`, feeCommentPage)
+    const read = try github.json(`/repositories/${target.pull.repositoryId}/issues/${target.pull.number}/comments?per_page=${pageSize}&page=${page}`, feeCommentPage, limitBytes === undefined ? undefined : { limitBytes })
     if (read.length > pageSize) throw new FeeCommentFailed({ status: 200, write: "comment history" })
     for (const comment of read) {
       if (!Number.isSafeInteger(comment.id) || comment.id <= 0) throw new FeeCommentFailed({ status: 200, write: "comment identity" })
-      if (comment.user?.type === "Bot" && comment.user.id === target.appUser && ownsFeeMarker(comment.body)) {
+      if (comment.user?.type === "Bot" && comment.user.id === target.appUser && ownsMarker(comment.body, marker)) {
         if (found !== undefined && found !== comment.id) throw new FeeCommentFailed({ status: 409, write: "comment reconciliation" })
         found = comment.id
       }
     }
     if (read.length < pageSize) return found
   }
+  if (target.history !== undefined && found !== undefined) return found
   throw new FeeCommentFailed({ status: 200, write: "comment history" })
 }
 
-export effect function writeFeeComment(target: FeeTarget, storedId: number | null, body: string) {
+export effect function writeMarkedComment(target: CommentTarget, marker: string, storedId: number | null, body: string) {
   const github = try GitHub
   let id: number | undefined = storedId === null ? undefined : storedId
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (id === undefined) id = try findFeeComment(target)
+    if (id === undefined) id = try findMarkedComment(target, marker)
     if (id === undefined) break
     const updated = github.send("PATCH", `/repositories/${target.pull.repositoryId}/issues/comments/${id}`, { body }, FeeCommentWritten) catch effect (error) => {
       if (error._tag === "NotFound") return undefined
@@ -161,6 +170,10 @@ export effect function writeFeeComment(target: FeeTarget, storedId: number | nul
   const createdId = created.value?.id ?? 0
   if (created.status !== 201 || !Number.isSafeInteger(createdId) || createdId <= 0) throw new FeeCommentFailed({ status: created.status, write: "comment creation" })
   return createdId
+}
+
+export effect function writeFeeComment(target: FeeTarget, storedId: number | null, body: string) {
+  return try writeMarkedComment(target, feeMarker, storedId, body)
 }
 
 export effect function releaseFee(target: FeeTarget, gate: GateRow, model: FeeGate, why: FeeReleaseWhy, at: string, event: (commentId: number) => Event) {
@@ -347,11 +360,15 @@ export effect function requireGateOnlyScope(pull: PullRef) {
   return observed
 }
 
-export effect function addGateOnlyLabels(pull: PullRef, labels: ReadonlyArray<string>) {
-  try requireGateOnlyScope(pull)
+export effect function postLabels(pull: PullRef, labels: ReadonlyArray<string>) {
   const sent = try (try GitHub).send("POST", `/repositories/${pull.repositoryId}/issues/${pull.number}/labels`, { labels }, gateOnlyLabelsSchema)
   const missing = labels.find((label) => !(sent.value ?? []).some((entry) => entry.name === label))
   if (sent.status !== 200 || sent.value === undefined || missing !== undefined) throw new FeeCommentFailed({ status: sent.status, write: "gate-only label" })
+}
+
+export effect function addGateOnlyLabels(pull: PullRef, labels: ReadonlyArray<string>) {
+  try requireGateOnlyScope(pull)
+  try postLabels(pull, labels)
 }
 
 export effect function removeGateOnlyLabel(pull: PullRef, label: string) {
