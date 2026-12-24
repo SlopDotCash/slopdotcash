@@ -32,7 +32,8 @@ export function unvalidated(response: Response): Response {
 
 /** @throws {never} */
 export function document(response: Response, headers: Headers, html?: string): Response {
-  return new Response(html ?? response.body, { status: response.status, statusText: response.statusText, headers });
+  const bodiless = response.status === 204 || response.status === 205 || response.status === 304;
+  return new Response(bodiless ? null : html ?? response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 /** @throws {never} */
