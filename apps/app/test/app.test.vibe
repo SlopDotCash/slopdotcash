@@ -109,8 +109,9 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
   ))
   // spec/app/index.md, "The record, receipts, earnings board, deposit, seasons, proving ground, sponsor programmes, recruiting and terms addresses are unknown to the shell"
   try Effect.try(() => assert.deepStrictEqual(
-    ["/prize-pots", "/prize-pots/", "/sloperator", "/sloperator/"].map(redirectOf),
-    ["/prizes 301", "/prizes 301", "https://app.slop.cash/ 301", "https://app.slop.cash/ 301"],
+    ["/prize-pots", "/prize-pots/", "/sloperator", "/sloperator/", "/slop-tech", "/slop-tech/", "/vibestack", "/vibestack/"].map(redirectOf),
+    ["/prizes 301", "/prizes 301", "https://app.slop.cash/ 301", "https://app.slop.cash/ 301",
+      "https://slop.tech/ 302", "https://slop.tech/ 302", "https://vibestack.fun/ 302", "https://vibestack.fun/ 302"],
   ))
   // spec/app/index.md, "A counted link forwards to its page and passes its source on"
   const links: Array<string> = []
