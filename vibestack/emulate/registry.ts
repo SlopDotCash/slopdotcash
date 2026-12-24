@@ -962,6 +962,233 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseCocoaPodsLocalPodDirs(root: string): string[] {
+  const podfilePath = path.join(root, "Podfile");
+  if (!fs.existsSync(podfilePath) || !insideRootReal(root, "Podfile")) return [];
+  let text: string;
+  try {
+    text = fs.readFileSync(podfilePath, "utf8");
+  } catch {
+    return [];
+  }
+  {
+    const chars = text.split("");
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i]!;
+      if (ch === "#") {
+        while (i < text.length && text[i] !== "\n") i++;
+        continue;
+      }
+      if (ch !== "'" && ch !== '"') continue;
+      let end = -1;
+      let multiline = false;
+      for (let j = i + 1; j < text.length; j++) {
+        const c = text[j]!;
+        if (c === "\\") { j++; continue; }
+        if (c === "\n") multiline = true;
+        else if (c === ch) { end = j; break; }
+      }
+      if (!multiline) {
+        if (end >= 0) i = end;
+        continue;
+      }
+      const stop = end >= 0 ? end : text.length;
+      for (let j = i + 1; j < stop; j++) {
+        if (chars[j] !== "\n") chars[j] = " ";
+      }
+      i = stop;
+    }
+    text = chars.join("");
+  }
+  text = text.replace(/^=begin[^\n]*(?:\n[\s\S]*?)?^=end[^\n]*$/gm, (block) => block.replace(/[^\n]/g, " "));
+  {
+    const lines = text.split("\n");
+    const blanked: string[] = [];
+    let heredoc = "";
+    let heredocIndented = false;
+    for (const line of lines) {
+      if (heredoc) {
+        blanked.push(line.replace(/[^\r]/g, " "));
+        if (heredocIndented ? line.trim() === heredoc : line.replace(/\r$/, "") === heredoc) heredoc = "";
+        continue;
+      }
+      if (/^__END__[ \t\r]*$/.test(line)) {
+        blanked.push(line.replace(/[^\r]/g, " "));
+        heredoc = "\u0000__END__";
+        heredocIndented = false;
+        continue;
+      }
+      blanked.push(line);
+      const maskedLine = line.split("");
+      let lineQuote = "";
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i]!;
+        if (lineQuote) {
+          maskedLine[i] = " ";
+          if (ch === "\\" && lineQuote === '"' && i + 1 < line.length) maskedLine[++i] = " ";
+          else if (ch === lineQuote) lineQuote = "";
+        } else if (ch === "'" || ch === '"') {
+          lineQuote = ch;
+          maskedLine[i] = " ";
+        } else if (ch === "#") {
+          for (let j = i; j < line.length; j++) maskedLine[j] = " ";
+          break;
+        }
+      }
+      const heredocs = [...maskedLine.join("").matchAll(/<<([-~])?(['"]?)([A-Za-z_]\w*)\2/g)];
+      const live = heredocs.filter((m) => !line.slice(0, m.index).includes("<<"));
+      const opens = live.length ? live : heredocs.filter((m) => {
+        const before = line.slice(0, m.index);
+        return before.lastIndexOf("#") < before.lastIndexOf("'") && before.lastIndexOf("#") < before.lastIndexOf('"');
+      });
+      const masked = maskedLine.join("");
+      const quoted = [...line.matchAll(/<<([-~])?(['"])([A-Za-z_]\w*)\2/g)]
+        .filter((m) => masked.startsWith("<<", m.index));
+      const opener = opens[opens.length - 1] ?? quoted[quoted.length - 1] ?? heredocs.find((m) => {
+        const raw = line.slice(m.index);
+        return /^<<[-~]?['"][A-Za-z_]\w*['"]/.test(raw) && !line.slice(0, m.index).includes("#");
+      });
+      if (opener) {
+        heredoc = opener[3]!;
+        heredocIndented = opener[1] !== undefined;
+      }
+    }
+    text = blanked.join("\n");
+  }
+  let stripped = "";
+  let quote = "";
+  let quoteStart = -1;
+  let blanking = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      if (blanking) {
+        if (ch === "\\" && i + 1 < text.length) {
+          stripped += " ";
+          stripped += text[++i] === "\n" ? "\n" : " ";
+        } else if (ch === quote) {
+          stripped += ch;
+          quote = "";
+          blanking = false;
+        } else {
+          stripped += ch === "\n" ? "\n" : " ";
+        }
+        continue;
+      }
+      if (ch === "\n" || (ch === "\\" && text[i + 1] === "\n")) {
+        if (ch === "\\") i++;
+        stripped = stripped.slice(0, quoteStart + 1) + stripped.slice(quoteStart + 1).replace(/[^\n]/g, " ") + "\n";
+        blanking = true;
+        continue;
+      }
+      stripped += ch;
+      if (ch === "\\" && i + 1 < text.length) stripped += text[++i];
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "%" && (text[i + 1] === "q" || text[i + 1] === "Q") && text[i + 2] && !/[A-Za-z0-9\s=]/.test(text[i + 2]!)) {
+      const open = text[i + 2]!;
+      const close = open === "{" ? "}" : open === "(" ? ")" : open === "[" ? "]" : open === "<" ? ">" : open;
+      let depth = 0;
+      for (let j = i; j < text.length; j++) {
+        const c = text[j]!;
+        stripped += c === "\n" ? "\n" : " ";
+        if (c === "\\" && j + 1 < text.length) { stripped += text[j + 1] === "\n" ? "\n" : " "; j++; continue; }
+        if (j > i + 1 && c === open && open !== close) depth++;
+        else if (j > i + 1 && c === close) { if (depth === 0) { i = j; break; } depth--; }
+        if (j === text.length - 1) i = j;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') { quote = ch; quoteStart = stripped.length; stripped += ch; continue; }
+    if (ch === "#") {
+      while (i < text.length && text[i] !== "\n") i++;
+      if (i < text.length) stripped += "\n";
+      continue;
+    }
+    stripped += ch;
+  }
+  let masked = "";
+  let maskQuote = "";
+  for (let i = 0; i < stripped.length; i++) {
+    const ch = stripped[i]!;
+    if (maskQuote) {
+      if (ch === "\\" && i + 1 < stripped.length && stripped[i + 1] !== "\n") { masked += "  "; i++; }
+      else if (ch === maskQuote || ch === "\n") { maskQuote = ""; masked += ch; }
+      else masked += " ";
+    } else {
+      if (ch === "'" || ch === '"') maskQuote = ch;
+      masked += ch;
+    }
+  }
+  const dirs: string[] = [];
+  for (const decl of masked.matchAll(/(?:^[ \t]*|;[ \t]*|\bdo[ \t]+|\bthen[ \t]+)pod[ \t]*(?:\([ \t\r\n]*|[ \t]+)['"]/gm)) {
+    const start = decl.index + decl[0].indexOf("pod");
+    const parenthesized = masked.slice(start).match(/^[ \t]*pod[ \t]*\(/) !== null;
+    let end = start;
+    let depth = 0;
+    let braceDepth = 0;
+    let innerQuote = "";
+    for (; end < masked.length; end++) {
+      const ch = masked[end]!;
+      if (innerQuote) {
+        if (ch === "\\") end++;
+        else if (ch === innerQuote) innerQuote = "";
+        continue;
+      }
+      if (ch === "'" || ch === '"') { innerQuote = ch; continue; }
+      if (parenthesized) {
+        if (ch === "(") depth++;
+        else if (ch === ")" && --depth === 0) { end++; break; }
+      } else if (ch === "{") braceDepth++;
+      else if (ch === "}") { if (braceDepth > 0) braceDepth--; }
+      else if (ch === ";" && braceDepth === 0) break;
+      else if (ch === "\n" && braceDepth === 0) {
+        if (!/(?:,|=>|\\)\s*$/.test(masked.slice(start, end))) break;
+      }
+    }
+    const statement = stripped.slice(start, end);
+    const maskedStatement = masked.slice(start, end);
+    const optionValue = (kw: string): string | undefined => {
+      const hits = [...maskedStatement.matchAll(new RegExp(`(?:^|,)\\s*(?:\\{\\s*)?(?::${kw}\\s*=>|${kw}:)\\s*(?:\\\\\\s*)?['"]`, "g"))];
+      const at = hits[hits.length - 1];
+      if (!at) return undefined;
+      const anyHits = [...maskedStatement.matchAll(new RegExp(`(?:^|,)\\s*(?:\\{\\s*)?(?::${kw}\\s*=>|${kw}:)\\s*`, "g"))];
+      if (anyHits.length > 0 && anyHits[anyHits.length - 1]!.index > at.index) return undefined;
+      const quote = statement[at.index + at[0].length - 1]!;
+      const value = new RegExp(`^${quote}((?:\\\\.|[^${quote}\\\\])+)${quote}`).exec(statement.slice(at.index + at[0].length - 1));
+      if (!value) return undefined;
+      if (quote === "'") return value[1]!.replace(/\\([\\'])/g, "$1");
+      const rubyEscapes: Record<string, string> = { n: "\n", t: "\t", r: "\r", s: " ", v: "\v", f: "\f", e: "\x1b", a: "\x07", b: "\b" };
+      return value[1]!.replace(/\\(.)/gs, (_m, esc: string) => rubyEscapes[esc] ?? esc);
+    };
+    const match = optionValue("path");
+    const podspec = match ? undefined : optionValue("podspec");
+    const specRaw = podspec?.trim();
+    const raw = match?.trim() ?? (specRaw && !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(specRaw) ? (specRaw.includes("/") ? specRaw.slice(0, specRaw.lastIndexOf("/")) || "/" : ".") : undefined);
+    if (!raw || raw.includes("#{") || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(raw) || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+    const rel = normalizeRelPosix(raw) || ".";
+    if (rel.split("/").includes("..")) continue;
+    try {
+      const rootReal = fs.realpathSync(root);
+      const real = fs.realpathSync(path.join(root, rel));
+      if (real !== rootReal && !real.startsWith(`${rootReal}${path.sep}`)) continue;
+    } catch { continue; }
+    dirs.push(rel);
+  }
+  return [...new Set(dirs)];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1276,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const podDir of parseCocoaPodsLocalPodDirs(root)) {
+    candidate(podDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
