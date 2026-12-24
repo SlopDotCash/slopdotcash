@@ -51,35 +51,35 @@ export function canonicalAssetAddress(network: Network, value: string): string |
 
 /** @throws {never} */
 export function rewardAssetChoice(choice: Pick<FundingChoice, "network" | "assetKind" | "tokenAddress" | "tokenSymbol">): AssetChoice {
-  const network = mainnetOf(choice.network);
+  const chain = (typeof choice.network === "string" ? choice.network.trim().toLowerCase().replaceAll("_", "-") : choice.network) as Chain;
+  const kind = typeof choice.assetKind === "string" ? choice.assetKind.trim().toLowerCase().replaceAll("_", "-") : "";
+  const network = mainnetOf(chain);
   const stablecoin = network?.assets[0];
   if (network === undefined || stablecoin === undefined) return { kind: "invalid", message: `No reviewed mainnet stablecoin for ${choice.network}` };
   const native = network.family === "solana" ? { address: SOLANA_NATIVE_ASSET, symbol: "SOL", decimals: 9 } : { address: EVM_NATIVE_ASSET, symbol: "ETH", decimals: 18 };
-  switch (choice.assetKind) {
+  switch (kind) {
     case "stablecoin":
-      return { kind: "asset", asset: { network: choice.network, kind: "stablecoin", address: stablecoin.address, symbol: stablecoin.symbol }, decimals: stablecoin.decimals };
+      return { kind: "asset", asset: { network: chain, kind: "stablecoin", address: stablecoin.address, symbol: stablecoin.symbol }, decimals: stablecoin.decimals };
     case "native":
-      return { kind: "asset", asset: { network: choice.network, kind: "native", address: native.address, symbol: native.symbol }, decimals: native.decimals };
+      return { kind: "asset", asset: { network: chain, kind: "native", address: native.address, symbol: native.symbol }, decimals: native.decimals };
     case "token": {
       const address = canonicalAssetAddress(network, choice.tokenAddress);
       if (address === undefined) return { kind: "invalid", message: network.family === "evm" ? "Enter a 0x address with 40 hex characters" : "Enter a base58 SPL mint address" };
-      if (isNativeAssetAddress(choice.network, address) || (network.family === "evm" && address === EVM_ROUTER_NATIVE_ASSET)) return { kind: "invalid", message: `Choose ${native.symbol} as the native coin` };
+      if (isNativeAssetAddress(chain, address) || (network.family === "evm" && address === EVM_ROUTER_NATIVE_ASSET)) return { kind: "invalid", message: `Choose ${native.symbol} as the native coin` };
       if (address === stablecoin.address) return { kind: "invalid", message: `That address is the network stablecoin; choose ${stablecoin.symbol}` };
       const symbol = choice.tokenSymbol.trim();
       if (!symbolPattern.test(symbol)) return { kind: "invalid", message: "Enter a symbol of 1-16 letters or digits" };
-      return { kind: "asset", asset: { network: choice.network, kind: "token", address, symbol }, decimals: tokenDecimals };
+      return { kind: "asset", asset: { network: chain, kind: "token", address, symbol }, decimals: tokenDecimals };
     }
-    default: {
-      const unknownKind: never = choice.assetKind;
-      return unknownKind;
-    }
+    default:
+      return { kind: "invalid", message: "Choose the stablecoin, the native coin or a token" };
   }
 }
 
 /** @throws {never} */
 export function assetBaseUnits(text: string, decimals: number): BaseUnits {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > tokenDecimals) return { kind: "invalid", message: "amount decimals must be an integer from 0 to 36" };
-  const match = plainAmount.exec(text);
+  const match = plainAmount.exec(typeof text === "string" ? text.trim() : "");
   if (match === null) return { kind: "invalid", message: "amount must be a plain decimal number" };
   const fraction = match[2] ?? "";
   if (fraction.length > decimals) return { kind: "invalid", message: `amount has more decimal places than the asset's ${decimals}` };
