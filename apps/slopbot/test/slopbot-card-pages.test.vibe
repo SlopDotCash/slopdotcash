@@ -21,7 +21,7 @@ import { CardWorld, cardWorld, check, day, hour, inWorld, maintainerId, newPull,
 schema SourceRow { readonly source: string | null }
 
 const root = "/api/v1/slopbot-cards"
-const terms = "2026-12-23"
+const terms = "2027-01-05"
 const webhookSecret = "whsec_pages"
 const operatorToken = "card-operator-token-0123456789abcdef"
 const maintainer = `${maintainerId}:mona`
@@ -144,7 +144,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same([refusedStart.status, refusedStart.body.error], [409, "card_not_asked"])
     const member = `${id}:anna`
     const mine = try site.ask(page, { member })
-    try same([mine.body.status, mine.body.repository, mine.body.cardSaved, mine.body.lastTry, mine.body.termsVersion, mine.body.amountMinor], ["ready", "ada/author", false, null, terms, 200])
+    try same([mine.body.status, mine.body.repository, mine.body.cardSaved, mine.body.lastTry, mine.body.termsVersion, mine.body.amountMinor], ["ready", "ada/author", false, null, terms, 500])
     const stale = try site.ask("/start", { method: "POST", member, body: { repository: repo.path, number, termsVersion: "2020-01-01" } })
     try same([stale.status, stale.body.error], [409, "card_terms_changed"])
     const finished = try saveOnStripe(site, member, repo, number, "fp-anna")

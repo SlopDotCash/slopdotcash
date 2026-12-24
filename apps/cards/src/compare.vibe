@@ -23,7 +23,7 @@ export effect function compareRecords() {
   const since = now - compareSeconds
   try missedDisputes(mode, since)
   const payments = try paymentsSince(since)
-  const charges = try rows(ChargeRow, sql`SELECT repository_id, pull_number, github_id, payment_ref, state, created_at, updated_at, method_ref, refund_failed_at FROM card_charges
+  const charges = try rows(ChargeRow, sql`SELECT repository_id, pull_number, github_id, amount_minor, payment_ref, state, created_at, updated_at, method_ref, refund_failed_at FROM card_charges
     WHERE mode = ${mode} AND created_at >= ${try isoAt((since - stuckSeconds) * 1000)}`)
   const byPull = new Map<string, Payment[]>()
   for (const payment of payments) byPull.set(paidPull(payment), [...byPull.get(paidPull(payment)) ?? [], payment])
@@ -42,7 +42,7 @@ export effect function compareRecords() {
   for (const strangers of byPull.values()) {
     differences += strangers.length
     const paid = strangers.find((payment) => payment.status === "succeeded" && payment.livemode === (mode === "live"))
-    const pull = paid === undefined ? undefined : payerIn(paid.metadata)
+    const pull = paid === undefined ? undefined : payerIn(paid)
     if (paid !== undefined && pull !== undefined) try applyNotice(mode, pull, "PaymentSucceeded", paid.id)
   }
   if (differences > 0) try alertOnce("records-differ", mode, differences)

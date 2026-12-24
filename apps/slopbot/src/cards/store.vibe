@@ -1,6 +1,6 @@
 // spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"
 import { D1, first, list, rows, sql } from "@repo/platform/d1"
-import { type AskState, type AskView, type CardMode, type ChargeHeld, type RejectionMark, mayConfirm, mayNotice, personEnds, undecidedLimit } from "../../gen/slopbot__cardGate.effect.vibe"
+import { type AskState, type AskView, type CardMode, type ChargeHeld, type RejectionMark, mayConfirm, mayNotice, personEnds, rejectionCents, undecidedLimit } from "../../gen/slopbot__cardGate.effect.vibe"
 import { type PullRef, secondsOf } from "../fee/store.vibe"
 
 export schema StoredAsk = "asked" | "carded" | "closed" | "settled"
@@ -206,8 +206,8 @@ export interface AskClaim {
 export effect function claimAsk(claim: AskClaim) {
   const { pull, author } = claim
   const overLimit = claim.state === "closed" ? 1 : 0
-  const changes = try (try D1).run(sql`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode)
-    SELECT ${pull.repositoryId}, ${pull.number}, ${author.id}, ${author.login}, ${claim.at}, ${claim.closeAt}, NULL, ${claim.state}, ${askMode(claim.mode)}
+  const changes = try (try D1).run(sql`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode, amount_minor)
+    SELECT ${pull.repositoryId}, ${pull.number}, ${author.id}, ${author.login}, ${claim.at}, ${claim.closeAt}, NULL, ${claim.state}, ${askMode(claim.mode)}, ${rejectionCents}
     WHERE ${overLimit} = 1 OR ${undecidedCount(pull, author.id, claim.mode, claim.undecidedSince)} < ${undecidedLimit}
     ON CONFLICT(repository_id, pull_number) DO NOTHING`)
   return changes === 1

@@ -134,7 +134,7 @@ describe('spec/cards/charges.md, "A failed charge, or a card removed during a no
     try world.run(chargeRun)
     try world.saveCard(11, repo, 1, "newer")
     const held = try world.holder(11)
-    try world.notice("payment_intent.payment_failed", { id: "pi_late", metadata: { kind: "slopbot-rejection", repository: String(repo), pull: "1" } })
+    try world.notice("payment_intent.payment_failed", { id: "pi_late", amount: 500, metadata: { kind: "slopbot-rejection", repository: String(repo), pull: "1" } })
     assert.deepStrictEqual([try states(world), try world.holder(11)], [["failed"], held])
   })
 })
@@ -323,7 +323,7 @@ describe('spec/cards/charges.md, "One statement claims a charge, and it needs a 
     const world = cardWorld()
     try world.ask(repo, 1, 11, { mode: "test" })
     try world.confirm(repo, 1, 11)
-    try world.put("INSERT INTO card_holders VALUES (11, 'cus_1', 'pm_1', 'f', 0, 't', 'a', 'active', NULL)")
+    try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (11, 'cus_1', 'pm_1', 'f', 0, '${terms}', 'a', 'active', NULL)`)
     world.stripe.attached.set("pm_1", "cus_1")
     try world.run(chargeRun)
     assert.deepStrictEqual(try world.charges(), [])
@@ -374,7 +374,7 @@ describe('spec/cards/charges.md, "A claimed charge is looked up at Stripe before
 
   it.effect("a claimed charge is not sent once its author is trusted or its repository leaves the list, and a replaced card is charged in its place", () => effect {
     const changes: ReadonlyArray<{ readonly change: (world: World) => void!!; readonly charged: boolean }> = [
-      { change: (world) => world.put("INSERT INTO card_trusted VALUES (?, 11, 'friend', 500, 'a')", repo), charged: false },
+      { change: (world) => world.put("INSERT INTO card_trusted (repository_id, github_id, login, added_by, added_at) VALUES (?, 11, 'friend', 500, 'a')", repo), charged: false },
       { change: (world) => Effect.sync(() => world.redeploy({ CARD_PILOT_REPOSITORIES: "9002" })), charged: false },
       { change: (world) => Effect.asVoid(orDie(world.saveCard(11, repo, 1, "newer"))), charged: true },
     ]

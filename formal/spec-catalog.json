@@ -5089,7 +5089,7 @@
     },
     {
       "path": "spec/cards/charges.md",
-      "sha256": "76af02f9643753faeefa863deb0cb004c7d7a63ac27a684ca3afc3e9a186f948",
+      "sha256": "d763b3a3727f081316e7a535099a056a62fadceb8eb96c2a45dc262a01313a2d",
       "module": "cards__charges",
       "stories": [
         {
@@ -5129,6 +5129,7 @@
             "StartAnswer",
             "StartFacts",
             "termsVersion",
+            "oldTermsVersion",
             "termsCents",
             "startsPerDay",
             "pagesPerDay",
@@ -5140,7 +5141,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A card is saved from Stripe's own record, and backs at most three GitHub accounts",
-          "line": 125,
+          "line": 126,
           "definitions": [
             "SaveFacts",
             "accountsPerCard",
@@ -5151,7 +5152,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode",
-          "line": 157,
+          "line": 158,
           "definitions": [
             "ClaimFacts",
             "dailyLimitCents",
@@ -5165,12 +5166,14 @@
             "lawAStaleConfirmationIsNeverCharged",
             "lawTheDayNeverPassesTheLimit",
             "lawARowNeverHoldsMoreThanTheAsk",
+            "lawASentAmountNeverGrows",
+            "lawNewerTermsNeverRaiseASentAmount",
             "lawUnknownTermsChargeNothing"
           ]
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A claimed charge is looked up at Stripe before every send, and never sent blindly",
-          "line": 200,
+          "line": 209,
           "definitions": [
             "Seen",
             "SendStep",
@@ -5191,7 +5194,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it",
-          "line": 278,
+          "line": 287,
           "definitions": [
             "CardState",
             "afterRefusal",
@@ -5215,7 +5218,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
-          "line": 338,
+          "line": 347,
           "definitions": [
             "ChargeState",
             "RefundAnswer",
@@ -5230,7 +5233,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A refund that fails or waits a day is told to an administrator",
-          "line": 371,
+          "line": 380,
           "definitions": [
             "refundAlertSeconds",
             "refundPatience",
@@ -5240,7 +5243,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
-          "line": 392,
+          "line": 401,
           "definitions": [
             "Notice",
             "toleranceSeconds",
@@ -5257,7 +5260,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day",
-          "line": 437,
+          "line": 446,
           "definitions": [
             "compareSeconds",
             "stuckSeconds",
@@ -5268,7 +5271,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Samples cover each mode, answer and edge",
-          "line": 467,
+          "line": 476,
           "definitions": [
             "listedValues",
             "startBase",

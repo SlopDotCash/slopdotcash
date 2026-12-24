@@ -7,12 +7,17 @@ import { readMigrations } from "@repo/platform/testing/paths";
 const migrations = readMigrations();
 
 /** @throws {never} */
-export function memoryDatabase(): MemoryD1 {
+export function memoryDatabase(before?: string): MemoryD1 {
   try {
-    return openMemoryD1(migrations);
+    return openMemoryD1(before === undefined ? migrations : migrations.filter(({ file }) => file < before));
   } catch (cause) {
     return cause as never;
   }
+}
+
+/** @throws {never} */
+export function migrationSql(file: string): string {
+  return migrations.find((migration) => migration.file === file)?.sql ?? "";
 }
 
 export const context: ExecutionContext = { waitUntil: () => undefined };

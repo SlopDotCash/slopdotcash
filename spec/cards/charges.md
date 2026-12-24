@@ -100,9 +100,10 @@ type StartAnswer = MayStart | CardsOff | NotAsked | TermsChanged | PersonBlocked
 type StartFacts = { ready: bool, allowed: bool, enabled: bool, commented: bool, settled: bool, replacesCard: bool, authorIsPerson: bool,
   sameMode: bool, askedAt: int, blocked: bool, failed: bool, currentTerms: bool, startsToday: int, pagesToday: int, now: int }
 pure val termsVersion = "2027-01-05"
+pure val oldTermsVersion = "2026-12-23"
 pure def termsCents(version: str): int =
   if (version == termsVersion) G::rejectionCents
-  else if (version == "2026-12-23") G::oldRejectionCents
+  else if (version == oldTermsVersion) G::oldRejectionCents
   else 0
 pure val startsPerDay = 10
 pure val pagesPerDay = 500
@@ -164,7 +165,9 @@ by the author, a repository that still uses the gate, an author who is not on
 its trusted list, no earlier row for that pull request in any mode, and no
 first send for it 23 hours ago or more. The row holds the amount: the lower of
 the price on the ask and the price in the terms the card was saved under. Terms
-the service does not know charge nothing. All
+the service does not know charge nothing. The amount of the first send is kept
+with its time, and a later claim for that pull request never asks for more, even
+when its author accepted newer terms in between. All
 charges claimed in one UTC day and mode stay within $100, counted by their own
 amounts. One that would pass the limit is not claimed that day, an administrator
 is told once, and each waiting
@@ -175,13 +178,15 @@ With no card there are no accepted terms, so it notes the price on the ask.
 ```quint
 type ClaimFacts = { confirmed: bool, confirmedAt: int, commented: bool, askedInMode: bool, activeCard: bool,
   sameMode: bool, enabled: bool, allowed: bool, trusted: bool, charged: bool, firstSentAt: int, claimedToday: int,
-  askCents: int, acceptedTerms: str, now: int }
+  askCents: int, acceptedTerms: str, firstCents: int, now: int }
 pure val dailyLimitCents = 10000
 pure val claimEverySeconds = 300
 pure def freshlyConfirmed(confirmed: bool, confirmedAt: int, now: int): bool =
   confirmed and confirmedAt <= now and now < confirmedAt + G::confirmationSeconds
 pure def withinLimit(claimedToday: int, amount: int): bool = claimedToday + amount <= dailyLimitCents
-pure def claimCents(claim: ClaimFacts): int = G::chargeCents(claim.askCents, termsCents(claim.acceptedTerms))
+pure def claimCents(claim: ClaimFacts): int =
+  val shown = G::chargeCents(claim.askCents, termsCents(claim.acceptedTerms))
+  if (claim.firstCents > 0 and claim.firstCents < shown) claim.firstCents else shown
 pure def rowCents(ready: Readiness, claim: ClaimFacts): int = if (ready == Recording) claim.askCents else claimCents(claim)
 pure def claimsCharge(claim: ClaimFacts): bool =
   freshlyConfirmed(claim.confirmed, claim.confirmedAt, claim.now) and claim.commented and claim.askedInMode and claim.activeCard and claim.sameMode
@@ -193,6 +198,10 @@ pure def lawAStaleConfirmationIsNeverCharged(claim: ClaimFacts): bool =
 pure def lawTheDayNeverPassesTheLimit(claim: ClaimFacts): bool =
   claimsCharge(claim) implies claim.claimedToday + claimCents(claim) <= dailyLimitCents
 pure def lawARowNeverHoldsMoreThanTheAsk(ready: Readiness, claim: ClaimFacts): bool = rowCents(ready, claim) <= claim.askCents
+pure def lawASentAmountNeverGrows(claim: ClaimFacts): bool = claim.firstCents > 0 implies claimCents(claim) <= claim.firstCents
+pure def lawNewerTermsNeverRaiseASentAmount(claim: ClaimFacts): bool =
+  (claim.firstCents == G::oldRejectionCents and claim.askCents == G::rejectionCents and claim.acceptedTerms == termsVersion)
+    implies claimCents(claim) == G::oldRejectionCents
 pure def lawUnknownTermsChargeNothing(claim: ClaimFacts): bool =
   termsCents(claim.acceptedTerms) <= 0 implies not(claimsCharge(claim))
 ```
@@ -474,7 +483,7 @@ pure val saveBase: SaveFacts = { consentOpen: true, sameMode: true, attached: tr
   takingNew: true, testCard: false, otherAccounts: 0, blockedAccount: false }
 pure val claimBase: ClaimFacts = { confirmed: true, confirmedAt: 1000000, commented: true, askedInMode: true, activeCard: true, sameMode: true,
   enabled: true, allowed: true, trusted: false, charged: false, firstSentAt: 0, claimedToday: 0,
-  askCents: 500, acceptedTerms: termsVersion, now: 1000600 }
+  askCents: 500, acceptedTerms: termsVersion, firstCents: 0, now: 1000600 }
 pure val firstSentAtValues = Set(0, 1000000)
 pure val ledgerValues = Set({ firstSentAt: 0, keyUsedAt: 0, payments: 0 }, { firstSentAt: 1000000, keyUsedAt: 0, payments: 0 },
   { firstSentAt: 1000000, keyUsedAt: 1000000, payments: 1 }, { firstSentAt: 1000000, keyUsedAt: 1000300, payments: 1 })
@@ -500,5 +509,7 @@ pure val claimValues = Set(claimBase, { ...claimBase, confirmed: false }, { ...c
   { ...claimBase, commented: false }, { ...claimBase, askedInMode: false }, { ...claimBase, activeCard: false }, { ...claimBase, sameMode: false }, { ...claimBase, enabled: false },
   { ...claimBase, allowed: false }, { ...claimBase, trusted: true }, { ...claimBase, charged: true }, { ...claimBase, firstSentAt: 917800 }, { ...claimBase, firstSentAt: 917801 }, { ...claimBase, claimedToday: 9500 },
   { ...claimBase, claimedToday: 9501 }, { ...claimBase, askCents: 200, claimedToday: 9800 }, { ...claimBase, askCents: 200, claimedToday: 9801 },
-  { ...claimBase, acceptedTerms: "2026-12-23" }, { ...claimBase, acceptedTerms: "2026-12-23", claimedToday: 9800 }, { ...claimBase, acceptedTerms: "" })
+  { ...claimBase, acceptedTerms: oldTermsVersion }, { ...claimBase, acceptedTerms: oldTermsVersion, claimedToday: 9800 }, { ...claimBase, acceptedTerms: "" },
+  { ...claimBase, firstSentAt: 1000000, firstCents: 200 }, { ...claimBase, firstSentAt: 1000000, firstCents: 200, claimedToday: 9800 },
+  { ...claimBase, firstSentAt: 1000000, firstCents: 500 }, { ...claimBase, firstSentAt: 1000000, firstCents: 500, acceptedTerms: oldTermsVersion })
 ```

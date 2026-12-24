@@ -3,8 +3,8 @@ import { isoAt, isoNow, millisOf, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, type Statement, first, list, rows, sql } from "@repo/platform/d1"
 import { refuse } from "@repo/platform/http"
-import { type StartAnswer, type StartFacts, accountsPerCard, keepsLock, locksPerRun, pagesPerDay, readableReason, refundPatience, returnsMoney, startAnswer, startsPerDay, takesNewWork, termsVersion } from "../gen/cards__charges.effect.vibe"
-import { type RejectionMark, rejectionCents, strandedSeconds } from "../gen/slopbot__cardGate.effect.vibe"
+import { type StartAnswer, type StartFacts, accountsPerCard, keepsLock, locksPerRun, pagesPerDay, readableReason, refundPatience, returnsMoney, startAnswer, startsPerDay, takesNewWork, termsCents, termsVersion } from "../gen/cards__charges.effect.vibe"
+import { type RejectionMark, chargeCents, rejectionCents, strandedSeconds } from "../gen/slopbot__cardGate.effect.vibe"
 import { alertOnce } from "./alerts.vibe"
 import { detachDue } from "./charges.vibe"
 import type { AskAnswer, AskQuery, StartInput } from "./client/contract.schema.vibe"
@@ -23,6 +23,7 @@ schema AskRow {
   readonly close_at: string | null
   readonly comment_id: number | null
   readonly state: string
+  readonly amount_minor: number
   readonly enabled: number
   readonly owner: string
   readonly repo: string
@@ -84,7 +85,7 @@ effect function tooMany(mode: PaidMode | undefined, pages: number) {
 effect function standing(query: typeof AskQuery.Type, terms: string) {
   const settings = try CardSettings
   const now = try nowSeconds()
-  const ask = try first(AskRow, sql`SELECT a.author_id, a.author_login, a.mode, a.asked_at, a.close_at, a.comment_id, a.state, r.enabled, r.owner, r.repo
+  const ask = try first(AskRow, sql`SELECT a.author_id, a.author_login, a.mode, a.asked_at, a.close_at, a.comment_id, a.state, a.amount_minor, r.enabled, r.owner, r.repo
     FROM card_asks a JOIN card_repositories r ON r.repository_id = a.repository_id
     WHERE a.repository_id = ${query.repositoryId} AND a.pull_number = ${query.pullNumber}`)
   const found = try holderOf(query.githubId)
@@ -124,7 +125,7 @@ export effect function readAsk(query: typeof AskQuery.Type) {
     closesAt: mine && ask.state === "asked" ? ask.close_at : null,
     cardSaved: holder?.state === "active",
     termsVersion,
-    amountMinor: rejectionCents,
+    amountMinor: chargeCents(mine ? ask.amount_minor : rejectionCents, termsCents(termsVersion)),
     testMode,
   } satisfies typeof AskAnswer.Type
 }

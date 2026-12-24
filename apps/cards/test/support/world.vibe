@@ -15,7 +15,8 @@ export const day = 24 * hour
 export const webhookSecret = "whsec_journeys"
 export const chargeRun = "*/5 * * * *"
 export const compareRun = "23 6 * * *"
-export const terms = "2026-12-23"
+export const terms = "2027-01-05"
+export const oldTerms = "2026-12-23"
 
 export interface AskShape {
   readonly commented?: boolean
@@ -24,6 +25,8 @@ export interface AskShape {
   readonly outcome?: string
   readonly confirmedAt?: number
   readonly mode?: "record" | "test" | "live"
+  readonly amount?: 200 | 500
+  readonly told?: boolean
 }
 
 export function cardWorld(vars: CardVars = {}) {
@@ -69,12 +72,13 @@ export function cardWorld(vars: CardVars = {}) {
     const at = new Date(clock.now()).toISOString()
     const commented = shape.commented ?? true
     try put("INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at) VALUES (?, 900, 'ada', 'tool', ?, ?, 500, ?) ON CONFLICT DO NOTHING", repository, shape.enabled === false ? 0 : 1, at, at)
-    if (shape.trusted === true) try put("INSERT INTO card_trusted VALUES (?, ?, 'friend', 500, ?)", repository, author, at)
-    try put("INSERT INTO card_asks VALUES (?, ?, ?, ?, ?, ?, ?, 'asked', ?)", repository, pull, author, `person-${author}`, at, commented ? at : null, commented ? 77 : null, shape.mode ?? ownMode)
+    if (shape.trusted === true) try put("INSERT INTO card_trusted (repository_id, github_id, login, added_by, added_at) VALUES (?, ?, 'friend', 500, ?)", repository, author, at)
+    try put("INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode, amount_minor, share_told) VALUES (?, ?, ?, ?, ?, ?, ?, 'asked', ?, ?, ?)",
+      repository, pull, author, `person-${author}`, at, commented ? at : null, commented ? 77 : null, shape.mode ?? ownMode, shape.amount ?? 500, shape.told === false ? 0 : 1)
   }
   effect function confirm(repository: number, pull: number, author: number, shape: AskShape = {}) {
     const at = new Date(clock.now()).toISOString()
-    try put("INSERT INTO card_rejections VALUES (?, ?, ?, 501, ?, ?, ?, ?)", repository, pull, author, at, at, new Date(shape.confirmedAt ?? clock.now()).toISOString(), shape.outcome ?? "confirmed")
+    try put("INSERT INTO card_rejections (repository_id, pull_number, author_id, closed_by_id, closed_at, due_at, confirmed_at, outcome) VALUES (?, ?, ?, 501, ?, ?, ?, ?)", repository, pull, author, at, at, new Date(shape.confirmedAt ?? clock.now()).toISOString(), shape.outcome ?? "confirmed")
   }
   effect function mark(repository: number, pull: number, outcome: string) {
     try put("UPDATE card_rejections SET outcome = ? WHERE repository_id = ? AND pull_number = ?", outcome, repository, pull)

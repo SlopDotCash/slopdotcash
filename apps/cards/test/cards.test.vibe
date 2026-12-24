@@ -1,8 +1,10 @@
 // spec/cards/charges.md, "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due"
 import { assert, describe, it } from "@effect/vitest"
-import { claimBase, claimsCharge } from "../gen/cards__charges.effect.vibe"
+import type { D1Database } from "@repo/platform/bindings"
+import { claimBase, claimCents, claimsCharge } from "../gen/cards__charges.effect.vibe"
+import { memoryDatabase, migrationSql } from "./support/host.ts"
 import { signature } from "./support/stripe.ts"
-import { type AskShape, type World, cardWorld, chargeRun, compareRun, day, hour, minute, terms, webhookSecret } from "./support/world.vibe"
+import { type AskShape, type World, cardWorld, chargeRun, compareRun, day, hour, minute, oldTerms, terms, webhookSecret } from "./support/world.vibe"
 
 const repo = 9001
 
@@ -14,6 +16,31 @@ effect function rejected(world: World, pull: number, author: number, shape: AskS
   try world.ask(repo, pull, author, shape)
   try world.saveCard(author, repo, pull)
   try world.confirm(repo, pull, author, shape)
+}
+
+effect function acceptedOldTerms(world: World, person: number) {
+  try world.put("UPDATE card_holders SET terms_version = ? WHERE github_id = ?", oldTerms, person)
+}
+
+effect function confirmAgain(world: World) {
+  try world.put("UPDATE card_rejections SET confirmed_at = ? WHERE outcome = 'confirmed'", new Date(world.clock.now()).toISOString())
+}
+
+effect function spent(world: World, count: number, amount: number, state: string) {
+  const at = new Date(world.clock.now()).toISOString()
+  for (let pull = 1; pull <= count; pull++) try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (?, ?, 11, ?, 'live', ?, ?, ?, ?)", 7000 + amount, pull, amount, `pi_${amount}_${pull}`, state, at, at)
+}
+
+effect function amounts(world: World) {
+  return (try world.all("SELECT amount_minor AS n FROM card_charges WHERE repository_id = ? ORDER BY pull_number", repo)).map((charge) => charge.n)
+}
+
+effect function tried(database: D1Database, text: string) {
+  return (try tryPromise(() => database.prepare(text).all())).results
+}
+
+effect function refused(database: D1Database, text: string) {
+  return Effect.as(tried(database, text), "written") catch () => "refused"
 }
 
 effect function refusalOf<A, E extends { readonly _tag: string }, R>(program: A!E!R) {
@@ -40,8 +67,11 @@ describe('spec/cards/charges.md, "Off is inert, record writes only a note, and a
     try world.ask(repo, 2, 12)
     try world.confirm(repo, 2, 12)
     try world.run(chargeRun)
+    try world.ask(repo, 3, 13, { commented: false, amount: 200 })
+    try world.confirm(repo, 3, 13)
     try world.run(chargeRun)
-    assert.deepStrictEqual(try world.charges(), [{ r: repo, p: 1, mode: "record", state: "recorded", ref: null }])
+    assert.deepStrictEqual(try world.charges(), [{ r: repo, p: 1, mode: "record", state: "recorded", ref: null }, { r: repo, p: 3, mode: "record", state: "recorded", ref: null }])
+    assert.deepStrictEqual(try amounts(world), [500, 200])
     assert.deepStrictEqual((try world.cards.read({ githubId: 11 })).charges, [])
     assert.deepStrictEqual(world.stripe.calls, [])
   })
@@ -56,7 +86,7 @@ describe('spec/cards/charges.md, "Off is inert, record writes only a note, and a
     ]) {
       const world = cardWorld(vars)
       try world.ask(repo, 1, 11)
-      try world.put("INSERT INTO card_holders VALUES (11, 'cus_1', 'pm_1', 'f', ?, 't', 'a', 'active', NULL)", vars.CARD_MODE === "test" ? 1 : 0)
+      try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (11, 'cus_1', 'pm_1', 'f', ?, '${terms}', 'a', 'active', NULL)`, vars.CARD_MODE === "test" ? 1 : 0)
       try world.confirm(repo, 1, 11)
       assert.strictEqual(try world.run(chargeRun), "failed")
       assert.strictEqual((try world.cards.ask({ githubId: 11, repositoryId: repo, pullNumber: 1 })).status, "off")
@@ -69,10 +99,10 @@ describe('spec/cards/charges.md, "Off is inert, record writes only a note, and a
     try rejected(world, 1, 11)
     try world.ask(9003, 1, 12)
     try world.confirm(9003, 1, 12)
-    try world.put("INSERT INTO card_holders VALUES (12, 'cus_9', 'pm_9', 'g', 1, 't', 'a', 'active', NULL)")
+    try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (12, 'cus_9', 'pm_9', 'g', 1, '${terms}', 'a', 'active', NULL)`)
     try world.ask(9002, 1, 13)
     try world.confirm(9002, 1, 13)
-    try world.put("INSERT INTO card_holders VALUES (13, 'cus_8', 'pm_8', 'h', 0, 't', 'a', 'active', NULL)")
+    try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (13, 'cus_8', 'pm_8', 'h', 0, '${terms}', 'a', 'active', NULL)`)
     try world.run(chargeRun)
     assert.deepStrictEqual((try world.charges()).map(({ r, mode, state }) => [r, mode, state]), [[repo, "test", "paid"]])
     const payment = try fromNullishOr(world.stripe.payments[0])
@@ -84,7 +114,7 @@ describe('spec/cards/charges.md, "Off is inert, record writes only a note, and a
     const world = cardWorld()
     try world.ask(repo, 1, 11)
     try world.confirm(repo, 1, 11)
-    try world.put("INSERT INTO card_holders VALUES (11, 'cus_1', 'pm_1', 'f', 1, 't', 'a', 'active', NULL)")
+    try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (11, 'cus_1', 'pm_1', 'f', 1, '${terms}', 'a', 'active', NULL)`)
     try world.ask(repo, 2, 12)
     try world.confirm(repo, 2, 12)
     try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (?, 2, 12, 200, 'test', NULL, 'sending', '2027-01-11T09:00:00.000Z', '2027-01-11T09:00:00.000Z')", repo)
@@ -121,7 +151,7 @@ describe('spec/cards/charges.md, "Consent is written before Stripe is asked, and
     world.clock.advance(30 * day)
     assert.strictEqual(try start(11, repo, 1), "card_not_asked")
     try world.ask(repo, 5, 13)
-    try world.put("INSERT INTO card_holders VALUES (13, 'cus_1', NULL, 'f', 0, 't', 'a', 'blocked', NULL)")
+    try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (13, 'cus_1', NULL, 'f', 0, '${terms}', 'a', 'blocked', NULL)`)
     assert.strictEqual(try start(13, repo, 5), "card_blocked")
     assert.strictEqual(world.stripe.calls.length, 10)
   })
@@ -157,7 +187,7 @@ describe('spec/cards/charges.md, "Consent is written before Stripe is asked, and
       try world.ask(repo, person, person)
       try world.put("UPDATE card_asks SET state = 'settled' WHERE pull_number = ?", person)
       try world.confirm(repo, person, person, { outcome: "pending" })
-      if (state !== undefined) try world.put("INSERT INTO card_holders VALUES (?, ?, NULL, 'f', 0, 't', 'a', ?, NULL)", person, `cus_${person}`, state)
+      if (state !== undefined) try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (?, ?, NULL, 'f', 0, '${terms}', 'a', ?, NULL)`, person, `cus_${person}`, state)
     }
     assert.deepStrictEqual([try start(11, 11), try start(12, 12), try start(13, 13), try start(14, 14)], ["card_not_asked", "card_not_asked", "card_not_asked", "card_not_asked"])
   })
@@ -204,7 +234,7 @@ describe(`spec/cards/charges.md, "A card is saved from Stripe's own record, and 
   it.effect("a live card is not replaced by a test one", () => effect {
     const world = cardWorld({ CARD_MODE: "test", CARD_PILOT_REPOSITORIES: "9001" })
     try world.ask(repo, 1, 11)
-    try world.put("INSERT INTO card_holders VALUES (11, 'cus_live', 'pm_live', 'f', 0, 't', 'a', 'active', NULL)")
+    try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (11, 'cus_live', 'pm_live', 'f', 0, '${terms}', 'a', 'active', NULL)`)
     try world.saveCard(11, repo, 1)
     assert.deepStrictEqual(try world.holder(11), { state: "active", method: "pm_live" })
   })
@@ -228,21 +258,35 @@ describe('spec/cards/charges.md, "One statement claims a charge, and it needs a 
       { shape: { testCard: 1 }, facts: { sameMode: false } },
       { shape: { charged: true }, facts: { charged: true } },
       { shape: { repository: 9009 }, facts: { allowed: false } },
-      { shape: { spent: 49 }, facts: { claimedToday: 9800 } },
-      { shape: { spent: 50 }, facts: { claimedToday: 10_000 } },
+      { shape: { spent: [19, 500] }, facts: { claimedToday: 9500 } },
+      { shape: { spent: [49, 200] }, facts: { claimedToday: 9800 } },
+      { shape: { spent: [50, 200] }, facts: { claimedToday: 10_000 } },
+      { shape: { amount: 200, spent: [49, 200] }, facts: { askCents: 200, claimedToday: 9800 } },
+      { shape: { amount: 200, spent: [50, 200] }, facts: { askCents: 200, claimedToday: 10_000 } },
+      { shape: { accepted: oldTerms, spent: [49, 200] }, facts: { acceptedTerms: oldTerms, claimedToday: 9800 } },
+      { shape: { amount: 200, accepted: oldTerms }, facts: { askCents: 200, acceptedTerms: oldTerms } },
+      { shape: { accepted: "2026-01-01" }, facts: { acceptedTerms: "2026-01-01" } },
+      { shape: { sent: [200, hour] }, facts: { firstCents: 200, firstSentAt: claimBase.now - 3600 } },
+      { shape: { sent: [500, hour], accepted: oldTerms }, facts: { firstCents: 500, firstSentAt: claimBase.now - 3600, acceptedTerms: oldTerms } },
+      { shape: { sent: [500, 23 * hour - 1000] }, facts: { firstCents: 500, firstSentAt: claimBase.now - 82_799 } },
+      { shape: { sent: [500, 23 * hour] }, facts: { firstCents: 500, firstSentAt: claimBase.now - 82_800 } },
     ]
-    for (const { shape, facts } of cases) {
+    type Shape = AskShape & { readonly age?: number; readonly card?: string; readonly testCard?: number; readonly charged?: boolean; readonly repository?: number
+      readonly spent?: readonly [number, number]; readonly accepted?: string; readonly sent?: readonly [number, number] }
+    for (const { shape, facts } of cases as ReadonlyArray<{ readonly shape: Shape; readonly facts: Partial<typeof claimBase> }>) {
       const world = cardWorld({ CARD_PILOT_REPOSITORIES: "9001" })
       const at = new Date(world.clock.now()).toISOString()
       const repository = shape.repository ?? repo
       try world.ask(repository, 1, 11, shape)
-      try world.put("INSERT INTO card_holders VALUES (11, 'cus_1', 'pm_1', 'f', ?, 't', 'a', ?, NULL)", shape.testCard ?? 0, shape.card ?? "active")
+      try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (11, 'cus_1', 'pm_1', 'f', ?, ?, 'a', ?, NULL)`, shape.testCard ?? 0, shape.accepted ?? terms, shape.card ?? "active")
       world.stripe.attached.set("pm_1", "cus_1")
       try world.confirm(repository, 1, 11, { outcome: shape.outcome ?? "confirmed", confirmedAt: world.clock.now() - (shape.age ?? 0) })
       if (shape.charged === true) try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (?, 1, 11, 200, 'record', NULL, 'recorded', ?, ?)", repository, at, at)
-      for (let pull = 0; pull < (shape.spent ?? 0); pull++) try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (8000, ?, 11, 200, 'live', NULL, 'refunded', ?, ?)", pull + 1, at, at)
+      if (shape.spent !== undefined) try spent(world, shape.spent[0], shape.spent[1], "refunded")
+      if (shape.sent !== undefined) try world.put("INSERT INTO card_sends (repository_id, pull_number, mode, first_sent_at, amount_minor) VALUES (?, 1, 'live', ?, ?)", repository, new Date(world.clock.now() - shape.sent[1]).toISOString(), shape.sent[0])
       try world.run(chargeRun)
-      assert.strictEqual(world.sends().length === 1, claimsCharge({ ...claimBase, ...facts }), JSON.stringify(shape))
+      const claim = { ...claimBase, ...facts }
+      assert.deepStrictEqual(world.sends().map((call) => call.form.amount), claimsCharge(claim) ? [String(claimCents(claim))] : [], JSON.stringify(shape))
     }
   })
 
@@ -251,7 +295,7 @@ describe('spec/cards/charges.md, "One statement claims a charge, and it needs a 
     const yesterday = "2027-01-10T23:59:59.000Z"
     const at = "2027-01-11T00:00:00.000Z"
     try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (7999, 1, 11, 200, 'live', 'pi_old', 'paid', ?, ?)", yesterday, yesterday)
-    for (let pull = 1; pull < 50; pull++) try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (8000, ?, 11, 200, 'live', ?, 'paid', ?, ?)", pull, `pi_x${pull}`, at, at)
+    for (let pull = 1; pull < 20; pull++) try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (8000, ?, 11, 500, 'live', ?, 'paid', ?, ?)", pull, `pi_x${pull}`, at, at)
     for (const person of [21, 22, 23]) try rejected(world, person, person)
     world.mail.works = false
     assert.strictEqual(try world.run(chargeRun), "failed")
@@ -264,6 +308,57 @@ describe('spec/cards/charges.md, "One statement claims a charge, and it needs a 
     try world.put("UPDATE card_rejections SET confirmed_at = ? WHERE outcome = 'confirmed'", new Date(world.clock.now()).toISOString())
     try world.run(chargeRun)
     assert.strictEqual(world.sends().length, 3)
+  })
+
+  it.effect("a rejection costs the lower of the price in the comment and in the accepted terms", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    try rejected(world, 2, 12, { amount: 200 })
+    try rejected(world, 3, 13)
+    try acceptedOldTerms(world, 13)
+    try rejected(world, 4, 14)
+    try world.put("UPDATE card_holders SET terms_version = 'unknown' WHERE github_id = 14")
+    const shown = try Effect.forEach([[11, 1], [12, 2], [13, 3], [11, 2]] as const, ([githubId, pullNumber]) => world.cards.ask({ githubId, repositoryId: repo, pullNumber }))
+    assert.deepStrictEqual(shown.map((answer) => answer.amountMinor), [500, 200, 500, 500])
+    try world.run(chargeRun)
+    assert.deepStrictEqual(world.sends().map((call) => [call.form["metadata[pull]"], call.form.amount]), [["1", "500"], ["2", "200"], ["3", "200"]])
+    assert.deepStrictEqual(try amounts(world), [500, 200, 200])
+    assert.deepStrictEqual((try world.cards.read({ githubId: 13 })).charges.map((charge) => charge.amountMinor), [200])
+  })
+
+  it.effect("the day's limit counts what was really charged", () => effect {
+    const world = cardWorld()
+    try spent(world, 19, 500, "paid")
+    try spent(world, 1, 200, "paid")
+    try rejected(world, 1, 11)
+    try rejected(world, 2, 12, { amount: 200 })
+    try world.run(chargeRun)
+    assert.deepStrictEqual(world.sends().map((call) => [call.form["metadata[pull]"], call.form.amount]), [["2", "200"]])
+    assert.deepStrictEqual(world.alerts, [{ kind: "daily-limit", mode: "live", day: "2027-01-11", count: 1 }])
+  })
+
+  it.effect("a row written before the price rose stays at $2, and nothing kept is lost", () => effect {
+    const { database } = memoryDatabase("0279")
+    const at = "2026-12-24T10:00:00.000Z"
+    const write = (text: string) => orDie(tried(database, text))
+    const read = (text: string) => orDie(tried(database, text))
+    try write(`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode) VALUES (1, 2, 3, 'ada', '${at}', '${at}', 7, 'settled', 'live')`)
+    try write(`INSERT INTO card_sends (repository_id, pull_number, mode, first_sent_at) VALUES (1, 2, 'live', '${at}')`)
+    for (const [pull, mode, state] of [[2, "live", "paid"], [3, "record", "recorded"], [4, "live", "disputed"]] as const) {
+      try write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at, method_ref, refund_due_at, refund_failed_at, inquired_at)
+        VALUES (1, ${pull}, 3, 200, '${mode}', ${mode === "record" ? "NULL" : `'pi_${pull}'`}, '${state}', '${at}', '2026-12-24T11:00:00.000Z', 'pm_1', 'due', 'failed', 'inquired')`)
+    }
+    const indexes = "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'card_charges' AND sql IS NOT NULL ORDER BY name"
+    const [before, indexed] = [try read("SELECT * FROM card_charges ORDER BY pull_number"), try read(indexes)]
+    try orDie(tryPromise(() => database.exec(`BEGIN;${migrationSql("0279_slopbot_shares.sql")}COMMIT;`)))
+    assert.deepStrictEqual(try read("SELECT * FROM card_charges ORDER BY pull_number"), before.map((row) => ({ ...row, disputed_at: row.state === "disputed" ? row.updated_at : null })))
+    assert.deepStrictEqual([before.length, indexed.length, try read(indexes)], [3, 5, indexed])
+    assert.deepStrictEqual(try read("SELECT amount_minor, share_told, merged_at, comment_id FROM card_asks"), [{ amount_minor: 200, share_told: 0, merged_at: null, comment_id: 7 }])
+    assert.deepStrictEqual(try read("SELECT first_sent_at, amount_minor FROM card_sends"), [{ first_sent_at: at, amount_minor: 200 }])
+    assert.deepStrictEqual(try read("SELECT name FROM sqlite_master WHERE name LIKE '%0279%'"), [])
+    const row = (values: string) => refused(database, `INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, state, created_at, updated_at) VALUES (${values}, 'a', 'a')`)
+    assert.deepStrictEqual([try row("1, 9, 3, 500, 'live', 'paid'"), try row("1, 9, 3, 500, 'live', 'paid'"), try row("1, 8, 3, 300, 'live', 'paid'"), try row("1, 8, 3, 500, 'other', 'paid'"), try row("1, 8, 3, 500, 'live', 'gone'"), try row("0, 8, 3, 500, 'live', 'paid'")],
+      ["written", "refused", "refused", "refused", "refused", "refused"])
   })
 })
 
@@ -310,6 +405,50 @@ describe('spec/cards/charges.md, "A claimed charge is looked up at Stripe before
     try world.run(chargeRun)
     assert.deepStrictEqual(try states(world), ["paid"])
     assert.deepStrictEqual([world.stripe.payments.length, (try world.holder(13))?.state], [1, "active"])
+  })
+
+  it.effect("a pull request once sent keeps its first amount, whatever terms its author accepts later", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    try rejected(world, 2, 12)
+    try acceptedOldTerms(world, 11)
+    world.stripe.fates.push("loseRequest")
+    assert.strictEqual(try world.run(chargeRun), "failed")
+    try world.saveCard(11, repo, 1, "newer")
+    world.clock.advance(5 * minute)
+    try world.run(chargeRun)
+    world.clock.advance(5 * minute)
+    try confirmAgain(world)
+    try world.run(chargeRun)
+    const sent = world.sends().filter((call) => call.form["metadata[pull]"] === "1")
+    assert.deepStrictEqual([(try world.all("SELECT terms_version FROM card_holders WHERE github_id = 11")), sent.map((call) => call.form.amount), try amounts(world)], [[{ terms_version: terms }], ["200", "200"], [200, 500]])
+  })
+
+  it.effect("a first send that Stripe turned away is forgotten, so the newer price counts", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    try acceptedOldTerms(world, 11)
+    world.stripe.fates.push("limited")
+    assert.strictEqual(try world.run(chargeRun), "failed")
+    try world.saveCard(11, repo, 1, "newer")
+    world.clock.advance(5 * minute)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(world.sends().map((call) => call.form.amount), ["200", "500"])
+  })
+
+  it.effect("a payment made again from Stripe keeps Stripe's own amount", () => effect {
+    for (const way of ["notice", "comparison"] as const) {
+      const world = cardWorld()
+      for (const [pull, amount] of [[1, 200], [2, 500], [3, 300]] as const) {
+        const payment = { id: `pi_${pull}`, livemode: true, status: "succeeded", amount, currency: "usd", customer: "cus", metadata: { kind: "slopbot-rejection", repository: String(repo), pull: String(pull), person: "11" }, created: Math.floor(world.clock.now() / 1000), latest_charge: { id: `ch_${pull}`, refunded: false, disputed: false } }
+        world.stripe.payments.push(payment)
+        if (way === "notice") try world.notice("payment_intent.succeeded", payment)
+      }
+      assert.strictEqual(try world.run(compareRun), "ran")
+      assert.deepStrictEqual(try world.all("SELECT pull_number AS p, amount_minor AS n FROM card_charges ORDER BY 1"), [{ p: 1, n: 200 }, { p: 2, n: 500 }], way)
+      assert.deepStrictEqual(world.alerts, [{ kind: "records-differ", mode: "live", day: "2027-01-11", count: way === "notice" ? 1 : 3 }])
+      assert.strictEqual(world.logs.some((line) => line.includes("card_payment_of_another_price")), true)
+    }
   })
 
   it.effect("a claimed charge waived before its send costs nothing", () => effect {
@@ -453,6 +592,21 @@ describe(`spec/cards/charges.md, "Stripe's notices count only with a valid signa
     try world.notice("charge.refunded", { payment_intent: payment.id, refunded: true })
     try world.notice("payment_intent.succeeded", payment)
     assert.deepStrictEqual(try states(world), ["refunded"])
+  })
+
+  it.effect("the first word of a dispute keeps its time, and a bank's inquiry keeps none", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    try rejected(world, 2, 12)
+    try world.run(chargeRun)
+    const [first, second] = world.stripe.payments
+    const told = (id: string | undefined, status: string) => world.notice("charge.dispute.created", { payment_intent: id, status })
+    const times = () => world.all("SELECT disputed_at FROM card_charges ORDER BY pull_number")
+    try told(second?.id, "warning_needs_response")
+    try told(first?.id, "needs_response")
+    world.clock.advance(day)
+    try told(first?.id, "needs_response")
+    assert.deepStrictEqual(try times(), [{ disputed_at: "2027-01-11T10:00:00.000Z" }, { disputed_at: null }])
   })
 
   it.effect("a dispute on a charge whose answer was lost is matched through Stripe", () => effect {
