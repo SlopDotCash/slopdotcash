@@ -208,7 +208,11 @@ function trustedArtifact(reference: UrlReference, paths: RepositoryPaths): Trust
     if (userAttachmentPath.test(url.pathname) || paths.asset?.test(url.pathname) === true) {
       return { ...normalized, identity: `${url.origin}${url.pathname.toLowerCase()}`, kind: "opaque-upload" };
     }
-    if (paths.release?.test(url.pathname) === true) return { ...normalized, kind: "release-upload" };
+    if (paths.release?.test(url.pathname) === true) {
+      const segments = url.pathname.split("/");
+      const identity = `${url.origin}${segments.map((segment, index) => (index <= 5 ? segment.toLowerCase() : segment)).join("/")}`;
+      return { ...normalized, identity, kind: "release-upload" };
+    }
     return null;
   }
   if (hostname === "user-images.githubusercontent.com" && legacyUserImagePath.test(url.pathname) && imageExtensions.has(extension)) {
