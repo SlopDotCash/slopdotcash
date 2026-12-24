@@ -675,7 +675,7 @@ function documentProblem(bytes: Uint8Array, expectation: Pick<Expectation, "rowI
 function isHtmlResponse(contentType: string, bytes: Uint8Array): boolean {
   if (contentType === "text/html" || contentType === "application/xhtml+xml") return true;
   const prefix = textDecoder.decode(bytes.subarray(0, 512)).replace(/^\uFEFF/u, "").trimStart().toLowerCase();
-  return prefix.startsWith("<!doctype html") || prefix.startsWith("<html") || prefix.startsWith("<head");
+  return prefix.startsWith("<!doctype html") || prefix.startsWith("<html") || prefix.startsWith("<head") || /^<(?:body|title|meta)(?:[\s>/]|$)/u.test(prefix);
 }
 
 function byteCount(value: string): number | null {
