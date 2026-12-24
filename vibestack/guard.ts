@@ -174,10 +174,35 @@ export function segments(command: string, cwd: string): Segment[] {
   const endSegment = () => {
     endWord();
     let backupSuffix = exportedBackupSuffix;
-    for (const raw of words) {
+    // The assignment that sets the suffix may sit behind a wrapper and its options: `env -u FOO
+    // SIMPLE_BACKUP_SUFFIX=.json cp -b …` still writes the .json backup, so skip each wrapper option's
+    // value word the way simple() does instead of stopping the scan at it. `env -u SIMPLE_BACKUP_SUFFIX`
+    // unsets it for the command, so the default suffix is what cp writes there.
+    for (let at = 0; at < words.length;) {
+      const raw = words[at++]!;
       const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
       if (assigned) { backupSuffix = assigned[1] || null; continue; }
-      if (/^[A-Za-z_]\w*=/.test(raw) || /^(?:env|sudo|command|time|nohup|export|declare|local|typeset)$/.test(path.basename(raw)) || raw.startsWith("-")) continue;
+      if (/^[A-Za-z_]\w*=/.test(raw)) continue;
+      const name = path.basename(raw);
+      const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name]! : undefined;
+      if (wrapper) {
+        if (!wrapper.options) continue;
+        for (; at < words.length; at++) {
+          const word = words[at]!;
+          const inner = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(word);
+          if (inner) { backupSuffix = inner[1] || null; continue; }
+          if (/^[A-Za-z_]\w*=/.test(word)) continue;
+          if (!word.startsWith("-")) break;
+          if (word === "--") { at++; break; }
+          if (name === "env" && (word === "--unset=SIMPLE_BACKUP_SUFFIX" || word === "-uSIMPLE_BACKUP_SUFFIX")) backupSuffix = null;
+          if (takesValue(word, wrapper)) {
+            if (name === "env" && (word === "--unset" || /^-[A-Za-z]*u$/.test(word)) && words[at + 1] === "SIMPLE_BACKUP_SUFFIX") backupSuffix = null;
+            at++;
+          }
+        }
+        continue;
+      }
+      if (/^(?:export|declare|local|typeset)$/.test(name) || raw.startsWith("-")) continue;
       break;
     }
     const assignmentWords = words.length > 0 && words.every((raw) => /^[A-Za-z_]\w*=/.test(raw)) ? words : [];

@@ -117,6 +117,15 @@ describe("shellWrites copy and move destinations", () => {
   it("counts the SIMPLE_BACKUP_SUFFIX backup GNU cp writes without -S", () => {
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
     expect(shellWrites("env SIMPLE_BACKUP_SUFFIX=.bak cp --backup=simple a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
+    for (const command of [
+      "env -u FOO SIMPLE_BACKUP_SUFFIX=.json cp -b a.ts spec/lock",
+      "env --unset FOO SIMPLE_BACKUP_SUFFIX=.json cp -b a.ts spec/lock",
+      "env -C /tmp SIMPLE_BACKUP_SUFFIX=.json cp -b a.ts spec/lock",
+      "sudo -u root SIMPLE_BACKUP_SUFFIX=.json cp -b a.ts spec/lock",
+    ]) {
+      expect(shellWrites(command, "/repo"), command).toContain("/repo/spec/lock.json");
+      expect(shellWrites(command, "/repo"), command).not.toContain("/repo/spec/lock~");
+    }
     expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b -S .old a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.old");
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b -S .old a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts.bak");
@@ -142,6 +151,8 @@ describe("shellWrites copy and move destinations", () => {
         expect(shellWrites(command, "/repo"), command).not.toContain("/repo/gen/f.ts.orig");
       }
       expect(shellWrites("cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.orig");
+      expect(shellWrites("env -u SIMPLE_BACKUP_SUFFIX cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts~");
+      expect(shellWrites("env -u SIMPLE_BACKUP_SUFFIX cp -b a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts.orig");
     } finally {
       if (inherited === undefined) delete process.env.SIMPLE_BACKUP_SUFFIX;
       else process.env.SIMPLE_BACKUP_SUFFIX = inherited;
@@ -181,6 +192,8 @@ describe("shellWrites copy and move destinations", () => {
       process.env.SIMPLE_BACKUP_SUFFIX = ".orig";
       expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
       expect(shellWrites("cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.orig");
+      expect(shellWrites("env -u SIMPLE_BACKUP_SUFFIX cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts~");
+      expect(shellWrites("env -u SIMPLE_BACKUP_SUFFIX cp -b a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts.orig");
     } finally {
       if (inherited === undefined) delete process.env.SIMPLE_BACKUP_SUFFIX;
       else process.env.SIMPLE_BACKUP_SUFFIX = inherited;
