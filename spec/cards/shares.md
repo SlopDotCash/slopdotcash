@@ -169,47 +169,47 @@ pure def lawAPauseEndsByItself(disputedAt: int): bool = not(countsForPause(dispu
 
 The card service records shares after its charges and refunds, and a fault here
 stops neither. A charge gets one row, only while it is paid, its rejection
-still stands, its bank has opened no inquiry about it and the contributor has
-not asked for the money back. An inquiry and an asked refund both count even
-when the refund itself failed, because the money is still due to the
-contributor. When Stripe has not said its fee yet, nothing is written and the
-next run looks again.
+still stands, no refund of it has failed, its bank has opened no inquiry about
+it and the contributor has not asked for the money back. A failed refund counts
+whoever made it, one made by hand at Stripe included, because the money is still
+due to the contributor. When Stripe has not said its fee yet, nothing is written
+and the next run looks again.
 
 ```quint
 type ShareStep = RecordShare | WaitForFee | LeaveShare
-pure def standingCharge(held: C::ChargeState, mark: G::RejectionMark, inquired: bool, refundAsked: bool): bool =
-  held == C::Paid and not(C::goesBack(mark)) and not(inquired) and not(refundAsked)
-pure def shareStep(held: C::ChargeState, mark: G::RejectionMark, inquired: bool, refundAsked: bool, recorded: bool, feeKnown: bool): ShareStep =
-  if (recorded or not(standingCharge(held, mark, inquired, refundAsked))) LeaveShare
+pure def standingCharge(held: C::ChargeState, mark: G::RejectionMark, refundFailed: bool, inquired: bool, refundAsked: bool): bool =
+  held == C::Paid and not(C::goesBack(mark)) and not(refundFailed) and not(inquired) and not(refundAsked)
+pure def shareStep(held: C::ChargeState, mark: G::RejectionMark, refundFailed: bool, inquired: bool, refundAsked: bool, recorded: bool, feeKnown: bool): ShareStep =
+  if (recorded or not(standingCharge(held, mark, refundFailed, inquired, refundAsked))) LeaveShare
   else if (not(feeKnown)) WaitForFee
   else RecordShare
-pure def lawAMissingFeeIsNeverGuessed(held: C::ChargeState, mark: G::RejectionMark, inquired: bool, refundAsked: bool, recorded: bool): bool =
-  shareStep(held, mark, inquired, refundAsked, recorded, false) != RecordShare
-pure def lawAChargeIsSharedOnce(held: C::ChargeState, mark: G::RejectionMark, inquired: bool, refundAsked: bool, feeKnown: bool): bool =
-  shareStep(held, mark, inquired, refundAsked, true, feeKnown) == LeaveShare
-pure def lawMoneyThatGoesBackSharesNothing(held: C::ChargeState, mark: G::RejectionMark, inquired: bool, refundAsked: bool, recorded: bool, feeKnown: bool): bool =
-  (held == C::Refunded or held == C::Disputed or mark != G::Confirmed or inquired or refundAsked) implies
-    shareStep(held, mark, inquired, refundAsked, recorded, feeKnown) == LeaveShare
+pure def lawAMissingFeeIsNeverGuessed(held: C::ChargeState, mark: G::RejectionMark, refundFailed: bool, inquired: bool, refundAsked: bool, recorded: bool): bool =
+  shareStep(held, mark, refundFailed, inquired, refundAsked, recorded, false) != RecordShare
+pure def lawAChargeIsSharedOnce(held: C::ChargeState, mark: G::RejectionMark, refundFailed: bool, inquired: bool, refundAsked: bool, feeKnown: bool): bool =
+  shareStep(held, mark, refundFailed, inquired, refundAsked, true, feeKnown) == LeaveShare
+pure def lawMoneyThatGoesBackSharesNothing(held: C::ChargeState, mark: G::RejectionMark, refundFailed: bool, inquired: bool, refundAsked: bool, recorded: bool, feeKnown: bool): bool =
+  (held == C::Refunded or held == C::Disputed or mark != G::Confirmed or refundFailed or inquired or refundAsked) implies
+    shareStep(held, mark, refundFailed, inquired, refundAsked, recorded, feeKnown) == LeaveShare
 ```
 
 ### A share is cancelled when its charge goes back, is disputed or no longer stands
 
-A share is cancelled when its charge was refunded or disputed, when its bank
-opened an inquiry about it or the contributor asked for that refund, even if the
-refund then failed, or when its rejection was waived, landed, reopened or ended
-any other way. A cancelled share stays cancelled. An inquiry that closes in our
-favour changes nothing: the charge keeps the mark of it, because we chose to give
-the money back, so its cancelled share stays cancelled and a charge with no share
-yet never gets one.
+A share is cancelled when its charge was refunded or disputed, when a refund of
+it failed, whoever made it, when its bank opened an inquiry about it or the
+contributor asked for that refund, or when its rejection was waived, landed,
+reopened or ended any other way. A cancelled share stays cancelled. An inquiry
+that closes in our favour changes nothing: the charge keeps the mark of it,
+because we chose to give the money back, so its cancelled share stays cancelled
+and a charge with no share yet never gets one.
 
 ```quint
 type ShareState = NoShare | Waiting | Cancelled
-pure def afterCharge(share: ShareState, held: C::ChargeState, mark: G::RejectionMark, inquired: bool, refundAsked: bool): ShareState =
-  if (share == Waiting and not(standingCharge(held, mark, inquired, refundAsked))) Cancelled else share
-pure def lawAWaitingShareHasAStandingCharge(share: ShareState, held: C::ChargeState, mark: G::RejectionMark, inquired: bool, refundAsked: bool): bool =
-  afterCharge(share, held, mark, inquired, refundAsked) == Waiting implies (held == C::Paid and mark == G::Confirmed and not(inquired) and not(refundAsked))
-pure def lawACancelledShareStays(held: C::ChargeState, mark: G::RejectionMark, inquired: bool, refundAsked: bool): bool =
-  afterCharge(Cancelled, held, mark, inquired, refundAsked) == Cancelled
+pure def afterCharge(share: ShareState, held: C::ChargeState, mark: G::RejectionMark, refundFailed: bool, inquired: bool, refundAsked: bool): ShareState =
+  if (share == Waiting and not(standingCharge(held, mark, refundFailed, inquired, refundAsked))) Cancelled else share
+pure def lawAWaitingShareHasAStandingCharge(share: ShareState, held: C::ChargeState, mark: G::RejectionMark, refundFailed: bool, inquired: bool, refundAsked: bool): bool =
+  afterCharge(share, held, mark, refundFailed, inquired, refundAsked) == Waiting implies (held == C::Paid and mark == G::Confirmed and not(refundFailed) and not(inquired) and not(refundAsked))
+pure def lawACancelledShareStays(held: C::ChargeState, mark: G::RejectionMark, refundFailed: bool, inquired: bool, refundAsked: bool): bool =
+  afterCharge(Cancelled, held, mark, refundFailed, inquired, refundAsked) == Cancelled
 ```
 
 ### Samples cover each reason and edge

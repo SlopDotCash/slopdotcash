@@ -239,8 +239,9 @@ A row that finds its payment takes Stripe's own amount when that is $2 or $5.
 Any other amount holds the row: it stays unpaid, remembers that payment and gets
 no second charge, until the payment is refunded or disputed or a person settles
 it. A held row is looked up by its payment for three days, and after that only a
-notice moves it. When the list of payments is too long to read to its end, that
-row waits and the pass goes on.
+notice moves it. The rows left longest since their last look go first, so held
+rows never keep a newer one waiting for good. When the list of payments is too
+long to read to its end, that row waits and the pass goes on.
 
 Slopbot confirms a rejection again only while no row stands for it,
 so the same rejection is claimed anew after its next fresh confirmation, with

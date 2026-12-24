@@ -16,6 +16,7 @@ schema FactRow {
   readonly amount_minor: number
   readonly created_at: string
   readonly outcome: StoredMark
+  readonly refund_failed: number
   readonly inquired: number
   readonly refund_asked: number
   readonly recorded: number
@@ -36,7 +37,7 @@ const reasons: Readonly<Record<Exclude<ShareAnswer, "ShareWaits">, string>> = {
 
 const refundAsked = sql`EXISTS (SELECT 1 FROM card_refunds q WHERE q.github_id = c.github_id AND q.mode = c.mode AND q.repository_id = c.repository_id AND q.pull_number = c.pull_number)`
 const judged = sql`card_charges c JOIN card_rejections r ON r.repository_id = c.repository_id AND r.pull_number = c.pull_number`
-const stands = sql`(c.state = 'paid' AND r.outcome = 'confirmed' AND c.inquired_at IS NULL AND NOT ${refundAsked})`
+const stands = sql`(c.state = 'paid' AND r.outcome = 'confirmed' AND c.refund_failed_at IS NULL AND c.inquired_at IS NULL AND NOT ${refundAsked})`
 const monthSoFar = sql`(SELECT coalesce(sum(m.share_minor), 0) FROM card_shares m
   WHERE m.repository_id = c.repository_id AND m.mode = c.mode AND m.month = substr(c.created_at, 1, 7) AND m.state <> 'cancelled')`
 
@@ -46,7 +47,7 @@ export effect function cancelShares() {
 }
 
 effect function factsOf(due: typeof DueRow.Type, mode: PaidMode) {
-  return try first(FactRow, sql`SELECT c.state, c.amount_minor, c.created_at, r.outcome, (c.inquired_at IS NOT NULL) AS inquired, ${refundAsked} AS refund_asked,
+  return try first(FactRow, sql`SELECT c.state, c.amount_minor, c.created_at, r.outcome, (c.refund_failed_at IS NOT NULL) AS refund_failed, (c.inquired_at IS NOT NULL) AS inquired, ${refundAsked} AS refund_asked,
       EXISTS (SELECT 1 FROM card_shares s WHERE s.repository_id = c.repository_id AND s.pull_number = c.pull_number) AS recorded,
       EXISTS (SELECT 1 FROM card_asks a WHERE a.repository_id = c.repository_id AND a.pull_number = c.pull_number AND a.author_id = c.github_id AND a.mode = c.mode AND a.share_told = 1) AS told,
       EXISTS (SELECT 1 FROM card_consents own JOIN card_consents other ON other.fingerprint = own.fingerprint AND other.test_mode = own.test_mode AND other.result = 'saved'
@@ -68,7 +69,7 @@ effect function recordShare(due: typeof DueRow.Type, mode: PaidMode, fee: number
   const facts = try factsOf(due, mode)
   if (facts === undefined) return
   const at = try isoNow()
-  const step = shareStep(chargeStates[facts.state], marks[facts.outcome], facts.inquired === 1, facts.refund_asked === 1, facts.recorded === 1, fee !== undefined)
+  const step = shareStep(chargeStates[facts.state], marks[facts.outcome], facts.refund_failed === 1, facts.inquired === 1, facts.refund_asked === 1, facts.recorded === 1, fee !== undefined)
   if (step === "WaitForFee") try (try D1).run(sql`UPDATE card_charges SET updated_at = ${at} WHERE repository_id = ${due.repository_id} AND pull_number = ${due.pull_number} AND state = 'paid'`)
   if (step !== "RecordShare" || fee === undefined) return
   const answer = shareAnswer(facts.amount_minor, facts.told === 1, facts.linked === 1, try pausing(due.repository_id, mode), facts.month_minor, fee)

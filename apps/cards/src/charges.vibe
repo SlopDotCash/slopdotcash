@@ -279,7 +279,7 @@ export effect function chargeRejections() {
   const now = try nowSeconds()
   const quiet = try isoAt((now - claimSeconds) * 1000)
   const heldSince = try isoAt((now - compareSeconds) * 1000)
-  for (const charge of try rows(ChargeRow, sql`SELECT ${columns} FROM card_charges WHERE state = 'sending' AND mode = ${mode} AND updated_at <= ${quiet} AND (payment_ref IS NULL OR created_at > ${heldSince}) ORDER BY created_at LIMIT ${claimsPerRun}`)) {
+  for (const charge of try rows(ChargeRow, sql`SELECT ${columns} FROM card_charges WHERE state = 'sending' AND mode = ${mode} AND updated_at <= ${quiet} AND (payment_ref IS NULL OR created_at > ${heldSince}) ORDER BY updated_at, repository_id, pull_number LIMIT ${claimsPerRun}`)) {
     const held = try touch(charge)
     if (held !== undefined) try settleOrPass(held, mode)
   }
@@ -308,7 +308,7 @@ effect function refundTroubles(mode: PaidMode) {
   const now = try nowSeconds()
   const dayAgo = try isoAt((now - refundAlertSeconds) * 1000)
   const waiting = try first(Counted, sql`SELECT count(*) AS n FROM card_charges WHERE state = 'paid' AND mode = ${mode} AND refund_failed_at IS NULL AND refund_due_at <= ${dayAgo}`)
-  const failed = try first(Counted, sql`SELECT count(*) AS n FROM card_charges WHERE state = 'paid' AND mode = ${mode} AND refund_failed_at IS NOT NULL AND refund_failed_at > ${dayAgo}`)
+  const failed = try first(Counted, sql`SELECT count(*) AS n FROM card_charges WHERE state IN ('paid', 'sending') AND mode = ${mode} AND refund_failed_at IS NOT NULL AND refund_failed_at > ${dayAgo}`)
   if ((waiting?.n ?? 0) > 0) try alertOnce("refunds-waiting", mode, waiting?.n ?? 0)
   if ((failed?.n ?? 0) > 0) try alertOnce("refund-failed", mode, failed?.n ?? 0)
 }

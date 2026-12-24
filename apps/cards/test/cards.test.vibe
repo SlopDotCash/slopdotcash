@@ -512,6 +512,7 @@ describe('spec/cards/charges.md, "A claimed charge is looked up at Stripe before
       try world.notice("refund.failed", world.stripe.failRefund("pi_1"))
       try world.run(chargeRun)
       assert.deepStrictEqual([try row(world), world.sends()], [[{ state: "sending", payment_ref: "pi_1" }], []], way)
+      assert.deepStrictEqual(world.alerts, [{ kind: "refund-failed", mode: "live", day: "2027-01-11", count: 1 }], way)
     }
     const world = cardWorld()
     try rejected(world, 1, 11)
@@ -519,6 +520,36 @@ describe('spec/cards/charges.md, "A claimed charge is looked up at Stripe before
     try world.run(chargeRun)
     try world.notice("charge.dispute.created", { payment_intent: "pi_1", status: "needs_response" })
     assert.deepStrictEqual([try row(world), (try world.holder(11))?.state, world.sends()], [[{ state: "disputed", payment_ref: "pi_1" }], "blocked", []])
+  })
+
+  it.effect("held rows never keep a newer row from being looked up", () => effect {
+    const world = cardWorld()
+    const at = new Date(world.clock.now()).toISOString()
+    for (let pull = 100; pull < 125; pull++) {
+      const held = paidAlready(world, pull, 300)
+      try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (?, ?, 11, 200, 'live', ?, 'sending', ?, ?)", repo, pull, held.id, at, at)
+    }
+    world.clock.advance(hour)
+    try rejected(world, 1, 11)
+    world.stripe.fates.push("loseAnswer")
+    assert.strictEqual(try world.run(chargeRun), "failed")
+    for (let runs = 0; runs < 2; runs++) {
+      world.clock.advance(5 * minute)
+      assert.strictEqual(try world.run(chargeRun), "ran")
+    }
+    assert.deepStrictEqual([(try world.charges()).filter((charge) => charge.state !== "sending").map((charge) => [charge.p, charge.state]), world.sends().length], [[[1, "paid"]], 1])
+  })
+
+  it.effect("a held row is looked up until three days have passed, and not from then on", () => effect {
+    for (const [past, looks] of [[-minute, 1], [0, 0], [minute, 0]] as const) {
+      const world = cardWorld()
+      try rejected(world, 1, 11)
+      paidAlready(world, 1, 300)
+      try world.run(chargeRun)
+      world.clock.advance(3 * day + past)
+      try world.run(chargeRun)
+      assert.strictEqual(world.stripe.calls.filter((call) => call.method === "GET" && call.path === "/v1/payment_intents/pi_1").length, looks, String(past))
+    }
   })
 
   it.effect("a held row is looked up by its own payment for three days, and a list too long to read passes over one row only", () => effect {

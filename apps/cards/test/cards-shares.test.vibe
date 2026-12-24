@@ -42,6 +42,15 @@ effect function inquired(world: World, payment: string) {
   assert.strictEqual(try world.notice("charge.dispute.created", { payment_intent: payment, status: "warning_needs_response" }), 200)
 }
 
+effect function returnedThenFailed(world: World, payment: string) {
+  const held = try fromNullishOr(world.stripe.payments.find((entry) => entry.id === payment))
+  held.latest_charge = { id: `ch_${payment}`, refunded: true, disputed: false }
+  world.stripe.refunds.push({ id: `re_${payment}`, payment_intent: payment, status: "succeeded" })
+  assert.strictEqual(try world.notice("charge.refunded", { payment_intent: payment, refunded: true }), 200)
+  assert.strictEqual(try world.notice("refund.failed", world.stripe.failRefund(payment)), 200)
+  assert.deepStrictEqual(try world.all("SELECT state, refund_failed_at IS NOT NULL AS failed FROM card_charges WHERE pull_number = 1"), [{ state: "paid", failed: 1 }])
+}
+
 effect function given(world: World, repository: number, pull: number, share: number, mode = "live", state = "waiting", month = "2027-01") {
   const at = new Date(world.clock.now()).toISOString()
   try world.put("INSERT INTO card_shares (repository_id, pull_number, mode, gross_minor, fee_minor, share_minor, state, month, recorded_at, ready_at) VALUES (?, ?, ?, 500, 45, ?, ?, ?, ?, ?)", repository, pull, mode, share, state, month, at, at)
@@ -236,6 +245,13 @@ describe('spec/cards/shares.md, "Shares are recorded in a step of their own, onc
     assert.deepStrictEqual([(try world.charges()).map((charge) => charge.state), try world.shares()], [["paid"], []])
   })
 
+  it.effect("a charge returned by hand gets no share when that refund fails later", () => effect {
+    const world = cardWorld()
+    try returnedThenFailed(world, try paid(world, 1))
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try world.shares(), [])
+  })
+
   it.effect("an inquiry that arrives between the look and the write leaves no share", () => effect {
     const world = cardWorld()
     try paid(world, 1)
@@ -325,7 +341,7 @@ describe('spec/cards/shares.md, "Shares are recorded in a step of their own, onc
 
 describe('spec/cards/shares.md, "A share is cancelled when its charge goes back, is disputed or no longer stands"', () => {
   it.effect("a refund, waiver or dispute cancels a waiting share", () => effect {
-    for (const way of ["refund", "failed refund", "waiver", "dispute", "inquiry"]) {
+    for (const way of ["refund", "failed refund", "waiver", "dispute", "inquiry", "refund by hand that fails"]) {
       const world = cardWorld()
       const payment = try paid(world, 1)
       try paid(world, 2)
@@ -340,6 +356,7 @@ describe('spec/cards/shares.md, "A share is cancelled when its charge goes back,
         assert.strictEqual(try world.notice("charge.dispute.created", { payment_intent: payment, status: "needs_response" }), 200)
       }
       if (way === "inquiry") try inquired(world, payment)
+      if (way === "refund by hand that fails") try returnedThenFailed(world, payment)
       try world.run(chargeRun)
       const after = try world.all("SELECT * FROM card_shares ORDER BY pull_number")
       assert.deepStrictEqual(after.map((share) => [share.share_minor, share.state, share.reason]), [[341, "cancelled", null], [341, "waiting", null]], way)
@@ -354,15 +371,15 @@ describe('spec/cards/shares.md, "A share is cancelled when its charge goes back,
     const world = cardWorld()
     let pull = 0
     const cases: { readonly pull: number; readonly shared: boolean; readonly cancelled: boolean; readonly recorded: boolean; readonly label: string }[] = []
-    for (const [state, held] of Object.entries(states)) for (const [outcome, mark] of Object.entries(marks)) for (const inquiry of [false, true]) for (const asked of [false, true]) for (const recorded of [false, true]) {
+    for (const [state, held] of Object.entries(states)) for (const [outcome, mark] of Object.entries(marks)) for (const returned of [false, true]) for (const inquiry of [false, true]) for (const asked of [false, true]) for (const recorded of [false, true]) {
       pull += 1
       try paid(world, pull, { state, outcome, repository: 10_000 + pull })
-      try world.put("UPDATE card_charges SET github_id = ?, refund_failed_at = 'a' WHERE pull_number = ?", 1_000 + pull, pull)
+      try world.put("UPDATE card_charges SET github_id = ?, refund_failed_at = ? WHERE pull_number = ?", 1_000 + pull, returned ? "a" : null, pull)
       try world.put("UPDATE card_asks SET author_id = ? WHERE pull_number = ?", 1_000 + pull, pull)
       if (inquiry) try world.put("UPDATE card_charges SET inquired_at = 'a' WHERE pull_number = ?", pull)
       if (asked) try world.put("INSERT INTO card_refunds (github_id, mode, repository_id, pull_number, requested_at) VALUES (?, 'live', ?, ?, 'a')", 1_000 + pull, 10_000 + pull, pull)
       if (recorded) try given(world, 10_000 + pull, pull, 341)
-      cases.push({ pull, recorded, shared: shareStep(held, mark, inquiry, asked, recorded, true) === "RecordShare", cancelled: recorded && afterCharge("Waiting", held, mark, inquiry, asked) === "Cancelled", label: JSON.stringify({ state, outcome, inquiry, asked, recorded }) })
+      cases.push({ pull, recorded, shared: shareStep(held, mark, returned, inquiry, asked, recorded, true) === "RecordShare", cancelled: recorded && afterCharge("Waiting", held, mark, returned, inquiry, asked) === "Cancelled", label: JSON.stringify({ state, outcome, returned, inquiry, asked, recorded }) })
     }
     try world.run(chargeRun)
     const shares = new Map((try world.shares()).map((share) => [share.p, share.state]))

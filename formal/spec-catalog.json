@@ -5089,7 +5089,7 @@
     },
     {
       "path": "spec/cards/charges.md",
-      "sha256": "9b137af37606d72af58eabcdbd47687ac60e9e68ca8e45893492021de93aae86",
+      "sha256": "1c2435b1982e3b3f3e2bbc157754b7add84fe198dac5b06eb0cde0206df6eb07",
       "module": "cards__charges",
       "stories": [
         {
@@ -5196,7 +5196,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it",
-          "line": 298,
+          "line": 299,
           "definitions": [
             "CardState",
             "afterRefusal",
@@ -5220,7 +5220,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
-          "line": 358,
+          "line": 359,
           "definitions": [
             "ChargeState",
             "RefundAnswer",
@@ -5235,7 +5235,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A refund that fails or waits a day is told to an administrator",
-          "line": 391,
+          "line": 392,
           "definitions": [
             "refundAlertSeconds",
             "refundPatience",
@@ -5245,7 +5245,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
-          "line": 412,
+          "line": 413,
           "definitions": [
             "Notice",
             "toleranceSeconds",
@@ -5269,7 +5269,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day",
-          "line": 471,
+          "line": 472,
           "definitions": [
             "compareSeconds",
             "stuckSeconds",
@@ -5282,7 +5282,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Samples cover each mode, answer and edge",
-          "line": 505,
+          "line": 506,
           "definitions": [
             "listedValues",
             "startBase",
@@ -5347,7 +5347,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "2a654beb7047cf51ec96564853f97bddb5f1db128c3eb14a2d3119943eb515d7",
+      "sha256": "a10b8ac7c04d205f1fff5b7b995b1a6ab22de7d3494c3d22afcc0e42a5fa93ae",
       "module": "cards__shares",
       "stories": [
         {
