@@ -55,7 +55,10 @@ export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccou
 
 /** @throws {never} */
 export function awardStatus(award: Pick<AccountMonthlyAward, "state">): { readonly presentation: Presentation; readonly title: string } {
-  return { presentation: presented(unreserved[award.state]), title: unreservedTitles[award.state] };
+  const state = award.state.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+  if (!Object.hasOwn(unreserved, state)) return { presentation: presented(approved), title: award.state.trim() };
+  const known = state as UnreservedAwardState;
+  return { presentation: presented(unreserved[known]), title: unreservedTitles[known] };
 }
 
 export const receivedStatus: Presentation = { tone: "Positive", icon: "Check", label: "Received" };
