@@ -50,8 +50,10 @@ export function cardWorld(vars: CardVars = {}) {
     ...vars,
   }
   const statements = new Set<string>()
+  const before: { statement: ((text: string) => void) | undefined } = { statement: undefined }
   let watched = { ...env, SLOP_DB: { ...memory.database, prepare: (text: string) => {
     statements.add(text)
+    before.statement?.(text)
     return memory.database.prepare(text)
   }, batch: (prepared: Parameters<typeof memory.database.batch>[0]) => memory.database.batch(prepared) } as typeof memory.database }
   function redeploy(changed: CardVars) {
@@ -61,6 +63,9 @@ export function cardWorld(vars: CardVars = {}) {
 
   effect function put(text: string, ...params: ReadonlyArray<SqlValue>) {
     try orDie(tryPromise(() => memory.database.prepare(text).bind(...params).run()))
+  }
+  function write(text: string, ...params: ReadonlyArray<SqlValue>) {
+    void memory.database.prepare(text).bind(...params).run()
   }
   effect function all(text: string, ...params: ReadonlyArray<SqlValue>) {
     return (try orDie(tryPromise(() => memory.database.prepare(text).bind(...params).all()))).results
@@ -112,7 +117,10 @@ export function cardWorld(vars: CardVars = {}) {
   function sends() {
     return stripe.calls.filter((call) => call.method === "POST" && call.path === "/v1/payment_intents")
   }
-  return { redeploy, statements, clock, stripe, logs: logs.lines, alerts, mail, put, all, run, ask, confirm, mark, post, notice, cards, open, saveCard, charges, holder, sends }
+  effect function shares() {
+    return try all("SELECT repository_id AS r, pull_number AS p, share_minor AS share, state, reason FROM card_shares ORDER BY 1, 2")
+  }
+  return { redeploy, statements, before, write, shares, clock, stripe, logs: logs.lines, alerts, mail, put, all, run, ask, confirm, mark, post, notice, cards, open, saveCard, charges, holder, sends }
 }
 
 export type World = ReturnType<typeof cardWorld>

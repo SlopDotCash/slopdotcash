@@ -1,0 +1,339 @@
+// spec/cards/shares.md, "Story: Record a project's share of a rejection its contributor paid for"
+import { assert, describe, it } from "@effect/vitest"
+import type { ChargeState } from "../gen/cards__charges.effect.vibe"
+import { afterCharge, shareStep, shareWaitSeconds } from "../gen/cards__shares.effect.vibe"
+import type { RejectionMark } from "../gen/slopbot__cardGate.effect.vibe"
+import { type AskShape, type World, cardWorld, chargeRun, day, hour, minute } from "./support/world.vibe"
+
+const repo = 9001
+const closer = 501
+const admin = 600
+
+effect function rejected(world: World, pull: number, author: number, shape: AskShape = {}) {
+  try world.ask(repo, pull, author, shape)
+  try world.saveCard(author, repo, pull)
+  try world.confirm(repo, pull, author, shape)
+}
+
+interface PaidShape extends AskShape {
+  readonly repository?: number
+  readonly state?: string
+}
+
+effect function paid(world: World, pull: number, shape: PaidShape = {}) {
+  const [repository, amount, mode] = [shape.repository ?? repo, shape.amount ?? 500, shape.mode ?? "live"]
+  const at = new Date(world.clock.now()).toISOString()
+  const id = `pi_${repository}_${pull}`
+  try world.ask(repository, pull, 11, shape)
+  try world.confirm(repository, pull, 11, shape)
+  try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (?, ?, 11, ?, ?, ?, ?, ?, ?)", repository, pull, amount, mode, id, shape.state ?? "paid", at, at)
+  world.stripe.payments.push({ id, livemode: mode === "live", status: "succeeded", amount, currency: "usd", customer: "cus", metadata: { kind: "slopbot-rejection", repository: String(repository), pull: String(pull), person: "11" }, created: Math.floor(world.clock.now() / 1000), latest_charge: { id: `ch_${id}`, refunded: false, disputed: false } })
+  return id
+}
+
+effect function disputed(world: World, pull: number, ago: number, shape: PaidShape = {}) {
+  try paid(world, pull, { ...shape, state: shape.state ?? "disputed" })
+  try world.put("UPDATE card_charges SET disputed_at = ? WHERE pull_number = ? AND repository_id = ?", new Date(world.clock.now() - ago).toISOString(), pull, shape.repository ?? repo)
+}
+
+effect function given(world: World, repository: number, pull: number, share: number, mode = "live", state = "waiting", month = "2027-01") {
+  const at = new Date(world.clock.now()).toISOString()
+  try world.put("INSERT INTO card_shares (repository_id, pull_number, mode, gross_minor, fee_minor, share_minor, state, month, recorded_at, ready_at) VALUES (?, ?, ?, 500, 45, ?, ?, ?, ?, ?)", repository, pull, mode, share, state, month, at, at)
+}
+
+effect function shareOf(world: World, pull: number) {
+  const row = (try world.shares()).find((share) => share.r === repo && share.p === pull)
+  return row === undefined ? undefined : [row.share, row.state, row.reason]
+}
+
+effect function savedBy(world: World, person: number, fingerprint: string, result = "saved", testMode = 0) {
+  const serial = `${person}-${fingerprint}-${result}-${testMode}`.padEnd(36, "0").slice(0, 36)
+  try world.put("INSERT INTO card_consents (consent_id, github_id, repository_id, pull_number, terms_version, agreed_at, test_mode, result, fingerprint) VALUES (?, ?, ?, 900, 't', '2027-01-01T00:00:00.000Z', ?, ?, ?)", serial, person, repo, testMode, result, fingerprint)
+}
+
+effect function optedIn(world: World) {
+  try world.put("INSERT INTO card_earnings (repository_id, owner_id, opted_in_by, opted_in_at, terms_version) VALUES (?, 700, ?, '2027-01-01T00:00:00.000Z', '2027-01-05')", repo, admin)
+}
+
+describe("spec/cards/shares.md, \"The share is 75% of what is left after Stripe's fee, and stops at $100 a month\"", () => {
+  it.effect("a paid $5 charge records 75% after Stripe's fee", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    assert.strictEqual(try world.run(chargeRun), "ran")
+    const charge = try fromNullishOr((try world.all("SELECT created_at FROM card_charges"))[0])
+    assert.deepStrictEqual(try world.all("SELECT * FROM card_shares"), [{
+      repository_id: repo, pull_number: 1, mode: "live", gross_minor: 500, fee_minor: 45, share_minor: 341, state: "waiting", reason: null, month: "2027-01",
+      recorded_at: new Date(world.clock.now()).toISOString(), ready_at: new Date(Date.parse(String(charge.created_at)) + shareWaitSeconds * 1000).toISOString(),
+    }])
+    assert.strictEqual(shareWaitSeconds * 1000, 60 * day)
+    try world.run(chargeRun)
+    assert.strictEqual((try world.shares()).length, 1)
+  })
+
+  it.effect("the month stops at $100, and the last share is cut to fit", () => effect {
+    const world = cardWorld()
+    for (let pull = 1; pull <= 31; pull++) try paid(world, pull)
+    try world.run(chargeRun)
+    assert.strictEqual((try world.shares()).length, 25)
+    try world.run(chargeRun)
+    const shares = try world.shares()
+    assert.strictEqual(shares.filter((share) => share.share === 341 && share.state === "waiting").length, 29)
+    assert.deepStrictEqual(shares.filter((share) => share.share !== 341).map((share) => [share.share, share.state, share.reason]).sort((a, b) => Number(b[0]) - Number(a[0])), [[111, "waiting", null], [0, "none", "cap"]])
+    assert.strictEqual(shares.reduce((sum, share) => sum + Number(share.share), 0), 10_000)
+  })
+
+  it.effect("only this month, this repository, this mode and shares not cancelled use up the room", () => effect {
+    const world = cardWorld()
+    try given(world, repo, 101, 9_000, "test")
+    try given(world, repo, 102, 9_000, "live", "cancelled")
+    try given(world, repo, 103, 9_000, "live", "waiting", "2026-12")
+    try given(world, 9002, 104, 9_000)
+    try given(world, repo, 105, 9_800)
+    for (const pull of [101, 102, 103, 105]) try paid(world, pull)
+    try paid(world, 104, { repository: 9002 })
+    try paid(world, 1)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try shareOf(world, 1), [200, "waiting", null])
+  })
+
+  it.effect("the month is the one the charge was made in, however late its fee comes", () => effect {
+    const world = cardWorld()
+    world.clock.advance(20 * day + 13 * hour + 59 * minute)
+    try given(world, repo, 100, 10_000)
+    try paid(world, 100)
+    world.stripe.fees.set(try paid(world, 1), "missing")
+    try world.run(chargeRun)
+    world.clock.advance(2 * minute)
+    world.stripe.fees.clear()
+    try paid(world, 2)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try world.all("SELECT pull_number AS p, month, share_minor AS share FROM card_shares WHERE pull_number < 100 ORDER BY 1"), [{ p: 1, month: "2027-01", share: 0 }, { p: 2, month: "2027-02", share: 341 }])
+  })
+
+  it.effect("another run that shares between the look and the write never passes the month or writes twice", () => effect {
+    for (const other of [1, 2]) {
+      const world = cardWorld()
+      try given(world, repo, 100, 9_800)
+      try paid(world, 100)
+      try paid(world, 1)
+      try paid(world, 2)
+      world.before.statement = (text) => {
+        if (!text.includes("INSERT INTO card_shares")) return
+        world.before.statement = undefined
+        world.write("INSERT INTO card_shares (repository_id, pull_number, mode, gross_minor, fee_minor, share_minor, state, month, recorded_at, ready_at) VALUES (?, ?, 'live', 500, 45, 200, 'waiting', '2027-01', 'a', 'b')", repo, other)
+      }
+      try world.run(chargeRun)
+      try world.run(chargeRun)
+      assert.deepStrictEqual((try world.shares()).slice(0, 2).map((share) => [share.p, share.share, share.reason]), other === 1 ? [[1, 200, null], [2, 0, "cap"]] : [[1, 0, "cap"], [2, 200, null]])
+    }
+  })
+})
+
+describe('spec/cards/shares.md, "A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left"', () => {
+  it.effect("no share for an old price, or a contributor who was not told", () => effect {
+    const world = cardWorld()
+    try paid(world, 1, { amount: 200 })
+    try paid(world, 2, { told: false })
+    try paid(world, 3, { amount: 200, told: false })
+    try paid(world, 4)
+    try world.put("DELETE FROM card_asks WHERE pull_number = 4")
+    try world.run(chargeRun)
+    const rows = try world.all("SELECT pull_number AS p, gross_minor AS gross, share_minor AS share, state, reason, ready_at AS ready FROM card_shares ORDER BY 1")
+    assert.deepStrictEqual(rows, [
+      { p: 1, gross: 200, share: 0, state: "none", reason: "old-price", ready: null },
+      { p: 2, gross: 500, share: 0, state: "none", reason: "not-told", ready: null },
+      { p: 3, gross: 200, share: 0, state: "none", reason: "old-price", ready: null },
+      { p: 4, gross: 500, share: 0, state: "none", reason: "not-told", ready: null },
+    ])
+  })
+
+  it.effect("no share when the contributor used a card that the closer or the admin who opted in also used", () => effect {
+    for (const { other, theirs, result, testMode, linked } of [
+      { other: closer, theirs: "one", result: "saved", testMode: 0, linked: true },
+      { other: admin, theirs: "one", result: "saved", testMode: 0, linked: true },
+      { other: closer, theirs: "two", result: "saved", testMode: 0, linked: false },
+      { other: closer, theirs: "one", result: "refused", testMode: 0, linked: false },
+      { other: closer, theirs: "one", result: "saved", testMode: 1, linked: false },
+      { other: 777, theirs: "one", result: "saved", testMode: 0, linked: false },
+    ]) {
+      const world = cardWorld()
+      try optedIn(world)
+      try savedBy(world, 11, "one")
+      try savedBy(world, 11, "newer")
+      try savedBy(world, other, theirs, result, testMode)
+      try paid(world, 1)
+      try world.run(chargeRun)
+      assert.deepStrictEqual(try shareOf(world, 1), linked ? [0, "none", "linked"] : [341, "waiting", null], JSON.stringify({ other, theirs, result, testMode }))
+    }
+  })
+
+  it.effect("two disputes in 90 days pause new shares, and the pause lifts by itself", () => effect {
+    const world = cardWorld()
+    try disputed(world, 101, 89 * day)
+    try disputed(world, 102, 95 * day)
+    try paid(world, 103, { state: "disputed", mode: "test" })
+    try disputed(world, 104, day, { repository: 9002 })
+    try paid(world, 1)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try shareOf(world, 1), [341, "waiting", null])
+    try paid(world, 105, { state: "disputed" })
+    try paid(world, 2)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try shareOf(world, 2), [0, "none", "paused"])
+    try world.put("UPDATE card_charges SET state = 'refunded', disputed_at = updated_at WHERE pull_number = 105")
+    try paid(world, 3)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try shareOf(world, 3), [0, "none", "paused"])
+    world.clock.advance(day)
+    try paid(world, 4)
+    try world.run(chargeRun)
+    assert.deepStrictEqual([try shareOf(world, 4), try shareOf(world, 2)], [[341, "waiting", null], [0, "none", "paused"]])
+  })
+
+  it.effect("a fee that leaves less than a cent shares nothing, and says so", () => effect {
+    const world = cardWorld()
+    world.stripe.fees.set(try paid(world, 1), 499)
+    world.stripe.fees.set(try paid(world, 2), 500)
+    world.stripe.fees.set(try paid(world, 3), 498)
+    try world.run(chargeRun)
+    assert.deepStrictEqual([try shareOf(world, 1), try shareOf(world, 2), try shareOf(world, 3)], [[0, "none", "nothing-left"], [0, "none", "nothing-left"], [1, "waiting", null]])
+  })
+})
+
+describe('spec/cards/shares.md, "Shares are recorded in a step of their own, once, and never on a guessed fee"', () => {
+  it.effect("a charge refunded before its share is recorded gets none", () => effect {
+    const world = cardWorld()
+    world.stripe.fees.set(try paid(world, 1), "missing")
+    const failing = try paid(world, 2)
+    world.stripe.fees.set(failing, "missing")
+    try world.run(chargeRun)
+    try world.mark(repo, 1, "waived")
+    try world.put("INSERT INTO card_refunds (github_id, mode, repository_id, pull_number, requested_at) VALUES (11, 'live', ?, 2, ?)", repo, new Date(world.clock.now()).toISOString())
+    world.stripe.refundFates.set(failing, "failedAtOnce")
+    world.stripe.fees.clear()
+    try world.run(chargeRun)
+    assert.deepStrictEqual((try world.charges()).map((charge) => charge.state), ["refunded", "paid"])
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try world.shares(), [])
+  })
+
+  it.effect("a missing fee waits for the next run", () => effect {
+    for (const fee of ["missing", "bare", "euro", "unreadable", "refused", "down"] as const) {
+      const world = cardWorld()
+      const first = try paid(world, 1)
+      world.stripe.fees.set(first, fee)
+      try paid(world, 2)
+      assert.strictEqual(try world.run(chargeRun), "ran", fee)
+      assert.deepStrictEqual([try shareOf(world, 1), try shareOf(world, 2)], [undefined, [341, "waiting", null]], fee)
+      assert.deepStrictEqual(world.alerts, [], fee)
+      world.stripe.fees.clear()
+      try world.run(chargeRun)
+      assert.deepStrictEqual(try shareOf(world, 1), [341, "waiting", null], fee)
+    }
+  })
+
+  it.effect("fees that stay missing never keep later charges from being looked at", () => effect {
+    for (const fee of ["missing", "refused"] as const) {
+      const world = cardWorld()
+      for (let pull = 1; pull <= 26; pull++) world.stripe.fees.set(try paid(world, pull), fee)
+      world.clock.advance(minute)
+      try paid(world, 27)
+      const runs = fee === "missing" ? 2 : 6
+      for (let count = 0; count < runs; count++) {
+        world.clock.advance(5 * minute)
+        assert.strictEqual(try world.run(chargeRun), "ran")
+      }
+      assert.deepStrictEqual((try world.shares()).map((share) => share.p), [27], fee)
+    }
+  })
+
+  it.effect("a key that may not read fees is asked a few times a run, not once a charge", () => effect {
+    const world = cardWorld()
+    for (let pull = 1; pull <= 20; pull++) world.stripe.fees.set(try paid(world, pull), "refused")
+    assert.strictEqual(try world.run(chargeRun), "ran")
+    assert.strictEqual(world.stripe.calls.filter((call) => call.path.startsWith("/v1/payment_intents/")).length, 5)
+    assert.isTrue(world.logs.some((line) => line.includes("card_share_waits") && line.includes("403")))
+    assert.deepStrictEqual(world.alerts, [])
+  })
+
+  it.effect("a refund asked for between the look and the write leaves no share", () => effect {
+    const world = cardWorld()
+    try paid(world, 1)
+    world.before.statement = (text) => {
+      if (!text.includes("INSERT INTO card_shares")) return
+      world.before.statement = undefined
+      world.write("INSERT INTO card_refunds (github_id, mode, repository_id, pull_number, requested_at) VALUES (11, 'live', ?, 1, 'a')", repo)
+    }
+    try world.run(chargeRun)
+    assert.deepStrictEqual([world.before.statement, try world.shares()], [undefined, []])
+  })
+
+  it.effect("a fault in recording shares stops no charge and no refund", () => effect {
+    const world = cardWorld()
+    try paid(world, 1)
+    try world.mark(repo, 1, "waived")
+    try rejected(world, 2, 12)
+    try world.put("ALTER TABLE card_shares RENAME TO card_shares_away")
+    assert.strictEqual(try world.run(chargeRun), "failed")
+    assert.deepStrictEqual((try world.charges()).map((charge) => charge.state), ["refunded", "paid"])
+    assert.isTrue(world.logs.some((line) => line.includes('"job":"share"')) && !world.logs.some((line) => /"job":"(?:refund|charge|unlock|detach)"/u.test(line)))
+    try world.put("ALTER TABLE card_shares_away RENAME TO card_shares")
+    assert.strictEqual(try world.run(chargeRun), "ran")
+    assert.deepStrictEqual(try world.shares(), [{ r: repo, p: 2, share: 341, state: "waiting", reason: null }])
+  })
+
+  it.effect("paused still records shares of what was charged, and off and record record nothing", () => effect {
+    for (const { mode, count } of [{ mode: "paused", count: 1 }, { mode: "off", count: 0 }, { mode: "record", count: 0 }]) {
+      const world = cardWorld({ CARD_MODE: mode })
+      try paid(world, 1)
+      try world.run(chargeRun)
+      assert.strictEqual((try world.shares()).length, count, mode)
+    }
+  })
+})
+
+describe('spec/cards/shares.md, "A share is cancelled when its charge goes back, is disputed or no longer stands"', () => {
+  it.effect("a refund, waiver or dispute cancels a waiting share", () => effect {
+    for (const way of ["refund", "failed refund", "waiver", "dispute"]) {
+      const world = cardWorld()
+      const payment = try paid(world, 1)
+      try paid(world, 2)
+      try world.run(chargeRun)
+      if (way.endsWith("refund")) {
+        if (way === "failed refund") world.stripe.refundFates.set(payment, "failedAtOnce")
+        try world.put("INSERT INTO card_refunds (github_id, mode, repository_id, pull_number, requested_at) VALUES (11, 'live', ?, 1, ?)", repo, new Date(world.clock.now()).toISOString())
+      }
+      if (way === "waiver") try world.mark(repo, 1, "waived")
+      if (way === "dispute") {
+        world.stripe.dispute(payment)
+        assert.strictEqual(try world.notice("charge.dispute.created", { payment_intent: payment, status: "needs_response" }), 200)
+      }
+      try world.run(chargeRun)
+      const after = try world.all("SELECT * FROM card_shares ORDER BY pull_number")
+      assert.deepStrictEqual(after.map((share) => [share.share_minor, share.state, share.reason]), [[341, "cancelled", null], [341, "waiting", null]], way)
+      try world.run(chargeRun)
+      assert.deepStrictEqual(try world.all("SELECT * FROM card_shares ORDER BY pull_number"), after, way)
+    }
+  })
+
+  it.effect("the statements record and cancel exactly what the rules say", () => effect {
+    const states: Readonly<Record<string, ChargeState>> = { sending: "Sending", paid: "Paid", failed: "Failed", refunded: "Refunded", disputed: "Disputed" }
+    const marks: Readonly<Record<string, RejectionMark>> = { pending: "Pending", confirmed: "Confirmed", waived: "Waived", reopened: "Reopened", landed: "Landed", unclear: "Unclear", expired: "Expired" }
+    const world = cardWorld()
+    let pull = 0
+    const cases: { readonly pull: number; readonly shared: boolean; readonly cancelled: boolean; readonly recorded: boolean; readonly label: string }[] = []
+    for (const [state, held] of Object.entries(states)) for (const [outcome, mark] of Object.entries(marks)) for (const asked of [false, true]) for (const recorded of [false, true]) {
+      pull += 1
+      try paid(world, pull, { state, outcome, repository: 10_000 + pull })
+      try world.put("UPDATE card_charges SET github_id = ?, refund_failed_at = 'a' WHERE pull_number = ?", 1_000 + pull, pull)
+      try world.put("UPDATE card_asks SET author_id = ? WHERE pull_number = ?", 1_000 + pull, pull)
+      if (asked) try world.put("INSERT INTO card_refunds (github_id, mode, repository_id, pull_number, requested_at) VALUES (?, 'live', ?, ?, 'a')", 1_000 + pull, 10_000 + pull, pull)
+      if (recorded) try given(world, 10_000 + pull, pull, 341)
+      cases.push({ pull, recorded, shared: shareStep(held, mark, asked, recorded, true) === "RecordShare", cancelled: recorded && afterCharge("Waiting", held, mark, asked) === "Cancelled", label: JSON.stringify({ state, outcome, asked, recorded }) })
+    }
+    try world.run(chargeRun)
+    const shares = new Map((try world.shares()).map((share) => [share.p, share.state]))
+    for (const entry of cases) assert.strictEqual(shares.get(entry.pull), entry.cancelled ? "cancelled" : entry.shared || entry.recorded ? "waiting" : undefined, entry.label)
+    assert.strictEqual(cases.filter((entry) => entry.shared).length, 1)
+  })
+})

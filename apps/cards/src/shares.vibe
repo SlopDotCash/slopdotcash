@@ -1,0 +1,103 @@
+// spec/cards/shares.md, "Shares are recorded in a step of their own, once, and never on a guessed fee"; spec/cards/shares.md, "A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left"; spec/cards/shares.md, "The share is 75% of what is left after Stripe's fee, and stops at $100 a month"; spec/cards/shares.md, "A share is cancelled when its charge goes back, is disputed or no longer stands"
+import { isoAt, isoNow, millisOf, nowSeconds } from "@repo/platform/clock"
+import { D1, type NonEmpty, first, list, rows, sql } from "@repo/platform/d1"
+import { refundPatience } from "../gen/cards__charges.effect.vibe"
+import { type ShareAnswer, countsForPause, pauseDisputes, shareAnswer, shareCents, shareStep, shareWaitSeconds } from "../gen/cards__shares.effect.vibe"
+import { StoredCharge, StoredMark, chargeStates, marks, secondsOf, testMoney } from "./charges.vibe"
+import { CardSettings, type PaidMode } from "./config.vibe"
+import { feeOf } from "./stripe.vibe"
+
+const sharesPerRun = 25
+const chargedStates: NonEmpty<StoredCharge> = ["sending", "paid", "failed", "refunded", "disputed"]
+
+schema DueRow { readonly repository_id: number; readonly pull_number: number; readonly payment_ref: string }
+schema FactRow {
+  readonly state: StoredCharge
+  readonly amount_minor: number
+  readonly created_at: string
+  readonly outcome: StoredMark
+  readonly refund_asked: number
+  readonly recorded: number
+  readonly told: number
+  readonly linked: number
+  readonly month_minor: number
+}
+schema DisputeRow { readonly at: string }
+
+const reasons: Readonly<Record<Exclude<ShareAnswer, "ShareWaits">, string>> = {
+  NotSharedOldPrice: "old-price",
+  NotSharedNotTold: "not-told",
+  NotSharedLinked: "linked",
+  NotSharedPaused: "paused",
+  NotSharedCap: "cap",
+  NotSharedNothingLeft: "nothing-left",
+}
+
+const refundAsked = sql`EXISTS (SELECT 1 FROM card_refunds q WHERE q.github_id = c.github_id AND q.mode = c.mode AND q.repository_id = c.repository_id AND q.pull_number = c.pull_number)`
+const judged = sql`card_charges c JOIN card_rejections r ON r.repository_id = c.repository_id AND r.pull_number = c.pull_number`
+const stands = sql`(c.state = 'paid' AND r.outcome = 'confirmed' AND NOT ${refundAsked})`
+const monthSoFar = sql`(SELECT coalesce(sum(m.share_minor), 0) FROM card_shares m
+  WHERE m.repository_id = c.repository_id AND m.mode = c.mode AND m.month = substr(c.created_at, 1, 7) AND m.state <> 'cancelled')`
+
+export effect function cancelShares() {
+  try (try D1).run(sql`UPDATE card_shares SET state = 'cancelled' WHERE state = 'waiting'
+    AND (repository_id, pull_number) IN (SELECT c.repository_id, c.pull_number FROM ${judged} WHERE c.state IN ${list(chargedStates)} AND NOT ${stands})`)
+}
+
+effect function factsOf(due: typeof DueRow.Type, mode: PaidMode) {
+  return try first(FactRow, sql`SELECT c.state, c.amount_minor, c.created_at, r.outcome, ${refundAsked} AS refund_asked,
+      EXISTS (SELECT 1 FROM card_shares s WHERE s.repository_id = c.repository_id AND s.pull_number = c.pull_number) AS recorded,
+      EXISTS (SELECT 1 FROM card_asks a WHERE a.repository_id = c.repository_id AND a.pull_number = c.pull_number AND a.author_id = c.github_id AND a.mode = c.mode AND a.share_told = 1) AS told,
+      EXISTS (SELECT 1 FROM card_consents own JOIN card_consents other ON other.fingerprint = own.fingerprint AND other.test_mode = own.test_mode AND other.result = 'saved'
+        WHERE own.github_id = c.github_id AND own.test_mode = ${testMoney(mode)} AND own.result = 'saved'
+          AND other.github_id IN (r.closed_by_id, (SELECT e.opted_in_by FROM card_earnings e WHERE e.repository_id = c.repository_id))) AS linked,
+      ${monthSoFar} AS month_minor
+    FROM ${judged}
+    WHERE c.repository_id = ${due.repository_id} AND c.pull_number = ${due.pull_number} AND c.mode = ${mode}`)
+}
+
+effect function pausing(repositoryId: number, mode: PaidMode) {
+  const now = try nowSeconds()
+  const latest = try rows(DisputeRow, sql`SELECT coalesce(disputed_at, updated_at) AS at FROM card_charges
+    WHERE repository_id = ${repositoryId} AND mode = ${mode} AND (state = 'disputed' OR disputed_at IS NOT NULL) ORDER BY at DESC LIMIT ${pauseDisputes}`)
+  return latest.filter(({ at }) => countsForPause(secondsOf(at), now)).length
+}
+
+effect function recordShare(due: typeof DueRow.Type, mode: PaidMode, fee: number | undefined) {
+  const facts = try factsOf(due, mode)
+  if (facts === undefined) return
+  const at = try isoNow()
+  const step = shareStep(chargeStates[facts.state], marks[facts.outcome], facts.refund_asked === 1, facts.recorded === 1, fee !== undefined)
+  if (step === "WaitForFee") try (try D1).run(sql`UPDATE card_charges SET updated_at = ${at} WHERE repository_id = ${due.repository_id} AND pull_number = ${due.pull_number} AND state = 'paid'`)
+  if (step !== "RecordShare" || fee === undefined) return
+  const answer = shareAnswer(facts.amount_minor, facts.told === 1, facts.linked === 1, try pausing(due.repository_id, mode), facts.month_minor, fee)
+  const waits = answer === "ShareWaits"
+  const share = waits ? shareCents(facts.amount_minor, fee, facts.month_minor) : 0
+  const reason = waits ? null : reasons[answer]
+  const readyAt = waits ? try isoAt(millisOf(facts.created_at) + shareWaitSeconds * 1000) : null
+  try (try D1).run(sql`INSERT INTO card_shares (repository_id, pull_number, mode, gross_minor, fee_minor, share_minor, state, reason, month, recorded_at, ready_at)
+    SELECT c.repository_id, c.pull_number, c.mode, c.amount_minor, ${fee}, ${share}, ${waits ? "waiting" : "none"}, ${reason}, substr(c.created_at, 1, 7), ${at}, ${readyAt}
+    FROM ${judged} WHERE ${stands} AND c.repository_id = ${due.repository_id} AND c.pull_number = ${due.pull_number} AND c.mode = ${mode}
+      AND c.amount_minor = ${facts.amount_minor} AND ${monthSoFar} = ${facts.month_minor}
+    ON CONFLICT(repository_id, pull_number) DO NOTHING`)
+}
+
+export effect function recordShares() {
+  const { paid: mode } = try CardSettings
+  if (mode === undefined) return
+  const due = try rows(DueRow, sql`SELECT c.repository_id, c.pull_number, c.payment_ref FROM ${judged} WHERE ${stands} AND c.mode = ${mode} AND c.payment_ref IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM card_shares s WHERE s.repository_id = c.repository_id AND s.pull_number = c.pull_number)
+    ORDER BY c.updated_at, c.repository_id, c.pull_number LIMIT ${sharesPerRun}`)
+  let inARow = 0
+  for (const row of due) {
+    if (inARow >= refundPatience) break
+    let answered = true
+    const fee = feeOf(row.payment_ref) catch effect (error) => {
+      try Effect.logWarning("card_share_waits", { status: "status" in error ? error.status : 402, code: error.code })
+      answered = false
+      return undefined
+    }
+    inARow = answered ? 0 : inARow + 1
+    try recordShare(row, mode, fee)
+  }
+}

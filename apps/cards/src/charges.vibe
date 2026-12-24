@@ -31,11 +31,11 @@ export schema ChargeRow {
 schema Counted { readonly n: number }
 schema SendRow { readonly customer_ref: string; readonly method_ref: string }
 schema FirstSend { readonly first_sent_at: string | null; readonly closed_at: string | null }
-schema StoredMark = "pending" | "confirmed" | "waived" | "reopened" | "landed" | "unclear" | "expired"
+export schema StoredMark = "pending" | "confirmed" | "waived" | "reopened" | "landed" | "unclear" | "expired"
 schema RefundRow { readonly repository_id: number; readonly pull_number: number; readonly payment_ref: string; readonly state: StoredCharge; readonly refund_failed_at: string | null; readonly outcome: StoredMark | null; readonly inquired: number; readonly requested: number }
 
 export const chargeStates: Readonly<Record<StoredCharge, ChargeState>> = { recorded: "Recorded", sending: "Sending", paid: "Paid", failed: "Failed", refunded: "Refunded", disputed: "Disputed" }
-const marks: Readonly<Record<StoredMark, RejectionMark>> = { pending: "Pending", confirmed: "Confirmed", waived: "Waived", reopened: "Reopened", landed: "Landed", unclear: "Unclear", expired: "Expired" }
+export const marks: Readonly<Record<StoredMark, RejectionMark>> = { pending: "Pending", confirmed: "Confirmed", waived: "Waived", reopened: "Reopened", landed: "Landed", unclear: "Unclear", expired: "Expired" }
 const storedStates: Readonly<Record<ChargeState, StoredCharge>> = { Recorded: "recorded", Sending: "sending", Paid: "paid", Failed: "failed", Refunded: "refunded", Disputed: "disputed" }
 
 const columns = sql`repository_id, pull_number, github_id, amount_minor, payment_ref, state, created_at, updated_at, method_ref, refund_failed_at`
@@ -80,7 +80,7 @@ effect function mayBeCharged() {
       AND NOT EXISTS (SELECT 1 FROM card_trusted t WHERE t.repository_id = r.repository_id AND t.github_id = r.author_id)`
 }
 
-function testMoney(mode: PaidMode) {
+export function testMoney(mode: PaidMode) {
   return mode === "test" ? 1 : 0
 }
 
