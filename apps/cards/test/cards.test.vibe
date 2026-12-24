@@ -34,7 +34,7 @@ describe('spec/cards/charges.md, "Off is inert, record writes only a note, and a
   })
 
   it.effect("record notes each confirmed rejection once and never contacts Stripe", () => effect {
-    const world = cardWorld({ CARD_MODE: "record", STRIPE_API_KEY: undefined, STRIPE_WEBHOOK_SECRET: undefined })
+    const world = cardWorld({ CARD_MODE: "record", CARD_RETURN_ORIGIN: undefined, STRIPE_API_KEY: undefined, STRIPE_WEBHOOK_SECRET: undefined })
     try world.ask(repo, 1, 11, { commented: false })
     try world.confirm(repo, 1, 11)
     try world.ask(repo, 2, 12)
