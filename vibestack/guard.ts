@@ -162,7 +162,7 @@ export interface Segment { words: string[]; dir: string; writes: string[]; backu
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
-  let exportedBackupSuffix: string | undefined;   // SIMPLE_BACKUP_SUFFIX from an earlier `export …` segment
+  let exportedBackupSuffix: string | undefined;
   const subshells: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
@@ -172,10 +172,6 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
-    // GNU cp/mv honour SIMPLE_BACKUP_SUFFIX when -b is given without -S.
-    // It can arrive as a leading assignment (`SIMPLE_BACKUP_SUFFIX=.bak cp -b …`),
-    // through `env`, or from an earlier `export` in the same line; simple()
-    // strips assignments, so read it off the raw words first.
     let backupSuffix = exportedBackupSuffix;
     for (const raw of words) {
       const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
@@ -303,10 +299,10 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
   const operands: string[] = [];
   let targetDir: string | undefined;
   let parents = false;
-  let recursive = verb === "mv";   // moving a directory moves its contents too
+  let recursive = verb === "mv";
   let noTargetDir = false;
   let backup: string | undefined;
-  let suffix = envSuffix || process.env.SIMPLE_BACKUP_SUFFIX || "~";   // GNU: empty means the ~ default
+  let suffix = envSuffix || process.env.SIMPLE_BACKUP_SUFFIX || "~";
   let options = true;
   for (let at = 0; at < rest.length; at++) {
     const word = rest[at]!;
@@ -350,9 +346,6 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
     const name = source.replace(/\/+$/, "");
     return path.join(dir, parents ? name : path.basename(name));
   });
-  /* GNU picks the next free number for a numbered backup (`.~2~` when `.~1~` is already
-     there, and so on), and `existing`/`nil` continues that numbering once a numbered
-     backup exists, so count the number it would actually write, not always `.~1~`. */
   const numbered = (file: string) => {
     let n = 1;
     while (fs.existsSync(path.resolve(dir, `${file}.~${n}~`))) n++;
@@ -361,12 +354,6 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
   const backups = (put: string[]) => backup === undefined || backup === "none" || backup === "off" ? []
     : put.flatMap((file) => backup === "numbered" || backup === "t" ? [numbered(file)]
       : backup === "existing" || backup === "nil" ? [`${file}${suffix}`, numbered(file)] : [`${file}${suffix}`]);
-  /* A recursive copy (or a moved directory) writes every file under the
-     source, not just the directory name: `cp -r draft/. spec/` and
-     `cp -RT draft spec` both write spec/lock.json, which counting only
-     the destination root never reported. Enumerate the source tree
-     (bounded, symlinked directories not descended) and count each
-     entry's counterpart under each root the copy could land in. */
   const contents = (source: string) => /(?:^|\/)\.\.?\/*$/.test(source);
   const tree = (source: string): string[] => {
     if (!recursive) return [];
