@@ -4,6 +4,7 @@ import { type AnyRoute, route } from "@repo/platform/route"
 const root = "/api/v1/slopbot-cards"
 
 export const CARD_ACCOUNTS_PATH = "/api/v1/operator/card-accounts"
+export const CARD_TOTALS_PATH = "/api/v1/operator/card-totals"
 export const cardNoticePath = `${root}/stripe` as const
 
 schema MergeRecord { readonly merged: number; readonly decided: number }

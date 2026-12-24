@@ -41458,7 +41458,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "8d733f16d8d8cc2068f2dfd4e363b135e1512ce69efc2ed696c7c4dfa58a8355",
+      "sha256": "210027c204a1d483018cfe875db233380b78bb503131561ec1261015d8dd3cd7",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -41529,7 +41529,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 212,
+          "line": 217,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -41550,7 +41550,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 285,
+          "line": 290,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -41593,7 +41593,7 @@
         },
         {
           "target": "../cards/shares.md",
-          "line": 215
+          "line": 220
         }
       ]
     },

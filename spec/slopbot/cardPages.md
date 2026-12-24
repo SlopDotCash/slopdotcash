@@ -170,6 +170,11 @@ locked: `POST /api/v1/operator/card-accounts` with the account's permanent ID
 and a reason. The [card service](../cards/charges.md) records it. Anyone else is
 told there is nothing there.
 
+The same secret reads `GET /api/v1/operator/card-totals`: which repositories
+have the gate, and how many pull requests were asked, cards saved and charges
+made, counted by day, repository, mode and state. It names no contributor, no
+card and no pull request, and it changes nothing.
+
 A stale-pull-request job that runs on a person's own token looks like that
 person to GitHub, so the page tells maintainers to run it as a bot.
 
