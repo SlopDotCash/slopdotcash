@@ -21,7 +21,8 @@ function objectOf(value: unknown): Readonly<Record<string, unknown>> | undefined
 export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMap<string, ReadonlyArray<string>> {
   const stewards = new Map<string, string[]>();
   for (const project of projects) {
-    const verified = objectOf(project.authority)?.state === "verified";
+    const authorityState = objectOf(project.authority)?.state;
+    const verified = typeof authorityState === "string" && authorityState.trim().toLowerCase() === "verified";
     const nodeId = objectOf(objectOf(objectOf(project.steward)?.github))?.nodeId;
     if (!verified || typeof nodeId !== "string" || typeof project.name !== "string") continue;
     stewards.set(nodeId, [...(stewards.get(nodeId) ?? []), project.name]);
