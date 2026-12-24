@@ -273,11 +273,292 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const wbTable = (flags: string, names: string[]) => Object.fromEntries(names.map((name) => [name.toLowerCase().replace(/_/g, ""), flags]));
+
+const WHITEBOX: Record<string, string> = Object.assign(Object.create(null), {
+  ...wbTable("o output", [
+    "CleanVector", "ConvertNodataToZero", "ConvertRasterFormat", "CsvPointsToVector", "ExportTableToCsv", "LinesToPolygons",
+    "MergeVectors", "MultiPartToSinglePart", "NewRasterFromBase", "PolygonsToLines", "RasterToVectorLines", "RasterToVectorPoints",
+    "RasterToVectorPolygons", "RemovePolygonHoles", "SetNodataValue", "SinglePartToMultiPart", "VectorLinesToRaster", "VectorPointsToRaster",
+    "VectorPolygonsToRaster", "AggregateRaster", "AverageOverlay", "BlockMaximumGridding", "BlockMinimumGridding", "BoundaryShapeComplexity",
+    "BufferRaster", "Centroid", "CentroidVector", "Clip", "ClipRasterToPolygon", "Clump",
+    "ConstructVectorTIN", "CountIf", "CostAllocation", "CostPathway", "CreateHexagonalVectorGrid", "CreatePlane",
+    "CreateRectangularVectorGrid", "Difference", "Dissolve", "EdgeProportion", "EliminateCoincidentPoints", "Erase",
+    "ErasePolygonFromRaster", "EuclideanAllocation", "EuclideanDistance", "ExtendVectorLines", "ExtractNodes", "FilterRasterFeaturesByArea",
+    "FindLowestOrHighestPoints", "FindPatchOrClassEdgeCells", "HighestPosition", "IdwInterpolation", "Intersect", "LayerFootprint",
+    "LineIntersections", "LowestPosition", "MaxAbsoluteOverlay", "MaxOverlay", "Medoid", "MergeLineSegments",
+    "MinAbsoluteOverlay", "MinimumBoundingBox", "MinimumBoundingCircle", "MinimumBoundingEnvelope", "MinimumConvexHull", "MultiplyOverlay",
+    "NarrownessIndex", "NaturalNeighbourInterpolation", "NearestNeighbourGridding", "MinOverlay", "PercentEqualTo", "PercentGreaterThan",
+    "PercentLessThan", "PickFromList", "PolygonLongAxis", "PolygonShortAxis", "Polygonize", "RadialBasisFunctionInterpolation",
+    "RadiusOfGyration", "RasterArea", "RasterCellAssignment", "RasterPerimeter", "Reclass", "ReclassEqualInterval",
+    "ReclassFromFile", "ShapeComplexityIndexRaster", "SmoothVectors", "SplitWithLines", "SumOverlay", "SymmetricalDifference",
+    "TINGridding", "Union", "UpdateNodataCells", "VectorHexBinning", "VoronoiDiagram", "WeightedOverlay",
+    "WeightedSum", "AverageFlowpathSlope", "AverageUpslopeFlowpathLength", "Basins", "BreachDepressions", "BreachDepressionsLeastCost",
+    "BreachSingleCellPits", "BurnStreamsAtRoads", "D8FlowAccumulation", "D8MassFlux", "D8Pointer", "DepthInSink",
+    "DInfFlowAccumulation", "DInfMassFlux", "DInfPointer", "DownslopeDistanceToStream", "DownslopeFlowpathLength", "ElevationAboveStream",
+    "ElevationAboveStreamEuclidean", "FD8FlowAccumulation", "FD8Pointer", "FillBurn", "FillDepressions", "FillDepressionsPlanchonAndDarboux",
+    "FillDepressionsWangAndLiu", "FillSingleCellPits", "FindNoFlowCells", "FindParallelFlow", "FlattenLakes", "FloodOrder",
+    "FlowLengthDiff", "Hillslopes", "InsertDams", "Isobasins", "JensonSnapPourPoints", "LongestFlowpath",
+    "MaxUpslopeFlowpathLength", "MDInfFlowAccumulation", "NumInflowingNeighbours", "RaiseWalls", "Rho8Pointer", "Sink",
+    "SnapPourPoints", "StochasticDepressionAnalysis", "StrahlerOrderBasins", "Subbasins", "TraceDownslopeFlowpaths", "UnnestBasins",
+    "UpslopeDepressionStorage", "Watershed", "AdaptiveFilter", "BalanceContrastEnhancement", "BilateralFilter", "Closing",
+    "ConservativeSmoothingFilter", "CornerDetection", "CorrectVignetting", "CreateColourComposite", "DirectDecorrelationStretch", "DiversityFilter",
+    "DiffOfGaussianFilter", "EdgePreservingMeanFilter", "EmbossFilter", "FastAlmostGaussianFilter", "FlipImage", "GammaCorrection",
+    "GaussianContrastStretch", "GaussianFilter", "HighPassBilateralFilter", "HighPassFilter", "HighPassMedianFilter", "HistogramEqualization",
+    "HistogramMatching", "HistogramMatchingTwoImages", "ImageStackProfile", "IntegralImage", "KNearestMeanFilter", "LaplacianFilter",
+    "LaplacianOfGaussianFilter", "LeeSigmaFilter", "LineDetectionFilter", "LineThinning", "MajorityFilter", "MaximumFilter",
+    "MeanFilter", "MedianFilter", "MinMaxContrastStretch", "MinimumFilter", "Mosaic", "MosaicWithFeathering",
+    "NormalizedDifferenceIndex", "OlympicFilter", "Opening", "PanchromaticSharpening", "PercentageContrastStretch", "PercentileFilter",
+    "PrewittFilter", "RangeFilter", "RemoveSpurs", "Resample", "RobertsCrossFilter", "ScharrFilter",
+    "SigmoidalContrastStretch", "SobelFilter", "StandardDeviationContrastStretch", "StandardDeviationFilter", "ThickenRasterLine", "TophatTransform",
+    "TotalFilter", "UnsharpMasking", "UserDefinedWeightsFilter", "WriteFunctionMemoryInsertion", "LidarBlockMaximum", "LidarBlockMinimum",
+    "ClassifyBuildingsInLidar", "ClassifyOverlapPoints", "ClipLidarToPolygon", "ErasePolygonFromLidar", "FilterLidarClasses", "FilterLidarScanAngles",
+    "FindFlightlineEdgePoints", "FlightlineOverlap", "HeightAboveGround", "LidarClassifySubset", "LidarColourize", "LidarDigitalSurfaceModel",
+    "LidarElevationSlice", "LidarGroundPointFilter", "LidarHexBinning", "LidarHillshade", "LidarHistogram", "LidarIdwInterpolation",
+    "LidarInfo", "LidarJoin", "LidarNearestNeighbourGridding", "LidarPointDensity", "LidarRbfInterpolation", "LidarRansacPlanes",
+    "LidarRemoveDuplicates", "LidarRemoveOutliers", "LidarRooftopAnalysis", "LidarSegmentation", "LidarSegmentationBasedFilter", "LidarThin",
+    "LidarThinHighDensity", "LidarTileFootprint", "LidarTINGridding", "LidarTophatTransform", "NormalVectors", "AbsoluteValue",
+    "Add", "And", "Anova", "ArcCos", "ArcSin", "ArcTan",
+    "Atan2", "Arcosh", "Arsinh", "Artanh", "AttributeCorrelation", "AttributeHistogram",
+    "AttributeScattergram", "Ceil", "Cos", "Cosh", "CrispnessIndex", "CrossTabulation",
+    "CumulativeDistribution", "Decrement", "Divide", "EqualTo", "Exp", "Exp2",
+    "Floor", "GreaterThan", "ImageAutocorrelation", "ImageCorrelation", "Increment", "IntegerDivision",
+    "IsNoData", "KappaIndex", "KsTestForNormality", "LessThan", "ListUniqueValues", "Log10",
+    "Log2", "Ln", "Max", "Min", "Modulo", "Multiply",
+    "Negate", "Not", "NotEqualTo", "Or", "PairedSampleTTest", "Power",
+    "Quantiles", "RandomField", "RandomSample", "RasterHistogram", "Reciprocal", "RescaleValueRange",
+    "Round", "Sin", "Sinh", "Square", "SquareRoot", "Subtract",
+    "Tan", "Tanh", "ToDegrees", "ToRadians", "TrendSurface", "TrendSurfaceVectorPoints",
+    "Truncate", "TurningBandsSimulation", "TwoSampleKsTest", "WilcoxonSignedRankTest", "Xor", "ZScores",
+    "DistanceToOutlet", "ExtractStreams", "ExtractValleys", "FarthestChannelHead", "FindMainStem", "HackStreamOrder",
+    "HortonStreamOrder", "LengthOfUpstreamChannels", "LongProfile", "LongProfileFromPoints", "RasterizeStreams", "RasterStreamsToVector",
+    "RemoveShortStreams", "ShreveStreamMagnitude", "StrahlerStreamOrder", "StreamLinkClass", "StreamLinkIdentifier", "StreamLinkLength",
+    "StreamLinkSlope", "StreamSlopeContinuous", "TopologicalStreamOrder", "TributaryIdentifier", "Aspect", "ContoursFromPoints",
+    "ContoursFromRaster", "DevFromMeanElev", "DiffFromMeanElev", "DirectionalRelief", "DownslopeIndex", "EdgeDensity",
+    "ElevAbovePit", "ElevPercentile", "ElevRelativeToMinMax", "ElevRelativeToWatershedMinMax", "EmbankmentMapping", "FeaturePreservingSmoothing",
+    "FetchAnalysis", "FillMissingData", "FindRidges", "GaussianCurvature", "Geomorphons", "Hillshade",
+    "HorizonAngle", "HypsometricAnalysis", "HypsometricallyTintedHillshade", "MapOffTerrainObjects", "MaxAnisotropyDevSignature", "MaxBranchLength",
+    "MaxDownslopeElevChange", "MaxElevDevSignature", "MaxUpslopeElevChange", "MaximalCurvature", "MeanCurvature", "MinDownslopeElevChange",
+    "MinimalCurvature", "MultidirectionalHillshade", "MultiscaleStdDevNormalsSignature", "MultiscaleRoughnessSignature", "MultiscaleTopographicPositionImage", "NumDownslopeNeighbours",
+    "NumUpslopeNeighbours", "PennockLandformClass", "PercentElevRange", "PlanCurvature", "ProfileCurvature", "Profile",
+    "RelativeAspect", "StreamPowerIndex", "RelativeTopographicPosition", "RemoveOffTerrainObjects", "RuggednessIndex", "TimeInDaylight",
+    "TopographicHachures", "SedimentTransportIndex", "Slope", "SlopeVsElevationPlot", "StandardDeviationOfSlope", "SurfaceAreaRatio",
+    "TangentialCurvature", "TotalCurvature", "Viewshed", "VisibilityIndex", "WetnessIndex",
+  ]),
+  ...wbTable("out_mag out_scale", [
+    "MaxAnisotropyDev", "MaxDifferenceFromMean", "MaxElevationDeviation", "MultiscaleElevationPercentile", "MultiscaleRoughness", "MultiscaleStdDevNormals",
+  ]),
+  ...wbTable("outdir", [
+    "LasToZlidar", "SelectTilesByPolygon", "ZlidarToLas",
+  ]),
+  ...wbTable("output", [
+    "AverageNormalVectorAngularDeviation", "CircularVarianceOfAspect", "SphericalStdDevOfNormals",
+  ]),
+  ...wbTable("o out_html output", [
+    "KMeansClustering", "ModifiedKMeansClustering",
+  ]),
+  ...wbTable("out_accum out_backlink", [
+    "CostDistance",
+  ]),
+  ...wbTable("out_accum out_dem out_pntr", [
+    "FlowAccumulationFullWorkflow",
+  ]),
+  ...wbTable("out_area out_dam_height out_max out_mean out_volume", [
+    "ImpoundmentSizeIndex",
+  ]),
+  ...wbTable("direction magnitude", [
+    "ChangeVectorAnalysis",
+  ]),
+  ...wbTable("blue green o output red", [
+    "IhsToRgb",
+  ]),
+  ...wbTable("hue intensity saturation", [
+    "RgbToIhs",
+  ]),
+  ...wbTable("blue green red", [
+    "SplitColourComposite",
+  ]),
+  ...wbTable("class_accuracy o output", [
+    "LidarKappaIndex",
+  ]),
+  ...wbTable("o out_table output", [
+    "ZonalStatistics",
+  ]),
+  ...wbTable("o1 o2 output1 output2", [
+    "ImageCorrelationNeighbourhoodAnalysis",
+  ]),
+  ...wbTable("o out_residuals output", [
+    "ImageRegression",
+  ]),
+  ...wbTable("out_html output", [
+    "PrincipalComponentAnalysis",
+  ]),
+});
+
+const whiteboxLiteral = (target: string | undefined): target is string =>
+  !!target && !/[$`*?{}\[\]]/.test(target) && target !== "-" && !/^~[^/]/.test(target) &&
+  !/^\/dev\/(null|stdout|stderr|tty|fd\/|pts\/)/.test(target);
+
+const WB_WRAPPERS: Record<string, { values: string; skip?: number; sub?: string }> = {
+  timeout: { values: "k s kill-after signal", skip: 1 },
+  taskset: { values: "c cpu-list" },
+  strace: { values: "o e p s u E b a P X output attach expr stringsize user env inject fault trace" },
+  ltrace: { values: "o e p l s u x output expr library stringsize user" },
+  valgrind: { values: "tool log-file suppressions gen-suppressions xml-file" },
+  stdbuf: { values: "i o e input output error" },
+  ionice: { values: "c n p class level pid" },
+  chrt: { values: "p pid" },
+  setsid: { values: "" },
+  doas: { values: "u C user config" },
+  flock: { values: "w timeout" },
+  xargs: { values: "I i L l n P s E a d replace max-lines max-args max-procs max-chars eof delimiter arg-file" },
+  perf: { values: "o e p t C I output event pid tid cpu interval", sub: "stat record" },
+  conda: { values: "n p name prefix cwd", sub: "run" },
+  uv: { values: "p with python directory project cache-dir", sub: "run" },
+  poetry: { values: "C directory", sub: "run" },
+  pipx: { values: "spec python", sub: "run" },
+  pnpm: { values: "F C filter dir prefix workspace cwd", sub: "exec dlx x" },
+  npm: { values: "prefix workspace cwd", sub: "exec x" },
+  yarn: { values: "cwd", sub: "exec dlx" },
+  bun: { values: "cwd", sub: "x" },
+  npx: { values: "p c package call" },
+  bunx: { values: "p package" },
+};
+
+function whiteboxDirect(words: string[]): string[] {
+  const args = words.slice(1);
+  let tool = "";
+  let run = false;
+  let wd = "";
+  let findingWd = false;
+  const toolArgs: string[] = [];
+  for (const arg of args) {
+    const lower = arg.toLowerCase();
+    const flag = lower.replace(/^--/, "-");
+    if (flag === "-h" || flag === "-help") return [];
+    if (/^--?(toolhelp|toolparameters|listtools|list_tools)(=|$)/.test(lower)) return [];
+    if (/^-(cd|wd|working_directory)/.test(flag)) {
+      wd = arg.replace(/^--?(cd|wd|working_directory)/i, "").replace(/^=/, "");
+      findingWd = wd === "";
+    } else if (/^--?run/.test(lower) || (arg.startsWith("-r") && !arg.startsWith("--"))) {
+      tool = arg.replace(/^--?run/i, "").replace(/^-r/i, "").replace(/^=/, "");
+      run = true;
+    } else if (/^--?(toolbox|viewcode)/.test(lower)) {
+      continue;
+    } else if (/^--?(license|licence)/.test(lower) || (arg.startsWith("-l") && !arg.startsWith("--"))) {
+      return [];
+    } else if (/^--?version/.test(lower)) {
+      return [];
+    } else if (/^--?(compress_rasters?|verbose|max_procs)/.test(lower) || (arg.startsWith("-v") && !arg.startsWith("--"))) {
+      continue;
+    } else if (arg.startsWith("-")) {
+      toolArgs.push(arg);
+    } else if (findingWd) {
+      wd = arg;
+      findingWd = false;
+    } else if (run && tool === "") {
+      tool = arg;
+    } else if (toolArgs.length) {
+      toolArgs.push(arg);
+    }
+  }
+  if (!run) return [];
+  const spec = WHITEBOX[tool.toLowerCase().replace(/_/g, "")];
+  if (!spec) return [];
+  const out = spec.split(" ");
+  const slots = new Map<string, string>();
+  for (let at = 0; at < toolArgs.length; at++) {
+    const arg = toolArgs[at]!;
+    const eq = arg.indexOf("=");
+    const name = (eq === -1 ? arg : arg.slice(0, eq)).toLowerCase().replace(/^--?/, "");
+    if (!out.includes(name)) continue;
+    const slot = name === "o" ? "output" : name === "o1" ? "output1" : name === "o2" ? "output2" : name;
+    const target = eq === -1 ? toolArgs[at + 1] : arg.slice(eq + 1);
+    slots.delete(slot);
+    if (!whiteboxLiteral(target)) continue;
+    const bare = !target.includes("/") && name !== "outdir" && wd !== "";
+    if (bare && !whiteboxLiteral(wd)) continue;
+    slots.set(slot, bare ? `${wd.replace(/\/?$/, "/")}${target}` : target);
+  }
+  return [...slots.values()].map((target) => target.replace(/^~(?=$|\/)/, os.homedir()));
+}
+
+function whiteboxWrites(words: string[], dir: string): string[] {
+  const verb = path.basename(words[0] ?? "");
+  if (/^whitebox_tools(\.exe)?$/i.test(verb)) return whiteboxDirect(words).map((target) => path.resolve(dir, target));
+  if (/^(bash|sh|zsh|dash|ksh)$/.test(verb)) {
+    const at = words.findIndex((word) => /^-[a-z]*c$/.test(word));
+    if (at === -1 || words[at + 1] === undefined) return [];
+    return segments(words[at + 1]!, dir).flatMap((segment) => whiteboxWrites(segment.words, segment.dir));
+  }
+  if (verb === "eval") {
+    return segments(words.slice(1).join(" "), dir).flatMap((segment) => whiteboxWrites(segment.words, segment.dir));
+  }
+  if (verb === "find") {
+    const found: string[] = [];
+    for (let at = 1; at < words.length; at++) {
+      if (!/^-(exec|execdir|ok|okdir)$/.test(words[at]!)) continue;
+      const end = words.findIndex((word, i) => i > at && (word === ";" || word === "+"));
+      found.push(...whiteboxWrites(words.slice(at + 1, end === -1 ? undefined : end), dir));
+      if (end === -1) break;
+      at = end;
+    }
+    return found;
+  }
+  const spec = WB_WRAPPERS[verb];
+  if (!spec) return [];
+  if (verb === "doas" && words.slice(1).some((word) => /^-[a-z]*s/.test(word))) return [];
+  if (verb === "flock") {
+    const cAt = words.findIndex((word) => word === "-c" || word === "--command");
+    if (cAt !== -1 && words[cAt + 1] !== undefined) {
+      return segments(words[cAt + 1]!, dir).flatMap((segment) => whiteboxWrites(segment.words, segment.dir));
+    }
+  }
+  const values = new Set(spec.values.split(" ").filter(Boolean));
+  const seen = new Set<string>();
+  const parseOptions = (from: number): number => {
+    let at = from;
+    for (; at < words.length; at++) {
+      const word = words[at]!;
+      if (word === "--") return at + 1;
+      if (!word.startsWith("-") || word === "-") break;
+      if (/^--?(help|version)(=|$)/.test(word)) return -1;
+      const eq = word.indexOf("=");
+      const name = (eq === -1 ? word : word.slice(0, eq)).replace(/^--?/, "");
+      seen.add(name);
+      if (values.has(name)) { if (eq === -1) at++; continue; }
+      if (!word.startsWith("--") && eq === -1) {
+        const letters = [...word.slice(1)];
+        letters.forEach((letter) => seen.add(letter));
+        const valueAt = letters.findIndex((letter) => values.has(letter));
+        if (valueAt === letters.length - 1 && valueAt !== -1) at++;
+      }
+    }
+    return at;
+  };
+  let at = parseOptions(1);
+  if (at === -1) return [];
+  if (spec.sub) {
+    if (!spec.sub.split(" ").includes(words[at] ?? "")) return [];
+    at = parseOptions(at + 1);
+    if (at === -1) return [];
+    return whiteboxWrites(words.slice(at), dir);
+  }
+  let skip = spec.skip ?? 0;
+  if (verb === "taskset") skip = seen.has("c") || seen.has("cpu-list") ? 0 : 1;
+  if (verb === "chrt") skip = seen.has("p") || seen.has("pid") ? 0 : 1;
+  if (verb === "flock") skip = 1;
+  return whiteboxWrites(words.slice(at + skip), dir);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const base = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const extra = [...new Set(whiteboxWrites(words, dir))].filter((target) => !base.includes(target));
+    return [...base, ...extra];
   });
 }
 
