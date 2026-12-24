@@ -408,7 +408,7 @@ function legalErrors(p: Proposal): FieldErrors {
     if (!fileDigest.test(p.assignmentDigest)) errors.assignmentDigest = "Enter a 64-character SHA-256.";
     const version = lengthError(p.assignmentVersion, 1, 80);
     if (version) errors.assignmentVersion = version;
-    if (p.assignmentSignedAt.length === 0) errors.assignmentSignedAt = "Enter the signing date and time.";
+    if (parseUtcInstant(p.assignmentSignedAt) === undefined) errors.assignmentSignedAt = "Enter the signing date and time.";
   }
   return errors;
 }
