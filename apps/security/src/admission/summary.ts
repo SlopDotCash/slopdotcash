@@ -47,7 +47,7 @@ export interface Summary {
   readonly scan?: ClearanceFacts;
 }
 
-const evidencePath = /^([a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*)(?::\d+(?::\d+)?)?$/u;
+const evidencePath = /^([A-Za-z0-9_.\-+@~%()[\]]+(?:\/[A-Za-z0-9_.\-+@~%()[\]]+)*)(?::\d+(?::\d+)?)?$/u;
 
 function pathOf(evidence: string): string | null {
   return evidencePath.exec(evidence.trim())?.[1] ?? null;
