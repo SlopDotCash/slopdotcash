@@ -10,6 +10,7 @@ import { cargoWorkspaceMemberDirs, isExcludedSpecPath, loadConfig, OWNER_MANIFES
 import { escapeRegex, formatStamp, writeWhole } from "./run.ts";
 import { currentCheckMemo, evaluatorIdentity, invalidateCheckInputs, lasting } from "./installed.ts";
 import { heading, type Spec } from "./parse.ts";
+import { decodeTomlBasicEscape, normalizeTomlMultilineStrings } from "./toml-multiline.ts";
 import type { Result } from "./pipeline.ts";
 import { REGISTRY, shellQuote } from "./skill-links.ts";
 import { profile, type TestProfile } from "./testing/profile.ts";
@@ -544,7 +545,7 @@ export const codeDirs = (root: string): string[] => {
 };
 /** Parse a TOML string array value (e.g. `members = [...]`) under a matching `[section]`. */
 export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, keyName: string): string[] {
-  const lines = content.split(/\r?\n/);
+  const lines = normalizeTomlMultilineStrings(content).split(/\r?\n/);
   let inSection = false;
   let collecting = false;
   let buffer = "";
@@ -611,11 +612,17 @@ function tomlStrings(slice: string): string[] {
     const quote = slice[i]!;
     if (quote !== "\"" && quote !== "'") continue;
     let value = "";
+    let invalid = false;
     for (i++; i < slice.length && slice[i] !== quote; i++) {
-      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
+      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) {
+        const decoded = decodeTomlBasicEscape(slice, i);
+        if (decoded.invalid) invalid = true;
+        value += decoded.value;
+        i = decoded.next;
+      }
       else value += slice[i];
     }
-    if (value) values.push(value);
+    if (value && !invalid) values.push(value);
   }
   return values;
 }
