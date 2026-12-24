@@ -16,6 +16,7 @@ import {
 } from "@repo/slopbot/client"
 import { type CallFailure, call } from "../../platform/api.vibe"
 import { cardTerms } from "./terms.ts"
+import { arrivalSource } from "../../platform/arrivalSource.ts"
 
 export type { CardPullView, CardRepositoryView, SavedCardView }
 
@@ -75,7 +76,7 @@ export effect function loadSetup(actor: string, repository: string) {
 }
 
 export effect function switchCards(actor: string, repository: string, enabled: boolean) {
-  return call(cardRepositorySwitch, { body: { repository, enabled } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+  return call(cardRepositorySwitch, { body: { repository, enabled, source: arrivalSource() } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
 }
 
 export effect function trustPerson(actor: string, repository: string, login: string) {

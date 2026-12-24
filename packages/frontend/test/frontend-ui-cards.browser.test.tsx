@@ -317,19 +317,19 @@ describe("Run the card gate on a repository", () => {
   // spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"
   it("turns the gate on, trusts a person, waives a notice that Slopbot could not announce, and turns off", async () => {
     await site.cards("live");
-    await signIn(mona.login, "/slopbot/setup");
+    await signIn(mona.login, "/slopbot/setup?src=x-slopbot");
     await shown(named("link", "Install Slopbot on GitHub")).toMatchObject({ visible: true });
     await accessible();
     await shown(named("combobox", "GitHub repository")).toMatchObject({ visible: true });
     await site.select(named("combobox", "GitHub repository"), repository);
     await site.click(named("button", "Open repository"));
-    await at(setupPath);
+    await at(setupPath.replace("?", "?src=x-slopbot&"));
     await shown({ text: "Off. Nobody is asked for a card on this repository." }).toMatchObject({ visible: true });
     await picture("setup-off");
     await tabTo("Turn on");
     await site.press("Enter");
     await shown({ text: "Turned on for new pull requests." }).toMatchObject({ visible: true });
-    expect(await site.sql("SELECT enabled, enabled_by FROM card_repositories")).toEqual([{ enabled: 1, enabled_by: mona.id }]);
+    expect(await site.sql("SELECT enabled, enabled_by, source FROM card_repositories")).toEqual([{ enabled: 1, enabled_by: mona.id, source: "x-slopbot" }]);
 
     await site.fill(named("textbox", "GitHub login"), "nobody-here");
     await site.allow("404");

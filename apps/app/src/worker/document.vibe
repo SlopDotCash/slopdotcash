@@ -101,6 +101,12 @@ function addressHead(pathname: string, search: string) {
     )
   }
   if (extra?.description !== undefined) base.push([siteDescription, `content="${attribute(extra.description)}"`, 3])
+  if (extra?.image !== undefined) {
+    base.push(
+      ['content="https://slop.cash/og-slop-cash.png"', `content="${attribute(extra.image.url)}"`, 2],
+      ['content="MAKE MONEY SHIPPING OPEN SOURCE."', `content="${attribute(extra.image.alt)}"`, 2],
+    )
+  }
   if (extra?.feed !== undefined) base.push([manifestLink, `<link rel="alternate" type="application/rss+xml" href="${extra.feed}" title="Slop blog" />\n    ${manifestLink}`, 1])
   return base
 }

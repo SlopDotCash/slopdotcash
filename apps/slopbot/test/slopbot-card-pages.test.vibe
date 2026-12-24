@@ -4,6 +4,7 @@ import { cardsWorker } from "@repo/cards/service"
 import { signature, stripeFake } from "@repo/cards/testing/stripe"
 import { FetchHttpClient } from "effect/http"
 import type { D1Database } from "@repo/platform/bindings"
+import { rows, sql } from "@repo/platform/d1"
 import { Caller, Unauthenticated } from "@repo/platform/http"
 import { worker } from "@repo/platform/worker"
 import { cardErrandRoutes, cardErrands } from "../src/cards/jobsRoute.vibe"
@@ -16,6 +17,8 @@ import { CARD_ACCOUNTS_PATH, cardNoticePath } from "../src/client/cards.vibe"
 import { type Asked, answerOf, bindingOf, context, operatorRequest, siteRequest, statusOf, stripeNotice } from "./support/cardSite.ts"
 import type { CardRepo } from "./support/cardWorld.ts"
 import { CardWorld, cardWorld, check, day, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, same, setState, ticks, wait, write } from "./support/cards.vibe"
+
+schema SourceRow { readonly source: string | null }
 
 const root = "/api/v1/slopbot-cards"
 const terms = "2026-12-23"
@@ -226,6 +229,11 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same([off.status, off.body.enabled, off.body.enabledSince], [200, false, null])
     const on = try site.ask("/repositories", { method: "PUT", member: maintainer, body: { repository: repo.path, enabled: true } })
     try same([on.status, on.body.enabled], [200, true])
+    for (const source of ["Not A Tag", "x-slopbot", "li"]) {
+      const tagged = try site.ask("/repositories", { method: "PUT", member: maintainer, body: { repository: repo.path, enabled: true, source } })
+      try same([tagged.status, tagged.body.enabled], [200, true])
+    }
+    try same(try rows(SourceRow, sql`SELECT source FROM card_repositories WHERE repository_id = ${repo.repositoryId}`), [{ source: "x-slopbot" }])
   }))
 
   it.effect('A waive counts at once, then Slopbot says so, and a lost message can be sent again (spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub")', () => inWorld(effect {
