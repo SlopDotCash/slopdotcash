@@ -5085,7 +5085,7 @@
     },
     {
       "path": "spec/cards/charges.md",
-      "sha256": "ba1c1889334cd62ef17b04ddfde71310aac716311220ec83967e04407a2d30fa",
+      "sha256": "a0466944658d87a2c538f0d360f7ceb7001be0be867dc6d7e2096700867af2c9",
       "module": "cards__charges",
       "stories": [
         {
@@ -5129,12 +5129,13 @@
             "pagesPerDay",
             "startAnswer",
             "lawOnlyTheAuthorOfAStandingAskStarts",
+            "lawASettledAskOnlyReplacesACard",
             "lawTheDayOpensAtMost500Pages"
           ]
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A card is saved from Stripe's own record, and backs at most three GitHub accounts",
-          "line": 112,
+          "line": 117,
           "definitions": [
             "SaveFacts",
             "accountsPerCard",
@@ -5145,7 +5146,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode",
-          "line": 144,
+          "line": 149,
           "definitions": [
             "ClaimFacts",
             "dailyLimitCents",
@@ -5160,7 +5161,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A claimed charge is looked up at Stripe before every send, and never sent blindly",
-          "line": 178,
+          "line": 183,
           "definitions": [
             "Seen",
             "SendStep",
@@ -5181,7 +5182,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it",
-          "line": 255,
+          "line": 260,
           "definitions": [
             "CardState",
             "afterRefusal",
@@ -5205,7 +5206,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
-          "line": 315,
+          "line": 320,
           "definitions": [
             "ChargeState",
             "RefundAnswer",
@@ -5220,7 +5221,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A refund that fails or waits a day is told to an administrator",
-          "line": 348,
+          "line": 353,
           "definitions": [
             "refundAlertSeconds",
             "refundPatience",
@@ -5230,7 +5231,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
-          "line": 369,
+          "line": 374,
           "definitions": [
             "Notice",
             "toleranceSeconds",
@@ -5247,7 +5248,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day",
-          "line": 414,
+          "line": 419,
           "definitions": [
             "compareSeconds",
             "stuckSeconds",
@@ -5258,7 +5259,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Samples cover each mode, answer and edge",
-          "line": 444,
+          "line": 449,
           "definitions": [
             "listedValues",
             "startBase",
@@ -41270,7 +41271,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "fdb3dd0d0ee50762b1d6bdcb9fc263d4df9c73280b04b645cda823d16d0ce930",
+      "sha256": "67b5f01481d8f5f81f8daff3a26d2f7cdaf414f88b7a3e581e0ea91942bf488b",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -41303,8 +41304,16 @@
           ]
         },
         {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / A person with a saved card can replace it without removing it first",
+          "line": 90,
+          "definitions": [
+            "offersReplacement",
+            "lawOnlyASavedCardIsReplaced"
+          ]
+        },
+        {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-          "line": 88,
+          "line": 107,
           "definitions": [
             "HolderState",
             "cardHeld",
@@ -41314,7 +41323,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 106,
+          "line": 125,
           "definitions": [
             "setupPerWindow",
             "setupWindowSeconds",
@@ -41333,7 +41342,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 165,
+          "line": 184,
           "definitions": [
             "recentValues",
             "startSamples",
@@ -41359,7 +41368,7 @@
         },
         {
           "target": "../cards/charges.md",
-          "line": 123
+          "line": 142
         }
       ]
     },
