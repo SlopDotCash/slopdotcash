@@ -273,11 +273,128 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const GRASS_FILE_OUTPUTS: Record<string, string[]> = Object.assign(Object.create(null), {
+  "d.legend.vect": ["output"],
+  "d.mon": ["output"],
+  "d.out.file": ["output"],
+  "d.polar": ["output"],
+  "d.vect.thematic": ["legendfile"],
+  "db.out.ogr": ["output"],
+  "db.select": ["output"],
+  "g.cairocomp": ["output"],
+  "g.list": ["output"],
+  "g.pnmcomp": ["output","output_mask"],
+  "g.ppmtopng": ["output"],
+  "i.cluster": ["reportfile"],
+  "i.oif": ["output"],
+  "i.spectral": ["output"],
+  "m.cogo": ["output"],
+  "m.nviz.image": ["output"],
+  "m.nviz.script": ["output"],
+  "m.proj": ["output"],
+  "ps.map": ["output"],
+  "r.colors.out": ["rules"],
+  "r.geomorphon": ["profiledata"],
+  "r.horizon": ["file"],
+  "r.in.gdal": ["map_names_file"],
+  "r.in.wms": ["capfile_output"],
+  "r.kappa": ["output"],
+  "r.object.geometry": ["output"],
+  "r.out.ascii": ["output"],
+  "r.out.bin": ["output"],
+  "r.out.gdal": ["output"],
+  "r.out.gridatb": ["output"],
+  "r.out.mat": ["output"],
+  "r.out.mpeg": ["output"],
+  "r.out.png": ["output"],
+  "r.out.pov": ["output"],
+  "r.out.ppm": ["output"],
+  "r.out.ppm3": ["output"],
+  "r.out.vrml": ["output"],
+  "r.out.vtk": ["output"],
+  "r.out.xyz": ["output"],
+  "r.pack": ["output"],
+  "r.profile": ["output"],
+  "r.quantile": ["file"],
+  "r.regression.line": ["output"],
+  "r.regression.multi": ["output"],
+  "r.report": ["output"],
+  "r.sim.sediment": ["logfile"],
+  "r.sim.water": ["logfile"],
+  "r.stats": ["output"],
+  "r.stats.quantile": ["file"],
+  "r.support": ["savehistory"],
+  "r.topmodel": ["output","outtopidxstats"],
+  "r.univar": ["output"],
+  "r.volume": ["output"],
+  "r.what": ["output"],
+  "r3.colors.out": ["rules"],
+  "r3.mkdspf": ["dspf"],
+  "r3.out.ascii": ["output"],
+  "r3.out.bin": ["output"],
+  "r3.out.netcdf": ["output"],
+  "r3.out.v5d": ["output"],
+  "r3.out.vtk": ["output"],
+  "r3.support": ["savehistory"],
+  "r3.univar": ["output"],
+  "t.list": ["output"],
+  "t.rast.export": ["output"],
+  "t.rast.list": ["output"],
+  "t.rast.out.vtk": ["directory"],
+  "t.rast.univar": ["output"],
+  "t.rast.what": ["output"],
+  "t.rast3d.list": ["output"],
+  "t.rast3d.univar": ["output"],
+  "t.vect.export": ["output"],
+  "t.vect.list": ["output"],
+  "t.vect.univar": ["output"],
+  "v.colors.out": ["rules"],
+  "v.db.select": ["file"],
+  "v.external.out": ["savesettings"],
+  "v.net.salesman": ["sequence"],
+  "v.out.ascii": ["output"],
+  "v.out.dxf": ["output"],
+  "v.out.lidar": ["output"],
+  "v.out.ogr": ["output"],
+  "v.out.pov": ["output"],
+  "v.out.svg": ["output"],
+  "v.out.vtk": ["output"],
+  "v.pack": ["output"],
+  "v.ppa": ["output"],
+  "v.profile": ["output"],
+});
+
+function grassKey(keys: string[], name: string): string | undefined {
+  if (keys.includes(name)) return name;
+  const parts = name.split("_");
+  const matches = keys.filter((key) => key.startsWith(name)
+    || (key.split("_").length === parts.length && key.split("_").every((part, i) => parts[i] !== "" && part.startsWith(parts[i]!))));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function grassWrites(words: string[]): string[] {
+  const at = words[0] === "grass" ? words.indexOf("--exec") + 1 : 0;
+  const keys = at < words.length ? GRASS_FILE_OUTPUTS[words[at]!] : undefined;
+  if (!keys || words.slice(at + 1).some((word) => ["--help", "help", "--interface-description", "--script", "--version"].includes(word))) return [];
+  const named = new Map<string, string>();
+  for (const word of words.slice(at + 1)) {
+    const eq = word.indexOf("=");
+    if (eq <= 0) continue;
+    const key = grassKey(keys, word.slice(0, eq));
+    if (key) named.set(key, word.slice(eq + 1));
+  }
+  return [...named.values()].filter((target) => target && target !== "-" && !target.startsWith("~")
+    && !/^\/dev\/(?:null|stdout|stderr|tty|fd\/\d+)$/.test(target) && !/[$`*?[]/.test(target));
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const named = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const grass = [...new Set(grassWrites(words).map((target) => path.resolve(dir, target)))].filter((target) => !named.includes(target));
+    return [...named, ...grass];
   });
 }
 
