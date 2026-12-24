@@ -13,8 +13,10 @@ export function isChainMonth(value: number): boolean {
 
 /** @throws {RangeError} */
 export function chainMonth(text: string): number {
-  if (!sitePattern.test(text)) throw new RangeError("Invalid month");
-  return Number(text.replace("-", ""));
+  const trimmed = typeof text === "string" ? text.trim() : "";
+  if (chainPattern.test(trimmed)) return Number(trimmed);
+  if (!sitePattern.test(trimmed)) throw new RangeError("Invalid month");
+  return Number(trimmed.replace("-", ""));
 }
 
 /** @throws {never} */
@@ -25,6 +27,7 @@ export function siteMonth(period: number): string {
 
 /** @throws {never} */
 export function monthName(period: number): string {
+  if (!isChainMonth(period)) return "\u2014";
   return monthFormat.format(new Date(`${siteMonth(period)}-01T00:00:00Z`));
 }
 
