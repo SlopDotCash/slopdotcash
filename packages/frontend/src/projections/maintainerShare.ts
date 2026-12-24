@@ -37,7 +37,9 @@ function periodName(period: number): string {
 
 /** @throws {RangeError} */
 export function publishedShare(project: RegistryProject, now: Date): ShareShown {
-  const decoded = decodePool(project);
+  const recordedReward = (project as { readonly reward?: { readonly kind?: unknown } }).reward;
+  const recordedKind = typeof recordedReward?.kind === "string" ? recordedReward.kind.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") : undefined;
+  const decoded = decodePool(recordedKind === undefined ? project : { ...(project as Record<string, unknown>), reward: { ...recordedReward, kind: recordedKind } });
   const month = now.toISOString().slice(0, 7);
   const period = parsePeriod(month);
   if (period === undefined) return { tag: "NoShare" };
