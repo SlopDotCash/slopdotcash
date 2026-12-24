@@ -123,14 +123,16 @@ export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<St
   };
 }
 
+const recordedWord = (value: string | undefined) => value?.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 /** @throws {never} */
 export function terminalMessage(record: CycleIndexEntry | undefined): string | undefined {
-  if (record?.kind === "external-prize-share") return "External prize · not paid by Slop";
-  if (record?.state === "wound-up") return "Vault returned · awards unfunded";
+  if (recordedWord(record?.kind) === "external-prize-share") return "External prize · not paid by Slop";
+  if (recordedWord(record?.state) === "wound-up") return "Vault returned · awards unfunded";
   return undefined;
 }
 
 /** @throws {never} */
 export function cycleTerminal(record: CycleIndexEntry | undefined): boolean {
-  return terminalMessage(record) !== undefined || record?.state === "closed-no-awards";
+  return terminalMessage(record) !== undefined || recordedWord(record?.state) === "closed-no-awards";
 }
