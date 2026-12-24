@@ -648,6 +648,28 @@ describe("emulate/verify", () => {
     } catch (err) {
       expect((err as Error).message).not.toContain(fakeSk);
     }
+
+    // Shape descriptors hold only type tags: secret-named fields must not
+    // corrupt them, mirroring the scanner exemption in findSecrets.
+    const shape = {
+      kind: "object",
+      fields: {
+        password: { kind: "string" },
+        accessToken: { kind: "string", volatile: "signature" },
+      },
+    };
+    const redactedShape = redactPayload(shape);
+    expect(redactedShape).toEqual(shape);
+    expect(redactedShape).not.toBe(shape);
+    expect(() => assertNoSecrets(redactedShape)).not.toThrow();
+
+    const responseShape = redactPayload({
+      status: 200,
+      contentType: `application/json; key=${fakeSk}`,
+      body: shape,
+    });
+    expect(responseShape.body).toEqual(shape);
+    expect(responseShape.contentType).not.toContain(fakeSk);
   });
 
   it("extracts canonical shapes ignoring volatile values/keys and diffs status, content-type, keys, nullability, and array items", () => {
