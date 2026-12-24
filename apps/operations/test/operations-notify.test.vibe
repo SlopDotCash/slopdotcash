@@ -409,6 +409,23 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     ]))
   })
 
+  it.effect('A project application notice mails every administrator once and a repository naming no GitHub repository mails nobody (spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call")', () => effect {
+    const env = try blogEnv()
+    const before = blogMail.messages().length
+    effect function told(repository: string) {
+      const notice = { applicationId: "app-12345678", projectId: "demo-project", projectName: "Demo", repository, applicantLogin: "octo-dev", submittedAt: "2027-01-11T09:00:00.000Z", reviewUrl: "https://slop.cash/admin/applications/app-12345678" }
+      const request = try orDie(Effect.try(() => new WebRequest("https://notify.internal/v1/project-applications", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(notice) })))
+      return (try promise(() => blogApp.fetch(request as unknown as globalThis.Request, env, context))).status
+    }
+    const answers = [try told("octo/hello.world_1-2"), try told("../.."), try told("-owner/repo"), try told("owner/.."), try told("a--b/repo")]
+    const mails = blogMail.messages().slice(before)
+    try Effect.try(() => assert.deepStrictEqual([answers, mails.map((mail) => mail.headers.subject), textOf(mails[0]?.raw).split("\r\n").filter((line) => line.startsWith("Repository:"))], [
+      [202, 400, 400, 400, 400],
+      ["New Slop project application: Demo", "New Slop project application: Demo"],
+      ["Repository: https://github.com/octo/hello.world_1-2"],
+    ]))
+  })
+
   it.effect('A refund that waits or fails, and a day full of card pages, each mail their own letter that says how to stop charging (spec/cards/charges.md, "A refund that fails or waits a day is told to an administrator")', () => effect {
     const env = try blogEnv()
     const before = blogMail.messages().length
