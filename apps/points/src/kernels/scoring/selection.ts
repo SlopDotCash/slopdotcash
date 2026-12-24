@@ -262,7 +262,8 @@ export function isContributorReadyLabel(normalized: string): boolean {
   return normalized === "bug-confirmed" || normalized === "demo-blocker" || normalized === "good first issue"
     || normalized === "help wanted" || normalized === "launch-qa" || normalized === "mission-ready"
     || normalized === "needs-review" || normalized === "needs testing" || normalized === "p0" || normalized === "p1"
-    || normalized === "p2" || normalized === "priority: high" || normalized === "triage-reviewed";
+    || normalized === "p2" || normalized === "priority: high" || normalized === "priority: p0" || normalized === "priority: p1"
+    || normalized === "priority: p2" || normalized === "triage-reviewed";
 }
 
 /** @throws {never} */
@@ -285,11 +286,11 @@ export function workItemPriority(labels: string[]): Priority {
   let low = false;
   for (const label of labels) {
     const name = normalizeLabel(label);
-    if (name === "blocker" || name === "critical" || name === "p0" || name === "priority: critical" || name === "priority: urgent" || name === "urgent") {
+    if (name === "blocker" || name === "critical" || name === "p0" || name === "priority: critical" || name === "priority: p0" || name === "priority: urgent" || name === "urgent") {
       return "urgent";
     }
-    if (name === "high priority" || name === "p1" || name === "priority: high") high = true;
-    if (name === "low priority" || name === "p3" || name === "p4" || name === "priority: low") low = true;
+    if (name === "high priority" || name === "p1" || name === "priority: high" || name === "priority: p1") high = true;
+    if (name === "low priority" || name === "p3" || name === "p4" || name === "priority: low" || name === "priority: p3" || name === "priority: p4") low = true;
   }
   if (high) return "high";
   if (low) return "low";
