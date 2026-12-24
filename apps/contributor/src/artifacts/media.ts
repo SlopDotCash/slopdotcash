@@ -674,7 +674,22 @@ function documentProblem(bytes: Uint8Array, expectation: Pick<Expectation, "rowI
 
 function isHtmlResponse(contentType: string, bytes: Uint8Array): boolean {
   if (contentType === "text/html" || contentType === "application/xhtml+xml") return true;
-  const prefix = textDecoder.decode(bytes.subarray(0, 512)).replace(/^\uFEFF/u, "").trimStart().toLowerCase();
+  let prefix = textDecoder.decode(bytes.subarray(0, 512)).replace(/^\uFEFF/u, "").trimStart().toLowerCase();
+  for (;;) {
+    if (prefix.startsWith("<!--")) {
+      const end = prefix.indexOf("-->", 4);
+      if (end < 0) break;
+      prefix = prefix.slice(end + 3).trimStart();
+      continue;
+    }
+    if (prefix.startsWith("<?")) {
+      const end = prefix.indexOf("?>", 2);
+      if (end < 0) break;
+      prefix = prefix.slice(end + 2).trimStart();
+      continue;
+    }
+    break;
+  }
   return prefix.startsWith("<!doctype html") || prefix.startsWith("<html") || prefix.startsWith("<head");
 }
 
