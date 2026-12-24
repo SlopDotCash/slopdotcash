@@ -224,6 +224,30 @@ it.effect(
         "2026-12-04T00:00:00.000Z",
       )
 
+      const dotKeyed = []
+      for (const dotKey of [".", ".."]) {
+        try promise(() => box.controls.atproto.armFault({
+          path: "/xrpc/com.atproto.repo.createRecord",
+          status: 200,
+          body: { uri: `at://${redeemed.did}/app.bsky.feed.post/${dotKey}`, cid: "bafy-dot-key" },
+          remaining: 1,
+          namespace: "atproto-faults",
+        }))
+        const dotCreated = try replyCreated(
+          {
+            dataServer: foundAccount.dataServer,
+            did: redeemed.did,
+            key: dpopKey,
+            nonce: undefined,
+            accessToken: redeemed.accessToken,
+          },
+          { uri: `at://${atprotoDefaults.charterDid}/app.bsky.feed.post/3kpost1`, cid: "bafy-post-1" },
+          "a reply the data server keys with dots alone",
+          "2026-12-04T00:00:00.000Z",
+        )
+        dotKeyed.push(dotCreated.kind === "failed" ? [dotCreated.stage, dotCreated.status] : [dotCreated.kind, dotCreated.key])
+      }
+
       try promise(() => box.controls.atproto.armFault({
         path: "/oauth/par",
         status: 400,
@@ -290,6 +314,7 @@ it.effect(
           ssrfResults,
           ssrfMadeRequests: ssrfAfter - ssrfBefore,
           createdKind: created.kind,
+          dotKeyed,
           parLoopKind: parLoop.kind,
           parLoopCalls: parAfter - parBefore,
           plc503: plc503.kind === "failed" ? [plc503.stage, plc503.status] : [plc503.kind, 0],
@@ -302,6 +327,7 @@ it.effect(
           ssrfResults: ["notFound", "notFound", "notFound", "notFound"],
           ssrfMadeRequests: 0,
           createdKind: "created",
+          dotKeyed: [["create_record", 200], ["create_record", 200]],
           parLoopKind: "failed",
           parLoopCalls: 2,
           plc503: ["identity_document", 503],
