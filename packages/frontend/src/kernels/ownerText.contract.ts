@@ -151,6 +151,8 @@ export const anUnfundedProjectsOwnTextLosesEachSentenceThatStatesAnAmount = vect
     [["Costs USD 500. Keep this.", undefined], "Keep this."],
     [["Budget USD 500. Keep this.", undefined], "Keep this."],
     [["USD 500. Keep this.", undefined], "Keep this."],
+    [["USD 500-600. Keep this.", undefined], "Keep this."],
+    [["EPYH 500-600. Keep this.", "EPYH"], "Keep this."],
     [["Price USD 500. Keep this.", undefined], "Keep this."],
     [["It costs EUR 500. Keep this.", undefined], "Keep this."],
     [["Dollars 500. Keep this.", undefined], "Keep this."],
