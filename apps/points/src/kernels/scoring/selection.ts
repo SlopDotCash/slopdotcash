@@ -244,7 +244,19 @@ export function isEpicTitle(title: string): boolean {
   if (title.charCodeAt(start) === 91) return bracketMentionsEpic(title, start);
   const end = phraseAt(title, start, "epic");
   if (end < 0) return false;
-  const colon = skipSpaces(title, end);
+  let colon = skipSpaces(title, end);
+  let separated = colon > end;
+  if (colon < title.length && (title.charCodeAt(colon) === 35 || title.charCodeAt(colon) === 45)) {
+    separated = true;
+    colon = skipSpaces(title, colon + 1);
+  }
+  if (separated && colon < title.length && isDigit(title.charCodeAt(colon))) {
+    while (colon < title.length && isDigit(title.charCodeAt(colon))) {
+      //@ invariant end <= colon && colon <= title.length
+      colon = colon + 1;
+    }
+    colon = skipSpaces(title, colon);
+  }
   return colon < title.length && title.charCodeAt(colon) === 58;
 }
 
