@@ -3,12 +3,12 @@ import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { D1, first, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
-import { type Earning, countsForPause, earningOf, earningPeople, maintainerTermsVersion, pauseDisputes, pauseSeconds } from "../../gen/cards__shares.effect.vibe"
+import { type Earning, countsForPause, earningOf, maintainerTermsVersion, pauseDisputes, pauseSeconds } from "../../gen/cards__shares.effect.vibe"
 import type { CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
-import { looksAgain } from "../../gen/slopbot__cardPages.effect.vibe"
+import { earningPeoplePerLook, earningCountSeconds, earningOwnerSeconds, lookResult, looksAgain } from "../../gen/slopbot__cardPages.effect.vibe"
 import type { Account } from "../context/load.vibe"
 import { type PullRef, secondsOf } from "../fee/store.vibe"
-import { exemptionRead } from "../routing/facts.vibe"
+import { namedExemptionRead } from "../routing/facts.vibe"
 import { askMode } from "./store.vibe"
 
 schema EarningRow {
@@ -18,7 +18,9 @@ schema EarningRow {
   readonly outside_people: number | null
   readonly checked_at: string | null
   readonly unread_at: string | null
+  readonly people_seen: string | null
 }
+schema PeopleSeen { readonly page: number; readonly insiders: ReadonlyArray<number>; readonly outsiders: ReadonlyArray<number> }
 schema SumsRow { readonly waiting: number; readonly ready: number; readonly month: number }
 schema DisputeRow { readonly disputed_at: string }
 schema LiveRead { readonly id: number; readonly created_at: string; readonly owner: { readonly id: number; readonly login: string; readonly type: string } }
@@ -31,12 +33,11 @@ schema DecidedRead {
 const listPages = 10
 const pageSize = 100
 const pageBytes = 8 * 1024 * 1024
-const readSeconds = 20
-const insiders: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
+const insideAssociations: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
 const statuses = { Earns: "earns", TooNew: "too-new", TooFewPeople: "too-few-people", NotOptedIn: "not-opted-in", EarningUnknown: "unknown" } as const satisfies Readonly<Record<Earning, string>>
 
 effect function heldFor(repositoryId: number, ownerId: number) {
-  const row = try first(EarningRow, sql`SELECT owner_id, opted_in_by, repository_created_at, outside_people, checked_at, unread_at FROM card_earnings WHERE repository_id = ${repositoryId}`)
+  const row = try first(EarningRow, sql`SELECT owner_id, opted_in_by, repository_created_at, outside_people, checked_at, unread_at, people_seen FROM card_earnings WHERE repository_id = ${repositoryId}`)
   return row?.owner_id === ownerId ? row : undefined
 }
 
@@ -49,22 +50,34 @@ function answerOf(row: typeof EarningRow.Type | undefined, now: number): Earning
   return earningOf(typeof row?.opted_in_by === "number", row !== undefined, now - secondsOf(row?.repository_created_at), row?.outside_people ?? 0, readable)
 }
 
-effect function outsidePeople(repositoryId: number, owner: Account) {
-  const people = new Set<number>()
-  const asked = new Set<number>()
-  for (let page = 1; page <= listPages; page++) {
-    const pulls = try (try GitHub).json(`/repositories/${repositoryId}/pulls?state=closed&per_page=${pageSize}&page=${page}`, Schema.Array(DecidedRead), { limitBytes: pageBytes })
+interface Look {
+  page: number
+  readonly insiders: Set<number>
+  readonly outsiders: Set<number>
+}
+
+function lookFrom(kept: string | null | undefined): Look {
+  const seen = Option.getOrUndefined(Schema.decodeUnknownOption(Schema.fromJsonString(PeopleSeen))(kept))
+  return { page: seen?.page ?? 1, insiders: new Set(seen?.insiders), outsiders: new Set(seen?.outsiders) }
+}
+
+effect function outsidePeople(repositoryId: number, owner: Account, look: Look) {
+  let asked = 0
+  for (; look.page <= listPages; look.page++) {
+    const pulls = try (try GitHub).json(`/repositories/${repositoryId}/pulls?state=closed&per_page=${pageSize}&page=${look.page}`, Schema.Array(DecidedRead), { limitBytes: pageBytes })
     for (const { merged_at, user, author_association } of pulls) {
-      if (merged_at === null || user?.type !== "User" || insiders.has(author_association) || asked.has(user.id)) continue
-      asked.add(user.id)
-      const inside = try exemptionRead(repositoryId, owner, user)
-      if (inside === "ExemptionUnknown") return undefined
-      if (inside === "NotExempt") people.add(user.id)
-      if (people.size >= earningPeople) return people.size
+      if (merged_at === null || user?.type !== "User" || insideAssociations.has(author_association) || look.insiders.has(user.id) || look.outsiders.has(user.id)) continue
+      if (asked === earningPeoplePerLook) return false
+      asked++
+      const inside = try namedExemptionRead(repositoryId, owner, user)
+      if (inside === "ExemptionUnknown") return false
+      const side = inside === "Exempt" ? look.insiders : look.outsiders
+      side.add(user.id)
+      if (lookResult(look.outsiders.size, false) === "CountPeople") return false
     }
-    if (pulls.length < pageSize) break
+    if (pulls.length < pageSize) return true
   }
-  return people.size
+  return true
 }
 
 effect function liveRepository(repositoryId: number) {
@@ -76,8 +89,25 @@ export effect function earningFor(repositoryId: number, ownerId: number) {
   return answerOf(try heldFor(repositoryId, ownerId), try nowSeconds())
 }
 
+effect function claimLook(repositoryId: number, live: typeof LiveRead.Type, before: string | null, at: string) {
+  const claimed = try (try D1).run(sql`INSERT INTO card_earnings (repository_id, owner_id, repository_created_at, unread_at)
+    VALUES (${repositoryId}, ${live.owner.id}, ${live.created_at}, ${at})
+    ON CONFLICT(repository_id) DO UPDATE SET repository_created_at = excluded.repository_created_at, unread_at = excluded.unread_at
+    WHERE card_earnings.owner_id = excluded.owner_id AND card_earnings.unread_at IS ${before}`)
+  return claimed === 1
+}
+
+effect function keepLook(repositoryId: number, ownerId: number, look: Look, sawAll: boolean) {
+  const people = look.outsiders.size
+  try (try D1).run(lookResult(people, sawAll) === "CountPeople"
+    ? sql`UPDATE card_earnings SET outside_people = ${people}, checked_at = ${try isoAt((try nowSeconds()) * 1000)}, unread_at = NULL, people_seen = NULL
+        WHERE repository_id = ${repositoryId} AND owner_id = ${ownerId}`
+    : sql`UPDATE card_earnings SET people_seen = ${JSON.stringify({ page: look.page, insiders: [...look.insiders], outsiders: [...look.outsiders] } satisfies typeof PeopleSeen.Type)}
+        WHERE repository_id = ${repositoryId} AND owner_id = ${ownerId}`)
+}
+
 effect function refreshed(repositoryId: number) {
-  const live = timeout(liveRepository(repositoryId), Duration.seconds(readSeconds)) catch () => undefined
+  const live = timeout(liveRepository(repositoryId), Duration.seconds(earningOwnerSeconds)) catch () => undefined
   if (live === undefined) return "EarningUnknown" satisfies Earning
   const { owner } = live
   try dropFormerOwner(repositoryId, owner.id)
@@ -85,14 +115,10 @@ effect function refreshed(repositoryId: number) {
   const held = try heldFor(repositoryId, owner.id)
   const known = typeof held?.outside_people === "number"
   if (!looksAgain(known, held?.outside_people ?? 0, secondsOf(held?.checked_at), secondsOf(held?.unread_at), now)) return answerOf(held, now)
-  const people = timeout(outsidePeople(repositoryId, owner), Duration.seconds(readSeconds)) catch () => undefined
-  const at = try isoAt((try nowSeconds()) * 1000)
-  const [counted, unread] = people === undefined ? [null, at] : [at, null]
-  try (try D1).run(sql`INSERT INTO card_earnings (repository_id, owner_id, repository_created_at, outside_people, checked_at, unread_at)
-    VALUES (${repositoryId}, ${owner.id}, ${live.created_at}, ${people ?? null}, ${counted}, ${unread})
-    ON CONFLICT(repository_id) DO UPDATE SET repository_created_at = excluded.repository_created_at, outside_people = COALESCE(excluded.outside_people, outside_people),
-      checked_at = COALESCE(excluded.checked_at, checked_at), unread_at = excluded.unread_at
-    WHERE card_earnings.owner_id = excluded.owner_id`)
+  if (!(try claimLook(repositoryId, live, held?.unread_at ?? null, try isoAt(now * 1000)))) return answerOf(held, now)
+  const look = lookFrom(held?.people_seen)
+  const sawAll = timeout(outsidePeople(repositoryId, owner, look), Duration.seconds(earningCountSeconds)) catch () => false
+  try keepLook(repositoryId, owner.id, look, sawAll)
   return try earningFor(repositoryId, owner.id)
 }
 

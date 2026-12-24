@@ -208,12 +208,23 @@ stand. Turning the gate off or on does not touch it.
 
 Slopbot reads GitHub as its own installation on the repository, which can see
 private members. It asks about each person whose work was merged, one by one,
-whether they are a member or can write there. When one answer is not clear, the
-people are not counted at all: a doubt never counts as an outside person.
+whether they are a member or can write there. An answer that is not clear, or
+that is about another account, ends the look there: a doubt never counts as an
+outside person.
+
+A look checks at most twelve people and takes at most 15 seconds, after at most
+five for the owner, because a pull request may be waiting for its comment. It
+stops at the third outside person. The people it settled and the page it reached
+are kept, and the next look goes on from there, so a project with many private
+members gets its answer after a few looks. Until then the count is not finished
+and what was known stands. Fewer than three is an answer only once everyone was
+checked.
 
 What GitHub said is kept with the time it was read. Slopbot counts again at most
-once a day, and no more once it has found three people. A count that fails keeps
-nothing, leaves what was known, and is tried again after a minute. The owner is
+once a day, and no more once it has found three people. Each look first notes
+that it began, and until it finishes the count no other starts within a minute,
+so pull requests that arrive together cost one look and one that was cut off
+still makes the next wait. The owner is
 read from GitHub at each look. A new owner is different: it clears the opt-in at
 once, and the people are counted again, because one of them may be the new
 owner. When the owner cannot be read, the answer is unknown and what is stored
@@ -223,6 +234,14 @@ stays.
 import shares as S from "../cards/shares"
 pure val earningReadSeconds = 86400
 pure val earningRetrySeconds = 60
+pure val earningOwnerSeconds = 5
+pure val earningCountSeconds = 15
+pure val earningPeoplePerLook = 12
+type LookResult = CountPeople | GoOnLater
+pure def lookResult(outsiders: int, sawAll: bool): LookResult =
+  if (outsiders >= S::earningPeople or sawAll) CountPeople else GoOnLater
+pure def lawPartOfThePeopleIsNoAnswer(people: int): bool =
+  people < S::earningPeople implies lookResult(people, false) == GoOnLater
 pure def looksAgain(known: bool, people: int, checkedAt: int, unreadAt: int, now: int): bool =
   now >= unreadAt + earningRetrySeconds and
     (not(known) or (people < S::earningPeople and now >= checkedAt + earningReadSeconds))

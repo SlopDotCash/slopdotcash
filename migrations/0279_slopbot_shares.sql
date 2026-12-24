@@ -46,6 +46,7 @@ CREATE TABLE card_earnings (
   outside_people INTEGER CHECK (outside_people IS NULL OR outside_people >= 0),
   checked_at TEXT,
   unread_at TEXT,
+  people_seen TEXT,
   CHECK ((opted_in_by IS NULL) = (opted_in_at IS NULL) AND (opted_in_by IS NULL) = (terms_version IS NULL))
 ) STRICT;
 

@@ -112,6 +112,45 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try refreshEarning(pull), "NotOptedIn")
   }))
 
+  it.effect(`a look checks twelve people at most and the next goes on from there (spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    world.hub.organization(610, "bigco", orgInstall + 2)
+    const repo = try grown("crowded", 300, 17, "bigco")
+    for (let person = 3; person < 17; person++) world.hub.joinPrivately("bigco", `crowded-${person}`)
+    const pull = { ...pullOf(repo), installationId: orgInstall + 2 }
+    const checked = () => world.hub.readsOf(/orgs\/bigco\/members\//u)
+    try same([try refreshEarning(pull), checked()], ["EarningUnknown", 12])
+    try same([try refreshEarning(pull), checked()], ["EarningUnknown", 12])
+    try wait(minute)
+    world.hub.fail(/orgs\/bigco\/members\/crowded-2$/u, 403, 1)
+    try same([try refreshEarning(pull), checked()], ["EarningUnknown", 15])
+    try wait(minute)
+    try same([try refreshEarning(pull), checked()], ["NotOptedIn", 18])
+    try same(try read(`SELECT outside_people, unread_at, people_seen FROM card_earnings WHERE repository_id = ${repo.repositoryId}`), [{ outside_people: 3, unread_at: null, people_seen: null }])
+  }))
+
+  it.effect(`one look runs at a time, and one that was cut off still makes the next wait (spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const repo = try grown("crowd", 300, 3)
+    const answers = try Effect.all(Array.from({ length: 4 }, () => refreshEarning(pullOf(repo))), { concurrency: "unbounded" })
+    try same([answers.filter((answer) => answer === "NotOptedIn").length > 0, try looks(repo)], [true, 1])
+    const cut = try grown("cut", 300, 3)
+    world.hub.hang(counting)
+    const answer = timeout(refreshEarning(pullOf(cut)), Duration.millis(200)) catch () => "cut off"
+    try same([answer, try refreshEarning(pullOf(cut)), try looks(cut)], ["cut off", "EarningUnknown", 0])
+    try wait(minute)
+    try same([try refreshEarning(pullOf(cut)), try looks(cut)], ["NotOptedIn", 1])
+  }))
+
+  it.effect(`a permission answer about another account is a doubt, not an outside person (spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const repo = try grown("renamed", 300, 3)
+    world.hub.renamedInPermission("renamed-1", 4242)
+    try same(try refreshEarning(pullOf(repo)), "EarningUnknown")
+    try wait(minute)
+    try same(try refreshEarning(pullOf(repo)), "NotOptedIn")
+  }))
+
   it.effect(`only an admin can opt in, to the current maintainer terms (spec/cards/shares.md, "Only a repository's admin opts in, and an opt-in ends with the owner"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
     const { world } = try CardWorld
     const site = try siteWith("live")

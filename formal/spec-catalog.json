@@ -41451,7 +41451,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "e7119a59c8778303e7219ef26741ff68467f742b3a682f7ba3ec40eac9bbf4e4",
+      "sha256": "097ae94d1549d4d80184376a686fb0d22d5f4f908e8e2138a4ddca07118985ed",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -41526,6 +41526,12 @@
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
+            "earningOwnerSeconds",
+            "earningCountSeconds",
+            "earningPeoplePerLook",
+            "LookResult",
+            "lookResult",
+            "lawPartOfThePeopleIsNoAnswer",
             "looksAgain",
             "lawOneLookADay",
             "lawEnoughPeopleAreNotCountedAgain",
@@ -41537,7 +41543,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 247,
+          "line": 266,
           "definitions": [
             "peopleValues",
             "checkedAtValues",

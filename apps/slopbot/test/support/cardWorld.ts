@@ -194,6 +194,14 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
       for (let failure = 0; failure < times; failure++) fake.failNext(match, { status });
     },
     /** @throws {never} */
+    renamedInPermission(login: string, id: number): void {
+      fake.alterNext(new RegExp(`/collaborators/${login}/permission`, "u"), () => Response.json({ permission: "read", user: { id } }));
+    },
+    /** @throws {never} */
+    hang(match: RegExp): void {
+      fake.alterNext(match, () => new Promise<Response>(() => {}));
+    },
+    /** @throws {never} */
     forgetFailures(): void {
       fake.forgetFailures();
     },
