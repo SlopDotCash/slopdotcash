@@ -1,7 +1,9 @@
 // spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"
 import { ClearInput } from "@repo/cards/client"
+import { isoNow } from "@repo/platform/clock"
+import { rows, sql } from "@repo/platform/d1"
 import { answered, json, requestBytes } from "@repo/platform/http"
-import { CARD_ACCOUNTS_PATH } from "../client/cards.vibe"
+import { CARD_ACCOUNTS_PATH, CARD_TOTALS_PATH } from "../client/cards.vibe"
 import { ValueQueueAccess } from "../value/requests/operator.vibe"
 import { CardService } from "./service.vibe"
 
@@ -24,4 +26,51 @@ effect function answer() {
   }
 }
 
-export const cardOperatorRoutes = HttpRouter.add("*", CARD_ACCOUNTS_PATH, answered(answer()))
+schema RepositoryRow {
+  readonly repository: string
+  readonly enabled: number
+  readonly enabledSince: string
+  readonly source: string | null
+}
+
+schema CountRow {
+  readonly day: string
+  readonly repository: string
+  readonly mode: string
+  readonly state: string
+  readonly count: number
+}
+
+schema ChargeRow {
+  readonly day: string
+  readonly repository: string
+  readonly mode: string
+  readonly state: string
+  readonly count: number
+  readonly amountMinor: number
+}
+
+schema CardRow {
+  readonly testMode: number
+  readonly state: string
+  readonly count: number
+}
+
+effect function totals() {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (!(try (try ValueQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, cacheHeaders)
+  const repositories = try rows(RepositoryRow, sql`SELECT owner || '/' || repo AS repository, enabled, enabled_since AS enabledSince, source
+    FROM card_repositories ORDER BY enabled_since`)
+  const asks = try rows(CountRow, sql`SELECT substr(a.asked_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, a.mode, a.state, count(*) AS count
+    FROM card_asks a LEFT JOIN card_repositories r ON r.repository_id = a.repository_id GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`)
+  const charges = try rows(ChargeRow, sql`SELECT substr(c.created_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, c.mode, c.state, count(*) AS count, sum(c.amount_minor) AS amountMinor
+    FROM card_charges c LEFT JOIN card_repositories r ON r.repository_id = c.repository_id GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`)
+  const cards = try rows(CardRow, sql`SELECT test_mode AS testMode, state, count(*) AS count FROM card_holders GROUP BY 1, 2 ORDER BY 1, 2`)
+  return json({ schema: "slop-card-totals-v1", generatedAt: try isoNow(), repositories, asks, charges, cards }, 200, cacheHeaders)
+}
+
+export const cardOperatorRoutes = Layer.mergeAll(
+  HttpRouter.add("*", CARD_ACCOUNTS_PATH, answered(answer())),
+  HttpRouter.add("*", CARD_TOTALS_PATH, answered(totals())),
+)
