@@ -15,7 +15,8 @@ export interface DelegatedArgsSpec {
 
 export function buildDelegatedArgs(spec: DelegatedArgsSpec): string[] {
   const [subcommand, ...rest] = spec.positionals;
-  const args: string[] = subcommand === undefined ? [] : [subcommand];
+  const args: string[] =
+    subcommand === undefined ? [] : subcommand.startsWith("-") ? ["--", subcommand] : [subcommand];
   for (const [flag, value] of spec.strings ?? []) {
     if (value !== undefined) args.push(`${flag}=${value}`);
   }
