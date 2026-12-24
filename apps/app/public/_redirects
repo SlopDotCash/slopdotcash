@@ -95,6 +95,8 @@
 /projects/:project/security / 200
 /projects/:project/security/ / 200
 /projects/:project/manage/ / 200
+/projects/:project/fund / 200
+/projects/:project/fund/ / 200
 /projects/:project/awards / 200
 /projects/:project/awards/ / 200
 /projects/:project / 200

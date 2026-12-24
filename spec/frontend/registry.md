@@ -58,8 +58,8 @@ request's repository in the registry built into the page (development
 `src/SubmissionFeePage.tsx` `feeRepository` at `8660a6121`), and Requested
 repos, whose board the backend itself clears of listed repositories
 (development `src/App.tsx` `ROUTES.requested` at `f3f2725e0`). Pages that act on a manifest need the
-current registry: Manage project and the security program with its report
-form. Every other page may show the last good registry. A page is blocked,
+current registry: Manage project, the security program with its report
+form, and a project's funding page. Every other page may show the last good registry. A page is blocked,
 with "Projects are unavailable", the reason and Try again, when its policy is
 not independent and the registry failed, or when it needs the current registry
 and has only a stale one ("This page needs current project data."). On Home,
@@ -79,7 +79,8 @@ pure def registryPolicy(page: N::Page): RegistryPolicy =
       routed == N::Inbox or routed == N::Administration or routed == N::AddProject or
       routed == N::VettingEvidence or routed == N::SecurityCases or routed == N::SubmissionFee
       or routed == N::ReportDeposit or routed == N::RequestedRepos) RegistryIndependent
-  else if (routed == N::ManageProject or routed == N::SecurityProgram) RegistryNeedsCurrent
+  else if (routed == N::ManageProject or routed == N::SecurityProgram or routed == N::FundProject)
+    RegistryNeedsCurrent
   else RegistryCached
 pure def registryStale(freshness: RegistryFreshness): bool = match freshness {
   | RegistryStale(s) => true

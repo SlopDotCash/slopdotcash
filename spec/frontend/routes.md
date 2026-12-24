@@ -93,7 +93,10 @@ two pay pages are titled "Submission fee" (`/fee/<owner>/<repo>/<number>`)
 and "Report deposit" (`/fee/report/<case>`), one page per pull request or
 report, and are never indexed and have no canonical (development
 `src/App.tsx` `routeHead` at `8660a6121`); their addresses name only the pull
-request or the case ([pay pages](./feePages.md)). A project page is titled with the project name (with
+request or the case ([pay pages](./feePages.md)). A project's funding page
+(`/projects/<id>/fund`) is titled "Fund this pool" without reading the
+registry, and like the pay pages is never indexed and has no canonical
+([fund your pool](./fundPool.md)). A project page is titled with the project name (with
 "security bounty" when its program is bounty-only), a manage page "Manage
 <project>", a security program "<project> security bounty", a cycle "<project>
 <cycle> cycle", a profile with the login and a prize "<title> · Prize"
@@ -130,6 +133,7 @@ pure def pageOf(kind: A::RouteKind): N::Page =
   else if (kind == A::Fee) N::SubmissionFee else if (kind == A::FeeReport) N::ReportDeposit
   else if (kind == A::Requested) N::RequestedRepos
   else if (kind == A::Prizes) N::PrizePots else if (kind == A::Prize) N::PrizePot else if (kind == A::PrizeNew) N::StartPrizePot
+  else if (kind == A::FundProject) N::FundProject
   else N::Gone
 pure def privateTitle(kind: A::RouteKind): str =
   if (kind == A::Account) "Account" else if (kind == A::Login) "Log in" else if (kind == A::Earnings) "Your payouts"
@@ -144,7 +148,8 @@ pure def staticTitle(kind: A::RouteKind): str =
   else if (kind == A::Prizes) "Prizes" else if (kind == A::PrizeNew) "Start a prize"
   else ""
 pure def payTitle(kind: A::RouteKind): str =
-  if (kind == A::Fee) "Submission fee" else if (kind == A::FeeReport) "Report deposit" else ""
+  if (kind == A::Fee) "Submission fee" else if (kind == A::FeeReport) "Report deposit"
+  else if (kind == A::FundProject) "Fund this pool" else ""
 pure def canonicalPath(kind: A::RouteKind): str =
   if (kind == A::Home) "/" else if (kind == A::HowItWorks) "/how-it-works" else if (kind == A::Sponsors) "/sponsors"
   else if (kind == A::CycleArchive) "/cycles" else if (kind == A::Points) "/points" else if (kind == A::Account) "/account"
@@ -182,12 +187,12 @@ pure def lawMissingPageIsNotIndexed(route: A::Route, recordName: str): bool =
 pure def lawIndexedHeadHasCanonical(route: A::Route, recordFound: bool, recordName: str): bool =
   routeHead(route, recordFound, recordName).indexed iff routeHead(route, recordFound, recordName).canonical != ""
 pure def lawPayPagesAreNeverIndexed(route: A::Route, recordFound: bool, recordName: str): bool =
-  (route.kind == A::Fee or route.kind == A::FeeReport) implies
+  (route.kind == A::Fee or route.kind == A::FeeReport or route.kind == A::FundProject) implies
     (not(routeHead(route, recordFound, recordName).indexed) and routeHead(route, recordFound, recordName).titleName == payTitle(route.kind))
 pure val routeValues = Set(A::page(A::Account), A::page(A::Home), A::page(A::Unknown), A::page(A::Requested), { ...A::page(A::Project), projectId: "eliza" },
   { ...A::page(A::Profile), login: "alice" }, { ...A::page(A::Cycle), projectId: "eliza", cycleId: "2026-11" },
   { ...A::page(A::Fee), owner: "octocat", repo: "slop", number: "7" }, { ...A::page(A::FeeReport), caseId: "sc_abcdefgh" },
-  A::page(A::Prizes), A::page(A::PrizeNew), { ...A::page(A::Prize), prizeId: "pz_1" })
+  A::page(A::Prizes), A::page(A::PrizeNew), { ...A::page(A::Prize), prizeId: "pz_1" }, { ...A::page(A::FundProject), projectId: "eliza" })
 pure val recordNameValues = Set("", "eliza", "alice")
 pure val otherNameValues = Set("", "bob")
 ```

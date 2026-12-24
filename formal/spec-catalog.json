@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "abb08f78b3155a25093f2d39deb9a911b6719988ffbbe783b7a0ad2c0611e741",
+      "sha256": "4008b20166018b2d7ec7dee46f0248a5020ae224ec8a13ce252c58713d12a832",
       "module": "app",
       "stories": [
         {
@@ -48,7 +48,7 @@
         },
         {
           "heading": "Story: Open a page by its address / A route carries exactly the identifiers its page needs",
-          "line": 152,
+          "line": 158,
           "definitions": [
             "needsProject",
             "alwaysRouteCarriesItsIdentifiers"
@@ -56,7 +56,7 @@
         },
         {
           "heading": "Story: Open a page by its address / Every opening shows a page",
-          "line": 169,
+          "line": 176,
           "definitions": [
             "stepOpensOnePage",
             "alwaysOpenedIsNonnegative"
@@ -64,7 +64,7 @@
         },
         {
           "heading": "Story: Open a page by its address / The record, receipts, earnings board, deposit, seasons, proving ground, sponsor programmes, recruiting and terms addresses are unknown to the shell",
-          "line": 180,
+          "line": 187,
           "definitions": [
             "frontendAddresses",
             "lawFrontendAddressesAreUnknownToTheShell",
@@ -73,7 +73,7 @@
         },
         {
           "heading": "Story: Open a page by its address / A counted link forwards to its page and passes its source on",
-          "line": 207,
+          "line": 214,
           "definitions": [
             "CountedLink",
             "Forward",
@@ -84,14 +84,14 @@
         },
         {
           "heading": "Story: Open a page by its address / The blog addresses are unknown to the shell",
-          "line": 237,
+          "line": 244,
           "definitions": [
             "lawBlogAddressesAreUnknownToTheShell"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 250,
+          "line": 257,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -118,6 +118,7 @@
             "sometimesPrizes",
             "sometimesPrize",
             "sometimesPrizeNew",
+            "sometimesFundProject",
             "segmentsValues"
           ]
         }
@@ -129,8 +130,12 @@
           "line": 6
         },
         {
+          "target": "../frontend/fundPool.md",
+          "line": 90
+        },
+        {
           "target": "../frontend/blog.md",
-          "line": 242
+          "line": 249
         }
       ]
     },
@@ -15476,7 +15481,7 @@
     },
     {
       "path": "spec/frontend/navigation.md",
-      "sha256": "0f450f0d8b88de8f2bcb044d26b4cb2b3bc3c4d50c12562e182ae123d1668a2a",
+      "sha256": "7c13a78727edf48b72341f2e93dc7b03b2d66164ade4da242e826b0705add07b",
       "module": "frontend__navigation",
       "stories": [
         {
@@ -15557,7 +15562,7 @@
         },
         {
           "heading": "Story: Open every product route at its existing address / Administration sections and project selection are parameters of the one Administration page",
-          "line": 142,
+          "line": 144,
           "definitions": [
             "AdminSectionParam",
             "AdminView",
@@ -15572,7 +15577,7 @@
         },
         {
           "heading": "Story: Open every product route at its existing address / A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled",
-          "line": 180,
+          "line": 182,
           "definitions": [
             "signInShownInPlace",
             "alwaysSignInInPlaceHoldsNoPrivateData",
@@ -15605,8 +15610,12 @@
           "line": 126
         },
         {
+          "target": "./fundPool.md",
+          "line": 130
+        },
+        {
           "target": "./emailAction.md",
-          "line": 190
+          "line": 192
         }
       ]
     },
@@ -18062,7 +18071,7 @@
     },
     {
       "path": "spec/frontend/registry.md",
-      "sha256": "e880710ee0aecaef68f271abe7ea73790c204e701aa048c077d09e887a70a55d",
+      "sha256": "cb3df6107c5adc55b86705e36bc02d699d6226b8c34af10996d04b937842d134",
       "module": "frontend__registry",
       "stories": [
         {
@@ -18278,7 +18287,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "d15e07955a38d5033fff31a1402287c188d24b0f6a9c1f0d89e21d8153c4ae8c",
+      "sha256": "c12b562b4fb1eeab7590b9db2dbfb510625b6794babca71f4c280aabb1d8c401",
       "module": "frontend__routes",
       "stories": [
         {
@@ -18352,16 +18361,20 @@
           "line": 96
         },
         {
+          "target": "./fundPool.md",
+          "line": 99
+        },
+        {
           "target": "../backend/blog.md",
-          "line": 111
+          "line": 114
         },
         {
           "target": "../app/index.md",
-          "line": 115
+          "line": 118
         },
         {
           "target": "./navigation.md",
-          "line": 116
+          "line": 119
         }
       ]
     },
