@@ -75,7 +75,7 @@ function checksOf(facts: ScanClearanceFacts, assessment: ScannedAssessment): { r
 }
 
 function coverageOf(facts: ScanClearanceFacts, heldArtifacts: number): ReadonlyArray<ClearanceBadge> {
-  const surfaces = facts.incompleteSurfaces.map(({ surface, state }) => (state === "partial" ? badge("warning", "partial", `${words(surface)} partial`) : badge("neutral", "skip", `${words(surface)} unsupported`)));
+  const surfaces = facts.incompleteSurfaces.map(({ surface, state }) => (state.trim().toLowerCase() === "partial" ? badge("warning", "partial", `${words(surface)} partial`) : badge("neutral", "skip", `${words(surface)} unsupported`)));
   const held = heldArtifacts > 0 ? [badge("warning", "held", `${heldArtifacts} artifact${heldArtifacts === 1 ? "" : "s"} held`)] : [];
   const gaps = facts.visibilityGaps.map((gap) => {
     const area = reviewAreaGap.exec(gap);
