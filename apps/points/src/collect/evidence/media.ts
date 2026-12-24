@@ -429,6 +429,7 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
     //@ invariant 12 <= offset
     //@ decreases bytes.length - offset
     const tag = be32(bytes, offset);
+    if (tag === vp8x && offset !== 12) return none();
     const size = le32(bytes, offset + 4);
     const dataStart = offset + 8;
     const dataEnd = dataStart + size;
