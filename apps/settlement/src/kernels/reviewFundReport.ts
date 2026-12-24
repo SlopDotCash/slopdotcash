@@ -427,6 +427,7 @@ export function verifyGivingReport(
   const decisionsByDecider = new Map<string, number>();
   const paidDecisionsByDecider = new Map<string, number>();
   let receiptSum = 0n;
+  let paidSoFar = 0n;
   let paidCount = 0;
   let cappedCount = 0;
   let budgetCount = 0;
@@ -477,10 +478,29 @@ export function verifyGivingReport(
     decisionsByDecider.set(receipt.deciderGithubId, (decisionsByDecider.get(receipt.deciderGithubId) ?? 0) + 1);
     receiptSum += amount;
 
+    if (fee !== undefined && cap !== undefined && budget !== undefined && receipt.status !== "excluded") {
+      const priorActorPaid = paidByDecider.get(receipt.deciderGithubId) ?? 0n;
+      const capBinds = priorActorPaid + fee > cap;
+      const budgetBinds = paidSoFar + fee > budget;
+      const expectedStatus = capBinds
+        ? "stopped_at_maintainer_cap"
+        : budgetBinds
+          ? "stopped_at_fund_budget"
+          : "paid";
+      if (receipt.status !== expectedStatus) {
+        if (capBinds || receipt.status === "stopped_at_maintainer_cap") maintainerCap = false;
+        else monthlyBudget = false;
+        violations.push(
+          `Receipt #${String(receipt.sequence)} (${receipt.status}) does not match the in-order stop decision (${expectedStatus})`,
+        );
+      }
+    }
+
     if (receipt.status === "paid") {
       paidCount += 1;
       paidDecisionsByDecider.set(receipt.deciderGithubId, (paidDecisionsByDecider.get(receipt.deciderGithubId) ?? 0) + 1);
       paidByDecider.set(receipt.deciderGithubId, (paidByDecider.get(receipt.deciderGithubId) ?? 0n) + amount);
+      paidSoFar += amount;
       if (fee !== undefined && amount !== fee) {
         verdictIndependence = false;
         violations.push(`Paid receipt #${String(receipt.sequence)} (${receipt.outcome}) paid ${receipt.amountBase} instead of flat fee ${report.feePerDecisionBase}`);
