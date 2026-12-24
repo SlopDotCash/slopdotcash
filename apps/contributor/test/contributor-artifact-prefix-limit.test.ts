@@ -112,6 +112,31 @@ describe("artifact transport prefix exact-limit EOF handling", () => {
     });
   });
 
+  it("refuses an untrusted initial artifact URL without making a request", async () => {
+    const network = artifactNetwork();
+    for (const url of [
+      "https://example.com/evidence.png",
+      "http://github.com/user-attachments/assets/00000000-0000-4000-8000-000000000001",
+      "https://github.com:8443/user-attachments/assets/00000000-0000-4000-8000-000000000001",
+    ]) {
+      const result = await runFetch(
+        {
+          url,
+          expectation: { rowId: "before-screenshots", expectedKind: "image", extension: ".png", fullContentLimit: undefined },
+          credential: undefined,
+          timeoutMs: 10_000,
+        },
+        network.fetcher,
+      );
+      expect(result).toEqual({
+        status: "artifact-untrusted-redirect",
+        detail: "initial artifact host is not trusted",
+        transient: false,
+      });
+    }
+    expect(network.seen).toEqual([]);
+  });
+
   it("preserves full contentSha256 on a chunked 200 OK image at the 65536-byte limit and leaves larger images partial", async () => {
     const network = artifactNetwork();
     const validExactPng = exactSizePng(imageReadLimitBytes);
