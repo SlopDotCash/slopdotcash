@@ -372,6 +372,14 @@ export default {
       ],
       "project": appProject
     },
+    "apps/cards": {
+      "entry": [
+        "src/workers/*.vibe",
+        "src/tables.ts",
+        ...appCommonEntry
+      ],
+      "project": appProject
+    },
     "apps/contributor": {
       "entry": [
         "src/programs/*.vibe",

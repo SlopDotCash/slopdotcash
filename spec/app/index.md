@@ -185,7 +185,9 @@ pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 `/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy`,
 `/secure-your-repo` and `/learn`, the beginner's page (operator decision,
 21 December 2026), and `/slopbot`, the Slopbot early access page (operator
-decision, 22 December 2026), name no route kind. `/prize-pots`, the
+decision, 22 December 2026), with its card terms at `/slopbot/terms` and its card pages
+`/slopbot/card/<owner>/<repo>/<number>` and `/slopbot/setup` (operator decision,
+23 December 2026), name no route kind. `/prize-pots`, the
 old address of the prizes explainer, is a permanent redirect to `/prizes`
 (operator decision, 8 December 2026), and `/sloperator`, the old address of
 Sloperator's page, redirects permanently to `https://app.slop.cash/` (owner
@@ -211,6 +213,25 @@ the form is traced to the link that brought its maintainer (operator decision,
 16 December 2026). The site's own code answers these links, because
 Cloudflare's redirect file fills a placeholder only in a path, never in a query;
 an address that is not one of these shapes falls through to that file.
+
+```quint
+type CountedLink =
+  | ListLink({ owner: str, repo: str })
+  | BetLink({ source: str, owner: str, repo: str })
+  | GoLink({ source: str, path: str })
+type Forward = { path: str, owner: str, repo: str, source: str }
+pure def forward(link: CountedLink): Forward = match link {
+  | ListLink(l) => { path: "projects/new", owner: l.owner, repo: l.repo, source: "list" }
+  | BetLink(l) => { path: "projects/new", owner: l.owner, repo: l.repo, source: l.source }
+  | GoLink(l) => { path: l.path, owner: "", repo: "", source: l.source }
+}
+pure def lawARepositoryLinkOpensTheFormWithItsRepository(source: str, owner: str, repo: str): bool = and {
+  forward(ListLink({ owner: owner, repo: repo })) == { path: "projects/new", owner: owner, repo: repo, source: "list" },
+  forward(BetLink({ source: source, owner: owner, repo: repo })) == { path: "projects/new", owner: owner, repo: repo, source: source },
+}
+pure def lawAPageLinkKeepsItsPageAndSource(source: str, path: str): bool =
+  forward(GoLink({ source: source, path: path })) == { path: path, owner: "", repo: "", source: source }
+```
 
 ### The blog addresses are unknown to the shell
 

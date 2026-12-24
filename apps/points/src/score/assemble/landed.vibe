@@ -1,0 +1,67 @@
+// spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed"
+import { millisOf } from "@repo/platform/clock"
+import { landedRowApplies, sizeSource } from "../../../gen/points__scoringPolicy.effect.vibe"
+import type { MergedOutcome } from "../../collect/merged/wire.vibe"
+import type { ValueTier } from "../../kernels/scoring/tiers.ts"
+import type { JointDecision, LandedAssessment } from "../facts.vibe"
+
+export interface LandedMergeSize {
+  readonly id: string
+  readonly number: number
+  readonly head: string
+  readonly merge: string
+  readonly mergedAt: string
+  readonly outcome: "sized" | "standard" | "retry"
+  readonly size: string
+  readonly reason: string
+  readonly rubric: string
+  readonly model: string
+  readonly sizedAt: string
+  readonly digest: string
+}
+
+export service LandedSizes {
+  rows(): (ReadonlyMap<string, LandedMergeSize> | undefined)!!
+}
+
+const tiers: ReadonlyArray<ValueTier> = ["none", "micro", "small", "medium", "large", "xl", "exceptional"]
+
+export effect function currentLandedSizes() {
+  const found = try Effect.serviceOption(LandedSizes)
+  return Option.isSome(found) ? try found.value.rows() : undefined
+}
+
+export function takesLandedSize(rows: ReadonlyMap<string, LandedMergeSize> | undefined, mergedAt: string | null) {
+  const at = mergedAt === null ? Number.NaN : millisOf(mergedAt)
+  return Number.isFinite(at) && sizeSource(rows !== undefined, at) === "LandedSizeOnly"
+}
+
+const AcceptedMerge = Schema.Struct({ mergeCommit: Schema.Struct({ oid: Schema.String }) })
+
+function mergeCommitOf(outcome: MergedOutcome, acceptance: unknown) {
+  if (outcome.mergeCommitOid !== undefined) return outcome.mergeCommitOid
+  return Option.getOrUndefined(Schema.decodeUnknownOption(AcceptedMerge)(acceptance))?.mergeCommit.oid.toLowerCase()
+}
+
+export function landedAssessmentOf(rows: ReadonlyMap<string, LandedMergeSize> | undefined, outcome: MergedOutcome, acceptance?: unknown): LandedAssessment | null {
+  const row = rows?.get(outcome.id)
+  if (row === undefined || !landedRowApplies({
+    samePull: row.id === outcome.id && row.number === outcome.number,
+    sameHead: row.head === outcome.headRefOid,
+    sameMerge: row.merge === mergeCommitOf(outcome, acceptance),
+    sameTime: millisOf(row.mergedAt) === millisOf(outcome.mergedAt),
+    waiting: row.outcome === "retry",
+  })) return null
+  const standard = row.outcome === "standard"
+  const tier = standard ? "none" : tiers.find((name) => name === row.size)
+  if (tier === undefined) return null
+  return {
+    standard,
+    assessment: { tier, source: "PaidApiReceipt", digest: row.digest, rubric: row.rubric, model: row.model === "" ? row.rubric : row.model, head: row.head, recordedAt: row.sizedAt, rationale: row.reason },
+  }
+}
+
+export function onlyLandedMerges(decision: JointDecision, rows: ReadonlyMap<string, LandedMergeSize> | undefined) {
+  const accepted = decision.members.filter((member) => member.acceptedAt !== null)
+  return accepted.length > 0 && accepted.every((member) => takesLandedSize(rows, member.acceptedAt))
+}

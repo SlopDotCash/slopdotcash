@@ -53,6 +53,7 @@
 /learn/ / 200
 /slopbot / 200
 /slopbot/ / 200
+/slopbot/* / 200
 /prize-pots /prizes 301
 /prize-pots/ /prizes 301
 /prizes / 200

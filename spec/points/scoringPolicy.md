@@ -31,6 +31,11 @@ correction.
 
 ### The acceptance instant selects the policy
 
+Work accepted from 1 December 2026 is worth the [standard
+size](./allocation.md) as it lands, and an assessment or a ratification
+counts one band lower, so only a standout is worth more (operator decision,
+23 December 2026). Work accepted before that date keeps its bands.
+
 ```quint
 import periods as P from "./periods"
 import allocation as A from "./allocation"
@@ -43,7 +48,54 @@ pure def policyFor(acceptedAt: int): Policy =
 pure def lawPolicyBoundaries(acceptedAt: int): bool =
   (acceptedAt >= P::november2026Start implies policyFor(acceptedAt) == ValueV1) and
   (acceptedAt < P::september2026Start implies policyFor(acceptedAt) == LegacyV2)
-pure val acceptedAtValues = Set(2431915, 2432000, 2432130, 2432200, 2432210)
+pure def countedBand(acceptedAt: int, band: int): int =
+  if (acceptedAt >= P::december2026Start) A::standardBand(band) else band
+pure def lawNovemberBandUnchanged(acceptedAt: int, band: int): bool =
+  acceptedAt < P::december2026Start implies countedBand(acceptedAt, band) == band
+pure val acceptedAtValues = Set(2431915, 2432000, 2432130, 2432200, 2432210, 2432305, 1798761599999, 1798761600000)
+```
+
+### From January 2027 a merge takes its size only from what it landed
+
+When landed sizing is on, a merge accepted from 1 January 2027, 00:00 UTC,
+takes its size from its [landed size row](../slopbot/landedSize.md) and from
+nowhere else. Slopbot's assessment of the same pull request from GitHub,
+alone or in a joint group, is not read for it, so one merge is never paid
+two sizes. The row must name the merge's pull request, its accepted head,
+its merge commit and its merge time as GitHub reports them; any other row is
+ignored. A merge with no such row, or whose row still waits, keeps the
+standard size and takes a later row when one arrives. A row that ends at the
+standard size is worth the standard size and carries its reason. A size
+changes the total alone: who receives it, and whether the merge is held,
+follow the same rules as for a merge with no size, and a maintainer's
+ratification still takes precedence. A merge whose joint history is held
+because a source is unavailable keeps the standard size. A joint group that
+also holds work accepted before January keeps its rules for that work.
+
+The results are read when a run is first scored and once for that run, so a
+size written while a long read is under way counts in it. A size the journal
+has recorded stays when a later run finds no results or runs with the switch
+off, because an unsized merge never replaces a recorded size.
+
+The switch is off by default, and while it is off nothing here applies. Work
+accepted before January never reads a landed size, on or off (operator
+decision, 23 December 2026).
+
+```quint
+pure val landedSizesFrom = 1798761600000
+type SizeSource = SlopbotSize | LandedSizeOnly
+type LandedRow = { samePull: bool, sameHead: bool, sameMerge: bool, sameTime: bool, waiting: bool }
+pure def sizeSource(on: bool, acceptedAt: int): SizeSource =
+  if (on and acceptedAt >= landedSizesFrom) LandedSizeOnly else SlopbotSize
+pure def landedRowApplies(row: LandedRow): bool =
+  row.samePull and row.sameHead and row.sameMerge and row.sameTime and not(row.waiting)
+pure def lawOffChangesNothing(acceptedAt: int): bool = sizeSource(false, acceptedAt) == SlopbotSize
+pure def lawEarlierWorkKeepsItsSizes(on: bool, acceptedAt: int): bool =
+  acceptedAt < landedSizesFrom implies sizeSource(on, acceptedAt) == SlopbotSize
+pure def lawAnotherMergesRowIsIgnored(row: LandedRow): bool = not(row.sameMerge) implies not(landedRowApplies(row))
+pure def lawWaitingRowKeepsTheStandardSize(row: LandedRow): bool = row.waiting implies not(landedRowApplies(row))
+pure val matchingRow: LandedRow = { samePull: true, sameHead: true, sameMerge: true, sameTime: true, waiting: false }
+pure val rowValues = Set(matchingRow, { ...matchingRow, sameMerge: false }, { ...matchingRow, sameHead: false }, { ...matchingRow, waiting: true })
 ```
 
 ### A scored source records its provenance and keeps the 10-Point minimum
@@ -97,7 +149,7 @@ pure def canAssess(s: Scored, x: Assessment): bool =
   not(s.frozen) and not(s.held) and not(s.jointWithheld) and validAssessment(s, x)
 pure def assess(s: Scored, x: Assessment): Scored =
   if (s.policy == ValueV1)
-    { ...s, phase: Assessed, points: A::sizePoints(x.band), rubric: x.rubric, model: x.model,
+    { ...s, phase: Assessed, points: A::sizePoints(countedBand(s.acceptedAt, x.band)), rubric: x.rubric, model: x.model,
       billingProven: x.source == PaidApiReceipt }
   else { ...s, pendingBand: x.band, rubric: x.rubric, model: x.model, billingProven: false }
 ```
@@ -137,7 +189,7 @@ pure def canRatify(s: Scored, rat: Ratification): bool =
   s.phase != Unscored and not(s.frozen) and rat.band >= 0 and rat.band <= 5 and rat.maintainer > 0 and
   rat.head != "" and rat.head == s.head and currentAuthority(s, rat) and rat.record != ""
 pure def ratify(s: Scored, rat: Ratification): Scored =
-  { ...s, phase: Ratified, points: A::sizePoints(rat.band), pendingBand: -1, jointWithheld: false }
+  { ...s, phase: Ratified, points: A::sizePoints(countedBand(s.acceptedAt, rat.band)), pendingBand: -1, jointWithheld: false }
 pure def canHold(s: Scored): bool = s.phase != Unscored and s.phase != Ratified and not(s.held)
 pure def hold(s: Scored): Scored = { ...s, held: true }
 pure def canFreeze(s: Scored, f: P::FreezeEvidence): bool =

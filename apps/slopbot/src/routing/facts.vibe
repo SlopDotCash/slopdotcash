@@ -67,15 +67,21 @@ effect function lookedUpExemption(repositoryId: number, owner: Account, author: 
   return (status === 204 ? "Exempt" : status === 404 ? "NotExempt" : "ExemptionUnknown") satisfies Exemption
 }
 
+export effect function exemptionRead(repositoryId: number, owner: Account, author: Author) {
+  return author.id === owner.id ? "Exempt" satisfies Exemption : try lookedUpExemption(repositoryId, owner, author)
+}
+
 export effect function exemptionOf(repositoryId: number, owner: Account, author: Author) {
-  if (author.id === owner.id) return "Exempt" satisfies Exemption
-  const exemption: Exemption = lookedUpExemption(repositoryId, owner, author) catch () => "ExemptionUnknown" satisfies Exemption
+  const exemption: Exemption = exemptionRead(repositoryId, owner, author) catch () => "ExemptionUnknown" satisfies Exemption
   return exemption
 }
 
+export effect function maintainerPermissionRead(repositoryId: number, owner: Account, actor: Author) {
+  return (actor.id === owner.id || try collaboratorMaintainer(repositoryId, actor) ? "Exempt" : "NotExempt") satisfies Exemption
+}
+
 export effect function maintainerPermissionOf(repositoryId: number, owner: Account, actor: Author) {
-  if (actor.id === owner.id) return "Exempt" satisfies Exemption
-  const permission: Exemption = Effect.map(collaboratorMaintainer(repositoryId, actor), (maintainer) => (maintainer ? "Exempt" : "NotExempt") satisfies Exemption) catch () => "ExemptionUnknown" satisfies Exemption
+  const permission: Exemption = maintainerPermissionRead(repositoryId, owner, actor) catch () => "ExemptionUnknown" satisfies Exemption
   return permission
 }
 

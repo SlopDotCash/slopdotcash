@@ -4,7 +4,7 @@ import { randomId } from "@repo/platform/crypto"
 import { json, jsonBody } from "@repo/platform/http"
 import { BlogNotices } from "@repo/ports/backend"
 import { notifyPostV1SlopbotSpend } from "../client/refusals.vibe"
-import { ProjectApplicationNotice, SlopbotFailureNotice, SlopbotSpendNotice } from "../notifications/contracts.schema.vibe"
+import { CardAlertNotice, ProjectApplicationNotice, SlopbotFailureNotice, SlopbotSpendNotice } from "../notifications/contracts.schema.vibe"
 import { NotifySettings, senderValid } from "./config.vibe"
 import { type AdminNotice, adminNoticeMime } from "./letters.vibe"
 import { Mail } from "./send.vibe"
@@ -51,6 +51,10 @@ effect function noticeOf(kind: AdminKind) {
     const notice = Schema.decodeUnknownEffect(ProjectApplicationNotice)(body, strict) catch () => undefined
     if (notice === undefined || !validReviewUrl(notice.reviewUrl, try tierHere())) return undefined
     return { kind, notice } satisfies AdminNotice
+  }
+  if (kind === "card") {
+    const notice = Schema.decodeUnknownEffect(CardAlertNotice)(body, strict) catch () => undefined
+    return notice === undefined ? undefined : { kind, notice } satisfies AdminNotice
   }
   const notice = Schema.decodeUnknownEffect(SlopbotFailureNotice)(body, strict) catch () => undefined
   return notice === undefined ? undefined : { kind, notice } satisfies AdminNotice

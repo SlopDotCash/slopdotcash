@@ -115,6 +115,7 @@
   },
   "dependencies": {
     "@repo/backend": "workspace:*",
+    "@repo/cards": "workspace:*",
     "@repo/contributor": "workspace:*",
     "@repo/design-system": "workspace:*",
     "@repo/fees": "workspace:*",

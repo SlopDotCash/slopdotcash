@@ -307,6 +307,8 @@ function eventJson(authority: string, world: GitHubWorld, event: TimelineEvent) 
   };
 }
 
+const timelineOnly: ReadonlySet<string> = new Set(["committed", "commented", "cross-referenced", "reviewed"]);
+
 function timeline(authority: string, world: GitHubWorld, item: Item) {
   const entries: Array<{ readonly createdAt: string; readonly id: number; readonly json: unknown }> = [
     ...item.timeline.map((event) => ({ createdAt: event.createdAt, id: event.id, json: eventJson(authority, world, event) })),
@@ -1049,6 +1051,10 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
     }),
   },
   { method: "GET", path: "/issues/:number/timeline", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => page(ctx, timeline(ctx.authority, ctx.world, item), (entry) => entry)) },
+  {
+    method: "GET", path: "/issues/:number/events", need: read(items),
+    run: (ctx, repo, params) => withItem(repo, params, (item) => page(ctx, item.timeline.filter((event) => !timelineOnly.has(event.event)), (event) => eventJson(ctx.authority, ctx.world, event))),
+  },
   { method: "GET", path: "/issues/:number/labels", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => page(ctx, item.labels, (label) => labelJson(ctx.authority, repo, label))) },
   {
     method: "POST", path: "/issues/:number/labels", need: write(items),

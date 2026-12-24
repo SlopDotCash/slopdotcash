@@ -108,6 +108,8 @@ export interface Addresses {
 
 export type Row = Readonly<Record<string, unknown>>;
 
+export type CardService = "missing" | "off" | "test" | "live";
+
 export type Method = "GET" | "POST" | "PUT";
 
 export type Permission = "admin" | "maintain" | "write" | "triage" | "read" | "none";
@@ -183,6 +185,9 @@ export type Op =
   | { readonly kind: "vault"; readonly projectId: string; readonly purpose: VaultPurpose; readonly walletAuthorization?: "automatic-v1" }
   | { readonly kind: "backendRpc"; readonly enabled: boolean }
   | { readonly kind: "bindPayout"; readonly githubId: string; readonly vault: string }
+  | { readonly kind: "cards"; readonly service: CardService }
+  | { readonly kind: "finishCard"; readonly fingerprint: string }
+  | { readonly kind: "picture"; readonly path: string }
   | { readonly kind: "finalize"; readonly chainId: number }
   | { readonly kind: "branch"; readonly repository: string; readonly name: string; readonly files: Readonly<Record<string, string | null>> }
   | { readonly kind: "github"; readonly login: string }
@@ -253,6 +258,9 @@ export interface Results {
   readonly vault: Deployed;
   readonly backendRpc: null;
   readonly bindPayout: null;
+  readonly cards: null;
+  readonly finishCard: Answered;
+  readonly picture: null;
   readonly finalize: number;
   readonly branch: string;
   readonly github: null;

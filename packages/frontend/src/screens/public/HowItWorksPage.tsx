@@ -294,11 +294,11 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="Who decides how big my work is?">
               <p>
-                Slopbot sizes each merged pull request into a{" "}
+                Every merged pull request gets the same standard size as soon as it lands, so nothing waits in a queue. Slopbot looks only at large ones, 300 changed lines or more, and can move real standouts to a higher{" "}
                 <a className={link} href="#points">
                   tier
                 </a>
-                . The project&apos;s maintainers decide what is merged, and the owner can lower a contributor&apos;s amount for the month before it locks, with a public reason.
+                . This covers work merged from 1 December 2026. If you think yours was sized wrong, dispute it from your Inbox. The project&apos;s maintainers decide what is merged, and the owner can lower a contributor&apos;s amount for the month before it locks, with a public reason.
               </p>
             </Answer>
             <Answer question="When are payouts sent?">
