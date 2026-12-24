@@ -21,6 +21,7 @@ const evmAddressPattern = /^0x[0-9a-fA-F]{40}$/u;
 const settingCapPattern = /^(0|[1-9][0-9]{0,38})$/u;
 const attemptIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const evmHashPattern = /^0x[0-9a-fA-F]{64}$/u;
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
 
 /** @throws {never} */
 function optionalText(value: unknown): string | undefined {
@@ -55,8 +56,10 @@ function legacySlot(attemptId: unknown, bytesId: string, plan: OwnerPlan | undef
 function legacyCreation(record: Readonly<Record<string, unknown>>): OwnedSlot | undefined {
   const { input, review } = record;
   if (!isRecord(input) || !isRecord(review)) return undefined;
-  const { network, claimId, automatic, expectedRevision } = input;
-  const payoutPolicy = input.payoutPolicy ?? review.payoutPolicy ?? "ordinary";
+  const { claimId, automatic, expectedRevision } = input;
+  const network = typeof input.network === "string" ? recordedWord(input.network) : input.network;
+  const namedPolicy = input.payoutPolicy ?? review.payoutPolicy ?? "ordinary";
+  const payoutPolicy = typeof namedPolicy === "string" ? recordedWord(namedPolicy) : namedPolicy;
   if (typeof network !== "string" || !isNetworkKey(network) || typeof claimId !== "string" || typeof automatic !== "boolean" || typeof expectedRevision !== "number" || !Number.isSafeInteger(expectedRevision)) return undefined;
   if ((payoutPolicy !== "ordinary" && payoutPolicy !== "security-bounty") || typeof review.owner !== "string" || typeof review.asset !== "string" || typeof review.capDisplay !== "string") return undefined;
   const solana = chainFamily(NETWORKS[network].chain) === "solana";
