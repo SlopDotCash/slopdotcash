@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextAddressChange } from "../src/screens/inbox/linkSignal.ts";
 import { nextRevalidation } from "../src/session/signals.ts";
 
-describe("waiting on an already-aborted signal", () => {
+describe("waiting on an aborted signal", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -21,5 +21,22 @@ describe("waiting on an already-aborted signal", () => {
     vi.stubGlobal("document", { addEventListener, removeEventListener: vi.fn(), visibilityState: "hidden" });
     await nextRevalidation(AbortSignal.abort());
     expect(addEventListener).not.toHaveBeenCalled();
+  }, 1000);
+
+  it("nextAddressChange resolves when aborted after the wait starts", async () => {
+    vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const controller = new AbortController();
+    const waiting = nextAddressChange(controller.signal);
+    controller.abort();
+    await waiting;
+  }, 1000);
+
+  it("nextRevalidation resolves when aborted after the wait starts", async () => {
+    vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    vi.stubGlobal("document", { addEventListener: vi.fn(), removeEventListener: vi.fn(), visibilityState: "hidden" });
+    const controller = new AbortController();
+    const waiting = nextRevalidation(controller.signal);
+    controller.abort();
+    await waiting;
   }, 1000);
 });
