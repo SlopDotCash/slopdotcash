@@ -73,7 +73,13 @@ export function leaveHelper(): void {
 }
 
 /** @throws {never} */
+function groupLeader(pid: number): boolean {
+  return Number.isSafeInteger(pid) && pid > 1;
+}
+
+/** @throws {never} */
 export function killGroup(pid: number): void {
+  if (!groupLeader(pid)) return;
   try {
     process.kill(-pid, "SIGKILL");
   } catch {
@@ -83,6 +89,7 @@ export function killGroup(pid: number): void {
 
 /** @throws {never} */
 export function groupAlive(pid: number): boolean {
+  if (!groupLeader(pid)) return false;
   try {
     process.kill(-pid, 0);
     return true;
