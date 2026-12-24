@@ -233,7 +233,7 @@ export function encodeHeaderValue(value: string): string {
   //@ ensures forall(k, 0 <= k && k < \result.length ==> isMailCode(\result.charCodeAt(k)))
   const clean = stripControls(value);
   const ascii = isAsciiText(clean);
-  if (ascii && !clean.includes("=?")) return clean;
+  if (ascii && clean.length <= 72 && !clean.includes("=?")) return clean;
   let out = "";
   let start = 0;
   let size = 0;
@@ -305,3 +305,4 @@ export function adminMime(mail: AdminMime): string {
   const body = quotedPrintable(mail.text);
   return `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: ${messageId}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
 }
+
