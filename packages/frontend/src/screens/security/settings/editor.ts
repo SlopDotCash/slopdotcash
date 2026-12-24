@@ -147,9 +147,12 @@ export function boundVault(project: EditorProject): boolean {
   return (project.existing?.terms.settlement?.deployments.length ?? 0) > 0;
 }
 
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 /** @throws {never} */
 export function afterApproval(project: EditorProject): boolean {
-  return project.existing === undefined || project.existing.terms.fundingPolicy === "after-approval";
+  const policy = project.existing?.terms.fundingPolicy;
+  return project.existing === undefined || (policy !== undefined && recordedWord(policy) === "after-approval");
 }
 
 /** @throws {never} */
