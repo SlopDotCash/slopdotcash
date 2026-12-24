@@ -1,4 +1,4 @@
-// spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"
+// spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once"
 import type { D1Database, ScheduledController } from "@repo/platform/bindings"
 import type { Address } from "@repo/platform/chain/evm"
 import { isoAt } from "@repo/platform/clock"
@@ -58,6 +58,7 @@ import type { EvmNetwork } from "../evm/abi.ts"
 import { solanaFeeWallet } from "../signer/solana.vibe"
 import { feeSolana } from "../solana/client.vibe"
 import { pacedSolana } from "../solana/schedule.vibe"
+import { keptLedgersOf } from "../submissionFee/cardTerms.ts"
 import { type KeptSubmissionFee, keptFees } from "../submissionFee/income.vibe"
 
 import { errorText } from "../kernels/verified.vibe"
@@ -163,7 +164,7 @@ function urlsOf(url: Redacted.Redacted<string>) {
 effect function keptOf(escrows: ReadonlyArray<string>) {
   const since = try isoAt(buybackStart)
   const found: Array<KeptSubmissionFee> = []
-  for (const network of escrows) found.push(...(try keptFees({ network, since })))
+  for (const network of escrows.flatMap(keptLedgersOf)) found.push(...(try keptFees({ network, since })))
   return found
 }
 

@@ -1,0 +1,111 @@
+// spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing"; spec/fees/cardDeposits.md, "A deposit pays its row only as exactly the asked stablecoin, to the row's address, first"; spec/fees/cardDeposits.md, "A deposit is sent only as its row decided, and a kept one proves both parts"; spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once"
+import { feeWallet, tokenKind } from "../../gen/backend__submissionFeeTerms.ts";
+import {
+  type CardLedger,
+  type CardRefusal,
+  cardDepositBps,
+  cardDepositMinor,
+  cardDepositVerdict,
+  cardLedgers,
+  cardResolveAction,
+} from "../../gen/fees__cardDeposits.ts";
+import type { DepositState, ItemOutcome, PaidBy } from "../../gen/fees__submissionFeeDeposits.ts";
+import type { DepositRow } from "./codec.vibe";
+
+export { type CardLedger, cardDepositMinor, cardLedgers };
+
+export const cardDepositAmount = String(cardDepositMinor);
+
+export interface CardPaidRow {
+  readonly keptTo: string;
+  readonly paidNetwork: string | null;
+  readonly paidDepositId: number | null;
+  readonly outcome: "refund_due" | "kept_due" | "refunded" | "kept" | null;
+}
+
+export interface Paid {
+  readonly recipient: string;
+  readonly amount: string;
+}
+
+const refusalReasons: Readonly<Record<Exclude<CardRefusal, "CardNoRefusal">, string>> = {
+  CardTokenNotAccepted: "token_not_accepted",
+  CardTokenNotStable: "card_token_not_stable",
+  CardUnknownItem: "unknown_item",
+  CardWrongKeptTo: "wrong_kept_to",
+  CardAmountDiffers: "card_amount_differs",
+  CardAlreadyPaid: "item_already_paid",
+  CardAlreadyDecided: "item_already_decided",
+};
+
+const itemOutcomes = { refund_due: "RefundDueOutcome", kept_due: "KeptDueOutcome", refunded: "RefundedOutcome", kept: "KeptOutcome" } as const satisfies Readonly<Record<string, ItemOutcome>>;
+
+const wholeAmount = /^(0|[1-9][0-9]{0,38})$/u;
+const basis = 10_000n;
+
+function sameAddress(left: string, right: string): boolean {
+  return left.toLowerCase() === right.toLowerCase();
+}
+
+/** @throws {never} */
+export function cardLedgerOf(network: string, ledgers: readonly CardLedger[] = cardLedgers): CardLedger | undefined {
+  return ledgers.find((each) => each.ledger === network);
+}
+
+/** @throws {never} */
+export function keptLedgersOf(network: string): readonly string[] {
+  return [network, ...cardLedgers.filter((each) => each.chain === network).map((each) => each.ledger)];
+}
+
+function paidByOf(deposit: { readonly network: string; readonly depositId: number }, row: CardPaidRow | null): PaidBy {
+  if (row === null || row.paidDepositId === null) return "Unpaid";
+  return row.paidNetwork === deposit.network && row.paidDepositId === deposit.depositId ? "ThisDeposit" : "OtherDeposit";
+}
+
+function kindOf(deposit: { readonly network: string; readonly token: string }) {
+  return tokenKind(cardLedgerOf(deposit.network)?.chain ?? "", deposit.token.toLowerCase());
+}
+
+/** @throws {never} */
+export function cardDepositRefusal(deposit: DepositRow, row: CardPaidRow | null): string | null {
+  const verdict = cardDepositVerdict({
+    kind: kindOf(deposit),
+    rowKnown: row !== null,
+    keptToMatches: row !== null && sameAddress(deposit.keptTo, row.keptTo),
+    amountExact: deposit.amount === cardDepositAmount,
+    paidBy: paidByOf(deposit, row),
+    decided: row !== null && row.outcome !== null,
+  });
+  return verdict === "CardNoRefusal" ? null : refusalReasons[verdict];
+}
+
+/** @throws {never} */
+export function cardDepositSend(deposit: DepositRow, row: CardPaidRow | null): "refund" | "keep" | null {
+  const action = cardResolveAction({
+    resolveFacts: {
+      finalized: deposit.finalizedAt !== null,
+      depositState: deposit.state satisfies DepositState,
+      kind: kindOf(deposit),
+      judgement: deposit.accepted === 1 ? "Accepted" : deposit.accepted === 0 ? "Refused" : "Unjudged",
+      paidByThis: paidByOf(deposit, row) === "ThisDeposit",
+      itemOutcome: row === null || row.outcome === null ? "Undecided" : itemOutcomes[row.outcome],
+    },
+    keptToMatches: row !== null && sameAddress(deposit.keptTo, row.keptTo),
+  });
+  return action === "Refund" ? "refund" : action === "Keep" ? "keep" : null;
+}
+
+/** @throws {never} */
+export function keptPayouts(network: string, keptTo: string, amount: string): readonly Paid[] {
+  if (cardLedgerOf(network) === undefined || sameAddress(keptTo, feeWallet) || !wholeAmount.test(amount)) return [{ recipient: keptTo, amount }];
+  const whole = BigInt(amount);
+  const project = (whole * BigInt(cardDepositBps)) / basis;
+  const parts = [{ recipient: feeWallet.toLowerCase(), amount: String(whole - project) }];
+  return project > 0n ? [{ recipient: keptTo, amount: String(project) }, ...parts] : parts;
+}
+
+/** @throws {never} */
+export function keptByWallet(network: string, keptTo: string, amount: string): Paid {
+  const payouts = keptPayouts(network, keptTo, amount);
+  return payouts[payouts.length - 1] ?? { recipient: keptTo, amount };
+}

@@ -1,7 +1,8 @@
-// spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"; spec/fees/submissionFeeSends.md, "The resolver signs only resolveMany for due deposits on the published contract, inside its native ceilings"
+// spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"; spec/fees/submissionFeeSends.md, "The resolver signs only resolveMany for due deposits on the published contract, inside its native ceilings"; spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing"
 import type { FeeNetwork } from "../../gen/backend__submissionFeeTerms.ts"
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks"
 import { decimal } from "../evm/abi.ts"
+import { type CardLedger, cardLedgers } from "./cardTerms.ts"
 import { STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_LEDGER, STANDING_DEPOSIT_NETWORK, STANDING_DEPOSIT_START_BLOCK, standingDepositDeployed } from "./standingTerms.ts"
 
 export error SubmissionFeeConfigInvalid { issue: string }
@@ -106,7 +107,7 @@ effect function served(terms: FeeNetwork, env: SubmissionFeeEnv, gas: GasLimits)
   } satisfies NetworkConfig
 }
 
-export effect function parseConfig(env: SubmissionFeeEnv, terms: ReadonlyArray<FeeNetwork>) {
+export effect function parseConfig(env: SubmissionFeeEnv, terms: ReadonlyArray<FeeNetwork>, cards: ReadonlyArray<CardLedger> = cardLedgers) {
   const mode = try parseMode(env)
   const gas = {
     perTransactionWei: try wei(env.SUBMISSION_FEE_MAX_NATIVE_PER_TX_WEI, "SUBMISSION_FEE_MAX_NATIVE_PER_TX_WEI"),
@@ -127,6 +128,10 @@ export effect function parseConfig(env: SubmissionFeeEnv, terms: ReadonlyArray<F
           contract: STANDING_DEPOSIT_CONTRACT.toLowerCase(),
           startBlock: STANDING_DEPOSIT_START_BLOCK,
         })
+      }
+      for (const card of cards) {
+        if (card.chain !== network.network || (card.contract === "" && card.startBlock === 0)) continue
+        networks.push({ ...(try served({ ...network, contract: card.contract, startBlock: card.startBlock }, env, gas)), network: card.ledger })
       }
     }
   }

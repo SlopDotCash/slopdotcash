@@ -6,7 +6,7 @@ import { outbound } from "@repo/platform/http"
 import { worker } from "@repo/platform/worker"
 import { SubmissionFeeRatesLive } from "@repo/backend/ports"
 import { ReportDepositsLive } from "@repo/security/live"
-import { SubmissionFeeItemsLive } from "@repo/slopbot/live"
+import { CardDepositsLive, SubmissionFeeItemsLive } from "@repo/slopbot/live"
 import { submissionFeeAnyAny } from "../client/refusals.vibe"
 import { feeNetworks } from "../../gen/backend__submissionFeeTerms.ts"
 import { type HumanCheckResolverVars, resolutionPass } from "../signer/humanCheckResolver.vibe"
@@ -63,7 +63,7 @@ effect function scheduled(controller: ScheduledController) {
 
 function services(env: Env) {
   const base = Layer.mergeAll(d1(env.SUBMISSION_FEE_DB), webCrypto, outbound, SubmissionFeeSignersLive, Layer.succeed(SubmissionFeeWorkerEnvironment, { env }))
-  return Layer.mergeAll(base, Layer.provide(Layer.mergeAll(SubmissionFeeItemsLive, ReportDepositsLive, SubmissionFeeRatesLive), base))
+  return Layer.mergeAll(base, Layer.provide(Layer.mergeAll(SubmissionFeeItemsLive, CardDepositsLive, ReportDepositsLive, SubmissionFeeRatesLive), base))
 }
 
 export default worker({

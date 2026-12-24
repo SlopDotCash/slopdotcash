@@ -1,6 +1,7 @@
-// spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"; spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"; spec/fees/submissionFeeSends.md, "A Solana configuration error fails only the Solana ledger and never stops the EVM ledgers"; spec/fees/submissionFeeDeposits.md, "Slopbot asks and decides; the Worker marks paid and judges"
+// spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"; spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"; spec/fees/submissionFeeSends.md, "A Solana configuration error fails only the Solana ledger and never stops the EVM ledgers"; spec/fees/submissionFeeDeposits.md, "Slopbot asks and decides; the Worker marks paid and judges"; spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing"
 import type { FeeNetwork } from "../../gen/backend__submissionFeeTerms.ts"
 import type { SendConfig } from "../../gen/fees__submissionFeeSends.effect.vibe"
+import type { CardLedger } from "./cardTerms.ts"
 import { type ResolverEnv, type ResolverSigner, SubmissionFeeSigners, resolverSecret, submissionFeeChain } from "./chain.vibe"
 import { type Mode, type NetworkConfig, type SubmissionFeeEnv, SubmissionFeeConfigInvalid, parseConfig, parseMode } from "./config.vibe"
 import { judgeDeposits } from "./judge.vibe"
@@ -68,11 +69,11 @@ effect function runNetwork(network: NetworkConfig, config: SendConfig, signer: R
   return { ...ran, ...sent, released } satisfies NetworkResult
 }
 
-export effect function depositPass(env: SubmissionFeeWorkerEnv, terms: ReadonlyArray<FeeNetwork>, solanaDeployment: SolanaDeploymentInput = {}) {
+export effect function depositPass(env: SubmissionFeeWorkerEnv, terms: ReadonlyArray<FeeNetwork>, solanaDeployment: SolanaDeploymentInput = {}, cards?: ReadonlyArray<CardLedger>) {
   const evmMode = try parseMode(env)
   const solanaMode = parseSolanaMode(env) catch () => "live" as const
   if (evmMode === "off" && solanaMode === "off") return { status: "off" } satisfies DepositRun
-  const config = evmMode === "off" ? null : try parseConfig(env, terms)
+  const config = evmMode === "off" ? null : try parseConfig(env, terms, cards)
   const unset: string[] = [...config?.unset ?? []]
   const networks: (NetworkResult | SolanaRunResult | NetworkFailure)[] = []
   if (config !== null && config.mode !== "off") {

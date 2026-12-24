@@ -1,4 +1,4 @@
-// spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"; spec/fees/submissionFeeDeposits.md, "Slopbot asks and decides; the Worker marks paid and judges"; spec/fees/submissionFeeReportDeposits.md, "A deposit pays a report only as SLOP to the burn address on Robinhood Chain for an asked row"; spec/fees/submissionFeeReportDeposits.md, "The security area writes and decides the row; the Worker pays it and follows the chain"
+// spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"; spec/fees/submissionFeeDeposits.md, "Slopbot asks and decides; the Worker marks paid and judges"; spec/fees/submissionFeeReportDeposits.md, "A deposit pays a report only as SLOP to the burn address on Robinhood Chain for an asked row"; spec/fees/submissionFeeReportDeposits.md, "The security area writes and decides the row; the Worker pays it and follows the chain"; spec/fees/cardDeposits.md, "A deposit pays its row only as exactly the asked stablecoin, to the row's address, first"
 import { amountAtLeast, slopFeeDueAt } from "@repo/backend/client"
 import { isoNow } from "@repo/platform/clock"
 import { D1 } from "@repo/platform/d1"
@@ -8,6 +8,8 @@ import { type SubmissionFeeItem, SubmissionFeeItems } from "@repo/ports/slopbot"
 import { burnAddress, keptToFor, tokenKind, unknownItemGraceMs } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { type DepositFacts, type Refusal, apply, canJudge, depositVerdict, judgedPerRun } from "../../gen/fees__submissionFeeDeposits.effect.vibe"
 import { type ReportDeposit as ReportModel, type ReportFacts, apply as applyReport, canJudge as canJudgeReport, reportVerdict } from "../../gen/fees__submissionFeeReportDeposits.effect.vibe"
+import { judgeCardDeposits } from "./cardDeposits.vibe"
+import { cardLedgerOf } from "./cardTerms.ts"
 import { type DepositRow, depositView, paidByOf, reasonText } from "./codec.vibe"
 import { judgeStandingDeposits } from "./standing.vibe"
 import { STANDING_DEPOSIT_LEDGER } from "./standingTerms.ts"
@@ -135,6 +137,7 @@ effect function judgeReport(deposit: DepositRow, report: ReportDeposit, now: num
 
 export effect function judgeDeposits(network: string) {
   if (network === STANDING_DEPOSIT_LEDGER) return try judgeStandingDeposits(network)
+  if (cardLedgerOf(network) !== undefined) return try judgeCardDeposits(network)
   const items = try SubmissionFeeItems
   const reports = try ReportDeposits
   const rates = try (try SubmissionFeeRates).all()

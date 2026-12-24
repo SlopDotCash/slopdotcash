@@ -1,6 +1,7 @@
-// spec/fees/submissionFeeStandingDeposits.md, "A standing deposit pays its row only as burned SLOP on the standing ledger"; spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"
+// spec/fees/submissionFeeStandingDeposits.md, "A standing deposit pays its row only as burned SLOP on the standing ledger"; spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"; spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing"
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { burnAddress, tokenKind } from "../../gen/backend__submissionFeeTerms.ts";
+import { cardLedgers } from "../../gen/fees__cardDeposits.ts";
 import type { DepositState, ItemOutcome, Judgement, PaidBy } from "../../gen/fees__submissionFeeDeposits.ts";
 import {
   type StandingRefusal,
@@ -56,7 +57,7 @@ function sameAddress(left: string, right: string): boolean {
 
 /** @throws {never} */
 export function chainOf(network: string): string {
-  return network === STANDING_DEPOSIT_LEDGER ? STANDING_DEPOSIT_NETWORK : network;
+  return network === STANDING_DEPOSIT_LEDGER ? STANDING_DEPOSIT_NETWORK : cardLedgers.find((each) => each.ledger === network)?.chain ?? network;
 }
 
 function uint64Of(value: number): bigint | undefined {

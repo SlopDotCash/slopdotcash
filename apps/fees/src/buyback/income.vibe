@@ -1,10 +1,11 @@
-// spec/fees/buyback.md, "Only finalized income from a named source at or after activation increases the budget"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"
+// spec/fees/buyback.md, "Only finalized income from a named source at or after activation increases the budget"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once"
 import { RowMismatch, type Statement, rows, sql } from "@repo/platform/d1"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { buybackStart } from "../../gen/fees__buyback.effect.vibe"
 import { type FeeFlow, initial as flowInitial, machineOver as flowMachineOver } from "../../gen/fees__composition.effect.vibe"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
 import { amountOf as exactAmount, networkNames } from "../journal/codec.vibe"
+import { keptLedgersOf } from "../submissionFee/cardTerms.ts"
 import type { KeptSubmissionFee } from "../submissionFee/income.vibe"
 import { type IncomeEntry, amountOf } from "./codec.vibe"
 
@@ -48,11 +49,12 @@ export effect function incomeEvidence(query: IncomeQuery, booked: ReadonlyArray<
   if (doubled !== undefined) throw new RowMismatch({ text: `direct-award fee ${doubled.receipt}`, issue: "a USDC direct-award receipt is also a payout-fee claim" })
   for (const fee of booked) if (fee.amount > 0n && fee.chainTime >= buybackStart) entries.push({ kind: "DirectFee", text: fee.receipt, amount: amountOf(fee.amount), chainTime: fee.chainTime })
   const escrow = escrowNetworks[network]
+  const ledgers = escrow === undefined ? [] : keptLedgersOf(escrow)
   for (const fee of kept) {
     const chainTime = fee.chainTime - offset
     const tokenMatches = network === "Solana" ? fee.token === usdc : fee.token.toLowerCase() === usdc.toLowerCase()
     const walletMatches = network === "Solana" ? fee.keptTo === wallet : fee.keptTo.toLowerCase() === wallet.toLowerCase()
-    if (escrow !== undefined && fee.deposit.startsWith(`${escrow}:`) && tokenMatches && walletMatches && fee.amount > 0n && chainTime >= buybackStart)
+    if (ledgers.some((ledger) => fee.deposit.startsWith(`${ledger}:`)) && tokenMatches && walletMatches && fee.amount > 0n && chainTime >= buybackStart)
       entries.push({ kind: "KeptSubmissionFee", text: fee.deposit, amount: amountOf(fee.amount), chainTime })
   }
   return entries.sort(earlier)
