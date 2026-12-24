@@ -418,6 +418,9 @@ export async function runDeviceWith(
   if (flags.ios && flags.android) {
     return { ok: false, message: "Cannot combine --ios and --android in one invocation.", exitCode: 2 };
   }
+  if (flags.target !== undefined && !flags.ios && !flags.android) {
+    return { ok: false, message: "--target requires --ios or --android.", exitCode: 2 };
+  }
   if (flags.ios && ops.platform !== "darwin") {
     return { ok: false, message: "--ios requires macOS with the iOS Simulator installed.", exitCode: 1 };
   }
