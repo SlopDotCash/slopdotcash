@@ -102,6 +102,7 @@ export function labelSlugAt(text: string, start: number): boolean {
   let i = skipSpaces(text, start);
   if (i >= text.length || text.charCodeAt(i) !== 58) return false;
   i = skipSpaces(text, i + 1);
+  if (i < text.length && text.charCodeAt(i) === 64) i = i + 1;
   if (i >= text.length) return false;
   const first = foldCode(text.charCodeAt(i));
   if (!(isDigit(first) || (first >= 97 && first <= 122))) return false;
