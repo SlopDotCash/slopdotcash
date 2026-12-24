@@ -113,11 +113,12 @@ function endOfSubstitution(s: string, i: number): number {
  * takes options at all. Keywords such as `then` take none; `--` ends any wrapper's options.
  */
 const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string }> = {
-  env: { options: true, values: new Set(["--unset", "--chdir", "--split-string"]), letters: "uCS" },
-  sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
+  env: { options: true, values: new Set(["--unset", "--chdir", "--split-string", "--argv0"]), letters: "uCS" },
+  sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type", "--close-from", "--command-timeout"]), letters: "ugphCUrtDT" },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
   exec: { options: true, values: new Set(), letters: "a" },
-  ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
+  time: { options: true, values: new Set(["--format", "--output"]), letters: "fo" },
+  ...Object.fromEntries(["command", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
 
@@ -137,13 +138,15 @@ export function simple(words: string[]): string[] {
   let at = 0;
   for (;;) {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
-    const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
+    const name = path.basename(words[at] ?? "");
+    const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name]! : undefined;
     if (!wrapper) break;
     for (at++; at < words.length; at++) {
       const word = words[at]!;
       if (/^[A-Za-z_]\w*=/.test(word)) continue;
       if (!wrapper.options || !word.startsWith("-")) break;
       if (word === "--") { at++; break; }
+      if (name === "command" && /^-[a-zA-Z]*[vV]/.test(word)) return [];
       if (takesValue(word, wrapper)) at++;
     }
   }
@@ -153,7 +156,7 @@ export function simple(words: string[]): string[] {
 }
 
 /** One simple command of a shell line: its words with quotes taken off, where it runs, and the files its redirections write. */
-export interface Segment { words: string[]; dir: string; writes: string[] }
+export interface Segment { words: string[]; raw: string[]; dir: string; dirKnown: boolean; writes: string[]; depth: number }
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
@@ -161,18 +164,19 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
  */
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
-  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
-  const subshells: string[] = [];
+  let dir: string = cwd, known = true, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, input = false, heredocs: string[] = [];
+  const subshells: Array<{ dir: string; known: boolean }> = [];
   const endWord = () => {
     if (word !== "" || quoted) {
-      if (redirect) { writes.push(word); redirect = false; } else words.push(word);
+      if (redirect) { writes.push(word); redirect = false; } else if (input) input = false; else words.push(word);
     }
     word = ""; quoted = false;
   };
   const endSegment = () => {
     endWord();
+    const raw = words;
     words = simple(words);
-    if (words.length || writes.length) out.push({ words, dir, writes });
+    if (words.length || raw.length || writes.length) out.push({ words, raw, dir, dirKnown: known, writes, depth: subshells.length });
     if (words[0] === "cd") {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
@@ -182,7 +186,9 @@ export function segments(command: string, cwd: string): Segment[] {
         break;
       }
       const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
-      if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
+      if (/[$`*?{}[\]]/.test(target) || target === "" || target === "-" || /^~[^/]/.test(operand ?? "")) known = false;
+      else if (path.isAbsolute(target)) { dir = target; known = true; }
+      else if (known) dir = path.resolve(dir, target);
     }
     words = []; writes = [];
   };
@@ -207,6 +213,26 @@ export function segments(command: string, cwd: string): Segment[] {
       endWord();
       const tag = /^<<-?\s*(['"]?)([\w.-]+)\1/.exec(command.slice(i));
       if (tag) { heredocs.push(tag[2]!); i += tag[0].length - 1; }
+      continue;
+    }
+    if (c === "<" && command[i + 1] !== "(") {
+      if (/^\d+$/.test(word)) word = "";
+      endWord();
+      if (command[i + 1] === "<" && command[i + 2] === "<") { i += 2; input = true; continue; }
+      if (command[i + 1] === ">") { i++; redirect = true; continue; }
+      if (command[i + 1] === "&") {
+        let at = i + 2;
+        while (command[at] === " " || command[at] === "\t") at++;
+        let end = at;
+        if (command[end] === "-") end++;
+        else {
+          while (/\d/.test(command[end] ?? "")) end++;
+          if (end > at && command[end] === "-") end++;
+        }
+        if (end > at && /[\s;|&)]/.test(command[end] ?? " ")) { i = end - 1; continue; }
+        i++;
+      }
+      input = true;
       continue;
     }
     if (c === ">") {
@@ -238,8 +264,8 @@ export function segments(command: string, cwd: string): Segment[] {
       }
       continue;
     }
-    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push(dir); continue; }
-    if (c === ")" && subshells.length) { endSegment(); dir = subshells.pop()!; continue; }
+    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push({ dir, known }); continue; }
+    if (c === ")" && subshells.length) { endSegment(); ({ dir, known } = subshells.pop()!); continue; }
     if (c === " " || c === "\t") { endWord(); continue; }
     if (c === "#" && word === "" && !quoted && !redirect) {
       while (i + 1 < command.length && command[i + 1] !== "\n") i++;
@@ -273,11 +299,1289 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const gatkTable = (flags: string, names: string[]) => Object.fromEntries(names.map((name) => [name, flags]));
+
+const GATK: Record<string, string> = Object.create(null);
+for (const group of [
+  gatkTable("O output", [
+    "ASEReadCounter", "AddFlowBaseQuality", "AddOriginalAlignmentTags", "AnnotateIntervals", "AnnotateVcfWithBamDepth", "AnnotateVcfWithExpectedAlleleFraction",
+    "ApplyBQSR", "ApplyBQSRSpark", "ApplyVQSR", "BQSRPipelineSpark", "BaseRecalibrator", "BaseRecalibratorSpark",
+    "BwaAndMarkDuplicatesPipelineSpark", "BwaMemIndexImageCreator", "BwaSpark", "CalcMetadataSpark", "CalculateAverageCombinedAnnotations", "CalculateGenotypePosteriors",
+    "CalculateMixingFractions", "CallCopyRatioSegments", "CheckPileup", "CheckReferenceCompatibility", "CollectAllelicCounts", "CollectAllelicCountsSpark",
+    "CollectF1R2Counts", "CollectQualityYieldMetricsSpark", "CollectReadCounts", "CollectSTRSlippageCounts", "CombineGVCFs", "CombineSegmentBreakpoints",
+    "CompareBaseQualities", "ComposeSTRTableFile", "CondenseDepthEvidence", "ConvertCountsToDepthFile", "ConvertHeaderlessHadoopBamShardToBam", "CountBases",
+    "CountBasesInReference", "CountBasesSpark", "CountFalsePositives", "CountReads", "CountReadsSpark", "CountVariants",
+    "CountVariantsSpark", "CreateHadoopBamSplittingIndex", "CreateReadCountPanelOfNormals", "CreateSomaticPanelOfNormals", "DetermineGermlineContigPloidy", "DownsampleByDuplicateSet",
+    "DumpTabixIndex", "ExampleAssemblyRegionWalkerSpark", "ExampleCollectMultiMetricsSpark", "ExampleCollectSingleMetricsSpark", "ExampleFeatureWalker", "ExampleIntervalWalker",
+    "ExampleIntervalWalkerSpark", "ExampleLocusWalker", "ExampleLocusWalkerSpark", "ExamplePartialReadWalker", "ExampleReadWalkerWithReference", "ExampleReadWalkerWithReferenceSpark",
+    "ExampleReadWalkerWithVariants", "ExampleReadWalkerWithVariantsSpark", "ExampleStreamingPythonExecutor", "ExampleTwoPassVariantWalker", "ExampleVariantWalker", "ExampleVariantWalkerSpark",
+    "ExtractOriginalAlignmentRecordsByNameSpark", "FastaAlternateReferenceMaker", "FastaReferenceMaker", "FilterFuncotations", "FilterIntervals", "FilterVariantTranches",
+    "FindBadGenomicKmersSpark", "FixMisencodedBaseQualityReads", "FlagStat", "FlagStatSpark", "FlowFeatureMapper", "FuncotateSegments",
+    "Funcotator", "FuncotatorDataSourceDownloader", "GatherBQSRReports", "GatherNormalArtifactData", "GatherTranches", "GatherVcfsCloud",
+    "GeneExpressionEvaluation", "GenotypeGVCFs", "GermlineCNVCaller", "GetNormalArtifactData", "GetPileupSummaries", "GetSampleName",
+    "GroupedSVCluster", "HtsgetReader", "IndexFeatureFile", "JointGermlineCNVSegmentation", "LearnReadOrientationModel", "LeftAlignAndTrimVariants",
+    "LeftAlignIndels", "MTLowHeteroplasmyFilterTool", "MergeAnnotatedRegions", "MergeAnnotatedRegionsByAnnotation", "MergeMutect2CallsWithMC3", "MergeMutectStats",
+    "MethylationTypeCaller", "ModelSegments", "NVScoreVariants", "NuMTFilterTool", "PathSeqBuildKmers", "PathSeqBuildReferenceTaxonomy",
+    "Pileup", "PileupSpark", "PlotDenoisedCopyRatios", "PlotModeledSegments", "PostProcessReadsForRSEM", "PreprocessIntervals",
+    "PrintBGZFBlockInformation", "PrintDistantMates", "PrintFileDiagnostics", "PrintReads", "PrintReadsHeader", "PrintReadsSpark",
+    "PrintSVEvidence", "PrintVariantsSpark", "ReadAnonymizer", "ReblockGVCF", "RemoveNearbyIndels", "RevertBaseQualityScores",
+    "RevertSamSpark", "SVAnnotate", "SVCluster", "SVConcordance", "SVStratify", "SelectVariants",
+    "SortSamSpark", "SplitIntervals", "SplitReads", "TagGermlineEvents", "TransferReadTags", "UnmarkDuplicates",
+    "UpdateVCFSequenceDictionary", "VariantAnnotator", "VariantEval", "VariantFiltration", "VariantsToTable",
+  ]),
+  gatkTable("O OUTPUT", [
+    "AccumulateQualityYieldMetrics", "AddCommentsToBam", "AddOATag", "AddOrReplaceReadGroups", "BedToIntervalList", "BpmToNormalizationManifestCsv",
+    "BuildBamIndex", "CalculateFingerprintMetrics", "CalculateReadGroupChecksum", "CheckDuplicateMarking", "CleanSam", "ClusterCrosscheckMetrics",
+    "CollectIlluminaBasecallingMetrics", "CollectJumpingLibraryMetrics", "CollectOxoGMetrics", "CollectQualityYieldMetrics", "CollectQualityYieldMetricsFlow", "CollectQualityYieldMetricsSNVQ",
+    "CollectUmiPrevalenceMetrics", "CombineGenotypingArrayVcfs", "CompareSAMs", "ConvertHaplotypeDatabaseToVcf", "CreateSequenceDictionary", "EstimateLibraryComplexity",
+    "ExtractFingerprint", "ExtractSequences", "FastqToSam", "FilterSamReads", "FilterVcf", "FixMateInformation",
+    "FixVcfHeader", "GatherBamFiles", "GatherVcfs", "GtcToVcf", "IdentifyContaminant", "IntervalListToBed",
+    "LiftOverHaplotypeMap", "MakeSitesOnlyVcf", "MakeVcfSampleNameMap", "MergeBamAlignment", "MergePedIntoVcf", "MergeSamFiles",
+    "MergeVcfs", "NonNFastaSize", "NormalizeFasta", "PositionBasedDownsampleSam", "RenameSampleInVcf", "ReorderSam",
+    "ReplaceSamHeader", "RevertOriginalBaseQualitiesAndAddMateCigar", "RevertSam", "SamFormatConverter", "ScatterIntervalsByNs", "SetNmAndUqTags",
+    "SetNmMdAndUqTags", "SortGff", "SortSam", "SortVcf", "SplitSamByLibrary", "SplitSamByNumberOfReads",
+    "UpdateVcfSequenceDictionary", "ValidateSamFile", "VcfFormatConverter", "VcfToIntervalList",
+  ]),
+  gatkTable("M METRICS_FILE O OUTPUT", [
+    "DownsampleSam", "IlluminaBasecallsToSam", "MarkDuplicates", "MarkDuplicatesWithMateCigar", "SimpleMarkDuplicatesWithMateCigar",
+  ]),
+  gatkTable("CHART CHART_OUTPUT O OUTPUT", [
+    "CollectBaseDistributionByCycle", "CollectRnaSeqMetrics", "MeanQualityByCycle", "QualityScoreDistribution",
+  ]),
+  gatkTable("C O chart output", [
+    "CollectBaseDistributionByCycleSpark", "MeanQualityByCycleSpark", "QualityScoreDistributionSpark",
+  ]),
+  gatkTable("MATRIX_OUTPUT MO O OUTPUT", [
+    "CollectIndependentReplicateMetrics", "CrosscheckFingerprints", "CrosscheckReadGroupFingerprints",
+  ]),
+  gatkTable("F F2 FASTQ FU ODIR OUTPUT_DIR SECOND_END_FASTQ UNPAIRED_FASTQ", [
+    "SamToFastq", "SamToFastqWithTags",
+  ]),
+  gatkTable("M METRICS_FILE", [
+    "CollectDuplicateMetrics", "IlluminaBasecallsToFastq",
+  ]),
+  gatkTable("O OUTPUT PER_BASE_COVERAGE PER_TARGET_COVERAGE THEORETICAL_SENSITIVITY_OUTPUT", [
+    "CollectHsMetrics", "CollectTargetedPcrMetrics",
+  ]),
+  gatkTable("O OUTPUT REJECT", [
+    "LiftOverIntervalList", "LiftoverVcf",
+  ]),
+  gatkTable("O OUTPUT THEORETICAL_SENSITIVITY_OUTPUT", [
+    "CollectRawWgsMetrics", "CollectWgsMetrics",
+  ]),
+  gatkTable("O breakpoint-evidence-dir breakpoint-intervals fastq-dir high-coverage-intervals kmer-intervals output read-metadata target-link-file unfiltered-breakpoint-evidence-dir", [
+    "ExtractSVEvidenceSpark", "FindBreakpointEvidenceSpark",
+  ]),
+  gatkTable("ANALYSIS_DIR", [
+    "BamToBfq",
+  ]),
+  gatkTable("CHART CHART_OUTPUT O OUTPUT S SUMMARY_OUTPUT", [
+    "CollectGcBiasMetrics",
+  ]),
+  gatkTable("CHART CHART_OUTPUT O OUTPUT THEORETICAL_SENSITIVITY_OUTPUT", [
+    "CollectWgsMetricsWithNonZeroCoverage",
+  ]),
+  gatkTable("COUNT_OUTPUT O OUTPUT", [
+    "IntervalListTools",
+  ]),
+  gatkTable("D DETAIL_OUTPUT S SUMMARY_OUTPUT", [
+    "CheckFingerprint",
+  ]),
+  gatkTable("DS PE RD SD SR depth-evidence-file depth-summary-file pe-file sd-file sr-file", [
+    "CollectSVEvidence",
+  ]),
+  gatkTable("H HISTOGRAM_FILE O OUTPUT", [
+    "CollectAlignmentSummaryMetrics",
+  ]),
+  gatkTable("H Histogram_FILE O OUTPUT", [
+    "CollectInsertSizeMetrics",
+  ]),
+  gatkTable("H O histogram-plot-file output", [
+    "CollectInsertSizeMetricsSpark",
+  ]),
+  gatkTable("INDEL_OUTPUT SNP_OUTPUT", [
+    "SplitVcfs",
+  ]),
+  gatkTable("M METRICS O OUTPUT", [
+    "MarkIlluminaAdapters",
+  ]),
+  gatkTable("M METRICS_FILE O OUTPUT UMI_METRICS UMI_METRICS_FILE", [
+    "UmiAwareMarkDuplicatesWithMateCigar",
+  ]),
+  gatkTable("M METRICS_FILE OUTPUT_DIR", [
+    "ExtractIlluminaBarcodes",
+  ]),
+  gatkTable("M O metrics-file output", [
+    "MarkDuplicatesSpark",
+  ]),
+  gatkTable("NMF NUM_MARKERS_FILE O OUTPUT SAMPLES_FILE SF", [
+    "VcfToAdpc",
+  ]),
+  gatkTable("O", [
+    "GatherPileupSummaries",
+  ]),
+  gatkTable("O O2 output output2", [
+    "CompareDuplicatesSpark",
+  ]),
+  gatkTable("O OA output output-accuracy output-accuracy-ac output-accuracy-af output-gp-calibration", [
+    "EvaluateGenotypingPerformance",
+  ]),
+  gatkTable("O OUTPUT OUTPUT_TABLE", [
+    "CompareMetrics",
+  ]),
+  gatkTable("O OUTPUT REPORT_FILE RF", [
+    "CreateExtendedIlluminaManifest",
+  ]),
+  gatkTable("O OUTPUT VCF_DIR", [
+    "FindMendelianViolations",
+  ]),
+  gatkTable("O OUTPUT_DIRECTORY", [
+    "BaitDesigner",
+  ]),
+  gatkTable("O P output pythonOutputFile", [
+    "ExamplePostTraversalPythonExecutor",
+  ]),
+  gatkTable("O SM SO SW filter-metrics output score-metrics score-warnings scores-output", [
+    "PathSeqPipelineSpark",
+  ]),
+  gatkTable("O SM SO SW output score-metrics score-warnings scores-output", [
+    "PathSeqScoreSpark",
+  ]),
+  gatkTable("O alm-path assembly-region-out bam-output bamout debug-assembly-region-state debug-genotyper-output graph graph-output haplotype-debug-histogram-output offRampFile output pair-hmm-results-file pdhmm-results-file", [
+    "RampedHaplotypeCaller",
+  ]),
+  gatkTable("O alm-path assembly-region-out bam-output bamout debug-assembly-region-state debug-genotyper-output graph graph-output haplotype-debug-histogram-output output pair-hmm-results-file pdhmm-results-file", [
+    "HaplotypeCaller",
+  ]),
+  gatkTable("O alm-path assembly-region-out bam-output bamout f1r2-tar-gz graph graph-output haplotype-debug-histogram-output normal-pileup-summaries output pair-hmm-results-file pdhmm-results-file tumor-pileup-summaries", [
+    "Mutect2",
+  ]),
+  gatkTable("O alm-path bam-output bamout debug-assembly-region-state debug-genotyper-output graph graph-output haplotype-debug-histogram-output output output-bam pair-hmm-results-file pdhmm-results-file", [
+    "ReadsPipelineSpark",
+  ]),
+  gatkTable("O alm-path bam-output bamout debug-assembly-region-state debug-genotyper-output graph graph-output haplotype-debug-histogram-output output pair-hmm-results-file pdhmm-results-file", [
+    "HaplotypeCallerSpark",
+  ]),
+  gatkTable("O annotated-vcf output summary", [
+    "ValidateBasicSomaticShortMutations",
+  ]),
+  gatkTable("O assembly-region-out output", [
+    "ExampleAssemblyRegionWalker",
+  ]),
+  gatkTable("O baf-evidence-output", [
+    "SiteDepthtoBAF",
+  ]),
+  gatkTable("O bam-output bamout output", [
+    "FilterAlignmentArtifacts",
+  ]),
+  gatkTable("O base-comparison-output output", [
+    "CompareReferences",
+  ]),
+  gatkTable("O breakpoint-evidence-dir breakpoint-intervals contig-sam-file fastq-dir high-coverage-intervals kmer-intervals output read-metadata target-link-file unfiltered-breakpoint-evidence-dir", [
+    "StructuralVariationDiscoveryPipelineSpark",
+  ]),
+  gatkTable("O debug-collect-stats-into output", [
+    "AddFlowSNVQuality",
+  ]),
+  gatkTable("O debug-sites-output output", [
+    "CalibrateDragstrModel",
+  ]),
+  gatkTable("O filtering-stats output", [
+    "FilterMutectCalls",
+  ]),
+  gatkTable("O os output output-statistics", [
+    "ClipReads",
+  ]),
+  gatkTable("O output output-database-name output-db", [
+    "GnarlyGenotyper",
+  ]),
+  gatkTable("O output output-model rscript-file tranches-file", [
+    "VariantRecalibrator",
+  ]),
+  gatkTable("O output output-tsv", [
+    "CRAMIssue8768Detector",
+  ]),
+  gatkTable("O output pair-hmm-results-file", [
+    "FlowPairHMMAlignReadsToHaplotypes",
+  ]),
+  gatkTable("O output segments tumor-segmentation", [
+    "CalculateContamination",
+  ]),
+  gatkTable("O output shift-back-output", [
+    "ShiftFasta",
+  ]),
+  gatkTable("O output summary", [
+    "CallableLoci",
+  ]),
+  gatkTable("O output-file-list", [
+    "PrintReadCounts",
+  ]),
+  gatkTable("O outputVCFName", [
+    "StructuralVariantDiscoverer",
+  ]),
+  gatkTable("OUTPUT", [
+    "SplitNCigarReads",
+  ]),
+  gatkTable("OUTPUT_DIRECTORY", [
+    "CollectIlluminaLaneMetrics",
+  ]),
+  gatkTable("OXOG_OUT", [
+    "ConvertSequencingArtifactToOxoG",
+  ]),
+  gatkTable("S filtered-true-negatives-and-false-negatives ftnfn summary tpfn tpfp true-positives-and-false-negatives true-positives-and-false-positives", [
+    "Concordance",
+  ]),
+  gatkTable("S summary", [
+    "EvaluateInfoFieldConcordance",
+  ]),
+  gatkTable("alm-path bam-output bamout debug-assembly-region-state debug-genotyper-output graph graph-output haplotype-debug-histogram-output matrix-file-csv pair-hmm-results-file pdhmm-results-file", [
+    "HaplotypeBasedVariantRecaller",
+  ]),
+  gatkTable("cch confidence-concordance-histogram ebh eval-block-histogram tbh truth-block-histogram", [
+    "ReferenceBlockConcordance",
+  ]),
+  gatkTable("denoised-copy-ratios standardized-copy-ratios", [
+    "DenoiseReadCounts",
+  ]),
+  gatkTable("filter-metrics paired-output unpaired-output", [
+    "PathSeqFilterSpark",
+  ]),
+  gatkTable("genomicsdb-update-workspace-path genomicsdb-workspace-path output-interval-list-to-file", [
+    "GenomicsDBImport",
+  ]),
+  gatkTable("gfa-file", [
+    "LocalAssembler",
+  ]),
+  gatkTable("output", [
+    "GtfToBed",
+  ]),
+  gatkTable("output-csv pair-hmm-results-file", [
+    "GroundTruthReadsBuilder",
+  ]),
+  gatkTable("output-csv pair-hmm-results-file report-file", [
+    "GroundTruthScorer",
+  ]),
+  gatkTable("output-denoised-copy-ratios output-genotyped-intervals output-genotyped-segments", [
+    "PostprocessGermlineCNVCalls",
+  ]),
+  gatkTable("output-hdfs-directory", [
+    "ParallelCopyGCSDirectoryIntoHDFSSpark",
+  ]),
+  gatkTable("output-warnings", [
+    "VCFComparator",
+  ]),
+  gatkTable("paired-output unpaired-output", [
+    "PathSeqBwaSpark",
+  ]),
+  gatkTable("plots plots-report-file", [
+    "AnalyzeCovariates",
+  ]),
+]) for (const [name, flags] of Object.entries(group)) GATK[name] = [...new Set([...(GATK[name]?.split(" ") ?? []), ...flags.split(" ")])].join(" ");
+
+const gatkTarget = (target: string | undefined): string | undefined => {
+  if (!target || /[$`*?{}[\]]/.test(target) || /^~[^/]/.test(target) || target === "-" || target === "null") return undefined;
+  if (/^\/(?:dev\/(?:null|stdout|stderr|tty|fd\/\d+)|proc\/self\/fd\/\d+)$/.test(target)) return undefined;
+  if (/^file:/i.test(target)) {
+    const rest = target.slice(5);
+    const authority = /^\/\/([^/]*)(\/.*)?$/.exec(rest);
+    const local = authority ? (/^(?:|localhost)$/i.test(authority[1]!) ? authority[2] : undefined) : rest;
+    if (!local) return undefined;
+    let decoded: string;
+    try { decoded = decodeURIComponent(local); } catch { decoded = local; }
+    return /^\/(?:dev\/(?:null|stdout|stderr|tty|fd\/\d+)|proc\/self\/fd\/\d+)$/.test(decoded) ? undefined : decoded;
+  }
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(target) ? undefined : target;
+};
+
+const gatkDir = (value: string | undefined): string | undefined | null =>
+  value === undefined || value === "" ? null : /[$`*?{}[\]]/.test(value) || /^~[^/]/.test(value) ? undefined : value;
+
+const gatkPlaced = (targets: string[], dir: string | undefined | null): string[] => {
+  if (dir === null) return [];
+  return targets.flatMap((target) => {
+    const expanded = target.replace(/^~(?=$|\/)/, os.homedir());
+    if (expanded.startsWith("/")) return [expanded];
+    if (dir === undefined) return [];
+    const base = dir.replace(/^~(?=$|\/)/, os.homedir());
+    return [base === "" ? expanded : path.join(base, expanded)];
+  });
+};
+
+const gatkChdir = (dir: string | undefined | null, value: string | undefined): string | undefined | null => {
+  const next = gatkDir(value);
+  if (next === null || dir === null) return null;
+  if (next === undefined) return undefined;
+  if (next.startsWith("/") || next === "~" || next.startsWith("~/")) return next;
+  if (dir === undefined) return undefined;
+  return dir === "" ? next : path.join(dir, next);
+};
+
+const gatkLong = (name: string, longs: string[]): string | undefined => {
+  if (!name) return undefined;
+  const hits = longs.filter((long) => long.startsWith(name));
+  return hits.length === 1 ? hits[0] : undefined;
+};
+
+function gatkCallWords(value: string): Array<{ text: string; operator: boolean }> {
+  const words: Array<{ text: string; operator: boolean }> = [];
+  let current = "", quote = "", started = false;
+  const flush = () => { if (started) words.push({ text: current, operator: false }); current = ""; started = false; };
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (quote) { if (c === quote) quote = ""; else current += c; }
+    else if (c === "#" && !started) { while (i + 1 < value.length && value[i + 1] !== "\n") i++; }
+    else if (c === "'" || c === '"') { quote = c; started = true; }
+    else if (c === "\\" && i + 1 < value.length) { current += value[++i]; started = true; }
+    else if (c === "\n" || c === "(" || c === ")") { flush(); words.push({ text: c, operator: true }); }
+    else if (/\s/.test(c)) flush();
+    else if (";|&<>".includes(c)) {
+      flush();
+      const pair = value.slice(i, i + 2);
+      if (value.slice(i, i + 3) === "&>>" || value.slice(i, i + 3) === "<<<") { words.push({ text: value.slice(i, i + 3), operator: true }); i += 2; }
+      else if (pair === "<>") { words.push({ text: pair, operator: true }); i++; }
+      else if (pair === "&&" || pair === "||" || pair === ">>" || pair === ">&" || pair === "<&" || pair === "&>") { words.push({ text: pair, operator: true }); i++; }
+      else words.push({ text: c, operator: true });
+    } else { current += c; started = true; }
+  }
+  flush();
+  return words;
+}
+
+function gatkSetNoexec(words: string[], current: boolean): boolean | undefined {
+  const bare = words.filter((word, at) => at > 0 || !["then", "else", "do", "!", "{", "}", "if", "elif", "while", "until", "coproc"].includes(word));
+  if (bare[0] !== "set") return undefined;
+  let state = current;
+  for (let at = 1; at < bare.length; at++) {
+    const word = bare[at]!;
+    if (word === "--") break;
+    if (!/^[+-]./.test(word)) continue;
+    const on = word[0] === "-";
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "n") state = on;
+      if (letter === "o") {
+        const value = (bare[at + 1] ?? "").toLowerCase().replace(/_/g, "");
+        if (value === "noexec") state = on;
+        at++;
+        break;
+      }
+    }
+  }
+  return state;
+}
+
+function gatkCallWrites(call: string): string[] {
+  const targets: string[] = [];
+  let segment: Array<{ text: string; operator: boolean }> = [];
+  let dir: string | undefined = "", noexec = false;
+  const subshells: Array<string | undefined> = [], noexecStack: boolean[] = [];
+  const placed = (target: string): string | undefined => {
+    const expanded = target.replace(/^~(?=$|\/)/, os.homedir());
+    if (expanded.startsWith("/")) return expanded;
+    return dir === undefined ? undefined : dir === "" ? expanded : path.join(dir, expanded);
+  };
+  const flush = () => {
+    const words: string[] = [], redirects: string[] = [];
+    for (let i = 0; i < segment.length; i++) {
+      const word = segment[i]!;
+      if (!word.operator && /^\d+$/.test(word.text) && segment[i + 1]?.operator && ["<", "<&", "<<<", "<>", ">", ">>", ">&"].includes(segment[i + 1]!.text)) continue;
+      if (word.operator && (word.text === ">" || word.text === ">>" || word.text === "&>" || word.text === "&>>" || word.text === ">&" || word.text === "<>")) {
+        const raw = segment[++i]?.text;
+        const target = word.text === ">&" && raw !== undefined && /^(?:\d+-?|-)$/.test(raw) ? undefined : gatkTarget(raw);
+        const counted = target === undefined ? undefined : placed(target);
+        if (counted !== undefined) redirects.push(counted);
+        continue;
+      }
+      if (word.operator && (word.text === "<" || word.text === "<&" || word.text === "<<<")) { i++; continue; }
+      words.push(word.text);
+    }
+    const setState = gatkSetNoexec(words, noexec);
+    if (setState !== undefined) { noexec = setState; targets.push(...redirects); segment = []; return; }
+    if (noexec) { segment = []; return; }
+    targets.push(...redirects);
+    let at = 0;
+    while (["then", "do", "else", "elif", "if", "while", "until", "!", "{", "}"].includes(words[at] ?? "")) at++;
+    if (words[at] === "cd") {
+      let operand: string | undefined;
+      for (let i = at + 1; i < words.length; i++) {
+        if (words[i] === "--") { operand = words[i + 1]; break; }
+        if (/^-[LPe@]+$/.test(words[i]!)) continue;
+        operand = words[i];
+        break;
+      }
+      if (operand === undefined) dir = os.homedir();
+      else if (operand === "" || operand === "-" || /[$`*?{}[\]]/.test(operand) || /^~[^/]/.test(operand)) dir = undefined;
+      else {
+        const expanded = operand.replace(/^~(?=$|\/)/, os.homedir());
+        dir = expanded.startsWith("/") ? expanded : dir === undefined ? undefined : dir === "" ? expanded : path.join(dir, expanded);
+      }
+    } else if (words.length) {
+      for (const target of gatkWrites(words)) {
+        const counted = placed(target);
+        if (counted !== undefined) targets.push(counted);
+      }
+    }
+    segment = [];
+  };
+  for (const word of gatkCallWords(call)) {
+    if (word.operator && word.text === "(") { flush(); subshells.push(dir); noexecStack.push(noexec); }
+    else if (word.operator && word.text === ")") { flush(); if (subshells.length) dir = subshells.pop(); if (noexecStack.length) noexec = noexecStack.pop()!; }
+    else if (word.operator && (word.text === ";" || word.text === "&" || word.text === "&&" || word.text === "|" || word.text === "||" || word.text === "\n")) flush();
+    else segment.push(word);
+  }
+  flush();
+  return [...new Set(targets)];
+}
+
+function gatkShellWrites(words: string[]): string[] {
+  const shell = path.basename(words[0] ?? "").replace(/^-/, "");
+  let noexec = false;
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "--") return [];
+    if (/^--(?:help|version)(?:=|$)/.test(word)) return [];
+    if (shell === "fish" && word === "--no-execute") { noexec = true; continue; }
+    if (shell === "fish" && (word === "--command" || word.startsWith("--command="))) {
+      const call = word === "--command" ? words[i + 1] ?? "" : word.slice("--command=".length);
+      return noexec ? [] : gatkCallWrites(call);
+    }
+    if (shell === "fish" && /^-[a-zA-Z]*[hv]/.test(word)) return [];
+    if (shell === "zsh" && /^--no-?exec$/.test(word)) { noexec = true; continue; }
+    if (/^--(?:rcfile|init-file|emulate)$/.test(word)) { i++; continue; }
+    if (word.startsWith("--")) {
+      if (shell === "bash" && !/^--(?:debug|debugger|dump-po-strings|dump-strings|emulate|init-file|login|noediting|noprofile|norc|posix|pretty-print|rcfile|restricted|verbose)(?:=|$)/.test(word)) return [];
+      continue;
+    }
+    if (!/^[+-]./.test(word)) return [];
+    const on = word[0] === "-";
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "c" && on) {
+        for (let k = j + 1; k < word.length; k++) {
+          if (word[k] === "n") noexec = true;
+          if (word[k] === "o" || word[k] === "O") return [];
+        }
+        return noexec ? [] : gatkCallWrites(words[i + 1] ?? "");
+      }
+      if (letter === "n" && shell !== "fish") noexec = on;
+      if (letter === "n" && shell === "fish" && on) noexec = true;
+      if (letter === "o") {
+        const value = (words[i + 1] ?? "").toLowerCase().replace(/_/g, "");
+        if (value === "noexec") noexec = on;
+        i++;
+        break;
+      }
+      if (letter === "O") { i++; break; }
+    }
+  }
+  return [];
+}
+
+function gatkJsRunnerWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  let scan = 1, dir: string | undefined | null = "", call: string | undefined;
+  const dirLongs = head === "pnpm" ? ["--dir"] : head === "yarn" || head === "bun" ? ["--cwd"] : head === "npm" || head === "npx" || head === "pnpx" ? ["--prefix"] : [];
+  const valueLongs = new Set(["--filter", "--filter-prod", "--package", "--registry", "--tag", "--shell", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--workspace", "--node-options"]);
+  const chdir = (value: string | undefined) => { dir = value === "" ? undefined : gatkChdir(dir, value); };
+  const options = (): boolean => {
+    for (; scan < words.length; scan++) {
+      const word = words[scan]!;
+      if (word === "--") { scan++; return true; }
+      if (!word.startsWith("-") || word === "-") return true;
+      if (/^--(?:help|version)(?:=|$)/.test(word) || word === "-h" || word === "-v") return false;
+      const eq = word.indexOf("=");
+      const name = word.startsWith("--") ? (eq === -1 ? word : word.slice(0, eq)) : word;
+      const attached = eq === -1 ? undefined : word.slice(eq + 1);
+      if ((head === "npm" || head === "npx" || head === "pnpx") && (name === "--call" || name === "-c")) {
+        call = attached ?? words[scan + 1];
+        if (!call) return false;
+        if (attached === undefined) scan++;
+        continue;
+      }
+      if (dirLongs.includes(name) || (head === "pnpm" && name === "-C")) {
+        chdir(attached ?? words[scan + 1]);
+        if (attached === undefined) scan++;
+        continue;
+      }
+      if (head === "pnpm" && /^-C./.test(word)) { chdir(word.slice(2)); continue; }
+      if (valueLongs.has(name) || ["-p", "-F", "-w"].includes(name)) {
+        if (!(attached ?? words[scan + 1])) return false;
+        if (attached === undefined) scan++;
+        continue;
+      }
+      if (/^-[a-zA-Z]*[pFw]./.test(word)) continue;
+    }
+    return true;
+  };
+  if (!options()) return [];
+  const subs: Record<string, string[]> = { pnpm: ["exec", "dlx"], npm: ["exec", "x"], yarn: ["exec", "dlx"], bun: ["x"], npx: [], pnpx: [], bunx: [] };
+  if (subs[head]!.length) {
+    if (!subs[head]!.includes(words[scan] ?? "")) return [];
+    scan++;
+    if (!options()) return [];
+  }
+  if (call !== undefined) return gatkPlaced(gatkCallWrites(call), dir);
+  return words[scan] ? gatkPlaced(gatkWrites(words.slice(scan)), dir) : [];
+}
+
+interface GatkRunnerSpec {
+  sub: string;
+  values: Set<string>;
+  letters: string;
+  call?: boolean;
+  chdir?: Set<string>;
+  chdirLetters?: string;
+  globalValues?: Set<string>;
+  globalLetters?: string;
+  globalChdir?: Set<string>;
+  globalChdirLetters?: string;
+  abbrev?: boolean;
+}
+
+const GATK_RUNNERS: Record<string, GatkRunnerSpec> = {
+  ...Object.fromEntries(["conda", "mamba", "micromamba"].map((name) => [name, { sub: "run", values: new Set(["--name", "--prefix"]), letters: "np", chdir: new Set(["--cwd"]), globalValues: new Set(["--root-prefix", "--rc-file"]), globalLetters: "r", abbrev: name === "conda" }])),
+  uv: { sub: "run", values: new Set(["--from", "--with", "--with-editable", "--with-requirements", "--python", "--project", "--package", "--extra", "--group", "--index", "--default-index", "--index-url", "--extra-index-url", "--find-links", "--constraints", "--overrides", "--exclude-newer", "--env-file", "--config-file", "--cache-dir", "--color", "--link-mode", "--refresh-package", "--upgrade-package", "--reinstall-package", "--python-platform", "--python-version", "--resolution", "--prerelease", "--keyring-provider", "--index-strategy", "--fork-strategy", "--directory"]), letters: "p", chdir: new Set(["--directory"]), globalValues: new Set(["--project", "--cache-dir", "--color", "--config-file", "--allow-insecure-host"]), globalChdir: new Set(["--directory"]) },
+  pixi: { sub: "run", values: new Set(["--environment", "--manifest-path"]), letters: "e", globalValues: new Set(["--manifest-path", "--color"]) },
+  poetry: { sub: "run", values: new Set<string>(), letters: "", globalChdir: new Set(["--directory"]), globalChdirLetters: "C" },
+  pipenv: { sub: "run", values: new Set<string>(), letters: "" },
+  pdm: { sub: "run", values: new Set(["--venv", "--group", "--project"]), letters: "Gp", globalValues: new Set(["--project"]), globalLetters: "p" },
+  hatch: { sub: "run", values: new Set(["--env"]), letters: "e", globalValues: new Set(["--env"]), globalLetters: "e" },
+  doppler: { sub: "run", values: new Set(["--project", "--config", "--token", "--api-host", "--fallback", "--fallback-only", "--name-transformer", "--mount", "--no-file"]), letters: "pc", call: true, globalValues: new Set(["--project", "--config", "--token", "--api-host"]), globalLetters: "pc" },
+  infisical: { sub: "run", values: new Set(["--env", "--projectId", "--project-id", "--token", "--path", "--domain", "--tags", "--secret-overriding"]), letters: "e", call: true, globalValues: new Set(["--env", "--projectId", "--project-id", "--token", "--path", "--domain", "--tags"]), globalLetters: "e" },
+  op: { sub: "run", values: new Set(["--env-file", "--account"]), letters: "", globalValues: new Set(["--account", "--cache-dir", "--config"]) },
+  ...Object.fromEntries(["foreman", "honcho"].map((name) => [name, { sub: "run", values: new Set(["--env", "--port", "--formation", "--concurrency", "--timeout"]), letters: "ep", chdir: new Set(["--root"]), chdirLetters: "d", globalValues: new Set(["--env"]), globalLetters: "e", globalChdir: new Set(["--root"]), globalChdirLetters: "d", abbrev: true }])),
+};
+
+function gatkRunnerWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const runner = GATK_RUNNERS[head]!;
+  const known = [...new Set([...runner.values, ...(runner.chdir ?? []), ...(runner.globalValues ?? []), ...(runner.globalChdir ?? []), "--help", "--version"])].map((name) => name.slice(2));
+  const resolve = (name: string): string | undefined => {
+    if (!runner.abbrev || known.includes(name)) return name;
+    const hits = known.filter((long) => long.startsWith(name));
+    return hits.length === 1 ? hits[0] : hits.length > 1 ? undefined : name;
+  };
+  let at = 1, dir: string | undefined | null = "";
+  for (; at < words.length; at++) {
+    const word = words[at]!;
+    if (!word.startsWith("-") || word === "-") break;
+    if (word === "--") return [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = resolve(eq === -1 ? word.slice(2) : word.slice(2, eq));
+      if (runner.abbrev && name === undefined) return [];
+      if (name === "help" || name === "version") return [];
+      if (runner.call && name === "command") return gatkPlaced(gatkCallWrites(eq === -1 ? words[at + 1] ?? "" : word.slice(eq + 1)), dir);
+      if (name !== undefined && runner.globalChdir?.has(`--${name}`)) { dir = gatkChdir(dir, eq === -1 ? words[at + 1] : word.slice(eq + 1)); if (eq === -1) at++; continue; }
+      if (name !== undefined && runner.globalValues?.has(`--${name}`)) {
+        if (!(eq === -1 ? words[at + 1] : word.slice(eq + 1))) return [];
+        if (eq === -1) at++;
+      }
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "h") return [];
+      if (runner.globalChdirLetters?.includes(letter)) {
+        dir = gatkChdir(dir, j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : words[at + 1]);
+        consumed = j === word.length - 1;
+        break;
+      }
+      if (runner.globalLetters?.includes(letter)) {
+        if (!(j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : words[at + 1])) return [];
+        consumed = j === word.length - 1;
+        break;
+      }
+    }
+    if (consumed) at++;
+  }
+  if (head === "uv" && words[at] === "tool") at++;
+  if (words[at] !== runner.sub) return [];
+  let call: string | undefined;
+  for (at++; at < words.length; at++) {
+    const word = words[at]!;
+    if (word === "--") { at++; break; }
+    if (!word.startsWith("-") || word === "-") break;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = resolve(eq === -1 ? word.slice(2) : word.slice(2, eq));
+      if (runner.abbrev && name === undefined) return [];
+      if (name === "help" || name === "version") return [];
+      if (name !== undefined && runner.chdir?.has(`--${name}`)) { dir = gatkChdir(dir, eq === -1 ? words[at + 1] : word.slice(eq + 1)); if (eq === -1) at++; continue; }
+      if (runner.call && name === "command") { call = eq === -1 ? words[++at] : word.slice(eq + 1); continue; }
+      if (name !== undefined && runner.values.has(`--${name}`)) {
+        if (!(eq === -1 ? words[at + 1] : word.slice(eq + 1))) return [];
+        if (eq === -1) at++;
+      }
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "h") return [];
+      if (runner.chdirLetters?.includes(letter)) {
+        dir = gatkChdir(dir, j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : words[at + 1]);
+        consumed = j === word.length - 1;
+        break;
+      }
+      if (runner.letters.includes(letter)) {
+        if (!(j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : words[at + 1])) return [];
+        consumed = j === word.length - 1;
+        break;
+      }
+    }
+    if (consumed) at++;
+  }
+  if (call !== undefined) return gatkPlaced(gatkCallWrites(call), dir);
+  return words[at] ? gatkPlaced(gatkWrites(words.slice(at)), dir) : [];
+}
+
+function gatkMiseWrites(words: string[]): string[] {
+  let at = 1, dir: string | undefined | null = "";
+  for (; words[at]?.startsWith("-") && words[at] !== "--"; at++) {
+    const word = words[at]!;
+    if (/^--(?:help|version)(?:=|$)/.test(word) || word === "-h" || word === "-V") return [];
+    if (word === "-C" || word === "--cd") { dir = gatkChdir(dir, words[at + 1]); at++; continue; }
+    if (word.startsWith("--cd=")) { dir = gatkChdir(dir, word.slice(5)); continue; }
+    if (/^-C./.test(word)) { dir = gatkChdir(dir, word.slice(2)); continue; }
+    if (word === "-j" || word === "--jobs" || word === "-E" || word === "--env") { if (!words[at + 1]) return []; at++; }
+  }
+  if (words[at] !== "exec" && words[at] !== "x") return [];
+  let call: string | undefined;
+  for (at++; at < words.length; at++) {
+    const word = words[at]!;
+    if (word === "--") return call !== undefined ? gatkPlaced(gatkCallWrites(call), dir) : words[at + 1] ? gatkPlaced(gatkWrites(words.slice(at + 1)), dir) : [];
+    if (/^--(?:help|version)(?:=|$)/.test(word) || word === "-h" || word === "-V") return [];
+    if (word === "-C" || word === "--cd") { dir = gatkChdir(dir, words[at + 1]); at++; continue; }
+    if (word.startsWith("--cd=")) { dir = gatkChdir(dir, word.slice(5)); continue; }
+    if (/^-C./.test(word)) { dir = gatkChdir(dir, word.slice(2)); continue; }
+    if (word === "-c" || word === "--command") { call = words[++at]; continue; }
+    if (/^--command=/.test(word)) { call = word.slice(10); continue; }
+    if (word === "-j" || word === "--jobs") at++;
+    else if (!word.startsWith("-") && /^[^\s/]+@/.test(word)) continue;
+    else if (!word.startsWith("-")) return gatkPlaced(gatkWrites(words.slice(at)), dir);
+  }
+  return call !== undefined ? gatkPlaced(gatkCallWrites(call), dir) : [];
+}
+
+function gatkParallelWrites(words: string[]): string[] {
+  const values = new Set(["--jobs", "--delay", "--timeout", "--retries", "--halt", "--env", "--arg-file", "--colsep", "--header", "--delimiter", "--max-args", "--max-procs", "--lines", "--tagstring", "--results", "--joblog", "--resume-failed", "--sshloginfile", "--transferfile", "--return", "--cleanup", "--basefile", "--trc", "--workdir", "--sshlogin"]);
+  let at = 1, dir: string | undefined | null = "";
+  for (; at < words.length; at++) {
+    const word = words[at]!;
+    if (word === "--") { at++; break; }
+    if (!word.startsWith("-") || word === "-") break;
+    if (/^--(?:help|version|dry-run|citation)(?:=|$)/.test(word) || word === "-h") return [];
+    if (/^--sshlogin(?:=|$)/.test(word) || /^-[^-]*S/.test(word)) return [];
+    if (word === "--workdir" || word === "--wd") { dir = gatkChdir(dir, words[at + 1]); at++; continue; }
+    if (word.startsWith("--workdir=")) { dir = gatkChdir(dir, word.slice(10)); continue; }
+    if (word.startsWith("--wd=")) { dir = gatkChdir(dir, word.slice(5)); continue; }
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (eq === -1 && values.has(name)) { at++; continue; }
+    if (/^-[^-]*[jaPndL]$/.test(word)) at++;
+  }
+  const command: string[] = [];
+  for (; at < words.length; at++) {
+    if (words[at] === ":::" || words[at] === "::::" || words[at] === "::+") break;
+    command.push(words[at]!);
+  }
+  if (command.some((word) => /\{[^}]*\}/.test(word) && !/^\{[^}]*\}$/.test(word))) return [];
+  const filtered = command.filter((word) => !/^\{[^}]*\}$/.test(word));
+  return filtered.length ? gatkPlaced(gatkWrites(filtered), dir) : [];
+}
+
+const GATK_LAUNCHERS: Record<string, { values: Set<string>; letters: string; query: Set<string>; queryLetters: string }> = {
+  taskset: { values: new Set(["--cpu-list"]), letters: "c", query: new Set(["--pid"]), queryLetters: "p" },
+  chrt: { values: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]), letters: "TPD", query: new Set(["--max", "--pid"]), queryLetters: "mp" },
+  numactl: { values: new Set(["--interleave", "--preferred", "--cpunodebind", "--physcpubind", "--membind", "--offset", "--shm", "--shmmode", "--file", "--length"]), letters: "ipNCm", query: new Set(["--hardware", "--show", "--statistics"]), queryLetters: "Hs" },
+  flock: { values: new Set(["--timeout", "--conflict-exit-code"]), letters: "wE", query: new Set<string>(), queryLetters: "" },
+  watch: { values: new Set(["--interval"]), letters: "n", query: new Set<string>(), queryLetters: "" },
+  prlimit: { values: new Set<string>(), letters: "", query: new Set(["--pid", "--output", "--json"]), queryLetters: "po" },
+};
+
+function gatkLauncherWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const spec = GATK_LAUNCHERS[head]!;
+  const args = words.slice(1);
+  let at = 0, cpuList = false, flockCall: string | undefined;
+  for (; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { at++; break; }
+    if (!word.startsWith("-") || word === "-") break;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || spec.query.has(name)) return [];
+      if (head === "taskset" && name === "--cpu-list") cpuList = true;
+      if (head === "flock" && name === "--command") { flockCall = eq === -1 ? args[++at] : word.slice(eq + 1); continue; }
+      if (spec.values.has(name) && !(eq === -1 ? args[at + 1] : word.slice(eq + 1))) return [];
+      if (head === "prlimit" && eq !== -1 && !word.slice(eq + 1)) return [];
+      if (eq === -1 && spec.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "h" || ((head === "taskset" || head === "chrt") && letter === "V")) return [];
+      if (spec.queryLetters.includes(letter)) return [];
+      if (head === "taskset" && letter === "c") cpuList = true;
+      if (head === "flock" && letter === "c") {
+        flockCall = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1];
+        consumed = j === word.length - 1;
+        break;
+      }
+      if (spec.letters.includes(letter)) {
+        if (!(j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1])) return [];
+        consumed = j === word.length - 1;
+        break;
+      }
+    }
+    if (consumed) at++;
+  }
+  const rest = args.slice(at);
+  if (head === "watch") return rest.length ? gatkCallWrites(rest.join(" ")) : [];
+  if (head === "flock") {
+    if (rest[0] === "") return [];
+    if (flockCall !== undefined) return rest.length ? gatkCallWrites(flockCall) : [];
+    if (rest[1] === "-c" || rest[1] === "--command") return rest[2] !== undefined ? gatkCallWrites(rest[2]) : [];
+    return rest.length > 1 ? gatkWrites(rest.slice(1)) : [];
+  }
+  if (head === "taskset") {
+    if (cpuList) return rest.length ? gatkWrites(rest) : [];
+    return rest.length > 1 && /^(?:0[xX])?[0-9a-fA-F]+$/.test(rest[0]!) ? gatkWrites(rest.slice(1)) : [];
+  }
+  if (head === "chrt") return rest.length > 1 && /^\d+$/.test(rest[0]!) ? gatkWrites(rest.slice(1)) : [];
+  return rest.length ? gatkWrites(rest) : [];
+}
+
+const GATK_SESSION: Record<string, { values: Set<string>; letters: string; query: Set<string>; skip: Set<string>; skipLetters: string; require?: string }> = {
+  doas: { values: new Set<string>(), letters: "aCu", query: new Set<string>(), skip: new Set<string>(), skipLetters: "" },
+  pkexec: { values: new Set(["--user"]), letters: "", query: new Set<string>(), skip: new Set<string>(), skipLetters: "", require: "--keep-cwd" },
+  setpriv: { values: new Set(["--reuid", "--regid", "--groups", "--securebits", "--inh-caps", "--ambient-caps", "--bounding-set", "--selinux-label", "--apparmor-profile"]), letters: "", query: new Set(["--dump"]), skip: new Set<string>(), skipLetters: "" },
+  unshare: { values: new Set(["--propagation", "--setuid", "--setgid", "--map-user", "--map-group", "--map-users", "--map-groups"]), letters: "SG", query: new Set<string>(), skip: new Set(["--root", "--wd"]), skipLetters: "Rw" },
+  "systemd-run": { values: new Set(["--property", "--setenv", "--uid", "--gid", "--slice", "--unit", "--description", "--nice", "--working-directory", "--machine", "--host"]), letters: "pE", query: new Set<string>(), skip: new Set(["--working-directory", "--machine", "--host"]), skipLetters: "MH", require: "--scope" },
+  "dbus-run-session": { values: new Set(["--config-file", "--dbus-daemon"]), letters: "", query: new Set<string>(), skip: new Set<string>(), skipLetters: "" },
+};
+
+function gatkSessionWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const args = words.slice(1);
+  if (head === "su" || head === "sg" || head === "runuser") {
+    let login = false, call: string | undefined, user = false, viaUser = false, bare: string | undefined;
+    for (let at = 0; at < args.length; at++) {
+      const word = args[at]!;
+      if (word === "--") {
+        if (head === "runuser" && !login && at + 1 < args.length) return gatkWrites(args.slice(at + 1));
+        break;
+      }
+      if (word === "-") { login = true; continue; }
+      if (word.startsWith("--")) {
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (name === "--help" || name === "--version") return [];
+        if (name === "--login") login = true;
+        else if (name === "--command" || name === "--session-command") call = eq === -1 ? args[++at] : word.slice(eq + 1);
+        else if (["--shell", "--group", "--supp-group", "--user", "--whitelist-environment"].includes(name)) {
+          if (!(eq === -1 ? args[at + 1] : word.slice(eq + 1))) return [];
+          if (name === "--user") viaUser = true;
+          if (eq === -1) at++;
+        }
+        continue;
+      }
+      if (/^-[^-]/.test(word)) {
+        let consumed = false;
+        for (let j = 1; j < word.length; j++) {
+          const letter = word[j]!;
+          if (letter === "h") return [];
+          if (letter === "l" || (head === "runuser" && letter === "f")) login = true;
+          else if (letter === "c") {
+            call = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1];
+            consumed = j === word.length - 1;
+            break;
+          } else if ("sgGuw".includes(letter)) {
+            if (!(j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1])) return [];
+            if (letter === "u") viaUser = true;
+            consumed = j === word.length - 1;
+            break;
+          }
+        }
+        if (consumed) at++;
+        continue;
+      }
+      if (call !== undefined) continue;
+      if (head === "runuser" && viaUser) return login ? [] : gatkWrites(args.slice(at));
+      if (!user) { user = true; continue; }
+      if (head === "sg" && bare === undefined) bare = word;
+    }
+    if (login) return [];
+    if (call !== undefined) return gatkCallWrites(call);
+    return bare !== undefined ? gatkCallWrites(bare) : [];
+  }
+  const spec = GATK_SESSION[head]!;
+  let required = spec.require === undefined, dir: string | undefined | null = "";
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { at++; return required && args[at] ? gatkPlaced(gatkWrites(args.slice(at)), dir) : []; }
+    if (!word.startsWith("-") || word === "-") return required ? gatkPlaced(gatkWrites(args.slice(at)), dir) : [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || spec.query.has(name)) return [];
+      if (spec.skip.has(name)) {
+        if (name === "--wd" || name === "--working-directory") dir = gatkDir(eq === -1 ? args[at + 1] : word.slice(eq + 1));
+        else return [];
+        if (eq === -1) at++;
+        continue;
+      }
+      if (name === spec.require) required = true;
+      if ((name === "--property" || name === "-p") && head === "systemd-run") {
+        const property = eq === -1 ? args[at + 1] : word.slice(eq + 1);
+        if (property?.startsWith("WorkingDirectory=")) dir = gatkDir(property.slice("WorkingDirectory=".length));
+      }
+      if (spec.values.has(name) && !(eq === -1 ? args[at + 1] : word.slice(eq + 1))) return [];
+      if (eq === -1 && spec.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "h") return [];
+      if (spec.skipLetters.includes(letter)) {
+        if (head === "unshare" && letter === "w") {
+          dir = gatkDir(j + 1 < word.length ? word.slice(j + 1) : args[at + 1]);
+          consumed = j === word.length - 1;
+          break;
+        }
+        return [];
+      }
+      if (head === "systemd-run" && letter === "p") {
+        const property = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1];
+        if (property?.startsWith("WorkingDirectory=")) dir = gatkDir(property.slice("WorkingDirectory=".length));
+      }
+      if (spec.letters.includes(letter)) {
+        if (!(j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1])) return [];
+        consumed = j === word.length - 1;
+        break;
+      }
+    }
+    if (consumed) at++;
+  }
+  return [];
+}
+
+const GATK_TRACE: Record<string, { values: Set<string>; letters: string; query: Set<string>; queryLetters: string }> = {
+  strace: { values: new Set(["--output", "--trace", "--string-limit", "--attach", "--user", "--env", "--detach-on", "--sort-by", "--output-separately"]), letters: "eosaupPEbOSX", query: new Set(["--attach"]), queryLetters: "p" },
+  ltrace: { values: new Set(["--output", "--trace", "--library", "--attach", "--user", "--string-limit", "--config", "--debug", "--maxelts", "--indent", "--exclude", "--where"]), letters: "eosuplxaADFn", query: new Set(["--attach"]), queryLetters: "p" },
+  valgrind: { values: new Set(["--tool", "--log-file", "--xml-file", "--suppressions", "--gen-suppressions", "--error-exitcode", "--track-origins", "--leak-check", "--show-leak-kinds", "--vgdb", "--trace-children", "--child-silent-after-fork", "--sim-hints", "--read-var-info", "--num-callers", "--max-stackframe", "--main-stacksize", "--run-libc-freeres", "--demangle", "--error-limit", "--show-error-list", "--log-fd", "--xml-fd", "--input-fd", "--trace-children-skip", "--trace-children-skip-by-arg", "--vex-iropt-level", "--vex-iropt-precise-memory-exns", "--fair-sched", "--kernel-variant", "--merge-recursive-frames"]), letters: "", query: new Set<string>(), queryLetters: "" },
+  perf: { values: new Set(["--event", "--output", "--pid", "--tid", "--cpu", "--interval-print", "--timeout", "--repeat", "--field-separator", "--cgroup", "--call-graph", "--freq", "--count", "--mmap-pages", "--user", "--uid", "--filter", "--exclude-perf", "--log-fd", "--control", "--overwrite", "--switch-output", "--switch-max-files", "--affinity", "--clockid", "--running-time", "--initial-delay", "--big-num", "--metric-no-merge", "--metric-no-group", "--detailed", "--transaction", "--per-core", "--per-socket", "--per-die", "--per-cache", "--per-thread", "--no-inherit", "--inherit", "--proc-map-timeout", "--max-size", "--group", "--sample-cpu", "--sample-identifier", "--sample-period", "--sample-rate", "--cpu-list", "--workload", "--buffer-size", "--block-size", "--record-namespaces", "--tail-synthesize", "--namespaces", "--switch-output-size", "--switch-output-signal", "--compression-level", "--zstd", "--vmlinux", "--kcore", "--buildid-all", "--buildid-mmap", "--buildid-dir", "--aux-sample-size", "--data", "--input", "--symfs", "--field", "--group-by", "--max-stack", "--percent-limit", "--branch-history", "--hierarchy", "--mem-mode", "--objdump", "--source", "--disassembler-style", "--prefix", "--prefix-strip", "--cpu-utilization", "--show-cpu-utilization", "--show-total-period", "--show-nr-samples", "--show-ref-call-graph", "--time", "--time-quantum", "--pid", "--tid"]), letters: "eoptuCIFcmrxG", query: new Set(["--pid", "--tid"]), queryLetters: "pt" },
+};
+
+function gatkTraceWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const spec = GATK_TRACE[head]!;
+  let args = words.slice(1);
+  if (head === "perf") {
+    if (args[0] !== "stat" && args[0] !== "record") return [];
+    args = args.slice(1);
+  }
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { at++; return args[at] ? gatkWrites(args.slice(at)) : []; }
+    if (!word.startsWith("-") || word === "-") return gatkWrites(args.slice(at));
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || name.startsWith("--help-") || spec.query.has(name)) return [];
+      if (spec.values.has(name) && !(eq === -1 ? args[at + 1] : word.slice(eq + 1))) return [];
+      if (eq === -1 && spec.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "h" || ((head === "strace" || head === "ltrace") && letter === "V")) return [];
+      if (spec.queryLetters.includes(letter)) return [];
+      if (spec.letters.includes(letter)) {
+        if (!(j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1])) return [];
+        consumed = j === word.length - 1;
+        break;
+      }
+    }
+    if (consumed) at++;
+  }
+  return [];
+}
+
+interface GatkDelegatingSpec {
+  values: Set<string>;
+  letters: string;
+  query: Set<string>;
+  queryLetters: string;
+  skip: Set<string>;
+  skipLetters: string;
+  dash: Set<string>;
+  dashSkip: Set<string>;
+  words: number;
+}
+
+const gatkDelegating = (values: string[], letters: string, extra: Partial<GatkDelegatingSpec> = {}): GatkDelegatingSpec => ({
+  values: new Set(values), letters, query: new Set<string>(), queryLetters: "hV",
+  skip: new Set<string>(), skipLetters: "", dash: new Set<string>(), dashSkip: new Set<string>(), words: 0, ...extra,
+});
+
+const GATK_DELEGATING: Record<string, GatkDelegatingSpec> = {
+  busybox: gatkDelegating([], "", { query: new Set(["--list", "--list-full", "--install"]), queryLetters: "" }),
+  watchexec: gatkDelegating(["--exts", "--filter", "--watch", "--ignore", "--debounce", "--delay", "--signal", "--shell", "--env", "--project-origin", "--filter-file", "--ignore-file", "--fs-events", "--poll", "--emit-events-to", "--stop-signal", "--stop-timeout", "--on-busy-update"], "efwidso", { query: new Set(["--only-emit-events"]), skip: new Set(["--workdir"]) }),
+  setarch: gatkDelegating([], "", { words: 1 }),
+  linux32: gatkDelegating([], ""),
+  linux64: gatkDelegating([], ""),
+  script: gatkDelegating(["--output-file", "--input-file", "--log-io", "--log-timing", "--log-out", "--log-in", "--flush-time"], "OIBT"),
+  mpirun: gatkDelegating(["--np", "--n", "--host", "--hostfile", "--machinefile", "--map-by", "--rank-by", "--bind-to", "--prefix", "--report-bindings", "--display-map", "--tune", "--hetero-nodes"], "", {
+    queryLetters: "", dash: new Set(["-np", "-n", "-host", "-hostfile", "-machinefile", "-x", "-prefix", "-map-by", "-rank-by", "-bind-to"]),
+    dashSkip: new Set(["-wdir", "-wd"]), skip: new Set(["--wdir", "--wd"]),
+  }),
+  fakeroot: gatkDelegating(["--lib", "--libpath", "--load", "--save", "--faked"], "lifs", { queryLetters: "hv" }),
+  eatmydata: gatkDelegating([], "", { queryLetters: "h" }),
+  catchsegv: gatkDelegating([], "", { queryLetters: "h" }),
+  proxychains: gatkDelegating(["--config-file"], "f", { queryLetters: "h" }),
+  proxychains4: gatkDelegating(["--config-file"], "f", { queryLetters: "h" }),
+  torsocks: gatkDelegating(["--user", "--pass", "--config"], "upc", { query: new Set(["--shell"]), queryLetters: "hvs" }),
+  srun: gatkDelegating(["--ntasks", "--cpus-per-task", "--nodes", "--partition", "--time", "--account", "--job-name", "--output", "--error", "--mem", "--gres", "--qos", "--constraint", "--reservation", "--nodelist", "--exclude", "--cpu-bind", "--mem-bind", "--distribution", "--hint", "--threads-per-core", "--sockets-per-node", "--cores-per-socket", "--ntasks-per-node", "--ntasks-per-socket", "--ntasks-per-core", "--mincpus", "--tmp", "--signal", "--kill-command"], "ncNptAJoewxdm", { skip: new Set(["--chdir"]), skipLetters: "D" }),
+};
+GATK_DELEGATING.mpiexec = GATK_DELEGATING.mpirun!;
+
+function gatkDelegatingWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const spec = GATK_DELEGATING[head]!;
+  const args = words.slice(1);
+  let at = 0, call: string | undefined, dir: string | undefined | null = "";
+  for (; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { at++; break; }
+    if (!word.startsWith("-") || word === "-") {
+      if (head !== "script") break;
+      continue;
+    }
+    if ((word === "-h" || word === "-V") && spec.queryLetters === "" && spec.dash.size) return [];
+    if (spec.dashSkip.has(word)) { dir = gatkDir(args[at + 1]); at++; continue; }
+    if ([...spec.dashSkip].some((dash) => word.startsWith(`${dash}=`))) { dir = gatkDir(word.slice(word.indexOf("=") + 1)); continue; }
+    if (spec.dash.has(word)) { if (!args[at + 1]) return []; at++; continue; }
+    if ([...spec.dash].some((dash) => word.startsWith(dash) && /^(?:=|\d)/.test(word.slice(dash.length)))) continue;
+    if (word === "-mca" || word === "--mca") { at += 2; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || spec.query.has(name)) return [];
+      if (spec.skip.has(name)) { dir = gatkDir(eq === -1 ? args[at + 1] : word.slice(eq + 1)); if (eq === -1) at++; continue; }
+      if (head === "script" && name === "--command") { call = eq === -1 ? args[++at] : word.slice(eq + 1); continue; }
+      if (spec.values.has(name) && !(eq === -1 ? args[at + 1] : word.slice(eq + 1))) return [];
+      if (eq === -1 && spec.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (spec.queryLetters.includes(letter)) return [];
+      if (spec.skipLetters.includes(letter)) {
+        dir = gatkDir(j + 1 < word.length ? word.slice(j + 1) : args[at + 1]);
+        consumed = j === word.length - 1;
+        break;
+      }
+      if (head === "script" && letter === "c") {
+        call = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1];
+        consumed = j === word.length - 1;
+        break;
+      }
+      if (spec.letters.includes(letter)) {
+        if (!(j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1])) return [];
+        consumed = j === word.length - 1;
+        break;
+      }
+    }
+    if (consumed) at++;
+  }
+  if (head === "script") return call === undefined ? [] : gatkCallWrites(call);
+  if (head === "watchexec" && args.length - at === 1 && args[at]!.includes(" ")) return gatkPlaced(gatkCallWrites(args[at]!), dir);
+  if (spec.words && args[at] === "") return [];
+  const rest = args.slice(at + spec.words);
+  return rest.length ? gatkPlaced(gatkWrites(rest), dir) : [];
+}
+
+function gatkWrites(words: string[]): string[] {
+  if (/^[A-Za-z_]\w*=/.test(words[0] ?? "")) return gatkWrites(words.slice(1));
+  if (["then", "do", "else", "elif", "if", "while", "until", "!", "{", "}"].includes(words[0] ?? "")) return gatkWrites(words.slice(1));
+  if (["fi", "done", "esac"].includes(words[0] ?? "")) return [];
+  const head = path.basename(words[0] ?? "");
+  if (["env", "sudo", "nice", "exec", "command", "time", "nohup"].includes(head)) {
+    const wrapper = WRAPPERS[head]!;
+    const longs: Record<string, string[]> = {
+      env: ["ignore-environment", "null", "unset", "chdir", "split-string", "argv0", "block-signal", "default-signal", "ignore-signal", "list-signal-handling", "debug", "help", "version"],
+      sudo: ["askpass", "background", "bell", "chdir", "chroot", "close-from", "command-timeout", "edit", "group", "help", "host", "list", "login", "non-interactive", "other-user", "preserve-env", "preserve-groups", "prompt", "remove-timestamp", "reset-timestamp", "role", "set-home", "shell", "stdin", "type", "user", "validate", "version"],
+      time: ["append", "format", "output", "portability", "verbose", "help", "version"],
+      nice: ["adjustment", "help", "version"],
+    };
+    let at = 1, dir: string | undefined | null = "";
+    for (; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (!word.startsWith("-") || word === "-") break;
+      if (word === "--") { at++; break; }
+      if (word.startsWith("--")) {
+        const eq = word.indexOf("=");
+        const raw = eq === -1 ? word.slice(2) : word.slice(2, eq);
+        const attached = eq === -1 ? undefined : word.slice(eq + 1);
+        const long = longs[head] ? gatkLong(raw, longs[head]!) : raw;
+        if (long === undefined) return [];
+        if (long === "help" || long === "version" || (head === "sudo" && (long === "list" || long === "edit" || long === "login" || long === "validate"))) return [];
+        if (head === "env" && long === "split-string") {
+          const value = attached ?? words[at + 1];
+          if (value === undefined) return [];
+          const inner: string[] = [];
+          let current = "", quote = "", started = false;
+          for (let i = 0; i < value.length; i++) {
+            const c = value[i]!;
+            if (quote) { if (c === quote) quote = ""; else current += c; }
+            else if (c === "#" && !started) { while (i + 1 < value.length && value[i + 1] !== "\n") i++; }
+            else if (c === "'" || c === '"') { quote = c; started = true; }
+            else if (c === "\\" && i + 1 < value.length) { current += value[++i]; started = true; }
+            else if (/\s/.test(c)) { if (started) inner.push(current); current = ""; started = false; }
+            else { current += c; started = true; }
+          }
+          if (started) inner.push(current);
+          return gatkPlaced(gatkWrites(["env", ...inner, ...words.slice(at + (attached === undefined ? 2 : 1))]), dir);
+        }
+        if ((head === "env" || head === "sudo") && long === "chdir") { dir = gatkDir(attached ?? words[at + 1]); if (attached === undefined) at++; continue; }
+        if (head === "sudo" && long === "chroot") return [];
+        if (head === "env" && long === "unset") {
+          const value = attached ?? words[at + 1];
+          if (!value) return [];
+          if (attached === undefined) at++;
+          continue;
+        }
+        if (wrapper.values.has(`--${long}`)) {
+          if (head !== "env" && !(head === "sudo" && long === "prompt") && !(head === "time" && long === "format") && !(attached ?? words[at + 1])) return [];
+          if (attached === undefined) at++;
+        }
+        continue;
+      }
+      if (head === "command" && /^-[a-zA-Z]*[vV]/.test(word)) return [];
+      let consumed = false;
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        const rest = i + 1 < word.length ? word.slice(i + 1) : undefined;
+        if (head === "time" && letter === "V") return [];
+        if (head === "sudo" && (letter === "V" || letter === "l" || letter === "e" || letter === "i" || letter === "v")) return [];
+        if (head === "env" && letter === "S") {
+          const value = rest ?? words[at + 1];
+          if (value === undefined) return [];
+          const inner: string[] = [];
+          let current = "", quote = "", started = false;
+          for (let j = 0; j < value.length; j++) {
+            const c = value[j]!;
+            if (quote) { if (c === quote) quote = ""; else current += c; }
+            else if (c === "#" && !started) { while (j + 1 < value.length && value[j + 1] !== "\n") j++; }
+            else if (c === "'" || c === '"') { quote = c; started = true; }
+            else if (c === "\\" && j + 1 < value.length) { current += value[++j]; started = true; }
+            else if (/\s/.test(c)) { if (started) inner.push(current); current = ""; started = false; }
+            else { current += c; started = true; }
+          }
+          if (started) inner.push(current);
+          return gatkPlaced(gatkWrites(["env", ...inner, ...words.slice(at + (rest === undefined ? 2 : 1))]), dir);
+        }
+        if ((head === "env" && letter === "C") || (head === "sudo" && letter === "D")) {
+          dir = gatkDir(rest ?? words[at + 1]);
+          consumed = rest === undefined;
+          break;
+        }
+        if (head === "sudo" && letter === "R") return [];
+        if (head === "env" && letter === "u") {
+          if (!(rest ?? words[at + 1])) return [];
+          consumed = rest === undefined;
+          break;
+        }
+        if (wrapper.letters.includes(letter)) {
+          if (!(head === "sudo" && letter === "p") && !(head === "time" && letter === "f") && !(head === "exec" && letter === "a") && !(rest === undefined ? words[at + 1] : rest.replace(/^=/, ""))) return [];
+          consumed = rest === undefined;
+          break;
+        }
+      }
+      if (consumed) at++;
+    }
+    return words[at] ? gatkPlaced(gatkWrites(words.slice(at)), dir) : [];
+  }
+  if (head === "stdbuf" || head === "ionice" || head === "setsid" || head === "xargs") {
+    const valueLongs = head === "stdbuf" ? ["input", "output", "error"]
+      : head === "ionice" ? ["class", "classdata", "pid", "uid"]
+      : head === "xargs" ? ["replace", "max-lines", "max-args", "max-procs", "max-chars", "delimiter", "eof", "arg-file", "process-slot-var"] : [];
+    const valueLetters = head === "stdbuf" ? "ioe" : head === "ionice" ? "cnpu" : head === "xargs" ? "ILnPsdEa" : "";
+    const args = words.slice(1);
+    let at = 0;
+    const longs = head === "stdbuf" ? ["input", "output", "error", "help", "version"] : head === "ionice" ? ["class", "classdata", "pid", "uid", "help", "version", "verbose", "tolerant"] : head === "xargs" ? ["replace", "max-lines", "max-args", "max-procs", "max-chars", "delimiter", "eof", "arg-file", "process-slot-var", "null", "verbose", "interactive", "exit", "no-run-if-empty", "open-tty", "show-limits", "help", "version"] : ["help", "version", "wait"];
+    while (args[at]?.startsWith("-") && args[at] !== "--") {
+      const word = args[at]!;
+      const rawLong = word.startsWith("--") ? word.slice(2).split("=")[0]! : "";
+      const info = rawLong ? gatkLong(rawLong, longs) : undefined;
+      if (info === "help" || info === "version" || (info === undefined && rawLong.length >= 3 && ("help".startsWith(rawLong) || "version".startsWith(rawLong))) || ((head === "ionice" || head === "setsid") && /^-[a-zA-Z]*[hV]/.test(word))) return [];
+      if (info !== undefined && valueLongs.includes(info)) {
+        const eq = word.indexOf("=");
+        if (!(eq === -1 ? args[at + 1] : word.slice(eq + 1))) return [];
+        at += eq === -1 ? 2 : 1;
+        continue;
+      }
+      if (!word.startsWith("--")) {
+        const letters = [...word.slice(1)];
+        const valueAt = letters.findIndex((letter) => valueLetters.includes(letter));
+        if (valueAt !== -1) {
+          const rest = word.slice(valueAt + 2).replace(/^=/, "");
+          if (!(rest || args[at + 1])) return [];
+          at += rest ? 1 : 2;
+          continue;
+        }
+      }
+      at++;
+    }
+    if (args[at] === "--") at++;
+    return args[at] ? gatkWrites(args.slice(at)) : [];
+  }
+  if (head === "timeout") {
+    const args = words.slice(1);
+    let at = 0;
+    while (args[at]?.startsWith("-")) {
+      const word = args[at]!;
+      if (word === "--") { at++; break; }
+      if (word.startsWith("--")) {
+        const eq = word.indexOf("=");
+        const raw = eq === -1 ? word.slice(2) : word.slice(2, eq);
+        const name = gatkLong(raw, ["foreground", "kill-after", "signal", "preserve-status", "verbose", "help", "version"]);
+        if (name === "help" || name === "version" || (name === undefined && raw.length >= 3 && "version".startsWith(raw))) return [];
+        if (name === "kill-after" || name === "signal") {
+          if (!(eq === -1 ? args[at + 1] : word.slice(eq + 1))) return [];
+          at += eq === -1 ? 2 : 1;
+          continue;
+        }
+        at++;
+        continue;
+      }
+      const letters = [...word.slice(1)];
+      const valueAt = letters.findIndex((letter) => letter === "k" || letter === "s");
+      if (valueAt !== -1) {
+        const rest = word.slice(valueAt + 2).replace(/^=/, "");
+        if (!(rest || args[at + 1])) return [];
+        at += rest ? 1 : 2;
+        continue;
+      }
+      at++;
+    }
+    return args[at] && args[at + 1] ? gatkWrites(args.slice(at + 1)) : [];
+  }
+  if (head === "find") {
+    const targets: string[] = [];
+    const values = new Set(["-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-lname", "-ilname", "-printf", "-fprintf", "-fprint", "-fprint0", "-fls", "-newer", "-user", "-group", "-uid", "-gid", "-perm", "-size", "-maxdepth", "-mindepth", "-D", "-files0-from", "-context"]);
+    for (let at = 1; at < words.length; at++) {
+      const word = words[at]!;
+      if (word === "-help" || word === "--help" || word === "-version" || word === "--version") return [];
+      if (values.has(word)) { at += word === "-fprintf" ? 2 : 1; continue; }
+      if (!/^-(?:exec|execdir|ok|okdir)$/.test(word)) continue;
+      const inner: string[] = [];
+      let end = at + 1;
+      for (; end < words.length; end++) {
+        if (words[end] === ";" || words[end] === "\\;" || (words[end] === "+" && inner.at(-1) === "{}")) break;
+        inner.push(words[end]!);
+      }
+      if (end >= words.length) break;
+      targets.push(...(word === "-exec" || word === "-ok" ? gatkWrites(inner) : gatkPlaced(gatkWrites(inner), undefined)));
+      at = end;
+    }
+    return [...new Set(targets)];
+  }
+  if (/^-?(?:sh|bash|dash|ash|ksh|mksh|zsh|fish|csh|tcsh)$/.test(head)) return gatkShellWrites(words);
+  if (["pnpm", "npm", "npx", "pnpx", "yarn", "bun", "bunx"].includes(head)) return gatkJsRunnerWrites(words);
+  if (head === "eval") { const rest = words[1] === "--" ? words.slice(2) : words.slice(1); return rest.length ? gatkCallWrites(rest.join(" ")) : []; }
+  if (head === "mise") return gatkMiseWrites(words);
+  if (head === "parallel") return gatkParallelWrites(words);
+  if (Object.hasOwn(GATK_RUNNERS, head)) return gatkRunnerWrites(words);
+  if (Object.hasOwn(GATK_LAUNCHERS, head)) return gatkLauncherWrites(words);
+  if (head === "su" || head === "sg" || head === "runuser" || Object.hasOwn(GATK_SESSION, head)) return gatkSessionWrites(words);
+  if (Object.hasOwn(GATK_TRACE, head)) return gatkTraceWrites(words);
+  if (Object.hasOwn(GATK_DELEGATING, head)) return gatkDelegatingWrites(words);
+  if (!/^gatk(\.exe)?$/i.test(head)) return [];
+  const args = words.slice(1);
+  let at = 0;
+  while (at < args.length) {
+    const arg = args[at]!;
+    if (arg === "--dry-run") return [];
+    if (arg === "--debug-suspend") { at++; continue; }
+    if (/^--(java-options|debug-port|spark-runner|spark-submit-command)(=|$)/.test(arg)) {
+      at += arg.includes("=") ? 1 : 2;
+      continue;
+    }
+    break;
+  }
+  const tool = args[at];
+  if (!tool || tool.startsWith("-")) return [];
+  const spec = GATK[tool];
+  if (!spec) return [];
+  const out = spec.split(" ");
+  const rest = args.slice(at + 1);
+  if (rest.slice(0, rest.indexOf("--") === -1 ? rest.length : rest.indexOf("--")).some((arg) => /^-{1,2}(?:h|help|version|showHidden)(?:=(?!false$).*)?$/.test(arg))) return [];
+  const targets: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]!;
+    if (arg === "--") break;
+    if (!arg.startsWith("-") || arg === "-") continue;
+    const eq = arg.indexOf("=");
+    const name = (eq === -1 ? arg : arg.slice(0, eq)).replace(/^--?/, "");
+    let target: string | undefined;
+    if (out.includes(name)) {
+      const next = rest[i + 1];
+      target = eq === -1 ? (next !== undefined && (!next.startsWith("-") || (/^-[^-]/.test(next) && /[/.]/.test(next)) || (/^-[a-z][\w-]*$/.test(next) && !out.includes(next.slice(1)))) ? next : undefined) : arg.slice(eq + 1);
+    } else if (!arg.startsWith("--") && name.length > 1 && out.includes(name[0]!) && name[0] === name[0]!.toUpperCase() && !/^[A-Z0-9_]+$/.test(name.slice(1))) {
+      target = arg.slice(2);
+    } else {
+      continue;
+    }
+    const counted = gatkTarget(target);
+    if (counted === undefined) continue;
+    targets.push(counted);
+  }
+  return [...new Set(targets.map((target) => target.replace(/^~(?=$|\/)/, os.homedir())))];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  let noexec = false;
+  let ignored: { from: string; to: string } | undefined;
+  const stack: Array<{ noexec: boolean; ignored: { from: string; to: string } | undefined }> = [];
+  let depth = 0;
+  const effective = (dir: string): string => ignored && (dir === ignored.from || dir.startsWith(`${ignored.from}/`)) ? ignored.to + dir.slice(ignored.from.length) : dir;
+  return segments(line, cwd).flatMap(({ words, raw, dir, dirKnown, writes, depth: segmentDepth }) => {
+    while (depth < segmentDepth) { stack.push({ noexec, ignored }); depth++; }
+    while (depth > segmentDepth) { ({ noexec, ignored } = stack.pop()!); depth--; }
+    const here = effective(dir);
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const base = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean)
+      .filter((target) => !/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(target)).map((target) => path.resolve(here, target));
+    const setState = gatkSetNoexec(raw, noexec);
+    if (setState !== undefined) { noexec = setState; return base; }
+    if (noexec) {
+      if (verb === "cd") {
+        let operand: string | undefined;
+        for (let at = 1; at < words.length; at++) {
+          if (words[at] === "--") { operand = words[at + 1]; break; }
+          if (/^-[LPe@]+$/.test(words[at]!)) continue;
+          operand = words[at];
+          break;
+        }
+        const target = operand === undefined ? os.homedir() : path.resolve(dir, operand.replace(/^~(?=$|\/)/, os.homedir()));
+        if (!/[$`*?{}[\]]/.test(target) && operand !== "" && operand !== "-") ignored = { from: target, to: here };
+      }
+      return [];
+    }
+    const counted = [...new Set(gatkWrites(raw).filter(Boolean).filter((target) => dirKnown || path.isAbsolute(target)).map((target) => path.resolve(here, target)))].filter((target) => !base.includes(target));
+    return [...base, ...counted];
   });
 }
 
