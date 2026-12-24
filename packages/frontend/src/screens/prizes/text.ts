@@ -39,7 +39,10 @@ const refusals: Readonly<Record<string, string>> = {
   bad_entries: "the picks could not be read",
 };
 
-export const refusedText = (refusal: string) => `Slop refused these picks: ${(Object.hasOwn(refusals, refusal) ? refusals[refusal] : undefined) ?? refusal.replaceAll("_", " ")}. Check them and submit again.`;
+export const refusedText = (refusal: string) => {
+  const recorded = refusal.trim().toLowerCase().replaceAll(/[-\s]+/gu, "_");
+  return `Slop refused these picks: ${(Object.hasOwn(refusals, recorded) ? refusals[recorded] : undefined) ?? recorded.replaceAll("_", " ")}. Check them and submit again.`;
+};
 
 export const dateOf = (seconds: number) => formatDate(new Date(seconds * 1000).toISOString());
 
@@ -86,6 +89,7 @@ export const missedText = (backstopAt: number) => `No split was proposed in time
 export const cutText = (cut: number) => `${cut} more ${cut === 1 ? "account" : "accounts"} with merged work fell outside the 500 paid.`;
 
 export function prizeExplorer(network: string, vault: string): string {
-  if (network === "solana-mainnet") return `https://explorer.solana.com/address/${encodeURIComponent(vault)}`;
-  return `${evmExplorerOrigin(network === "base-mainnet" ? "base" : "robinhood")}/address/${vault}`;
+  const recorded = network.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+  if (recorded === "solana-mainnet") return `https://explorer.solana.com/address/${encodeURIComponent(vault)}`;
+  return `${evmExplorerOrigin(recorded === "base-mainnet" ? "base" : "robinhood")}/address/${vault}`;
 }
