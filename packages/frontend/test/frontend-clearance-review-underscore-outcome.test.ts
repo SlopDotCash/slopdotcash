@@ -29,5 +29,12 @@ describe("a scan review outcome recorded with underscores", () => {
     );
     expect(ordinary?.review.map((entry) => entry.label)).toContain("Primary: clear");
     expect(ordinary?.review.map((entry) => entry.label)).toContain("Specialist not run");
+    // A blank recorded verdict is no verdict, never a clear pass; a blank status is not run.
+    const blank = view(
+      { status: "completed", verdict: "   ", risk: "low" },
+      { status: "  ", verdict: null, risk: null },
+    );
+    expect(blank?.review.map((entry) => entry.label)).toContain("Primary: no verdict");
+    expect(blank?.review.map((entry) => entry.label)).toContain("Specialist not run");
   });
 });

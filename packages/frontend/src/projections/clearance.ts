@@ -46,11 +46,15 @@ function words(value: string): string {
 }
 
 function reviewBadge(name: "Primary" | "Specialist", review: ScanReviewOutcome): ClearanceBadge {
-  const key = (value: string | null): string | null => (value === null ? null : value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-"));
+  const key = (value: string | null): string | null => {
+    if (value === null) return null;
+    const normalized = value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-").replaceAll(/^-+|-+$/gu, "");
+    return normalized === "" ? null : normalized;   // a blank recorded outcome is absent, not a pass
+  };
   const status = key(review.status);
   const verdict = key(review.verdict);
   const risk = key(review.risk);
-  if (status !== "completed") return badge("neutral", "skip", `${name} ${status === "not-started" ? "not run" : review.status}`);
+  if (status !== "completed") return badge("neutral", "skip", `${name} ${status === "not-started" || status === null ? "not run" : review.status}`);
   if (verdict === "malicious-suspected") return badge("danger", "fail", `${name}: suspected malicious`);
   if (risk === "high") return badge("danger", "fail", `${name}: high risk`);
   if (risk === "ambiguous") return badge("warning", "review", `${name}: ambiguous`);
