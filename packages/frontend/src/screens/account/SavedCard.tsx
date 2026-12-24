@@ -65,7 +65,7 @@ function RemoveCard({ runtime, githubId, notices, onRemoved }: { runtime: PageRu
     >
       <p>
         {notices > 0
-          ? `You have ${notices === 1 ? "a pull request" : `${String(notices)} pull requests`} in a ${String(cardTerms.noticeDays)}-day notice. If you remove your card now, you can't use cards with Slopbot again unless every one of those rejections is withdrawn, or Slop Cash clears it.`
+          ? `You have ${notices === 1 ? "a pull request" : `${String(notices)} pull requests`} in a ${String(cardTerms.noticeDays)}-day notice. If you remove your card now, you can't use cards with Slopbot again unless every one of those rejections is withdrawn, or Slop Cash clears it. To use another card, choose Replace card instead.`
           : `Your open pull requests on projects that ask for a card will be asked for one again, with a new 24 hours. Removing a card after a maintainer rejects your pull request, and before the charge, stops you using cards with Slopbot until that rejection is withdrawn or Slop Cash clears it.`}
       </p>
     </ConfirmDialog>
@@ -83,11 +83,21 @@ function Listed({ title, children }: { title: string; children: ReactNode }) {
 
 function Card({ runtime, githubId, saved, onChanged }: { runtime: PageRuntime; githubId: string; saved: SavedCardView; onChanged: () => void }) {
   const { busy, error, act } = useAction(runtime, "The refund was not recorded. Try again.");
+  const due = saved.notices[0];
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 flex-1 basis-56">{cardWords(saved.card)}</p>
-        {saved.card?.state === "active" ? <RemoveCard runtime={runtime} githubId={githubId} notices={saved.notices.length} onRemoved={onChanged} /> : null}
+        {saved.card?.state === "active" ? (
+          <div className="flex flex-wrap gap-2">
+            {due === undefined ? null : (
+              <Button asChild variant="outline" size="sm">
+                <a href={`/slopbot/card/${due.repository}/${String(due.pullNumber)}`}>Replace card</a>
+              </Button>
+            )}
+            <RemoveCard runtime={runtime} githubId={githubId} notices={saved.notices.length} onRemoved={onChanged} />
+          </div>
+        ) : null}
       </div>
       <p className="text-muted-foreground">{cardTerms.billing}</p>
       {saved.notices.length > 0 ? (

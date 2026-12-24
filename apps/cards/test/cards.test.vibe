@@ -126,6 +126,42 @@ describe('spec/cards/charges.md, "Consent is written before Stripe is asked, and
     assert.strictEqual(world.stripe.calls.length, 10)
   })
 
+  it.effect("a person with a saved card may replace it from their own rejected pull request while its charge can still come, and from no other decided one", () => effect {
+    const world = cardWorld()
+    const start = (githubId: number, pullNumber: number) => refusalOf(world.cards.start({ githubId, repositoryId: repo, pullNumber, termsVersion: terms, returnPath: "/x" }))
+    const settle = (pull: number) => world.put("UPDATE card_asks SET state = 'settled' WHERE repository_id = ? AND pull_number = ?", repo, pull)
+    try world.ask(repo, 1, 11)
+    try world.saveCard(11, repo, 1, "old")
+    try settle(1)
+    assert.strictEqual(try start(11, 1), "card_not_asked")
+    try world.confirm(repo, 1, 11, { outcome: "pending" })
+    assert.strictEqual((try world.cards.ask({ githubId: 11, repositoryId: repo, pullNumber: 1 })).status, "ready")
+    assert.strictEqual(try start(12, 1), "card_not_asked")
+    const old = (try world.holder(11))?.method
+    try world.saveCard(11, repo, 1, "new")
+    const replaced = (try world.holder(11))?.method
+    assert.notStrictEqual(replaced, old)
+    assert.deepStrictEqual([...world.stripe.attached.keys()], [String(replaced)])
+    try world.mark(repo, 1, "waived")
+    assert.strictEqual(try start(11, 1), "card_not_asked")
+    try world.mark(repo, 1, "confirmed")
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try states(world), ["paid"])
+    assert.strictEqual(try start(11, 1), "card_not_asked")
+  })
+
+  it.effect("a rejected pull request opens no page for a person without a saved card or one that is locked out", () => effect {
+    const world = cardWorld()
+    const start = (githubId: number, pullNumber: number) => refusalOf(world.cards.start({ githubId, repositoryId: repo, pullNumber, termsVersion: terms, returnPath: "/x" }))
+    for (const [person, state] of [[11, undefined], [12, "removed"], [13, "failed"], [14, "blocked"]] as const) {
+      try world.ask(repo, person, person)
+      try world.put("UPDATE card_asks SET state = 'settled' WHERE pull_number = ?", person)
+      try world.confirm(repo, person, person, { outcome: "pending" })
+      if (state !== undefined) try world.put("INSERT INTO card_holders VALUES (?, ?, NULL, 'f', 0, 't', 'a', ?, NULL)", person, `cus_${person}`, state)
+    }
+    assert.deepStrictEqual([try start(11, 11), try start(12, 12), try start(13, 13), try start(14, 14)], ["card_not_asked", "card_not_asked", "card_not_asked", "card_not_asked"])
+  })
+
   it.effect("a page that Stripe does not open leaves the consent and answers unavailable", () => effect {
     const world = cardWorld({ STRIPE_API_KEY: "rk_live_other" })
     try world.ask(repo, 1, 11)

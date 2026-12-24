@@ -79,9 +79,12 @@ pure def lawPausedStillReturnsMoney(mode: G::CardMode, key: KeyKind, webhookSecr
 
 A person starts from a pull request of their own that carries Slopbot's
 comment. The ask must be under 30 days old, not settled and made in the mode
-the service runs in, the repository must still use the gate, and the version of
-the terms they accept must be the current one. A blocked or failed account
-cannot start. One person starts at most ten times a day, and everyone together
+the service runs in. One that a maintainer settled by rejecting it still counts
+for its author while they hold a saved card and its charge can still come, so
+that they can replace a card that is about to expire instead of removing it.
+That opens no way in for someone without a saved card. For every ask, the repository must still use the gate, and the
+version of the terms they accept must be the current one. A blocked or failed
+account cannot start. One person starts at most ten times a day, and everyone together
 at most 500 times a UTC day. At 500 an administrator is told once. The consent
 row, with the terms version and time, is written first. Then Stripe opens a page
 of its own that collects one card, charges nothing, and names the GitHub account
@@ -90,15 +93,15 @@ Stripe no longer knows the person's customer, the page makes a new one.
 
 ```quint
 type StartAnswer = MayStart | CardsOff | NotAsked | TermsChanged | PersonBlocked | TooManyStarts
-type StartFacts = { ready: bool, allowed: bool, enabled: bool, commented: bool, settled: bool, authorIsPerson: bool,
+type StartFacts = { ready: bool, allowed: bool, enabled: bool, commented: bool, settled: bool, replaces: bool, authorIsPerson: bool,
   sameMode: bool, askedAt: int, blocked: bool, failed: bool, currentTerms: bool, startsToday: int, pagesToday: int, now: int }
 pure val termsVersion = "2026-12-23"
 pure val startsPerDay = 10
 pure val pagesPerDay = 500
 pure def startAnswer(start: StartFacts): StartAnswer =
   if (not(start.ready)) CardsOff
-  else if (not(start.allowed) or not(start.enabled) or not(start.commented) or start.settled or not(start.authorIsPerson) or not(start.sameMode)
-    or start.now >= start.askedAt + G::undecidedSeconds) NotAsked
+  else if (not(start.allowed) or not(start.enabled) or not(start.commented) or not(start.authorIsPerson) or not(start.sameMode)
+    or (not(start.replaces) and (start.settled or start.now >= start.askedAt + G::undecidedSeconds))) NotAsked
   else if (start.blocked or start.failed) PersonBlocked
   else if (not(start.currentTerms)) TermsChanged
   else if (start.startsToday >= startsPerDay or start.pagesToday >= pagesPerDay) TooManyStarts
@@ -106,6 +109,8 @@ pure def startAnswer(start: StartFacts): StartAnswer =
 pure def lawOnlyTheAuthorOfAStandingAskStarts(start: StartFacts): bool =
   startAnswer(start) == MayStart implies (start.ready and start.commented and start.authorIsPerson and start.sameMode and not(start.blocked)
     and not(start.failed) and start.currentTerms)
+pure def lawASettledAskOnlyReplacesACard(start: StartFacts): bool =
+  (start.settled and not(start.replaces)) implies startAnswer(start) != MayStart
 pure def lawTheDayOpensAtMost500Pages(start: StartFacts): bool = start.pagesToday >= pagesPerDay implies startAnswer(start) != MayStart
 ```
 
@@ -445,7 +450,7 @@ pure def lawAPaymentWeCallFailedDiffers(held: ChargeState): bool = held == Faile
 
 ```quint
 pure val listedValues = Set(0, 1, 2)
-pure val startBase: StartFacts = { ready: true, allowed: true, enabled: true, commented: true, settled: false, authorIsPerson: true,
+pure val startBase: StartFacts = { ready: true, allowed: true, enabled: true, commented: true, settled: false, replaces: false, authorIsPerson: true,
   sameMode: true, askedAt: 1000000, blocked: false, failed: false, currentTerms: true, startsToday: 0, pagesToday: 0, now: 1000600 }
 pure val saveBase: SaveFacts = { consentOpen: true, sameMode: true, attached: true, personBlocked: false, personFailed: false, liveAlready: false,
   takingNew: true, testCard: false, otherAccounts: 0, blockedAccount: false }
@@ -466,7 +471,7 @@ pure val signedAtValues = Set(1000000)
 pure val claimedTodayValues = Set(0, 9800, 9801, 10000)
 pure val nowValues = Set(999699, 999700, 1000000, 1000300, 1000301, 1000899, 1000900, 1082799, 1082800, 6183999, 6184000)
 pure val startValues = Set(startBase, { ...startBase, ready: false }, { ...startBase, allowed: false }, { ...startBase, enabled: false },
-  { ...startBase, commented: false }, { ...startBase, settled: true }, { ...startBase, authorIsPerson: false },
+  { ...startBase, commented: false }, { ...startBase, settled: true }, { ...startBase, settled: true, replaces: true }, { ...startBase, settled: true, replaces: true, blocked: true }, { ...startBase, authorIsPerson: false },
   { ...startBase, blocked: true }, { ...startBase, failed: true }, { ...startBase, sameMode: false }, { ...startBase, currentTerms: false }, { ...startBase, startsToday: 9 },
   { ...startBase, startsToday: 10 }, { ...startBase, pagesToday: 499 }, { ...startBase, pagesToday: 500 }, { ...startBase, now: 3592000 })
 pure val saveValues = Set(saveBase, { ...saveBase, consentOpen: false }, { ...saveBase, sameMode: false }, { ...saveBase, attached: false },
