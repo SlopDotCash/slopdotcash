@@ -62,7 +62,7 @@ export function reportEvidence(report: unknown, result: ScanResult, assessmentId
     || report.assessmentId !== assessmentId
     || report.sourceInventorySha256 !== result.assessed.sourceInventorySha256
     || report.inventorySha256 !== result.assessed.inputManifestSha256
-    || JSON.stringify(report.execution) !== JSON.stringify(result.execution)
+    || canonicalJson(report.execution) !== canonicalJson(result.execution)
     || !Array.isArray(listed)
     || listed.length > 500
     || (result.execution !== null && listed.length === 0)
@@ -149,17 +149,17 @@ export function inventoryBinds(source: unknown, final: unknown, result: Pick<Sca
   const noted = Object.hasOwn(source, "notes");
   const keys = [...inventoryBase, ...(classified ? ["classifications"] : []), ...(policyBound ? ["rulePolicySha256"] : []), ...(imaged ? ["media"] : []), ...(noted ? ["notes"] : [])];
   if (!hasKeys(source, keys) || !hasKeys(final, keys)) return false;
-  if (classified && (!validClassifications(source.classifications) || JSON.stringify(source.classifications) !== JSON.stringify(final.classifications))) return false;
+  if (classified && (!validClassifications(source.classifications) || canonicalJson(source.classifications) !== canonicalJson(final.classifications))) return false;
   if (policyBound && (!classified || typeof source.rulePolicySha256 !== "string" || !hex.test(source.rulePolicySha256) || source.rulePolicySha256 !== final.rulePolicySha256)) return false;
-  if (imaged && (!Array.isArray(source.media) || source.media.length === 0 || JSON.stringify(source.media) !== JSON.stringify(final.media))) return false;
-  if (noted && (!Array.isArray(source.notes) || source.notes.length === 0 || JSON.stringify(source.notes) !== JSON.stringify(final.notes))) return false;
+  if (imaged && (!Array.isArray(source.media) || source.media.length === 0 || canonicalJson(source.media) !== canonicalJson(final.media))) return false;
+  if (noted && (!Array.isArray(source.notes) || source.notes.length === 0 || canonicalJson(source.notes) !== canonicalJson(final.notes))) return false;
   if (source.schemaVersion !== "slop-scan-inventory-v2" || final.schemaVersion !== source.schemaVersion) return false;
-  if (!Array.isArray(source.items) || !Array.isArray(final.items) || JSON.stringify(final.items) !== JSON.stringify([...(source.items as ReadonlyArray<unknown>), ...items])) return false;
+  if (!Array.isArray(source.items) || !Array.isArray(final.items) || canonicalJson(final.items) !== canonicalJson([...(source.items as ReadonlyArray<unknown>), ...items])) return false;
   const sourceArtifacts = source.artifacts;
   if (!Array.isArray(sourceArtifacts) || !Array.isArray(final.artifacts) || sourceArtifacts.length !== result.artifacts.length) return false;
   const listed = sourceArtifacts as ReadonlyArray<unknown>;
   if (listed.some((artifact, index) => !isRecord(artifact) || artifactFields.some((field) => artifact[field] !== result.artifacts[index]?.[field]))) return false;
-  if (JSON.stringify(sourceArtifacts) !== JSON.stringify(final.artifacts)) return false;
+  if (canonicalJson(sourceArtifacts) !== canonicalJson(final.artifacts)) return false;
   if (!Array.isArray(source.visibilityGaps) || !Array.isArray(final.visibilityGaps) || final.visibilityGaps.length !== 0) return false;
-  return JSON.stringify((final.visibilityGaps as ReadonlyArray<unknown>).slice(0, source.visibilityGaps.length)) === JSON.stringify(source.visibilityGaps);
+  return canonicalJson((final.visibilityGaps as ReadonlyArray<unknown>).slice(0, source.visibilityGaps.length)) === canonicalJson(source.visibilityGaps);
 }
