@@ -2,6 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { books } from "../src/score/book.vibe"
 import { type Actor, type Commit, type ImplementationHistory, type JointDecision, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
+import { landedAssessmentOf, onlyLandedMerges } from "../src/score/assemble/landed.vibe"
 import { mergedCredit } from "../src/score/merges.vibe"
 
 const repository = "SlopDotCash/slop"
@@ -76,9 +77,9 @@ function decisionOf(workUnitId: string, digest: string, first: MergedPull, compl
   }
 }
 
-effect function credit(first: MergedPull, completion: MergedPull, workUnitId: string) {
+effect function credit(first: MergedPull, completion: MergedPull, workUnitId: string, from = windowFrom, to = windowTo) {
   provide books {
-    return try mergedCredit({ pulls: [first, completion], closed: [], contexts: [], decisions: [decisionOf(workUnitId, "e".repeat(64), first, completion)], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf([first, completion])))
+    return try mergedCredit({ pulls: [first, completion], closed: [], contexts: [], decisions: [decisionOf(workUnitId, "e".repeat(64), first, completion)], attributionHolds: new Set(), windowFrom: from, windowTo: to, implementation: rolling }, actorIndex(actorsOf([first, completion])))
   }
 }
 
@@ -97,5 +98,27 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
     const merges = try credit(sameMonth, december, "wu_one_month")
     try Effect.try(() => assert.deepStrictEqual(merges.jointUnitCredits.map((unit) => unit.complete), [true]))
     try Effect.try(() => assert.ok(merges.events.length > 0 && merges.events.every((event) => event.workUnitId === "wu_one_month" && event.occurredAt === december.mergedAt)))
+  })
+
+  it.effect('A January member of a group keeps only its landed size, and a group accepted wholly from January is not used (spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed")', () => effect {
+    const landed = { standard: false, assessment: { tier: "large" as const, source: "PaidApiReceipt" as const, digest: "f".repeat(64), rubric: "slop-landed-size:v1", model: "fixture", head: "head-5", recordedAt: "2027-01-02T12:00:00.000Z", rationale: "A new workflow." } }
+    const older = pull(4, "2026-12-30T10:00:00.000Z", alice)
+    const january = { ...pull(5, "2027-01-02T10:00:00.000Z", bob), landed }
+    const merges = try credit(older, january, "wu_new_year", Date.parse("2026-12-05T00:00:00.000Z"), Date.parse("2027-01-05T00:00:00.000Z"))
+    const paid = merges.events.map((event) => ({ actor: event.actor.login, scoreThirds: event.scoreThirds, from: event.scoreDecisionSourceId ?? null }))
+    try Effect.try(() => assert.deepStrictEqual([paid, merges.jointUnitCredits], [[{ actor: "bob", scoreThirds: 9, from: `value:${landed.assessment.digest}` }, { actor: "alice", scoreThirds: 1, from: null }], []]))
+    const group = (first: MergedPull, second: MergedPull) => decisionOf("wu", "e".repeat(64), first, second)
+    const next = pull(6, "2027-01-03T10:00:00.000Z", alice)
+    try Effect.try(() => assert.deepStrictEqual([onlyLandedMerges(group(january, next), new Map()), onlyLandedMerges(group(older, january), new Map()), onlyLandedMerges(group(january, next), undefined)], [true, false, false]))
+  })
+
+  it.effect('A size is matched to the merge commit the census read, or else to the one its accepted change recorded, and to no other (spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed")', () => effect {
+    const merge = "b".repeat(40)
+    const mergedAt = "2027-01-02T10:00:00.000Z"
+    const row = { id: "PR_9", number: 9, head: "a".repeat(40), merge, mergedAt, outcome: "sized" as const, size: "large", reason: "A new workflow.", rubric: "slop-landed-size:v1", model: "fixture", sizedAt: mergedAt, digest: "f".repeat(64) }
+    const outcome = { id: "PR_9", number: 9, headRefOid: row.head, mergedAt } as Parameters<typeof landedAssessmentOf>[1]
+    const tier = (given: typeof outcome, acceptance?: unknown) => landedAssessmentOf(new Map([[row.id, row]]), given, acceptance)?.assessment.tier ?? null
+    const found = [tier({ ...outcome, mergeCommitOid: merge }), tier(outcome, { mergeCommit: { oid: merge.toUpperCase() } }), tier(outcome, { mergeCommit: { oid: "c".repeat(40) } }), tier({ ...outcome, mergeCommitOid: "c".repeat(40) }, { mergeCommit: { oid: merge } }), tier(outcome)]
+    try Effect.try(() => assert.deepStrictEqual(found, ["large", "large", null, null, null]))
   })
 })

@@ -26593,7 +26593,7 @@
     },
     {
       "path": "spec/points/reviews.md",
-      "sha256": "5ddf1bc2874d5a62e8b7ddafaa5199ccb7e7aefb89abdd3a89e0e62346cd2528",
+      "sha256": "f021924b86c60e0e3a55f5f113d8228a3b9aa1adbd49d3edee8abff36cc4588c",
       "module": "points__reviews",
       "stories": [
         {
@@ -26715,8 +26715,20 @@
           ]
         },
         {
-          "heading": "Story: Credit the first five distinct useful reviewers / At most five reviews of one author earn credit per reviewer, project and month",
+          "heading": "Story: Credit the first five distinct useful reviewers / Reviews of a merge sized from what it landed share a pool of that size",
           "line": 279,
+          "definitions": [
+            "landedReviewBand",
+            "landedPool",
+            "lawLandedBandIsLowest",
+            "lawEmptyReviewOfASizedMergeEarnsNothing",
+            "lawUnsizedMergeHasTheStandardPool",
+            "lawLandedPoolIsNeverUnsized"
+          ]
+        },
+        {
+          "heading": "Story: Credit the first five distinct useful reviewers / At most five reviews of one author earn credit per reviewer, project and month",
+          "line": 303,
           "definitions": [
             "authorReviewLimit",
             "authorReviewLimitFrom",
@@ -26728,7 +26740,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 311,
+          "line": 335,
           "definitions": [
             "review1",
             "evidenceValues",
@@ -26759,6 +26771,10 @@
         {
           "target": "./window.md",
           "line": 268
+        },
+        {
+          "target": "./scoringPolicy.md",
+          "line": 281
         }
       ]
     },
@@ -26907,7 +26923,7 @@
     },
     {
       "path": "spec/points/scoringPolicy.md",
-      "sha256": "8375ab582486654b139a6b7f1e113163064da41e35e29667fe16a02c9dd6d8d6",
+      "sha256": "384b6768e1142222a6ce24c11f3c1cbb843f9954683c060b7a5588b81d5c6de6",
       "module": "points__scoringPolicy",
       "stories": [
         {
@@ -26929,8 +26945,25 @@
           ]
         },
         {
-          "heading": "Story: Score each accepted source under the policy of its acceptance time / A scored source records its provenance and keeps the 10-Point minimum",
+          "heading": "Story: Score each accepted source under the policy of its acceptance time / From January 2027 a merge takes its size only from what it landed",
           "line": 58,
+          "definitions": [
+            "landedSizesFrom",
+            "SizeSource",
+            "LandedRow",
+            "sizeSource",
+            "landedRowApplies",
+            "lawOffChangesNothing",
+            "lawEarlierWorkKeepsItsSizes",
+            "lawAnotherMergesRowIsIgnored",
+            "lawWaitingRowKeepsTheStandardSize",
+            "matchingRow",
+            "rowValues"
+          ]
+        },
+        {
+          "heading": "Story: Score each accepted source under the policy of its acceptance time / A scored source records its provenance and keeps the 10-Point minimum",
+          "line": 101,
           "definitions": [
             "Provenance",
             "AssessmentSource",
@@ -26952,7 +26985,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A November assessment needs a paid API receipt; a historical one needs a subscription declaration",
-          "line": 92,
+          "line": 135,
           "definitions": [
             "validAssessment",
             "canAssess",
@@ -26961,7 +26994,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A released historical import applies the current band to eligible unpaid work",
-          "line": 114,
+          "line": 157,
           "definitions": [
             "Release",
             "canApplyHistorical",
@@ -26971,7 +27004,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A valid ratification takes precedence and a later assessment cannot replace it",
-          "line": 130,
+          "line": 173,
           "definitions": [
             "currentAuthority",
             "canRatify",
@@ -26997,7 +27030,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A joint member that a sibling's ratification withholds keeps the accepted-merge minimum",
-          "line": 174,
+          "line": 217,
           "definitions": [
             "JointMembership",
             "withheldMember",
@@ -27014,7 +27047,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / Simulation samples include receipts, declarations, stale heads and held imports",
-          "line": 216,
+          "line": 259,
           "definitions": [
             "legacyPointsValues",
             "srcValues",
@@ -27051,6 +27084,10 @@
         {
           "target": "./journal.md",
           "line": 26
+        },
+        {
+          "target": "../slopbot/landedSize.md",
+          "line": 61
         }
       ]
     },
@@ -43265,7 +43302,7 @@
     },
     {
       "path": "spec/slopbot/index.md",
-      "sha256": "b928c286eff911db43dade995ad95a26ba2c42c00954aa06559fcc52785c889b",
+      "sha256": "a8fb6b09614ea9af8bb5cc40dd4b5aee907c4fa9a1023f2841bba5e29b08ff5d",
       "module": "slopbot",
       "stories": [],
       "rules": [],
@@ -43360,72 +43397,80 @@
           "line": 28
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./landedSize.md",
           "line": 29
         },
         {
-          "target": "./assessmentInbox.md",
+          "target": "./landedDaily.md",
           "line": 30
         },
         {
-          "target": "./valueEvidence.md",
+          "target": "./historicalImport.md",
           "line": 31
         },
         {
-          "target": "./categories.md",
+          "target": "./assessmentInbox.md",
           "line": 32
         },
         {
-          "target": "./closure.md",
+          "target": "./valueEvidence.md",
           "line": 33
         },
         {
-          "target": "./closureActivation.md",
+          "target": "./categories.md",
           "line": 34
         },
         {
-          "target": "./closeCapacity.md",
+          "target": "./closure.md",
           "line": 35
         },
         {
-          "target": "./closeAttempt.md",
+          "target": "./closureActivation.md",
           "line": 36
         },
         {
-          "target": "./maintainerHold.md",
+          "target": "./closeCapacity.md",
           "line": 37
         },
         {
-          "target": "./appeals.md",
+          "target": "./closeAttempt.md",
           "line": 38
         },
         {
-          "target": "./composition.md",
+          "target": "./maintainerHold.md",
           "line": 39
         },
         {
-          "target": "./valueDisputes.md",
+          "target": "./appeals.md",
           "line": 40
         },
         {
-          "target": "./pointsDisputes.md",
+          "target": "./composition.md",
           "line": 41
         },
         {
-          "target": "./reportingReadiness.md",
+          "target": "./valueDisputes.md",
           "line": 42
         },
         {
-          "target": "./publicFeeds.md",
+          "target": "./pointsDisputes.md",
           "line": 43
         },
         {
-          "target": "./intakeHistory.md",
+          "target": "./reportingReadiness.md",
           "line": 44
         },
         {
-          "target": "./humanChecks.md",
+          "target": "./publicFeeds.md",
           "line": 45
+        },
+        {
+          "target": "./intakeHistory.md",
+          "line": 46
+        },
+        {
+          "target": "./humanChecks.md",
+          "line": 47
         }
       ]
     },
@@ -43678,6 +43723,170 @@
           "line": 125
         }
       ]
+    },
+    {
+      "path": "spec/slopbot/landedDaily.md",
+      "sha256": "9c305afafe2e8a76bc511bc297cf9b46951b5180d8cacb5f5967211dc7dd6f7f",
+      "module": "slopbot__landedDaily",
+      "stories": [
+        {
+          "heading": "Story: Size new merges with nobody involved",
+          "line": 10
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Size new merges with nobody involved / Only a merge from January 2027 on, of 300 lines or more and without a size, asks for one",
+          "line": 16,
+          "definitions": [
+            "sizingFromMs",
+            "listedLines",
+            "asksForSize",
+            "lawNothingBeforeJanuary",
+            "lawFinalIsNeverAskedAgain",
+            "mergedAtMsValues",
+            "pullLinesValues"
+          ]
+        },
+        {
+          "heading": "Story: Size new merges with nobody involved / The list is written while the collection runs, and a list that cannot be written never stops it",
+          "line": 33,
+          "definitions": [
+            "ListWrite",
+            "collectionGoesOn",
+            "lawListNeverStopsACollection",
+            "writeValues"
+          ]
+        },
+        {
+          "heading": "Story: Size new merges with nobody involved / A spending limit stops new merges, for the day and for the month",
+          "line": 53,
+          "definitions": [
+            "unreportedMicroUsd",
+            "chargedMicroUsd",
+            "maySpend",
+            "lawADayAtItsLimitSpendsNothing",
+            "lawAMonthAtItsLimitSpendsNothing",
+            "lawAnAnswerIsNeverFree",
+            "dayMicroUsdValues",
+            "dayLimitValues",
+            "monthMicroUsdValues",
+            "monthLimitValues",
+            "reportedMicroUsdValues"
+          ]
+        },
+        {
+          "heading": "Story: Size new merges with nobody involved / A merge that keeps failing on its own steps aside and is tried once a day",
+          "line": 81,
+          "definitions": [
+            "ownFailureLimit",
+            "dayMs",
+            "failureIsOwn",
+            "lawAnOutageIsNobodysFailure",
+            "triedNow",
+            "countsAsWaiting",
+            "lawWaitingIsAlwaysTried",
+            "lawNoMergeIsGivenUp",
+            "ownFailuresValues",
+            "sinceLastTryMsValues"
+          ]
+        },
+        {
+          "heading": "Story: Size new merges with nobody involved / Each run says whether sizing works, and why not in the service's own words",
+          "line": 104,
+          "definitions": [
+            "SizingRun",
+            "runOf",
+            "lawBlockedOnlyWhileMergesWait",
+            "lawProgressIsNeverBlocked",
+            "endedValues",
+            "waitingValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": []
+    },
+    {
+      "path": "spec/slopbot/landedSize.md",
+      "sha256": "396383e5fc12935672f618108d299b6465891b72b75cc2cf2bbac311fba0ef5e",
+      "module": "slopbot__landedSize",
+      "stories": [
+        {
+          "heading": "Story: Size a merge from what landed",
+          "line": 17
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Size a merge from what landed / The change is what the merge added to its target branch",
+          "line": 23,
+          "definitions": [
+            "countedLines",
+            "lawNeverMoreThanThePullRequest",
+            "lawNeverMoreThanLanded",
+            "landedValues",
+            "ownValues"
+          ]
+        },
+        {
+          "heading": "Story: Size a merge from what landed / Work an earlier accepted merge already landed is left out",
+          "line": 44,
+          "definitions": [
+            "promotionLimit",
+            "Carried",
+            "promotes",
+            "lawNothingCarriedIsNoPromotion",
+            "lawRepeatedWorkIsPromotion",
+            "earlierMergesValues",
+            "ownCommitsValues"
+          ]
+        },
+        {
+          "heading": "Story: Size a merge from what landed / Generated, vendored, data and binary files are listed and never read",
+          "line": 64,
+          "definitions": [
+            "FileKind",
+            "dataLineLimit",
+            "fileLineLimit",
+            "countsAsSource",
+            "readsFile",
+            "lawOnlySourceIsRead",
+            "lawGeneratedNeverCounts",
+            "kindValues",
+            "changedValues"
+          ]
+        },
+        {
+          "heading": "Story: Size a merge from what landed / Every merge ends sized, at the standard size for a stated reason, or waiting for another try",
+          "line": 87,
+          "definitions": [
+            "standardLines",
+            "LandedOutcome",
+            "LandedFacts",
+            "keepsStandard",
+            "outcomeOf",
+            "lawFailureIsNeverASize",
+            "lawFailureIsNeverStandard",
+            "fValues"
+          ]
+        },
+        {
+          "heading": "Story: Size a merge from what landed / A size is bound to its merge commit and a changed row is refused",
+          "line": 119,
+          "definitions": [
+            "SizeRow",
+            "rowUsable",
+            "lawChangedRowIsRefused",
+            "lawOtherMergeIsRefused",
+            "lawWaitingRowIsNoSize",
+            "rowValues",
+            "acceptedMergeValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": []
     },
     {
       "path": "spec/slopbot/maintainerHold.md",

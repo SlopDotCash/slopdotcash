@@ -329,6 +329,7 @@ export const searchReferencesQuery = `
           baseRefName
           baseRefOid
           headRefOid
+          mergeCommit @include(if: $withMergeCommits) { oid }
           commits(first: 100) @include(if: $withMergeCommits) {
             totalCount
             pageInfo { hasNextPage endCursor }
@@ -350,6 +351,7 @@ export const reviewedMergedNodesQuery = `
         id state number title url body createdAt updatedAt lastEditedAt mergedAt
         author { ...LeaderboardActor }
         additions deletions baseRefName baseRefOid headRefOid
+        mergeCommit { oid }
         repository { id }
         commits(first: 100) {
           totalCount
@@ -717,6 +719,7 @@ export interface MergedOutcome {
   readonly lastEditedAt?: string | null
   readonly mergedAt: string
   readonly headRefOid: string
+  readonly mergeCommitOid?: string
   readonly author: Actor | null
   readonly additions: number
   readonly deletions: number
