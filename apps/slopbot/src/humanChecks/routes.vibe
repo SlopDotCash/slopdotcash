@@ -10,6 +10,7 @@ import {
   type HumanCheck,
   actsOnChecks,
   canLapseClaim,
+  repeatDeliveryAllowed,
   creditOutstanding,
   feeOutstanding,
   checkerPayout,
@@ -279,6 +280,10 @@ effect function deliverHandler(checkId: string, actor: Actor) {
   const notesDigest = try sha256Hex(input.notes)
   const report = JSON.stringify({ checkId, depositId: found.row.deposit_id, checker: actor.githubId, verdict, notesDigest, evidenceDigest, evidenceBytes })
   const reportDigest = `0x${try sha256Hex(report)}`
+  const seconds = nowSeconds(try Clock.currentTimeMillis)
+  const seen = seconds > found.state.now ? elapse(found.state, seconds - found.state.now) : found.state
+  if (repeatDeliveryAllowed(seen, Number(actor.githubId), reportDigest, "BrowserSession"))
+    return json({ checkId, depositId: found.row.deposit_id, reportDigest }, 200, privateHeaders)
   const evidence = { digest: evidenceDigest, sizeBytes: evidenceBytes }
   try rejectedAs(advance(checkId, () => effect {
     return {
