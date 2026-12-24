@@ -51,7 +51,16 @@ export const anythingButOneXProfileIsRefused = vectors<string, boolean>([
   ["https://x.com/compose", false],
   ["https://x.com/login", false],
   ["https://x.com/signup", false],
+  ["https://x.com/privacy", false],
+  ["https://x.com/tos", false],
+  ["https://x.com/about", false],
+  ["https://x.com/download", false],
+  ["https://x.com/Privacy", false],
+  ["@logout", false],
+  ["@share", false],
+  ["@intent", false],
   ["@homebase", true],
+  ["@privacybase", true],
 ], (input) => normalizeXInput(input).ok);
 
 export const aStoredXLinkShowsAsItsHandle = vectors<string | undefined, readonly [string | null, string]>([
@@ -59,6 +68,7 @@ export const aStoredXLinkShowsAsItsHandle = vectors<string | undefined, readonly
   ["https://x.com/slopcash/status/1", [null, "https://x.com/slopcash/status/1"]],
   ["https://twitter.com/slopcash", [null, "https://twitter.com/slopcash"]],
   ["https://x.com/home", [null, "https://x.com/home"]],
+  ["https://x.com/privacy", [null, "https://x.com/privacy"]],
   [undefined, [null, ""]],
 ], (url) => [xHandle(url), xInputValue(url)]);
 

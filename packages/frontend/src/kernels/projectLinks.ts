@@ -28,7 +28,7 @@ const xHandlePattern = /^[A-Za-z0-9_]{1,15}$/u;
 const xHosts: ReadonlySet<string> = new Set(["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
 
 // X's own application routes: a single path segment, but never a profile.
-const xRoutes: ReadonlySet<string> = new Set(["bookmarks", "compose", "explore", "home", "login", "messages", "notifications", "search", "settings", "signup"]);
+const xRoutes: ReadonlySet<string> = new Set(["about", "account", "bookmarks", "compose", "download", "explore", "hashtag", "home", "i", "intent", "lists", "login", "logout", "messages", "notifications", "password", "privacy", "search", "settings", "share", "signup", "tos", "welcome"]);
 
 const isXHandle = (name: string): boolean => xHandlePattern.test(name) && !xRoutes.has(name.toLowerCase());
 
