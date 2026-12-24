@@ -1,0 +1,218 @@
+# Card gate deposits
+
+Operator decision, 24 December 2026: a contributor the
+[card gate](./cardGate.md) asks for a card may pay a refundable US$5.00
+deposit in a stablecoin instead. Merged work gets all of it back. Rejected work
+loses it seven days after the notice, 75% to the project's own wallet and 25%
+to Slop's fee wallet. The [card service](../cards/charges.md) and its terms are
+not part of this: the seller of the deposit is Slop Cash.
+
+Slopbot owns `card_wallets`. In `card_deposits` it writes the row, the address
+the deposit is kept to, whether the project gets part of it, and the two due
+outcomes. The [submission-fee Worker](../fees/cardDeposits.md) reads the chains
+and alone writes that a deposit was paid and what became of it. While no split
+contract is published there is no row, no comment names a deposit, and the gate
+does what it did before.
+
+## Story: Pay a refundable stablecoin deposit instead of saving a card
+
+> As a contributor without a card I want to put down $5 that comes back unless
+> a maintainer rejects my work, and as a maintainer I want part of a kept one to
+> reach my project, so that nobody is left out and nobody is charged twice.
+
+### A live ask fixes where a kept deposit goes, and says so
+
+The row is written in the same batch as an ask in the live mode, never in
+another: the chains hold real money. It names the pull request's item and one
+address for good. That is the project's wallet only when the repository
+[earns](../cards/shares.md) by an answer read now, has a wallet, and this UTC
+month's kept parts and those of deposits now paid come to less than $100.
+Otherwise it is Slop's fee wallet and the project gets nothing. This limit is
+apart from the one on card shares. The comment offers both choices, says what
+each costs and whether the project gets part of a kept deposit, and links the
+deposit page. An ask that finds a saved card offers none, and neither does one
+closed over the limit. A pull request asked again after its card was lost is
+offered one. A row is never rewritten, and a pull request whose deposit was once
+paid is not offered another. An ask that was given up before its comment takes
+an unpaid row with it.
+
+```quint
+import cardGate as G from "./cardGate"
+import shares as S from "../cards/shares"
+import cardDeposits as F from "../fees/cardDeposits"
+pure val depositCents = F::cardDepositMinor / 10000
+pure val projectPartCents = depositCents * F::cardDepositBps / 10000
+pure def offersDeposit(mode: G::CardMode, published: int, ask: G::AskState, paidOnce: bool): bool =
+  mode == G::CardLive and published > 0 and (ask == G::Asked or ask == G::ClosedForCard) and not(paidOnce)
+pure def projectGetsPart(earning: S::Earning, wallet: bool, monthCents: int): bool =
+  S::tellsShare(earning, depositCents) and wallet and monthCents < S::monthlyShareCents
+pure def lawOnlyLiveAsksOfferADeposit(mode: G::CardMode, published: int, ask: G::AskState, paidOnce: bool): bool =
+  offersDeposit(mode, published, ask, paidOnce) implies (mode == G::CardLive and published > 0)
+pure def lawNoContractOffersNothing(mode: G::CardMode, ask: G::AskState, paidOnce: bool): bool = not(offersDeposit(mode, 0, ask, paidOnce))
+pure def lawNoWalletSharesNothing(earning: S::Earning, monthCents: int): bool = not(projectGetsPart(earning, false, monthCents))
+pure def lawAFullMonthSharesNothing(earning: S::Earning, wallet: bool, monthCents: int): bool =
+  monthCents >= S::monthlyShareCents implies not(projectGetsPart(earning, wallet, monthCents))
+pure def lawThePartsAreThreeQuarters(published: int): bool = depositCents == G::rejectionCents and projectPartCents == 375
+```
+
+### A paid deposit stands in for a card on its own pull request only
+
+While a deposit is paid and undecided its pull request counts as carded. The
+ask it answers is marked, a pull request closed for want of a card is reopened
+within the same limits, and the advisory review runs. The five-minute run finds
+a newly paid one. It says nothing about the author's other pull requests. A pull
+request whose deposit was ever paid is never charged to a card, whatever became
+of the deposit: the card service checks that when it claims and again before it
+sends. Removing a card during the notice of such a pull request locks nobody.
+
+```quint
+type DepositPaid = NotPaid | PaidWaiting | PaidDecided | PaidKept
+pure def covers(paid: DepositPaid): bool = paid == PaidWaiting
+pure def paidOnceOf(paid: DepositPaid): bool = paid != NotPaid
+pure def holds(card: bool, paid: DepositPaid): bool = card or covers(paid)
+pure def lawADecidedDepositCoversNothing(paid: DepositPaid): bool = (paid == PaidDecided or paid == PaidKept) implies not(covers(paid))
+pure def lawADepositNeedsNoCard(card: bool): bool = holds(card, PaidWaiting)
+```
+
+### A deposit is kept only after a seven-day notice of its own
+
+The notice names the day the deposit will be kept, at least seven days after the
+comment. A deposit paid while a card's three-day notice runs takes the card's
+place: the run ends that notice, the comment is rewritten, and seven new days
+begin. A notice stands for a deposit only when it ends seven days or more after
+the deposit was recorded as paid. A confirmation that a shorter notice led to
+counts for nothing, and the rejection goes back to pending.
+
+```quint
+pure def noticeStands(paidAt: int, noticeEnds: int): bool = noticeEnds >= paidAt + G::depositNoticeSeconds
+pure def lawACardNoticeNeverKeepsADeposit(paidAt: int, givenAt: int): bool =
+  givenAt <= paidAt implies not(noticeStands(paidAt, G::noticeEnd(givenAt, false)))
+pure def lawADepositNoticeStands(paidAt: int, givenAt: int): bool =
+  givenAt >= paidAt implies noticeStands(paidAt, G::noticeEnd(givenAt, true))
+```
+
+### Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds
+
+One function decides from what is stored, for every paid deposit without an
+outcome, every five minutes, in every mode but off. Paused still settles.
+
+It is kept only while the rejection is freshly confirmed after its own notice,
+by the same fifteen minutes a charge has, no card was charged for the pull
+request, the repository still uses the gate and Slopbot is still installed, and
+the author is not on its trusted list. It goes back when the rejection was
+waived, landed, unclear or expired, when the ask was settled without a
+rejection, which is how a merge, an author's or a bot's close, a take-back and a
+gate turned off end it, and when the pull request was already merged or closed
+as it was paid. It goes back when the author is trusted, the repository left or
+nobody decided for 30 days. A reopened pull request is undecided again and
+keeps its deposit until then. A deposit in a notice goes back 42 days after the
+ask at the latest, before its payer could reclaim it after 45.
+
+A repository that went private ends its notice unclear, and an undecided one
+waits out the 30 days. A second deposit for the same pull request never reaches
+this function: the [chain reader](../fees/cardDeposits.md) refuses it. When a
+card's charge was already made as the deposit was paid, the charge stands and
+the deposit goes back. While one is being sent the deposit waits. A payment that
+Stripe shows only after the deposit was kept goes back.
+
+The outcome is written by one statement that repeats the facts it rests on, and
+only where none is set. Nothing changes it afterwards. A waive, a merge or a
+reopen after a deposit was kept cannot bring it back, and the comment says so. A
+kept rejection is not read again, starts no new notice, and its pull request is
+not asked again.
+
+```quint
+type Ruling = NoRuling | Ruled({ mark: G::RejectionMark })
+type DepositOutcome = LeaveDeposit | RefundDeposit | KeepDeposit
+type DepositFacts = { paid: bool, decided: bool, ask: G::AskState, ruling: Ruling, charge: G::ChargeHeld, repositoryOn: bool,
+  trusted: bool, noticed: bool, noticeEnds: int, confirmedAt: int, askedAt: int, paidAt: int, now: int }
+pure val depositHoldSeconds = 3628800
+pure val reclaimSeconds = 3888000
+pure def ruledAs(ruling: Ruling, mark: G::RejectionMark): bool = match ruling { | Ruled(held) => held.mark == mark | NoRuling => false }
+pure def keepsDeposit(deposit: DepositFacts): bool =
+  ruledAs(deposit.ruling, G::Confirmed) and deposit.noticed and noticeStands(deposit.paidAt, deposit.noticeEnds)
+    and deposit.now >= deposit.paidAt + G::depositNoticeSeconds
+    and deposit.confirmedAt <= deposit.now and deposit.now < deposit.confirmedAt + G::confirmationSeconds
+pure def depositOutcome(deposit: DepositFacts): DepositOutcome =
+  if (not(deposit.paid) or deposit.decided) LeaveDeposit
+  else if (deposit.charge == G::Decided or deposit.now >= deposit.askedAt + depositHoldSeconds) RefundDeposit
+  else if (not(deposit.repositoryOn) or deposit.trusted) RefundDeposit
+  else if (ruledAs(deposit.ruling, G::Waived) or ruledAs(deposit.ruling, G::Landed) or ruledAs(deposit.ruling, G::Unclear)
+    or ruledAs(deposit.ruling, G::Expired)) RefundDeposit
+  else if (ruledAs(deposit.ruling, G::Pending) or ruledAs(deposit.ruling, G::Confirmed))
+    (if (deposit.charge == G::NotClaimed and keepsDeposit(deposit)) KeepDeposit else LeaveDeposit)
+  else if (deposit.now >= deposit.askedAt + G::undecidedSeconds) RefundDeposit
+  else if (deposit.ruling == NoRuling and (deposit.ask == G::Settled or deposit.ask == G::NoAsk)) RefundDeposit
+  else LeaveDeposit
+pure def lawAnOutcomeNeverChanges(deposit: DepositFacts): bool = deposit.decided implies depositOutcome(deposit) == LeaveDeposit
+pure def lawAnUnpaidDepositHasNoOutcome(deposit: DepositFacts): bool = not(deposit.paid) implies depositOutcome(deposit) == LeaveDeposit
+pure def lawKeptOnlyForAConfirmedRejection(deposit: DepositFacts): bool =
+  depositOutcome(deposit) == KeepDeposit implies
+    (ruledAs(deposit.ruling, G::Confirmed) and deposit.noticed and deposit.charge == G::NotClaimed and deposit.repositoryOn
+      and not(deposit.trusted) and deposit.now >= deposit.paidAt + G::depositNoticeSeconds)
+pure def lawEveryDoubtRefunds(deposit: DepositFacts): bool =
+  (deposit.paid and not(deposit.decided) and (not(deposit.repositoryOn) or deposit.trusted or ruledAs(deposit.ruling, G::Unclear)
+    or ruledAs(deposit.ruling, G::Expired) or ruledAs(deposit.ruling, G::Waived) or ruledAs(deposit.ruling, G::Landed)))
+    implies depositOutcome(deposit) == RefundDeposit
+pure def lawNoDepositWaitsForItsReclaim(deposit: DepositFacts): bool =
+  (deposit.paid and not(deposit.decided) and deposit.now >= deposit.askedAt + depositHoldSeconds) implies depositOutcome(deposit) == RefundDeposit
+pure def lawTheHoldEndsBeforeTheReclaim(paidAt: int, askedAt: int): bool =
+  paidAt >= askedAt implies askedAt + depositHoldSeconds < paidAt + reclaimSeconds
+pure def lawAChargedPullNeverLosesItsDepositToo(deposit: DepositFacts): bool =
+  deposit.charge != G::NotClaimed implies depositOutcome(deposit) != KeepDeposit
+```
+
+### An admin sets the wallet a project's part goes to, and a new owner clears it
+
+Setting it needs admin access read from GitHub at that moment and the current
+[maintainer terms](../cards/shares.md) accepted for this owner. The address must
+be written with the capital letters of its checksum, so a mistyped one is
+refused. The zero address, the burn address, Slop's fee wallet, a listed token
+and any of Slop's deposit contracts are refused, because money sent there is
+lost or is Slop's. An admin can clear the wallet at any time. A change applies
+to new asks only. When the repository's owner account changes the wallet is
+cleared with the opt-in. Someone with write access sees the wallet, and what the
+project got from kept deposits this UTC month and in total, counted once the
+chain has shown the payment.
+
+```quint
+pure val standingContract = "0x446604d5c3Cc99c60CCE3d5C4357BC60f5b45993"
+type WalletFacts = { admin: bool, accepted: bool, clearing: bool, checksummed: bool, reserved: bool }
+type WalletStep = RecordWallet | ClearWallet | WalletNotAdmin | WalletTermsNeeded | WalletMistyped | WalletReserved
+pure def walletStep(asked: WalletFacts): WalletStep =
+  if (not(asked.admin)) WalletNotAdmin
+  else if (asked.clearing) ClearWallet
+  else if (not(asked.accepted)) WalletTermsNeeded
+  else if (not(asked.checksummed)) WalletMistyped
+  else if (asked.reserved) WalletReserved
+  else RecordWallet
+pure def lawOnlyAnAdminMovesTheWallet(asked: WalletFacts): bool =
+  (walletStep(asked) == RecordWallet or walletStep(asked) == ClearWallet) implies asked.admin
+pure def lawAWalletIsNeverSlops(asked: WalletFacts): bool =
+  walletStep(asked) == RecordWallet implies (asked.accepted and asked.checksummed and not(asked.reserved))
+```
+
+### Samples cover each deposit, ruling and wallet
+
+```quint
+pure val publishedValues = Set(0, 1, 2)
+pure val monthCentsValues = Set(0, 375, 9999, 10000, 10125)
+pure val paidAtValues = Set(1000000)
+pure val givenAtValues = Set(740800, 999999, 1000000, 1100000)
+pure val askedAtValues = Set(900000, 1000000)
+pure val rulingValues = Set(NoRuling, Ruled({ mark: G::Pending }), Ruled({ mark: G::Confirmed }), Ruled({ mark: G::Waived }), Ruled({ mark: G::Reopened }),
+  Ruled({ mark: G::Landed }), Ruled({ mark: G::Unclear }), Ruled({ mark: G::Expired }))
+pure val depositBase: DepositFacts = { paid: true, decided: false, ask: G::Settled, ruling: Ruled({ mark: G::Confirmed }), charge: G::NotClaimed,
+  repositoryOn: true, trusted: false, noticed: true, noticeEnds: 1700000, confirmedAt: 1700000, askedAt: 900000, paidAt: 1000000, now: 1700100 }
+pure val depositValues = rulingValues.map(ruling => { ...depositBase, ruling: ruling })
+  .union(rulingValues.map(ruling => { ...depositBase, ruling: ruling, now: 4528800 }))
+  .union(Set({ ...depositBase, paid: false }, { ...depositBase, decided: true }, { ...depositBase, charge: G::BeingSent }, { ...depositBase, charge: G::Decided },
+    { ...depositBase, repositoryOn: false }, { ...depositBase, trusted: true }, { ...depositBase, noticed: false }, { ...depositBase, noticeEnds: 1604799 },
+    { ...depositBase, now: 1700900 }, { ...depositBase, now: 1604799, confirmedAt: 1604700 }, { ...depositBase, ruling: NoRuling, ask: G::Asked },
+    { ...depositBase, ruling: NoRuling, ask: G::Carded }, { ...depositBase, ruling: NoRuling, ask: G::ClosedForCard }, { ...depositBase, ruling: NoRuling, ask: G::NoAsk },
+    { ...depositBase, ruling: NoRuling, ask: G::Carded, now: 3492000 }, { ...depositBase, ruling: Ruled({ mark: G::Reopened }), ask: G::Carded, now: 3492000 },
+    { ...depositBase, ruling: Ruled({ mark: G::Pending }), now: 3492000 }))
+pure val walletBase: WalletFacts = { admin: true, accepted: true, clearing: false, checksummed: true, reserved: false }
+pure val askedValues = Set(walletBase, { ...walletBase, admin: false }, { ...walletBase, admin: false, clearing: true }, { ...walletBase, clearing: true },
+  { ...walletBase, accepted: false }, { ...walletBase, accepted: false, clearing: true }, { ...walletBase, checksummed: false }, { ...walletBase, reserved: true })
+```

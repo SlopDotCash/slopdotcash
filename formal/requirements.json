@@ -1061,6 +1061,17 @@
           ]
         },
         {
+          "spec": "spec/slopbot/cardDeposits.md",
+          "rules": [
+            "Story: Pay a refundable stablecoin deposit instead of saving a card",
+            "Story: Pay a refundable stablecoin deposit instead of saving a card / A live ask fixes where a kept deposit goes, and says so",
+            "Story: Pay a refundable stablecoin deposit instead of saving a card / A paid deposit stands in for a card on its own pull request only",
+            "Story: Pay a refundable stablecoin deposit instead of saving a card / A deposit is kept only after a seven-day notice of its own",
+            "Story: Pay a refundable stablecoin deposit instead of saving a card / Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds",
+            "Story: Pay a refundable stablecoin deposit instead of saving a card / An admin sets the wallet a project's part goes to, and a new owner clears it"
+          ]
+        },
+        {
           "spec": "spec/slopbot/cardGate.md",
           "rules": [
             "Story: Ask a new contributor to save a card, and record what a maintainer decided",

@@ -258,6 +258,7 @@ describe('spec/cards/charges.md, "One statement claims a charge, and it needs a 
       { shape: { commented: false }, facts: { commented: false } },
       { shape: { enabled: false }, facts: { enabled: false } },
       { shape: { trusted: true }, facts: { trusted: true } },
+      { shape: { deposited: true }, facts: { deposited: true } },
       { shape: { card: "failed" }, facts: { activeCard: false } },
       { shape: { card: "removed" }, facts: { activeCard: false } },
       { shape: { card: "blocked" }, facts: { activeCard: false } },
@@ -277,7 +278,7 @@ describe('spec/cards/charges.md, "One statement claims a charge, and it needs a 
       { shape: { sent: [500, 23 * hour - 1000] }, facts: { firstCents: 500, firstSentAt: claimBase.now - 82_799 } },
       { shape: { sent: [500, 23 * hour] }, facts: { firstCents: 500, firstSentAt: claimBase.now - 82_800 } },
     ]
-    type Shape = AskShape & { readonly age?: number; readonly card?: string; readonly testCard?: number; readonly charged?: boolean; readonly repository?: number
+    type Shape = AskShape & { readonly age?: number; readonly card?: string; readonly testCard?: number; readonly charged?: boolean; readonly deposited?: boolean; readonly repository?: number
       readonly spent?: readonly [number, number]; readonly accepted?: string; readonly sent?: readonly [number, number] }
     for (const { shape, facts } of cases as ReadonlyArray<{ readonly shape: Shape; readonly facts: Partial<typeof claimBase> }>) {
       const world = cardWorld({ CARD_PILOT_REPOSITORIES: "9001" })
@@ -287,6 +288,7 @@ describe('spec/cards/charges.md, "One statement claims a charge, and it needs a 
       try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (11, 'cus_1', 'pm_1', 'f', ?, ?, 'a', ?, NULL)`, shape.testCard ?? 0, shape.accepted ?? terms, shape.card ?? "active")
       world.stripe.attached.set("pm_1", "cus_1")
       try world.confirm(repository, 1, 11, { outcome: shape.outcome ?? "confirmed", confirmedAt: world.clock.now() - (shape.age ?? 0) })
+      if (shape.deposited === true) try world.put(`INSERT INTO card_deposits (repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id) VALUES (?, 1, 11, '0x${"1".repeat(64)}', '0x${"2".repeat(40)}', 0, 'a', 'b', 'base-split', 1)`, repository)
       if (shape.charged === true) try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (?, 1, 11, 200, 'record', NULL, 'recorded', ?, ?)", repository, at, at)
       if (shape.spent !== undefined) try spent(world, shape.spent[0], shape.spent[1], "refunded")
       if (shape.sent !== undefined) try world.put("INSERT INTO card_sends (repository_id, pull_number, mode, first_sent_at, amount_minor) VALUES (?, 1, 'live', ?, ?)", repository, new Date(world.clock.now() - shape.sent[1]).toISOString(), shape.sent[0])

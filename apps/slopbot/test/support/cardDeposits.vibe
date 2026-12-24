@@ -1,0 +1,76 @@
+// spec/slopbot/cardDeposits.md, "Story: Pay a refundable stablecoin deposit instead of saving a card"
+import { cardLedgers } from "../../gen/fees__cardDeposits.effect.vibe"
+import { maintainerTermsVersion } from "../../gen/cards__shares.effect.vibe"
+import { settleDeposits } from "../../src/cards/depositSweep.vibe"
+import type { CardRepo } from "./cardWorld.ts"
+import { CardWorld, ask, check, day, earning, hour, maintainerId, newPull, newRepo, newUser, read, same, setState, write } from "./cards.vibe"
+
+export const wallet = "0x52908400098527886E0F7030069857D2E4169EE7"
+export const feeWalletKey = "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86"
+export const published = cardLedgers.map((ledger) => ({ ...ledger, contract: "0x0000000000000000000000000000000000000011", startBlock: 1 }))
+
+export effect function publish() {
+  (try CardWorld).world.ledgers = published
+}
+
+export effect function deposit(repo: CardRepo, number: number) {
+  return (try read(`SELECT kept_to, shared, paid_at IS NOT NULL AS paid, outcome FROM card_deposits WHERE repository_id = ${repo.repositoryId} AND pull_number = ${number}`))[0]
+}
+
+export effect function outcomeOf(repo: CardRepo, number: number) {
+  return (try deposit(repo, number))?.outcome
+}
+
+let deposits = 0
+
+export effect function pay(repo: CardRepo, number: number) {
+  deposits += 1
+  const at = new Date((try CardWorld).world.clock.now()).toISOString()
+  try write(`UPDATE card_deposits SET paid_at = '${at}', paid_network = 'base-split', paid_deposit_id = ${deposits} WHERE repository_id = ${repo.repositoryId} AND pull_number = ${number}`)
+}
+
+export effect function withWallet(repo: CardRepo, address = wallet) {
+  try earning(repo)
+  try write(`UPDATE card_earnings SET terms_version = '${maintainerTermsVersion}' WHERE repository_id = ${repo.repositoryId}`)
+  try write(`INSERT INTO card_wallets (repository_id, address, set_by, set_at) VALUES (${repo.repositoryId}, '${address.toLowerCase()}', ${maintainerId}, 'a')`)
+}
+
+export effect function askedPull(name: string, author: string) {
+  try publish()
+  const repo = try newRepo(name)
+  const id = try newUser(author)
+  const number = try newPull(repo, author, `Change by ${author}`)
+  try same(try check(repo, number), "card:asked")
+  return { repo, id, number }
+}
+
+export effect function paidPull(name: string, author: string) {
+  const made = try askedPull(name, author)
+  try pay(made.repo, made.number)
+  try same([try check(made.repo, made.number), try ask(made.repo, made.number)], ["card:carded", "carded"])
+  return made
+}
+
+export effect function rejectedDeposit(name: string, author: string) {
+  const made = try paidPull(name, author)
+  const { world } = try CardWorld
+  world.clock.advance(hour)
+  try setState(made.repo, made.number, "mona", "closed")
+  try same(try check(made.repo, made.number, maintainerId), "card:notice")
+  return made
+}
+
+export effect function justBefore(statement: string, change: string) {
+  const { world, database } = try CardWorld
+  world.before = (text) => {
+    if (!text.includes(statement)) return
+    world.before = undefined
+    void database.prepare(change).run()
+  }
+}
+
+export const week = 7 * day
+
+export effect function sweep() {
+  return try settleDeposits()
+}

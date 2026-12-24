@@ -17,6 +17,8 @@ schema PullRow {
   readonly outcome: StoredMark | null
   readonly due_at: string | null
   readonly charge: StoredCharge | null
+  readonly paid_at: string | null
+  readonly deposit: "refund_due" | "kept_due" | "refunded" | "kept" | null
 }
 schema PersonRow { readonly github_id: number; readonly added_at: string; readonly login: string }
 schema DecidedRow { readonly merged_at: string | null; readonly outcome: StoredMark | null }
@@ -27,16 +29,23 @@ const charges = { recorded: "Recorded", sending: "Sending", paid: "Paid", failed
 const decisions = list(["none", ...storedMarks.filter((mark) => recordEntry(marks[mark], true) !== "NotDecided")])
 const standing = list(["pending", "confirmed"])
 
-const joined = sql`SELECT a.pull_number, a.author_id, a.author_login, a.asked_at, a.amount_minor, a.state, r.outcome, r.due_at, c.state AS charge
+const joined = sql`SELECT a.pull_number, a.author_id, a.author_login, a.asked_at, a.amount_minor, a.state, r.outcome, r.due_at, c.state AS charge, d.paid_at, d.outcome AS deposit
   FROM card_asks a
   LEFT JOIN card_rejections r ON r.repository_id = a.repository_id AND r.pull_number = a.pull_number
-  LEFT JOIN card_charges c ON c.repository_id = a.repository_id AND c.pull_number = a.pull_number`
+  LEFT JOIN card_charges c ON c.repository_id = a.repository_id AND c.pull_number = a.pull_number
+  LEFT JOIN card_deposits d ON d.repository_id = a.repository_id AND d.pull_number = a.pull_number`
+
+function depositShown(row: typeof PullRow.Type) {
+  if (row.paid_at === null) return undefined
+  return row.deposit === null ? "held" as const : row.deposit === "kept_due" || row.deposit === "kept" ? "kept" as const : "sent-back" as const
+}
 
 function setupPullOf(row: typeof PullRow.Type) {
   const ask: AskState = askStates[row.state]
   const ruling: Outcome = row.outcome === null ? { tag: "NoOutcome" } : { tag: "Marked", mark: marks[row.outcome] }
   const money: Money = row.charge === null ? { tag: "NoMoney" } : { tag: "Held", state: charges[row.charge] }
   const shown = pullShown(ask, ruling, money)
+  const deposit = depositShown(row)
   return {
     number: row.pull_number,
     login: row.author_login,
@@ -45,7 +54,8 @@ function setupPullOf(row: typeof PullRow.Type) {
     amountMinor: row.amount_minor,
     chargesAfter: shown === "InNotice" ? row.due_at : null,
     shown,
-    mayWaive: mayWaive(shown),
+    mayWaive: mayWaive(shown) && deposit !== "kept",
+    ...deposit === undefined ? {} : { deposit },
   }
 }
 
@@ -57,8 +67,8 @@ export effect function cardRepositoryNamed(owner: string, repo: string) {
 export effect function setupPulls(repositoryId: number) {
   const found = try rows(PullRow, sql`${joined} WHERE a.repository_id = ${repositoryId} ORDER BY a.asked_at DESC, a.pull_number DESC LIMIT ${recentPulls}`)
   return found.map((row) => {
-    const { number, login, askedAt, amountMinor, chargesAfter, shown, mayWaive: waivable } = setupPullOf(row)
-    return { number, login, askedAt, amountMinor, chargesAfter, shown, mayWaive: waivable }
+    const { authorId: _author, ...shown } = setupPullOf(row)
+    return shown
   })
 }
 
@@ -88,6 +98,7 @@ export effect function ownNotices(githubId: number) {
     LEFT JOIN card_asks a ON a.repository_id = r.repository_id AND a.pull_number = r.pull_number
     WHERE r.author_id = ${githubId} AND r.outcome IN ${standing}
       AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number)
+      AND NOT EXISTS (SELECT 1 FROM card_deposits d WHERE d.repository_id = r.repository_id AND d.pull_number = r.pull_number AND d.paid_at IS NOT NULL)
     ORDER BY r.due_at LIMIT 50`)
   return found.map((row) => ({ repository: `${row.owner}/${row.repo}`, pullNumber: row.pull_number, amountMinor: row.amount_minor, chargesAfter: row.noticed === 1 ? row.due_at : null }))
 }

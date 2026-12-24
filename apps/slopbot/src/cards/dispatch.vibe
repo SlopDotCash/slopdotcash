@@ -1,8 +1,9 @@
-// spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week"
+// spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week"; spec/slopbot/cardDeposits.md, "A paid deposit stands in for a card on its own pull request only"
 import { isoAt } from "@repo/platform/clock"
 import { D1, type Statement, rows, sql } from "@repo/platform/d1"
 import { type CardMode, claimSeconds, gateRuns, recheckSeconds, strandedSeconds, undecidedLimit, undecidedSeconds, waiveLookSeconds } from "../../gen/slopbot__cardGate.effect.vibe"
 import { cardJob, send } from "../jobs/job.vibe"
+import { depositKept, depositWaits } from "./depositRead.vibe"
 import { currentCardMode } from "./mode.vibe"
 import { askMode, lookAgain } from "./store.vibe"
 
@@ -28,7 +29,8 @@ interface Due {
   readonly strandedSince: string
 }
 
-const uncharged = sql`NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = card_rejections.repository_id AND c.pull_number = card_rejections.pull_number)`
+const uncharged = sql`NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = card_rejections.repository_id AND c.pull_number = card_rejections.pull_number)
+  AND NOT ${depositKept(sql`card_rejections.repository_id`, sql`card_rejections.pull_number`)}`
 
 function endings({ at, undecidedSince, strandedSince }: Due) {
   return [
@@ -49,12 +51,13 @@ function dueAsks(mode: CardMode, where: Statement) {
 
 function looks({ mode, at, claimedBefore, undecidedSince }: Due) {
   const made = mode === "CardRecord" ? 0 : 1
-  const holder = sql`EXISTS (SELECT 1 FROM card_holders h WHERE h.github_id = a.author_id AND h.state = 'active' AND h.test_mode = ${mode === "CardLive" ? 0 : 1})`
+  const holder = sql`(EXISTS (SELECT 1 FROM card_holders h WHERE h.github_id = a.author_id AND h.state = 'active' AND h.test_mode = ${mode === "CardLive" ? 0 : 1}) OR ${depositWaits(sql`a.repository_id`, sql`a.pull_number`)})`
   const rejections = sql`SELECT j.repository_id, j.pull_number, r.installation_id, r.owner, r.repo, 'rejected' AS state, j.due_at
     FROM card_rejections j CROSS JOIN card_repositories r ON r.repository_id = j.repository_id
     CROSS JOIN card_asks a ON a.repository_id = j.repository_id AND a.pull_number = j.pull_number
     WHERE j.outcome IN ('pending', 'confirmed') AND j.due_at <= ${at} AND a.mode = ${askMode(mode)}
       AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = j.repository_id AND c.pull_number = j.pull_number)
+      AND NOT ${depositKept(sql`j.repository_id`, sql`j.pull_number`)}
     ORDER BY random() LIMIT ${dispatchBatch}`
   if (made === 0) return [rejections]
   const charged = sql`SELECT j.repository_id, j.pull_number, r.installation_id, r.owner, r.repo, 'charged' AS state, j.due_at
@@ -68,7 +71,8 @@ function looks({ mode, at, claimedBefore, undecidedSince }: Due) {
     rejections,
     charged,
     dueAsks(mode, sql`a.comment_id IS NULL AND a.asked_at <= ${claimedBefore}`),
-    dueAsks(mode, sql`a.state = 'carded' AND a.comment_id IS NOT NULL AND a.asked_at > ${undecidedSince} AND NOT ${holder}`),
+    dueAsks(mode, sql`a.state = 'carded' AND a.comment_id IS NOT NULL AND a.asked_at > ${undecidedSince} AND NOT ${holder}
+      AND NOT ${depositKept(sql`a.repository_id`, sql`a.pull_number`)}`),
     dueAsks(mode, sql`a.state = 'asked' AND a.comment_id IS NOT NULL AND (a.close_at <= ${at} OR ${holder})`),
     dueAsks(mode, sql`a.state = 'closed' AND a.comment_id IS NOT NULL AND r.enabled = 1 AND a.close_at <= ${at} AND ${holder}
       AND (SELECT COUNT(*) FROM card_asks u WHERE u.author_id = a.author_id AND u.state IN ('asked', 'carded') AND u.mode = ${askMode(mode)} AND u.asked_at > ${undecidedSince}) < ${undecidedLimit}`),

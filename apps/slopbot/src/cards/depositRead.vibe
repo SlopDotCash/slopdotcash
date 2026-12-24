@@ -1,0 +1,54 @@
+// spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so"; spec/slopbot/cardDeposits.md, "A paid deposit stands in for a card on its own pull request only"
+import { D1, type Statement, first, sql } from "@repo/platform/d1"
+import { feeNetworks } from "../../gen/backend__submissionFeeTerms.effect.vibe"
+import { type CardLedger, cardLedgerPublished, cardLedgers } from "../../gen/fees__cardDeposits.effect.vibe"
+import { type DepositPaid } from "../../gen/slopbot__cardDeposits.effect.vibe"
+import type { PullRef } from "../fee/store.vibe"
+
+schema HeldRow { readonly shared: number; readonly paid_at: string | null; readonly outcome: "refund_due" | "kept_due" | "refunded" | "kept" | null }
+
+export interface HeldDeposit {
+  readonly paid: DepositPaid
+  readonly paidAt: string | null
+  readonly shared: boolean
+  readonly asked: boolean
+}
+
+export service CardDepositLedgers {
+  readonly ledgers: ReadonlyArray<CardLedger>
+}
+
+const chainNames: Readonly<Record<string, string>> = { "base-mainnet": "Base", "robinhood-mainnet": "Robinhood Chain" }
+
+export effect function publishedLedgers() {
+  const given = Option.getOrUndefined(try Effect.serviceOption(CardDepositLedgers))
+  return (given?.ledgers ?? cardLedgers).filter((ledger) => cardLedgerPublished(ledger))
+}
+
+export function coinsOf(ledgers: ReadonlyArray<CardLedger>) {
+  return ledgers.map(({ chain }) => {
+    const coin = feeNetworks.find((known) => known.network === chain)?.tokens.find((token) => token.kind === "StableToken")
+    return `${coin?.symbol ?? ""} on ${chainNames[chain] ?? chain}`
+  }).join(" or ")
+}
+
+export effect function heldDeposit(pull: Pick<PullRef, "repositoryId" | "number">) {
+  const row = try first(HeldRow, sql`SELECT shared, paid_at, outcome FROM card_deposits WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number}`)
+  const paidAt = row?.paid_at ?? null
+  const decided = row?.outcome ?? null
+  const paid: DepositPaid = paidAt === null ? "NotPaid" : decided === null ? "PaidWaiting" : decided === "kept_due" || decided === "kept" ? "PaidKept" : "PaidDecided"
+  return { paid, paidAt, shared: row?.shared === 1, asked: row !== undefined } satisfies HeldDeposit
+}
+
+export function depositWaits(repository: Statement, pull: Statement) {
+  return sql`EXISTS (SELECT 1 FROM card_deposits d WHERE d.repository_id = ${repository} AND d.pull_number = ${pull} AND d.paid_at IS NOT NULL AND d.outcome IS NULL)`
+}
+
+export function depositKept(repository: Statement, pull: Statement) {
+  return sql`EXISTS (SELECT 1 FROM card_deposits d WHERE d.repository_id = ${repository} AND d.pull_number = ${pull} AND d.outcome IN ('kept_due', 'kept'))`
+}
+
+export effect function endReopened(pull: Pick<PullRef, "repositoryId" | "number">) {
+  try (try D1).run(sql`UPDATE card_rejections SET outcome = 'unclear' WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND outcome = 'reopened'
+    AND ${depositWaits(sql`card_rejections.repository_id`, sql`card_rejections.pull_number`)}`)
+}

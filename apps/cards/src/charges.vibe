@@ -32,7 +32,7 @@ schema Counted { readonly n: number }
 schema SendRow { readonly customer_ref: string; readonly method_ref: string }
 schema FirstSend { readonly first_sent_at: string | null; readonly closed_at: string | null }
 export schema StoredMark = "pending" | "confirmed" | "waived" | "reopened" | "landed" | "unclear" | "expired"
-schema RefundRow { readonly repository_id: number; readonly pull_number: number; readonly payment_ref: string; readonly state: StoredCharge; readonly refund_failed_at: string | null; readonly outcome: StoredMark | null; readonly inquired: number; readonly requested: number }
+schema RefundRow { readonly repository_id: number; readonly pull_number: number; readonly payment_ref: string; readonly state: StoredCharge; readonly refund_failed_at: string | null; readonly outcome: StoredMark | null; readonly inquired: number; readonly requested: number; readonly deposit_kept: number }
 
 export const chargeStates: Readonly<Record<StoredCharge, ChargeState>> = { recorded: "Recorded", sending: "Sending", paid: "Paid", failed: "Failed", refunded: "Refunded", disputed: "Disputed" }
 export const marks: Readonly<Record<StoredMark, RejectionMark>> = { pending: "Pending", confirmed: "Confirmed", waived: "Waived", reopened: "Reopened", landed: "Landed", unclear: "Unclear", expired: "Expired" }
@@ -73,11 +73,15 @@ function among(settings: typeof CardSettings.Service, column: Statement) {
   return allows(settings, 0) ? sql`1 = 1` : sql`1 = 0`
 }
 
+export const depositPaid = sql`EXISTS (SELECT 1 FROM card_deposits d WHERE d.repository_id = r.repository_id AND d.pull_number = r.pull_number AND d.paid_at IS NOT NULL)`
+const depositKept = sql`EXISTS (SELECT 1 FROM card_deposits d WHERE d.repository_id = c.repository_id AND d.pull_number = c.pull_number AND d.outcome IN ('kept_due', 'kept'))`
+
 effect function mayBeCharged() {
   const settings = try CardSettings
   const oldest = try isoAt(((try nowSeconds()) - confirmationSeconds) * 1000)
   return sql`r.outcome = 'confirmed' AND r.confirmed_at <= ${try isoNow()} AND r.confirmed_at > ${oldest} AND ${among(settings, sql`r.repository_id`)}
-      AND NOT EXISTS (SELECT 1 FROM card_trusted t WHERE t.repository_id = r.repository_id AND t.github_id = r.author_id)`
+      AND NOT EXISTS (SELECT 1 FROM card_trusted t WHERE t.repository_id = r.repository_id AND t.github_id = r.author_id)
+      AND NOT ${depositPaid}`
 }
 
 export function testMoney(mode: PaidMode) {
@@ -316,16 +320,16 @@ effect function refundTroubles(mode: PaidMode) {
 export effect function refundCharges() {
   const { paid: mode } = try CardSettings
   if (mode === undefined) return
-  const due = try rows(RefundRow, sql`SELECT c.repository_id, c.pull_number, c.payment_ref, c.state, c.refund_failed_at, r.outcome, (c.inquired_at IS NOT NULL) AS inquired, (q.github_id IS NOT NULL) AS requested FROM card_charges c
+  const due = try rows(RefundRow, sql`SELECT c.repository_id, c.pull_number, c.payment_ref, c.state, c.refund_failed_at, r.outcome, (c.inquired_at IS NOT NULL) AS inquired, (q.github_id IS NOT NULL) AS requested, ${depositKept} AS deposit_kept FROM card_charges c
     LEFT JOIN card_rejections r ON r.repository_id = c.repository_id AND r.pull_number = c.pull_number
     LEFT JOIN card_refunds q ON q.github_id = c.github_id AND q.mode = c.mode AND q.repository_id = c.repository_id AND q.pull_number = c.pull_number
-    WHERE c.state = 'paid' AND c.payment_ref IS NOT NULL AND c.refund_failed_at IS NULL AND c.mode = ${mode} AND (r.outcome <> 'confirmed' OR c.inquired_at IS NOT NULL OR q.github_id IS NOT NULL)
+    WHERE c.state = 'paid' AND c.payment_ref IS NOT NULL AND c.refund_failed_at IS NULL AND c.mode = ${mode} AND (r.outcome <> 'confirmed' OR c.inquired_at IS NOT NULL OR q.github_id IS NOT NULL OR ${depositKept})
     ORDER BY c.updated_at, c.repository_id, c.pull_number LIMIT ${claimsPerRun}`)
   let waiting = 0
   let inARow = 0
   for (const row of due) {
     if (inARow >= refundPatience) break
-    if (!refundsNow(chargeStates[row.state], row.refund_failed_at !== null, row.outcome !== null && goesBack(marks[row.outcome]), row.inquired === 1, row.requested === 1)) continue
+    if (!refundsNow(chargeStates[row.state], row.refund_failed_at !== null, row.deposit_kept === 1 || row.outcome !== null && goesBack(marks[row.outcome]), row.inquired === 1, row.requested === 1)) continue
     const pull: Payer = { repositoryId: row.repository_id, pullNumber: row.pull_number }
     const at = try isoNow()
     try (try D1).run(sql`UPDATE card_charges SET updated_at = ${at}, refund_due_at = coalesce(refund_due_at, ${at}) WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND state = 'paid'`)

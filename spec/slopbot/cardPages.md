@@ -130,7 +130,7 @@ pure def lawOnlyASavedCardIsReplaced(facts: CardPageFacts): bool =
 The section names the card's state and the day it was saved. The service keeps
 no card number, so none is shown. It lists each charge with its pull request,
 offers the refund while the service says one is due, and lists the pull
-requests still in their notice, each with the price its ask stored.
+requests still in their notice whose [deposit](./cardDeposits.md) was never paid, each with the price its ask stored.
 Removing a card needs a second press, and the
 warning says that removing one after a rejection and before its charge stops
 the account from using cards with Slopbot until the rejection is withdrawn or
@@ -152,7 +152,8 @@ minutes. A repository that does not exist, one GitHub does not show and one the
 member may not write to all get the same answer. The page lists the latest 50 pull requests
 that were asked, with what became of them and, during a notice, the price the ask
 stored. A waive is recorded at once, so
-nothing more can be charged and a charge already made is refunded, and then
+nothing more can be charged and a charge already made is refunded. One whose
+deposit was already kept is refused, because nothing can bring it back. Then
 Slopbot is asked to say so on the pull request. When Slopbot cannot be reached
 the waive still stands and the page says that the comment waits. Trusting an
 account by its login puts its permanent ID on the list at once, with the login

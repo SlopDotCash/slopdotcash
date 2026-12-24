@@ -1,5 +1,6 @@
-// spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"; spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else"; spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week"
+// spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"; spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else"; spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week"; spec/slopbot/cardDeposits.md, "A paid deposit stands in for a card on its own pull request only"; spec/slopbot/cardDeposits.md, "A deposit is kept only after a seven-day notice of its own"
 import { isoAt } from "@repo/platform/clock"
+import { D1 } from "@repo/platform/d1"
 import { GitHubApp } from "@repo/platform/github/app"
 import { Registry, Restrictions } from "@repo/ports/backend"
 import {
@@ -34,6 +35,7 @@ import {
 } from "../../gen/slopbot__cardGate.effect.vibe"
 import { termsCents } from "../../gen/cards__charges.effect.vibe"
 import { cardWasSaved, recordEntry, tellsShare } from "../../gen/cards__shares.effect.vibe"
+import { covers, holds, noticeStands } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { reopenItem, requestClose } from "../closeAttempt/github.vibe"
 import { type CommentHistory, findMarkedComment, postLabels, removeGateOnlyLabel, writeMarkedComment } from "../fee/gate.vibe"
@@ -44,6 +46,7 @@ import { type CardJob, type ReviewJob, cardJob, send } from "../jobs/job.vibe"
 import { ReviewBusy } from "../jobs/retry.vibe"
 import { gateOnlyRepository } from "../marketplace/store.vibe"
 import { observe } from "../scope/facts.vibe"
+import { type HeldDeposit, endReopened, heldDeposit } from "./depositRead.vibe"
 import { refreshEarning } from "./earnings.vibe"
 import { CardPullRead, type CloseRead, type Landing, accountByLogin, authorFacts, commentHistory, landedElsewhere, readCardPull, readClose, waivedInWriting, writerFact } from "./github.vibe"
 import { currentCardMode, servesRepository } from "./mode.vibe"
@@ -83,7 +86,8 @@ import {
   undecidedElsewhere,
   waiveRejection,
 } from "./store.vibe"
-import { askText, cardMarker, cardNeededLabel, cardSavedLabel, type NoticeEnd, closedText, endedNoticeText, noticeMarker, noticeText, refusedText, savedText, takenBackText, trustMarker, trustText, waivedText } from "./text.vibe"
+import { askText, cardMarker, cardNeededLabel, cardSavedLabel, type NoticeEnd, closedText, depositNoticeText, depositText, endedNoticeText, noticeMarker, noticeText, refusedText, savedText, takenBackText, trustMarker, trustText, waivedText } from "./text.vibe"
+import { depositClaim, depositInsert, offerOf, offersOn } from "./wallet.vibe"
 
 const busySeconds = 60
 
@@ -98,6 +102,7 @@ interface Session {
   readonly author: typeof CardPullRead.Type["user"] & {}
   readonly repository: typeof CardRepositoryRow.Type
   readonly authorized: boolean
+  readonly deposit: HeldDeposit
   readonly now: number
   readonly at: string
 }
@@ -141,7 +146,7 @@ effect function sessionOf(job: CardJob, mode: CardMode, repository: typeof CardR
   if (!base.private) try keepCurrentName(pull, at)
   const eligible = cardAuthorized(mode, try servesRepository(job.repositoryId, mode), repository.enabled === 1, try cardRepositoryFacts(pull, base.owner.id, base.private))
   const authorized = eligible && try coversRepository(pull)
-  return { job, mode, made: mode !== "CardRecord", appUser: Number(appUserId), history: commentHistory, pull, read, author: read.user, repository, authorized, now: Math.floor(millis / 1000), at } satisfies Session
+  return { job, mode, made: mode !== "CardRecord", appUser: Number(appUserId), history: commentHistory, pull, read, author: read.user, repository, authorized, deposit: try heldDeposit(job), now: Math.floor(millis / 1000), at } satisfies Session
 }
 
 effect function comment(session: Session, storedId: number | null, body: string) {
@@ -160,12 +165,12 @@ function historyTooLong(error: { readonly _tag: string; readonly write?: string 
   return error._tag === "FeeCommentFailed" && error.write === "comment history"
 }
 
-effect function rewriteNotice(session: Session, number: number, closedAt: string, end: NoticeEnd, amountMinor: number) {
+effect function rewriteNotice(session: Session, number: number, closedAt: string, end: NoticeEnd, amountMinor: number, deposit: HeldDeposit["paid"]) {
   const target = { pull: { ...session.pull, number }, appUser: session.appUser, history: commentHistory }
   const marker = noticeMarker(closedAt)
   effect {
     const found = try findMarkedComment(target, marker)
-    if (found !== undefined) try writeMarkedComment(target, marker, found, endedNoticeText(closedAt, end, amountMinor))
+    if (found !== undefined) try writeMarkedComment(target, marker, found, endedNoticeText(closedAt, end, amountMinor, deposit))
   } catch effect (error) => {
     if (error._tag !== "GitHubRefused" && !historyTooLong(error)) throw error
     try Effect.logWarning("slopbot card notice could not be rewritten", { repository: target.pull.repositoryId, number, failure: error._tag })
@@ -176,16 +181,16 @@ effect function freeCarded(session: Session, number: number, commentId: number |
   const pull = { ...session.pull, number }
   effect {
     try removeGateOnlyLabel(pull, cardSavedLabel)
-    try writeMarkedComment({ pull, appUser: session.appUser, history: commentHistory }, cardMarker, commentId, takenBackText())
+    try writeMarkedComment({ pull, appUser: session.appUser, history: commentHistory }, cardMarker, commentId, takenBackText((try heldDeposit(pull)).paid))
   } catch effect (error) => {
     if (error._tag !== "GitHubRefused" && !historyTooLong(error)) throw error
     try Effect.logWarning("slopbot card comment could not be rewritten", { repository: pull.repositoryId, number, failure: error._tag })
   }
 }
 
-effect function endNotice(session: Session, rejection: typeof RejectionRow.Type | undefined, end: NoticeEnd) {
+effect function endNotice(session: Session, rejection: typeof RejectionRow.Type | undefined, end: NoticeEnd, deposit = session.deposit) {
   if (!session.made || rejection === undefined || rejection.closed_at === null) return
-  try rewriteNotice(session, session.pull.number, rejection.closed_at, end, rejection.amount_minor)
+  try rewriteNotice(session, session.pull.number, rejection.closed_at, end, rejection.amount_minor, rejection.charge_state === null ? deposit.paid : "NotPaid")
 }
 
 effect function standingNow(session: Session) {
@@ -194,7 +199,7 @@ effect function standingNow(session: Session) {
 }
 
 effect function holdsCard(session: Session, authorId: number) {
-  return session.mode === "CardRecord" || (try activeHolder(authorId, session.mode))
+  return session.mode === "CardRecord" || holds(try activeHolder(authorId, session.mode), session.deposit.paid)
 }
 
 effect function askFactsOf(session: Session, rejection: typeof RejectionRow.Type | undefined) {
@@ -206,7 +211,7 @@ effect function askFactsOf(session: Session, rejection: typeof RejectionRow.Type
     openedAt: secondsOf(read.created_at),
     draft: read.draft === true,
     standing: try standingNow(session),
-    holder: try activeHolder(author.id, mode),
+    holder: holds(try activeHolder(author.id, mode), session.deposit.paid),
     undecided: try undecidedElsewhere(pull, author.id, mode, try undecidedSince(session)),
     waived: rejection?.outcome === "waived",
     reopenedByAuthor: session.job.reopened === true && session.job.senderId === author.id,
@@ -228,6 +233,10 @@ effect function reopenPull(session: Session) {
   try reopenItem({ repositoryId: session.pull.repositoryId, itemKind: "pull_request", number: session.pull.number })
 }
 
+function paidOrSaved(session: Session, amountMinor: number, shared: boolean) {
+  return covers(session.deposit.paid) ? depositText(session.deposit.shared) : savedText(amountMinor, shared)
+}
+
 effect function writeAsk(session: Session, state: StoredAsk, amountMinor: number, holder: boolean, shared: boolean) {
   if (state === "closed") {
     try closePull(session)
@@ -235,22 +244,31 @@ effect function writeAsk(session: Session, state: StoredAsk, amountMinor: number
     return try comment(session, null, refusedText(session.pull, holder))
   }
   const saved = state === "carded"
-  const id = try comment(session, null, saved ? savedText(amountMinor, shared) : askText(session.pull, amountMinor, shared))
+  const id = try comment(session, null, saved ? paidOrSaved(session, amountMinor, shared) : askText(session.pull, amountMinor, shared, try offerOf(session.pull, session.mode, "Asked")))
   try showLabel(session, saved ? cardSavedLabel : cardNeededLabel, saved ? cardNeededLabel : cardSavedLabel)
   return id
 }
 
-effect function sharesCharge(pull: PullRef, amountMinor: number) {
-  const earning = refreshEarning(pull) catch () => undefined
-  return earning !== undefined && tellsShare(earning, amountMinor)
+effect function earningNow(pull: PullRef) {
+  return refreshEarning(pull) catch () => undefined
+}
+
+effect function offeredAgain(session: Session) {
+  const { pull, mode } = session
+  if (!session.made || !(try offersOn(pull, mode, "Asked"))) return undefined
+  const claim = session.deposit.asked ? undefined : try depositClaim(pull, try earningNow(pull))
+  if (claim !== undefined) try (try D1).run(depositInsert(pull, claim))
+  return try offerOf(pull, mode, "Asked")
 }
 
 effect function firstAsk(session: Session, state: StoredAsk, facts: AskFacts) {
   const { pull, author, mode, at } = session
   const amountMinor = askCents(facts.holder, termsCents(try acceptedTerms(author.id, mode)))
-  const shareTold = session.made && state !== "closed" && (try sharesCharge(pull, amountMinor))
+  const earning = session.made && state !== "closed" ? try earningNow(pull) : undefined
+  const shareTold = earning !== undefined && tellsShare(earning, amountMinor)
+  const deposit = session.made && state === "asked" && (try offersOn(pull, mode, "Asked")) ? try depositClaim(pull, earning) : undefined
   const closeAt = !session.made ? null : state === "closed" ? at : try laterThan(session.now, cardCloseSeconds)
-  if (!(try claimAsk({ pull, author, mode, state, at, closeAt, undecidedSince: try undecidedSince(session), amountMinor, shareTold }))) {
+  if (!(try claimAsk({ pull, author, mode, state, at, closeAt, undecidedSince: try undecidedSince(session), amountMinor, shareTold, deposit }))) {
     throw new ReviewBusy({ remainingSeconds: busySeconds })
   }
   if (!session.made) return "card:recorded"
@@ -269,7 +287,7 @@ effect function cardNow(session: Session, ask: typeof AskRow.Type, reopen: boole
   effect {
     if (reopen) try reopenPull(session)
     try showLabel(session, cardSavedLabel, cardNeededLabel)
-    try comment(session, ask.comment_id, savedText(ask.amount_minor, ask.share_told === 1))
+    try comment(session, ask.comment_id, paidOrSaved(session, ask.amount_minor, ask.share_told === 1))
   } catch effect (error) => {
     try moveAsk(pull, "carded", ask.state)
     throw error
@@ -279,7 +297,7 @@ effect function cardNow(session: Session, ask: typeof AskRow.Type, reopen: boole
 
 effect function askAgain(session: Session, ask: typeof AskRow.Type) {
   if (!(try moveAsk(session.pull, "settled", "asked"))) return "card:changed"
-  try comment(session, ask.comment_id, askText(session.pull, ask.amount_minor, ask.share_told === 1))
+  try comment(session, ask.comment_id, askText(session.pull, ask.amount_minor, ask.share_told === 1, try offeredAgain(session)))
   try showLabel(session, cardNeededLabel, cardSavedLabel)
   return "card:asked"
 }
@@ -288,7 +306,7 @@ effect function askCardAgain(session: Session, ask: typeof AskRow.Type) {
   const { pull } = session
   if (!(try askAnew(pull, try laterThan(session.now, cardCloseSeconds)))) return "card:changed"
   effect {
-    try comment(session, ask.comment_id, askText(pull, ask.amount_minor, ask.share_told === 1))
+    try comment(session, ask.comment_id, askText(pull, ask.amount_minor, ask.share_told === 1, try offeredAgain(session)))
     try showLabel(session, cardNeededLabel, cardSavedLabel)
   } catch effect (error) => {
     try moveAsk(pull, "asked", "carded")
@@ -302,8 +320,9 @@ effect function takeBack(session: Session, ask: typeof AskRow.Type, waived: bool
     if (reopen) try reopenPull(session)
     if (ask.state === "carded") try removeGateOnlyLabel(session.pull, cardSavedLabel)
     try removeGateOnlyLabel(session.pull, cardNeededLabel)
-    try comment(session, ask.comment_id, waived ? waivedText(ask.amount_minor) : takenBackText())
+    try comment(session, ask.comment_id, waived ? waivedText(ask.amount_minor, session.deposit.paid) : takenBackText(session.deposit.paid))
   }
+  try endReopened(session.pull)
   try moveAsk(session.pull, ask.state, "settled")
   return "card:taken-back"
 }
@@ -316,7 +335,7 @@ effect function closeWithoutCard(session: Session, ask: typeof AskRow.Type) {
     try closeLater(pull, try laterThan(session.now, recheckSeconds))
     throw error
   }
-  try comment(session, ask.comment_id, closedText(pull, ask.amount_minor, ask.share_told === 1))
+  try comment(session, ask.comment_id, closedText(pull, ask.amount_minor, ask.share_told === 1, try offerOf(pull, session.mode, "ClosedForCard")))
   return "card:closed"
 }
 
@@ -351,9 +370,12 @@ effect function giveNotice(session: Session, close: CloseRead, amountMinor: numb
   const { pull, author } = session
   const recorded = try recordClose({ pull, authorId: author.id, closedById: null, closedAt: close.closedAt, dueAt: try laterThan(session.now, recheckSeconds), mark: "pending" })
   if (!recorded) return "card:already-decided"
+  const held = try heldDeposit(pull)
+  const deposited = covers(held.paid)
   if (session.made) {
-    const chargedOn = try isoAt(noticeEnd(session.now) * 1000)
-    const written = Effect.as(writeMarkedComment(session, noticeMarker(close.closedAt), null, noticeText(close.closedAt, chargedOn, amountMinor)), true) catch effect (error) => {
+    const endsOn = try isoAt(noticeEnd(session.now, deposited) * 1000)
+    const text = deposited ? depositNoticeText(close.closedAt, endsOn, held.shared) : noticeText(close.closedAt, endsOn, amountMinor)
+    const written = Effect.as(writeMarkedComment(session, noticeMarker(close.closedAt), null, text), true) catch effect (error) => {
       if (historyTooLong(error)) return false
       throw error
     }
@@ -363,7 +385,7 @@ effect function giveNotice(session: Session, close: CloseRead, amountMinor: numb
     }
   }
   const after = Math.ceil((try Clock.currentTimeMillis) / 1000)
-  try noticeGiven(pull, close.closedAt, close.closerId, try isoAt(noticeEnd(after) * 1000))
+  try noticeGiven(pull, close.closedAt, close.closerId, try isoAt(noticeEnd(after, deposited) * 1000))
   return "card:notice"
 }
 
@@ -389,6 +411,7 @@ effect function onClosed(session: Session, ask: typeof AskRow.Type | undefined, 
     case "ReopenFree":
       return try takeBack(session, ask, facts.waived, true)
     case "SettleOnly":
+      try endReopened(pull)
       try moveAsk(pull, ask.state, "settled")
       return "card:settled"
     case "RecordLate":
@@ -406,7 +429,7 @@ effect function onClosed(session: Session, ask: typeof AskRow.Type | undefined, 
     case "GiveNotice":
       return try giveNotice(session, close, ask.amount_minor)
     case "KeepClosed":
-      if (try moveAsk(pull, "asked", "closed")) try comment(session, ask.comment_id, closedText(pull, ask.amount_minor, ask.share_told === 1))
+      if (try moveAsk(pull, "asked", "closed")) try comment(session, ask.comment_id, closedText(pull, ask.amount_minor, ask.share_told === 1, try offerOf(pull, session.mode, "ClosedForCard")))
       return "card:closed"
     case "LeaveClosed":
       return "card:closed"
@@ -419,8 +442,9 @@ function dueOf(job: CardJob, rejection: typeof RejectionRow.Type) {
   return job.heldUntil !== undefined && job.heldUntil === rejection.due_at ? job.dueAt ?? null : rejection.due_at
 }
 
-function noticeOf(job: CardJob, rejection: typeof RejectionRow.Type, askedAt: number) {
-  return { askedAt, noticed: rejection.closed_by_id !== null, closedAt: secondsOf(rejection.closed_at), noticeEnds: secondsOf(dueOf(job, rejection)), confirmed: rejection.outcome === "confirmed" }
+function noticeOf(job: CardJob, rejection: typeof RejectionRow.Type, askedAt: number, deposit: HeldDeposit) {
+  const stands = !covers(deposit.paid) || noticeStands(secondsOf(deposit.paidAt), secondsOf(dueOf(job, rejection)))
+  return { askedAt, noticed: rejection.closed_by_id !== null && stands, closedAt: secondsOf(rejection.closed_at), noticeEnds: secondsOf(dueOf(job, rejection)), confirmed: rejection.outcome === "confirmed" }
 }
 
 effect function recheckedStep(session: Session, rejection: typeof RejectionRow.Type, askedAt: number, close: CloseRead | undefined) {
@@ -429,7 +453,7 @@ effect function recheckedStep(session: Session, rejection: typeof RejectionRow.T
   const sameAuthor = author.id === rejection.author_id
   const standing: Standing = open || !sameAuthor ? "StandingUnknown" : try standingNow(session)
   const closed = close === undefined ? undefined : try closeFactsOf(session, close, !sameAuthor, standing)
-  const notice = noticeOf(session.job, rejection, askedAt)
+  const notice = noticeOf(session.job, rejection, askedAt, session.deposit)
   const seen: RecheckFacts = {
     readable: open || read.merged || close !== undefined,
     authorized: session.authorized,
@@ -472,7 +496,7 @@ effect function recheck(session: Session, rejection: typeof RejectionRow.Type, a
       return try giveNotice(session, close, rejection.amount_minor)
     case "ConfirmRejection":
       if (rejection.closed_at === null || rejection.due_at === null) return "card:waiting"
-      return (try confirmRejection(pull, rejection.closed_at, rejection.due_at, session.at, try afterThisLook(rejection, session.now))) ? "card:confirmed" : "card:changed"
+      return (try confirmRejection(pull, rejection.closed_at, rejection.due_at, session.at, try afterThisLook(rejection, session.now), dueOf(session.job, rejection) ?? rejection.due_at)) ? "card:confirmed" : "card:changed"
     case "EndWaived":
       try waivePull(session)
       return "card:waived"
@@ -500,9 +524,10 @@ effect function unreadable(job: CardJob, ask: AskView, mode: CardMode, rejection
     if (due !== undefined) try nextLook(job, due, now, "FactUnknown")
     return "card:pull-absent"
   }
+  const deposit = try heldDeposit(job)
   const step = recheckStep(
-    noticeOf(job, rejection, ask.askedAt),
-    { readable: false, authorized: false, sameAuthor: false, standing: "StandingUnknown", waived: "FactUnknown", open: false, merged: false, closer: "CloserUnknown", landed: "FactUnknown", tooLong: false, closedAt: 0, holder: mode === "CardRecord" || (try activeHolder(rejection.author_id, mode)), now },
+    noticeOf(job, rejection, ask.askedAt, deposit),
+    { readable: false, authorized: false, sameAuthor: false, standing: "StandingUnknown", waived: "FactUnknown", open: false, merged: false, closer: "CloserUnknown", landed: "FactUnknown", tooLong: false, closedAt: 0, holder: mode === "CardRecord" || holds(try activeHolder(rejection.author_id, mode), deposit.paid), now },
   )
   if (step === "EndUnclear" || step === "EndExpired") try endRejection(job, ended[step])
   else try waitForNextLook(job, rejection, now)
@@ -527,9 +552,13 @@ effect function settledClaim(session: Session, ask: typeof AskRow.Type | undefin
   return try askRow(session.pull)
 }
 
+function depositPaidBy(deposit: HeldDeposit, at: string) {
+  return deposit.paidAt !== null && secondsOf(deposit.paidAt) <= secondsOf(at)
+}
+
 effect function mergedPull(session: Session, ask: typeof AskRow.Type | undefined, rejection: typeof RejectionRow.Type | undefined) {
   const mergedAt = session.read.merged_at ?? session.at
-  const saved = ask !== undefined && cardWasSaved(askViewOf(ask).state, rejection !== undefined && rejection.closed_at !== null, try hadCardAt(ask.author_id, ask.mode, mergedAt))
+  const saved = ask !== undefined && cardWasSaved(askViewOf(ask).state, rejection !== undefined && rejection.closed_at !== null, depositPaidBy(session.deposit, mergedAt) || (try hadCardAt(ask.author_id, ask.mode, mergedAt)))
   try landedByMerge(session.pull, recordEntry("Landed", saved) === "CountsAsMerged" ? mergedAt : null)
   if (rejection !== undefined && rejection.outcome !== "waived" && rejection.outcome !== "landed") try endNotice(session, rejection, "landed")
   if (ask !== undefined) try moveAsk(session.pull, ask.state, "settled")
@@ -550,7 +579,7 @@ effect function lookForWaive(session: Session, rejection: typeof RejectionRow.Ty
 }
 
 effect function endedByReopening(session: Session, rejection: typeof RejectionRow.Type | undefined) {
-  if (rejection === undefined || session.read.state !== "open" || rejection.charge_state === null || !personEnds(marks[rejection.outcome], chargeHeld(rejection))) return false
+  if (rejection === undefined || session.read.state !== "open" || rejection.charge_state === null && !covers(session.deposit.paid) || !personEnds(marks[rejection.outcome], chargeHeld(rejection))) return false
   if (!(try endRejection(session.pull, "reopened"))) return false
   try endNotice(session, rejection, "reopened")
   return true
@@ -575,6 +604,7 @@ effect function checked(job: CardJob, mode: CardMode, repository: typeof CardRep
   if (stored !== undefined && !belongsTo(mode, askViewOf(stored))) return "card:other-mode"
   const ask = try settledClaim(session, stored)
   if (session.read.merged) return try mergedPull(session, ask, rejection)
+  if (session.deposit.paid === "PaidKept") return "card:deposit-kept"
   if (rejection !== undefined && rejection.charged_at === null && mayConfirm(marks[rejection.outcome])) {
     const outcome = try recheck(session, rejection, askViewOf(stored).askedAt)
     if (outcome !== "card:reopened") return outcome
@@ -594,7 +624,7 @@ effect function trusted(session: Session) {
   if (account === undefined) return "card:no-such-account"
   const [notices, carded] = try.all [noticesOf(pull.repositoryId, account.id), cardedAsksOf(pull.repositoryId, account.id)]
   try trustAccount(pull.repositoryId, account, job.senderId, session.at)
-  if (session.made) for (const notice of notices) try rewriteNotice(session, notice.pull_number, notice.closed_at, "unclear", notice.amount_minor)
+  if (session.made) for (const notice of notices) try rewriteNotice(session, notice.pull_number, notice.closed_at, "unclear", notice.amount_minor, (try heldDeposit({ repositoryId: pull.repositoryId, number: notice.pull_number })).paid)
   if (session.made) for (const ask of carded) try freeCarded(session, ask.pull_number, ask.comment_id)
   if (session.made) try writeMarkedComment(session, trustMarker(job.commentId), null, trustText(job.commentId, account.login))
   for (const number of try standingAsksOf(pull.repositoryId, account.id)) {
@@ -607,10 +637,12 @@ effect function waivePull(session: Session) {
   const { pull, author } = session
   const [ask, rejection] = try.all [askRow(pull), rejectionRow(pull)]
   try waiveRejection(pull, author.id)
-  try endNotice(session, rejection, "waived")
+  const deposit = try heldDeposit(pull)
+  const charged = rejection !== undefined && rejection.charge_state !== null
+  try endNotice(session, rejection, "waived", deposit)
   if (session.made && ask !== undefined && ask.comment_id !== null && (ask.state === "settled" || ask.state === "carded")) {
     try removeGateOnlyLabel(pull, cardSavedLabel)
-    try comment(session, ask.comment_id, waivedText(ask.amount_minor))
+    try comment(session, ask.comment_id, waivedText(ask.amount_minor, charged ? "NotPaid" : deposit.paid))
   }
   return ask?.state
 }

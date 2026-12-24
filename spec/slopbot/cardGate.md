@@ -21,6 +21,11 @@ contributor's card is saved, inside the limits every review has.
 Operator decision, 24 December 2026: a rejection costs $5, up from $2, and a
 project that opted in gets a [share](../cards/shares.md) of it.
 
+Operator decision, 24 December 2026: a refundable
+[deposit](./cardDeposits.md) may stand in for the card on one pull request.
+Below, a card counts as saved for a pull request, and its author as holding one
+there, while its deposit is paid and undecided. Its notice lasts seven days.
+
 `CARD_MODE` is `off`, `record`, `test`, `live` or `paused`, and any other value is off.
 When it is off Slopbot reads and writes none of these tables and queues no
 card job. In record mode it notes what it would ask and what it would confirm,
@@ -133,6 +138,7 @@ type OpenStep = LeaveOpen | RecordAsk | AskForCard | NoteSavedCard | RefuseOverL
 pure val daySeconds = 86400
 pure val cardCloseSeconds = 86400
 pure val noticeSeconds = 259200
+pure val depositNoticeSeconds = 604800
 pure val undecidedSeconds = 2592000
 pure val recheckSeconds = 3600
 pure val claimSeconds = 600
@@ -297,7 +303,8 @@ the rejection is kept pending with no closer and read again later. Slopbot
 closes nothing whose card is saved, so a carded pull request closed by Slopbot
 is an interrupted reopen, and is reopened. The
 notice is one comment naming the day of the charge, at least three days after
-the comment. A pull request nobody saved a card for owes nothing.
+the comment, or seven when a deposit is held. A pull request nobody saved a
+card for or paid a deposit for owes nothing.
 
 ```quint
 type Closer = CloserUnknown | CloserSlopbot | CloserBot | CloserAuthor | CloserMaintainer | CloserOther
@@ -417,7 +424,7 @@ pure def recheckStep(rejection: Rejection, seen: RecheckFacts): RecheckStep =
   else if (not(rejection.noticed) or seen.closedAt != rejection.closedAt) RestartNotice
   else if (seen.now < rejection.noticeEnds or seen.standing == StandingUnknown or seen.waived == FactUnknown) LookAgain
   else ConfirmRejection
-pure def noticeEnd(now: int): int = now + noticeSeconds
+pure def noticeEnd(now: int, deposit: bool): int = now + (if (deposit) depositNoticeSeconds else noticeSeconds)
 pure def nextRecheck(closedAt: int, noticed: bool, now: int): int =
   val from = if (noticed) closedAt + noticeSeconds else closedAt
   val waited = if (now > from) now - from else 0
