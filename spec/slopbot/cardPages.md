@@ -8,6 +8,10 @@ The site holds no payment key. It reaches the [card service](../cards/charges.md
 through the service binding `SLOP_CARDS`, and Slopbot through the binding it
 already had.
 
+`/slopbot` offers the gate to maintainers. Its button opens `/slopbot/setup`. It
+says what a contributor is asked and may pay, that Rowoon Inc. provides the card
+service, and links the terms.
+
 `/slopbot/terms` holds the terms a contributor accepts. It names Rowoon Inc. as
 the provider, under license from Slop Cash, and shows the version that is
 recorded with a consent. It says what is charged and when nothing is, the

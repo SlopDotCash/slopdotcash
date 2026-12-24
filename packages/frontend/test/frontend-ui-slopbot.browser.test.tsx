@@ -1,13 +1,14 @@
-// spec/backend/slopbotEarlyAccess.md, "Story: Ask for Slopbot early access"
+// spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { accessible, at, named, shown, site } from "./support/ui/browser.ts";
 
-const maintainer = { id: 2301, login: "octo-sam" } as const;
+const pictures = import.meta.env.VITE_CARD_PICTURES as string | undefined;
 
-beforeEach(async () => {
-  await site.start();
-  await site.user(maintainer.id, maintainer.login);
-});
+async function picture(name: string) {
+  if (pictures) await site.picture(`${pictures}/${name}.png`);
+}
+
+beforeEach(() => site.start());
 
 afterEach(async () => {
   expect(await site.diagnostics()).toEqual({ console: [], failed: [] });
@@ -15,32 +16,29 @@ afterEach(async () => {
 
 afterAll(() => site.stop());
 
-describe("Ask for Slopbot early access", () => {
-  // spec/backend/slopbotEarlyAccess.md, "A signed-in member joins once per public repository, and joining turns nothing on"; spec/frontend/composition.md, "Sign-in keeps only a safe same-origin return destination"
-  it("a signed-out maintainer names a repository, signs in and joins with the arrival source", async () => {
-    await site.repository({ id: 7401, owner: maintainer.login, name: "tool", fork: false, archived: false, license: "MIT", files: {} });
-    await site.github(maintainer.login);
+describe("Offer Slopbot to a maintainer", () => {
+  // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
+  it("names the price and the provider, links the terms, and opens setup", async () => {
+    const main = named("main");
+    const add = named("link", "Add Slopbot to your repo", { within: main });
     await site.open("/slopbot?src=x-slopbot");
     await shown(named("heading", "Keep junk pull requests out of your repo", { level: 1 })).toMatchObject({ visible: true });
+    await shown({ text: "Merge it and they pay nothing. Reject it and they pay $2." }).toMatchObject({ visible: true });
+    await shown({ text: "Rowoon Inc. provides the card service under license from Slop Cash" }).toMatchObject({ visible: true });
+    expect(await site.read({ text: "early access" })).toMatchObject({ visible: false });
     await accessible();
+    await picture("slopbot");
+    await site.view(320, 800, true);
+    await accessible();
+    await picture("slopbot-320");
+    await site.view(1280, 900, true);
 
-    const repo = named("textbox", "Your GitHub repo");
-    const join = named("button", "Join early access");
-    await site.fill(repo, "not a repo");
-    await site.click(join);
-    await shown({ text: "Enter the repository as owner/name or paste its GitHub link." }).toMatchObject({ visible: true });
-
-    await site.fill(repo, `https://github.com/${maintainer.login}/tool`);
-    await site.click(join);
-    await shown(named("heading", "Log in", { level: 1 })).toMatchObject({ visible: true });
-    await site.click(named("button", "Continue with GitHub"));
-    await at(`/slopbot?repo=${encodeURIComponent(`${maintainer.login}/tool`)}`);
-    await shown(named("button", maintainer.login, { exact: false })).toMatchObject({ visible: true });
-    await site.click(join);
-    await shown({ text: `${maintainer.login}/tool is on the list. We'll let you know when it's ready.` }).toMatchObject({ visible: true });
-
-    expect(await site.sql("SELECT github_id, full_name, owns_repo, source FROM slopbot_early_access")).toEqual([
-      { github_id: String(maintainer.id), full_name: `${maintainer.login}/tool`, owns_repo: 1, source: "x-slopbot" },
-    ]);
+    await site.click(named("link", "card terms", { within: main, exact: true }));
+    await at("/slopbot/terms");
+    await site.open("/slopbot");
+    await site.click(add);
+    await at("/slopbot/setup");
+    await shown(named("heading", "Set up cards for new contributors", { level: 1 })).toMatchObject({ visible: true });
+    await shown({ text: "Sign in with GitHub to set up a repository." }).toMatchObject({ visible: true });
   });
 });
