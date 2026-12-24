@@ -152,6 +152,7 @@ export function fenceOf(line: string): Fence | null {
     //@ decreases line.length - k
     const code = line.charCodeAt(k);
     if (isLineTerminator(code)) return null;
+    if (marker === 96 && code === 96) return null;
     if (!isTrimSpace(code)) bare = false;
     k = k + 1;
   }
