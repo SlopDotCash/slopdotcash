@@ -11,6 +11,8 @@ export interface CaseSummary {
   readonly award: string | null;
 }
 
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 const failureLabels: Readonly<Record<string, string>> = {
   "pvr-disabled": "GitHub private reporting is off. Not sent.",
   "app-not-installed": "Slop app not installed. Report on GitHub.",
@@ -39,19 +41,20 @@ export function utc(value: string | null): string {
 }
 
 function terminal(submission: SubmissionView): boolean {
-  return terminalFailureCodes.includes(submission.failureCode ?? "");
+  return terminalFailureCodes.includes(recordedWord(submission.failureCode ?? ""));
 }
 
 /** @throws {never} */
 export function sendable(submission: SubmissionView): boolean {
-  return submission.state === "draft" || (submission.state === "failed" && !terminal(submission) && submission.advisory === null);
+  const state = recordedWord(submission.state);
+  return state === "draft" || (state === "failed" && !terminal(submission) && submission.advisory === null);
 }
 
 /** @throws {RangeError} */
 export function githubSubmissionStatus(submission: SubmissionView, nowMs: number): string {
-  switch (submission.state) {
+  switch (recordedWord(submission.state)) {
     case "draft":
-      return submission.retryAllowed ? "Not sent · resend" : submission.origin === "direct" ? "Ready to verify" : "Not sent";
+      return submission.retryAllowed ? "Not sent · resend" : recordedWord(submission.origin) === "direct" ? "Ready to verify" : "Not sent";
     case "submitting":
       return "Sending";
     case "uncertain":
@@ -63,7 +66,7 @@ export function githubSubmissionStatus(submission: SubmissionView, nowMs: number
     case "receipt-verified":
       return `GitHub receipt · ${utc(submission.githubCreatedAt)}.`;
     case "failed":
-      return failureLabels[submission.failureCode ?? ""] ?? "GitHub did not accept the report.";
+      return failureLabels[recordedWord(submission.failureCode ?? "")] ?? "GitHub did not accept the report.";
     case "abandoned":
       return "Expired";
     default:
@@ -75,17 +78,18 @@ export function githubSubmissionStatus(submission: SubmissionView, nowMs: number
 export function submissionStatus(submission: SubmissionView, nowMs: number): string {
   const intake = submission.intake;
   if (intake === null) return githubSubmissionStatus(submission, nowMs);
-  if (intake.canForward && intake.routingState === "pending") return "Cleared · notifying owner";
+  if (intake.canForward && recordedWord(intake.routingState) === "pending") return "Cleared · notifying owner";
   if (intake.canForward && intake.reviewedAt !== null) return "Cleared · no award yet";
-  return screeningLabels[intake.state] ?? screeningLabels.unavailable;
+  return screeningLabels[recordedWord(intake.state)] ?? screeningLabels.unavailable;
 }
 
 /** @throws {never} */
 export function reportNeedsAction(submission: SubmissionView): boolean {
-  if (["submitting", "submitted", "uncertain"].includes(submission.state) || (submission.state === "failed" && !terminal(submission) && submission.advisory === null)) return true;
+  const state = recordedWord(submission.state);
+  if (["submitting", "submitted", "uncertain"].includes(state) || (state === "failed" && !terminal(submission) && submission.advisory === null)) return true;
   const intake = submission.intake;
-  if (intake === null) return !["receipt-verified", "abandoned"].includes(submission.state);
-  return intake.canRetryScreening || (["needs-information", "spam", "unavailable"].includes(intake.state) && (intake.canReview || intake.canRevise));
+  if (intake === null) return !["receipt-verified", "abandoned"].includes(state);
+  return intake.canRetryScreening || (["needs-information", "spam", "unavailable"].includes(recordedWord(intake.state)) && (intake.canReview || intake.canRevise));
 }
 
 /** @throws {never} */
@@ -103,12 +107,12 @@ const linkFallbackFailures: ReadonlyArray<string> = ["not-private-report", "unve
 
 /** @throws {never} */
 export function needsLinkFallback(submissions: ReadonlyArray<SubmissionView>): boolean {
-  return submissions.some((entry) => entry.state === "failed" && linkFallbackFailures.includes(entry.failureCode ?? ""));
+  return submissions.some((entry) => recordedWord(entry.state) === "failed" && linkFallbackFailures.includes(recordedWord(entry.failureCode ?? "")));
 }
 
 /** @throws {never} */
 export function shownSubmissions(submissions: ReadonlyArray<SubmissionView>, focusId: string | null): ReadonlyArray<SubmissionView> {
-  return submissions.filter((entry) => entry.state !== "abandoned" || entry.id === focusId);
+  return submissions.filter((entry) => recordedWord(entry.state) !== "abandoned" || entry.id === focusId);
 }
 
 /** @throws {never} */
