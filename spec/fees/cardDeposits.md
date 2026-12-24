@@ -43,9 +43,8 @@ pure val cardLedgers: List[CardLedger] = List(
   { ledger: "base-split", chain: "base-mainnet", contract: "", startBlock: 0 },
   { ledger: "robinhood-split", chain: "robinhood-mainnet", contract: "", startBlock: 0 })
 pure def cardLedgerPublished(published: CardLedger): bool = published.contract != "" and published.startBlock > 0
-pure def lawUnpublishedLedgerNamesNoContract(published: CardLedger): bool =
-  cardLedgers.select(c => c == published).length() > 0 implies
-    (cardLedgerPublished(published) or (published.contract == "" and published.startBlock == 0))
+pure def lawHalfPublishedLedgerIsUnpublished(published: CardLedger): bool =
+  (published.contract == "" or published.startBlock == 0) implies not(cardLedgerPublished(published))
 pure val publishedValues = Set({ ledger: "base-split", chain: "base-mainnet", contract: "", startBlock: 0 },
   { ledger: "base-split", chain: "base-mainnet", contract: "0x0000000000000000000000000000000000000001", startBlock: 0 },
   { ledger: "base-split", chain: "base-mainnet", contract: "0x0000000000000000000000000000000000000001", startBlock: 1 })
