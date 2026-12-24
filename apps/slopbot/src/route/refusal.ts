@@ -54,6 +54,8 @@ function walk(value: unknown, schema: JsonSchema, path: string): string | undefi
   if (typeof value === "number") {
     if (typeof schema.minimum === "number" && value < schema.minimum) return `${at(path)} is below ${schema.minimum}`;
     if (typeof schema.maximum === "number" && value > schema.maximum) return `${at(path)} is above ${schema.maximum}`;
+    if (typeof schema.exclusiveMinimum === "number" && value <= schema.exclusiveMinimum) return `${at(path)} is at or below ${schema.exclusiveMinimum}`;
+    if (typeof schema.exclusiveMaximum === "number" && value >= schema.exclusiveMaximum) return `${at(path)} is at or above ${schema.exclusiveMaximum}`;
   }
   if (Array.isArray(value)) {
     if (typeof schema.minItems === "number" && value.length < schema.minItems) return `${at(path)} has fewer than ${schema.minItems} items`;
