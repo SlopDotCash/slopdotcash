@@ -11,7 +11,7 @@ import type { Model } from "./gen.ts";
 import type { Param, Transition } from "./gen/classify.ts";
 import { emitDafnyModule, escapeDafny } from "./gen/dafny.ts";
 import type { Json } from "./gen/types.ts";
-import { isStd, modules, readSpecs } from "./parse.ts";
+import { isStd, modules, readSpecs, targetPath } from "./parse.ts";
 import { LIB_FILE, prove, type Unit } from "./prove.ts";
 import { simulate } from "./simulate.ts";
 import { generated, typecheckAll } from "./units.ts";
@@ -76,8 +76,8 @@ export function copyLocalImports(
   if (!srcDir) return;
   const resolvedBound = path.resolve(specRootBound);
   for (const m of specText.matchAll(/\bimport\s+[\w.*]+(?:\s+as\s+\w+)?\s+from\s+"([^"]+)"/g)) {
-    const target = m[1];
-    if (isStd(target) || target.startsWith("std/")) continue;
+    const target = targetPath(m[1]);
+    if (!target || target.includes("\0") || isStd(target) || target.startsWith("std/")) continue;
     const candidates = target.endsWith(".md") ? [target] : [`${target}.md`, `${target}/index.md`];
     const matchedRel = candidates.find((rel) => {
       const candidate = path.resolve(srcDir, rel);

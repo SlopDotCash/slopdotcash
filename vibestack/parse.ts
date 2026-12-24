@@ -68,6 +68,10 @@ const PACKAGE = import.meta.dirname;
 export const isStd = (file: string) => file.startsWith("std/");
 /** Where a spec's file, or its proof file, is: in the project, or in the package for a spec from std/. */
 export const located = (root: string, file: string) => path.join(isStd(file) ? PACKAGE : root, file);
+/** The path an import or reference target names, query and fragment dropped and percent-encoding decoded; undefined when the encoding is invalid. */
+export function targetPath(target: string): string | undefined {
+  try { return decodeURIComponent(target.split(/[?#]/, 1)[0]); } catch { return undefined; }
+}
 
 /** Why a name cannot name a spec, or undefined if it can. */
 export function badSpecName(name: string): string | undefined {
@@ -504,8 +508,8 @@ export function readSpecs(root: string, texts?: Record<string, string>, ownerNam
   const roots = all.slice();
   const resolveTarget = (spec: Spec, target: string, line: number, library: boolean, allowExcluded: boolean): Spec | undefined => {
     const fail = (reason: string): never => { throw new Error(`${spec.file}:${line}: ${target}: ${reason}`); };
-    let link: string;
-    try { link = decodeURIComponent(target.split(/[?#]/, 1)[0]); } catch { return fail("invalid path encoding"); }
+    const link = targetPath(target);
+    if (link === undefined) return fail("invalid path encoding");
     if (!link || link.includes("\\") || link.includes("\0") || path.posix.isAbsolute(link) || /^[a-z][a-z0-9+.-]*:/i.test(link)) return fail(`use a relative path within ${specDir}/`);
     const scope = isStd(spec.file) ? "std" : specDir;
     const dest = path.posix.normalize(path.posix.join(path.posix.dirname(spec.file), link)).replace(/\/$/, "");

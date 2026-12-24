@@ -893,6 +893,31 @@ console.log("pyright 1.1.400");
     );
     expect(fs.readFileSync(path.join(destDir, "helper.md"), "utf8")).toBe("# Helper A\n");
   });
+
+  it("copies local imports the parser resolves through percent-encoding and query or fragment suffixes", () => {
+    const root = makeProject({
+      "spec/helper.md": "# Helper\n",
+      "spec/sub/helper.md": "# Sub Helper\n",
+    });
+    for (const [target, copied, content] of [
+      ["./%68elper", "helper.md", "# Helper\n"],
+      ["./helper%2Emd", "helper.md", "# Helper\n"],
+      ["./helper#limits", "helper.md", "# Helper\n"],
+      ["./helper?x=1", "helper.md", "# Helper\n"],
+      ["./sub%2Fhelper", "sub/helper.md", "# Sub Helper\n"],
+    ] as const) {
+      const scratch = temps.makeTempDir("vs-copy-encoded-");
+      const destDir = path.join(scratch, "spec");
+      fs.mkdirSync(destDir, { recursive: true });
+      copyLocalImports(`import helper.* from "${target}"\n`, path.join(root, "spec"), destDir, new Set(), destDir);
+      expect(fs.readFileSync(path.join(destDir, copied), "utf8")).toBe(content);
+    }
+    const scratch = temps.makeTempDir("vs-copy-encoded-");
+    const destDir = path.join(scratch, "spec");
+    fs.mkdirSync(destDir, { recursive: true });
+    copyLocalImports('import helper.* from "./%zzhelper"\n', path.join(root, "spec"), destDir, new Set(), destDir);
+    expect(fs.readdirSync(destDir)).toEqual([]);
+  });
 });
 
 describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", () => {
