@@ -383,7 +383,7 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
       const given = eq === -1 ? word.slice(2) : word.slice(2, eq);
       const matches = COPY_LONG_OPTIONS.filter((option) => option.startsWith(given));
       const name = COPY_LONG_OPTIONS.includes(given) ? given : matches.length === 1 ? matches[0] : given;
-      if (name === "target-directory" || name === "suffix" || name === "no-preserve" || (name === "sparse" && verb === "cp")) {
+      if (name === "target-directory" || name === "suffix" || name === "no-preserve") {
         const value = eq === -1 ? rest[++at] : word.slice(eq + 1);
         if (name === "target-directory") { targetDir = value; noTargetDir = false; }
         if (name === "suffix" && value !== undefined) suffix = value;

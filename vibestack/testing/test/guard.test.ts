@@ -71,8 +71,9 @@ describe("shellWrites copy and move destinations", () => {
     expect(shellWrites("cp -T -t gen draft.ts", "/repo")).toEqual(["/repo/gen/draft.ts"]);
     expect(shellWrites("cp -- -draft.ts gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts", "/repo/gen/f.ts/-draft.ts"]);
     expect(shellWrites("cd gen && cp ../draft.ts f.ts", "/repo")).toEqual(["/repo/gen/f.ts", "/repo/gen/f.ts/draft.ts"]);
-    expect(shellWrites("cp --sparse always a.ts lemmascript.json", "/repo")).toEqual(["/repo/lemmascript.json", "/repo/lemmascript.json/a.ts"]);
-    expect(shellWrites("cp --spa always a.ts lemmascript.json", "/repo")).toEqual(["/repo/lemmascript.json", "/repo/lemmascript.json/a.ts"]);
+    expect(shellWrites("cp --sparse a.ts lemmascript.json", "/repo")).toEqual(["/repo/lemmascript.json", "/repo/lemmascript.json/a.ts"]);
+    expect(shellWrites("cp --sparse always a.ts lemmascript.json", "/repo")).toEqual(["/repo/lemmascript.json/always", "/repo/lemmascript.json/a.ts"]);
+    expect(shellWrites("cp --spa always a.ts lemmascript.json", "/repo")).toEqual(["/repo/lemmascript.json/always", "/repo/lemmascript.json/a.ts"]);
     expect(shellWrites("cp --sparse=always a.ts lemmascript.json", "/repo")).toEqual(["/repo/lemmascript.json", "/repo/lemmascript.json/a.ts"]);
     expect(shellWrites("cp --parents a/b.ts gen/", "/repo")).toEqual(["/repo/gen/a/b.ts"]);
     expect(shellWrites("cp --parents -t gen a/b.ts", "/repo")).toEqual(["/repo/gen/a/b.ts"]);
