@@ -31,9 +31,11 @@ export function withoutWhitespace(text: string): string {
   return text.replace(/\s+/gu, "");
 }
 
+const gitLfsPointer = /^version https:\/\/git-lfs\.github\.com\/spec\/v1\n(?:ext-\d+-[a-z0-9][a-z0-9-]* sha256:[0-9a-f]{64}\n)*oid sha256:[0-9a-f]{64}\nsize (?:0|[1-9]\d*)\n$/u;
+
 /** @throws {never} */
 export function isGitLfsPointer(bytes: Uint8Array): boolean {
-  return new TextDecoder().decode(bytes.subarray(0, 80)).startsWith("version https://git-lfs.github.com/spec/");
+  return gitLfsPointer.test(new TextDecoder().decode(bytes));
 }
 
 function canonicalJson(value: unknown): string {

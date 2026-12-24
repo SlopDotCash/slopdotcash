@@ -1,7 +1,7 @@
 // spec/slopbot/valueEvidence.md, "A blob, tree or binary claim counts only when its git object hash matches the bytes read"
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { contentsPath, gunzipped, responseSignature } from "../src/value/proofs/encoding.ts";
+import { contentsPath, gunzipped, isGitLfsPointer, responseSignature } from "../src/value/proofs/encoding.ts";
 
 describe("slopbot proof encoding helpers", () => {
   it("percent-encodes special characters in ref and rejects lone surrogates in contentsPath", () => {
@@ -27,5 +27,17 @@ describe("slopbot proof encoding helpers", () => {
     expect(await gunzipped(emptyGz, -1)).toBeUndefined();
     expect(await gunzipped(payloadGz, 5.5)).toBeUndefined();
     expect(await gunzipped(emptyGz, Number.POSITIVE_INFINITY)).toBeUndefined();
+  });
+
+  it("recognises only a whole Git LFS pointer, not a binary with its prefix", () => {
+    const oid = "a".repeat(64);
+    const bytes = (text: string) => new TextEncoder().encode(text);
+    expect(isGitLfsPointer(bytes(`version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 12345\n`))).toBe(true);
+    expect(isGitLfsPointer(bytes(`version https://git-lfs.github.com/spec/v1\next-0-foo sha256:${oid}\noid sha256:${oid}\nsize 0\n`))).toBe(true);
+    expect(isGitLfsPointer(new Uint8Array([...bytes("version https://git-lfs.github.com/spec/anything\n"), 0, 1, 2, 255]))).toBe(false);
+    expect(isGitLfsPointer(new Uint8Array([...bytes("version https://git-lfs.github.com/spec/v1\n"), 0, 1, 2]))).toBe(false);
+    expect(isGitLfsPointer(bytes(`version https://git-lfs.github.com/spec/v2\noid sha256:${oid}\nsize 1\n`))).toBe(false);
+    expect(isGitLfsPointer(bytes("version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n"))).toBe(false);
+    expect(isGitLfsPointer(bytes(`version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\n`))).toBe(false);
   });
 });
