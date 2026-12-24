@@ -109,6 +109,8 @@ export function settingCall(target: MonthlySetting): string {
   return setMonthlyCommitmentCalldata(target.cap, target.enabled);
 }
 
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 const MONTHLY_CUTOFF_DELAY_MS = 72 * 60 * 60 * 1000;
 const cycleIdPattern = /^(\d{4})-(0[1-9]|1[0-2])$/u;
 const canonicalUintPattern = /^(0|[1-9][0-9]*)$/u;
@@ -126,8 +128,9 @@ export function vaultMonthlyCap(
   vaultDecimals: number,
   nowMs: number = Date.now(),
 ): MonthlyCap {
-  if (reward.kind !== "monthly-pool") return { kind: "refused", message: monthlyCapMessages.noAmount };
-  const network = isNetworkKey(deployment.network) ? NETWORKS[deployment.network] : undefined;
+  if (recordedWord(reward.kind) !== "monthly-pool") return { kind: "refused", message: monthlyCapMessages.noAmount };
+  const recordedNetwork = recordedWord(deployment.network);
+  const network = isNetworkKey(recordedNetwork) ? NETWORKS[recordedNetwork] : undefined;
   if (network === undefined) return { kind: "refused", message: monthlyCapMessages.asset };
   const reference = defaultAsset(network);
   const expected = reward.asset?.address ?? reference?.address;
