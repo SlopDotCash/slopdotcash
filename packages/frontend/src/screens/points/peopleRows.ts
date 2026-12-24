@@ -21,10 +21,12 @@ function objectOf(value: unknown): Readonly<Record<string, unknown>> | undefined
 export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMap<string, ReadonlyArray<string>> {
   const stewards = new Map<string, string[]>();
   for (const project of projects) {
-    const verified = objectOf(project.authority)?.state === "verified";
-    const nodeId = objectOf(objectOf(objectOf(project.steward)?.github))?.nodeId;
-    if (!verified || typeof nodeId !== "string" || typeof project.name !== "string") continue;
-    stewards.set(nodeId, [...(stewards.get(nodeId) ?? []), project.name]);
+    const state = objectOf(project.authority)?.state;
+    const verified = typeof state === "string" && state.trim().toLowerCase() === "verified";
+    const rawNodeId = objectOf(objectOf(objectOf(project.steward)?.github))?.nodeId;
+    const nodeId = typeof rawNodeId === "string" ? rawNodeId.trim() : rawNodeId;
+    if (!verified || typeof nodeId !== "string" || nodeId === "" || typeof project.name !== "string" || project.name.trim() === "") continue;
+    stewards.set(nodeId, [...(stewards.get(nodeId) ?? []), project.name.trim()]);
   }
   return stewards;
 }
