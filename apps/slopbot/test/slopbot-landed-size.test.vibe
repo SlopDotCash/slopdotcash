@@ -5,7 +5,7 @@ import type { Fetcher } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { gitText, systemGit } from "@repo/platform/git"
 import { outboundVia } from "@repo/platform/http"
-import { type ProviderAnswer, providerFake } from "@repo/platform/testing/providers"
+import { type ProviderAnswer, type ProviderCall, providerFake } from "@repo/platform/testing/providers"
 import { sizeLandedCommand } from "../src/programs/sizeLanded.vibe"
 import type { LandedChange, LandedSize } from "../src/value/landed/types.vibe"
 
@@ -134,6 +134,40 @@ it.live('A merge is read as what it added, without generated files or work an ea
         sizes: [[1, "retry", ""], [1, "sized", "large"], [2, "standard", "standard"], [4, "sized", "medium"], [5, "standard", "standard"]],
         calls: 7,
       }))
+    })
+  }
+}, 60_000)
+
+it.live('When one part cannot be read, the calls the other parts already made are still recorded with their cost (spec/slopbot/landedDaily.md, "A spending limit stops new merges, for the day and for the month")', () => effect {
+  provide NodeServices.layer, webCrypto {
+    try scoped(effect {
+      const fs = try FileSystem.FileSystem
+      const root = try fs.makeTempDirectoryScoped()
+      const fake = providerFake({ holdMs: 10 })
+      const network: Fetcher = { fetch: (sent) => fake.handler(sent as unknown as Handled) as unknown as ReturnType<Fetcher["fetch"]> }
+      const patch = "x".repeat(150_000)
+      const change = {
+        merge: { id: "PR_9", repository, number: 9, url: `https://github.com/${repository}/pull/9`, title: "Change 9", body: "", author: "someone", branch: "main", head: "a".repeat(40), merge: "b".repeat(40), parents: ["c".repeat(40)], mergedAt: "2027-01-09T00:00:00.000Z", lines: 900, commits: 1 },
+        base: "c".repeat(40), policy: "", landedLines: 900, sourceLines: 900, carried: 0, ownCommits: 1,
+        files: [1, 2, 3].map((index) => ({ path: `part${index}.ts`, status: "added or extended", additions: 300, deletions: 0, patch })),
+        commits: [], unread: 0,
+      }
+      try fs.makeDirectory(`${root}/changes`, { recursive: true })
+      try fs.writeFileString(`${root}/changes/PR_9.json`, JSON.stringify(change))
+      const firstPart = (call: ProviderCall) => call.messages.some((message) => message.content.includes('"part":"1 of 2"'))
+      const notes: ProviderAnswer = { text: JSON.stringify({ outcomes: ["It adds a feature."], nature: "New behaviour.", concerns: [] }) }
+      try Effect.try(() => fake.reply(firstPart, verdict("large"), { costMicro: 20_000 }))
+      try Effect.try(() => fake.reply(firstPart, verdict("large"), { costMicro: 20_000 }))
+      try Effect.try(() => fake.reply((call) => !firstPart(call), notes, { costMicro: 20_000 }))
+      provide ConfigProvider.layer(ConfigProvider.fromEnvRecord({ SURPLUS_API_KEY: "surplus-test-credential" })), outboundVia(network) {
+        try sizeLandedCommand(["size", `${root}/changes`, `${root}/results.jsonl`])
+      }
+      const text = try fs.readFileString(`${root}/results.jsonl`)
+      const size = try Effect.try(() => JSON.parse(text.trim()) as LandedSize)
+      try Effect.try(() => assert.deepStrictEqual(
+        { outcome: size.outcome, parts: size.parts, models: size.models.length, failures: size.failures.length, costMicroUsd: size.costMicroUsd, calls: fake.calls.length },
+        { outcome: "retry", parts: 2, models: 1, failures: 2, costMicroUsd: 60_000, calls: 3 },
+      ))
     })
   }
 }, 60_000)
