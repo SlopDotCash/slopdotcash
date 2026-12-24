@@ -33,14 +33,19 @@ const templateSourcePattern = /^skills\/project-(contributor|reviewer)-template$
 
 /** @throws {never} */
 export function isInstallClient(value: string): value is InstallClient {
+  return installClients.some((client) => client === value);
+}
+
+/** @throws {never} */
+export function installClientOf(value: string): InstallClient | undefined {
   const recorded = value.trim().toLowerCase();
-  return installClients.some((client) => client === recorded);
+  return installClients.find((client) => client === recorded);
 }
 
 /** @throws {never} */
 export function renderInstallGuide({ artifactOrigin, client, skillName, skillRepositoryPath }: GuideRequest): InstallGuide {
-  const recordedClient = client.trim().toLowerCase();
-  if (!isInstallClient(recordedClient)) return { kind: "refused", message: "client must be codex, claude-code, cursor, hermes, or manual" };
+  const recordedClient = installClientOf(client);
+  if (recordedClient === undefined) return { kind: "refused", message: "client must be codex, claude-code, cursor, hermes, or manual" };
   if (!skillPattern.test(skillName)) return { kind: "refused", message: "skill name is invalid" };
   if (skillRepositoryPath !== `skills/${skillName}` && !templateSourcePattern.test(skillRepositoryPath))
     return { kind: "refused", message: "skill source path must match its name" };
