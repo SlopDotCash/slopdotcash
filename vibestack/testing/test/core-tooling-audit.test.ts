@@ -365,6 +365,21 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
       parsePnpmWorkspacePackages("defs: &members [apps/*, libs/*]\npackages: *members\n"),
     ).toEqual(["apps/*", "libs/*"]);
     expect(
+      parsePnpmWorkspacePackages(
+        "defs: &members [\n  'modules/with\n  # label/*', apps/*\n]\npackages: *members\n",
+      ),
+    ).toEqual(["modules/with # label/*", "apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        'defs: &members [\n  "modules/with\n  # label/*", apps/*\n]\npackages: *members\n',
+      ),
+    ).toEqual(["modules/with # label/*", "apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        "defs: &members [\n  apps/*, # note\n  libs/*\n]\npackages: *members\n",
+      ),
+    ).toEqual(["apps/*", "libs/*"]);
+    expect(
       parsePnpmWorkspacePackages("defs: &one apps/*\npackages:\n  - *one\n  - libs/*\n"),
     ).toEqual(["apps/*", "libs/*"]);
     expect(parsePnpmWorkspacePackages("defs: &one apps/*\npackages: [*one, libs/*]\n")).toEqual([

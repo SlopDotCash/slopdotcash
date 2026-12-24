@@ -1140,7 +1140,9 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   let rootIndent: number | undefined;
   const anchors = new Map<string, readonly string[]>();
   let pendingAnchor: { name: string; indent: number; items: string[] } | undefined;
-  let pendingFlowAnchor: { name: string; buffer: string } | undefined;
+  let pendingFlowAnchor:
+    | { name: string; buffer: string; quote: "'" | '"' | undefined; scalarStart: boolean }
+    | undefined;
   const flushBlockItem = (): void => {
     if (blockItem === undefined) return;
     const raw = blockItem;
@@ -1165,10 +1167,17 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       !inFlow && inPackages && blockItem !== undefined && rawLine.trim() !== "" && rawIndent > blockIndent;
     const stripped: ReturnType<typeof stripYamlComment> = isContinuation
       ? stripYamlComment(rawLine, false, blockQuote, blockScalarStart)
-      : stripYamlComment(rawLine, inFlow, flowQuote, flowScalarStart);
+      : pendingFlowAnchor && !inPackages
+        ? stripYamlComment(rawLine, true, pendingFlowAnchor.quote, pendingFlowAnchor.scalarStart)
+        : stripYamlComment(rawLine, inFlow, flowQuote, flowScalarStart);
     const line = stripped.line;
     const prevFlowQuote = flowQuote;
     const prevBlockQuote = blockQuote;
+    const prevPendingFlowQuote = pendingFlowAnchor?.quote;
+    if (pendingFlowAnchor && !inPackages) {
+      pendingFlowAnchor.quote = stripped.quote;
+      pendingFlowAnchor.scalarStart = stripped.scalarStart;
+    }
     if (inFlow) {
       flowQuote = stripped.quote;
       flowScalarStart = stripped.scalarStart;
@@ -1181,7 +1190,10 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
       if (!content || content === "---" || content === "..." || content.startsWith("%")) continue;
       if (rootIndent === undefined) rootIndent = rawIndent;
       if (pendingFlowAnchor) {
-        pendingFlowAnchor.buffer = `${pendingFlowAnchor.buffer} ${content}`;
+        pendingFlowAnchor.buffer =
+          prevPendingFlowQuote === '"' && /(?:^|[^\\])(?:\\\\)*\\$/u.test(pendingFlowAnchor.buffer.trimEnd())
+            ? `${pendingFlowAnchor.buffer.trimEnd().slice(0, -1)}${content}`
+            : `${pendingFlowAnchor.buffer} ${content}`;
         const endIdx = findFlowClose(pendingFlowAnchor.buffer);
         if (endIdx >= 0) {
           anchors.set(
@@ -1244,7 +1256,12 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
             if (endIdx >= 0) {
               anchors.set(anchor, splitYamlFlowItems(rest.slice(1, endIdx), anchors));
             } else {
-              pendingFlowAnchor = { name: anchor, buffer: rest };
+              pendingFlowAnchor = {
+                name: anchor,
+                buffer: rest,
+                quote: stripped.quote,
+                scalarStart: stripped.scalarStart,
+              };
             }
           } else {
             const resolved = resolveYamlAlias(rest, anchors);
