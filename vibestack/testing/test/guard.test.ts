@@ -135,6 +135,11 @@ describe("shellWrites copy and move destinations", () => {
     // A bare export after a plain assignment exports that assigned value.
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts~");
+    // A suffix set under `export -n` is still the plain value a later bare export exports.
+    expect(shellWrites("export -n SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
+    expect(shellWrites("export -n SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts~");
+    // Without the re-export, the unexported suffix stays out of the child's environment.
+    expect(shellWrites("export -n SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts~");
   });
 
   it("counts every file a recursive copy or moved directory writes", () => {

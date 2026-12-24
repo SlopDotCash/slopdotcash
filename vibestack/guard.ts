@@ -196,7 +196,8 @@ export function segments(command: string, cwd: string): Segment[] {
         if (/^-[A-Za-z]*n[A-Za-z]*$/.test(raw) || raw === "+x") { unexport = true; continue; }
         if (raw.startsWith("-") || raw.startsWith("+")) continue;
         const assigned = /^SIMPLE_BACKUP_SUFFIX=(.*)$/.exec(raw);
-        if (assigned) { exportedBackupSuffix = unexport ? null : assigned[1] || null; if (!unexport) plainBackupSuffix = exportedBackupSuffix; }
+        // An unexported assignment still sets the plain value, so a later bare `export` re-exports it.
+        if (assigned) { plainBackupSuffix = assigned[1] || null; exportedBackupSuffix = unexport ? null : plainBackupSuffix; }
         else if (raw === "SIMPLE_BACKUP_SUFFIX" && unexport) exportedBackupSuffix = null;
         // A bare `export NAME` exports the value a plain assignment earlier in the line set.
         else if (raw === "SIMPLE_BACKUP_SUFFIX" && words[0] === "export" && plainBackupSuffix !== undefined) exportedBackupSuffix = plainBackupSuffix;
