@@ -454,7 +454,12 @@ export function hasClaimLine(body: string, review: boolean): boolean {
 
 /** @throws {never} */
 export function sameActor(left: Actor, right: Actor): boolean {
-  return left.id === right.id || left.login.toLowerCase() === right.login.toLowerCase();
+  const leftId = left.id.trim();
+  const rightId = right.id.trim();
+  if (leftId.length > 0 && leftId === rightId) return true;
+  const leftLogin = left.login.trim().toLowerCase();
+  const rightLogin = right.login.trim().toLowerCase();
+  return leftLogin.length > 0 && leftLogin === rightLogin;
 }
 
 /** @throws {never} */
