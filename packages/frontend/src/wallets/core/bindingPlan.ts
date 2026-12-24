@@ -44,8 +44,9 @@ function whole(text: string): bigint | undefined {
 
 /** @throws {never} */
 export function evmChainIdOf(network: string): bigint | undefined {
-  if (!isNetworkKey(network)) return undefined;
-  const found = NETWORKS[network];
+  const recorded = network.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+  if (!isNetworkKey(recorded)) return undefined;
+  const found = NETWORKS[recorded];
   return found.family === "evm" ? BigInt(found.chainId) : undefined;
 }
 
