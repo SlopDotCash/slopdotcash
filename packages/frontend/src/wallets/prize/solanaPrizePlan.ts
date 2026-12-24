@@ -102,7 +102,7 @@ export function reviewedStep(prepared: PrizeSolanaStep, expected: ExpectedStep):
 
 /** @throws {never} */
 export function stepKey(prepared: PrizeSolanaStep): string {
-  return `${prepared.step}:${prepared.plan.offset ?? ""}`;
+  return `${prepared.step.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-")}:${prepared.plan.offset ?? ""}`;
 }
 
 const stepRefusals: Readonly<Record<string, string>> = {
@@ -123,7 +123,8 @@ const stepRefusals: Readonly<Record<string, string>> = {
 
 /** @throws {never} */
 export function stepRefusedText(code: string, message: string): string {
-  return (Object.hasOwn(stepRefusals, code) ? stepRefusals[code] : undefined) ?? (message === "" ? "This prize step could not be prepared. Try again." : message);
+  const recorded = code.trim().toLowerCase().replaceAll(/[-\s]+/gu, "_");
+  return (Object.hasOwn(stepRefusals, recorded) ? stepRefusals[recorded] : undefined) ?? (message === "" ? "This prize step could not be prepared. Try again." : message);
 }
 
 /** @throws {never} */
