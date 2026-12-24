@@ -223,6 +223,8 @@ const categoryCap: Readonly<Record<ScoreCategory, keyof Omit<CapUsage, "month"> 
 
 const iso = (millis: number) => new Date(millis).toISOString();
 
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 /** @throws {never} */
 export function compareActors(left: Pick<GitHubActor, "id" | "login">, right: Pick<GitHubActor, "id" | "login">): number {
   return left.login.toLocaleLowerCase("en").localeCompare(right.login.toLocaleLowerCase("en"), "en") || left.login.localeCompare(right.login, "en") || left.id.localeCompare(right.id, "en");
@@ -236,7 +238,7 @@ export function cycleBounds(cycleId: string): { readonly from: number; readonly 
 }
 
 function prizeLimitsOf(project: ProjectTerms): PrizeLimits | undefined {
-  const event = project.reward.kind === "external-prize-share" ? project.reward.event : undefined;
+  const event = recordedWord(project.reward.kind) === "external-prize-share" ? (project.reward as ExternalPrizeTerms).event : undefined;
   return event === undefined ? undefined : { startsAt: Date.parse(project.rewardStartAt), deadline: Date.parse(event.deadlineAt), founder: event.founderGithubId };
 }
 
@@ -292,7 +294,7 @@ export function payoutExclusionFor(project: ProjectTerms, cycleId: string, actor
 
 /** @throws {never} */
 export function fundedMinor(basis: FundingBasis): bigint {
-  if (basis.fundingState !== "committed") return 0n;
+  if (recordedWord(basis.fundingState) !== "committed") return 0n;
   return basis.committedMinor < basis.monthlyCapMinor ? basis.committedMinor : basis.monthlyCapMinor;
 }
 
@@ -502,9 +504,9 @@ function prizeSharesOf(terms: ExternalPrizeTerms, leaders: ReadonlyArray<Weighte
 /** @throws {RangeError} */
 export function eventStandingRows(project: ProjectTerms, contributors: ReadonlyArray<EventContributor>): ReadonlyArray<EventStandingRow> {
   const prize = prizeLimitsOf(project);
-  if (project.reward.kind !== "external-prize-share" || prize === undefined) return [];
+  if (recordedWord(project.reward.kind) !== "external-prize-share" || prize === undefined) return [];
   const rows = contributors.map((contributor) => ({ ...contributor, earns: earnsFromPrize(prize, contributor.githubId) }));
-  const { shares } = prizeSharesOf(project.reward, rows.map((row) => ({ actor: { id: row.githubId, login: row.login }, weight: row.earns ? BigInt(row.points) : 0n })));
+  const { shares } = prizeSharesOf(project.reward as ExternalPrizeTerms, rows.map((row) => ({ actor: { id: row.githubId, login: row.login }, weight: row.earns ? BigInt(row.points) : 0n })));
   const totals = rows.map((row) => row.points);
   return rows.map((row, index) => ({ ...row, rank: rankAt(totals, row.points), sharePartsPerMillion: shares[index] }));
 }
