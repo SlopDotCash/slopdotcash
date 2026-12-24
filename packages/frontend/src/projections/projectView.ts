@@ -211,6 +211,8 @@ const sharePartsPerMillion = 1_000_000;
 const paymentBasisFromCycle = "2026-10";
 const pointsWeightFromCycle = "2026-11";
 
+const recordedScoreWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 const categoryCap: Readonly<Record<ScoreCategory, keyof Omit<CapUsage, "month"> | null>> = {
   "merged-pull-request": "mergedPullRequests",
   "trace-doubling": null,
@@ -316,7 +318,7 @@ function capUsageOf(month: string, events: ReadonlyArray<ScoreEvent>): CapUsage 
   const used: Record<keyof Omit<CapUsage, "month">, number> = { mergedPullRequests: 0, resolvedIssues: 0, materialTestChanges: 0, evidencePoints: 0, substantiveReviews: 0, evaluatedContributions: 0 };
   for (const event of events) {
     if (event.occurredAt.slice(0, 7) !== month) continue;
-    const bucket = categoryCap[event.category as ScoreCategory];
+    const bucket = categoryCap[recordedScoreWord(event.category) as ScoreCategory];
     if (bucket === null) continue;
     used[bucket ?? "evaluatedContributions"] += bucket === "evidencePoints" ? event.points : 1;
   }
@@ -332,9 +334,10 @@ function capUsageOf(month: string, events: ReadonlyArray<ScoreEvent>): CapUsage 
 }
 
 function pointsWithinCap(opportunity: ScoreOpportunity, usage: CapUsage): number | null {
-  if (opportunity.category === "evidence" || opportunity.potentialPoints === null) return null;
-  if (opportunity.category === "material-test-change" && usage.materialTestChanges.used >= scoreCaps.materialTestChanges) return 0;
-  if (opportunity.category === "substantive-review" && usage.substantiveReviews.used >= scoreCaps.substantiveReviews) return 0;
+  const category = recordedScoreWord(opportunity.category);
+  if (category === "evidence" || opportunity.potentialPoints === null) return null;
+  if (category === "material-test-change" && usage.materialTestChanges.used >= scoreCaps.materialTestChanges) return 0;
+  if (category === "substantive-review" && usage.substantiveReviews.used >= scoreCaps.substantiveReviews) return 0;
   return opportunity.potentialPoints;
 }
 
@@ -468,7 +471,10 @@ function contributor(request: {
   const payoutExclusion = prize !== undefined && !earnsFromPrize(prize, githubUserIdFromNodeId(actor.id).toString()) ? "owner" : payoutExclusionFor(project, standingCycle, actor.id);
   const weighted = penaltyPoints === 0 ? exactWeight : (exactWeight * BigInt(points)) / BigInt(earnedPoints);
   const categoryPoints: Record<ScoreCategory, number> = { "merged-pull-request": 0, "trace-doubling": 0, "resolved-issue": 0, "material-test-change": 0, evidence: 0, "substantive-review": 0, "evaluated-contribution": 0 };
-  for (const event of events) categoryPoints[event.category as ScoreCategory] += event.points;
+  for (const event of events) {
+    const category = recordedScoreWord(event.category) as ScoreCategory;
+    if (Object.hasOwn(categoryPoints, category)) categoryPoints[category] += event.points;
+  }
   return {
     rank: 0,
     actor,
@@ -477,7 +483,7 @@ function contributor(request: {
     weight: payoutExclusion === null ? weighted : 0n,
     computeBonusBasisPoints: earnedPoints === 0 ? 0 : Number((exactWeight * 10n) / BigInt(earnedPoints)) - 10_000,
     categoryPoints,
-    acceptedOutcomeCount: events.filter((event) => event.category !== "trace-doubling").length,
+    acceptedOutcomeCount: events.filter((event) => recordedScoreWord(event.category) !== "trace-doubling").length,
     evidenceEventIds: events.map((event) => event.id).sort(),
     reportedModels: [...new Set(runs.map((run) => `${run.receipt.provider}/${run.receipt.model}`))].sort(),
     usage: usageOf(events, runs),
