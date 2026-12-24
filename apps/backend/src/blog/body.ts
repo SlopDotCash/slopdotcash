@@ -4,7 +4,7 @@ import type { BlogBlock, BlogPostFields } from "../client/blog.vibe";
 
 export const slugPattern = /^[a-z0-9](?:[a-z0-9-]{1,78})[a-z0-9]$/u;
 export const mediaIdPattern = /^[0-9a-f]{32}$/u;
-export const xPostPattern = /^https:\/\/(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/[1-9]\d{0,19}$/u;
+export const xPostPattern = /^https:\/\/(?:www\.)?(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/[1-9]\d{0,19}\/?(?:[?#]\S*)?$/u;
 const languagePattern = /^[a-z0-9+#-]{0,24}$/u;
 const rangePattern = /^bytes=(\d*)-(\d*)$/u;
 
