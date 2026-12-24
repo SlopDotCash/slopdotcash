@@ -131,6 +131,8 @@ export type RecoveryParty = "Reporter" | "Payer" | "Slop review";
 
 /** @throws {never} */
 export function caseLabel<T>(labels: Readonly<Record<string, T>>, key: string): T | undefined {
+  const normalized = key.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+  if (Object.hasOwn(labels, normalized)) return labels[normalized];
   return Object.hasOwn(labels, key) ? labels[key] : undefined;
 }
 
