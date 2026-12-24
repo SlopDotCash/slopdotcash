@@ -13,7 +13,7 @@ import { cardServiceVia } from "../src/cards/service.vibe"
 import { cardOperatorRoutes } from "../src/cards/operator.vibe"
 import { cardRoutes } from "../src/cards/site.vibe"
 import { valueQueueAccess } from "../src/value/requests/operator.vibe"
-import { CARD_ACCOUNTS_PATH, cardNoticePath } from "../src/client/cards.vibe"
+import { CARD_ACCOUNTS_PATH, CARD_TOTALS_PATH, cardNoticePath } from "../src/client/cards.vibe"
 import { type Asked, answerOf, bindingOf, context, operatorRequest, siteRequest, statusOf, stripeNotice } from "./support/cardSite.ts"
 import type { CardRepo } from "./support/cardWorld.ts"
 import { CardWorld, cardWorld, check, day, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, same, setState, ticks, wait, write } from "./support/cards.vibe"
@@ -303,5 +303,26 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try post(asked, operatorToken), { status: 200, body: { status: "cleared" } })
     try same(try post(asked, operatorToken), { status: 200, body: { status: "none" } })
     try same([try read(`SELECT state FROM card_holders WHERE github_id = ${id}`), try read(`SELECT ended_state, reason FROM card_clears WHERE github_id = ${id}`)], [[{ state: "removed" }], [{ ended_state: "failed", reason: asked.reason }]])
+  }))
+
+  it.effect('An operator with the key reads card totals that name no contributor, and nobody else can see the route (spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub")', () => inWorld(effect {
+    const site = try siteWith("live")
+    const id = try newUser("counted")
+    const repo = try newRepo("counted-repo")
+    try write(`INSERT OR REPLACE INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at, source) VALUES (${repo.repositoryId}, 1, 'acme', 'widgets', 1, '2026-12-01T00:00:00.000Z', 1, '2026-12-01T00:00:00.000Z', 'x-slopbot')`)
+    try write(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state) VALUES (${id}, 'cus_secret', 'pm_secret', 'fp_secret', 0, 'v1', 'a', 'active')`)
+    for (const pull of [901, 902]) {
+      try write(`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, state, mode) VALUES (${repo.repositoryId}, ${pull}, ${id}, 'counted', '2026-12-02T10:00:00.000Z', '2026-12-03T10:00:00.000Z', 'settled', 'live')`)
+      try write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, state, created_at, updated_at) VALUES (${repo.repositoryId}, ${pull}, ${id}, 200, 'live', 'paid', '2026-12-05T10:00:00.000Z', '2026-12-05T10:00:00.000Z')`)
+    }
+    const get = (token?: string, method = "GET") => site.sent(operatorRequest(CARD_TOTALS_PATH, undefined, token, method))
+    try same([(try get()).status, (try get("wrong")).status, (try get(operatorToken, "POST")).status], [404, 404, 405])
+    const { status, body } = try get(operatorToken)
+    try same([status, body.schema], [200, "slop-card-totals-v1"])
+    const mine = (list: unknown) => (list as ReadonlyArray<{ repository: string }>).filter((row) => row.repository === "acme/widgets")
+    try same(mine(body.repositories), [{ repository: "acme/widgets", enabled: 1, enabledSince: "2026-12-01T00:00:00.000Z", source: "x-slopbot" }])
+    try same(mine(body.asks), [{ day: "2026-12-02", repository: "acme/widgets", mode: "live", state: "settled", count: 2 }])
+    try same(mine(body.charges), [{ day: "2026-12-05", repository: "acme/widgets", mode: "live", state: "paid", count: 2, amountMinor: 400 }])
+    try same(JSON.stringify(body).includes("counted") || JSON.stringify(body).includes("_secret"), false)
   }))
 })
