@@ -71,6 +71,13 @@ describe("parseRunReceipt strict nested object validation", () => {
     expect(parseRunReceipt(validV2Receipt(), REGISTRY).kind).toBe("valid");
   });
 
+  it("rejects a published receipt missing the required traceUpload field instead of treating it as null", () => {
+    const receipt: Record<string, unknown> = validV1Receipt();
+    delete receipt.traceUpload;
+    expect(parseRunReceipt(receipt, REGISTRY).kind).toBe("invalid");
+    expect(parseRunReceipt(validV1Receipt({ traceUpload: null }), REGISTRY).kind).toBe("valid");
+  });
+
   it("rejects non-object non-null traceUpload values instead of silently coercing to null", () => {
     for (const bad of ["not-an-object", 123, true, []]) {
       const result = parseRunReceipt(validV1Receipt({ traceUpload: bad }), REGISTRY);
