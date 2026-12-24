@@ -60,7 +60,7 @@ function CatchUpField({ manifest, value, onChange }: { manifest: ManagedManifest
       </div>
       <p id="catch-up-state" className="text-xs text-muted-foreground">
         Backlog rule: projects with 50 or more outside pull requests waiting a week, or with open work and no merge in 14 days (starting 1 December 2026), step out of rotation until caught up. A catch-up pause lasts up to 14 days and can start once per UTC month.{" "}
-        <ExternalLink href="https://app.slop.cash">Sloperator</ExternalLink> can review, merge or close pull requests for you under your own rules.
+        <ExternalLink href="https://slop.cash/go/slop-cash/sloperator">Sloperator</ExternalLink> can review, merge or close pull requests for you under your own rules.
       </p>
     </div>
   );
