@@ -20,7 +20,7 @@ import { checkoutRoot } from "./inputs.vibe"
 export error ScanControllerFailed { message: string }
 export error ScanPassIncomplete { message: string }
 
-export const policyVersion = "slop-bounded-2026-10-24"
+export const policyVersion = "slop-three-outcomes-2026-12-22"
 
 schema Rate {
   uncachedInputNanoUsdPerToken: string
@@ -40,8 +40,8 @@ function verifiedCard(card: RateCard) {
 }
 
 export function pinnedProfiles(cards: { readonly primary: RateCard; readonly specialist: RateCard }) {
-  const primary: ScannerProfile = { reviewer: "opus", transport: "anthropic-messages", model: "claude-sonnet-5.5", maxOutputTokens: 8192, rateCard: cards.primary }
-  const specialist: ScannerProfile = { reviewer: "astra", transport: "openai-responses", model: "gpt-6.1-terra", maxOutputTokens: 8192, rateCard: cards.specialist }
+  const primary: ScannerProfile = { reviewer: "opus", transport: "anthropic-messages", model: "claude-sonnet-5.5", maxOutputTokens: 16384, rateCard: cards.primary }
+  const specialist: ScannerProfile = { reviewer: "astra", transport: "openai-responses", model: "gpt-6.1-terra", maxOutputTokens: 16384, rateCard: cards.specialist }
   return { primary, specialist }
 }
 

@@ -1,0 +1,92 @@
+// spec/slopbot/landedSize.md, "Story: Size a merge from what landed"; spec/slopbot/landedSize.md, "A size is bound to its merge commit and a changed row is refused"
+import { sha256Hex } from "@repo/platform/crypto"
+
+export const landedRubric = "slop-landed-size:v1"
+
+export schema AcceptedMerge {
+  readonly repository: string
+  readonly number: number
+  readonly merge: string
+  readonly parents: ReadonlyArray<string>
+  readonly mergedAt: string
+}
+
+export schema MergeToSize {
+  readonly id: string
+  readonly repository: string
+  readonly number: number
+  readonly url: string
+  readonly title: string
+  readonly body: string
+  readonly author: string
+  readonly branch: string
+  readonly head: string
+  readonly merge: string
+  readonly parents: ReadonlyArray<string>
+  readonly mergedAt: string
+  readonly lines: number
+  readonly commits: number
+}
+
+export schema LandedFile {
+  readonly path: string
+  readonly status: string
+  readonly additions: number
+  readonly deletions: number
+  readonly omitted?: string
+  readonly patch?: string
+}
+
+export schema LandedCommit { readonly sha: string; readonly parents: ReadonlyArray<string>; readonly message: string; readonly at: string }
+
+export schema LandedChange {
+  readonly merge: MergeToSize
+  readonly base: string
+  readonly policy: string
+  readonly landedLines: number
+  readonly sourceLines: number
+  readonly carried: number
+  readonly ownCommits: number
+  readonly files: ReadonlyArray<LandedFile>
+  readonly commits: ReadonlyArray<LandedCommit>
+  readonly unread: number
+}
+
+export schema LandedSize {
+  readonly id: string
+  readonly repository: string
+  readonly number: number
+  readonly head: string
+  readonly merge: string
+  readonly base: string
+  readonly mergedAt: string
+  readonly outcome: "sized" | "standard" | "retry"
+  readonly size: string
+  readonly reason: string
+  readonly rubric: string
+  readonly model: string
+  readonly sizedAt: string
+  readonly landedLines: number
+  readonly sourceLines: number
+  readonly carried: number
+  readonly parts: number
+  readonly models: ReadonlyArray<string>
+  readonly failures: ReadonlyArray<string>
+  readonly inputTokens: number
+  readonly outputTokens: number
+  readonly costMicroUsd?: number
+  readonly digest: string
+}
+
+export type LandedSizeFacts = Omit<LandedSize, "digest">
+
+export effect function landedSizeDigest(row: LandedSizeFacts) {
+  return try sha256Hex(JSON.stringify([
+    row.rubric, row.id, row.repository.toLowerCase(), row.number, row.head, row.merge, row.base, row.mergedAt,
+    row.outcome, row.size, row.reason, row.model, row.sizedAt, row.landedLines, row.sourceLines, row.carried,
+  ]))
+}
+
+export effect function sealedLandedSize(row: LandedSizeFacts) {
+  return { ...row, digest: try landedSizeDigest(row) } satisfies LandedSize
+}

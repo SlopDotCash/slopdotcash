@@ -7,6 +7,6 @@ export default defineConfig(
       slopbot: "src/workers/slopbot.vibe",
       repositoryAccess: "src/workers/repositoryAccess.vibe",
     },
-    programs: { main: "src/programs/main.vibe" },
+    programs: { main: "src/programs/main.vibe", gitHelper: "src/programs/gitHelper.vibe" },
   }),
 );

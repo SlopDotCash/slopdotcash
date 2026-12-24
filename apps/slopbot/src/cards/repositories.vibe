@@ -1,0 +1,67 @@
+// spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"
+import { isoNow } from "@repo/platform/clock"
+import type { Actor } from "@repo/platform/http"
+import { type EnableOutcome, enableOutcome } from "../../gen/slopbot__cardGate.effect.vibe"
+import { parseRepoQuery, refused, verifiedAccess } from "../marketplace/routes.vibe"
+import { cardRepositoryFacts } from "./gate.vibe"
+import { servesRepository } from "./mode.vibe"
+import { type CardAuthor, cardRepository, disableRepository, enableRepository, trustAccount, trustedAccounts, untrustAccount } from "./store.vibe"
+
+export interface CardRepositoryRequest {
+  readonly repository: string
+  readonly repositoryId: number
+}
+
+effect function maintained(actor: Actor, request: CardRepositoryRequest) {
+  const target = parseRepoQuery(request.repository, request.repositoryId)
+  if (target === undefined) throw refused(400, "invalid_request", "Valid repository and repositoryId are required")
+  return try verifiedAccess(actor, target)
+}
+
+effect function settingsOf(repositoryId: number) {
+  const [row, trusted] = try.all [cardRepository(repositoryId), trustedAccounts(repositoryId)]
+  return {
+    repositoryId,
+    enabled: row?.enabled === 1,
+    enabledSince: row?.enabled === 1 ? row.enabled_since : null,
+    trusted: trusted.map((entry) => ({ githubId: entry.github_id, addedBy: entry.added_by, addedAt: entry.added_at })),
+  }
+}
+
+const refusals: Partial<Readonly<Record<EnableOutcome, readonly [number, string, string]>>> = {
+  AccessUnread: [503, "github_unavailable", "Repository access could not be verified"],
+  NoWriteAccess: [403, "forbidden", "Maintainer write or admin access is required"],
+  NotOffered: [409, "cards_not_offered", "Slop does not offer cards on this repository yet"],
+  HasProject: [409, "registered_project", "A repository with a Slop project or the submission deposit cannot ask for cards"],
+  NotEligible: [403, "not_eligible", "The repository must be public, unrestricted and have Slopbot installed"],
+}
+
+export effect function readCardRepository(actor: Actor, request: CardRepositoryRequest) {
+  const access = try maintained(actor, request)
+  return try settingsOf(access.canonical.repositoryId)
+}
+
+export effect function turnOnCards(actor: Actor, request: CardRepositoryRequest) {
+  const { canonical, installationId, repository } = try maintained(actor, request)
+  const { owner, repo, repositoryId } = canonical
+  const facts = try cardRepositoryFacts({ installationId, repositoryId, owner, repo, number: 0 }, repository.owner.id, repository.private)
+  const refusal = refusals[enableOutcome("FactYes", try servesRepository(repositoryId), facts)]
+  if (refusal !== undefined) throw refused(...refusal)
+  try enableRepository({ repositoryId, installationId, owner, repo, by: Number(actor.githubId) }, try isoNow())
+  return try settingsOf(repositoryId)
+}
+
+export effect function turnOffCards(actor: Actor, request: CardRepositoryRequest) {
+  const { canonical } = try maintained(actor, request)
+  try disableRepository(canonical.repositoryId, try isoNow())
+  return try settingsOf(canonical.repositoryId)
+}
+
+export effect function setTrusted(actor: Actor, request: CardRepositoryRequest, account: CardAuthor, trusted: boolean) {
+  const githubId = account.id
+  const { canonical } = try maintained(actor, request)
+  if (!Number.isSafeInteger(githubId) || githubId <= 0) throw refused(400, "invalid_request", "A GitHub account ID is required")
+  if (trusted) try trustAccount(canonical.repositoryId, account, Number(actor.githubId), try isoNow())
+  else try untrustAccount(canonical.repositoryId, githubId)
+  return try settingsOf(canonical.repositoryId)
+}

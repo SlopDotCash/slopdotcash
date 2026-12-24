@@ -5,7 +5,7 @@ import type { FetchOutcome } from "../../../gen/security__admission.effect.vibe"
 import { type QueuedScan, ScanQueue } from "../../client/admission.vibe"
 import { AcquisitionFailed, AcquisitionRefused, acquireRepository } from "../acquire/git.vibe"
 import { HttpClientError } from "effect/http"
-import { ScanService, ServiceUnavailable, signedJson } from "./service.vibe"
+import { ScanService, ServiceTimedOut, ServiceUnavailable, signedJson } from "./service.vibe"
 
 export const queuePath = "/api/v1/vetting/requests"
 const pinnedLimit = 1024 * 1024
@@ -140,6 +140,7 @@ function sentenceOf(error: object) {
 
 export function failureLabel(error: unknown): string {
   if (error instanceof AcquisitionReadFailed) return `${error.read}-${error.detail}`
+  if (error instanceof ServiceTimedOut) return `${error.step}-timed-out`
   if (error instanceof ServiceUnavailable) return error.status === 0 ? `${error.step}-request-unknown` : `${error.step}-http-${error.status}`
   if (typeof error !== "object" || error === null) return "unknown"
   const sentence = sentenceOf(error)

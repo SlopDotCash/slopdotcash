@@ -98,8 +98,9 @@ Source `projectRepositoryConfig`: effective closure is the saved project
 consent and the file's `closure` value; a missing file defers to the saved
 consent with the default category modes; a valid file sets the modes it
 lists and leaves every other category at its default mode; an invalid file
-is label-only for every category and never closes. A category that can never
-close (`out_of_scope`) is label-only even if a file asks for closure. The
+is label-only for every category and never closes. An out-of-scope close
+requires a valid file with `closure: true` and `categories.out_of_scope: "close"`
+in addition to saved consent. The
 default modes (`DEFAULT_CATEGORIES` in `contracts.ts`) are off for `none`,
 label for `out_of_scope` and `low_quality`, and close for every other
 category, `missing_evidence` included since #3063. So without a file a
@@ -170,9 +171,9 @@ names other than `none` to `off`, `label` or `close` (development refuses
 `close` only for the categories in `NEVER_CLOSE`, which since #3063 holds
 `none` alone, and `none` is not a category key). Unlisted categories keep
 their default modes. As in the development code, `out_of_scope: "close"` and
-`missing_evidence: "close"` leave the file valid; the effective policy above
-still makes `out_of_scope` label-only, and a model's `missing_evidence`
-verdict is still a label. Every other problem makes the observation
+`missing_evidence: "close"` leave the file valid. The former opts into
+the qualified exception below. A model's `missing_evidence` verdict
+is still a label. Every other problem makes the observation
 `FileInvalid`, which the rule above makes label-only with no closure and the
 default cap of 25. The shell parses the bytes into `RepositoryFile`:
 `ValueInteger` is a JSON number that is a whole number, and an integer
@@ -400,6 +401,16 @@ even when `"all_prs"` closure closes their pull request. The close attempt
 evaluates the same gates again on a later observation before it reserves
 capacity.
 
+The owner's 23 December 2026 exception for `out_of_scope` requires a valid
+repository file explicitly enabling both closure and this category,
+saved project consent, and the author's authenticated run naming this
+exact PR. The `all_prs` option cannot replace that participation. Two
+independent, confident reviews must each cite verbatim project guidance
+and item evidence with no unresolved limitations. The general switch and
+the category's own real-case qualification remain mandatory. The exception
+has zero debit and retains the ordinary caps, rechecks, appeals and reopen
+protection.
+
 A `missing_evidence` finding takes the evidence path instead (`runReview`
 and `stillMayClose` in `review.ts`, development `bf73d46fa`, #3063,
 `8f401ba2f`, #3152): it closes only when it is the service's deterministic
@@ -434,20 +445,30 @@ pure def evidenceClose(g: GateObservation, t: AssessedVerdict): bool =
   t.verdict.category == F::MissingEvidence and t.verdict.deterministic and g.source.evidenceMissing
 pure def evidencePath(g: GateObservation, t: AssessedVerdict): bool =
   t.verdict.category != F::MissingEvidence or evidenceClose(g, t)
+pure def scopeCloseOptIn(o: SourceObservation): bool =
+  o.file == FileValid and o.fileClosure and
+  o.fileOverrides.some(entry => entry.categoryKey == "out_of_scope" and entry.modeName == "close")
 pure def closePolicyFor(g: GateObservation, identity: ReviewIdentity, category: F::Category): bool =
   mayActOrdinaryFor(g.source, identity) and identity.kind == PullRequest and
   g.source.assignment == Unassigned and g.source.authorRole == NonMaintainer and effectiveClosure(g.source) and
-  effectiveMode(g.source, category) == ModeClose and F::permittedAction(category) == F::CloseAllowed
-pure def authorEligibleToClose(g: GateObservation, identity: ReviewIdentity): bool =
-  participationAuthority(g.participation, identity) or closesAllPullRequests(g.source)
-pure def penaltyEligibleFor(g: GateObservation, identity: ReviewIdentity): bool =
-  participationAuthority(g.participation, identity)
+  effectiveMode(g.source, category) == ModeClose and F::canQualifyForClose(category) and
+  (category != F::OutOfScope or scopeCloseOptIn(g.source))
+pure def authorEligibleToClose(g: GateObservation, identity: ReviewIdentity, category: F::Category): bool =
+  participationAuthority(g.participation, identity) or (category != F::OutOfScope and closesAllPullRequests(g.source))
+pure def penaltyEligibleFor(g: GateObservation, identity: ReviewIdentity, category: F::Category): bool =
+  category != F::OutOfScope and participationAuthority(g.participation, identity)
 pure def closePathFor(g: GateObservation, identity: ReviewIdentity, category: F::Category): bool =
-  closePolicyFor(g, identity, category) and authorEligibleToClose(g, identity) and
+  closePolicyFor(g, identity, category) and authorEligibleToClose(g, identity, category) and
   activationAllows(g.activation, category)
 pure def closeGatesFor(g: GateObservation, identity: ReviewIdentity, t: AssessedVerdict, k: AssessedVerdict): bool =
   closePathFor(g, identity, t.verdict.category) and evidencePath(g, t) and (evidenceClose(g, t) or confirms(t, k))
 pure def lawInactiveNeverAllows(category: F::Category): bool = not(activationAllows(inactive, category))
+pure def lawScopeRequiresOptInParticipationAndActivation(g: GateObservation, identity: ReviewIdentity): bool =
+  closePathFor(g, identity, F::OutOfScope) implies
+    (scopeCloseOptIn(g.source) and g.source.consent == CC::Enabled and
+      participationAuthority(g.participation, identity) and g.activation.enabled and
+      g.activation.category == F::OutOfScope and g.activation.categoryQualified and
+      not(penaltyEligibleFor(g, identity, F::OutOfScope)))
 pure def lawModelMissingEvidenceIsLabel(g: GateObservation, identity: ReviewIdentity, sampleVerdict: AssessedVerdict,
   otherVerdict: AssessedVerdict): bool =
   (sampleVerdict.verdict.category == F::MissingEvidence and not(sampleVerdict.verdict.deterministic)) implies
@@ -459,13 +480,13 @@ pure def lawEvidenceCloseNeedsTheFreshFinding(g: GateObservation, identity: Revi
 pure def lawEvidenceCloseKeepsEveryOtherGate(g: GateObservation, identity: ReviewIdentity, sampleVerdict: AssessedVerdict,
   otherVerdict: AssessedVerdict): bool =
   closeGatesFor(g, identity, sampleVerdict, otherVerdict) implies
-    (closePolicyFor(g, identity, sampleVerdict.verdict.category) and authorEligibleToClose(g, identity) and
+    (closePolicyFor(g, identity, sampleVerdict.verdict.category) and authorEligibleToClose(g, identity, sampleVerdict.verdict.category) and
       activationAllows(g.activation, sampleVerdict.verdict.category))
-pure def lawSlopOnlyRequiresParticipation(g: GateObservation, identity: ReviewIdentity): bool =
+pure def lawSlopOnlyRequiresParticipation(g: GateObservation, identity: ReviewIdentity, category: F::Category): bool =
   effectiveClosureScope(g.source) == CC::SlopOnly implies
-    (authorEligibleToClose(g, identity) iff participationAuthority(g.participation, identity))
-pure def lawPenaltyAlwaysNeedsParticipation(g: GateObservation, identity: ReviewIdentity): bool =
-  penaltyEligibleFor(g, identity) implies participationAuthority(g.participation, identity)
+    (authorEligibleToClose(g, identity, category) iff participationAuthority(g.participation, identity))
+pure def lawPenaltyAlwaysNeedsParticipation(g: GateObservation, identity: ReviewIdentity, category: F::Category): bool =
+  penaltyEligibleFor(g, identity, category) implies participationAuthority(g.participation, identity)
 pure def lawIssuesNeverPassGates(g: GateObservation, identity: ReviewIdentity, category: F::Category): bool =
   identity.kind == Issue implies not(closePolicyFor(g, identity, category))
 ```
@@ -542,7 +563,9 @@ pure def evidenceCandidate(t: AssessedVerdict): bool =
   t.verdict.category == F::MissingEvidence and t.verdict.deterministic
 pure def alwaysCandidateConfirmed(c: Closure): bool = c.outcome == CloseCandidate implies
   ((c.hasConfirm and confirms(c.triage, c.confirm)) or evidenceCandidate(c.triage)) and c.identity.kind == PullRequest and
-  F::permittedAction(c.triage.verdict.category) == F::CloseAllowed and c.decidedSeq > 0
+  F::canQualifyForClose(c.triage.verdict.category) and c.decidedSeq > 0
+pure def sometimesScopeCloseCandidate(c: Closure): bool =
+  c.outcome == CloseCandidate and c.triage.verdict.category == F::OutOfScope
 pure def sometimesEvidenceCloseCandidate(c: Closure): bool = c.outcome == CloseCandidate and evidenceCandidate(c.triage)
 pure def sometimesModelMissingEvidenceLabeled(c: Closure): bool =
   c.outcome == LabelFinding and c.triage.verdict.category == F::MissingEvidence and not(c.triage.verdict.deterministic)
@@ -571,9 +594,19 @@ limitations. It needs the published guide: a policy file named
 `CONTRIBUTING.md`, read completely, whose visible text has an `## Evidence`
 line and whose text names every field label (`Change types:`, `Test results:`,
 `Proof of change:`, `Runtime logs:`, `UI video:`, `Benchmarks:`,
-`On-device testing:`); without it nothing is found. Only a pull request
-whose visible body has the line `Made via @slopdotcash` is checked. The
-fields are read from the body's `## Evidence` section, outside HTML comments
+`On-device testing:`); without it nothing is found. Under `slop_only` a
+closure finding requires the visible line `Made via @slopdotcash`. The
+existing `all_prs` scope still requires explicit consent.
+
+For an unmarked pull request outside that evidence closure path, a complete
+diff and complete policy read permit an initial reminder when the repository
+enables the category. After other deterministic checks, Slopbot names the
+missing fields in its review comment and ends this attempt without a provider
+call, label, close or debit. It rechecks the source before commenting. The
+reminder has no effect on participation or closure authority. A corrected
+body is eligible for a new review.
+
+The fields are read from the body's `## Evidence` section, outside HTML comments
 and code fences, up to the next heading of level one or two or the footer;
 a field is a line `<label>: <value>`, optionally a list item, and counts only
 when it appears exactly once. `Change types` is a comma-separated list of
@@ -595,7 +628,7 @@ change types are a finding, as is any required
 field that is not present. Reading the text is the `//@` kernel
 `apps/slopbot/src/review/evidence.ts`; this rule owns the field table, which
 [the contributor workflow](../contributor/workflow.md) imports, and the
-finding the kernel returns is `GateObservation.source.evidenceMissing`.
+scope-qualified finding alone supplies `GateObservation.source.evidenceMissing`.
 
 ```quint
 type ChangeType = Docs | NonUi | Ui | Performance | Hardware
@@ -610,14 +643,20 @@ pure def requiredEvidence(types: Set[ChangeType], guideScreenshots: bool): Set[E
     .union(if (types.contains(Hardware)) Set(OnDeviceTesting) else Set())
 pure def validChangeTypes(types: Set[ChangeType], typesMalformed: bool): bool =
   not(typesMalformed) and types.size() > 0 and (not(types.contains(Docs)) or types.size() == 1)
+pure def evidenceGap(typesMalformed: bool, types: Set[ChangeType], supplied: Set[EvidenceField], guideScreenshots: bool): bool =
+  not(validChangeTypes(types, typesMalformed)) or not(requiredEvidence(types, guideScreenshots).subseteq(supplied))
 pure def evidenceFinding(guide: bool, footer: bool, typesMalformed: bool, types: Set[ChangeType],
   supplied: Set[EvidenceField], guideScreenshots: bool): bool =
-  guide and footer and
-    (not(validChangeTypes(types, typesMalformed)) or not(requiredEvidence(types, guideScreenshots).subseteq(supplied)))
+  guide and footer and evidenceGap(typesMalformed, types, supplied, guideScreenshots)
 pure def evidenceFindingForScope(guide: bool, footer: bool, closeAll: bool, typesMalformed: bool, types: Set[ChangeType],
   supplied: Set[EvidenceField], guideScreenshots: bool): bool =
-  guide and (footer or closeAll) and
-    (not(validChangeTypes(types, typesMalformed)) or not(requiredEvidence(types, guideScreenshots).subseteq(supplied)))
+  guide and (footer or closeAll) and evidenceGap(typesMalformed, types, supplied, guideScreenshots)
+pure def allowEvidenceReminder(coverage: Coverage, policy: PolicyRead, categoryOn: bool, closeAll: bool): bool =
+  coverage == CoverageComplete and policy == PolicyComplete and categoryOn and not(closeAll)
+pure def lawUnmarkedReminderCannotSupplyClosureFinding(coverage: Coverage, policy: PolicyRead, categoryOn: bool,
+  closeAll: bool, guide: bool, typesMalformed: bool, types: Set[ChangeType], supplied: Set[EvidenceField], guideScreenshots: bool): bool =
+  allowEvidenceReminder(coverage, policy, categoryOn, closeAll) implies
+    not(evidenceFindingForScope(guide, false, closeAll, typesMalformed, types, supplied, guideScreenshots))
 pure def lawSlopOnlyEvidenceNeedsFooter(guide: bool, footer: bool, typesMalformed: bool, types: Set[ChangeType],
   supplied: Set[EvidenceField], guideScreenshots: bool): bool =
   evidenceFindingForScope(guide, footer, false, typesMalformed, types, supplied, guideScreenshots) iff
@@ -646,7 +685,8 @@ pure def lawUiWithoutVideoIsAFinding(types: Set[ChangeType], supplied: Set[Evide
 Source `runReview`: a certain finding whose close is blocked by a policy gate
 (no consent, an ineligible author, mode label, inactive switch) is commented
 and labeled with its category label. Issues are labeled and never closed.
-`out_of_scope` never closes, and a `missing_evidence` verdict that is not the
+`out_of_scope` stays label-only by default. Only the explicit, qualified
+exception above can close it. A `missing_evidence` verdict that is not the
 deterministic evidence finding is labeled even where the file's mode is
 close (`runReview`, lines 1644-1651). A
 close candidate is commented and labeled with its category label the same
@@ -762,7 +802,12 @@ pure val evidenceGate: GateObservation = { seq: 4, source: { ...verifiedSource, 
   participation: eligibleParticipation, activation: { ...activeSpam, evidenceEnabled: true } }
 pure val eligibleGate: GateObservation = { seq: 1, source: verifiedSource, participation: eligibleParticipation,
   activation: activeSpam }
+pure val scopeGate: GateObservation = { ...eligibleGate,
+  source: { ...verifiedSource, file: FileValid, fileClosure: true, closureScope: CC::AllPullRequests,
+    fileOverrides: List({ categoryKey: "out_of_scope", modeName: "close" }) },
+  activation: { ...activeSpam, category: F::OutOfScope } }
 pure val observationValues = Set(eligibleGate, { ...eligibleGate, seq: 2 },
+  scopeGate, { ...scopeGate, seq: 2, participation: noParticipation },
   { ...eligibleGate, seq: 2, source: { ...verifiedSource, scope: SecurityOnly, securityAuthorized: true } },
   { ...eligibleGate, seq: 1, source: { ...verifiedSource, coverage: CoverageLimited } },
   { ...eligibleGate, seq: 3, source: { ...verifiedSource, consent: CC::Absent } },
@@ -791,7 +836,7 @@ pure val spamVerdict: Verdict = { callId: "t", category: F::Spam, confidenceHund
   objectiveDefect: "", deterministic: false }
 pure val verdictValues = Set(spamVerdict, { ...spamVerdict, callId: "k" },
   { ...spamVerdict, callId: "k", confidenceHundredths: 89 }, { ...spamVerdict, category: F::Scam },
-  { ...spamVerdict, category: F::OutOfScope },
+  { ...spamVerdict, category: F::OutOfScope }, { ...spamVerdict, category: F::OutOfScope, callId: "k" },
   { ...spamVerdict, callId: "e", category: F::MissingEvidence, confidenceHundredths: 100, deterministic: true },
   { ...spamVerdict, category: F::MissingEvidence })
 pure val groundingValues = Set({ callId: "t", contentDigest: "review", evidenceFound: true, policy: PolicyComplete, ruleFound: true },
@@ -817,6 +862,9 @@ pure val sampleVerdictValues = Set(assessedSpam, { ...assessedSpam, grounded: fa
 pure val otherVerdictValues = sampleVerdictValues
 pure val vValues = Set(spamVerdict, { ...spamVerdict, category: F::Busywork }, { ...spamVerdict, deterministic: true })
 pure val gValues = Set(eligibleGate, { ...eligibleGate, source: { ...verifiedSource, identity: { ...reviewedItem, kind: Issue } } },
+  scopeGate, { ...scopeGate, participation: noParticipation },
+  { ...scopeGate, source: verifiedSource }, { ...scopeGate, activation: activeSpam },
+  { ...scopeGate, source: { ...scopeGate.source, consent: CC::Absent } },
   evidenceGate, { ...evidenceGate, source: verifiedSource })
 pure val identityValues = Set(reviewedItem, { ...reviewedItem, author: 6 }, { ...reviewedItem, kind: Issue })
 pure val reopenValues = Set({ itemNode: "pr", revision: "head", actor: 9, role: ReopenByMaintainer, at: 50 },
@@ -833,4 +881,13 @@ pure val weight_labelFinding = 6
 pure val weight_commentSecurity = 15
 pure val weight_labelSecurityScam = 15
 pure val weight_removeLabel = 6
+pure val eval_witness_sometimesScopeCloseCandidate = (
+  ("observe", scopeGate),
+  ("recordTriage", { ...spamVerdict, category: F::OutOfScope },
+    { callId: "t", contentDigest: "review", evidenceFound: true, policy: PolicyComplete, ruleFound: true },
+    { itemNode: "pr", relatedNode: "", author: 5, relatedOpen: false, sameContent: false }),
+  ("recordConfirm", { ...spamVerdict, category: F::OutOfScope, callId: "k" },
+    { callId: "k", contentDigest: "review", evidenceFound: true, policy: PolicyComplete, ruleFound: true },
+    { itemNode: "pr", relatedNode: "", author: 5, relatedOpen: false, sameContent: false }),
+  "decide")
 ```

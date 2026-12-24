@@ -1,0 +1,68 @@
+// spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"
+import { first, rows, sql } from "@repo/platform/d1"
+import { Refused, handle, handleRaw, json, refuse, requestBytes } from "@repo/platform/http"
+import { type CardAnswer, askRoute, cardsOrigin, clearRoute, noticeRoute, readRoute, refundRoute, removeRoute, startRoute } from "./client/contract.schema.vibe"
+import { firstRefund, requestRefund } from "./charges.vibe"
+import { CardServiceMisconfigured, CardSettings } from "./config.vibe"
+import { receiveNotice } from "./notices.vibe"
+import { clearAccount, readAsk, removeCard, startSaving } from "./saving.vibe"
+import { CardDeclined, StripeRefused, StripeUnavailable } from "./stripe.vibe"
+
+schema HolderRow { readonly state: "active" | "failed" | "blocked" | "removed"; readonly terms_version: string; readonly agreed_at: string }
+schema ConsentRow { readonly result: "open" | "saved" | "refused" | "withdrawn" }
+schema ShownCharge {
+  readonly repository_id: number
+  readonly pull_number: number
+  readonly amount_minor: number
+  readonly state: "sending" | "paid" | "failed" | "refunded" | "disputed"
+  readonly created_at: string
+  readonly repository: string | null
+}
+
+const unpaid = { CardOff: "off", CardRecord: "record", CardTest: "test", CardLive: "live", CardPaused: "off" } as const
+
+effect function internal<A, E, R>(program: A!E!R) {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (new URL(request.originalUrl).origin !== cardsOrigin) throw refuse(404, "not_found", "Not found")
+  return program catch effect (error) => {
+    if (error instanceof Refused || !(error instanceof StripeUnavailable || error instanceof StripeRefused || error instanceof CardDeclined || error instanceof CardServiceMisconfigured)) throw error
+    try Effect.logError("card_request_failed", { failure: error._tag, ..."code" in error ? { code: error.code } : {} })
+    throw refuse(502, "card_provider_unavailable", "The card provider did not answer. Try again in a few minutes")
+  }
+}
+
+effect function readCard(githubId: number) {
+  const { mode, paid } = try CardSettings
+  const shown = paid ?? "live"
+  const testMode = shown === "test" ? 1 : 0
+  const card = try first(HolderRow, sql`SELECT state, terms_version, agreed_at FROM card_holders WHERE github_id = ${githubId} AND test_mode = ${testMode}`)
+  const consent = try first(ConsentRow, sql`SELECT result FROM card_consents WHERE github_id = ${githubId} AND test_mode = ${testMode} ORDER BY agreed_at DESC, rowid DESC LIMIT 1`)
+  const charges = try rows(ShownCharge, sql`SELECT c.repository_id, c.pull_number, c.amount_minor, c.state, c.created_at, g.owner || '/' || g.repo AS repository
+    FROM card_charges c LEFT JOIN card_repositories g ON g.repository_id = c.repository_id
+    WHERE c.github_id = ${githubId} AND c.mode = ${shown} ORDER BY c.created_at DESC LIMIT 100`)
+  const { status } = try firstRefund(githubId, shown)
+  return {
+    mode: paid ?? unpaid[mode],
+    card: card === undefined ? null : { state: card.state, termsVersion: card.terms_version, agreedAt: card.agreed_at },
+    lastTry: consent?.result ?? null,
+    refund: status === "recorded" ? "available" : status,
+    charges: charges.map((charge) => ({ repositoryId: charge.repository_id, repository: charge.repository, pullNumber: charge.pull_number, amountMinor: charge.amount_minor, state: charge.state, chargedAt: charge.created_at })),
+  } satisfies typeof CardAnswer.Type
+}
+
+effect function askedRefund(githubId: number) {
+  return try requestRefund(githubId, (try CardSettings).paid ?? "live")
+}
+
+export const cardRoutes = Layer.mergeAll(
+  handle(askRoute, ({ body }) => internal(readAsk(body))),
+  handle(startRoute, ({ body }) => internal(startSaving(body))),
+  handle(readRoute, ({ body }) => internal(readCard(body.githubId))),
+  handle(removeRoute, ({ body }) => internal(removeCard(body.githubId))),
+  handle(refundRoute, ({ body }) => internal(askedRefund(body.githubId))),
+  handle(clearRoute, ({ body }) => internal(clearAccount(body.githubId, body.reason))),
+  handleRaw(noticeRoute, () => internal(effect {
+    const signature = (try HttpServerRequest.HttpServerRequest).headers["stripe-signature"]
+    return json(try receiveNotice(try requestBytes(noticeRoute.limitKib * 1024), signature))
+  })),
+)

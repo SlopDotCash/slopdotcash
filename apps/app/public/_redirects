@@ -49,6 +49,11 @@
 /privacy/ / 200
 /secure-your-repo / 200
 /secure-your-repo/ / 200
+/learn / 200
+/learn/ / 200
+/slopbot / 200
+/slopbot/ / 200
+/slopbot/* / 200
 /prize-pots /prizes 301
 /prize-pots/ /prizes 301
 /prizes / 200

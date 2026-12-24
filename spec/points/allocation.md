@@ -98,6 +98,28 @@ pure def lawAcceptedMinimum(band: int): bool = sizePoints(band) >= 10
 pure val totalValues = Set(0, 10, 30, 90)
 ```
 
+### From December 2026 every accepted unit is worth the standard size and only a standout is worth more
+
+Work accepted from 1 December 2026 no longer waits for its size: every
+accepted unit is worth the standard 10 Points as it lands, whether or not
+anyone sizes it. A size counts only above that. None, micro and small count
+as the standard size, medium counts 30, large 90, extra large 240 and
+exceptional 450, one band lower than before, so a medium unit is still worth
+three small ones. A review follows the same table, from its finding and from
+the pull request's size (operator decision, 23 December 2026: 96 of every
+100 sizes were small or less, and a unit still waiting for one was paid a
+third of the same work already sized).
+
+```quint
+pure def standardBand(band: int): int = if (band <= 1) 0 else band - 1
+pure def standardPoints(points: int): int =
+  if (points <= 0) 0 else if (points <= 30) 10 else if (points <= 90) 30 else
+  if (points <= 240) 90 else if (points <= 450) 240 else 450
+pure def lawStandardBandAgrees(band: int): bool =
+  (band >= 0 and band <= 5) implies sizePoints(standardBand(band)) == standardPoints(sizePoints(band))
+pure def lawStandardKeepsMinimum(band: int): bool = sizePoints(standardBand(band)) >= 10
+```
+
 ### Simulation samples exercise missing, matching and conflicting evidence
 
 These input sets bound simulation only. The generated guards accept every

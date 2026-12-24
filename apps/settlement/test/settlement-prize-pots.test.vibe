@@ -14,7 +14,7 @@ import { PrizeChain, PrizeChainUnavailable } from "../src/prizes/chainView.vibe"
 import { PrizeFactories, createPrizePotFor, eventPoolList, prizePotList, prizePotRead } from "../src/prizes/pots.vibe"
 import { prizeIdOf } from "../src/prizes/record.ts"
 
-const now = 1_800_000_000
+const now = 1_800_057_600
 const DAY = 86_400
 const SPONSOR = { githubId: "501", login: "sponsor" }
 const STRANGER = { githubId: "502", login: "stranger" }
@@ -54,8 +54,8 @@ function draft(change: Partial<PrizeDraftBody>): PrizeDraftBody {
     rule: "split",
     statedAmount: "500000000",
     windowStart: now,
-    windowEnd: now + 30 * DAY,
-    payoutDays: 14,
+    windowEnd: now + 27 * DAY,
+    payoutDays: 21,
     excludedLogins: ["helper"],
     requestKey: "request-key-0001",
     ...change,
@@ -63,9 +63,10 @@ function draft(change: Partial<PrizeDraftBody>): PrizeDraftBody {
 }
 
 function manifestOf(id: string, status: string) {
-  const reward = id !== "event" ? undefined : {
+  const eventDays = id === "event" ? 27 : id === "longevent" ? 45 : 0
+  const reward = eventDays === 0 ? undefined : {
     kind: "external-prize-share", rewardStartAt: new Date(now * 1000).toISOString(),
-    externalOpportunity: { deadlineAt: new Date((now + 30 * DAY) * 1000).toISOString(), founderPledge: { githubId: "777", basisPoints: 5000 } },
+    externalOpportunity: { deadlineAt: new Date((now + eventDays * DAY) * 1000).toISOString(), founderPledge: { githubId: "777", basisPoints: 5000 } },
   }
   return JSON.stringify({
     id,
@@ -171,12 +172,12 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
         repositories: [{ projectId: "acme", fullName: "acme/widget", projectStatus: "active" }, { projectId: "acme", fullName: "acme/gadget", projectStatus: "active" }],
         token: USDC,
         rule: "split",
-        payoutDeadline: now + 44 * DAY,
+        payoutDeadline: now + 48 * DAY,
         prizeId: prizeIdOf(pot.id),
       })
       try same(pot.createCall, {
         to: FACTORY,
-        data: createPrizeCalldata({ prizeId: prizeIdOf(pot.id) as never, token: USDC as never, windowStart: 1_800_000_000n, windowEnd: 1_802_592_000n, payoutDeadline: 1_803_801_600n, rule: 0, statedAmount: 500000000n }),
+        data: createPrizeCalldata({ prizeId: prizeIdOf(pot.id) as never, token: USDC as never, windowStart: 1_800_057_600n, windowEnd: 1_802_390_400n, payoutDeadline: 1_804_204_800n, rule: 0, statedAmount: 500000000n }),
       })
       const stored = try (try D1).all(sql`SELECT excluded_logins, excluded_actor_ids, repositories FROM prize_pots WHERE id = ${pot.id}`)
       try same(stored, [{
@@ -382,8 +383,8 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const unfunded = try made("empty", {})
       const others = [
         try made("picks", { rule: "picks" }),
-        try made("late", { windowEnd: now + 31 * DAY }),
-        try made("early", { windowStart: now - 1 }),
+        try made("late", { windowEnd: now + 28 * DAY }),
+        try made("early", { windowStart: now - DAY }),
         try made("wider", { repositories: ["event/thing", "acme/gadget"] }),
         try made("elsewhere", { repositories: ["acme/gadget"] }),
       ]
@@ -400,6 +401,22 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       try same({ excluded, pools: pools.pots.map((pot) => pot.id), vault: pools.pots[0]?.vault !== undefined, none, unknown, draftPool: draftPool.startsWith("p_") }, {
         excluded: [{ excluded_actor_ids: JSON.stringify(["501", "601", "777"]) }], pools: [pool], vault: true, none: { pots: [] }, unknown: { pots: [] }, draftPool: true,
       })
+    }
+  })
+  it.effect(`a split pot may run past 31 days only over its project's recorded event window (spec/settlement/prizePots.md, "A draft outside any bound is refused with one fixed code"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event")`, () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      try seedProject("longevent", "active", ["longevent/thing"])
+      try seedProject("plain", "active", ["plain/thing"])
+      const long = { windowEnd: now + 45 * DAY }
+      const made = (key: string, change: Partial<PrizeDraftBody>) => effect { return (try createPrizePotFor(SPONSOR, draft({ requestKey: `long-${key}`, ...change }))).pot.id }
+      const created = try made("event", { repositories: ["longevent/thing"], ...long })
+      const noEvent = try refusalOf(SPONSOR, draft({ requestKey: "long-plain", repositories: ["plain/thing"], ...long }))
+      const shifted = try refusalOf(SPONSOR, draft({ requestKey: "long-shifted", repositories: ["longevent/thing"], windowEnd: now + 44 * DAY }))
+      const mixed = try refusalOf(SPONSOR, draft({ requestKey: "long-mixed", repositories: ["longevent/thing", "plain/thing"], ...long }))
+      const picks = try made("picks", { repositories: ["plain/thing"], rule: "picks", ...long })
+      const codes = [noEvent, shifted, mixed].map((answer) => answer.split(" ")[1])
+      try same({ created: created.startsWith("p_"), picks: picks.startsWith("p_"), codes }, { created: true, picks: true, codes: ["window", "window", "window"] })
     }
   })
 })

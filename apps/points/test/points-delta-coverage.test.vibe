@@ -1,4 +1,4 @@
-// spec/points/journal.md, "Only a strict snapshot records repository coverage; a full or delta snapshot records one marker"; spec/settlement/monthly.md, "A month is proposed only from a batch a strict collection produced"
+// spec/points/journal.md, "Only a strict snapshot records repository coverage; a full or delta snapshot records one marker"; spec/settlement/monthly.md, "A month is proposed only from a full read made after it ended, or from a strict batch"
 import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import type { D1Database } from "@repo/platform/bindings"
@@ -9,26 +9,26 @@ import { settableClock } from "@repo/platform/testing/clock"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { RegistryManifestsLive } from "@repo/backend/ports"
 import { ClosedMonth, WindowLedger } from "@repo/ports/points"
-import type { LeaderboardSnapshot } from "../src/client/snapshot/schema.vibe"
+import type { AssemblyHold, LeaderboardSnapshot } from "../src/client/snapshot/schema.vibe"
 import { decodeSnapshot } from "../src/client/snapshot/validate.vibe"
 import { repositoriesOf } from "../src/journal/build.vibe"
 import { finish, openStore } from "../src/journal/ledger.vibe"
 import { applySnapshots } from "../src/journal/snapshot.vibe"
-import { importJournal } from "../src/publication/import.vibe"
-import { ClosedMonthLive, coversWindow, currentStrictPointsBatch } from "../src/rewardWeights/live.vibe"
+import { importJournal, snapshotModeOf } from "../src/publication/import.vibe"
+import { ClosedMonthLive, coversWindow, currentStrictPointsBatch, readInFull } from "../src/rewardWeights/live.vibe"
 import { closeoutLedger } from "../src/rewardWeights/closeout.vibe"
 import { WindowLedgerLive } from "../src/rewardWeights/window.vibe"
-import { deltaCollectionMarker, fullCollectionMarker } from "../gen/points__journal.ts"
+import { deltaCollectionMarker, fullCollectionMarker, fullReadPrefix } from "../gen/points__journal.ts"
 import { historyText, registry, snapshotFile } from "./support/u9/fixtures.ts"
 
-service Bench { readonly late: D1Database; readonly strict: D1Database; readonly ordered: D1Database }
+service Bench { readonly late: D1Database; readonly strict: D1Database; readonly ordered: D1Database; readonly tolerant: D1Database }
 const Started = Layer.effect(Bench, effect {
-  const worker = try acquireRelease(sync(() => startWorker({ d1: { LATE_DB: "delta-coverage-late", STRICT_DB: "delta-coverage-strict", ORDER_DB: "delta-coverage-order" } })), (started) => promise(() => started.dispose()))
-  for (const name of ["LATE_DB", "STRICT_DB", "ORDER_DB"]) {
+  const worker = try acquireRelease(sync(() => startWorker({ d1: { LATE_DB: "delta-coverage-late", STRICT_DB: "delta-coverage-strict", ORDER_DB: "delta-coverage-order", TOLERANT_DB: "delta-coverage-tolerant" } })), (started) => promise(() => started.dispose()))
+  for (const name of ["LATE_DB", "STRICT_DB", "ORDER_DB", "TOLERANT_DB"]) {
     const failed = (try promise(() => migrate(worker, name, migrationsDir))).find((applied) => applied.error !== undefined)
     if (failed !== undefined) return try die(new Error(`migration ${failed.file}: ${failed.error}`))
   }
-  return { late: try promise(() => database(worker, "LATE_DB")), strict: try promise(() => database(worker, "STRICT_DB")), ordered: try promise(() => database(worker, "ORDER_DB")) }
+  return { late: try promise(() => database(worker, "LATE_DB")), strict: try promise(() => database(worker, "STRICT_DB")), ordered: try promise(() => database(worker, "ORDER_DB")), tolerant: try promise(() => database(worker, "TOLERANT_DB")) }
 })
 
 schema CoverageRow { readonly entries: number; readonly bytes: number }
@@ -61,7 +61,7 @@ effect function journalOf(snapshots: ReadonlyArray<LeaderboardSnapshot>) {
   return { ...(try finish(store, recordedAt)), digests: applied.map((entry) => entry.digest), count, again }
 }
 
-effect function september(db: D1Database, snapshots: ReadonlyArray<LeaderboardSnapshot>) {
+effect function september(db: D1Database, snapshots: ReadonlyArray<LeaderboardSnapshot>, holds: ReadonlyArray<AssemblyHold> = [], importedAt = recordedAt) {
   const built = try journalOf(snapshots)
   const repo = { id: "elizaOS/eliza", githubUrl: "https://github.com/elizaOS/eliza", displayName: "eliza", description: "", integrationBranch: "main", aliases: [] }
   const manifest = JSON.stringify({ id: "eliza", status: "active", reward: {}, repositories: [repo] })
@@ -70,15 +70,15 @@ effect function september(db: D1Database, snapshots: ReadonlyArray<LeaderboardSn
   const services = Layer.mergeAll(d1(db), Layer.provide(RegistryManifestsLive, d1(db)), webCrypto)
   provide d1(db) {
     try (try D1).batch([
-      sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('eliza', 1, ${manifest}, ${manifestDigest}, 'seed', '2026-08-01T00:00:00.000Z')`,
-      sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('eliza', 'active', 1, ${manifest}, ${manifestDigest}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
+      sql`INSERT OR IGNORE INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('eliza', 1, ${manifest}, ${manifestDigest}, 'seed', '2026-08-01T00:00:00.000Z')`,
+      sql`INSERT OR IGNORE INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('eliza', 'active', 1, ${manifest}, ${manifestDigest}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
     ])
-    try importJournal(built.journal, { wait: () => Effect.void })
+    try importJournal({ ...built.journal, generatedAt: importedAt }, { wait: () => Effect.void, holds, mode: snapshotModeOf(snapshots.at(-1)) ?? "strict" })
   }
   provide Layer.provide(ClosedMonthLive, services), Layer.provide(WindowLedgerLive, services), clock.layer {
     const ledger = try (try ClosedMonth).ledger({ projectId: "eliza", period: "2026-09" })
     const window = try (try WindowLedger).weights({ repositories: [{ projectId: "eliza", fullName: "elizaOS/eliza" }], from: "2026-09-01T00:00:00.000Z", until: "2026-10-01T00:00:00.000Z", complete: true })
-    return { closed: ledger !== undefined, window: window.kind === "weights" ? "weights" : window.reason }
+    return { closed: ledger !== undefined, ...(snapshots.some((each) => each.source.collectionMode === "full") ? { held: ledger?.held } : {}), window: window.kind === "weights" ? "weights" : window.reason }
   }
 }
 
@@ -95,19 +95,20 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     assert.equal(try sha256Hex(built.text), strictOnlyJournal)
   })
 
-  it.effect(`A full or delta snapshot adds one marker carrying its digest and window and no repository range, is applied once, and scores the same awards a strict snapshot scores (${rule})`, () => effect {
+  it.effect(`A full or delta snapshot adds one marker carrying its digest and window and no repository range, a full one also names each repository it read in full, is applied once, and scores the same awards a strict snapshot scores (${rule})`, () => effect {
     const snapshot = try decodeSnapshot((try promise(() => snapshotFile())).value)
     const strict = try journalOf([snapshot])
     for (const [mode, marker] of [["delta", deltaCollectionMarker], ["full", fullCollectionMarker]] as const) {
       const built = try journalOf([labelled(snapshot, mode, snapshot.generatedAt)])
       const added = built.journal.coverage.filter((entry) => built.digests.includes(entry.digest))
-      assert.deepStrictEqual(added, [{ repository: marker, from: snapshot.window.from, to: snapshot.window.to, digest: built.digests[0] }])
+      const reads = mode === "full" ? snapshot.repositories.map((repository) => `${fullReadPrefix}${repository.id}`) : []
+      assert.deepStrictEqual(added, [marker, ...reads].map((repository) => ({ repository, from: snapshot.window.from, to: snapshot.window.to, digest: built.digests[0] })))
       assert.deepStrictEqual([built.count, built.again], [1, 0])
       assert.deepStrictEqual(built.journal.revisions.map((row) => [row.award.key, row.award.amount]), strict.journal.revisions.map((row) => [row.award.key, row.award.amount]))
     }
   })
 
-  it.effect(`A strict batch collected late does not close a month whose first uncovered days only a delta run read, and closes it when a strict run read them (${rule}; spec/settlement/monthly.md, "A month is proposed only from a batch a strict collection produced")`, () => effect {
+  it.effect(`A strict batch collected late does not close a month whose first uncovered days only a delta run read, and closes it when a strict run read them (${rule}; spec/settlement/monthly.md, "A month is proposed only from a full read made after it ended, or from a strict batch")`, () => effect {
     const { late, strict } = try Bench
     const snapshot = try decodeSnapshot((try promise(() => snapshotFile())).value)
     const delta = labelled(snapshot, "delta", "2026-10-01T05:53:00.000Z")
@@ -119,7 +120,17 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     }
   }, { timeout: 600_000 })
 
-  it.effect(`A strict range recorded before a full or delta snapshot read days of a period does not cover that period: only strict ranges after the last overlapping marker in the batch's own list count, markers that do not touch the period change nothing, and markers recorded after a strict batch are not in its list (${rule}; spec/settlement/monthly.md, "A month is proposed only from a batch a strict collection produced")`, () => effect {
+  it.effect(`A full read made after the month ended closes it, a later delta keeps it closed, and a batch that still lists a left-out item of the month reports it until a later batch does not (spec/settlement/monthly.md, "A month is proposed only from a full read made after it ended, or from a strict batch"; spec/points/window.md, "The snapshot lists every item a full or delta collection left out, with each month it could count in")`, () => effect {
+    const { tolerant } = try Bench
+    const snapshot = try decodeSnapshot((try promise(() => snapshotFile())).value)
+    const full = labelled(snapshot, "full", "2026-10-01T05:53:00.000Z")
+    const waiting = try september(tolerant, [full], [{ pullRequestId: "PR_left", repository: "elizaOS/eliza", occurredAt: "2026-09-30T23:59:59.999Z" }])
+    assert.deepStrictEqual(waiting, { closed: true, held: ["PR_left"], window: "held" })
+    const cleared = try september(tolerant, [full, labelled(lateStrict(snapshot), "delta", "2026-10-01T05:55:00.000Z")], [], new Date(Date.parse(recordedAt) + 1000).toISOString())
+    assert.deepStrictEqual(cleared, { closed: true, held: [], window: "weights" })
+  }, { timeout: 600_000 })
+
+  it.effect(`A strict range recorded before a full or delta snapshot read days of a period does not cover that period: only strict ranges after the last overlapping marker in the batch's own list count, markers that do not touch the period change nothing, and markers recorded after a strict batch are not in its list (${rule}; spec/settlement/monthly.md, "A month is proposed only from a full read made after it ended, or from a strict batch")`, () => effect {
     const { ordered } = try Bench
     const widgets = { id: "acme/widgets", githubUrl: "https://github.com/acme/widgets", displayName: "Widgets", description: "", integrationBranch: "main", aliases: [] }
     const from = "2026-12-01T00:00:00.000Z"
@@ -151,6 +162,29 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
       assert.isTrue(try coversWindow("1".repeat(64), widgets, "2026-11-07T00:00:00.000Z", "2026-12-01T00:00:00.000Z"))
       assert.isFalse(try coversWindow("1".repeat(64), widgets, "2026-11-07T00:00:00.000Z", "2026-12-02T00:00:00.000Z"))
     }
+    const fullRead = (start: string, end: string, digest: string, of = widgets.id) => [marker(fullCollectionMarker, start, end, digest), marker(`${fullReadPrefix}${of}`, start, end, digest)]
+    const afterMonth = fullRead("2026-11-27T00:00:00.000Z", "2027-01-01T00:10:00.000Z", "7")
+    const laterDelta = marker(deltaCollectionMarker, "2026-12-02T00:00:00.000Z", "2027-01-06T00:00:00.000Z", "8")
+    const fullLists = {
+      afterMonth,
+      thenDelta: [...afterMonth, laterDelta],
+      beforeMonthEnd: fullRead("2026-11-20T00:00:00.000Z", "2026-12-25T00:00:00.000Z", "7"),
+      tooLate: fullRead("2026-12-03T00:00:00.000Z", "2027-01-07T00:00:00.000Z", "7"),
+      deltaOnly: [delta],
+      otherRepository: fullRead("2026-11-27T00:00:00.000Z", "2027-01-01T00:10:00.000Z", "7", "acme/gears"),
+      laterFullWithIt: [...afterMonth, ...fullRead("2026-12-03T00:00:00.000Z", "2027-01-07T00:00:00.000Z", "9")],
+      laterFullWithoutIt: [...afterMonth, ...fullRead("2026-12-03T00:00:00.000Z", "2027-01-07T00:00:00.000Z", "9", "acme/gears")],
+    }
+    const inFull: Record<string, boolean> = {}
+    provide d1(ordered) {
+      for (const [index, [name, coverage]] of Object.entries(fullLists).entries()) {
+        const digest = `f${index}`.repeat(32)
+        try (try D1).run(sql`INSERT INTO points_batches (digest, generated_at, coverage, revision_count, collection_mode) VALUES (${digest}, '2027-01-08T00:00:00.000Z', ${JSON.stringify(coverage)}, 0, 'delta')`)
+        inFull[name] = try readInFull(digest, widgets, from, until)
+        assert.isFalse(try coversWindow(digest, widgets, from, until), name)
+      }
+    }
+    assert.deepStrictEqual(inFull, { afterMonth: true, thenDelta: true, beforeMonthEnd: false, tooLate: false, deltaOnly: false, otherRepository: false, laterFullWithIt: true, laterFullWithoutIt: false })
     const clock = settableClock(Date.parse("2027-01-10T00:00:00.000Z"))
     const closeout = (snapshot: string) => closeoutLedger({ projectId: "widgets", period: "2026-12", before: "2026-12-12T00:00:00.000Z", snapshotSha256: snapshot.repeat(64), repositories: [widgets.id] })
     provide Layer.mergeAll(d1(ordered), Layer.provide(RegistryManifestsLive, d1(ordered)), webCrypto), clock.layer {

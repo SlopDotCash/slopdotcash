@@ -30,7 +30,7 @@ export const actionabilities = ["actionable", "blocked", "draft"] as const
 export const reviewExclusionReasons = [
   "missing-reviewer", "bot-reviewer", "missing-pull-request-author", "bot-pull-request-author", "self-review", "missing-submission-time",
   "unmerged-pull-request", "post-merge", "non-decision", "insufficient-substance", "already-awarded-reviewer", "evaluated-contribution-award",
-  "external-prize-policy", "reviewer-cycle-cap", "unchanged-outcome", "pull-request-review-awarded", "review-credit-reviewer-limit",
+  "external-prize-policy", "reviewer-cycle-cap", "unchanged-outcome", "pull-request-review-awarded", "review-credit-reviewer-limit", "review-credit-author-limit",
   "review-credit-zero-share", "review-credit-outside-window", "review-credit-before-policy", "review-credit-account-banned",
 ] as const
 export const valueCoverageStatuses = ["human-ratified", "legacy-policy", "missing", "incomplete", "stale", "unresolved", "assessed", "reverted", "revert"] as const

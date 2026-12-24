@@ -12,8 +12,10 @@ import {
   type Coverage,
   type DeterministicRecord,
   type InventoryItem,
+  MATCH_PREFIX,
   type MediaRecord,
   type RepositoryInspection,
+  type RuleMatch,
   SCAN_SURFACES,
   SCAN_THREATS,
   type ScanFinding,
@@ -22,8 +24,8 @@ import {
   type VettingArtifact,
   sanitizeResultText,
 } from "./model.ts";
-import { DOWNLOAD, OBFUSCATION, RULE_POLICY_SHA256, checkText, installHookCommands, signalExcerpt, xmlAttributeRuleText } from "./rules.ts";
-import { ANT_BUILD_XML, ARCHIVES, MSBUILD_RECIPE, bulkClass, knownScanPath, opaqueArtifact, surfacesOf } from "./surfaces.ts";
+import { DOWNLOAD, OBFUSCATION, RULE_POLICY_SHA256, buildCommands, checkText, installHookCommands, quotedMatches, signalExcerpt, withoutReviewedTemplateLines, xmlAttributeRuleText } from "./rules.ts";
+import { ANT_BUILD_XML, ARCHIVES, MSBUILD_RECIPE, bulkClass, knownScanPath, opaqueArtifact, startsByItself, surfacesOf } from "./surfaces.ts";
 import { textPartEnds } from "./textParts.ts";
 
 export const INVENTORY_SCHEMA = "slop-scan-inventory-v2";
@@ -59,8 +61,8 @@ export function textParts(text: string, size = MAX_TEXT_FILE_BYTES): string[] {
 }
 
 /** @throws {never} */
-function inventoryBytes(classifications: ReadonlyArray<Classification>, items: ReadonlyArray<InventoryItem>, artifacts: ReadonlyArray<VettingArtifact>, media: ReadonlyArray<MediaRecord>, visibilityGaps: ReadonlyArray<string>): Uint8Array {
-  return encoder.encode(JSON.stringify({ schemaVersion: INVENTORY_SCHEMA, rulePolicySha256: RULE_POLICY_SHA256, classifications, items, artifacts, ...(media.length > 0 ? { media } : {}), visibilityGaps }));
+function inventoryBytes(classifications: ReadonlyArray<Classification>, items: ReadonlyArray<InventoryItem>, artifacts: ReadonlyArray<VettingArtifact>, media: ReadonlyArray<MediaRecord>, notes: ReadonlyArray<string>, visibilityGaps: ReadonlyArray<string>): Uint8Array {
+  return encoder.encode(JSON.stringify({ schemaVersion: INVENTORY_SCHEMA, rulePolicySha256: RULE_POLICY_SHA256, classifications, items, artifacts, ...(media.length > 0 ? { media } : {}), ...(notes.length > 0 ? { notes } : {}), visibilityGaps }));
 }
 
 /** @throws {never} */
@@ -140,6 +142,7 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
   const candidates: Candidate[] = [];
   const classifications: Classification[] = [];
   const downloads = new Set<string>();
+  const notedDownloads = new Set<string>();
   const media: MediaRecord[] = [];
   const templatePaths = new Set(files.filter((file) => file.templateInput).map((file) => file.path));
   const gyp = gypIncludedPaths(files);
@@ -149,9 +152,9 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
   }
   const cmakeIncludes = cmakeIncludedPaths(files);
   const texts = new Map(files.map((file) => [file.path, decodeText(file.bytes)]));
-  const helpers = localInstallHelpers(
-    files.map((file) => ({ path: file.path, text: texts.get(file.path) ?? null })),
-    files.flatMap((file) => {
+  const helperInputs = files.map((file) => ({ path: file.path, text: texts.get(file.path) ?? null }));
+  const shellFile = (file: ScanInputFile, text: string) => /\.(?:sh|bash|zsh)$/iu.test(file.logicalPath ?? file.path) || /^#![^\n]*\b(?:ba|da|k|z)?sh(?:\s|$)/u.test(text);
+  const roots = files.flatMap((file) => {
       const text = texts.get(file.path);
       if (text === null || text === undefined) return [];
       const surfaces = surfacesOf(file.logicalPath ?? file.path);
@@ -159,20 +162,38 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
       const hooks = installHookCommands(file.path, text).map((command) => ({ path: file.path, text: command, directory }));
       if (
         (surfaces.includes("installScripts") || (surfaces.length === 0 && declaresInterpreter(file.bytes)) || gyp.included.has(file.path) || cmakeIncludes.has(file.path)) &&
-        (/\.(?:sh|bash|zsh)$/iu.test(file.logicalPath ?? file.path) || /^#![^\n]*\b(?:ba|da|k|z)?sh(?:\s|$)/u.test(text))
+        shellFile(file, text)
       )
         return [...hooks, { path: file.path, text, directory, file: true }];
       return hooks;
-    }),
-  );
-  if (helpers.unacquired.length > 0) {
+    });
+  const commandsOf = files.flatMap((file) => {
+    const directory = file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
+    return buildCommands(file.path, texts.get(file.path) ?? "").map((command) => ({ path: file.path, text: command, directory }));
+  });
+  const unprompted = (root: { readonly path: string; readonly file?: boolean }) => root.file !== true || startsByItself(root.path) || gyp.included.has(root.path) || cmakeIncludes.has(root.path);
+  const reached = localInstallHelpers(helperInputs, [...commandsOf, ...roots.filter(unprompted)]).included;
+  const automatic = localInstallHelpers(helperInputs, roots.filter((root) => unprompted(root) || reached.has(root.path)));
+  const helpers = localInstallHelpers(helperInputs, roots);
+  const runsByItself = (path: string) => startsByItself(path) || gyp.included.has(path) || cmakeIncludes.has(path) || reached.has(path) || automatic.included.has(path);
+  if (automatic.unacquired.length > 0) {
     partial.add("installScripts");
-    gaps.push(...helpers.unacquired);
+    gaps.push(...automatic.unacquired);
   }
+  const notes = helpers.unacquired.filter((gap) => !automatic.unacquired.includes(gap)).map((gap) => `In a script only a person starts: ${gap}`);
+  const matches: RuleMatch[] = [];
+  const matchItems: InventoryItem[] = [];
+  const recordMatches = (path: string, template: boolean, quoted: ReturnType<typeof quotedMatches>) => {
+    for (const { category, summary, text } of quoted) {
+      const id = `${MATCH_PREFIX}${matches.length + 1}`;
+      matches.push({ id, path, category, summary, template });
+      if (!template) matchItems.push({ id, text, sha256: sha256Of(text) });
+    }
+  };
   for (const file of files) {
     const surfaces = surfacesOf(file.logicalPath ?? file.path);
     if (surfaces.length === 0 && declaresInterpreter(file.bytes)) surfaces.push("installScripts", "source");
-    if (gyp.included.has(file.path) || cmakeIncludes.has(file.path) || helpers.included.has(file.path)) withSurface(surfaces, "installScripts", "source");
+    if (gyp.included.has(file.path) || cmakeIncludes.has(file.path) || helpers.included.has(file.path) || (reached.has(file.path) && shellFile(file, texts.get(file.path) ?? ""))) withSurface(surfaces, "installScripts", "source");
     const unclassified = surfaces.length === 0;
     if (!file.templateInput && file.path.toLowerCase().startsWith(`${templatePrefix}/`)) {
       partial.add("source");
@@ -209,17 +230,23 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
     }
     const msbuild = MSBUILD_RECIPE.test(file.path);
     const attributes = msbuild || ANT_BUILD_XML.test(file.path) ? xmlAttributeRuleText(text, msbuild) : undefined;
-    const ruleText = attributes?.text ?? text;
+    const ruleText = attributes?.text ?? (file.templateInput ? withoutReviewedTemplateLines(file.path, text) : text);
     const provenNonMatches = new Set<RegExp>();
     const found = checkText(file.path, ruleText, surfaces, text, attributes?.origin, provenNonMatches);
     findings.push(...found);
+    if (found.length > 0) recordMatches(file.path, file.templateInput === true, quotedMatches(file.path, ruleText, surfaces, text, attributes?.origin));
     const hooks = installHookCommands(file.path, text);
     if (hooks.length > 0) {
       counts.installScripts += 1;
-      for (const command of hooks) findings.push(...checkText(`${file.path}#scripts`, command, ["installScripts"]));
+      for (const command of hooks) {
+        findings.push(...checkText(`${file.path}#scripts`, command, ["installScripts"]));
+        recordMatches(`${file.path}#scripts`, file.templateInput === true, quotedMatches(`${file.path}#scripts`, command, ["installScripts"]));
+      }
     }
-    if (surfaces.includes("installScripts") || hooks.length > 0)
-      for (const match of [ruleText, ...hooks].join("\n").matchAll(DOWNLOAD)) downloads.add((match[1] ?? match[2] ?? "").slice(0, 500));
+    const commands = [...hooks, ...buildCommands(file.path, text)].join("\n");
+    for (const match of commands.matchAll(DOWNLOAD)) downloads.add((match[1] ?? match[2] ?? "").slice(0, 500));
+    if (surfaces.includes("installScripts"))
+      for (const match of ruleText.matchAll(DOWNLOAD)) (runsByItself(file.path) ? downloads : notedDownloads).add((match[1] ?? match[2] ?? "").slice(0, 500));
     candidates.push({
       path: file.path,
       sha256: digest,
@@ -261,6 +288,7 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
     });
     items.unshift({ id: DETERMINISTIC_COVERAGE_ID, text, sha256: sha256Of(text) });
   }
+  items.push(...matchItems);
   const bulk = new Set(deterministic.map((record) => record.path));
   const riskSignals = candidates
     .filter((candidate) => excerpted.has(candidate.path) || ((candidate.flagged || OBFUSCATION.test(candidate.text)) && !bulk.has(candidate.path)))
@@ -271,7 +299,10 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
     partial.add("downloads");
     gaps.push(`Install-time download not retrieved: ${url}`);
   }
-  const inventory = inventoryBytes(classifications, items, artifacts, media, gaps);
+  const personStarted = [...notedDownloads].filter((url) => !downloads.has(url)).sort();
+  counts.downloads += personStarted.length;
+  notes.push(...personStarted.map((url) => `In a script only a person starts: download not retrieved: ${url}`));
+  const inventory = inventoryBytes(classifications, items, artifacts, media, notes, gaps);
   return {
     inventory,
     inventorySha256: sha256Of(inventory),
@@ -284,7 +315,9 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
     derivedFiles: expanded.derivedFiles,
     dependencyLocks,
     visibilityGaps: gaps,
-    downloads: urls,
+    notes,
+    matches,
+    downloads: [...urls, ...personStarted],
     deterministic,
     media,
     riskSignals,
@@ -295,13 +328,13 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
 export function withExecutionEvidence(inspection: RepositoryInspection, added: ReadonlyArray<{ readonly id: string; readonly text: string }>, gaps: ReadonlyArray<string>): RepositoryInspection {
   const items = [...inspection.items, ...added.map(({ id, text }) => ({ id, text, sha256: sha256Of(text) }))];
   const visibilityGaps = [...inspection.visibilityGaps, ...gaps];
-  const inventory = inventoryBytes(inspection.classifications, items, inspection.artifacts, inspection.media, visibilityGaps);
+  const inventory = inventoryBytes(inspection.classifications, items, inspection.artifacts, inspection.media, inspection.notes, visibilityGaps);
   return { ...inspection, items, visibilityGaps, inventory, inventorySha256: sha256Of(inventory) };
 }
 
 /** @throws {never} */
 export function refusalInventory(reason: string): { readonly inventory: Uint8Array; readonly inventorySha256: string; readonly visibilityGaps: ReadonlyArray<string> } {
   const visibilityGaps = [`Acquisition refused before inspection: ${reason}`];
-  const inventory = inventoryBytes([], [], [], [], visibilityGaps);
+  const inventory = inventoryBytes([], [], [], [], [], visibilityGaps);
   return { inventory, inventorySha256: sha256Of(inventory), visibilityGaps };
 }

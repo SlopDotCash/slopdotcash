@@ -1,7 +1,8 @@
 // spec/contracts/humanCheckDeposits.md, "Deployment fixes the token and fee wallet, names a resolver apart from the owner, and starts with deposits paused"; spec/contracts/humanCheckDeposits.md, "Only the owner pauses and unpauses new deposits, rotates the resolver and hands over ownership, and none of these moves a deposit"; spec/contracts/humanCheckDeposits.md, "A deposit is the requester's exact amount within the fee and share bounds, and only while deposits are unpaused"; spec/contracts/humanCheckDeposits.md, "A payout lands with its payee, or is credited to that payee when the token refuses it"; spec/contracts/humanCheckDeposits.md, "Before delivery the requester assigns a checker and may revoke at once for the whole fee"; spec/contracts/humanCheckDeposits.md, "After delivery the requester releases or disputes within 72 hours, and with no dispute anyone collects the split"; spec/contracts/humanCheckDeposits.md, "The resolver settles only a disputed deposit, and only to a whole refund or the fixed split"
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { type Account, type Anvil, anvil, artifact, forgeBuild, refuseMainnet } from "@repo/platform/testing/chains";
-import { type Address, type Hex, type PublicClient, createPublicClient, encodeDeployData, encodeFunctionData, http, isAddressEqual, parseAbi, parseSignature, toHex, zeroAddress, zeroHash } from "viem";
+import { type Address, type Hex, type PublicClient, createPublicClient, encodeDeployData, encodeFunctionData, getContractAddress, http, isAddressEqual, parseAbi, parseSignature, toHex, zeroAddress, zeroHash } from "viem";
 import { sign } from "viem/accounts";
 import type { Driver, Options } from "../../gen/contracts__humanCheckDeposits.conformance.ts";
 import type { DepositState, Deposits, Event } from "../../gen/contracts__humanCheckDeposits.ts";
@@ -138,11 +139,12 @@ const accountOf = (by: unknown): Account => {
   return ready().accounts[by];
 };
 
-const addressOf = (name: string): Address => {
+const addressOf = async (name: string): Promise<Address> => {
   if (name === "") return zeroAddress;
   if (name === "contract") {
-    if (walk.deposits === undefined) throw new Unrepresentable("the deposits contract is not deployed yet");
-    return walk.deposits;
+    if (walk.deposits !== undefined) return walk.deposits;
+    const from = ready().accounts.stranger.address;
+    return getContractAddress({ from, nonce: BigInt(await ready().client.getTransactionCount({ address: from })) });
   }
   if (name === "usdc") return ready().token;
   return accountOf(name).address;
@@ -198,7 +200,7 @@ async function deploy(event: Extract<Event, { type: "deploy" }>): Promise<boolea
   const data = encodeDeployData({
     abi: depositsAbi,
     bytecode: f.depositsBytecode,
-    args: [addressOf(event.token), addressOf(event.feeWallet), addressOf(event.owner), addressOf(event.resolver)],
+    args: [await addressOf(event.token), await addressOf(event.feeWallet), await addressOf(event.owner), await addressOf(event.resolver)],
   });
   const receipt = await submit(f, f.accounts.stranger.address, { data }, at());
   if (receipt.status !== "success" || receipt.contractAddress == null) return false;
@@ -206,16 +208,8 @@ async function deploy(event: Extract<Event, { type: "deploy" }>): Promise<boolea
   return true;
 }
 
-async function deposit(event: Extract<Event, { type: "deposit" | "depositWithPermit" }>, by: unknown): Promise<boolean> {
-  const deposits = walk.deposits;
-  if (deposits === undefined) return false;
+async function send(event: Extract<Event, { type: "deposit" | "depositWithPermit" }>, from: Account, deposits: Address, checkId: Hex, amount: bigint, shareBps: number): Promise<boolean> {
   const f = ready();
-  const from = accountOf(by);
-  const amount = uint(event.amount, 128);
-  const shareBps = Number(uint(event.shareBps, 16));
-  const checkId = digest(event.checkId);
-  const slot = await f.client.readContract({ address: deposits, abi: depositsAbi, functionName: "depositIdOf", args: [from.address, checkId] });
-  if (walk.depositId !== undefined && slot !== walk.depositId) throw new Unrepresentable("the spec holds one deposit, and this one would open another");
   if (!(await call(from.address, f.token, encodeFunctionData({ abi: tokenAbi, functionName: "approve", args: [deposits, uint(event.allowance, 256)] })))) throw new Error("approving the deposits contract reverted");
   const short = event.received !== event.amount;
   if (short) await setup(f.token, encodeFunctionData({ abi: tokenAbi, functionName: "setMode", args: [1] }));
@@ -232,6 +226,26 @@ async function deposit(event: Extract<Event, { type: "deposit" | "depositWithPer
   }
   const accepted = await call(from.address, deposits, data);
   if (short) await setup(f.token, encodeFunctionData({ abi: tokenAbi, functionName: "setMode", args: [0] }));
+  return accepted;
+}
+
+async function deposit(event: Extract<Event, { type: "deposit" | "depositWithPermit" }>, by: unknown): Promise<boolean> {
+  const deposits = walk.deposits;
+  if (deposits === undefined) return false;
+  const f = ready();
+  const from = accountOf(by);
+  const amount = uint(event.amount, 128);
+  const shareBps = Number(uint(event.shareBps, 16));
+  const checkId = digest(event.checkId);
+  const slot = await f.client.readContract({ address: deposits, abi: depositsAbi, functionName: "depositIdOf", args: [from.address, checkId] });
+  if (walk.depositId !== undefined && slot !== walk.depositId) {
+    const [before, held] = [await f.chain.snapshot(), await record()];
+    await send(event, from, deposits, checkId, amount, shareBps);
+    if (!isDeepStrictEqual(await record(), held)) throw new Error("another requester's or check's deposit changed the deposit the walk holds");
+    await f.chain.revert(before);
+    return false;
+  }
+  const accepted = await send(event, from, deposits, checkId, amount, shareBps);
   if (accepted) walk.depositId = slot;
   return accepted;
 }
@@ -268,9 +282,9 @@ async function accepted(event: Event, by: unknown): Promise<boolean> {
     case "setDepositsPaused":
       return onContract(by, encodeFunctionData({ abi: depositsAbi, functionName: "setDepositsPaused", args: [event.paused] }));
     case "setResolver":
-      return onContract(by, encodeFunctionData({ abi: depositsAbi, functionName: "setResolver", args: [addressOf(event.resolver)] }));
+      return onContract(by, encodeFunctionData({ abi: depositsAbi, functionName: "setResolver", args: [await addressOf(event.resolver)] }));
     case "transferOwnership":
-      return onContract(by, encodeFunctionData({ abi: depositsAbi, functionName: "transferOwnership", args: [addressOf(event.newOwner)] }));
+      return onContract(by, encodeFunctionData({ abi: depositsAbi, functionName: "transferOwnership", args: [await addressOf(event.newOwner)] }));
     case "acceptOwnership":
       return onContract(by, encodeFunctionData({ abi: depositsAbi, functionName: "acceptOwnership" }));
     case "deposit":
@@ -279,11 +293,13 @@ async function accepted(event: Event, by: unknown): Promise<boolean> {
     case "setBlocked":
       return setBlocked(event, by);
     case "withdrawCredit":
-      return onContract(by, encodeFunctionData({ abi: depositsAbi, functionName: "withdrawCredit", args: [addressOf(event.payee)] }));
+      return onContract(by, encodeFunctionData({ abi: depositsAbi, functionName: "withdrawCredit", args: [await addressOf(event.payee)] }));
     case "sweepFees":
       return onContract(by, encodeFunctionData({ abi: depositsAbi, functionName: "sweepFees" }));
-    case "assignChecker":
-      return onDeposit(by, (id) => encodeFunctionData({ abi: depositsAbi, functionName: "assignChecker", args: [id, addressOf(event.checker)] }));
+    case "assignChecker": {
+      const checker = await addressOf(event.checker);
+      return onDeposit(by, (id) => encodeFunctionData({ abi: depositsAbi, functionName: "assignChecker", args: [id, checker] }));
+    }
     case "reopen":
     case "revoke":
     case "expire":
@@ -368,13 +384,8 @@ export const driver: Driver<Observed> & AsyncDisposable = {
     walk = freshWalk();
   },
   dispatch: async (_key, event, by) => {
-    try {
-      await syncBlocked();
-      return (await accepted(event, by)) ? "accepted" : "refused";
-    } catch (error) {
-      if (error instanceof Unrepresentable) return "refused";
-      throw error;
-    }
+    await syncBlocked();
+    return (await accepted(event, by)) ? "accepted" : "refused";
   },
   observe: () => observe(),
   [Symbol.asyncDispose]: async () => {

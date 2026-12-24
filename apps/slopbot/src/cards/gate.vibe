@@ -1,0 +1,644 @@
+// spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"; spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else"; spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week"
+import { isoAt } from "@repo/platform/clock"
+import { GitHubApp } from "@repo/platform/github/app"
+import { Registry, Restrictions } from "@repo/ports/backend"
+import {
+  type AskFacts,
+  type AskView,
+  type CardMode,
+  type CloseFacts,
+  type Fact,
+  type RecheckFacts,
+  type RecheckStep,
+  type Standing,
+  askCents,
+  belongsTo,
+  cardAuthorized,
+  cardCloseSeconds,
+  claimSeconds,
+  closedStep,
+  commandMode,
+  commandStep,
+  mayConfirm,
+  nextRecheck,
+  nextWaiveLook,
+  noticeEnd,
+  openStep,
+  personEnds,
+  readsLanding,
+  recheckSeconds,
+  recheckStep,
+  standingOf,
+  undecidedSeconds,
+  waiveLookDue,
+} from "../../gen/slopbot__cardGate.effect.vibe"
+import { termsCents } from "../../gen/cards__charges.effect.vibe"
+import { cardWasSaved, recordEntry, tellsShare } from "../../gen/cards__shares.effect.vibe"
+import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
+import { reopenItem, requestClose } from "../closeAttempt/github.vibe"
+import { type CommentHistory, findMarkedComment, postLabels, removeGateOnlyLabel, writeMarkedComment } from "../fee/gate.vibe"
+import { type PullRef, secondsOf } from "../fee/store.vibe"
+import { WebhookSettings } from "../ingress/webhook.vibe"
+import { activeInstallation } from "../installation/store.vibe"
+import { type CardJob, type ReviewJob, cardJob, send } from "../jobs/job.vibe"
+import { ReviewBusy } from "../jobs/retry.vibe"
+import { gateOnlyRepository } from "../marketplace/store.vibe"
+import { observe } from "../scope/facts.vibe"
+import { refreshEarning } from "./earnings.vibe"
+import { CardPullRead, type CloseRead, type Landing, accountByLogin, authorFacts, commentHistory, landedElsewhere, readCardPull, readClose, waivedInWriting, writerFact } from "./github.vibe"
+import { currentCardMode, servesRepository } from "./mode.vibe"
+import {
+  AskRow,
+  CardRepositoryRow,
+  RejectionRow,
+  type PullKey,
+  type StoredAsk,
+  activeHolder,
+  askAnew,
+  askRow,
+  askViewOf,
+  cardRepository,
+  cardedAsksOf,
+  chargeHeld,
+  claimAsk,
+  closeLater,
+  confirmAsk,
+  confirmRejection,
+  dropAskClaim,
+  endRejection,
+  keepCurrentName,
+  acceptedTerms,
+  hadCardAt,
+  landedByMerge,
+  lookAgain,
+  markCarded,
+  marks,
+  moveAsk,
+  noticeGiven,
+  noticesOf,
+  recordClose,
+  rejectionRow,
+  standingAsksOf,
+  trustAccount,
+  undecidedElsewhere,
+  waiveRejection,
+} from "./store.vibe"
+import { askText, cardMarker, cardNeededLabel, cardSavedLabel, type NoticeEnd, closedText, endedNoticeText, noticeMarker, noticeText, refusedText, savedText, takenBackText, trustMarker, trustText, waivedText } from "./text.vibe"
+
+const busySeconds = 60
+
+interface Session {
+  readonly job: CardJob
+  readonly mode: CardMode
+  readonly made: boolean
+  readonly appUser: number
+  readonly history: CommentHistory
+  readonly pull: PullRef
+  readonly read: typeof CardPullRead.Type
+  readonly author: typeof CardPullRead.Type["user"] & {}
+  readonly repository: typeof CardRepositoryRow.Type
+  readonly authorized: boolean
+  readonly now: number
+  readonly at: string
+}
+
+error CardCloseUnconfirmed { status: number }
+
+effect function ownsProject(pull: PullRef) {
+  const [observed, byPermanentId] = try.all [
+    observe({ owner: pull.owner, repo: pull.repo, repositoryId: pull.repositoryId }),
+    (try Registry).byRepository(String(pull.repositoryId)),
+  ]
+  return slopbotScope(observed.observation) !== "Unregistered" || byPermanentId !== undefined
+}
+
+export effect function cardRepositoryFacts(pull: PullRef, ownerId: number, privateRepo: boolean) {
+  const [registered, deposit, installed, standing] = try.all [
+    ownsProject(pull),
+    gateOnlyRepository(pull.repositoryId),
+    activeInstallation(pull.installationId),
+    (try Restrictions).account(String(ownerId)),
+  ]
+  return { registered, depositGate: deposit?.enabled === 1, installed, publicRepo: !privateRepo, ownerRestricted: standing.banned }
+}
+
+export effect function coversRepository(pull: PullRef) {
+  const found = (try GitHubApp).installationFor(pull.owner, pull.repo, { followRenamed: false }) catch effect (error) => {
+    if (error._tag === "NotFound") return undefined
+    throw error
+  }
+  return found === String(pull.installationId)
+}
+
+effect function sessionOf(job: CardJob, mode: CardMode, repository: typeof CardRepositoryRow.Type) {
+  const { appUserId } = try WebhookSettings
+  const read = try readCardPull(job)
+  if (read === undefined || read.user === null) return undefined
+  const base = read.base.repo
+  const pull: PullRef = { installationId: job.installationId, repositoryId: job.repositoryId, owner: base.owner.login, repo: base.name, number: job.number }
+  const millis = try Clock.currentTimeMillis
+  const at = try isoAt(millis)
+  if (!base.private) try keepCurrentName(pull, at)
+  const eligible = cardAuthorized(mode, try servesRepository(job.repositoryId, mode), repository.enabled === 1, try cardRepositoryFacts(pull, base.owner.id, base.private))
+  const authorized = eligible && try coversRepository(pull)
+  return { job, mode, made: mode !== "CardRecord", appUser: Number(appUserId), history: commentHistory, pull, read, author: read.user, repository, authorized, now: Math.floor(millis / 1000), at } satisfies Session
+}
+
+effect function comment(session: Session, storedId: number | null, body: string) {
+  return try writeMarkedComment(session, cardMarker, storedId, body)
+}
+
+effect function laterThan(seconds: number, by: number) {
+  return try isoAt((seconds + by) * 1000)
+}
+
+effect function undecidedSince(session: Session) {
+  return try laterThan(session.now, -undecidedSeconds)
+}
+
+function historyTooLong(error: { readonly _tag: string; readonly write?: string }) {
+  return error._tag === "FeeCommentFailed" && error.write === "comment history"
+}
+
+effect function rewriteNotice(session: Session, number: number, closedAt: string, end: NoticeEnd, amountMinor: number) {
+  const target = { pull: { ...session.pull, number }, appUser: session.appUser, history: commentHistory }
+  const marker = noticeMarker(closedAt)
+  effect {
+    const found = try findMarkedComment(target, marker)
+    if (found !== undefined) try writeMarkedComment(target, marker, found, endedNoticeText(closedAt, end, amountMinor))
+  } catch effect (error) => {
+    if (error._tag !== "GitHubRefused" && !historyTooLong(error)) throw error
+    try Effect.logWarning("slopbot card notice could not be rewritten", { repository: target.pull.repositoryId, number, failure: error._tag })
+  }
+}
+
+effect function freeCarded(session: Session, number: number, commentId: number | null) {
+  const pull = { ...session.pull, number }
+  effect {
+    try removeGateOnlyLabel(pull, cardSavedLabel)
+    try writeMarkedComment({ pull, appUser: session.appUser, history: commentHistory }, cardMarker, commentId, takenBackText())
+  } catch effect (error) => {
+    if (error._tag !== "GitHubRefused" && !historyTooLong(error)) throw error
+    try Effect.logWarning("slopbot card comment could not be rewritten", { repository: pull.repositoryId, number, failure: error._tag })
+  }
+}
+
+effect function endNotice(session: Session, rejection: typeof RejectionRow.Type | undefined, end: NoticeEnd) {
+  if (!session.made || rejection === undefined || rejection.closed_at === null) return
+  try rewriteNotice(session, session.pull.number, rejection.closed_at, end, rejection.amount_minor)
+}
+
+effect function standingNow(session: Session) {
+  const standing: Standing = session.authorized ? standingOf(try authorFacts(session.read, session.author, session.appUser)) : "StandingUnknown"
+  return standing
+}
+
+effect function holdsCard(session: Session, authorId: number) {
+  return session.mode === "CardRecord" || (try activeHolder(authorId, session.mode))
+}
+
+effect function askFactsOf(session: Session, rejection: typeof RejectionRow.Type | undefined) {
+  const { mode, author, pull, read, now } = session
+  return {
+    mode,
+    authorized: session.authorized,
+    enabledSince: secondsOf(session.repository.enabled_since),
+    openedAt: secondsOf(read.created_at),
+    draft: read.draft === true,
+    standing: try standingNow(session),
+    holder: try activeHolder(author.id, mode),
+    undecided: try undecidedElsewhere(pull, author.id, mode, try undecidedSince(session)),
+    waived: rejection?.outcome === "waived",
+    reopenedByAuthor: session.job.reopened === true && session.job.senderId === author.id,
+    now,
+  } satisfies AskFacts
+}
+
+effect function showLabel(session: Session, shown: string, hidden: string) {
+  try removeGateOnlyLabel(session.pull, hidden)
+  try postLabels(session.pull, [shown])
+}
+
+effect function closePull(session: Session) {
+  const answer = try requestClose({ repositoryId: session.pull.repositoryId, itemKind: "pull_request", number: session.pull.number })
+  if (answer.kind !== "closed") throw new CardCloseUnconfirmed({ status: answer.status })
+}
+
+effect function reopenPull(session: Session) {
+  try reopenItem({ repositoryId: session.pull.repositoryId, itemKind: "pull_request", number: session.pull.number })
+}
+
+effect function writeAsk(session: Session, state: StoredAsk, amountMinor: number, holder: boolean, shared: boolean) {
+  if (state === "closed") {
+    try closePull(session)
+    try removeGateOnlyLabel(session.pull, cardSavedLabel)
+    return try comment(session, null, refusedText(session.pull, holder))
+  }
+  const saved = state === "carded"
+  const id = try comment(session, null, saved ? savedText(amountMinor, shared) : askText(session.pull, amountMinor, shared))
+  try showLabel(session, saved ? cardSavedLabel : cardNeededLabel, saved ? cardNeededLabel : cardSavedLabel)
+  return id
+}
+
+effect function sharesCharge(pull: PullRef, amountMinor: number) {
+  const earning = refreshEarning(pull) catch () => undefined
+  return earning !== undefined && tellsShare(earning, amountMinor)
+}
+
+effect function firstAsk(session: Session, state: StoredAsk, facts: AskFacts) {
+  const { pull, author, mode, at } = session
+  const amountMinor = askCents(facts.holder, termsCents(try acceptedTerms(author.id, mode)))
+  const shareTold = session.made && state !== "closed" && (try sharesCharge(pull, amountMinor))
+  const closeAt = !session.made ? null : state === "closed" ? at : try laterThan(session.now, cardCloseSeconds)
+  if (!(try claimAsk({ pull, author, mode, state, at, closeAt, undecidedSince: try undecidedSince(session), amountMinor, shareTold }))) {
+    throw new ReviewBusy({ remainingSeconds: busySeconds })
+  }
+  if (!session.made) return "card:recorded"
+  const commentId = writeAsk(session, state, amountMinor, facts.holder, shareTold) catch effect (error) => {
+    if (state !== "closed") try dropAskClaim(pull, at)
+    throw error
+  }
+  try confirmAsk(pull, at, commentId)
+  return `card:${state}`
+}
+
+effect function cardNow(session: Session, ask: typeof AskRow.Type, reopen: boolean) {
+  const { pull, author, mode } = session
+  if (ask.state !== "carded" && !(try markCarded(pull, ask.state, author.id, mode, try undecidedSince(session)))) return "card:over-limit"
+  if (!session.made) return "card:carded"
+  effect {
+    if (reopen) try reopenPull(session)
+    try showLabel(session, cardSavedLabel, cardNeededLabel)
+    try comment(session, ask.comment_id, savedText(ask.amount_minor, ask.share_told === 1))
+  } catch effect (error) => {
+    try moveAsk(pull, "carded", ask.state)
+    throw error
+  }
+  return "card:carded"
+}
+
+effect function askAgain(session: Session, ask: typeof AskRow.Type) {
+  if (!(try moveAsk(session.pull, "settled", "asked"))) return "card:changed"
+  try comment(session, ask.comment_id, askText(session.pull, ask.amount_minor, ask.share_told === 1))
+  try showLabel(session, cardNeededLabel, cardSavedLabel)
+  return "card:asked"
+}
+
+effect function askCardAgain(session: Session, ask: typeof AskRow.Type) {
+  const { pull } = session
+  if (!(try askAnew(pull, try laterThan(session.now, cardCloseSeconds)))) return "card:changed"
+  effect {
+    try comment(session, ask.comment_id, askText(pull, ask.amount_minor, ask.share_told === 1))
+    try showLabel(session, cardNeededLabel, cardSavedLabel)
+  } catch effect (error) => {
+    try moveAsk(pull, "asked", "carded")
+    throw error
+  }
+  return "card:asked-again"
+}
+
+effect function takeBack(session: Session, ask: typeof AskRow.Type, waived: boolean, reopen: boolean) {
+  if (session.made) {
+    if (reopen) try reopenPull(session)
+    if (ask.state === "carded") try removeGateOnlyLabel(session.pull, cardSavedLabel)
+    try removeGateOnlyLabel(session.pull, cardNeededLabel)
+    try comment(session, ask.comment_id, waived ? waivedText(ask.amount_minor) : takenBackText())
+  }
+  try moveAsk(session.pull, ask.state, "settled")
+  return "card:taken-back"
+}
+
+effect function closeWithoutCard(session: Session, ask: typeof AskRow.Type) {
+  const { pull } = session
+  if (!(try moveAsk(pull, "asked", "closed"))) return "card:changed"
+  if (!session.made) return "card:closed"
+  closePull(session) catch effect (error) => {
+    try closeLater(pull, try laterThan(session.now, recheckSeconds))
+    throw error
+  }
+  try comment(session, ask.comment_id, closedText(pull, ask.amount_minor, ask.share_told === 1))
+  return "card:closed"
+}
+
+effect function onOpen(session: Session, ask: typeof AskRow.Type | undefined, rejection: typeof RejectionRow.Type | undefined) {
+  if (ask?.state === "carded" && (try holdsCard(session, session.author.id))) return "card:carded"
+  const facts = try askFactsOf(session, rejection)
+  switch (openStep(askViewOf(ask), facts)) {
+    case "RecordAsk":
+      return try firstAsk(session, "carded", facts)
+    case "AskForCard":
+      return try firstAsk(session, "asked", facts)
+    case "NoteSavedCard":
+      return try firstAsk(session, "carded", facts)
+    case "RefuseOverLimit":
+      return try firstAsk(session, "closed", facts)
+    case "MarkCarded":
+      return ask === undefined ? "card:open" : try cardNow(session, ask, false)
+    case "AskAgain":
+      return ask === undefined ? "card:open" : try askAgain(session, ask)
+    case "AskCardAgain":
+      return ask === undefined ? "card:open" : try askCardAgain(session, ask)
+    case "TakeAskBack":
+      return ask === undefined ? "card:open" : try takeBack(session, ask, facts.waived, false)
+    case "CloseWithoutCard":
+      return ask === undefined ? "card:open" : try closeWithoutCard(session, ask)
+    case "LeaveOpen":
+      return ask?.state === "carded" ? "card:carded" : "card:open"
+  }
+}
+
+effect function giveNotice(session: Session, close: CloseRead, amountMinor: number) {
+  const { pull, author } = session
+  const recorded = try recordClose({ pull, authorId: author.id, closedById: null, closedAt: close.closedAt, dueAt: try laterThan(session.now, recheckSeconds), mark: "pending" })
+  if (!recorded) return "card:already-decided"
+  if (session.made) {
+    const chargedOn = try isoAt(noticeEnd(session.now) * 1000)
+    const written = Effect.as(writeMarkedComment(session, noticeMarker(close.closedAt), null, noticeText(close.closedAt, chargedOn, amountMinor)), true) catch effect (error) => {
+      if (historyTooLong(error)) return false
+      throw error
+    }
+    if (!written) {
+      try endRejection(pull, "unclear")
+      return "card:unclear"
+    }
+  }
+  const after = Math.ceil((try Clock.currentTimeMillis) / 1000)
+  try noticeGiven(pull, close.closedAt, close.closerId, try isoAt(noticeEnd(after) * 1000))
+  return "card:notice"
+}
+
+effect function closeFactsOf(session: Session, close: CloseRead, waived: boolean, standing: Standing) {
+  const { closer, closedAt } = close
+  const landing: Landing = readsLanding(closer, session.authorized, waived, standing)
+    ? try landedElsewhere(session.pull, session.read, session.author, close)
+    : { landed: "FactUnknown", tooLong: false }
+  return { merged: false, closer, landed: landing.landed, tooLong: close.tooLong || landing.tooLong, closedAt: secondsOf(closedAt) } satisfies CloseFacts
+}
+
+effect function onClosed(session: Session, ask: typeof AskRow.Type | undefined, rejection: typeof RejectionRow.Type | undefined) {
+  if (ask === undefined || ask.state === "settled") return "card:closed-unasked"
+  const { pull, author } = session
+  const close = try readClose(pull, session.read, author.id, session.appUser)
+  if (close === undefined) throw new ReviewBusy({ remainingSeconds: busySeconds })
+  const facts = try askFactsOf(session, rejection)
+  const closed = try closeFactsOf(session, close, facts.waived || ask.state !== "carded", facts.standing)
+  const record = { pull, authorId: author.id, closedById: close.closerId > 0 ? close.closerId : null, closedAt: close.closedAt }
+  switch (closedStep(askViewOf(ask), closed, facts)) {
+    case "ReopenCarded":
+      return try cardNow(session, ask, true)
+    case "ReopenFree":
+      return try takeBack(session, ask, facts.waived, true)
+    case "SettleOnly":
+      try moveAsk(pull, ask.state, "settled")
+      return "card:settled"
+    case "RecordLate":
+      try recordClose({ ...record, dueAt: null, mark: "expired" })
+      return "card:expired"
+    case "RecordLanded":
+      try recordClose({ ...record, dueAt: null, mark: "landed" })
+      return "card:landed"
+    case "RecordUnclear":
+      try recordClose({ ...record, dueAt: null, mark: "unclear" })
+      return "card:unclear"
+    case "HoldUnidentified":
+      try recordClose({ ...record, closedById: null, dueAt: try isoAt(nextRecheck(secondsOf(close.closedAt), false, session.now) * 1000), mark: "pending" })
+      return "card:held"
+    case "GiveNotice":
+      return try giveNotice(session, close, ask.amount_minor)
+    case "KeepClosed":
+      if (try moveAsk(pull, "asked", "closed")) try comment(session, ask.comment_id, closedText(pull, ask.amount_minor, ask.share_told === 1))
+      return "card:closed"
+    case "LeaveClosed":
+      return "card:closed"
+  }
+}
+
+const ended = { EndReopened: "reopened", EndLanded: "landed", EndUnclear: "unclear", EndExpired: "expired" } as const
+
+function dueOf(job: CardJob, rejection: typeof RejectionRow.Type) {
+  return job.heldUntil !== undefined && job.heldUntil === rejection.due_at ? job.dueAt ?? null : rejection.due_at
+}
+
+function noticeOf(job: CardJob, rejection: typeof RejectionRow.Type, askedAt: number) {
+  return { askedAt, noticed: rejection.closed_by_id !== null, closedAt: secondsOf(rejection.closed_at), noticeEnds: secondsOf(dueOf(job, rejection)), confirmed: rejection.outcome === "confirmed" }
+}
+
+effect function recheckedStep(session: Session, rejection: typeof RejectionRow.Type, askedAt: number, close: CloseRead | undefined) {
+  const { read, author } = session
+  const open = read.state === "open"
+  const sameAuthor = author.id === rejection.author_id
+  const standing: Standing = open || !sameAuthor ? "StandingUnknown" : try standingNow(session)
+  const closed = close === undefined ? undefined : try closeFactsOf(session, close, !sameAuthor, standing)
+  const notice = noticeOf(session.job, rejection, askedAt)
+  const seen: RecheckFacts = {
+    readable: open || read.merged || close !== undefined,
+    authorized: session.authorized,
+    sameAuthor,
+    standing,
+    waived: "FactNo",
+    open,
+    merged: read.merged,
+    closer: closed?.closer ?? "CloserUnknown",
+    landed: closed?.landed ?? "FactUnknown",
+    tooLong: closed?.tooLong ?? false,
+    closedAt: closed?.closedAt ?? 0,
+    holder: try holdsCard(session, rejection.author_id),
+    now: session.now,
+  }
+  const step = recheckStep(notice, seen)
+  const lapses = step === "EndExpired" && !seen.holder
+  return step === "ConfirmRejection" || lapses ? recheckStep(notice, { ...seen, ...(try waivedInWriting(session.pull, read, session.appUser)) }) : step
+}
+
+function afterThisLook(rejection: typeof RejectionRow.Type, now: number) {
+  return isoAt(nextRecheck(secondsOf(rejection.closed_at), rejection.closed_by_id !== null, now) * 1000)
+}
+
+effect function waitForNextLook(job: CardJob, rejection: typeof RejectionRow.Type, now: number) {
+  if (rejection.due_at !== null && secondsOf(dueOf(job, rejection)) <= now) try lookAgain(job, rejection.due_at, try afterThisLook(rejection, now))
+}
+
+effect function recheck(session: Session, rejection: typeof RejectionRow.Type, askedAt: number) {
+  const { pull, read, author } = session
+  const close = read.state === "open" || read.merged ? undefined : try readClose(pull, read, author.id, session.appUser)
+  const step: RecheckStep = try recheckedStep(session, rejection, askedAt, close)
+  switch (step) {
+    case "LookAgain":
+      try waitForNextLook(session.job, rejection, session.now)
+      return "card:waiting"
+    case "RestartNotice":
+      if (close === undefined) return "card:waiting"
+      if (close.closedAt !== rejection.closed_at) try endNotice(session, rejection, "reopened")
+      return try giveNotice(session, close, rejection.amount_minor)
+    case "ConfirmRejection":
+      if (rejection.closed_at === null || rejection.due_at === null) return "card:waiting"
+      return (try confirmRejection(pull, rejection.closed_at, rejection.due_at, session.at, try afterThisLook(rejection, session.now))) ? "card:confirmed" : "card:changed"
+    case "EndWaived":
+      try waivePull(session)
+      return "card:waived"
+    default:
+      if (try endRejection(pull, ended[step])) try endNotice(session, rejection, ended[step])
+      return `card:${ended[step]}`
+  }
+}
+
+function chargedAndDue(job: CardJob, rejection: typeof RejectionRow.Type, now: number) {
+  const { outcome, charged_at: chargedAt, due_at: dueAt } = rejection
+  if (outcome !== "confirmed" || chargedAt === null || dueAt === null) return undefined
+  return waiveLookDue(secondsOf(chargedAt), secondsOf(dueOf(job, rejection)), now) ? { chargedAt: secondsOf(chargedAt), dueAt } : undefined
+}
+
+effect function nextLook(pull: PullKey, due: { readonly chargedAt: number; readonly dueAt: string }, now: number, found: Fact) {
+  try lookAgain(pull, due.dueAt, try isoAt(nextWaiveLook(due.chargedAt, now, found) * 1000))
+}
+
+effect function unreadable(job: CardJob, ask: AskView, mode: CardMode, rejection: typeof RejectionRow.Type | undefined) {
+  if (rejection === undefined || !mayConfirm(marks[rejection.outcome]) || !belongsTo(mode, ask)) return "card:pull-absent"
+  const now = Math.floor((try Clock.currentTimeMillis) / 1000)
+  if (rejection.charged_at !== null) {
+    const due = chargedAndDue(job, rejection, now)
+    if (due !== undefined) try nextLook(job, due, now, "FactUnknown")
+    return "card:pull-absent"
+  }
+  const step = recheckStep(
+    noticeOf(job, rejection, ask.askedAt),
+    { readable: false, authorized: false, sameAuthor: false, standing: "StandingUnknown", waived: "FactUnknown", open: false, merged: false, closer: "CloserUnknown", landed: "FactUnknown", tooLong: false, closedAt: 0, holder: mode === "CardRecord" || (try activeHolder(rejection.author_id, mode)), now },
+  )
+  if (step === "EndUnclear" || step === "EndExpired") try endRejection(job, ended[step])
+  else try waitForNextLook(job, rejection, now)
+  return "card:pull-absent"
+}
+
+effect function finishRefusal(session: Session, ask: typeof AskRow.Type) {
+  const holder = try activeHolder(session.author.id, session.mode)
+  try removeGateOnlyLabel(session.pull, cardSavedLabel)
+  try confirmAsk(session.pull, ask.asked_at, try comment(session, null, refusedText(session.pull, holder)))
+}
+
+effect function settledClaim(session: Session, ask: typeof AskRow.Type | undefined) {
+  if (ask === undefined || !session.made || ask.state === "settled" || ask.close_at === null || ask.comment_id !== null) return ask
+  const remainingSeconds = secondsOf(ask.asked_at) + claimSeconds - session.now
+  if (remainingSeconds > 0) throw new ReviewBusy({ remainingSeconds })
+  if (session.read.state === "open" || ask.state !== "closed") {
+    try dropAskClaim(session.pull, ask.asked_at)
+    return undefined
+  }
+  try finishRefusal(session, ask)
+  return try askRow(session.pull)
+}
+
+effect function mergedPull(session: Session, ask: typeof AskRow.Type | undefined, rejection: typeof RejectionRow.Type | undefined) {
+  const mergedAt = session.read.merged_at ?? session.at
+  const saved = ask !== undefined && cardWasSaved(askViewOf(ask).state, rejection !== undefined && rejection.closed_at !== null, try hadCardAt(ask.author_id, ask.mode, mergedAt))
+  try landedByMerge(session.pull, recordEntry("Landed", saved) === "CountsAsMerged" ? mergedAt : null)
+  if (rejection !== undefined && rejection.outcome !== "waived" && rejection.outcome !== "landed") try endNotice(session, rejection, "landed")
+  if (ask !== undefined) try moveAsk(session.pull, ask.state, "settled")
+  return "card:merged"
+}
+
+effect function lookForWaive(session: Session, rejection: typeof RejectionRow.Type) {
+  const { pull, read, now } = session
+  const due = chargedAndDue(session.job, rejection, now)
+  if (due === undefined) return undefined
+  const { waived: found } = try waivedInWriting(pull, read, session.appUser)
+  if (found === "FactYes") {
+    try waivePull(session)
+    return "card:waived"
+  }
+  try nextLook(pull, due, now, found)
+  return "card:charged"
+}
+
+effect function endedByReopening(session: Session, rejection: typeof RejectionRow.Type | undefined) {
+  if (rejection === undefined || session.read.state !== "open" || rejection.charge_state === null || !personEnds(marks[rejection.outcome], chargeHeld(rejection))) return false
+  if (!(try endRejection(session.pull, "reopened"))) return false
+  try endNotice(session, rejection, "reopened")
+  return true
+}
+
+effect function checkedWhilePaused(job: CardJob, repository: typeof CardRepositoryRow.Type) {
+  const [ask, rejection, session] = try.all [askRow(job), rejectionRow(job), sessionOf(job, "CardPaused", repository)]
+  if (session === undefined) return "card:paused"
+  if (session.read.merged) return try mergedPull(session, ask, rejection)
+  if (try endedByReopening(session, rejection)) return "card:reopened"
+  return (rejection === undefined ? undefined : try lookForWaive(session, rejection)) ?? "card:paused"
+}
+
+function reviewJobOf(session: Session): ReviewJob {
+  const { installationId, repositoryId, owner, repo, number } = session.pull
+  return { kind: "review", deliveryId: `${session.job.deliveryId}:review`, installationId, repositoryId, owner, repo, itemKind: "pull_request", number }
+}
+
+effect function checked(job: CardJob, mode: CardMode, repository: typeof CardRepositoryRow.Type) {
+  const [stored, rejection, session] = try.all [askRow(job), rejectionRow(job), sessionOf(job, mode, repository)]
+  if (session === undefined) return try unreadable(job, askViewOf(stored), mode, rejection)
+  if (stored !== undefined && !belongsTo(mode, askViewOf(stored))) return "card:other-mode"
+  const ask = try settledClaim(session, stored)
+  if (session.read.merged) return try mergedPull(session, ask, rejection)
+  if (rejection !== undefined && rejection.charged_at === null && mayConfirm(marks[rejection.outcome])) {
+    const outcome = try recheck(session, rejection, askViewOf(stored).askedAt)
+    if (outcome !== "card:reopened") return outcome
+  }
+  const looked = rejection === undefined || (try endedByReopening(session, rejection)) ? undefined : try lookForWaive(session, rejection)
+  if (looked !== undefined) return looked
+  const current = rejection === undefined ? undefined : try rejectionRow(session.pull)
+  const outcome = session.read.state === "open" ? try onOpen(session, ask, current) : try onClosed(session, ask, current)
+  if (outcome === "card:carded" && session.made && session.authorized) try send(reviewJobOf(session))
+  return outcome
+}
+
+effect function trusted(session: Session) {
+  const { job, pull } = session
+  if (job.login === undefined || job.commentId === undefined) return "card:ignored"
+  const account = try accountByLogin(job.login)
+  if (account === undefined) return "card:no-such-account"
+  const [notices, carded] = try.all [noticesOf(pull.repositoryId, account.id), cardedAsksOf(pull.repositoryId, account.id)]
+  try trustAccount(pull.repositoryId, account, job.senderId, session.at)
+  if (session.made) for (const notice of notices) try rewriteNotice(session, notice.pull_number, notice.closed_at, "unclear", notice.amount_minor)
+  if (session.made) for (const ask of carded) try freeCarded(session, ask.pull_number, ask.comment_id)
+  if (session.made) try writeMarkedComment(session, trustMarker(job.commentId), null, trustText(job.commentId, account.login))
+  for (const number of try standingAsksOf(pull.repositoryId, account.id)) {
+    try send(cardJob({ task: "check", deliveryId: `${job.deliveryId}:${number}`, installationId: pull.installationId, repositoryId: pull.repositoryId, owner: pull.owner, repo: pull.repo, number, senderId: job.senderId, senderLogin: job.senderLogin }))
+  }
+  return "card:trusted"
+}
+
+effect function waivePull(session: Session) {
+  const { pull, author } = session
+  const [ask, rejection] = try.all [askRow(pull), rejectionRow(pull)]
+  try waiveRejection(pull, author.id)
+  try endNotice(session, rejection, "waived")
+  if (session.made && ask !== undefined && ask.comment_id !== null && (ask.state === "settled" || ask.state === "carded")) {
+    try removeGateOnlyLabel(pull, cardSavedLabel)
+    try comment(session, ask.comment_id, waivedText(ask.amount_minor))
+  }
+  return ask?.state
+}
+
+effect function waived(session: Session) {
+  const state = try waivePull(session)
+  return state === "asked" || state === "closed" ? try checked(session.job, session.mode, session.repository) : "card:waived"
+}
+
+effect function commanded(job: CardJob, mode: CardMode, repository: typeof CardRepositoryRow.Type) {
+  const session = try sessionOf(job, mode, repository)
+  if (session === undefined) return "card:pull-absent"
+  const access = try writerFact(job.repositoryId, session.read.base.repo.owner, { id: job.senderId, login: job.senderLogin })
+  switch (commandStep(job.task === "waive", session.authorized, access)) {
+    case "IgnoreCommand":
+      return "card:ignored"
+    case "RetryCommand":
+      throw new ReviewBusy({ remainingSeconds: busySeconds })
+    case "RunCommand":
+      return job.task === "trust" ? try trusted(session) : try waived(session)
+  }
+}
+
+export effect function handleCard(job: CardJob) {
+  const mode = try currentCardMode()
+  if (mode === "CardOff") return "card:off"
+  const repository = try cardRepository(job.repositoryId)
+  if (repository === undefined) return "card:not-enabled"
+  if (job.task !== "check") return try commanded(job, commandMode(mode), repository)
+  return mode === "CardPaused" ? try checkedWhilePaused(job, repository) : try checked(job, mode, repository)
+}

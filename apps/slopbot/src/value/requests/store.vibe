@@ -1,4 +1,4 @@
-// spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
+// spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "Merged pull requests are the first never-started requests of a run"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, RowMismatch, type Statement, decoded, list, rows, sql } from "@repo/platform/d1"
@@ -261,15 +261,22 @@ export interface DueRequests {
   readonly oldest: ReadonlyArray<ValueRequest>
 }
 
-type DueKind = "unread" | "waiting" | "expired"
+type DueKind = "merged" | "unread" | "waiting" | "expired"
 
 const maxPaused = 60
-const dueKinds: ReadonlyArray<DueKind> = ["unread", "waiting", "expired"]
+const dueKinds: ReadonlyArray<DueKind> = ["merged", "unread", "waiting", "expired"]
 
 export function dueRead(kind: DueKind, now: string, limit: number, paused: ReadonlyArray<number>, after?: DueRow): Statement {
   const [head, ...rest] = paused
   const unpaused = head === undefined ? sql`` : sql` AND r.installation_id NOT IN ${list([head, ...rest])}`
   const past = (at: Statement, id: Statement) => after === undefined ? sql`1` : sql`(${at}, ${id}) > (${after.due_at}, ${after.delivery_id})`
+  if (kind === "merged") {
+    return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number, m.received_at AS due_at
+      FROM slopbot_value_merged_pulls m CROSS JOIN slopbot_value_requests r ON r.delivery_id = m.delivery_id
+      WHERE ${past(sql`m.received_at`, sql`m.delivery_id`)}${unpaused}
+      ORDER BY m.received_at, m.delivery_id
+      LIMIT ${limit}`
+  }
   if (kind === "unread") {
     return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number, r.received_at AS due_at
       FROM slopbot_value_requests r LEFT JOIN slopbot_value_processing p ON p.delivery_id = r.delivery_id
@@ -328,15 +335,17 @@ export effect function dueRequests(limit: number, pausedInstallations: ReadonlyA
     if (pull === undefined) return false
     if (pull.live === 1) return false
     if (kind === "expired") return true
+    if (kind === "merged") return pull.started !== 1
     return pull.backing_off !== 1 && !(kind === "unread" && pull.parked === 1)
   }
   const first: Readonly<Record<DueKind, ReadonlyArray<DueRow>>> = {
+    merged: try rows(DueRow, dueRead("merged", now, read, paused)),
     unread: try rows(DueRow, dueRead("unread", now, read, paused)),
     waiting: try rows(DueRow, dueRead("waiting", now, read, paused)),
     expired: try rows(DueRow, dueRead("expired", now, read, paused)),
   }
-  try learn([...first.unread, ...first.waiting, ...first.expired])
-  const open: Record<DueKind, ReadonlyArray<DueRow>> = { unread: [], waiting: [], expired: [] }
+  try learn([...first.merged, ...first.unread, ...first.waiting, ...first.expired])
+  const open: Record<DueKind, ReadonlyArray<DueRow>> = { merged: [], unread: [], waiting: [], expired: [] }
   for (const kind of dueKinds) {
     let page = first[kind]
     open[kind] = page.filter(free(kind))
@@ -351,7 +360,7 @@ export effect function dueRequests(limit: number, pausedInstallations: ReadonlyA
   }
   const fresh = open.unread.filter((row) => states.get(pullKey(row.repository_id, row.pull_request_number))?.started !== 1)
   const oldest = [...open.unread, ...open.waiting, ...open.expired].sort(byDue)
-  return { expired: open.expired.slice(0, limit).map(requestOf), fresh: fresh.slice(0, limit).map(requestOf), oldest: oldest.slice(0, limit).map(requestOf) } satisfies DueRequests
+  return { expired: open.expired.slice(0, limit).map(requestOf), fresh: [...open.merged.slice(0, limit), ...fresh.slice(0, limit)].map(requestOf), oldest: oldest.slice(0, limit).map(requestOf) } satisfies DueRequests
 }
 
 export function pullOf(request: ValueRequest) {

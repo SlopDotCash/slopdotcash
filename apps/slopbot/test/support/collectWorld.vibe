@@ -13,6 +13,8 @@ export interface Feed {
   readonly passing: Map<string, number>
   readonly journals: boolean
   readonly journal: ((url: URL) => WebResponse | undefined) | undefined
+  readonly rows: Map<string, ReadonlyArray<unknown>>
+  readonly events: unknown[]
   inFlight: number
   peak: number
 }
@@ -44,7 +46,7 @@ const pendingReceiptTerms = {
 }
 
 export function feedOf(journals = false, journal?: Feed["journal"]): Feed {
-  return { asked: [], failing: new Map(), passing: new Map(), journals, journal, inFlight: 0, peak: 0 }
+  return { asked: [], failing: new Map(), passing: new Map(), journals, journal, rows: new Map(), events: [], inFlight: 0, peak: 0 }
 }
 
 export function recordedConsole(errors: string[]): Console.Console {
@@ -105,7 +107,7 @@ export function emptyHistory(feed: Feed): Handler {
       schemaVersion: joint ? "slop-work-unit-history:v1" : "slop-value-history:v1",
       ...historyIdentity(url),
       pullRequestNumber: Number(url.searchParams.get("pull")),
-      records: [],
+      records: url.searchParams.get("after") === "0" ? feed.rows.get(key) ?? [] : [],
       nextAfter: null,
       ...(joint ? { throughSequence: 0, totalRecords: 0 } : {}),
     })
@@ -117,6 +119,7 @@ function slopbotFeeds(feed: Feed): Handler {
   return (request) => {
     const url = new URL(request.url)
     if (url.pathname === valueHistoryPath || url.pathname === workUnitHistoryPath) return history(request)
+    if (url.pathname === "/v1/github-events" && feed.events.length > 0) return WebResponse.json({ events: url.searchParams.get("after") === "0" ? feed.events : [], newest: feed.events.length })
     if (url.pathname !== penaltiesPath) return new WebResponse("not found", { status: 404 })
     const version = url.searchParams.get("history") === "1" ? penaltyHistoryVersion : penaltiesVersion
     return WebResponse.json({ schemaVersion: version, project: url.searchParams.get("project"), records: [], nextAfter: null })
@@ -163,6 +166,12 @@ effect function registrySnapshot(github: Seeded) {
   return { schemaVersion: 1, syncedAt: new Date(start).toISOString(), projects, revisions }
 }
 
+export effect function writeRegistry(world: Pick<CollectWorld, "github" | "registryPath" | "snapshotPath">) {
+  const fs = try FileSystem.FileSystem
+  try fs.writeFileString(world.registryPath, JSON.stringify(repositoryRegistry(world.github)))
+  try fs.writeFileString(world.snapshotPath, `${JSON.stringify(try registrySnapshot(world.github))}\n`)
+}
+
 export effect function collectWorld() {
   const fs = try FileSystem.FileSystem
   const github = try Effect.try(() => seeded())
@@ -178,9 +187,8 @@ export effect function collectWorld() {
   try fs.makeDirectory(`${outputDirectory}/data`, { recursive: true })
   try fs.writeFileString(`${outputDirectory}/data/accepted-review-history.json`, acceptedReviewHistoryJson)
   const registryPath = `${outputDirectory}/registry.json`
-  try fs.writeFileString(registryPath, JSON.stringify(repositoryRegistry(github)))
   const snapshotPath = `${outputDirectory}/registry-snapshot.json`
-  try fs.writeFileString(snapshotPath, `${JSON.stringify(try registrySnapshot(github))}\n`)
+  try writeRegistry({ github, registryPath, snapshotPath })
   const env = {
     PATH: try Config.String("PATH"),
     GITHUB_ACTIONS: "true",

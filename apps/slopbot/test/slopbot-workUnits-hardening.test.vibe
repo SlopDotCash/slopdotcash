@@ -3,7 +3,7 @@ import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { GitHub, NotFound, decoded } from "@repo/platform/github"
 import type { Evidence, RegisteredRepository } from "../src/value/evidence/types.vibe"
-import { isConfirmedRevertPull, loadJointVibestackContext } from "../src/value/inference/consumer.vibe"
+import { isConfirmedRevertPull, loadJointVibestackContext, verifiedRevertPull } from "../src/value/inference/consumer.vibe"
 import {
   escapeValueBoundaryTags,
   framedPolicyText,
@@ -480,5 +480,73 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       coAuthorResolved: ["U_alice", "U_carol"],
       multiRepoSpecs: ["ada/aux:spec/index.md", "ada/core:spec/index.md"],
     }))
+  })
+
+  it.effect(`Revert verification reads every available changed-file page and refuses incomplete file evidence (spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order")`, () => effect {
+    const targetFiles = Array.from({ length: 150 }, (_, index) => ({ filename: `src/f${index}.ts` }))
+    const cappedFiles = Array.from({ length: 3_000 }, (_, index) => ({ filename: `src/capped${index}.ts` }))
+    const unrelatedFiles = Array.from({ length: 100 }, (_, index) => ({ filename: `src/unrelated${index}.ts` }))
+    const filesByPull = new Map([
+      [7, targetFiles],
+      [10, cappedFiles],
+      [8, targetFiles.slice(0, 60)],
+      [9, targetFiles.slice(60)],
+      [11, [...unrelatedFiles, ...targetFiles.slice(0, 75)]],
+      [12, [...targetFiles.slice(0, 80), ...unrelatedFiles.slice(0, 21)]],
+    ])
+    let cappedPageReads = 0
+    const fakeGitHub = Layer.succeed(GitHub, {
+      json: (path: string, schema) => effect {
+        if (path === "/repos/ada/core/pulls/7") return try decoded(schema, { merged_at: "2026-12-05T11:00:00.000Z", head: { sha: "a".repeat(40) }, merge_commit_sha: "b".repeat(40) }, path)
+        const match = /^\/repos\/ada\/core\/pulls\/(\d+)\/files\?per_page=100(?:&page=(\d+))?$/u.exec(path)
+        if (match?.[1] === "12" && match?.[2] === "2") throw new NotFound({ path })
+        if (match?.[1] === "10") cappedPageReads += 1
+        const files = match === null ? undefined : filesByPull.get(Number(match[1]))
+        if (files !== undefined) {
+          const page = match?.[2] === undefined ? 1 : Number(match[2])
+          return try decoded(schema, files.slice((page - 1) * 100, page * 100), path)
+        }
+        throw new NotFound({ path })
+      },
+      pages: (path) => Effect.fail(new NotFound({ path })),
+      graphql: () => Effect.fail(new NotFound({ path: "/graphql" })),
+      bytes: (path) => Effect.fail(new NotFound({ path })),
+      send: (_method, path) => Effect.fail(new NotFound({ path })),
+      status: () => Effect.succeed(200),
+    })
+    const revertPull = (number: number) => ({
+      state: "closed",
+      merged_at: "2026-12-05T12:00:00.000Z",
+      closed_at: "2026-12-05T12:00:00.000Z",
+      title: "Revert \"Big change\"",
+      body: "Reverts #7",
+      html_url: `https://github.com/ada/core/pull/${number}`,
+    })
+    const partial = try (effect {
+      provide fakeGitHub {
+        return try verifiedRevertPull("ada/core", 8, revertPull(8))
+      }
+    })
+    const wide = try (effect {
+      provide fakeGitHub {
+        return try verifiedRevertPull("ada/core", 9, revertPull(9))
+      }
+    })
+    const capped = try (effect {
+      provide fakeGitHub {
+        return try verifiedRevertPull("ada/core", 10, revertPull(10))
+      }
+    })
+    const revertSecondPage = try (effect {
+      provide fakeGitHub {
+        return try verifiedRevertPull("ada/core", 11, revertPull(11))
+      }
+    })
+    const revertPageFailure = try (effect {
+      provide fakeGitHub {
+        return try verifiedRevertPull("ada/core", 12, revertPull(12))
+      }
+    })
+    try Effect.try(() => assert.deepStrictEqual({ partial, wide, capped, cappedPageReads, revertSecondPage, revertPageFailure }, { partial: false, wide: true, capped: false, cappedPageReads: 30, revertSecondPage: true, revertPageFailure: false }))
   })
 })

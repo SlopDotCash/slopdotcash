@@ -1,7 +1,7 @@
 // spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"
 import { Arbitrary } from "effect";
 import { contract } from "vibestack/testing";
-import { type MissingEvidence, type PolicyText, hasSlopParticipationFooter, missingSubmissionEvidence } from "./evidence.ts";
+import { type MissingEvidence, type PolicyText, hasSlopParticipationFooter, missingEvidenceReminder, missingSubmissionEvidence, missingSubmissionEvidenceForScope } from "./evidence.ts";
 
 function exactly<I, O>(cases: ReadonlyArray<readonly [I, O]>, run: (input: I) => O) {
   return contract({
@@ -80,3 +80,15 @@ export const theFindingNamesEachMissingFieldInDevelopmentsOrder = exactly<readon
   [[signed("- Change types: non-ui", tests, logs), [{ ...guide, text: guideText.replace("- Benchmarks:\n", "") }]], null],
   [[["Work", "## Evidence", "- Change types: non-ui", tests, logs, "## Notes", proof, "", footer].join("\n"), [guide]], missing("CONTRIBUTING.md", "Proof of change")],
 ], ([body, policy]) => missingSubmissionEvidence(body, policy));
+
+const unmarked = ["Work", "", "## Evidence", "- Change types: non-ui", tests, logs].join("\n");
+const absentProof = missing("CONTRIBUTING.md", "Proof of change");
+
+export const onlyAnUnmarkedEvidenceGapCanReceiveAReminder = exactly<readonly [string, readonly PolicyText[]], readonly (MissingEvidence | null)[]>([
+  [[unmarked, [guide]], [absentProof, null, absentProof]],
+  [[`${unmarked}\n<!-- ${footer} -->`, [guide]], [absentProof, null, absentProof]],
+  [[`${unmarked}\n${footer}`, [guide]], [null, absentProof, absentProof]],
+  [[`${unmarked}\n${proof}`, [guide]], [null, null, null]],
+  [[unmarked, [{ ...guide, truncated: true }]], [null, null, null]],
+  [[unmarked, []], [null, null, null]],
+], ([body, policy]) => [missingEvidenceReminder(body, policy), missingSubmissionEvidence(body, policy), missingSubmissionEvidenceForScope(body, policy, true)]);

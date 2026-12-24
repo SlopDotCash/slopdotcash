@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, truncateSync, writeF
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { signature, stripeFake } from "@repo/cards/testing/stripe";
 import { type Role, templatePaths } from "@repo/contributor/render/fields";
 import { acceptedRevisions, guideRendererPaths, rendererSourcePaths, sha256Hex as templateSha, sourceRepository, templateFilePath, templateGroup, templateSha256 } from "@repo/contributor/render/templateIndex";
 import { type Handler, type WorkerOptions, bundle, migrate, startWorker, storage, workerOptions } from "@repo/platform/testing";
@@ -14,6 +15,7 @@ import { migrationsDir, repoRoot } from "@repo/platform/testing/paths";
 import { IMPLEMENTATION_SLOT, bytes32, evmAddress } from "@repo/settlement/chain/evm/abi";
 import { decodeEscrowLogs } from "@repo/settlement/chain/evm/events";
 import { bindCalldata } from "@repo/settlement/chain/evm/typedData";
+import { cardNoticePath } from "@repo/slopbot/client";
 import type {} from "@vitest/browser-playwright";
 import { Request, Response } from "miniflare";
 import type { Browser, BrowserContext, Download, Locator, Page, Route } from "playwright";
@@ -22,7 +24,7 @@ import { createBuilder } from "vite";
 import type { BrowserCommand, BrowserCommandContext } from "vitest/node";
 import { feeNetworks } from "@repo/backend/client";
 import { FEE_RECIPIENT, type EscrowStack, escrowStack, word } from "@repo/settlement/testing/evm";
-import type { Answered, Box, Bucket, Deployed, Diagnostics, Downloaded, Layout, LeaderboardTransport, Method, Op, Published, Result, Roles, Row, Sent, Shown, Target, Upload, VaultPurpose, Verification } from "./protocol.ts";
+import type { CardService, Answered, Box, Bucket, Deployed, Diagnostics, Downloaded, Layout, LeaderboardTransport, Method, Op, Published, Result, Roles, Row, Sent, Shown, Target, Upload, VaultPurpose, Verification } from "./protocol.ts";
 import { enlargeText } from "./textSize.ts";
 import { type Wallets, homeChainId, injectWallets } from "./wallets.ts";
 
@@ -30,6 +32,9 @@ const site = "https://slop.cash";
 const identityOrigin = "https://identity.slop.cash";
 const appRoot = join(repoRoot, "apps/app");
 const backendRoot = join(repoRoot, "apps/backend");
+const cardsRoot = join(repoRoot, "apps/cards");
+const stripeSecret = "whsec_pages";
+const stripePageHost = "checkout.stripe.com";
 const slopbotRoot = join(repoRoot, "apps/slopbot");
 const defaultRoles: Roles = { ADMIN_GITHUB_IDS: "9001,18633264", PROJECT_MODERATOR_GITHUB_IDS: "9001,18633264", OPERATOR_GITHUB_IDS: "9001" };
 const reader = { id: 4_000_001, login: "slop-reader" };
@@ -45,9 +50,10 @@ const placeholder = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="
 interface Deployment {
   readonly roles: Roles;
   readonly rpc: boolean;
+  readonly cards: CardService;
 }
 
-const defaultDeployment: Deployment = { roles: defaultRoles, rpc: false };
+const defaultDeployment: Deployment = { roles: defaultRoles, rpc: false, cards: "missing" };
 
 interface Started {
   readonly site: (request: Request) => Promise<Response>;
@@ -60,6 +66,7 @@ interface Started {
   readonly scanner: (method: Method, path: string, body: string) => Promise<Answered>;
   readonly replace: (bucket: Bucket, key: string, text: string) => Promise<void>;
   readonly answers: Map<string, Extract<Canned, { kind: "json" }>>;
+  readonly finishCard: (fingerprint: string) => Promise<Answered>;
   readonly asked: (host: string) => ReadonlyArray<string>;
   readonly dispose: () => Promise<void>;
 }
@@ -69,6 +76,7 @@ interface Built {
   readonly script: string;
   readonly identityScript: string;
   readonly slopbotScript: string;
+  readonly cardsScript: string;
 }
 
 interface Held {
@@ -149,7 +157,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const sha256 = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 const sameDeployment = (left: Deployment, right: Deployment) =>
-  left.rpc === right.rpc && left.roles.ADMIN_GITHUB_IDS === right.roles.ADMIN_GITHUB_IDS && left.roles.PROJECT_MODERATOR_GITHUB_IDS === right.roles.PROJECT_MODERATOR_GITHUB_IDS && left.roles.OPERATOR_GITHUB_IDS === right.roles.OPERATOR_GITHUB_IDS;
+  left.rpc === right.rpc && left.cards === right.cards && left.roles.ADMIN_GITHUB_IDS === right.roles.ADMIN_GITHUB_IDS && left.roles.PROJECT_MODERATOR_GITHUB_IDS === right.roles.PROJECT_MODERATOR_GITHUB_IDS && left.roles.OPERATOR_GITHUB_IDS === right.roles.OPERATOR_GITHUB_IDS;
 
 function scannerKey() {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -251,6 +259,7 @@ async function build(): Promise<Built> {
     script: await bundle(appRoot, { entry: "_worker" }),
     identityScript: await bundle(backendRoot, { entry: "identity" }),
     slopbotScript: await bundle(slopbotRoot, { entry: "repositoryAccess" }),
+    cardsScript: await bundle(cardsRoot, { entry: "cards" }),
   };
 }
 
@@ -258,15 +267,16 @@ let built: Promise<Built> | undefined;
 
 export const prepare = () => (built ??= build());
 
-async function open({ assets, script, identityScript, slopbotScript }: Built, chains: ReadonlyMap<number, Promise<Anvil>>): Promise<Started> {
+async function open({ assets, script, identityScript, slopbotScript, cardsScript }: Built, chains: ReadonlyMap<number, Promise<Anvil>>): Promise<Started> {
   const github = githubFake();
   github.world.addUser(reader);
   const answers: Started["answers"] = new Map();
-  const net = internet({ github: github.handler, hosts: { [backendRpcHost]: chainRpc(chains), [blueskyHost]: answeredFrom(answers) } });
+  const stripe = stripeFake(() => Date.now(), true);
+  const net = internet({ github: github.handler, hosts: { [backendRpcHost]: chainRpc(chains), [blueskyHost]: answeredFrom(answers), "api.stripe.com": stripeAnswers(stripe) } });
   const verifications: Verification[] = [];
   const signer = scannerKey();
   const readToken = github.tokens.user(reader.login);
-  const options = ({ roles, rpc }: Deployment): WorkerOptions => ({
+  const options = ({ roles, rpc, cards }: Deployment): WorkerOptions => ({
     script,
     assets,
     d1: { SLOP_DB: "slop-private" },
@@ -280,6 +290,9 @@ async function open({ assets, script, identityScript, slopbotScript }: Built, ch
       SLOP_PRIVATE_INTAKE_MODE: "on",
       SECURITY_REPORT_DEPOSIT: "live",
       HUMAN_CHECKS_MODE: "live",
+      CARD_MODE: cards === "missing" ? "off" : cards,
+      CARD_PILOT_REPOSITORIES: "",
+      ...(cards === "missing" ? {} : { GITHUB_INTAKE_APP_ID: github.app.id, GITHUB_INTAKE_APP_PRIVATE_KEY: github.app.privateKeyPem }),
       TRACE_AUTH_SECRET: "trace-auth-secret-for-the-browser-journeys-0001",
       SLOP_GITHUB_READ_TOKEN: readToken,
       VETTING_RESULT_PUBLIC_KEYS: signer.configured,
@@ -294,6 +307,17 @@ async function open({ assets, script, identityScript, slopbotScript }: Built, ch
         d1: { SLOPBOT_DB: "slop-private" },
         vars: { SLOPBOT_APP_ID: github.app.id, SLOPBOT_APP_PRIVATE_KEY: github.app.privateKeyPem, HUMAN_CHECKS_MODE: "live" },
       },
+      ...(cards === "missing"
+        ? {}
+        : {
+            SLOP_CARDS: {
+              name: "cards",
+              script: cardsScript,
+              d1: { SLOP_DB: "slop-private" },
+              services: { SLOP_NOTIFY: notifyOf(verifications) },
+              vars: { CARD_MODE: cards, CARD_PILOT_REPOSITORIES: "", CARD_RETURN_ORIGIN: site, STRIPE_API_KEY: "rk_live_abc", STRIPE_WEBHOOK_SECRET: stripeSecret },
+            },
+          }),
       SLOP_IDENTITY: {
         name: "identity",
         script: identityScript,
@@ -344,6 +368,13 @@ async function open({ assets, script, identityScript, slopbotScript }: Built, ch
       await objects.put(key, new TextEncoder().encode(text), { ...(found.httpMetadata === undefined ? {} : { httpMetadata: found.httpMetadata }), ...(found.customMetadata === undefined ? {} : { customMetadata: found.customMetadata }) });
     },
     answers,
+    finishCard: async (fingerprint) => {
+      const opened = stripe.pages.at(-1);
+      if (opened === undefined) throw new Error("site: Stripe's page was never opened");
+      const text = JSON.stringify({ id: `evt_${opened.id}`, type: "checkout.session.completed", livemode: true, data: { object: stripe.finish(opened, fingerprint) } });
+      const headers = { "content-type": "application/json", "stripe-signature": signature(stripeSecret, Math.floor(Date.now() / 1000), text) };
+      return answered(await mf.dispatchFetch(`${site}${cardNoticePath}`, { method: "POST", headers, body: text }));
+    },
     asked: (host) => net.requests.filter((request) => request.host === host).map((request) => request.url),
     dispose: () => mf.dispose(),
   };
@@ -356,6 +387,14 @@ function answeredFrom(answers: Started["answers"]): Handler {
     const url = new URL(request.url);
     const canned = answers.get(`${url.host}${url.pathname}`);
     return canned === undefined ? new Response("no answer set", { status: 503 }) : Response.json(canned.body, { status: canned.status });
+  };
+}
+
+function stripeAnswers(stripe: ReturnType<typeof stripeFake>): Handler {
+  return async (request) => {
+    const body = await request.text();
+    const reply = await stripe.fetch(request.url, { method: request.method, headers: Object.fromEntries(request.headers), ...(body === "" ? {} : { body }) });
+    return json(reply.status, await reply.json());
   };
 }
 
@@ -465,6 +504,7 @@ async function routed(route: Route, into: Session, backendNow: Started) {
       next.searchParams.set("login", into.consenting);
       return next;
     });
+  if (url.hostname === stripePageHost) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Stripe</title><h1>Stripe's page</h1>" }).catch(() => undefined);
   if (url.hostname === "avatars.githubusercontent.com") return route.fulfill({ status: 200, contentType: "image/svg+xml", body: placeholder }).catch(() => undefined);
   if (url.hostname === "static.cloudflareinsights.com") return route.fulfill({ status: 200, contentType: "text/javascript", body: "" }).catch(() => undefined);
   into.failed.push(`unexpected ${route.request().method()} ${url.origin}${url.pathname}`);
@@ -840,6 +880,14 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
       await started.deploy({ ...started.deployed(), rpc: op.enabled });
       return null;
     }
+    case "cards":
+      await started.deploy({ ...started.deployed(), cards: op.service });
+      return null;
+    case "finishCard":
+      return started.finishCard(op.fingerprint);
+    case "picture":
+      await pageOf(session).screenshot({ path: op.path, fullPage: true });
+      return null;
     case "finalize": {
       const chain = await walletChain(session, op.chainId);
       const head = BigInt(String(await chain.rpc("eth_blockNumber")));

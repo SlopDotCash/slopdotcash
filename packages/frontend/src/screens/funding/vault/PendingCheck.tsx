@@ -38,13 +38,14 @@ export function PendingCheck({ action, status, amount, hash, explorerUrl, solana
               className="flex w-full flex-wrap items-end gap-2"
               onSubmit={(event) => {
                 event.preventDefault();
-                onEnterHash(candidate);
+                if (candidate.trim() === "" && hash) onCheck();
+                else onEnterHash(candidate);
               }}
             >
               <Field label={label} className="min-w-0 flex-1">
                 <Input value={candidate} disabled={busy} autoComplete="off" spellCheck={false} onChange={(event) => setCandidate(event.target.value)} />
               </Field>
-              <Button type="submit" variant="secondary" disabled={!canCheck || candidate.trim() === ""} loading={busy}>
+              <Button type="submit" variant="secondary" disabled={!canCheck || (candidate.trim() === "" && !hash)} loading={busy}>
                 {checkLabel}
               </Button>
             </form>

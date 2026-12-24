@@ -1,0 +1,130 @@
+// spec/slopbot/cardGate.md, "Story: Ask a new contributor to save a card, and record what a maintainer decided"
+import { assert, layer } from "@effect/vitest"
+import { Area, type AreaShape, areaLayer } from "@repo/platform/testing/area"
+import { signature256 } from "@repo/platform/testing/github"
+import { maxRetries } from "../src/jobs/retry.vibe"
+import { journeyBuild } from "./support/journey.vibe"
+
+const secret = "card-ingress-secret"
+const appUserId = "424242"
+const repositoryId = 8101
+const elsewhereId = 8102
+
+function ingress(mode: string | undefined, name = mode ?? "unset") {
+  return areaLayer({
+    ...journeyBuild,
+    entry: "ingress",
+    d1: { SLOPBOT_DB: `slop-cards-ingress-${name}` },
+    vars: {
+      SLOPBOT_WEBHOOK_SECRET: secret,
+      SLOPBOT_APP_USER_ID: appUserId,
+      SUBMISSION_FEE_MODE: "live",
+      ...(mode === undefined ? {} : { CARD_MODE: mode }),
+      TEST_REGISTRY: JSON.stringify({ projects: [], unavailable: [] }),
+    },
+    queues: {
+      producers: { SLOPBOT_QUEUE: "slopbot-jobs" },
+      consumers: { "slopbot-jobs": { maxRetries, deadLetterQueue: "slopbot-jobs-dlq" }, "slopbot-jobs-dlq": { maxRetries: 0 } },
+    },
+  })
+}
+
+effect function delivered(area: AreaShape, event: string, payload: unknown, deliveryId: string) {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload))
+  const answer = try area.request("/github/webhook", {
+    method: "POST",
+    body: bytes,
+    origin: null,
+    headers: { "content-type": "application/json", "x-github-event": event, "x-github-delivery": deliveryId, "x-hub-signature-256": signature256(secret, bytes) },
+  })
+  return [answer.status, answer.body] as const
+}
+
+function common(action: string, id: number, senderId = 777) {
+  return {
+    action,
+    installation: { id: 9801 },
+    repository: { id, node_id: `R_${id}`, name: "app", full_name: "ada/app", private: false, owner: { login: "ada" } },
+    sender: { id: senderId, login: "nina", type: "User" },
+  }
+}
+
+function pull(action: string, number: number, id = repositoryId, senderId?: number) {
+  return { ...common(action, id, senderId), pull_request: { number, node_id: `PR_${number}`, updated_at: "2027-01-11T12:00:00Z", head: { sha: "c".repeat(40) } } }
+}
+
+function comment(body: string, number: number, action = "created") {
+  return { ...common(action, repositoryId), issue: { number, pull_request: {} }, comment: { id: 55, body } }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function deliveries(area: AreaShape) {
+  try area.sql("CREATE TABLE IF NOT EXISTS ingress_jobs (queue TEXT NOT NULL, delivery TEXT NOT NULL, kind TEXT NOT NULL, number INTEGER NOT NULL)")
+  try area.sql(`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at)
+    VALUES (${repositoryId}, 9801, 'ada', 'app', 1, '2027-01-01T00:00:00.000Z', 5001, '2027-01-01T00:00:00.000Z')`)
+  return [
+    try delivered(area, "pull_request", pull("opened", 1), "opened"),
+    try delivered(area, "pull_request", pull("edited", 2), "edited"),
+    try delivered(area, "pull_request", pull("opened", 3, elsewhereId), "elsewhere"),
+    try delivered(area, "pull_request", pull("closed", 4, repositoryId, Number(appUserId)), "own"),
+    try delivered(area, "pull_request", pull("closed", 5), "closed"),
+    try delivered(area, "issue_comment", comment("/slopbot waive", 6), "waive"),
+    try delivered(area, "issue_comment", comment("please /slopbot trust nobody", 7), "chatter"),
+    try delivered(area, "issue_comment", comment("/slopbot trust @nina", 8, "edited"), "edited-trust"),
+    try delivered(area, "issue_comment", comment("/slopbot trust @nina", 9), "trust"),
+  ]
+}
+
+const unregistered = "repository is not registered in the Slop registry"
+const answers = [[202, unregistered], [202, unregistered], [202, unregistered], [202, "ignored"], [202, "ignored"], [202, "ignored"], [202, "ignored"], [202, "ignored"], [202, "ignored"]]
+
+effect function queued(area: AreaShape, expected: number) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const found = try area.sql("SELECT delivery, number FROM ingress_jobs WHERE kind = 'card' ORDER BY number")
+    if (found.length >= expected && expected > 0) return found
+    if (expected === 0 && attempt === 20) return found
+    try Effect.sleep("50 millis")
+  }
+  return []
+}
+
+layer(ingress("live"), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`An enabled repository queues a card check for its pull request events and commands, and the webhook's answer is unchanged (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => effect {
+    const area = try Area
+    try same(try deliveries(area), answers)
+    try same(try queued(area, 4), [
+      { delivery: "opened:card", number: 1 },
+      { delivery: "closed:card", number: 5 },
+      { delivery: "waive:card", number: 6 },
+      { delivery: "trust:card", number: 9 },
+    ])
+  })
+})
+
+layer(ingress("live", "waive"), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`A waive is queued after the gate is off or the repository went private, and nothing else is (spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => effect {
+    const area = try Area
+    try deliveries(area)
+    try same((try queued(area, 4)).length, 4)
+    const hidden = (payload: ReturnType<typeof common>) => ({ ...payload, repository: { ...payload.repository, private: true } })
+    try delivered(area, "issue_comment", hidden(comment("/slopbot waive", 20)), "private-waive")
+    try delivered(area, "issue_comment", hidden(comment("/slopbot trust @nina", 21)), "private-trust")
+    try delivered(area, "pull_request", hidden(pull("opened", 22)), "private-opened")
+    try area.sql(`UPDATE card_repositories SET enabled = 0 WHERE repository_id = ${repositoryId}`)
+    try delivered(area, "issue_comment", comment("/slopbot trust @nina", 23), "off-trust")
+    try delivered(area, "pull_request", pull("opened", 24), "off-opened")
+    try delivered(area, "issue_comment", comment("/slopbot waive", 25), "off-waive")
+    try same((try queued(area, 6)).slice(4), [{ delivery: "private-waive:card", number: 20 }, { delivery: "off-waive:card", number: 25 }])
+  })
+})
+
+layer(ingress("off"), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`With the mode off the same events get the same answers and queue no card job (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project")`, () => effect {
+    const area = try Area
+    try same(try deliveries(area), answers)
+    try same(try queued(area, 0), [])
+  })
+})

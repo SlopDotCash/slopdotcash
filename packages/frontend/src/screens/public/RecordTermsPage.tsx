@@ -4,10 +4,14 @@ import type { ReactNode } from "react";
 import { type TermsPageName } from "../../app/extraRouteHead.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import { buyback } from "./terms/buyback.tsx";
+import { learn } from "./terms/learn.tsx";
 import { octoberAllocation } from "./terms/october-allocation.tsx";
 import { privacy } from "./terms/privacy.tsx";
 import { referrals } from "./terms/referrals.tsx";
 import { secureYourRepo } from "./terms/secure-your-repo.tsx";
+import { slopbotMaintainerTerms } from "./terms/slopbot-maintainer-terms.tsx";
+import { slopbotTerms } from "./terms/slopbot-terms.tsx";
+import { slopbot } from "./terms/slopbot.tsx";
 import { sponsoredPools } from "./terms/sponsored-pools.tsx";
 import type { TermsPage } from "./terms/terms.ts";
 
@@ -18,6 +22,10 @@ export const TERMS_PAGES = {
   "sponsored-pools": sponsoredPools,
   privacy,
   "secure-your-repo": secureYourRepo,
+  learn,
+  slopbot,
+  "slopbot/terms": slopbotTerms,
+  "slopbot/maintainer-terms": slopbotMaintainerTerms,
 } satisfies Record<TermsPageName, TermsPage>;
 
 export function RecordTermsPage({ name, live }: { name: TermsPageName; live?: ReactNode }) {
@@ -28,7 +36,7 @@ export function RecordTermsPage({ name, live }: { name: TermsPageName; live?: Re
       <p className="text-xs text-muted-foreground">{page.stamp}</p>
       {page.status ? <div className="rounded-lg border border-border bg-card p-4 text-sm leading-prose text-foreground">{page.status}</div> : null}
       {live}
-      <article className="flex flex-col gap-4 text-sm leading-prose text-foreground [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-5 [&_p]:text-muted-foreground [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
+      <article className="flex flex-col gap-4 text-sm leading-prose text-foreground [&_a:not(.inline-flex)]:text-primary [&_a:not(.inline-flex)]:underline [&_a:not(.inline-flex)]:underline-offset-4 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-5 [&_p]:text-muted-foreground [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
         {page.body}
       </article>
       <p className="border-t border-border pt-4 text-sm text-muted-foreground [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4">

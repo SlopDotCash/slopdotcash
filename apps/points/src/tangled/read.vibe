@@ -48,7 +48,7 @@ const githubId = /^[1-9]\d{0,19}$/u
 const retryDelaysMs = [1000, 3000, 9000]
 
 schema TicketText { readonly text: string }
-schema TicketValue { readonly title: TicketText; readonly targetBranch?: string }
+schema TicketValue { readonly title: TicketText; readonly body?: TicketText; readonly targetBranch?: string }
 schema Ticket { readonly uri: string; readonly author: string; readonly value: TicketValue }
 schema TicketPage { readonly items: ReadonlyArray<Ticket>; readonly cursor?: string }
 schema PatchOid { readonly oid: string }
@@ -64,6 +64,7 @@ export interface CompletedTicket {
   readonly ticket: number
   readonly author: string
   readonly title: string
+  readonly body: string
   readonly branch: string
   readonly head: string | undefined
 }
@@ -90,6 +91,7 @@ effect function completedOf(copy: TangledCopy, ticket: Ticket) {
     ticket: Number(number),
     author: ticket.author,
     title: ticket.value.title.text,
+    body: ticket.value.body?.text ?? "",
     branch: ticket.value.targetBranch ?? copy.defaultBranch,
     head: try newestHead(ticket.uri),
   } satisfies CompletedTicket

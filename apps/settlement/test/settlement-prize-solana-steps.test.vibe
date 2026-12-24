@@ -210,7 +210,7 @@ layer(Layer.provideMerge(started(false, "settlement-prize-solana-steps"), webCry
       const start = try chainNow()
       const draft = {
         title: "Solana steps cup", description: "A prize for contributors whose work the maintainers merged in the window.", repositories: ["acme/widget"],
-        network: "solana-mainnet", rule: "split", statedAmount: String(STATED), windowStart: start, windowEnd: start + 30 * DAY, payoutDays: 14, excludedLogins: [], requestKey: "steps-key-0001",
+        network: "solana-mainnet", rule: "split", statedAmount: String(STATED), windowStart: start - (start % DAY), windowEnd: start - (start % DAY) + 28 * DAY, payoutDays: 21, excludedLogins: [], requestKey: "steps-key-0001",
       } satisfies PrizeDraftBody
       const pot = (try createPrizePotFor(SPONSOR, draft)).pot
       bench.open.solana = undefined

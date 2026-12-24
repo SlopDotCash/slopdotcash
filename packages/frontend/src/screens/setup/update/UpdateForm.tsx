@@ -59,7 +59,8 @@ function CatchUpField({ manifest, value, onChange }: { manifest: ManagedManifest
         </Label>
       </div>
       <p id="catch-up-state" className="text-xs text-muted-foreground">
-        Backlog rule: projects with 50 or more outside pull requests waiting a week, or with open work and no merge in 14 days (starting 1 December 2026), step out of rotation until caught up. A catch-up pause lasts up to 14 days and can start once per UTC month.
+        Backlog rule: projects with 50 or more outside pull requests waiting a week, or with open work and no merge in 14 days (starting 1 December 2026), step out of rotation until caught up. A catch-up pause lasts up to 14 days and can start once per UTC month.{" "}
+        <ExternalLink href="https://app.slop.cash">Sloperator</ExternalLink> can review, merge or close pull requests for you under your own rules.
       </p>
     </div>
   );
@@ -175,7 +176,6 @@ export function UpdateForm({ review, manifest, shown, open, onOpen, onChange, on
               networkFixed={review.assetFixed}
               error={shown}
               onChange={(field, entry) => onChange(fundingFields[field], entry)}
-              promise={{ checked: value.honorSystem === "true", onChange: (checked) => onChange("honorSystem", String(checked)) }}
             />
             {choice.mode === "monthly" ? (
               <TextField

@@ -21,7 +21,7 @@ import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { windowBounds } from "../src/window/window.vibe"
 import { acceptedReviewHistoryJson, registryOrigin, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { closeQuietly, commentNodes, deltaWorld, editBody, mergedPull, nodeIdOf, openItems, recordingProbes, touch } from "./support/delta/world.ts"
+import { addRepository, addedRepository, closeQuietly, commentNodes, deltaWorld, editBody, mergedPull, nodeIdOf, openItems, recordingProbes, touch } from "./support/delta/world.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -240,6 +240,67 @@ describe(`Merge a delta into the base (${rule})`, () => {
     }
   })
 
+  it.live("a repository added since the base is read in full, items merged and closed long before the base included, and the rest is still read as a delta (spec/points/census.md, \"A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one\")", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        try Effect.try(() => editBody(world, world.pulls.stacked, `Needs ${addedRepository}#2`, iso(start - 30 * minute)))
+        const base = try savedBase((try collected(world, start)).collection)
+        const added = try Effect.try(() => addRepository(world, (days) => iso(start - days * day)))
+        const cutoff = start + 60 * minute
+        const full = try collected(world, cutoff)
+        const lines: string[] = []
+        const ambient = try Console.Console
+        let probes: Array<ReadonlyArray<string>> = []
+        const delta = try Effect.provideService(collected(world, cutoff, { mode: "delta", base }, (fetcher) => {
+          const recording = recordingProbes(fetcher)
+          probes = recording.probes
+          return recording.fetcher
+        }), Console.Console, { ...ambient, error: (...args: ReadonlyArray<unknown>) => { lines.push(args.join(" ")) } })
+        const listed = (run: Run) => {
+          const found = run.collection.work.collections.find((repository) => repository.target.id === addedRepository)
+          const byId = <T extends { readonly id: string }>(items: Iterable<T>) => [...items].sort((left, right) => left.id.localeCompare(right.id))
+          return found === undefined ? undefined : {
+            preflight: found.preflight,
+            outcomes: byId(found.outcomes),
+            detailed: byId(found.detailed),
+            reviewed: byId(found.reviewed),
+            closedUnmerged: byId(found.closedUnmerged),
+            closedIssues: byId(found.closedIssues),
+            openPullRequests: byId(found.open.records.pullRequests.values()),
+            openIssues: byId(found.open.records.issues.values()),
+          }
+        }
+        const read = listed(delta)
+        const ids = (items: ReadonlyArray<{ readonly id: string }> | undefined) => items?.map(({ id }) => id)
+        try check(() => {
+          assert.deepStrictEqual(lines.filter((line) => line.includes("added repositor") || line.includes("added repository")), [`[slop.cash] delta: 1 added repository read in full: ${addedRepository}`])
+          assert.deepStrictEqual([ids(read?.outcomes), ids(read?.closedUnmerged), ids(read?.closedIssues), ids(read?.openPullRequests), ids(read?.openIssues)], [[added.early], [added.closed], [added.issue], [added.openPull], [added.openIssue]])
+          assert.deepStrictEqual(read, listed(full))
+          assert.isFalse(probes.flat().includes(world.ids.bulk))
+          assert.isTrue(probes.flat().includes(world.ids.stacked))
+          assert.deepStrictEqual(delta.collection.work.closedIssueCount, full.collection.work.closedIssueCount)
+          assert.deepStrictEqual(scored(delta.raw), scored(full.raw))
+        })
+      })
+    }
+  })
+
+  it.live("an added repository GitHub answers with a node the base already holds stops the delta (spec/points/census.md, \"A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one\")", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try savedBase((try collected(world, start)).collection)
+        world.extra = { repository: "Ada/Widgets", nodeId: "" }
+        const refused = try Effect.flip(directDelta(world, base, start + 60 * minute, { rounds: 6, items: 100 }))
+        try check(() => {
+          assert.strictEqual(tagOf(refused), "DeltaRefused")
+          assert.match(messageOf(refused), /^The added repository Ada\/Widgets is .*read everything instead$/u)
+        })
+      })
+    }
+  })
+
   it.live("a changed comment deleted on GitHub beside one still there leaves the delta reading the rest", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
@@ -248,7 +309,10 @@ describe(`Merge a delta into the base (${rule})`, () => {
         try Effect.try(() => touch(world, world.pulls.stacked, after(10)))
         const cutoff = start + 60 * minute
         const full = try collected(world, cutoff)
-        const delta = try collected(world, cutoff, { mode: "delta", base: { ...base, dirty: ["IC_live", "IC_deleted"] } }, (fetcher) => commentNodes(fetcher, "IC_live", "IC_deleted"))
+        const lines: string[] = []
+        const ambient = try Console.Console
+        const delta = try Effect.provideService(collected(world, cutoff, { mode: "delta", base: { ...base, dirty: ["IC_live", "IC_deleted"] } }, (fetcher) => commentNodes(fetcher, "IC_live", "IC_deleted")), Console.Console, { ...ambient, log: (...args: ReadonlyArray<unknown>) => { lines.push(args.join(" ")) } })
+        try Effect.try(() => assert.match(lines.find((line) => line.includes("delta round 1")) ?? "", /^\[slop\.cash\] delta round 1: \d+ ids are \d+ merged pull requests \(\d+ with the base's updatedAt\), \d+ open, \d+ closed unmerged, \d+ open issues, \d+ closed issues and 2 dropped$/u))
         try check(() => {
           assert.deepStrictEqual(scored(delta.raw), scored(full.raw))
           assert.strictEqual(delta.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt, after(10))

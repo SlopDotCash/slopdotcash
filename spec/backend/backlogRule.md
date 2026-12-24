@@ -251,7 +251,11 @@ each time the project leaves rotation, keyed as
 `backlog-rule:<project>:out:<backlog | dormant>:<last merge ISO instant or none>`.
 The scheduled Slopbot run sends them right after it refreshes merge
 activity; a failure to send never fails that read. No notice names a
-contributor or an amount.
+contributor or an amount. The warning and the out notice end by naming
+Sloperator, with its address `https://app.slop.cash`, as an optional tool that
+can review, merge or close pull requests under the owner's own rules, and the
+catch-up setting on the manage page links to it (operator decision,
+21 December 2026).
 
 In any state at most one kind of notice is due: before 1 December 2026,
 only the preview when the project would leave; from 1 December 2026 onward,

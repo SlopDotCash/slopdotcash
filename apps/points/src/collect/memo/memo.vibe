@@ -12,7 +12,7 @@ export const attributionAuditOneIn = auditOneIn
 export const attributionChangedCodeAuditOneIn = changedCodeAuditOneIn
 export const attributionRulesVersion = 2
 export const ATTRIBUTION_RULES_VERSION = attributionRulesVersion
-export const attributionRulesDigest = "893c7946f5af6867b37f35d7f060e428eb16491fa9ad79da1ba138a57fab0464"
+export const attributionRulesDigest = "402729b1f740cc72a101625923298dd02722cc094383c2f35f03bba43c2d63b6"
 export const attributionRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/slopbot/src/value/collect/attributionMemo.vibe" },
   { path: "apps/slopbot/src/value/collect/discussion.vibe" },
@@ -53,7 +53,7 @@ export const implementationMemoChangedCodeAuditOneIn = 10
 export const implementationMemoRulesVersion = 2
 export const IMPLEMENTATION_MEMO_RULES_VERSION = implementationMemoRulesVersion
 export const slowAttributionMs = 3 * 60 * 1000
-export const attributionReadLimit = 512
+export const attributionReadLimit = 8192
 const registeredLimit = 4096
 const epochInstant = "1970-01-01T00:00:00.000Z"
 

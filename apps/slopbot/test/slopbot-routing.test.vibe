@@ -31,6 +31,7 @@ async function seed() {
     circle: world.addRepo({ id: 7003, owner: "ada", name: "circle", files: policy({ version: 1, audience: "participants" }) }).id,
     quiet: world.addRepo({ id: 7004, owner: "ada", name: "quiet", files: policy({ version: 1, audience: "protection", issues: false, pullRequests: false }) }).id,
     plain: world.addRepo({ id: 7005, owner: "ada", name: "plain", files: { "README.md": "Plain.\n" } }).id,
+    intake: world.addRepo({ id: 7007, owner: "ada", name: "intake", files: policy({ version: 1, audience: "protection", reviewExempt: true }) }).id,
     busy: world.addRepo({ id: 7006, owner: "ada", name: "busy", files: { "README.md": "Busy.\n" } }).id,
   }
   const filed = { title: "Saving fails", body: "It breaks on save." }
@@ -164,6 +165,47 @@ layer(Routing, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       reviewsAfter: [{ status: "running", claim_token: "token-merged" }],
       costs: [{ n: 0 }],
     })
+  })
+
+  it.effect('The 50-open-PR limit still applies after ten merges and exempts verified team members (spec/slopbot/routing.md, "The first failing condition decides, and advisory review stays broad")', () => effect {
+    const area = try Area
+    const { fake, repositories } = try World
+    try installed(area)
+    const repo = "ada/intake"
+    const author = "newbie"
+    const merged = { repo, author, title: "Accepted change", mergedAt: "2026-01-02T00:00:00Z" }
+    const numbers = try Effect.try(() => {
+      for (let n = 0; n < 55; n++) fake.world.addIssue({ repo, author, title: `Question ${n}` })
+      for (let n = 0; n < 9; n++) fake.world.addPull(merged)
+      fake.world.addPull({ ...merged, author: "regular" })
+      fake.world.addPull({ ...merged, repo: "ada/plain" })
+      fake.world.addPull({ repo, author, title: "Already withdrawn", state: "closed" })
+      const first = fake.world.addPull({ repo, author, title: "In progress", draft: true })
+      for (let n = 0; n < 48; n++) fake.world.addPull({ repo, author, title: `Pending ${n}` })
+      const base = fake.world.addCommit(repo, { message: "Target tip" })
+      const lastHead = fake.world.addCommit(repo, { branch: "last", parents: [base], files: { "last.txt": "Last change" } })
+      const excessHead = fake.world.addCommit(repo, { branch: "excess", parents: [base], files: { "excess.txt": "Further change" } })
+      const last = fake.world.addPull({ repo, author, title: "Last available slot", headRef: "last", headSha: lastHead })
+      const excess = fake.world.addPull({ repo, author, title: "One too many", headRef: "excess", headSha: excessHead, body: "Made via @slopdotcash" })
+      return { first, last, excess }
+    })
+    const ask = { repositoryId: repositories.intake, kind: "pull_request" as const, number: numbers.excess }
+    const before = fake.requests.length
+    const last = try routed(area, { ...ask, number: numbers.last })
+    const limited = try routed(area, { ...ask, claim: "no-slot" })
+    const rows = try area.sql("SELECT COUNT(*) AS n FROM slopbot_reviews WHERE repository_id = ?", repositories.intake)
+    try Effect.try(() => { fake.world.item(repo, numbers.first).state = "closed" })
+    const freed = try routed(area, ask)
+    try Effect.try(() => {
+      fake.world.item(repo, numbers.first).state = "open"
+      fake.world.addPull(merged)
+    })
+    const regular = try routed(area, { ...ask, claim: "ten-merges" })
+    const searches = fake.requests.slice(before).filter((request) => new URL(request.url).pathname === "/search/issues")
+    try Effect.try(() => fake.world.setPermission(repo, author, "write"))
+    const team = try routed(area, { ...ask, claim: "team-access" })
+    try same([last.route, limited.route, limited.claim, rows, freed.route, regular.route, regular.claim, searches.length, team.route, team.claim],
+      ["AdvisoryReview", "SkipOpenPullCap", "none", [{ n: 0 }], "AdvisoryReview", "SkipOpenPullCap", "none", 0, "AdvisoryReview", "First"])
   })
 
   it.effect('An expired claim is taken over and the late worker cannot finish (spec/slopbot/reviewLease.md, "Story: Claim a review and allow only its current owner to finish"; spec/slopbot/reviewLease.md, "A late worker cannot publish a failed, skipped or complete review")', () => effect {

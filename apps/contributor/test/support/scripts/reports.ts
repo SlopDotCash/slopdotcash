@@ -309,7 +309,8 @@ export async function theLiveReportRunsThroughGhAndRetriesAChangedInventory(): P
       Object.assign(world.item(liveRepo, vanishing), { state: "closed", stateReason: "completed", closedAt: at });
       return response;
     });
-    const ran = await nodeAsync([f.entry, "--json"], github.environment(f.bin, "runner"), { timeout: 60_000 });
+    const environment = github.environment(f.bin, "runner");
+    const ran = await nodeAsync([f.entry, "--json"], environment, { timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     expect(ran.stderr).toContain("open-item inventory changed during snapshot attempt 1; retrying one complete read");
     const report: unknown = JSON.parse(ran.stdout);
@@ -329,6 +330,71 @@ export async function theLiveReportRunsThroughGhAndRetriesAChangedInventory(): P
     }).toEqual({ candidates: [free, wanted], wanted: [wanted], priority0: [wanted], priority1: [free], priority2: [foreignPull], own: [ownPull], epochCandidates: [foreignPull], blocked: [{ number: blocked, closingPullRequests: [blocking] }] });
     expect(report.filtered).toMatchObject({ ownPullRequests: [{ number: ownPull }] });
     expect(github.fake.requests.filter((request) => request.url.includes(`/repos/${liveRepo}/issues?state=open`)).length).toBe(2);
+
+    const check = (...args: string[]) => nodeAsync([f.entry, "--check-submission", ...args], environment, { timeout: 10_000 });
+    const expectQueue = (output: string, numbers: readonly number[], canOpen: boolean) => {
+      const verdict: unknown = JSON.parse(output);
+      if (!isRecord(verdict) || !Array.isArray(verdict.openPullRequests)) throw new Error("Missing submission check");
+      expect(verdict).toMatchObject({ repository: liveRepo, author: "runner", canOpen });
+      expect(verdict.openPullRequests).toHaveLength(numbers.length);
+      expect(new Set<unknown>(verdict.openPullRequests)).toEqual(new Set(numbers));
+    };
+    Object.assign(world.pull(liveRepo, ownPull), { state: "closed", closedAt: at });
+    const active = Array.from({ length: 49 }, () => world.addPull({ repo: liveRepo, author: "runner", createdAt: at }));
+    const clear = await check();
+    expect(clear.status, clear.stderr).toBe(0);
+    expectQueue(clear.stdout, active, true);
+
+    const listing = `GET /repos/${liveRepo}/issues?`;
+    github.fake.alterNext(listing, (response) => {
+      github.fake.alterNext(/^GET \/user$/u, () => Response.json({ login: "runner", id: 9_002 }));
+      return response;
+    });
+    expect(await check()).toMatchObject({ status: 1, stdout: "" });
+
+    const draft = world.addPull({ repo: liveRepo, author: "runner", draft: true, createdAt: "2026-10-31T00:00:00.000Z" });
+    for (let index = 0; index < 51; index += 1) world.addIssue({ repo: liveRepo, author: "runner", createdAt: "2026-11-02T00:00:00.000Z" });
+    const held = await check();
+    expect(held.status, held.stderr).toBe(2);
+    expectQueue(held.stdout, [...active, draft], false);
+    github.fake.failNext(/[?&]page=2(?:&|$)/u, { status: 503 });
+    expect(await check()).toMatchObject({ status: 1, stdout: "" });
+    github.fake.alterNext(/^GET \/user$/u, () => Response.json({ login: "runner", id: 9_002 }));
+    expect(await check()).toMatchObject({ status: 1, stdout: "" });
+    world.addRepo({ id: 9_101, owner: "example", name: "other" });
+    expect(await check("--repo", "example/other")).toMatchObject({ status: 1, stdout: "" });
+
+    const atCapacity = async (canOpen: boolean) => {
+      const result = await check();
+      expect(result.status, result.stderr).toBe(canOpen ? 0 : 2);
+      expect(JSON.parse(result.stdout)).toMatchObject({ canOpen });
+    };
+    world.setPermission(liveRepo, "runner", "maintain");
+    await atCapacity(true);
+    world.setPermission(liveRepo, "runner", "triage");
+    const merge = (target: string, author: string) => world.mergePull(target, world.addPull({ repo: target, author }));
+    for (let index = 0; index < 9; index += 1) merge(liveRepo, "runner");
+    merge(liveRepo, "ada");
+    merge("example/other", "runner");
+    await atCapacity(false);
+    for (const id of [9_003, 9_002]) {
+      github.fake.alterNext("GET /user/memberships/orgs/example", () => Response.json({
+        state: "active", user: { id, login: "runner" }, organization: { login: "example", id: 9_001 },
+      }));
+      await atCapacity(id === 9_003);
+    }
+    const before = github.fake.requests.length;
+    merge(liveRepo, "runner");
+    await atCapacity(false);
+    expect(github.fake.requests.slice(before).some((request) => request.url.includes("/search/issues"))).toBe(false);
+    world.setPermission(liveRepo, "runner", "write");
+    await atCapacity(true);
+    world.setPermission(liveRepo, "runner", "triage");
+    await atCapacity(false);
+    Object.assign(world.pull(liveRepo, draft), { state: "closed", closedAt: at });
+    const resumed = await check();
+    expect(resumed.status, resumed.stderr).toBe(0);
+    expectQueue(resumed.stdout, active, true);
   } finally {
     await github.close();
     removeRoot(f.root);

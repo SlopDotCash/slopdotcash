@@ -60,6 +60,12 @@ export function kyberswapRefusal(mode: "noRoute" | "unavailable"): Response {
   return mode === "noRoute" ? body(4008, "route not found", 400) : body(5000, "internal server error", 503);
 }
 
+export function kyberswapUnnamed(agent: string | null): Response | undefined {
+  return agent === null || agent === "" || agent === "node"
+    ? new Response("<!DOCTYPE html><title>Just a moment...</title>", { status: 403, headers: { "cf-mitigated": "challenge", "content-type": "text/html" } })
+    : undefined;
+}
+
 export function kyberswap() {
   const scripts: KyberRouteScript[] = [];
   const issued = new Map<string, Issued>();

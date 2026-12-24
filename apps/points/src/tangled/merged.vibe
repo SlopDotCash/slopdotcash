@@ -35,7 +35,9 @@ export effect function landed(clone: string, head: string | undefined, branch: s
   return try holds(clone, head, ref)
 }
 
-export effect function reachedAt(clone: string, head: string, branch: string) {
+export interface Landing { readonly at: string; readonly commit: string; readonly parent: string | undefined }
+
+export effect function landing(clone: string, head: string, branch: string) {
   const ref = trackingRef(branch)
   if (ref === undefined) throw new CloneRefused({ message: `${branch} is not a branch name` })
   const line = try lines(clone, ["rev-list", "--first-parent", "--reverse", ref])
@@ -54,5 +56,5 @@ export effect function reachedAt(clone: string, head: string, branch: string) {
   if (!reachedBranchAt(foundHolds, parentHolds)) throw new CloneRefused({ message: `${head} did not reach ${branch} on its first-parent line` })
   const [seconds = ""] = try lines(clone, ["show", "-s", "--format=%ct", found])
   if (!/^\d{1,12}$/u.test(seconds)) throw new CloneRefused({ message: `${found} has no committer time` })
-  return try isoAt(Number(seconds) * 1000)
+  return { at: try isoAt(Number(seconds) * 1000), commit: found, parent: parent === "" ? undefined : parent } satisfies Landing
 }

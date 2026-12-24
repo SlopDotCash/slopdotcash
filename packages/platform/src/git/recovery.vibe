@@ -10,6 +10,7 @@ import { type FileMode, type FileRecovery, type FileRequest, type RecoveredBlob,
 import { gitBytes } from "./process.vibe"
 
 const unavailable = "Immutable file recovery is unavailable"
+export const recoveryLimitExceeded = "Recovery expansion exceeds limit"
 
 effect function recoveryBytes(repository: string, args: ReadonlyArray<string>, limit = 8 * 1024 * 1024) {
   return try gitBytes({ args: ["--git-dir", repository, ...args], limit, seconds: 30 }, unavailable)
@@ -60,7 +61,7 @@ export effect function recoverFiles<E = never, R = never>(repository: string, re
   let expanded = 0
   for (const sha of wanted) {
     const size = Number((utf8Text(try recoveryBytes(repository, ["cat-file", "-s", sha])) ?? "").trim())
-    if (!Number.isSafeInteger(size) || size < 0 || size > VALUE_FILE_EXPANSION_LIMIT - expanded) throw refused("Recovery expansion exceeds limit")
+    if (!Number.isSafeInteger(size) || size < 0 || size > VALUE_FILE_EXPANSION_LIMIT - expanded) throw refused(recoveryLimitExceeded)
     const bytes = try recoveryBytes(repository, ["cat-file", "blob", sha], VALUE_FILE_EXPANSION_LIMIT)
     if (bytes.length !== size || gitObjectId("blob", bytes) !== sha) throw refused("Recovery blob changed")
     expanded += bytes.length

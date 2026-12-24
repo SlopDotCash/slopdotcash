@@ -1,0 +1,50 @@
+// spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
+import type { ExecutionContext, Fetcher } from "@repo/platform/bindings";
+
+export const context: ExecutionContext = { waitUntil: () => undefined };
+
+/** @throws {never} */
+export function bindingOf(answer: (request: Request) => Promise<Response>): Fetcher {
+  return { fetch: async (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => await answer(new Request(input, init)) };
+}
+
+/** @throws {never} */
+export function statusOf(status: number): Fetcher {
+  return bindingOf(() => Promise.resolve(new Response(null, { status })));
+}
+
+export interface Asked {
+  readonly method?: string;
+  readonly body?: unknown;
+  readonly member?: string;
+  readonly origin?: string | null;
+}
+
+/** @throws {never} */
+export function siteRequest(path: string, asked: Asked = {}): Request {
+  const method = asked.method ?? "GET";
+  const headers = new Headers(method === "GET" ? {} : { "content-type": "application/json" });
+  const origin = asked.origin === undefined ? "https://slop.cash" : asked.origin;
+  if (method !== "GET" && origin !== null) headers.set("origin", origin);
+  if (asked.member !== undefined) headers.set("x-member", asked.member);
+  return new Request(`https://slop.cash${path}`, { method, headers, ...(asked.body === undefined ? {} : { body: JSON.stringify(asked.body) }) });
+}
+
+/** @throws {never} */
+export function stripeNotice(path: string, body: Uint8Array<ArrayBuffer>, signature: string): Request {
+  return new Request(`https://slop.cash${path}`, { method: "POST", headers: { "stripe-signature": signature }, body });
+}
+
+/** @throws {unknown} */
+export async function answerOf(response: Response): Promise<{ readonly status: number; readonly body: Record<string, unknown> }> {
+  return { status: response.status, body: await response.json() as Record<string, unknown> };
+}
+
+/** @throws {never} */
+export function operatorRequest(path: string, body: unknown, token?: string, method = "POST"): Request {
+  return new Request(`https://slop.cash${path}`, {
+    method,
+    headers: { "content-type": "application/json", ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) },
+    ...(method === "GET" ? {} : { body: JSON.stringify(body) }),
+  });
+}

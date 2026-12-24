@@ -1,0 +1,38 @@
+{
+  "name": "slop-cards",
+  "main": "../dist/cards.js",
+  "no_bundle": true,
+  "compatibility_date": "2026-07-30",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": {
+    "crons": ["*/5 * * * *", "23 6 * * *"]
+  },
+  "services": [
+    {
+      "binding": "SLOP_NOTIFY",
+      "service": "slop-notify"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "SLOP_DB",
+      "database_name": "slop-private",
+      "database_id": "1b453124-2709-45af-8389-151a8105c461",
+      "migrations_dir": "../../../migrations"
+    }
+  ],
+  "vars": {
+    "SLOP_ENVIRONMENT": "production",
+    "CARD_MODE": "live",
+    "CARD_RETURN_ORIGIN": "https://slop.cash"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "invocation_logs": false
+    }
+  },
+  "expectedSecrets": [],
+  "optionalSecrets": ["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"]
+}

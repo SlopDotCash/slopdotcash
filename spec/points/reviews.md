@@ -255,6 +255,83 @@ pure def lawAssessmentReplacesProvisionalAward(pullId: int, reviewId: int, value
   reviewAwardKey(pullId, reviewId, valueState) == reviewAwardKey(pullId, reviewId, Assessed)
 ```
 
+### A credited review in a part with no size draws on the smallest pool
+
+A joint assessment can credit a review in a work unit it gives no tier, when
+the unit holds only review or validation and no implementation of its own.
+When no credited review of the pull request sits in a unit with a tier, its
+review pool is assessed at the smallest size, as it already is for a pull
+request closed without a merge, so the first reviewer receives one third and
+the pool never grows past it. A pool of no size is not a published size band:
+on 19 December 2026 one such pull request stopped two collections. A review
+record that refuses a step names its pull request, so assembly holds that
+pull request for the run and finishes the rest ([window](./window.md)). A
+`historical` score keeps the rule it was published under (operator decision,
+19 December 2026).
+
+```quint
+pure def reviewPoolSize(largestAssessed: int): int = if (largestAssessed < 10) 10 else largestAssessed
+pure def lawPoolIsNeverUnsized(largestAssessed: int): bool = reviewPoolSize(largestAssessed) >= 10
+pure def lawAssessedPoolIsKept(largestAssessed: int): bool =
+  largestAssessed >= 10 implies reviewPoolSize(largestAssessed) == largestAssessed
+```
+
+### Reviews of a merge sized from what it landed share a pool of that size
+
+A [landed size](./scoringPolicy.md) says what a merge is worth and nothing
+about its reviews, so no review gets a verdict of its own. Each review that
+passes the substance test and every other exclusion in this file takes the
+lowest band, as it does while a merge awaits its assessment, and the pool is
+capped by the merge's landed size. The first qualifying reviewer therefore
+receives 10 Points whatever the size, a medium merge pays up to three
+reviewers 10 each, and a large one or more pays up to five. A merge with no
+landed size yet has the standard pool, so only its first reviewer is paid,
+and a later size adds the others without changing the first (operator
+decision, 23 December 2026).
+
+```quint
+pure def landedReviewBand(content: ReviewContent): int = if (emptyReview(content)) 0 else provisionalReviewBand
+pure def landedPool(sized: bool, points: int): int = if (sized) reviewPoolSize(points) else provisionalReviewSize
+pure def lawLandedBandIsLowest(content: ReviewContent): bool =
+  landedReviewBand(content) == 0 or landedReviewBand(content) == 10
+pure def lawEmptyReviewOfASizedMergeEarnsNothing(content: ReviewContent): bool =
+  emptyReview(content) implies landedReviewBand(content) == 0
+pure def lawUnsizedMergeHasTheStandardPool(points: int): bool = landedPool(false, points) == 10
+pure def lawLandedPoolIsNeverUnsized(points: int): bool = landedPool(true, points) >= 10
+```
+
+### At most five reviews of one author earn credit per reviewer, project and month
+
+A reviewer earns credit for at most five reviews of the same author's pull
+requests on one project in one UTC calendar month. It keeps review credit
+spread over a project's contributors instead of passing between the same two
+accounts. It judges no account and reads nothing but the review, its time
+and the pull request's author (operator decision, 21 December 2026).
+
+The month is the month the review was submitted, and the limit applies to
+reviews submitted from 1 January 2027, 00:00 UTC. Merged pull requests are
+taken in the order they were merged, then pull requests closed without a
+merge in the order they were closed, and only a review that receives a share
+counts towards the five. A later review keeps its record with the reason
+`review-credit-author-limit` and takes no place in its pull request's pool,
+so the next qualifying reviewer moves up. A pull request whose author is
+unknown has no limit. Merge credit is unaffected.
+
+The count covers the collection window, which always holds the whole current
+month. When the window has moved past the first day of an older month, the
+count starts at the oldest review the window still holds.
+
+```quint
+pure val authorReviewLimit = 5
+pure val authorReviewLimitFrom = 1798761600000
+pure def authorReviewLimited(submittedAt: int): bool = submittedAt >= authorReviewLimitFrom
+pure def authorReviewCounts(alreadyCredited: int): bool = alreadyCredited < authorReviewLimit
+pure def lawEarlierReviewsHaveNoAuthorLimit(submittedAt: int): bool =
+  submittedAt < authorReviewLimitFrom implies not(authorReviewLimited(submittedAt))
+pure def lawSixthReviewOfAnAuthorEarnsNothing(alreadyCredited: int): bool =
+  alreadyCredited >= 5 implies not(authorReviewCounts(alreadyCredited))
+```
+
 ### Simulation samples exercise missing, matching and conflicting evidence
 
 These input sets bound simulation only. The generated guards accept every

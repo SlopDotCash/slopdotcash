@@ -1,0 +1,278 @@
+// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
+import { isoNow, nowSeconds } from "@repo/platform/clock"
+import { GitHub } from "@repo/platform/github"
+import { type Actor, Refused, handle, handleRaw, requestBytes } from "@repo/platform/http"
+import { termsVersion } from "../../gen/cards__charges.effect.vibe"
+import { earningAgeSeconds, earningPeople, maintainerTermsVersion, optInAnswer } from "../../gen/cards__shares.effect.vibe"
+import { type HolderState, type OptInStep, cardHeld, optInStep, setupAdmitted, setupWindowSeconds, siteCards } from "../../gen/slopbot__cardPages.effect.vibe"
+import { type CardMode, rejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
+import {
+  type CardStartBody,
+  cardEarnOptIn,
+  cardNotice,
+  cardPullRead,
+  cardRefund,
+  cardRepositoryRead,
+  cardRepositorySwitch,
+  cardStart,
+  cardTrust,
+  cardUntrust,
+  cardWaive,
+  savedCardRead,
+  savedCardRemove,
+} from "../client/cards.vibe"
+import { absentOn404 } from "../context/load.vibe"
+import { parseRepoQuery, refused, verifiedAccess } from "../marketplace/routes.vibe"
+import { earningView, recordOptIn, refreshEarning } from "./earnings.vibe"
+import { CardErrands } from "./jobsRoute.vibe"
+import { setTrusted, turnOffCards, turnOnCards } from "./repositories.vibe"
+import { CardService } from "./service.vibe"
+import { cardRepositoryNamed, mergeRecord, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
+import { askRow, cardRepository, noteSource, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
+
+schema NamedRepository { readonly id: number; readonly full_name: string }
+schema NamedAccount { readonly id: number; readonly login: string; readonly type: string }
+
+const modes = { off: "CardOff", record: "CardRecord", test: "CardTest", live: "CardLive" } satisfies Readonly<Record<"off" | "record" | "test" | "live", CardMode>>
+const holders = { active: "HolderActive", failed: "HolderFailed", blocked: "HolderBlocked", removed: "HolderRemoved" } satisfies Readonly<Record<"active" | "failed" | "blocked" | "removed", HolderState>>
+const loginPattern = /^@?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))$/u
+const arrivalPattern = /^[a-z0-9][a-z0-9-]{0,31}$/u
+const returnable = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/u
+const trackedMembers = 10_000
+const setupReads = new Map<number, ReadonlyArray<number>>()
+const hidingCodes: ReadonlySet<string> = new Set(["forbidden", "installation_missing", "installation_suspended"])
+
+const notOn = { on: false } as const
+
+function refusedAsNotOn() {
+  return refused(503, "cards_not_on", "Saving a card is not on yet.")
+}
+
+effect function reading(actor: Actor) {
+  const { client } = try CardService
+  if (client === undefined) return undefined
+  const githubId = Number(actor.githubId)
+  const saved = try client.read({ githubId })
+  return siteCards(true, modes[saved.mode]) === "CardsOn" ? { client, githubId, saved } : undefined
+}
+
+effect function acting(actor: Actor) {
+  const cards = try reading(actor)
+  if (cards === undefined) throw refusedAsNotOn()
+  return cards
+}
+
+effect function askedPull(owner: string, repo: string, numberText: string) {
+  const number = /^[1-9][0-9]{0,8}$/u.test(numberText) ? Number(numberText) : undefined
+  const repositoryId = try cardRepositoryNamed(owner, repo)
+  return number === undefined || repositoryId === undefined ? undefined : { number, repositoryId }
+}
+
+const nothingAsked = { status: "not-asked", repository: null, closesAt: null, cardSaved: false, termsVersion, amountMinor: rejectionCents, testMode: false } as const
+
+effect function pullView(actor: Actor, params: Readonly<Record<string, string>>) {
+  const cards = try reading(actor)
+  if (cards === undefined) return notOn
+  const { client, githubId, saved } = cards
+  const pull = try askedPull(params["owner"] ?? "", params["repo"] ?? "", params["number"] ?? "")
+  const asked = pull === undefined ? nothingAsked : try client.ask({ githubId, repositoryId: pull.repositoryId, pullNumber: pull.number })
+  const mine = pull !== undefined && asked.repository !== null ? pull : undefined
+  const [ask, record] = mine === undefined ? [undefined, null] : try.all [askRow(mine), mergeRecord(mine.repositoryId, modes[saved.mode])]
+  return {
+    on: true,
+    ...asked,
+    shared: ask?.share_told === 1,
+    record,
+    held: saved.card !== null && cardHeld(holders[saved.card.state]),
+    lastTry: saved.lastTry,
+  } as const
+}
+
+effect function started(actor: Actor, body: typeof CardStartBody.Type) {
+  const { client, githubId } = try acting(actor)
+  const [owner = "", repo = "", rest] = body.repository.split("/")
+  const pull = rest === undefined ? try askedPull(owner, repo, String(body.number)) : undefined
+  if (pull === undefined) throw refused(409, "card_not_asked", "This pull request does not need a card from you.")
+  const returnPath = returnable.test(owner) && returnable.test(repo) ? `/slopbot/card/${owner}/${repo}/${pull.number}` : "/account"
+  return try client.start({ githubId, repositoryId: pull.repositoryId, pullNumber: pull.number, termsVersion: body.termsVersion, returnPath })
+}
+
+effect function savedCard(actor: Actor) {
+  const cards = try reading(actor)
+  if (cards === undefined) return notOn
+  const { githubId, saved } = cards
+  const notices = try ownNotices(githubId)
+  return {
+    on: true,
+    card: saved.card === null ? null : { state: saved.card.state, agreedAt: saved.card.agreedAt },
+    refund: saved.refund,
+    charges: saved.charges.map(({ repository, pullNumber, amountMinor, state, chargedAt }) => ({ repository, pullNumber, amountMinor, state, chargedAt })),
+    notices,
+  } as const
+}
+
+effect function removed(actor: Actor) {
+  const { client, githubId } = try acting(actor)
+  return try client.remove({ githubId })
+}
+
+effect function refunded(actor: Actor) {
+  const { client, githubId } = try acting(actor)
+  return try client.refund({ githubId })
+}
+
+function notYours() {
+  return refused(404, "repository_not_found", "You have no public repository with that name that you can write to.")
+}
+
+effect function repositoryRequest(repository: string) {
+  const [owner = "", repo = ""] = repository.split("/")
+  if (parseRepoQuery(repository, 1) === undefined) throw refused(400, "invalid_repository", "Enter the repository as owner/name.")
+  const found = absentOn404((try GitHub).json(`/repos/${owner}/${repo}`, NamedRepository)) catch effect () => { throw refused(503, "github_unavailable", "GitHub did not answer. Try again.") }
+  if (found !== undefined) return { repository: found.full_name, repositoryId: found.id, shown: true }
+  const known = try cardRepositoryNamed(owner, repo)
+  if (known === undefined) throw notYours()
+  return { repository, repositoryId: known, shown: false }
+}
+
+effect function admitSetup(actor: Actor) {
+  const member = Number(actor.githubId)
+  const now = try nowSeconds()
+  const recent = (setupReads.get(member) ?? []).filter((at) => at > now - setupWindowSeconds)
+  if (!setupAdmitted(recent.length)) throw refused(429, "too_many_requests", "Too many tries. Wait a few minutes.")
+  if (setupReads.size >= trackedMembers) setupReads.clear()
+  setupReads.set(member, [...recent, now])
+}
+
+const optInRefusals: Readonly<Record<Exclude<OptInStep, "RecordOptIn">, readonly [number, string, string]>> = {
+  OptInUnread: [503, "github_unavailable", "GitHub did not answer. Try again."],
+  OptInNotAdmin: [403, "admin_required", "Only someone with admin access to the repository can turn the share on."],
+  OptInTermsMoved: [409, "terms_changed", "The terms changed. Reload the page to read them."],
+  OptInTooNew: [409, "repository_too_new", `The repository is younger than ${earningAgeSeconds / 86_400} days.`],
+  OptInTooFewPeople: [409, "too_few_people", `Fewer than ${earningPeople} outside people have merged work in this repository.`],
+}
+
+interface Shown {
+  readonly repositoryId: number
+  readonly repository: string
+  readonly testMode: boolean
+  readonly told: boolean
+  readonly enabled: boolean
+  readonly enabledSince: string | null
+}
+
+effect function repositoryView(shown: Shown, ownerId: number, mode: CardMode) {
+  const { repositoryId } = shown
+  const [trusted, pulls, earning] = try.all [trustedPeople(repositoryId), setupPulls(repositoryId), earningView(repositoryId, ownerId, mode)]
+  return { on: true, ...shown, trusted, pulls, earning } as const
+}
+
+effect function maintained(actor: Actor, repository: string) {
+  const { saved } = try acting(actor)
+  try admitSetup(actor)
+  const named = try repositoryRequest(repository)
+  const target = parseRepoQuery(named.repository, named.repositoryId)
+  if (target === undefined) throw refused(400, "invalid_repository", "Enter the repository as owner/name.")
+  const { canonical, installationId, permission, repository: read } = verifiedAccess(actor, target) catch effect (error) => {
+    if (error instanceof Refused && (error.code === "forbidden" || !named.shown && hidingCodes.has(error.code))) throw notYours()
+    throw error
+  }
+  return { mode: modes[saved.mode], admin: permission === "admin", ownerId: read.owner.id, canonical, installationId, request: { repository: canonical.path, repositoryId: canonical.repositoryId } }
+}
+
+type Maintained = Effect.Success<ReturnType<typeof maintained>>
+
+effect function settled(repository: Maintained, told: boolean) {
+  const row = try cardRepository(repository.canonical.repositoryId)
+  const enabled = row?.enabled === 1
+  const { mode, ownerId, request } = repository
+  return try repositoryView({ ...request, testMode: mode !== "CardLive", told, enabled, enabledSince: enabled ? row.enabled_since : null }, ownerId, mode)
+}
+
+effect function earningNow({ canonical, installationId }: Maintained) {
+  const { repositoryId, owner, repo } = canonical
+  return try refreshEarning({ installationId, repositoryId, owner, repo, number: 0 })
+}
+
+effect function setupRead(actor: Actor, repository: string) {
+  if ((try reading(actor)) === undefined) return notOn
+  const held = try maintained(actor, repository)
+  try earningNow(held)
+  return try settled(held, true)
+}
+
+effect function optedIn(actor: Actor, repository: string, accepted: string) {
+  const held = try maintained(actor, repository)
+  const answer = optInAnswer(held.admin ? "FactYes" : "FactNo", accepted === maintainerTermsVersion)
+  const step = optInStep(answer, answer === "OptedIn" ? try earningNow(held) : "EarningUnknown")
+  if (step !== "RecordOptIn") throw refused(...optInRefusals[step])
+  try recordOptIn(held.canonical.repositoryId, held.ownerId, { id: Number(actor.githubId), login: actor.login })
+  return try settled(held, true)
+}
+
+effect function switched(actor: Actor, repository: string, enabled: boolean, source: string | null | undefined) {
+  const held = try maintained(actor, repository)
+  if (enabled) {
+    try turnOnCards(actor, held.request)
+    if (typeof source === "string" && arrivalPattern.test(source)) noteSource(held.canonical.repositoryId, source) catch () => undefined
+  } else try turnOffCards(actor, held.request)
+  return try settled(held, true)
+}
+
+effect function errand(actor: Actor, held: Maintained, task: "check" | "waive", numbers: ReadonlyArray<number>) {
+  const { owner, repo, repositoryId } = held.canonical
+  return try (try CardErrands).run({ task, numbers, installationId: held.installationId, repositoryId, owner, repo, senderId: Number(actor.githubId), senderLogin: actor.login, at: try isoNow() })
+}
+
+effect function trustedBy(actor: Actor, repository: string, typed: string) {
+  const held = try maintained(actor, repository)
+  const login = loginPattern.exec(typed.trim())?.[1]
+  if (login === undefined) throw refused(400, "invalid_login", "Enter a GitHub login.")
+  const account = absentOn404((try GitHub).json(`/users/${login}`, NamedAccount)) catch effect () => { throw refused(503, "github_unavailable", "GitHub did not answer. Try again.") }
+  if (account === undefined || account.type !== "User") throw refused(404, "login_not_found", "GitHub has no person with that login.")
+  const { repositoryId } = held.canonical
+  const notices = (try noticesOf(repositoryId, account.id)).map((notice) => notice.pull_number)
+  try setTrusted(actor, held.request, account, true)
+  for (const number of notices) try waiveRejection({ repositoryId, number }, account.id)
+  const waived = try errand(actor, held, "waive", notices)
+  const checked = try errand(actor, held, "check", try standingAsksOf(repositoryId, account.id))
+  return try settled(held, waived && checked)
+}
+
+effect function untrustedBy(actor: Actor, repository: string, githubId: number) {
+  const held = try maintained(actor, repository)
+  try setTrusted(actor, held.request, { id: githubId, login: "" }, false)
+  return try settled(held, true)
+}
+
+effect function waivedBy(actor: Actor, repository: string, number: number) {
+  const held = try maintained(actor, repository)
+  const pull = { repositoryId: held.canonical.repositoryId, number }
+  const found = Number.isSafeInteger(number) && number > 0 ? try setupPull(pull) : undefined
+  if (found === undefined) throw refused(404, "pull_not_asked", "Slopbot did not ask for a card on that pull request.")
+  if (!found.mayWaive && found.shown !== "ChargeWaived" && found.shown !== "RefundComing") throw refused(409, "nothing_to_waive", "There is nothing left to waive on that pull request.")
+  try waiveRejection(pull, found.authorId)
+  return try settled(held, try errand(actor, held, "waive", [number]))
+}
+
+effect function noticed() {
+  const request = try HttpServerRequest.HttpServerRequest
+  const bytes = try requestBytes(cardNotice.limitKib * 1024)
+  const { status, body } = try (try CardService).forward(bytes, request.headers["stripe-signature"] ?? "")
+  return HttpServerResponse.text(body, { status, contentType: "application/json" })
+}
+
+export const cardRoutes = Layer.mergeAll(
+  handle(cardPullRead, ({ actor, params }) => pullView(actor, params)),
+  handle(cardStart, ({ actor, body }) => started(actor, body)),
+  handle(savedCardRead, ({ actor }) => savedCard(actor)),
+  handle(savedCardRemove, ({ actor }) => removed(actor)),
+  handle(cardRefund, ({ actor }) => refunded(actor)),
+  handle(cardRepositoryRead, ({ actor, query }) => setupRead(actor, query.get("repository") ?? "")),
+  handle(cardRepositorySwitch, ({ actor, body }) => switched(actor, body.repository, body.enabled, body.source)),
+  handle(cardTrust, ({ actor, body }) => trustedBy(actor, body.repository, body.login)),
+  handle(cardUntrust, ({ actor, body }) => untrustedBy(actor, body.repository, body.githubId)),
+  handle(cardWaive, ({ actor, body }) => waivedBy(actor, body.repository, body.number)),
+  handle(cardEarnOptIn, ({ actor, body }) => optedIn(actor, body.repository, body.termsVersion)),
+  handleRaw(cardNotice, () => noticed()),
+)

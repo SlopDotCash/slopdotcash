@@ -184,6 +184,7 @@ it.effect(
     const kyberRes = try promise(() =>
       fetchBox(
         "https://aggregator-api.kyberswap.com/base/api/v1/routes?tokenIn=0x833589fcd6edb6e08f4c7c32d4f71b54bda02913&tokenOut=0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae&amountIn=1000000",
+        { headers: { "user-agent": "slop-fee-converter" } },
       ),
     )
     const jupRes = try promise(() =>

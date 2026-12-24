@@ -1,0 +1,132 @@
+// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+const root = "/api/v1/slopbot-cards"
+
+export const CARD_ACCOUNTS_PATH = "/api/v1/operator/card-accounts"
+export const CARD_TOTALS_PATH = "/api/v1/operator/card-totals"
+export const cardNoticePath = `${root}/stripe` as const
+
+schema MergeRecord { readonly merged: number; readonly decided: number }
+
+schema CardsAreNotOn { readonly on: false }
+
+export schema CardPullView {
+  readonly on: true
+  readonly status: "ready" | "off" | "not-asked" | "terms-changed" | "blocked" | "too-many"
+  readonly repository: string | null
+  readonly closesAt: string | null
+  readonly cardSaved: boolean
+  readonly held: boolean
+  readonly lastTry: "open" | "saved" | "refused" | "withdrawn" | null
+  readonly termsVersion: string
+  readonly amountMinor: number
+  readonly shared: boolean
+  readonly record: MergeRecord | null
+  readonly testMode: boolean
+}
+
+export schema CardChargeView {
+  readonly repository: string | null
+  readonly pullNumber: number
+  readonly amountMinor: number
+  readonly state: "sending" | "paid" | "failed" | "refunded" | "disputed"
+  readonly chargedAt: string
+}
+
+export schema CardNoticeView {
+  readonly repository: string
+  readonly pullNumber: number
+  readonly amountMinor: number
+  readonly chargesAfter: string | null
+}
+
+export schema SavedCardView {
+  readonly on: true
+  readonly card: { readonly state: "active" | "failed" | "blocked" | "removed"; readonly agreedAt: string } | null
+  readonly refund: "available" | "none" | "too-late" | "already-asked"
+  readonly charges: ReadonlyArray<CardChargeView>
+  readonly notices: ReadonlyArray<CardNoticeView>
+}
+
+export schema CardTrustedView {
+  readonly githubId: number
+  readonly login: string | null
+  readonly addedAt: string
+}
+
+export schema CardSetupPull {
+  readonly number: number
+  readonly login: string
+  readonly askedAt: string
+  readonly amountMinor: number
+  readonly chargesAfter: string | null
+  readonly shown: "WaitingForCard" | "WaitingForDecision" | "ClosedWithoutCard" | "InNotice" | "ChargeSending" | "ChargePaid" | "ChargeFailed" | "ChargeDisputed" | "RefundComing" | "ChargeRefunded" | "ChargeWaived" | "ChargeNoted" | "OwesNothing"
+  readonly mayWaive: boolean
+}
+
+export schema CardEarningView {
+  readonly status: "earns" | "too-new" | "too-few-people" | "not-opted-in" | "unknown"
+  readonly waitingMinor: number
+  readonly readyMinor: number
+  readonly monthMinor: number
+  readonly pausedUntil: string | null
+}
+
+export schema CardRepositoryView {
+  readonly on: true
+  readonly repository: string
+  readonly repositoryId: number
+  readonly enabled: boolean
+  readonly enabledSince: string | null
+  readonly testMode: boolean
+  readonly told: boolean
+  readonly trusted: ReadonlyArray<CardTrustedView>
+  readonly pulls: ReadonlyArray<CardSetupPull>
+  readonly earning: CardEarningView
+}
+
+export schema CardStartBody {
+  readonly repository: string
+  readonly number: number
+  readonly termsVersion: string
+}
+export schema CardStartView { readonly url: string }
+export schema CardRemoveView { readonly status: "removed" | "none" }
+export schema CardRefundView { readonly status: "recorded" | "none" | "too-late" | "already-asked" }
+export schema CardSwitchBody { readonly repository: string; readonly enabled: boolean; readonly source?: string | null }
+export schema CardTrustBody { readonly repository: string; readonly login: string }
+export schema CardUntrustBody { readonly repository: string; readonly githubId: number }
+export schema CardWaiveBody { readonly repository: string; readonly number: number }
+export schema CardEarnBody { readonly repository: string; readonly termsVersion: string }
+schema CardNoticeTaken { readonly received: true }
+
+const privately = { rejected: "cards_unavailable", cache: "private", refusalHeaders: { "cache-control": "private, no-store" } } as const
+
+export const cardPullRead = route({ method: "GET", path: `${root}/pulls/:owner/:repo/:number`, access: "session", limitKib: 1, request: undefined, answer: Schema.Union([CardsAreNotOn, CardPullView]), ...privately })
+export const cardStart = route({ method: "POST", path: `${root}/start`, access: "sessionWrite", limitKib: 2, request: CardStartBody, answer: CardStartView, ...privately })
+export const savedCardRead = route({ method: "GET", path: `${root}/card`, access: "session", limitKib: 1, request: undefined, answer: Schema.Union([CardsAreNotOn, SavedCardView]), ...privately })
+export const savedCardRemove = route({ method: "POST", path: `${root}/card/remove`, access: "sessionWrite", limitKib: 1, request: undefined, answer: CardRemoveView, ...privately })
+export const cardRefund = route({ method: "POST", path: `${root}/card/refund`, access: "sessionWrite", limitKib: 1, request: undefined, answer: CardRefundView, ...privately })
+export const cardRepositoryRead = route({ method: "GET", path: `${root}/repositories`, access: "session", limitKib: 1, request: undefined, answer: Schema.Union([CardsAreNotOn, CardRepositoryView]), ...privately })
+export const cardRepositorySwitch = route({ method: "PUT", path: `${root}/repositories`, access: "sessionWrite", limitKib: 2, request: CardSwitchBody, answer: CardRepositoryView, ...privately })
+export const cardTrust = route({ method: "POST", path: `${root}/repositories/trust`, access: "sessionWrite", limitKib: 2, request: CardTrustBody, answer: CardRepositoryView, ...privately })
+export const cardUntrust = route({ method: "POST", path: `${root}/repositories/untrust`, access: "sessionWrite", limitKib: 2, request: CardUntrustBody, answer: CardRepositoryView, ...privately })
+export const cardWaive = route({ method: "POST", path: `${root}/repositories/waive`, access: "sessionWrite", limitKib: 2, request: CardWaiveBody, answer: CardRepositoryView, ...privately })
+export const cardEarnOptIn = route({ method: "POST", path: `${root}/repositories/earn`, access: "sessionWrite", limitKib: 2, request: CardEarnBody, answer: CardRepositoryView, ...privately })
+export const cardNotice = route({ method: "POST", path: cardNoticePath, access: "public", limitKib: 256, request: undefined, answer: CardNoticeTaken, rejected: "cards_unavailable", cache: "no-store" })
+
+export const cardsApi: ReadonlyArray<AnyRoute> = [
+  cardPullRead,
+  cardStart,
+  savedCardRead,
+  savedCardRemove,
+  cardRefund,
+  cardRepositoryRead,
+  cardRepositorySwitch,
+  cardTrust,
+  cardUntrust,
+  cardWaive,
+  cardEarnOptIn,
+  cardNotice,
+]

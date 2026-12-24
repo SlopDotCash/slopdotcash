@@ -1,0 +1,298 @@
+// spec/cards/charges.md, "Consent is written before Stripe is asked, and only the author of a standing ask may save a card"; spec/cards/charges.md, "A card is saved from Stripe's own record, and backs at most three GitHub accounts"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"; spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"
+import { isoAt, isoNow, millisOf, nowSeconds } from "@repo/platform/clock"
+import { randomId } from "@repo/platform/crypto"
+import { D1, type Statement, first, list, rows, sql } from "@repo/platform/d1"
+import { refuse } from "@repo/platform/http"
+import { type StartAnswer, type StartFacts, accountsPerCard, keepsLock, locksPerRun, pagesPerDay, readableReason, refundPatience, returnsMoney, startAnswer, startsPerDay, takesNewWork, termsCents, termsVersion } from "../gen/cards__charges.effect.vibe"
+import { type RejectionMark, chargeCents, rejectionCents, strandedSeconds } from "../gen/slopbot__cardGate.effect.vibe"
+import { alertOnce } from "./alerts.vibe"
+import { detachDue } from "./charges.vibe"
+import type { AskAnswer, AskQuery, StartInput } from "./client/contract.schema.vibe"
+import { CardSettings, type PaidMode, allows, misconfigured } from "./config.vibe"
+import { detachAllBut, openCardPage, setupIntent } from "./stripe.vibe"
+
+const daySeconds = 86_400
+const pageSeconds = 3600
+const customersAtOnce = 10
+
+schema AskRow {
+  readonly author_id: number
+  readonly author_login: string
+  readonly mode: string
+  readonly asked_at: string
+  readonly close_at: string | null
+  readonly comment_id: number | null
+  readonly state: string
+  readonly amount_minor: number
+  readonly sent_minor: number | null
+  readonly enabled: number
+  readonly owner: string
+  readonly repo: string
+}
+schema HolderRow { readonly customer_ref: string; readonly test_mode: number; readonly state: string }
+schema Counted { readonly n: number }
+schema ConsentRow { readonly github_id: number; readonly test_mode: number; readonly terms_version: string; readonly agreed_at: string; readonly result: "open" | "saved" | "refused" | "withdrawn" }
+schema MethodRow { readonly method_ref: string | null }
+schema DetachRow { readonly github_id: number; readonly customer_ref: string; readonly since: string }
+
+const settledMarks = { pending: "Pending", confirmed: "Confirmed", waived: "Waived", reopened: "Reopened", landed: "Landed", unclear: "Unclear", expired: "Expired" } satisfies Readonly<Record<string, RejectionMark>>
+const lockingMarks = ["none", ...Object.entries(settledMarks).filter(([, mark]) => keepsLock(mark, false)).map(([stored]) => stored)] as const
+
+export error DetachesWaiting { count: number }
+
+const statuses: Readonly<Record<StartAnswer, typeof AskAnswer.Type["status"]>> = {
+  MayStart: "ready",
+  CardsOff: "off",
+  NotAsked: "not-asked",
+  TermsChanged: "terms-changed",
+  PersonBlocked: "blocked",
+  TooManyStarts: "too-many",
+}
+
+const refusals: Readonly<Record<Exclude<StartAnswer, "MayStart">, readonly [number, string, string]>> = {
+  CardsOff: [503, "cards_off", "Saving a card is not available right now"],
+  NotAsked: [409, "card_not_asked", "This pull request is not waiting for a card from you"],
+  TermsChanged: [409, "card_terms_changed", "The terms changed. Read them again and agree once more"],
+  PersonBlocked: [403, "card_blocked", "This account cannot save a card"],
+  TooManyStarts: [429, "card_too_many_starts", "Too many tries today. Try again tomorrow"],
+}
+
+effect function holderOf(githubId: number) {
+  return try first(HolderRow, sql`SELECT customer_ref, test_mode, state FROM card_holders WHERE github_id = ${githubId}`)
+}
+
+effect function today() {
+  return `${(try isoNow()).slice(0, 10)}T00:00:00.000Z`
+}
+
+function testMoney(mode: PaidMode | undefined) {
+  return mode === "test" ? 1 : 0
+}
+
+function shownLogin(login: string) {
+  return /^[A-Za-z0-9-]{1,39}$/u.test(login) ? login : "that opened the pull request"
+}
+
+effect function tooMany(mode: PaidMode | undefined, pages: number) {
+  if (mode !== undefined && pages >= pagesPerDay) {
+    alertOnce("page-limit", mode, pages) catch effect (error) => {
+      if (error._tag !== "AlertNotDelivered") throw error
+      try Effect.logError("card_page_limit_untold", { pages })
+    }
+  }
+  return refuse(...refusals.TooManyStarts)
+}
+
+effect function standing(query: typeof AskQuery.Type, terms: string) {
+  const settings = try CardSettings
+  const now = try nowSeconds()
+  const ask = try first(AskRow, sql`SELECT a.author_id, a.author_login, a.mode, a.asked_at, a.close_at, a.comment_id, a.state, a.amount_minor, s.amount_minor AS sent_minor, r.enabled, r.owner, r.repo
+    FROM card_asks a JOIN card_repositories r ON r.repository_id = a.repository_id
+      LEFT JOIN card_sends s ON s.repository_id = a.repository_id AND s.pull_number = a.pull_number AND s.mode = ${settings.paid ?? null}
+    WHERE a.repository_id = ${query.repositoryId} AND a.pull_number = ${query.pullNumber}`)
+  const found = try holderOf(query.githubId)
+  const holder = found?.test_mode === testMoney(settings.paid) ? found : undefined
+  const starts = try first(Counted, sql`SELECT count(*) AS n FROM card_consents WHERE github_id = ${query.githubId} AND agreed_at > ${try isoAt((now - daySeconds) * 1000)}`)
+  const pages = try first(Counted, sql`SELECT count(*) AS n FROM card_consents WHERE agreed_at >= ${try today()}`)
+  const owed = holder?.state === "active" ? try first(Counted, sql`SELECT count(*) AS n FROM card_rejections r
+    WHERE r.repository_id = ${query.repositoryId} AND r.pull_number = ${query.pullNumber} AND r.author_id = ${query.githubId} AND r.outcome IN ('pending', 'confirmed')
+      AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number AND c.state <> 'sending')`) : undefined
+  const facts: StartFacts = {
+    ready: settings.readiness === "Ready",
+    allowed: allows(settings, query.repositoryId),
+    enabled: ask?.enabled === 1,
+    commented: ask !== undefined && ask.comment_id !== null,
+    settled: ask?.state === "settled",
+    replacesCard: (owed?.n ?? 0) > 0,
+    authorIsPerson: ask?.author_id === query.githubId,
+    sameMode: ask !== undefined && ask.mode === settings.paid,
+    askedAt: ask === undefined ? 0 : Math.floor(millisOf(ask.asked_at) / 1000),
+    blocked: holder?.state === "blocked",
+    failed: holder?.state === "failed",
+    currentTerms: terms === termsVersion,
+    startsToday: starts?.n ?? 0,
+    pagesToday: pages?.n ?? 0,
+    now,
+  }
+  return { settings, ask, holder, facts }
+}
+
+export effect function readAsk(query: typeof AskQuery.Type) {
+  const { settings, ask, holder, facts } = try standing(query, termsVersion)
+  const mine = facts.authorIsPerson && ask !== undefined
+  const testMode = settings.paid === "test"
+  return {
+    status: statuses[startAnswer(facts)],
+    repository: mine ? `${ask.owner}/${ask.repo}` : null,
+    closesAt: mine && ask.state === "asked" ? ask.close_at : null,
+    cardSaved: holder?.state === "active",
+    termsVersion,
+    amountMinor: chargeCents(mine ? chargeCents(ask.amount_minor, ask.sent_minor ?? ask.amount_minor) : rejectionCents, termsCents(termsVersion)),
+    testMode,
+  } satisfies typeof AskAnswer.Type
+}
+
+export effect function startSaving(input: typeof StartInput.Type) {
+  const { settings, ask, holder, facts } = try standing(input, input.termsVersion)
+  if (settings.readiness === "Misconfigured") throw misconfigured()
+  const answer = startAnswer(facts)
+  if (answer === "TooManyStarts") throw try tooMany(settings.paid, facts.pagesToday)
+  if (answer !== "MayStart") throw refuse(...refusals[answer])
+  const database = try D1
+  const consentId = try randomId()
+  const testMode = testMoney(settings.paid)
+  const agreedAt = try isoAt(facts.now * 1000)
+  const written = try database.run(sql`INSERT INTO card_consents (consent_id, github_id, repository_id, pull_number, terms_version, agreed_at, test_mode, session_ref, result)
+    SELECT ${consentId}, ${input.githubId}, ${input.repositoryId}, ${input.pullNumber}, ${termsVersion}, ${agreedAt}, ${testMode}, NULL, 'open'
+    WHERE (SELECT count(*) FROM card_consents WHERE github_id = ${input.githubId} AND agreed_at > ${try isoAt((facts.now - daySeconds) * 1000)}) < ${startsPerDay}
+      AND (SELECT count(*) FROM card_consents WHERE agreed_at >= ${try today()}) < ${pagesPerDay}`)
+  if (written !== 1) throw try tooMany(settings.paid, facts.pagesToday)
+  const back = `${settings.returnOrigin}${input.returnPath}`
+  const page = try openCardPage({
+    consentId,
+    customer: holder?.customer_ref,
+    login: shownLogin(ask?.author_login ?? ""),
+    successUrl: `${back}?card=saved`,
+    cancelUrl: `${back}?card=back`,
+    expiresAt: facts.now + pageSeconds,
+  })
+  if (page.livemode !== (testMode === 0)) throw misconfigured()
+  try database.run(sql`UPDATE card_consents SET session_ref = ${page.id} WHERE consent_id = ${consentId}`)
+  return { url: page.url }
+}
+
+export interface FinishedPage {
+  readonly consentId: string
+  readonly setupIntentId: string
+}
+
+export effect function finishSaving(finished: FinishedPage) {
+  const settings = try CardSettings
+  const live = settings.paid === "live"
+  const testMode = testMoney(settings.paid)
+  const consent = try first(ConsentRow, sql`SELECT github_id, test_mode, terms_version, agreed_at, result FROM card_consents WHERE consent_id = ${finished.consentId}`)
+  if (consent === undefined || consent.test_mode !== testMode) return
+  const intent = try setupIntent(finished.setupIntentId)
+  const { customer, payment_method: method } = intent
+  if (intent.livemode !== live || intent.metadata.consent !== finished.consentId || customer === null) return
+  const fingerprint = method?.card?.fingerprint ?? null
+  const usable = intent.status === "succeeded" && method !== null && method.livemode === live && method.customer === customer && fingerprint !== null
+  const database = try D1
+  try database.run(sql`UPDATE card_consents SET customer_ref = ${customer}, fingerprint = coalesce(fingerprint, ${fingerprint}) WHERE consent_id = ${finished.consentId}`)
+  if (usable && consent.result === "open" && takesNewWork(settings.readiness)) {
+    try database.batch([
+      sql`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state)
+        SELECT c.github_id, ${customer}, ${method.id}, ${fingerprint}, c.test_mode, c.terms_version, c.agreed_at, 'active' FROM card_consents c
+        WHERE c.consent_id = ${finished.consentId} AND c.result = 'open'
+          AND (SELECT count(DISTINCT k.github_id) FROM card_consents k WHERE k.fingerprint = ${fingerprint} AND k.test_mode = c.test_mode AND k.result = 'saved' AND k.github_id <> c.github_id) < ${accountsPerCard}
+          AND NOT EXISTS (SELECT 1 FROM card_consents k JOIN card_holders h ON h.github_id = k.github_id AND h.test_mode = k.test_mode
+            WHERE k.fingerprint = ${fingerprint} AND k.test_mode = c.test_mode AND k.result = 'saved' AND h.state = 'blocked')
+        ON CONFLICT(github_id) DO UPDATE SET customer_ref = excluded.customer_ref, method_ref = excluded.method_ref, fingerprint = excluded.fingerprint,
+          test_mode = excluded.test_mode, terms_version = excluded.terms_version, agreed_at = excluded.agreed_at, state = 'active', removed_at = NULL
+        WHERE (card_holders.state NOT IN ('blocked', 'failed') OR card_holders.test_mode <> excluded.test_mode) AND (card_holders.test_mode = 1 OR excluded.test_mode = 0)`,
+      sql`UPDATE card_consents SET result = 'saved' WHERE consent_id = ${finished.consentId} AND result = 'open'
+        AND EXISTS (SELECT 1 FROM card_holders h WHERE h.github_id = card_consents.github_id AND h.method_ref = ${method.id} AND h.state = 'active')`,
+    ])
+  }
+  try database.batch([
+    sql`UPDATE card_consents SET result = 'refused' WHERE consent_id = ${finished.consentId} AND result = 'open'`,
+    detachDue(consent.github_id, testMode, try isoNow()),
+  ])
+  try detachNow(consent.github_id)
+}
+
+effect function cleaned(row: typeof DetachRow.Type, testMode: number) {
+  const kept = () => effect {
+    return (try first(MethodRow, sql`SELECT method_ref FROM card_holders WHERE github_id = ${row.github_id} AND test_mode = ${testMode} AND state = 'active'`))?.method_ref ?? undefined
+  }
+  try detachAllBut(row.customer_ref, kept)
+  try (try D1).batch([
+    sql`UPDATE card_consents SET detach_since = NULL WHERE github_id = ${row.github_id} AND test_mode = ${testMode} AND customer_ref = ${row.customer_ref} AND detach_since <= ${row.since}`,
+    sql`UPDATE card_holders SET method_ref = NULL WHERE github_id = ${row.github_id} AND test_mode = ${testMode} AND state <> 'active' AND method_ref IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM card_consents c WHERE c.github_id = card_holders.github_id AND c.test_mode = ${testMode} AND c.detach_since IS NOT NULL)`,
+  ])
+}
+
+export effect function detachWaiting(limit: number, githubId?: number) {
+  const testMode = testMoney((try CardSettings).paid)
+  const only = githubId === undefined ? sql`` : sql`AND github_id = ${githubId}`
+  const due = try rows(DetachRow, sql`SELECT github_id, customer_ref, max(detach_since) AS since FROM card_consents
+    WHERE detach_since IS NOT NULL AND test_mode = ${testMode} ${only} GROUP BY github_id, customer_ref ORDER BY since, github_id LIMIT ${limit}`)
+  let waiting = 0
+  let inARow = 0
+  for (const row of due) {
+    if (inARow >= refundPatience) break
+    const done = Effect.as(cleaned(row, testMode), true) catch effect (error) => {
+      if (error._tag !== "StripeUnavailable" && error._tag !== "StripeRefused" && error._tag !== "CardDeclined") throw error
+      try Effect.logWarning("card_detach_waits", { status: "status" in error ? error.status : 402, code: error.code })
+      try (try D1).run(sql`UPDATE card_consents SET detach_since = ${try isoNow()} WHERE github_id = ${row.github_id} AND test_mode = ${testMode} AND customer_ref = ${row.customer_ref} AND detach_since IS NOT NULL`)
+      return false
+    }
+    inARow = done ? 0 : inARow + 1
+    if (!done) waiting += 1
+  }
+  if (waiting > 0) throw new DetachesWaiting({ count: waiting })
+}
+
+effect function detachNow(githubId: number) {
+  detachWaiting(customersAtOnce, githubId) catch effect (error) => {
+    if (error._tag !== "DetachesWaiting") throw error
+  }
+}
+
+const ownCard = sql`(state = 'active' OR state = 'failed' AND method_ref IS NOT NULL)`
+const lockedByRemoval = sql`EXISTS (SELECT 1 FROM card_locks k WHERE k.github_id = card_holders.github_id AND k.test_mode = card_holders.test_mode)`
+const unsettled = sql`EXISTS (SELECT 1 FROM card_locks k JOIN card_rejections r ON r.repository_id = k.repository_id AND r.pull_number = k.pull_number
+  WHERE k.github_id = card_holders.github_id AND k.test_mode = card_holders.test_mode AND r.outcome IN ${list(lockingMarks)}
+    AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number AND c.state IN ('paid', 'refunded', 'disputed')))`
+
+function lockNoticed(who: Statement, at: string) {
+  return sql`INSERT INTO card_locks (github_id, test_mode, repository_id, pull_number, looked_at)
+    SELECT h.github_id, h.test_mode, r.repository_id, r.pull_number, ${at} FROM card_holders h JOIN card_rejections r ON r.author_id = h.github_id
+      JOIN card_asks a ON a.repository_id = r.repository_id AND a.pull_number = r.pull_number AND a.mode = CASE h.test_mode WHEN 1 THEN 'test' ELSE 'live' END
+    WHERE ${who} AND r.outcome IN ('pending', 'confirmed') AND r.closed_by_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number AND c.state <> 'sending')
+    ON CONFLICT DO NOTHING`
+}
+
+export effect function settleLocks() {
+  const at = try isoNow()
+  const lateSince = try isoAt(((try nowSeconds()) - strandedSeconds) * 1000)
+  const late = sql`h.state = 'removed' AND h.removed_at > ${lateSince} AND unixepoch(h.removed_at) > unixepoch(r.closed_at)`
+  const removedLately = sql`state = 'removed' AND removed_at > ${lateSince}`
+  const looked = sql`(SELECT github_id FROM card_locks WHERE looked_at = ${at})`
+  try (try D1).batch([
+    sql`UPDATE card_locks SET looked_at = ${at} WHERE github_id IN (SELECT o.github_id FROM (SELECT github_id FROM card_locks ORDER BY looked_at, github_id LIMIT ${locksPerRun}) o)`,
+    sql`UPDATE card_holders SET state = 'removed' WHERE github_id IN ${looked} AND state = 'failed' AND ${lockedByRemoval} AND NOT ${unsettled}`,
+    sql`DELETE FROM card_locks WHERE github_id IN ${looked} AND NOT EXISTS (SELECT 1 FROM card_holders h WHERE h.github_id = card_locks.github_id AND h.test_mode = card_locks.test_mode AND h.state = 'failed')`,
+    lockNoticed(late, at),
+    sql`UPDATE card_holders SET state = 'failed' WHERE ${removedLately} AND ${lockedByRemoval}`,
+  ])
+}
+
+export effect function clearAccount(githubId: number, written: string) {
+  const reason = written.trim()
+  if (!readableReason(reason.length)) throw refuse(400, "invalid_request", "Give a reason of 10 to 500 characters")
+  const testMode = testMoney((try CardSettings).paid)
+  const outcomes = try (try D1).batch([
+    sql`INSERT INTO card_clears (clear_id, github_id, test_mode, ended_state, reason, cleared_at)
+      SELECT ${try randomId()}, github_id, test_mode, state, ${reason}, ${try isoNow()} FROM card_holders WHERE github_id = ${githubId} AND test_mode = ${testMode} AND state IN ('failed', 'blocked')`,
+    sql`UPDATE card_holders SET state = 'removed', removed_at = NULL WHERE github_id = ${githubId} AND test_mode = ${testMode} AND state IN ('failed', 'blocked')`,
+    sql`DELETE FROM card_locks WHERE github_id = ${githubId} AND test_mode = ${testMode}`,
+  ])
+  return { status: (outcomes[0]?.changes ?? 0) > 0 ? "cleared" as const : "none" as const }
+}
+
+export effect function removeCard(githubId: number) {
+  const { readiness } = try CardSettings
+  const at = try isoNow()
+  const [, removed] = try (try D1).batch([
+    lockNoticed(sql`h.github_id = ${githubId} AND h.state = 'active'`, at),
+    sql`UPDATE card_holders SET state = CASE WHEN state = 'failed' OR ${lockedByRemoval} THEN 'failed' ELSE 'removed' END, removed_at = ${at} WHERE github_id = ${githubId} AND ${ownCard}`,
+    sql`UPDATE card_consents SET result = 'withdrawn' WHERE github_id = ${githubId} AND result = 'open'`,
+    detachDue(githubId, 0, at),
+    detachDue(githubId, 1, at),
+  ])
+  if (returnsMoney(readiness)) try detachNow(githubId)
+  return { status: (removed?.changes ?? 0) > 0 ? "removed" as const : "none" as const }
+}
