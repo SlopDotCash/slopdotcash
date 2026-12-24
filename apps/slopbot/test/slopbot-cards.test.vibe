@@ -53,6 +53,10 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const untold = try firstPull(unread, "sonja")
     try same(try check(unread, untold), "card:asked")
     try same([(try onGithub(unread, untold)).comments[0]?.includes(`${plain} [Save a card]`), try askSaid(unread, untold)], [true, { amount_minor: 500, share_told: 0 }])
+    const stuck = try newRepo("stuck")
+    try write(`CREATE TRIGGER stuck_earnings BEFORE INSERT ON card_earnings WHEN NEW.repository_id = ${stuck.repositoryId} BEGIN SELECT RAISE(ABORT, 'overloaded'); END`)
+    const held = try firstPull(stuck, "stina")
+    try same([try check(stuck, held), try askSaid(stuck, held)], ["card:asked", { amount_minor: 500, share_told: 0 }])
     world.mode = "CardRecord"
     const silent = try firstPull(repo, "silas")
     try same([try check(repo, silent), try askSaid(repo, silent)], ["card:recorded", { amount_minor: 500, share_told: 0 }])

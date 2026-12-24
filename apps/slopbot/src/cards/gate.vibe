@@ -240,10 +240,15 @@ effect function writeAsk(session: Session, state: StoredAsk, amountMinor: number
   return id
 }
 
+effect function sharesCharge(pull: PullRef, amountMinor: number) {
+  const earning = refreshEarning(pull) catch () => undefined
+  return earning !== undefined && tellsShare(earning, amountMinor)
+}
+
 effect function firstAsk(session: Session, state: StoredAsk, facts: AskFacts) {
   const { pull, author, mode, at } = session
   const amountMinor = askCents(facts.holder, termsCents(try acceptedTerms(author.id, mode)))
-  const shareTold = session.made && state !== "closed" && tellsShare(try refreshEarning(pull), amountMinor)
+  const shareTold = session.made && state !== "closed" && (try sharesCharge(pull, amountMinor))
   const closeAt = !session.made ? null : state === "closed" ? at : try laterThan(session.now, cardCloseSeconds)
   if (!(try claimAsk({ pull, author, mode, state, at, closeAt, undecidedSince: try undecidedSince(session), amountMinor, shareTold }))) {
     throw new ReviewBusy({ remainingSeconds: busySeconds })
