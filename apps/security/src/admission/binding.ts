@@ -2,7 +2,7 @@
 import { type ScanResult, scanSurfaces } from "./result.ts";
 
 const hex = /^[a-f0-9]{64}$/u;
-const runPattern = /^[a-f0-9-]{36}$/u;
+const runPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u;
 const sourceShaPattern = /^[a-f0-9]{40}$/u;
 const executableFields = ["id", "repositories", "skill", "reviewSkill", "contribution"] as const;
 const inventoryBase = ["schemaVersion", "items", "artifacts", "visibilityGaps"] as const;
