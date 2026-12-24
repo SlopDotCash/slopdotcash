@@ -132,18 +132,59 @@ const takesValue = (option: string, { values, letters }: { values: Set<string>; 
   return first !== -1 && first === option.length - 2;
 };
 
+const splitStringWords = (value: string): string[] => {
+  const inner: string[] = [];
+  let current = "", quote = "";
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (quote) { if (c === quote) quote = ""; else current += c; }
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === "\\" && i + 1 < value.length) current += value[++i];
+    else if (/\s/.test(c)) { if (current) inner.push(current); current = ""; }
+    else current += c;
+  }
+  if (current) inner.push(current);
+  return inner;
+};
+
 /** A simple command as it runs: leading assignments, wrappers such as `sudo`, `/usr/bin/env` and `time -p`, and keywords such as `then` taken off, and a path verb (`/bin/rm`) by its name. */
 export function simple(words: string[]): string[] {
   let at = 0;
   for (;;) {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
-    const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
+    const name = path.basename(words[at] ?? "");
+    const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name]! : undefined;
     if (!wrapper) break;
     for (at++; at < words.length; at++) {
       const word = words[at]!;
       if (/^[A-Za-z_]\w*=/.test(word)) continue;
       if (!wrapper.options || !word.startsWith("-")) break;
       if (word === "--") { at++; break; }
+      if (name === "command" && /^-[a-zA-Z]*[vV]/.test(word)) return [];
+      if (name === "time" && /^--(?:h|he|hel|help|vers|versi|versio|version)(?:=|$)/.test(word)) return [];
+      if ((name === "sudo" || name === "env" || name === "nice" || name === "nohup") && /^--(?:help|version)(?:=|$)/.test(word)) return [];
+      if (name === "sudo" && /^--list(?:=|$)/.test(word)) return [];
+      if (name === "env") {
+        let split: string | undefined, splitAt = -1;
+        const attached = /^--split-string=(.+)$/.exec(word)?.[1];
+        if (attached !== undefined) { split = attached; splitAt = at + 1; }
+        else if (word === "--split-string") { split = words[at + 1]; splitAt = at + 2; }
+        else if (/^-[^-]/.test(word)) {
+          for (let i = 1; i < word.length; i++) {
+            if (word[i] === "C") break;
+            if (word[i] === "S") { split = i + 1 < word.length ? word.slice(i + 1) : words[at + 1]; splitAt = i + 1 < word.length ? at + 1 : at + 2; break; }
+            if (word[i] === "u") break;
+          }
+        }
+        if (split !== undefined) return simple([...splitStringWords(split), ...words.slice(splitAt)]);
+      }
+      if (name === "sudo" && /^-[^-]/.test(word)) {
+        for (let i = 1; i < word.length; i++) {
+          const letter = word[i]!;
+          if (letter === "h" || letter === "V" || letter === "l") return [];
+          if ("ugpCUrtD".includes(letter)) break;
+        }
+      }
       if (takesValue(word, wrapper)) at++;
     }
   }
@@ -273,11 +314,631 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const GRASS_FILE_OUTPUTS: Record<string, string[]> = Object.assign(Object.create(null), {
+  "d.legend.vect": ["output"],
+  "d.mon": ["output"],
+  "d.out.file": ["output"],
+  "d.polar": ["output"],
+  "d.vect.thematic": ["legendfile"],
+  "db.out.ogr": ["output"],
+  "db.select": ["output"],
+  "g.cairocomp": ["output"],
+  "g.list": ["output"],
+  "g.pnmcomp": ["output","output_mask"],
+  "g.ppmtopng": ["output"],
+  "i.cluster": ["reportfile"],
+  "i.oif": ["output"],
+  "i.spectral": ["output"],
+  "m.cogo": ["output"],
+  "m.nviz.image": ["output"],
+  "m.nviz.script": ["output"],
+  "m.proj": ["output"],
+  "ps.map": ["output"],
+  "r.colors.out": ["rules"],
+  "r.geomorphon": ["profiledata"],
+  "r.horizon": ["file"],
+  "r.in.gdal": ["map_names_file"],
+  "r.in.wms": ["capfile_output"],
+  "r.kappa": ["output"],
+  "r.object.geometry": ["output"],
+  "r.out.ascii": ["output"],
+  "r.out.bin": ["output"],
+  "r.out.gdal": ["output"],
+  "r.out.gridatb": ["output"],
+  "r.out.mat": ["output"],
+  "r.out.mpeg": ["output"],
+  "r.out.png": ["output"],
+  "r.out.pov": ["output"],
+  "r.out.ppm": ["output"],
+  "r.out.ppm3": ["output"],
+  "r.out.vrml": ["output"],
+  "r.out.vtk": ["output"],
+  "r.out.xyz": ["output"],
+  "r.pack": ["output"],
+  "r.profile": ["output"],
+  "r.quantile": ["file"],
+  "r.regression.line": ["output"],
+  "r.regression.multi": ["output"],
+  "r.report": ["output"],
+  "r.sim.sediment": ["logfile"],
+  "r.sim.water": ["logfile"],
+  "r.stats": ["output"],
+  "r.stats.quantile": ["file"],
+  "r.support": ["savehistory"],
+  "r.topmodel": ["output","outtopidxstats"],
+  "r.univar": ["output"],
+  "r.volume": ["output"],
+  "r.what": ["output"],
+  "r3.colors.out": ["rules"],
+  "r3.mkdspf": ["dspf"],
+  "r3.out.ascii": ["output"],
+  "r3.out.bin": ["output"],
+  "r3.out.netcdf": ["output"],
+  "r3.out.v5d": ["output"],
+  "r3.out.vtk": ["output"],
+  "r3.support": ["savehistory"],
+  "r3.univar": ["output"],
+  "t.list": ["output"],
+  "t.rast.export": ["output"],
+  "t.rast.list": ["output"],
+  "t.rast.out.vtk": ["directory"],
+  "t.rast.univar": ["output"],
+  "t.rast.what": ["output"],
+  "t.rast3d.list": ["output"],
+  "t.rast3d.univar": ["output"],
+  "t.vect.export": ["output"],
+  "t.vect.list": ["output"],
+  "t.vect.univar": ["output"],
+  "v.colors.out": ["rules"],
+  "v.db.select": ["file"],
+  "v.external.out": ["savesettings"],
+  "v.net.salesman": ["sequence"],
+  "v.out.ascii": ["output"],
+  "v.out.dxf": ["output"],
+  "v.out.lidar": ["output"],
+  "v.out.ogr": ["output"],
+  "v.out.pov": ["output"],
+  "v.out.svg": ["output"],
+  "v.out.vtk": ["output"],
+  "v.pack": ["output"],
+  "v.ppa": ["output"],
+  "v.profile": ["output"],
+});
+
+function grassKey(keys: string[], name: string): string | undefined {
+  if (keys.includes(name)) return name;
+  const parts = name.split("_");
+  const matches = keys.filter((key) => key.startsWith(name)
+    || (key.split("_").length === parts.length && key.split("_").every((part, i) => parts[i] !== "" && part.startsWith(parts[i]!))));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+
+const grassLiteral = (target: string | undefined): string | undefined =>
+  target && target !== "-" && !target.startsWith("~") && !/^\/dev\/(?:null|stdout|stderr|tty|fd\/\d+)$/.test(target) && !/[$`*?[]/.test(target) ? target : undefined;
+
+function grassModuleWrites(words: string[]): string[] {
+  const module = path.basename(words[0] ?? "");
+  const keys = GRASS_FILE_OUTPUTS[module];
+  if (!keys || words.slice(1).some((word) => ["--help", "help", "--interface-description", "--html-description", "--tcltk", "--wps-process-description", "--script", "--version", "--ui"].includes(word)
+    || (module === "r.out.gdal" && /^-[a-z]*l/.test(word)))) return [];
+  const named = new Map<string, string>();
+  for (const word of words.slice(1)) {
+    const eq = word.indexOf("=");
+    if (eq <= 0) continue;
+    const key = grassKey(keys, word.slice(0, eq));
+    if (key) named.set(key, word.slice(eq + 1));
+  }
+  return [...named.values()].map(grassLiteral).filter((target): target is string => target !== undefined);
+}
+
+function grassCallWords(value: string): Array<{ text: string; operator: boolean }> {
+  const words: Array<{ text: string; operator: boolean }> = [];
+  let current = "", quote = "", started = false;
+  const flush = () => { if (started) words.push({ text: current, operator: false }); current = ""; started = false; };
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (quote) { if (c === quote) quote = ""; else current += c; }
+    else if (c === "'" || c === '"') { quote = c; started = true; }
+    else if (c === "\\" && i + 1 < value.length) { current += value[++i]; started = true; }
+    else if (/\s/.test(c)) flush();
+    else if (";|&<>".includes(c)) {
+      flush();
+      const pair = value.slice(i, i + 2);
+      if (value.slice(i, i + 3) === "&>>") { words.push({ text: "&>>", operator: true }); i += 2; }
+      else if (pair === "&&" || pair === "||" || pair === ">>" || pair === ">&" || pair === "<&" || pair === "&>") { words.push({ text: pair, operator: true }); i++; }
+      else words.push({ text: c, operator: true });
+    } else { current += c; started = true; }
+  }
+  flush();
+  return words;
+}
+
+function grassCallWrites(call: string): string[] {
+  const targets: string[] = [];
+  let segment: Array<{ text: string; operator: boolean }> = [];
+  const flush = () => {
+    const words: string[] = [];
+    for (let i = 0; i < segment.length; i++) {
+      const word = segment[i]!;
+      if (word.operator && (word.text === ">" || word.text === ">>" || word.text === "&>" || word.text === "&>>" || word.text === ">&")) {
+        const raw = segment[++i]?.text;
+        const target = word.text === ">&" && raw !== undefined && /^(?:\d+-?|-)$/.test(raw) ? undefined : grassLiteral(raw);
+        if (target !== undefined) targets.push(target.replace(/^~(?=$|\/)/, os.homedir()));
+        continue;
+      }
+      if (word.operator && (word.text === "<" || word.text === "<&")) { i++; continue; }
+      words.push(word.text);
+    }
+    if (words.length) targets.push(...grassWrites(words));
+    segment = [];
+  };
+  for (const word of grassCallWords(call)) {
+    if (word.operator && (word.text === ";" || word.text === "&" || word.text === "&&" || word.text === "|" || word.text === "||")) flush();
+    else segment.push(word);
+  }
+  flush();
+  return [...new Set(targets)];
+}
+
+function grassShellStringWrites(words: string[]): string[] {
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "--") return [];
+    if (/^--(?:help|version)(?:=|$)/.test(word)) return [];
+    if (/^--(?:rcfile|init-file|emulate)$/.test(word)) { i++; continue; }
+    if (word.startsWith("--")) continue;
+    if (!/^[+-]./.test(word)) return [];
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "c") return grassCallWrites(words[i + 1] ?? "");
+      if (letter === "o" || letter === "O") {
+        if (j === word.length - 1) i++;
+        break;
+      }
+    }
+  }
+  return [];
+}
+
+interface GrassRunnerSpec { values: Set<string>; letters: string; sub?: string[]; skip?: Set<string>; skipLetters?: string }
+
+const GRASS_RUNNERS: Record<string, GrassRunnerSpec> = {
+  ...Object.fromEntries(["conda", "mamba", "micromamba"].map((name) => [name, { values: new Set(["--name", "--prefix"]), letters: "np", skip: new Set(["--cwd"]) }])),
+  uv: { values: new Set(["--from", "--with", "--with-editable", "--with-requirements", "--python", "--project", "--package", "--extra", "--group", "--index", "--default-index", "--index-url", "--extra-index-url", "--find-links", "--constraints", "--overrides", "--exclude-newer", "--env-file", "--config-file", "--cache-dir", "--color", "--link-mode", "--refresh-package", "--upgrade-package", "--reinstall-package", "--python-platform", "--python-version", "--resolution", "--prerelease", "--keyring-provider", "--index-strategy", "--fork-strategy"]), letters: "p", skip: new Set(["--directory"]) },
+  pixi: { values: new Set(["--environment", "--manifest-path"]), letters: "e" },
+  poetry: { values: new Set<string>(), letters: "" },
+  pipenv: { values: new Set<string>(), letters: "" },
+  hatch: { values: new Set(["--env"]), letters: "e" },
+  pdm: { values: new Set(["--venv", "--group"]), letters: "G" },
+  rye: { values: new Set<string>(), letters: "" },
+  pipx: { values: new Set(["--spec", "--python"]), letters: "" },
+  volta: { values: new Set(["--node", "--npm", "--yarn"]), letters: "" },
+  ...Object.fromEntries(["foreman", "honcho"].map((name) => [name, { values: new Set(["--env", "--port", "--formation", "--concurrency", "--timeout"]), letters: "ep", skip: new Set(["--root"]), skipLetters: "d" }])),
+  dotenvx: { values: new Set(["--env-file", "--env-vault-file"]), letters: "f" },
+  doppler: { values: new Set(["--project", "--config", "--token", "--api-host"]), letters: "pc" },
+  op: { values: new Set(["--env-file", "--account", "--cache-dir"]), letters: "" },
+  mise: { values: new Set(["--jobs", "--command", "--allow-env", "--allow-net", "--allow-read", "--allow-write", "--allow-unix", "--secrets"]), letters: "jc", sub: ["exec", "x"], skip: new Set(["--cd"]), skipLetters: "C" },
+  pyenv: { values: new Set<string>(), letters: "", sub: ["exec"] },
+  asdf: { values: new Set<string>(), letters: "", sub: ["exec"] },
+  direnv: { values: new Set<string>(), letters: "", sub: ["exec"] },
+  dotenv: { values: new Set(["--path", "--encoding"]), letters: "ecv", sub: [] },
+};
+
+function grassRunnerWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const runner = GRASS_RUNNERS[head]!;
+  let at = 1, call: string | undefined;
+  if (head === "mise") {
+    while (words[at]?.startsWith("-") && words[at] !== "--") {
+      const word = words[at]!;
+      if (/^--(?:help|version)(?:=|$)/.test(word) || /^-[a-zA-Z]*[hV]/.test(word)) return [];
+      if (/^(?:-C|--cd)(?:=|$)/.test(word)) return [];
+      at += /^(?:-C|--cd)$/.test(word) ? 2 : 1;
+    }
+  }
+  if (head === "uv" && words[at] === "tool") at++;
+  const subs = runner.sub ?? ["run"];
+  if (subs.length) {
+    if (!subs.includes(words[at] ?? "")) return [];
+    at++;
+  }
+  for (; at < words.length; at++) {
+    const word = words[at]!;
+    if (word === "--") { at++; break; }
+    if (!word.startsWith("-") || word === "-") {
+      if (head === "mise" && /^[^\s/]+@/.test(word)) continue;
+      if (head === "direnv") {
+        if (word !== "." && word !== "./") return [];
+        at++;
+      }
+      break;
+    }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || runner.skip?.has(name)) return [];
+      if (head === "mise" && name === "--command") { call = eq === -1 ? words[++at] : word.slice(eq + 1); continue; }
+      if (eq === -1 && runner.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "h") return [];
+      if (runner.skipLetters?.includes(letter)) return [];
+      if (head === "mise" && letter === "c") {
+        call = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : words[at + 1];
+        consumed = j === word.length - 1;
+        break;
+      }
+      if (runner.letters.includes(letter)) { consumed = j === word.length - 1; break; }
+    }
+    if (consumed) at++;
+  }
+  if (call !== undefined) return grassCallWrites(call);
+  return words[at] ? grassWrites(words.slice(at)) : [];
+}
+
+const GRASS_LAUNCHERS: Record<string, { values: Set<string>; letters: string; query: Set<string>; queryLetters: string }> = {
+  taskset: { values: new Set(["--cpu-list"]), letters: "c", query: new Set(["--pid"]), queryLetters: "p" },
+  chrt: { values: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]), letters: "TPD", query: new Set(["--max", "--pid"]), queryLetters: "mp" },
+  numactl: { values: new Set(["--interleave", "--preferred", "--cpunodebind", "--physcpubind", "--membind", "--offset", "--shm", "--shmmode", "--file", "--length"]), letters: "ipNCm", query: new Set(["--hardware", "--show", "--statistics"]), queryLetters: "Hs" },
+  flock: { values: new Set(["--timeout", "--conflict-exit-code"]), letters: "wE", query: new Set<string>(), queryLetters: "" },
+  watch: { values: new Set(["--interval"]), letters: "n", query: new Set<string>(), queryLetters: "" },
+  prlimit: { values: new Set<string>(), letters: "", query: new Set(["--pid", "--output", "--json"]), queryLetters: "po" },
+};
+
+function grassLauncherWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const spec = GRASS_LAUNCHERS[head]!;
+  const args = words.slice(1);
+  let at = 0, cpuList = false, flockCall: string | undefined;
+  for (; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { at++; break; }
+    if (!word.startsWith("-") || word === "-") break;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || spec.query.has(name)) return [];
+      if (head === "taskset" && name === "--cpu-list") cpuList = true;
+      if (head === "flock" && name === "--command") { flockCall = eq === -1 ? args[++at] : word.slice(eq + 1); continue; }
+      if (eq === -1 && spec.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "h" || ((head === "taskset" || head === "chrt") && letter === "V")) return [];
+      if (spec.queryLetters.includes(letter)) return [];
+      if (head === "taskset" && letter === "c") cpuList = true;
+      if (head === "flock" && letter === "c") {
+        flockCall = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1];
+        consumed = j === word.length - 1;
+        break;
+      }
+      if (spec.letters.includes(letter)) { consumed = j === word.length - 1; break; }
+    }
+    if (consumed) at++;
+  }
+  const rest = args.slice(at);
+  if (head === "watch") return rest.length ? grassCallWrites(rest.join(" ")) : [];
+  if (head === "flock") {
+    if (flockCall !== undefined) return rest.length ? grassCallWrites(flockCall) : [];
+    if (rest[1] === "-c" || rest[1] === "--command") return rest[2] !== undefined ? grassCallWrites(rest[2]) : [];
+    return rest.length > 1 ? grassWrites(rest.slice(1)) : [];
+  }
+  if (head === "taskset") {
+    if (cpuList) return rest.length ? grassWrites(rest) : [];
+    return rest.length > 1 && /^(?:0[xX])?[0-9a-fA-F]+$/.test(rest[0]!) ? grassWrites(rest.slice(1)) : [];
+  }
+  if (head === "chrt") return rest.length > 1 && /^\d+$/.test(rest[0]!) ? grassWrites(rest.slice(1)) : [];
+  return rest.length ? grassWrites(rest) : [];
+}
+
+const GRASS_SESSION: Record<string, { values: Set<string>; letters: string; query: Set<string>; skip: Set<string>; skipLetters: string; require?: string }> = {
+  doas: { values: new Set<string>(), letters: "aCu", query: new Set<string>(), skip: new Set<string>(), skipLetters: "" },
+  pkexec: { values: new Set(["--user"]), letters: "", query: new Set<string>(), skip: new Set<string>(), skipLetters: "", require: "--keep-cwd" },
+  setpriv: { values: new Set(["--reuid", "--regid", "--groups", "--securebits", "--inh-caps", "--ambient-caps", "--bounding-set", "--selinux-label", "--apparmor-profile"]), letters: "", query: new Set(["--dump"]), skip: new Set<string>(), skipLetters: "" },
+  unshare: { values: new Set(["--propagation", "--setuid", "--setgid", "--map-user", "--map-group", "--map-users", "--map-groups"]), letters: "SG", query: new Set<string>(), skip: new Set(["--root", "--wd"]), skipLetters: "Rw" },
+  "systemd-run": { values: new Set(["--property", "--setenv", "--uid", "--gid", "--slice", "--unit", "--description", "--nice", "--working-directory", "--machine", "--host"]), letters: "pE", query: new Set<string>(), skip: new Set(["--working-directory", "--machine", "--host"]), skipLetters: "MH", require: "--scope" },
+  "dbus-run-session": { values: new Set(["--config-file", "--dbus-daemon"]), letters: "", query: new Set<string>(), skip: new Set<string>(), skipLetters: "" },
+};
+
+function grassSessionWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const args = words.slice(1);
+  if (head === "su" || head === "sg" || head === "runuser") {
+    let login = false, call: string | undefined, user = false, viaUser = false, bare: string | undefined;
+    for (let at = 0; at < args.length; at++) {
+      const word = args[at]!;
+      if (word === "--") {
+        if (head === "runuser" && !login && at + 1 < args.length) return grassWrites(args.slice(at + 1));
+        break;
+      }
+      if (word === "-") { login = true; continue; }
+      if (word.startsWith("--")) {
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (name === "--help" || name === "--version") return [];
+        if (name === "--login") login = true;
+        else if (name === "--command" || name === "--session-command") call = eq === -1 ? args[++at] : word.slice(eq + 1);
+        else if (["--shell", "--group", "--supp-group", "--user", "--whitelist-environment"].includes(name)) {
+          if (name === "--user") viaUser = true;
+          if (eq === -1) at++;
+        }
+        continue;
+      }
+      if (/^-[^-]/.test(word)) {
+        let consumed = false;
+        for (let j = 1; j < word.length; j++) {
+          const letter = word[j]!;
+          if (letter === "h") return [];
+          if (letter === "l" || (head === "runuser" && letter === "f")) login = true;
+          else if (letter === "c") {
+            call = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1];
+            consumed = j === word.length - 1;
+            break;
+          } else if ("sgGuw".includes(letter)) {
+            if (letter === "u") viaUser = true;
+            consumed = j === word.length - 1;
+            break;
+          }
+        }
+        if (consumed) at++;
+        continue;
+      }
+      if (call !== undefined) continue;
+      if (head === "runuser" && viaUser) return login ? [] : grassWrites(args.slice(at));
+      if (!user) { user = true; continue; }
+      if (head === "sg" && bare === undefined) bare = word;
+    }
+    if (login) return [];
+    if (call !== undefined) return grassCallWrites(call);
+    return bare !== undefined ? grassCallWrites(bare) : [];
+  }
+  const spec = GRASS_SESSION[head]!;
+  let required = spec.require === undefined;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { at++; return required && args[at] ? grassWrites(args.slice(at)) : []; }
+    if (!word.startsWith("-") || word === "-") return required ? grassWrites(args.slice(at)) : [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || spec.query.has(name)) return [];
+      if (spec.skip.has(name)) return [];
+      if (name === spec.require) required = true;
+      if (eq === -1 && spec.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "h") return [];
+      if (spec.skipLetters.includes(letter)) return [];
+      if (spec.letters.includes(letter)) { consumed = j === word.length - 1; break; }
+    }
+    if (consumed) at++;
+  }
+  return [];
+}
+
+interface GrassDelegatingSpec {
+  values: Set<string>;
+  letters: string;
+  query: Set<string>;
+  queryLetters: string;
+  skip: Set<string>;
+  skipLetters: string;
+  dash: Set<string>;
+  dashSkip: Set<string>;
+  words: number;
+}
+
+const grassDelegating = (values: string[], letters: string, extra: Partial<GrassDelegatingSpec> = {}): GrassDelegatingSpec => ({
+  values: new Set(values), letters, query: new Set<string>(), queryLetters: "hV",
+  skip: new Set<string>(), skipLetters: "", dash: new Set<string>(), dashSkip: new Set<string>(), words: 0, ...extra,
+});
+
+const GRASS_DELEGATING: Record<string, GrassDelegatingSpec> = {
+  strace: grassDelegating(["--output", "--trace", "--env", "--string-limit", "--columns", "--detach-on", "--inject", "--path-filter", "--syscall-times", "--user", "--abbrev", "--raw", "--read", "--write", "--fault", "--status", "--quiet", "--silence", "--decode-fds", "--decode-pids"], "oeEsabIPSuX", { skip: new Set(["--attach"]), skipLetters: "p" }),
+  ltrace: grassDelegating(["--output", "--trace", "--library", "--exclude", "--debug", "--indent", "--align", "--string-maxlength"], "oelxsu", { skip: new Set(["--attach"]), skipLetters: "p" }),
+  valgrind: grassDelegating(["--tool", "--log-file", "--xml-file", "--suppressions", "--vgdb-prefix", "--leak-check", "--show-leak-kinds", "--errors-for-leak-kinds", "--track-origins", "--main-stacksize", "--max-stackframe", "--num-callers", "--gen-suppressions", "--trace-children", "--child-silent-after-fork", "--fair-sched", "--log-fd", "--xml-fd", "--input-fd", "--smc-check", "--read-var-info", "--sim-hints", "--vgdb", "--vgdb-error", "--fullpath-after", "--extra-debuginfo-path", "--error-exitcode"], "", { queryLetters: "h" }),
+  "perf-stat": grassDelegating(["--output", "--event", "--pid", "--tid", "--cpu", "--field-separator", "--interval-print", "--interval-count", "--log-fd", "--pre", "--post", "--repeat", "--timeout", "--cgroup", "--for-each-cgroup", "--scale"], "oeptCxI", { queryLetters: "h" }),
+  "perf-record": grassDelegating(["--output", "--event", "--pid", "--tid", "--cpu", "--freq", "--count", "--mmap-pages", "--call-graph", "--data", "--switch-output", "--switch-max-files", "--buffer-size", "--weight", "--transaction", "--clockid"], "oeptCFcm", { queryLetters: "h" }),
+  setarch: grassDelegating([], "", { words: 1 }),
+  linux32: grassDelegating([], ""),
+  linux64: grassDelegating([], ""),
+  script: grassDelegating(["--output-file", "--input-file", "--log-io", "--log-timing", "--log-out", "--log-in", "--flush-time"], "OIBT"),
+  mpirun: grassDelegating(["--np", "--n", "--host", "--hostfile", "--machinefile", "--map-by", "--rank-by", "--bind-to", "--prefix", "--report-bindings", "--display-map", "--tune", "--hetero-nodes"], "", {
+    queryLetters: "", dash: new Set(["-np", "-n", "-host", "-hostfile", "-machinefile", "-x", "-prefix", "-map-by", "-rank-by", "-bind-to"]),
+    dashSkip: new Set(["-wdir", "-wd"]), skip: new Set(["--wdir", "--wd"]),
+  }),
+  srun: grassDelegating(["--ntasks", "--cpus-per-task", "--nodes", "--partition", "--time", "--account", "--job-name", "--output", "--error", "--mem", "--gres", "--qos", "--constraint", "--reservation", "--nodelist", "--exclude", "--cpu-bind", "--mem-bind", "--distribution", "--hint", "--threads-per-core", "--sockets-per-node", "--cores-per-socket", "--ntasks-per-node", "--ntasks-per-socket", "--ntasks-per-core", "--mincpus", "--tmp", "--signal", "--kill-command"], "ncNptAJoewxdm", { skip: new Set(["--chdir"]), skipLetters: "D" }),
+};
+GRASS_DELEGATING.mpiexec = GRASS_DELEGATING.mpirun!;
+
+function grassDelegatingWrites(words: string[]): string[] {
+  const head = path.basename(words[0] ?? "");
+  const spec = GRASS_DELEGATING[head]!;
+  const args = words.slice(1);
+  let at = 0, call: string | undefined;
+  for (; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { at++; break; }
+    if (!word.startsWith("-") || word === "-") {
+      if (head !== "script") break;
+      continue;
+    }
+    if (word === "-h" && spec.queryLetters === "" && spec.dash.size) return [];
+    if (word === "-V" && spec.queryLetters === "" && spec.dash.size) return [];
+    if (spec.dashSkip.has(word) || [...spec.dashSkip].some((dash) => word.startsWith(`${dash}=`))) return [];
+    if (spec.dash.has(word)) { at++; continue; }
+    if ([...spec.dash].some((dash) => word.startsWith(dash) && /^(?:=|\d)/.test(word.slice(dash.length)))) continue;
+    if (word === "-mca" || word === "--mca") { at += 2; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version" || spec.query.has(name)) return [];
+      if (spec.skip.has(name)) return [];
+      if (head === "script" && name === "--command") { call = eq === -1 ? args[++at] : word.slice(eq + 1); continue; }
+      if (eq === -1 && spec.values.has(name)) at++;
+      continue;
+    }
+    let consumed = false;
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (spec.queryLetters.includes(letter)) return [];
+      if (spec.skipLetters.includes(letter)) return [];
+      if (head === "script" && letter === "c") {
+        call = j + 1 < word.length ? word.slice(j + 1).replace(/^=/, "") : args[at + 1];
+        consumed = j === word.length - 1;
+        break;
+      }
+      if (spec.letters.includes(letter)) { consumed = j === word.length - 1; break; }
+    }
+    if (consumed) at++;
+  }
+  if (head === "script") return call === undefined ? [] : grassCallWrites(call);
+  let rest = args.slice(at + spec.words);
+  if (head === "setarch") while (rest[0]?.startsWith("-") && rest[0] !== "--") rest = rest.slice(1);
+  return rest.length ? grassWrites(rest) : [];
+}
+
+
+function grassWrites(words: string[]): string[] {
+  if (/^[A-Za-z_]\w*=/.test(words[0] ?? "")) return grassWrites(words.slice(1));
+  const head = path.basename(words[0] ?? "");
+  if (/^grass\d*$/.test(head)) {
+    const at = words.indexOf("--exec");
+    if (at === -1 || words.slice(1, at).some((word) => ["-h", "-help", "--help", "-v", "--version", "--config"].includes(word) || word.startsWith("--config="))) return [];
+    return words[at + 1] ? grassWrites(words.slice(at + 1)) : [];
+  }
+  if (head === "env") {
+    let splitAt = -1, splitValue: string | undefined, splitEnd = -1;
+    for (let at = 1; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (!word.startsWith("-") || word === "-" || word === "--") break;
+      let attached = /^--split-string=(.+)$/.exec(word)?.[1];
+      let separated = word === "--split-string";
+      if (attached === undefined && !separated && /^-[^-]/.test(word)) {
+        for (let i = 1; i < word.length; i++) {
+          if (word[i] === "S") { if (i + 1 < word.length) attached = word.slice(i + 1); else separated = true; break; }
+          if (word[i] === "u" || word[i] === "C") break;
+        }
+      }
+      if (attached !== undefined) { splitAt = at; splitValue = attached; splitEnd = at + 1; break; }
+      if (separated) { splitAt = at; splitValue = words[at + 1]; splitEnd = at + 2; break; }
+      if (takesValue(word, WRAPPERS.env!)) at++;
+    }
+    if (splitAt !== -1 && splitValue !== undefined) return grassWrites([...splitStringWords(splitValue), ...words.slice(splitEnd)]);
+  }
+  if (head === "time") {
+    let at = 1;
+    for (; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (!word.startsWith("-") || word === "-") break;
+      if (word === "--") { at++; break; }
+      if (/^--(?:help|version)(?:=|$)/.test(word)) return [];
+      if (/^(?:--format|--output)$/.test(word)) at++;
+      else if (/^-[^-]/.test(word)) {
+        for (let i = 1; i < word.length; i++) {
+          if (word[i] === "f" || word[i] === "o") { if (i === word.length - 1) at++; break; }
+        }
+      }
+    }
+    return words[at] ? grassWrites(words.slice(at)) : [];
+  }
+  if (head === "env" || head === "sudo" || head === "nice" || head === "exec" || head === "command" || head === "nohup") {
+    const wrapper = WRAPPERS[head]!;
+    let at = 1;
+    for (; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (!word.startsWith("-") || word === "-") break;
+      if (word === "--") { at++; break; }
+      if (/^--(?:help|version)(?:=|$)/.test(word)) return [];
+      if (head === "command" && /^-[a-zA-Z]*[vV]/.test(word)) return [];
+      if (head === "sudo" && /^--list(?:=|$)/.test(word)) return [];
+      if (head === "sudo" && /^-[^-]/.test(word)) {
+        for (let i = 1; i < word.length; i++) {
+          const letter = word[i]!;
+          if (letter === "h" || letter === "V" || letter === "l") return [];
+          if ("ugpCUrtD".includes(letter)) break;
+        }
+      }
+      if (takesValue(word, wrapper)) at++;
+    }
+    return words[at] ? grassWrites(words.slice(at)) : [];
+  }
+  if (head === "stdbuf" || head === "ionice" || head === "setsid" || head === "xargs") {
+    const values = head === "stdbuf" ? /^(?:-[ioe]|--(?:input|output|error))$/
+      : head === "ionice" ? /^(?:-[cnpu]|--(?:class|classdata|pid|uid))$/
+      : head === "xargs" ? /^(?:-[ILnPsdEa]|--(?:replace|max-lines|max-args|max-procs|max-chars|delimiter|eof|arg-file|process-slot-var))$/ : /$^/;
+    const args = words.slice(1);
+    let at = 0;
+    while (args[at]?.startsWith("-") && args[at] !== "--") {
+      if (/^--(?:help|version)(?:=|$)/.test(args[at]!)) return [];
+      if ((head === "ionice" || head === "setsid") && /^-[a-zA-Z]*[hV]/.test(args[at]!)) return [];
+      at += values.test(args[at]!) ? 2 : 1;
+    }
+    if (args[at] === "--") at++;
+    return args[at] ? grassWrites(args.slice(at)) : [];
+  }
+  if (head === "timeout") {
+    const args = words.slice(1);
+    let at = 0;
+    while (args[at]?.startsWith("-")) {
+      if (/^--(?:help|version)(?:=|$)/.test(args[at]!)) return [];
+      at += /^(?:-k|-s|--kill-after|--signal)$/.test(args[at]!) ? 2 : 1;
+    }
+    return args[at + 1] ? grassWrites(args.slice(at + 1)) : [];
+  }
+  if (head === "find") {
+    const targets: string[] = [];
+    const values = new Set(["-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-lname", "-ilname", "-printf", "-fprintf", "-fprint", "-fprint0", "-fls", "-newer", "-user", "-group", "-uid", "-gid", "-perm", "-size", "-maxdepth", "-mindepth", "-D", "-files0-from", "-context"]);
+    for (let at = 1; at < words.length; at++) {
+      const word = words[at]!;
+      if (word === "-help" || word === "--help" || word === "--version") return [];
+      if (values.has(word)) { at += word === "-fprintf" ? 2 : 1; continue; }
+      if (!/^-(?:exec|execdir|ok|okdir)$/.test(word)) continue;
+      const inner: string[] = [];
+      let end = at + 1;
+      for (; end < words.length; end++) {
+        if (words[end] === ";" || words[end] === "\\;" || (words[end] === "+" && inner.at(-1) === "{}")) break;
+        inner.push(words[end]!);
+      }
+      if (end >= words.length) break;
+      if (word === "-exec" || word === "-ok") targets.push(...grassWrites(inner));
+      at = end;
+    }
+    return [...new Set(targets)];
+  }
+  if (/^-?(?:sh|bash|dash|ash|ksh|mksh|zsh|fish|csh|tcsh)$/.test(head)) return grassShellStringWrites(words);
+  if (head === "perf") {
+    const sub = words[1];
+    return sub === "stat" || sub === "record" ? grassDelegatingWrites([`perf-${sub}`, ...words.slice(2)]) : [];
+  }
+  if (Object.hasOwn(GRASS_DELEGATING, head)) return grassDelegatingWrites(words);
+  if (head === "eval") return words.length > 1 ? grassCallWrites(words.slice(1).join(" ")) : [];
+  if (Object.hasOwn(GRASS_RUNNERS, head)) return grassRunnerWrites(words);
+  if (Object.hasOwn(GRASS_LAUNCHERS, head)) return grassLauncherWrites(words);
+  if (head === "su" || head === "sg" || head === "runuser" || Object.hasOwn(GRASS_SESSION, head)) return grassSessionWrites(words);
+  return grassModuleWrites(words);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const named = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const grass = [...new Set(grassWrites(words).map((target) => path.resolve(dir, target)))].filter((target) => !named.includes(target));
+    return [...named, ...grass];
   });
 }
 
