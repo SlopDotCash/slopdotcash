@@ -37,7 +37,7 @@ export interface ScannedAssessment {
   readonly scan?: ScanClearanceFacts;
 }
 
-const reviewAreaGap = /^(primary|specialist):([A-Za-z]+):partial$/u;
+const reviewAreaGap = /^(primary|specialist):([A-Za-z]+):partial$/iu;
 
 const badge = (tone: ClearanceTone, icon: ClearanceIcon, label: string): ClearanceBadge => ({ tone, icon, label });
 
@@ -79,7 +79,7 @@ function coverageOf(facts: ScanClearanceFacts, heldArtifacts: number): ReadonlyA
   const held = heldArtifacts > 0 ? [badge("warning", "held", `${heldArtifacts} artifact${heldArtifacts === 1 ? "" : "s"} held`)] : [];
   const gaps = facts.visibilityGaps.map((gap) => {
     const area = reviewAreaGap.exec(gap);
-    return area === null ? badge("neutral", "note", gap) : badge("warning", "partial", `${area[1] === "primary" ? "Primary" : "Specialist"}: ${words(area[2] ?? "")} partial`);
+    return area === null ? badge("neutral", "note", gap) : badge("warning", "partial", `${area[1]?.toLowerCase() === "primary" ? "Primary" : "Specialist"}: ${words(area[2] ?? "")} partial`);
   });
   return [...surfaces, ...held, ...gaps];
 }
