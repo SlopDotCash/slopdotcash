@@ -46,12 +46,16 @@ function words(value: string): string {
 }
 
 function reviewBadge(name: "Primary" | "Specialist", review: ScanReviewOutcome): ClearanceBadge {
-  if (review.status !== "completed") return badge("neutral", "skip", `${name} ${review.status === "not-started" ? "not run" : review.status}`);
-  if (review.verdict === "malicious-suspected") return badge("danger", "fail", `${name}: suspected malicious`);
-  if (review.risk === "high") return badge("danger", "fail", `${name}: high risk`);
-  if (review.risk === "ambiguous") return badge("warning", "review", `${name}: ambiguous`);
-  if (review.verdict === "findings") return badge("warning", "review", `${name}: findings`);
-  if (review.verdict === null) return badge("warning", "review", `${name}: no verdict`);
+  const key = (value: string | null): string | null => (value === null ? null : value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-"));
+  const status = key(review.status);
+  const verdict = key(review.verdict);
+  const risk = key(review.risk);
+  if (status !== "completed") return badge("neutral", "skip", `${name} ${status === "not-started" ? "not run" : review.status}`);
+  if (verdict === "malicious-suspected") return badge("danger", "fail", `${name}: suspected malicious`);
+  if (risk === "high") return badge("danger", "fail", `${name}: high risk`);
+  if (risk === "ambiguous") return badge("warning", "review", `${name}: ambiguous`);
+  if (verdict === "findings") return badge("warning", "review", `${name}: findings`);
+  if (verdict === null) return badge("warning", "review", `${name}: no verdict`);
   return badge("success", "pass", `${name}: clear`);
 }
 
