@@ -23,10 +23,16 @@ export effect function readLandedSizes(path: string) {
   return { rows, refused }
 }
 
-export effect function landedSizesLayer(path: string) {
-  if (path === "") return Layer.succeed(LandedSizes, { rows: undefined })
+effect function loadedSizes(path: string) {
   const read = try readLandedSizes(path)
   if (read === undefined) try Console.error("[slop.cash] landed sizes: the results file could not be read, so merges from January 2027 stay at the standard size this run")
   else try Console.error(`[slop.cash] landed sizes: ${read.rows.size} read, ${read.refused} refused`)
-  return Layer.succeed(LandedSizes, { rows: read?.rows ?? new Map<string, LandedMergeSize>() })
+  return read?.rows ?? new Map<string, LandedMergeSize>()
+}
+
+export effect function landedSizesLayer(path: string) {
+  if (path === "") return Layer.succeed(LandedSizes, { rows: () => Effect.succeed(undefined) })
+  const services = try Effect.context<FileSystem.FileSystem | Experimental.Crypto.Crypto>()
+  const once = try Effect.cached(Effect.provide(loadedSizes(path), services))
+  return Layer.succeed(LandedSizes, { rows: () => once })
 }
