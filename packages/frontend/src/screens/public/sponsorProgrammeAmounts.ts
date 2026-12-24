@@ -20,7 +20,7 @@ export function formatMinorInput(minor: string): string {
 }
 
 export function parseStableDisplayToMinor(raw: string): string | undefined {
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().replace(/^[$€£¥]\s*/u, "");
   const matched = decimalPattern.exec(trimmed);
   if (matched?.groups === undefined) return undefined;
   const whole = (matched.groups.whole ?? "").replaceAll(",", "");
