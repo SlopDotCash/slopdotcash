@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { patchesByPath } from "../src/value/landed/source.ts";
 
-describe("slopbot landed patch paths", () => {
+describe('slopbot landed patch paths (spec/slopbot/landedSize.md, "Story: Size a merge from what landed")', () => {
   it("keys patches by the real path when git C-quotes the diff header", () => {
     const tab = patchesByPath(
       'diff --git "a/weird\\tname.ts" "b/weird\\tname.ts"\n--- "a/weird\\tname.ts"\n+++ "b/weird\\tname.ts"\n@@ -1 +1 @@\n-old\n+new',
