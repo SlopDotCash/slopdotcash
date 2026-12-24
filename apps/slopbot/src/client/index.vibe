@@ -15,7 +15,7 @@ export * from "./queue.vibe"
 export { type Category, currentTableVersion, debitFor, moderatorReview, permittedAction } from "../../gen/slopbot__categories.ts"
 export { refundSeconds as cardRefundSeconds, termsVersion as cardTermsVersion } from "../../gen/cards__charges.ts"
 export { noticeSeconds as cardNoticeSeconds, rejectionCents as cardRejectionCents } from "../../gen/slopbot__cardGate.ts"
-export { type CardPage, type SavingTry, cardPage, offersCard } from "../../gen/slopbot__cardPages.ts"
+export { type CardPage, type CardPageFacts, type SavingTry, cardPage, offersCard, offersReplacement } from "../../gen/slopbot__cardPages.ts"
 export { handsOn } from "../../gen/slopbot__humanChecks.ts"
 
 export const api: ReadonlyArray<AnyRoute> = [...assessmentApi, ...summaryApi, ...importApi, ...queueApi, ...marketplaceApi, ...humanChecksApi, ...cardsApi]

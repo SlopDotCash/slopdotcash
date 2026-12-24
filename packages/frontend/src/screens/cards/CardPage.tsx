@@ -1,5 +1,5 @@
 // spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
-import { type CardPage as CardPageView, type SavingTry, cardPage, offersCard } from "@repo/slopbot/client";
+import { type CardPageFacts, type CardPage as CardPageView, type SavingTry, cardPage, offersCard, offersReplacement } from "@repo/slopbot/client";
 import { Alert, Button, Checkbox, ExternalLink, Label, PageHeader, Skeleton } from "@repo/ui";
 import { CreditCard } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
@@ -23,15 +23,15 @@ const starts = { ready: "MayStart", off: "CardsOff", "not-asked": "NotAsked", "t
 const tries = { open: "TryOpen", saved: "TrySaved", refused: "TryRefused", withdrawn: "TryWithdrawn" } satisfies Readonly<Record<NonNullable<CardPullView["lastTry"]>, SavingTry>>;
 const linkClass = "text-primary underline underline-offset-4";
 
-function viewOf(pull: CardPullView, returned: boolean): CardPageView {
-  return cardPage({
+function factsOf(pull: CardPullView, returned: boolean): CardPageFacts {
+  return {
     start: starts[pull.status],
     saved: pull.cardSaved,
     held: pull.held,
     lastTry: pull.lastTry === null ? "NeverTried" : tries[pull.lastTry],
     returned,
     sameTerms: pull.termsVersion === cardTerms.version,
-  });
+  };
 }
 
 function Rule({ pull }: { pull: CardPullView }) {
@@ -104,6 +104,23 @@ function AgreeForm({ runtime, actor, repository, number }: { runtime: PageRuntim
         Continue to Stripe
       </Button>
     </form>
+  );
+}
+
+function Replace({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <Button variant="outline" className="self-start" onClick={() => setOpen(true)}>
+        Replace card
+      </Button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <p>Your saved card stays until the new one is saved. Then we remove the old one.</p>
+      {children}
+    </div>
   );
 }
 
@@ -192,20 +209,25 @@ function SignedIn({ runtime, actor, login, address }: { runtime: PageRuntime; ac
   }
   if (!read.value.on) return <p>Saving a card is not on yet. You don&apos;t need to do anything.</p>;
   const pull = read.value;
-  const view = viewOf(pull, returned === "saved");
+  const facts = factsOf(pull, returned === "saved");
+  const view = cardPage(facts);
+  const form = pull.repository === null ? null : <AgreeForm runtime={runtime} actor={actor} repository={pull.repository} number={Number(number)} />;
   return (
     <div className="flex flex-col gap-6">
       {pull.testMode ? <Alert variant="info">Test mode. No real money moves.</Alert> : null}
       {view === "PageCardRefused" ? <Alert variant="warn">That card can&apos;t be used here. One card works for up to three GitHub accounts. Try another card.</Alert> : null}
+      {view === "PageSaved" && returned === "saved" && pull.lastTry === "refused" ? <Alert variant="warn">That card can&apos;t be used here. Your earlier card is still saved. One card works for up to three GitHub accounts.</Alert> : null}
       {view === "PageAgree" && returned === "back" ? <Alert>You left Stripe without saving a card.</Alert> : null}
       <PullBody view={view} pull={pull} login={login} onAgain={again} />
-      {offersCard(view) && pull.repository !== null ? <AgreeForm runtime={runtime} actor={actor} repository={pull.repository} number={Number(number)} /> : null}
+      {offersCard(view) ? form : null}
+      {offersReplacement(facts) && form !== null ? <Replace>{form}</Replace> : null}
     </div>
   );
 }
 
 export function CardPage({ runtime, address }: { runtime: PageRuntime; address: CardAddress }) {
   const shown = useSession(runtime);
+  const back = useQuery().params.get("card") === "saved";
   const { owner, repo, number } = address;
   const name = `${owner}/${repo}#${number}`;
   const view = shown?.view;
@@ -220,7 +242,7 @@ export function CardPage({ runtime, address }: { runtime: PageRuntime; address: 
       {shown === undefined || view === undefined || view.status === "checking" ? (
         <Skeleton label="Checking sign-in" className="h-12 w-52" />
       ) : view.status !== "signedIn" ? (
-        <SignInPanel view={view} href={loginHrefFor(shown, `/slopbot/card/${owner}/${repo}/${number}`)} purpose="Sign in with the GitHub account that opened the pull request." />
+        <SignInPanel view={view} href={loginHrefFor(shown, `/slopbot/card/${owner}/${repo}/${number}${back ? "?card=saved" : ""}`)} purpose={back ? "Your sign-in ran out while you were at Stripe. Sign in again to see if your card was saved." : "Sign in with the GitHub account that opened the pull request."} />
       ) : view.session.wallet === true ? (
         <p>Sign in with the GitHub account that opened the pull request.</p>
       ) : (
