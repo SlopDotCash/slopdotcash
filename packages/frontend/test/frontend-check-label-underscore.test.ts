@@ -20,4 +20,10 @@ describe("a human check recorded with underscores or in lowercase", () => {
     expect(deadlineLabel("released")).toBeUndefined();
     expect(noticeText("mystery_notice")).toBeUndefined();
   });
+  it("matches nothing for a punctuation-only value", () => {
+    expect(kindLabel("---")).toBe("---");
+    expect(phaseLabel("___")).toBe("___");
+    expect(deadlineLabel("...")).toBeUndefined();
+    expect(noticeText("!!!")).toBeUndefined();
+  });
 });

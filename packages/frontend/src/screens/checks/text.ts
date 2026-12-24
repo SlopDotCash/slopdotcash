@@ -54,6 +54,8 @@ const labelKey = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9
 
 function labelled<T>(entries: ReadonlyArray<readonly [string, T]>, value: string): T | undefined {
   const key = labelKey(value);
+  // A punctuation-only value keys to "": it names nothing, so it matches nothing.
+  if (!key) return undefined;
   return entries.find(([id]) => labelKey(id) === key)?.[1];
 }
 
