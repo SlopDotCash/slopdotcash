@@ -123,6 +123,27 @@ describe("shellWrites copy and move destinations", () => {
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak cp -b -S .old a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts.bak");
   });
 
+  it("counts every file a recursive copy or moved directory writes", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-recursive-"));
+    try {
+      fs.mkdirSync(path.join(root, "draft/sub"), { recursive: true });
+      fs.mkdirSync(path.join(root, "spec"));
+      fs.writeFileSync(path.join(root, "draft/lock.json"), "x");
+      fs.writeFileSync(path.join(root, "draft/sub/a.ts"), "y");
+      // Contents forms land the files directly under the destination.
+      for (const command of ["cp -r draft/. spec/", "cp -RT draft spec", "cp -a draft/. spec", "mv -T draft spec"]) {
+        expect(shellWrites(command, root)).toContain(path.join(root, "spec/lock.json"));
+        expect(shellWrites(command, root)).toContain(path.join(root, "spec/sub/a.ts"));
+      }
+      // A named directory copy lands them under spec/draft instead.
+      expect(shellWrites("cp -r draft spec/", root)).toContain(path.join(root, "spec/draft/lock.json"));
+      expect(shellWrites("cp --recursive -t spec draft", root)).toContain(path.join(root, "spec/draft/sub/a.ts"));
+      expect(shellWrites("cp -rt spec draft/.", root)).toContain(path.join(root, "spec/lock.json"));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("counts nothing for a copy with no destination, and leaves other verbs alone", () => {
     expect(shellWrites("cp draft.ts", "/repo")).toEqual([]);
     expect(shellWrites("mv", "/repo")).toEqual([]);

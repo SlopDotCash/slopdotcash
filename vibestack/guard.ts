@@ -303,6 +303,8 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
   const operands: string[] = [];
   let targetDir: string | undefined;
   let parents = false;
+  let recursive = verb === "mv";   // moving a directory moves its contents too
+  let noTargetDir = false;
   let backup: string | undefined;
   let suffix = envSuffix || process.env.SIMPLE_BACKUP_SUFFIX || "~";   // GNU: empty means the ~ default
   let options = true;
@@ -316,24 +318,27 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
       const name = COPY_LONG_OPTIONS.includes(given) ? given : matches.length === 1 ? matches[0] : given;
       if (name === "target-directory" || name === "suffix" || name === "no-preserve" || (name === "sparse" && verb === "cp")) {
         const value = eq === -1 ? rest[++at] : word.slice(eq + 1);
-        if (name === "target-directory") targetDir = value;
+        if (name === "target-directory") { targetDir = value; noTargetDir = false; }
         if (name === "suffix" && value !== undefined) suffix = value;
       } else if (name === "backup") {
         backup = eq === -1 ? "existing" : word.slice(eq + 1);
       } else if (name === "no-target-directory") {
-        targetDir = undefined;
+        targetDir = undefined; noTargetDir = true;
       } else if (name === "parents" && verb === "cp") {
         parents = true;
+      } else if ((name === "recursive" || name === "archive") && verb === "cp") {
+        recursive = true;
       }
       continue;
     }
     if (options && word.startsWith("-") && word !== "-") {
       for (let i = 1; i < word.length; i++) {
-        if (word[i] === "T") { targetDir = undefined; continue; }
+        if (word[i] === "T") { targetDir = undefined; noTargetDir = true; continue; }
         if (word[i] === "b") { backup = "existing"; continue; }
+        if ((word[i] === "r" || word[i] === "R" || word[i] === "a") && verb === "cp") { recursive = true; continue; }
         if (word[i] !== "t" && word[i] !== "S") continue;
         const value = i + 1 < word.length ? word.slice(i + 1) : rest[++at];
-        if (word[i] === "t") targetDir = value;
+        if (word[i] === "t") { targetDir = value; noTargetDir = false; }
         if (word[i] === "S" && value !== undefined) suffix = value;
         break;
       }
@@ -356,15 +361,47 @@ function copyDestinations(verb: string | undefined, rest: string[], dir: string,
   const backups = (put: string[]) => backup === undefined || backup === "none" || backup === "off" ? []
     : put.flatMap((file) => backup === "numbered" || backup === "t" ? [numbered(file)]
       : backup === "existing" || backup === "nil" ? [`${file}${suffix}`, numbered(file)] : [`${file}${suffix}`]);
+  /* A recursive copy (or a moved directory) writes every file under the
+     source, not just the directory name: `cp -r draft/. spec/` and
+     `cp -RT draft spec` both write spec/lock.json, which counting only
+     the destination root never reported. Enumerate the source tree
+     (bounded, symlinked directories not descended) and count each
+     entry's counterpart under each root the copy could land in. */
+  const contents = (source: string) => /(?:^|\/)\.\.?\/*$/.test(source);
+  const tree = (source: string): string[] => {
+    if (!recursive) return [];
+    const root = path.resolve(dir, source.replace(/\/+$/, "").replace(/\/\.$/, "") || ".");
+    const found: string[] = [];
+    const walk = (at: string, rel: string) => {
+      let entries: fs.Dirent[];
+      try { entries = fs.readdirSync(at, { withFileTypes: true }); } catch { return; }
+      for (const entry of entries) {
+        if (found.length >= 5000) return;
+        const here = rel ? `${rel}/${entry.name}` : entry.name;
+        found.push(here);
+        if (entry.isDirectory()) walk(path.join(at, entry.name), here);
+      }
+    };
+    walk(root, "");
+    return found;
+  };
+  const expand = (pairs: [string, string[]][]): string[] =>
+    pairs.flatMap(([source, roots]) => tree(source).flatMap((rel) => roots.map((root) => path.join(root, rel))));
   if (targetDir !== undefined) {
     const put = inside(targetDir, operands);
-    return [...put, ...backups(put), ...(verb === "mv" ? operands : [])];
+    const deep = expand(operands.map((source, i) => [source, contents(source) ? [targetDir!] : [put[i]!]] as [string, string[]]));
+    const all = [...put, ...deep];
+    return [...all, ...backups(all), ...(verb === "mv" ? operands : [])];
   }
   if (operands.length < 2) return [];
   const dest = operands.at(-1)!;
   const sources = operands.slice(0, -1);
-  const put = parents || dest.endsWith("/") || sources.length > 1 ? inside(dest, sources) : [dest, ...inside(dest, sources)];
-  return verb === "mv" ? [...put, ...backups(put), ...sources] : [...put, ...backups(put)];
+  const into = parents || dest.endsWith("/") || sources.length > 1;
+  const put = into ? inside(dest, sources) : [dest, ...inside(dest, sources)];
+  const deep = expand(sources.map((source, i) => [source,
+    contents(source) || noTargetDir ? [dest] : into ? [put[i]!] : [dest, put[i + 1]!]] as [string, string[]]));
+  const all = [...put, ...deep];
+  return verb === "mv" ? [...all, ...backups(all), ...sources] : [...all, ...backups(all)];
 }
 
 /** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, where `cp` and `mv` put their files and the files `mv` takes them from, each resolved where it runs. */
