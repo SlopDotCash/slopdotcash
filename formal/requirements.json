@@ -2004,6 +2004,16 @@
             "Story: Take and settle standing deposits only as burned SLOP on the standing ledger / A standing deposit pays its row only as burned SLOP on the standing ledger",
             "Story: Take and settle standing deposits only as burned SLOP on the standing ledger / Coverage respects the cap, prior merge, withdrawal wait, and irreversible strikes"
           ]
+        },
+        {
+          "spec": "spec/fees/cardDeposits.md",
+          "rules": [
+            "Story: Take, return and split a card gate deposit exactly as it was asked / The split ledgers are published constants, and a ledger with no contract does nothing",
+            "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit pays its row only as exactly the asked stablecoin, to the row's address, first",
+            "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit is sent only as its row decided, and a kept one proves both parts",
+            "Story: Take, return and split a card gate deposit exactly as it was asked / Only Slop's part of a kept deposit is fee income, once",
+            "Story: Take, return and split a card gate deposit exactly as it was asked / Anyone may read a deposit's state, and a way to pay is offered only while it would count"
+          ]
         }
       ],
       "status": "uncovered-no-spec",
