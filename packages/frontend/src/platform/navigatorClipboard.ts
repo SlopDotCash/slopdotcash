@@ -2,5 +2,7 @@
 
 /** @throws {never} */
 export async function writeClipboard(text: string): Promise<void> {
-  await navigator.clipboard.writeText(text);
+  const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+  if (!clipboard || typeof clipboard.writeText !== "function") throw new Error("Clipboard unavailable");
+  await clipboard.writeText(text);
 }
