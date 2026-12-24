@@ -36,7 +36,8 @@ export effect function compareRecords() {
     if (createdAt > now - stuckSeconds || createdAt < since && seen.length === 0) continue
     const own = seen.find((payment) => payment.id === charge.payment_ref) ?? seen[0]
     const extraPaid = seen.filter((payment) => payment !== own && payment.status === "succeeded").length
-    if (!agrees(chargeStates[charge.state], own === undefined ? "SeenNothing" : try seenNow(own))) differences += 1
+    const sameAmount = own === undefined || own.amount === charge.amount_minor
+    if (!sameAmount || !agrees(chargeStates[charge.state], own === undefined ? "SeenNothing" : try seenNow(own))) differences += 1
     differences += extraPaid
   }
   for (const strangers of byPull.values()) {

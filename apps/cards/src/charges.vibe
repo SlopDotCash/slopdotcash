@@ -130,7 +130,14 @@ export interface Payer {
 export function payerIn({ metadata, amount }: Pick<Payment, "metadata" | "amount">): Payer | undefined {
   const [repositoryId, pullNumber, person] = [Number(metadata.repository), Number(metadata.pull), Number(metadata.person)]
   if (metadata.kind !== chargeKind || !Number.isSafeInteger(repositoryId) || !Number.isSafeInteger(pullNumber)) return undefined
-  return Number.isSafeInteger(person) && person > 0 ? { repositoryId, pullNumber, githubId: person, amountMinor: amount } : { repositoryId, pullNumber }
+  const pull = { repositoryId, pullNumber, amountMinor: amount }
+  return Number.isSafeInteger(person) && person > 0 ? { ...pull, githubId: person } : pull
+}
+
+effect function anotherPrice(pull: Payer) {
+  if (pull.amountMinor === rejectionCents || pull.amountMinor === oldRejectionCents) return false
+  try Effect.logWarning("card_payment_of_another_price", { pull: pullKey(pull.repositoryId, pull.pullNumber) })
+  return true
 }
 
 export function detachDue(githubId: number, testMode: number, at: string) {
@@ -139,10 +146,7 @@ export function detachDue(githubId: number, testMode: number, at: string) {
 
 effect function madeAgain(mode: PaidMode, pull: Payer, notice: Notice, paymentRef: string | null) {
   if (!showsPayment(notice) || paymentRef === null || pull.githubId === undefined) return true
-  if (pull.amountMinor !== rejectionCents && pull.amountMinor !== oldRejectionCents) {
-    try Effect.logWarning("card_payment_of_another_price", { pull: pullKey(pull.repositoryId, pull.pullNumber) })
-    return true
-  }
+  if (pull.amountMinor === undefined || (try anotherPrice(pull))) return true
   const at = try isoNow()
   try (try D1).run(sql`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at)
     VALUES (${pull.repositoryId}, ${pull.pullNumber}, ${pull.githubId}, ${pull.amountMinor}, ${mode}, ${paymentRef}, 'paid', ${at}, ${at}) ON CONFLICT(repository_id, pull_number) DO NOTHING`)
@@ -155,15 +159,17 @@ effect function noticeApplied(mode: PaidMode, pull: Payer, notice: Notice, payme
   const charge = try first(ChargeRow, sql`SELECT ${columns} FROM card_charges WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND mode = ${mode}`)
   if (charge === undefined) return try madeAgain(mode, pull, notice, paymentRef)
   if (charge.payment_ref !== null && paymentRef !== null && charge.payment_ref !== paymentRef) return true
+  const adopted = charge.payment_ref === null && paymentRef !== null ? pull.amountMinor : undefined
+  if (adopted !== undefined && (try anotherPrice(pull))) return true
   const next = storedStates[afterNotice(chargeStates[charge.state], notice)]
   const at = try isoNow()
   const failedAt = notice === "PaymentRefundFailed" ? at : next === "refunded" ? null : charge.refund_failed_at
   const refused = next === "failed" && charge.state === "sending" && notice === "PaymentFailed"
   const blocks = blocksPerson(chargeStates[charge.state], notice)
   const outcomes = try database.batch([
-    sql`UPDATE card_charges SET state = ${next}, payment_ref = coalesce(payment_ref, ${paymentRef}), refund_failed_at = ${failedAt},
+    sql`UPDATE card_charges SET state = ${next}, payment_ref = coalesce(payment_ref, ${paymentRef}), amount_minor = ${adopted ?? charge.amount_minor}, refund_failed_at = ${failedAt},
         inquired_at = CASE WHEN ${notice === "PaymentInquired" ? 1 : 0} = 1 THEN coalesce(inquired_at, ${at}) ELSE inquired_at END,
-        disputed_at = CASE WHEN ${blocks ? 1 : 0} = 1 THEN coalesce(disputed_at, ${at}) ELSE disputed_at END, updated_at = ${at}
+        disputed_at = CASE WHEN ${next} = 'disputed' THEN coalesce(disputed_at, CASE state WHEN 'disputed' THEN updated_at ELSE ${at} END) ELSE disputed_at END, updated_at = ${at}
       WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND mode = ${mode} AND state = ${charge.state}`,
     ...refused ? [sql`UPDATE card_holders SET state = ${approvalOnly ? "removed" : "failed"} WHERE github_id = ${charge.github_id} AND state = 'active' AND test_mode = ${testMoney(mode)} AND method_ref = ${charge.method_ref}`] : [],
     ...blocks ? [sql`UPDATE card_holders SET state = 'blocked' WHERE github_id = ${charge.github_id} AND test_mode = ${testMoney(mode)}`] : [],
@@ -227,21 +233,22 @@ effect function settleCharge(charge: typeof ChargeRow.Type, mode: PaidMode) {
   const known = found.find((entry) => entry.status === "succeeded") ?? found[0]
   if (known !== undefined && known.livemode !== (mode === "live")) return
   const payer = try payerOf(charge, mode)
+  const taken: Payer = known === undefined ? pull : { ...pull, amountMinor: known.amount }
   switch (sendStep(known === undefined ? "SeenNothing" : try seenNow(known), sentAt, payer !== undefined, try nowSeconds())) {
     case "TakePaid":
-      try applyNotice(mode, pull, "PaymentSucceeded", known?.id ?? null)
+      try applyNotice(mode, taken, "PaymentSucceeded", known?.id ?? null)
       return
     case "TakeInquired":
-      try applyNotice(mode, pull, "PaymentInquired", known?.id ?? null)
+      try applyNotice(mode, taken, "PaymentInquired", known?.id ?? null)
       return
     case "TakeRefunded":
-      try applyNotice(mode, pull, "PaymentRefunded", known?.id ?? null)
+      try applyNotice(mode, taken, "PaymentRefunded", known?.id ?? null)
       return
     case "TakeDisputed":
-      try applyNotice(mode, pull, "PaymentDisputed", known?.id ?? null)
+      try applyNotice(mode, taken, "PaymentDisputed", known?.id ?? null)
       return
     case "TakeFailed":
-      try applyNotice(mode, pull, "PaymentFailed", known?.id ?? null, asksApproval(known?.last_payment_error))
+      try applyNotice(mode, taken, "PaymentFailed", known?.id ?? null, asksApproval(known?.last_payment_error))
       return
     case "ReleaseClaim":
       try (try D1).run(sql`DELETE FROM card_charges WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND state = 'sending' AND updated_at = ${charge.updated_at}`)

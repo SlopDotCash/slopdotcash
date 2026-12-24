@@ -24,6 +24,7 @@ schema AskRow {
   readonly comment_id: number | null
   readonly state: string
   readonly amount_minor: number
+  readonly sent_minor: number | null
   readonly enabled: number
   readonly owner: string
   readonly repo: string
@@ -85,8 +86,9 @@ effect function tooMany(mode: PaidMode | undefined, pages: number) {
 effect function standing(query: typeof AskQuery.Type, terms: string) {
   const settings = try CardSettings
   const now = try nowSeconds()
-  const ask = try first(AskRow, sql`SELECT a.author_id, a.author_login, a.mode, a.asked_at, a.close_at, a.comment_id, a.state, a.amount_minor, r.enabled, r.owner, r.repo
+  const ask = try first(AskRow, sql`SELECT a.author_id, a.author_login, a.mode, a.asked_at, a.close_at, a.comment_id, a.state, a.amount_minor, s.amount_minor AS sent_minor, r.enabled, r.owner, r.repo
     FROM card_asks a JOIN card_repositories r ON r.repository_id = a.repository_id
+      LEFT JOIN card_sends s ON s.repository_id = a.repository_id AND s.pull_number = a.pull_number AND s.mode = ${settings.paid ?? null}
     WHERE a.repository_id = ${query.repositoryId} AND a.pull_number = ${query.pullNumber}`)
   const found = try holderOf(query.githubId)
   const holder = found?.test_mode === testMoney(settings.paid) ? found : undefined
@@ -125,7 +127,7 @@ export effect function readAsk(query: typeof AskQuery.Type) {
     closesAt: mine && ask.state === "asked" ? ask.close_at : null,
     cardSaved: holder?.state === "active",
     termsVersion,
-    amountMinor: chargeCents(mine ? ask.amount_minor : rejectionCents, termsCents(termsVersion)),
+    amountMinor: chargeCents(mine ? chargeCents(ask.amount_minor, ask.sent_minor ?? ask.amount_minor) : rejectionCents, termsCents(termsVersion)),
     testMode,
   } satisfies typeof AskAnswer.Type
 }
