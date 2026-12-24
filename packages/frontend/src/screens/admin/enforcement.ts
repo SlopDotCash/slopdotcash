@@ -28,34 +28,41 @@ const appealLabels: Readonly<Record<string, string>> = {
 };
 
 /** @throws {never} */
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[-\s]+/gu, "_");
+
 export function isEnforcementAction(value: string): value is EnforcementAction {
-  return Object.hasOwn(actionLabels, value);
+  return Object.hasOwn(actionLabels, recordedWord(value));
 }
 
 /** @throws {never} */
 export function actionLabel(action: string, decision: boolean): string {
-  if (!isEnforcementAction(action)) return action;
-  return action === "ban" && decision ? "Ban project and maintainer" : actionLabels[action];
+  const recorded = recordedWord(action);
+  if (!isEnforcementAction(recorded)) return action;
+  return recorded === "ban" && decision ? "Ban project and maintainer" : actionLabels[recorded];
 }
 
 /** @throws {never} */
 export function resultLabel(result: string): string {
-  return Object.hasOwn(resultLabels, result) ? resultLabels[result] : result;
+  const recorded = recordedWord(result);
+  return Object.hasOwn(resultLabels, recorded) ? resultLabels[recorded] : result;
 }
 
 /** @throws {never} */
 export function appealLabel(appeal: string): string {
-  return Object.hasOwn(appealLabels, appeal) ? appealLabels[appeal] : appeal;
+  const recorded = recordedWord(appeal);
+  return Object.hasOwn(appealLabels, recorded) ? appealLabels[recorded] : appeal;
 }
 
 /** @throws {never} */
 export function stateLabel(state: string): string {
-  return state === "clear" ? "No restriction" : state === "quarantined" ? "Quarantined" : state === "banned" ? "Banned" : state;
+  const recorded = state.trim().toLowerCase();
+  return recorded === "clear" ? "No restriction" : recorded === "quarantined" ? "Quarantined" : recorded === "banned" ? "Banned" : state;
 }
 
 /** @throws {never} */
 export function restrictionPresentation(state: string): Presentation {
-  return state === "clear" ? { tone: "Positive", icon: "Check", label: stateLabel(state) } : { tone: state === "banned" ? "Negative" : "Caution", icon: state === "banned" ? "Ban" : "Alert", label: stateLabel(state) };
+  const recorded = state.trim().toLowerCase();
+  return recorded === "clear" ? { tone: "Positive", icon: "Check", label: stateLabel(state) } : { tone: recorded === "banned" ? "Negative" : "Caution", icon: recorded === "banned" ? "Ban" : "Alert", label: stateLabel(state) };
 }
 
 /** @throws {never} */
