@@ -311,6 +311,43 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same([free.state, free.labels], ["open", []])
   }))
 
+  it.effect(`Trusting someone with more than twenty standing asks rechecks every one of them (spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => inWorld(effect {
+    const repo = try newRepo("truststanding")
+    try newUser("standing")
+    const numbers: number[] = []
+    for (let batch = 0; batch < 5; batch++) {
+      for (let count = 0; count < 5 && numbers.length < 21; count++) {
+        const number = try newPull(repo, "standing", `Change ${numbers.length}`)
+        try same(try check(repo, number), "card:asked")
+        numbers.push(number)
+      }
+      try wait(31 * day)
+    }
+    const { world } = try CardWorld
+    world.sent.length = 0
+    try same(try command(repo, numbers[0] ?? 0, { id: maintainerId, login: "mona" }, "/slopbot trust @standing"), "card:trusted")
+    try same(world.sent.map((job) => job.kind === "card" ? job.number : 0), numbers)
+  }))
+
+  it.effect(`Trusting someone with more than twenty rejection notices takes back every charge notice (spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => inWorld(effect {
+    const repo = try newRepo("trustnotices")
+    const id = try newUser("noticed")
+    try saveCard(id)
+    const numbers: number[] = []
+    for (let count = 0; count < 21; count++) {
+      const number = try newPull(repo, "noticed", `Change ${count}`)
+      try same(try check(repo, number), "card:carded")
+      try setState(repo, number, "mona", "closed")
+      try same(try check(repo, number, maintainerId), "card:notice")
+      numbers.push(number)
+    }
+    try same(try command(repo, numbers[0] ?? 0, { id: maintainerId, login: "mona" }, "/slopbot trust @noticed"), "card:trusted")
+    for (const number of numbers) {
+      const comments = (try onGithub(repo, number)).comments
+      try same([comments.some((text) => text.includes("Nothing is charged for this pull request.")), comments.some((text) => text.includes("charge will be made"))], [true, false])
+    }
+  }))
+
   it.effect(`Trust adds the account by permanent ID, takes back its standing ask, and needs write access (spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => inWorld(effect {
     const repo = try newRepo("trusting")
     const id = try newUser("Tom-Tom")
