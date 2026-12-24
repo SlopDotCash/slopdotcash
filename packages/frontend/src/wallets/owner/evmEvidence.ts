@@ -95,7 +95,7 @@ export function transactionOf(value: unknown, expectedHash?: string): WalletTran
   if (transaction === undefined) return undefined;
   const { hash, from, to, input, value: sent } = transaction;
   const amount = quantity(sent);
-  if (expectedHash !== undefined && (typeof hash !== "string" || hash.toLowerCase() !== expectedHash)) return undefined;
+  if (expectedHash !== undefined && (typeof hash !== "string" || hash.toLowerCase() !== expectedHash.toLowerCase())) return undefined;
   if (typeof from !== "string" || (to !== null && typeof to !== "string") || typeof input !== "string" || amount === undefined) return undefined;
   return { from, to, input, value: amount };
 }
