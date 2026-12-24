@@ -1,20 +1,20 @@
 import { expect, it } from "vitest";
 import { definitionProblem, historicalDefinitionProblem, registryProblem, transitionProblem } from "../src/projects/owner/definition.ts";
 
-function projectWithAlias(alias: string | undefined) {
+function projectWithAlias(alias: string | undefined, id = "escrow-demo") {
   const repository: Record<string, unknown> = {
-    id: "owner/escrow-demo",
-    displayName: "owner/escrow-demo",
-    githubUrl: "https://github.com/owner/escrow-demo",
+    id: `owner/${id}`,
+    displayName: `owner/${id}`,
+    githubUrl: `https://github.com/owner/${id}`,
     description: "Research tooling repository.",
     integrationBranch: "main",
   };
   if (alias !== undefined) repository.aliases = [alias];
   return {
     schemaVersion: "1",
-    id: "escrow-demo",
-    slug: "escrow-demo",
-    name: "Project escrow-demo",
+    id,
+    slug: id,
+    name: `Project ${id}`,
     eyebrow: "Open-source project",
     headline: "Reproducible research tooling for everyone.",
     description: "Build and maintain reproducible research tooling.",
@@ -34,14 +34,14 @@ function projectWithAlias(alias: string | undefined) {
       retroactive: false,
       receiptPolicy: { state: "pending-authority-activation", activatedAt: null, bindings: [] },
       copyright: { model: "unknown", claimedLegalHolder: null, notice: null, legalCapacity: null, governanceResolution: null },
-      repositoryLicense: { state: "verified", spdx: "MIT", url: `https://github.com/owner/escrow-demo/blob/${"a".repeat(40)}/LICENSE`, commitSha: "a".repeat(40), fileSha256: "b".repeat(64) },
+      repositoryLicense: { state: "verified", spdx: "MIT", url: `https://github.com/owner/${id}/blob/${"a".repeat(40)}/LICENSE`, commitSha: "a".repeat(40), fileSha256: "b".repeat(64) },
       inbound: { mode: "unknown", termsUrl: null, commitSha: null, fileSha256: null, version: null, acceptance: null },
       assignment: null,
       externalPrize: null,
     },
     repositories: [repository],
-    skill: { id: "contribute-to-escrow-demo", publishAtRoot: false, sourcePath: "skills/project-contributor-template", publicPath: "/projects/escrow-demo/skill.md" },
-    reviewSkill: { id: "review-escrow-demo-contributions", sourcePath: "skills/project-reviewer-template" },
+    skill: { id: `contribute-to-${id}`, publishAtRoot: false, sourcePath: "skills/project-contributor-template", publicPath: `/projects/${id}/skill.md` },
+    reviewSkill: { id: `review-${id}-contributions`, sourcePath: "skills/project-reviewer-template" },
     rewardAsset: { network: "ethereum", kind: "stablecoin", address: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", symbol: "USDC", decimals: 6, chainId: "1", cluster: null, verifiedAt: "2026-11-01T00:00:00.000Z" },
     contribution: {
       approvedScope: "Bug fixes and documented features in the toolkit.",
@@ -54,9 +54,9 @@ function projectWithAlias(alias: string | undefined) {
       maintainerNotes: "",
     },
     reward: { kind: "monthly-pool", currency: "USDC", chain: "ethereum", rewardStartAt: "2026-11-01T00:00:00.000Z", cycle: "calendar-month-utc", monthlyCapMinor: "1000000000", monthlyCapDisplay: "$1,000", committedMinor: "0", paymentMode: "disabled", feeBasisPoints: 100, unusedFunds: "rollover-without-cap-increase", fundingState: "pledged" },
-    funding: { mode: "direct-noncustodial", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", recordsPath: "funding/escrow-demo", addresses: [] },
+    funding: { mode: "direct-noncustodial", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", recordsPath: `funding/${id}`, addresses: [] },
     modelPolicy: { mode: "open-declared", disclosureRequired: true },
-    links: { repository: "https://github.com/owner/escrow-demo", issues: "https://github.com/owner/escrow-demo/issues" },
+    links: { repository: `https://github.com/owner/${id}`, issues: `https://github.com/owner/${id}/issues` },
   };
 }
 
@@ -294,12 +294,12 @@ it('accepts a new project alongside a saved project with a legacy funding route 
       network: "solana", replacedAt: null,
     }] },
   };
-  const incoming = JSON.parse(JSON.stringify(original).replaceAll("escrow-demo", "unrelated-demo"));
+  const incoming = projectWithAlias(undefined, "unrelated-demo");
   expect(definitionProblem(incoming, {})).toBeUndefined();
   expect(historicalDefinitionProblem(listed, {})).toBeUndefined();
   expect(registryProblem([original, incoming])).toBeUndefined();
   expect(registryProblem([listed, incoming])).toBeUndefined();
-  const sentinelIncoming = JSON.parse(JSON.stringify(listed).replaceAll("escrow-demo", "unrelated-demo"));
+  const sentinelIncoming = { ...incoming, funding: { ...incoming.funding, addresses: listed.funding.addresses } };
   expect(registryProblem([original, sentinelIncoming])).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
   expect(registryProblem([listed, original])).toMatch(/duplicate ids/);
   expect(registryProblem([incoming, listed])).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
@@ -330,16 +330,20 @@ it('allows one repair at a time when two legacy routes were saved (spec/backend/
   ]).toEqual([undefined, undefined]);
   expect(definitionProblem(solFirst, {}, undefined, previous)).toBeUndefined();
   expect(definitionProblem(evmFirst, {}, undefined, previous)).toBeUndefined();
-  const incoming = JSON.parse(JSON.stringify(project).replaceAll("escrow-demo", "unrelated-demo"));
+  const incoming = projectWithAlias(undefined, "unrelated-demo");
   expect(registryProblem([incoming, solFirst], previous)).toBeUndefined();
   expect(definitionProblem(solFirst, {})).toMatch(/project\.funding\.addresses\[1\]\.address is invalid/);
   expect(registryProblem([incoming, solFirst])).toMatch(/project\.funding\.addresses\[1\]\.address is invalid/);
   expect(definitionProblem(previous, {}, undefined, previous)).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
   expect(transitionProblem(previous, previous, rotationAt, {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(previous, {}, undefined, previous, true)).toBeUndefined();
+  expect(transitionProblem(previous, previous, rotationAt, {}, true)).toBeUndefined();
+  expect(registryProblem([incoming, previous], previous, "unchanged-saved")).toBeUndefined();
   const tampered = withRoutes([
     { ...sol, replacedAt: rotationAt },
     { ...evm, effectiveAt: "2026-11-02T00:00:00.000Z" },
     { ...sol, address: "1".repeat(31) + "2", effectiveAt: rotationAt },
   ]);
   expect(definitionProblem(tampered, {}, undefined, previous)).toMatch(/project\.funding\.addresses\[1\]\.address is invalid/);
+  expect(definitionProblem(tampered, {}, undefined, previous, true)).toMatch(/project\.funding\.addresses\[1\]\.address is invalid/);
 });
